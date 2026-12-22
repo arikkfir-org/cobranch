@@ -1495,12 +1495,13 @@ func (q *Queries) SetEnvironmentTerraform(ctx context.Context, terraform []byte,
 }
 
 const setNamespaceLabels = `-- name: SetNamespaceLabels :exec
-UPDATE environments SET namespace_labels = $1 WHERE id = $2 AND namespace_labels <> $1
+UPDATE environments SET namespace_labels = $1
+WHERE target_id = $2 AND deleted_at IS NULL AND namespace_labels <> $1
 `
 
-// SetNamespaceLabels keeps an environment's target's namespace labels as the default branch now sets them.
-func (q *Queries) SetNamespaceLabels(ctx context.Context, namespaceLabels []byte, iD uuid.UUID) error {
-	_, err := q.db.Exec(ctx, setNamespaceLabels, namespaceLabels, iD)
+// SetNamespaceLabels keeps a target's live environments' namespace labels as the default branch now sets them.
+func (q *Queries) SetNamespaceLabels(ctx context.Context, namespaceLabels []byte, targetID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setNamespaceLabels, namespaceLabels, targetID)
 	return err
 }
 

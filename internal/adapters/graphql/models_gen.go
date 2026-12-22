@@ -998,7 +998,7 @@ type Environment struct {
 	Namespace   string  `json:"namespace"`
 	// Where it answers, its target's url in the default branch's /cobranch.yaml with its variables expanded; null when the target has none.
 	URL *string `json:"url,omitempty"`
-	// The roots its branch's head renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned.
+	// The roots its branch's head, or the commit of its tag, renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned.
 	Renders []*Render `json:"renders"`
 	// What it holds, in the order its last apply applied it, each with its health as last read.
 	Objects []*EnvironmentObject `json:"objects"`
@@ -5104,7 +5104,7 @@ func (e EnvironmentHealth) MarshalJSON() ([]byte, error) {
 type EnvironmentState string
 
 const (
-	// Its cluster holds its branch's newest commit as rendered.
+	// Its cluster holds its branch's newest commit, or its tag's, as rendered.
 	EnvironmentStateSync EnvironmentState = "SYNC"
 	// A newer commit waits, its cluster differs from the render, or a failed delivery waits for its next try.
 	EnvironmentStateDrift EnvironmentState = "DRIFT"
@@ -5164,7 +5164,7 @@ func (e EnvironmentState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Whether an environment's cluster holds its branch's newest commit.
+// Whether an environment's cluster holds its branch's newest commit, or its tag's.
 type EnvironmentSync string
 
 const (

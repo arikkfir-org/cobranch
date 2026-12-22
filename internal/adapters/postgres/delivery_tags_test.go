@@ -95,6 +95,8 @@ func TestGitStoreQueuesTagDeliveries(t *testing.T) {
 			want: []string{"#6 release v1.1.0@b cancelled: superseded by #7", "#7 release v1.0.2@a queued"}},
 		{name: "a tag that moves", push: func() { f.tagPush(t, "v1.0.2", shaA, shaB) },
 			want: []string{"#7 release v1.0.2@a cancelled: superseded by #8", "#8 release v1.0.2@b queued"}},
+		{name: "a tag of a commit main doesn't reach, while the environment is paused",
+			push: func() { f.pauseRelease(t); f.tagPush(t, "v3.0.0", git.ZeroSHA, shaE, commit(shaE, olivia, shaA)) }, want: []string{"#8 release v1.0.2@b cancelled: paused by Alice", "#9 release v3.0.0@e failed: " + strings.ReplaceAll(strings.ReplaceAll(unreachable, "v2.0.0", "v3.0.0"), "ccccccc", "eeeeeee")}},
 	}
 	for _, step := range steps {
 		step.push()
@@ -113,6 +115,63 @@ func TestGitStoreQueuesTagDeliveries(t *testing.T) {
 	}
 	if got := f.note(t, repo, shaC, "delivery/release"); !strings.HasPrefix(got, "failed: Tag v2.0.0 names commit ccccccc") {
 		t.Errorf("the unreachable commit's annotation = %q, want it failed for the tag", got)
+	}
+}
+
+// TestGitStoreKeepsTagEnvironmentLabels keeps an environment of tags' namespace labels as main sets them: a push to
+// main that changes them changes them for the environment, which no push of main delivers.
+func TestGitStoreKeepsTagEnvironmentLabels(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	olivia := person("Olivia", "olivia@example.com")
+	file := func(level string) string {
+		return "delivery:\n  roots:\n    manifests:\n      web:\n        path: deploy\n        environments: [release]\n  environments:\n" +
+			"    release:\n      tags: [\"v*\"]\n      kubernetes:\n        namespace: shop-release\n        namespaceLabels:\n" +
+			"          pod-security.kubernetes.io/enforce: " + level + "\n"
+	}
+	steps := []struct {
+		name  string
+		push  func()
+		level string
+	}{
+		{name: "a tag", push: func() {
+			f.push(t, pushOf(f.website.ID, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, olivia)),
+				tip(t, "main", "blob-main-1", file("restricted")))
+			f.tagPush(t, "v1.0.0", git.ZeroSHA, shaA)
+		}, level: "restricted"},
+		{name: "a push to main that changes them", push: func() {
+			f.push(t, pushOf(f.website.ID, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}}, commit(shaB, olivia, shaA)),
+				tip(t, "main", "blob-main-2", file("baseline")))
+		}, level: "baseline"},
+	}
+	for _, step := range steps {
+		step.push()
+		var labels map[string]string
+		if err := f.pool.QueryRow(context.Background(), "SELECT namespace_labels FROM environments WHERE repo_id = $1 AND deleted_at IS NULL",
+			f.website.ID).Scan(&labels); err != nil {
+			t.Fatalf("%s: reading release's labels: %v", step.name, err)
+		}
+		if got := labels["pod-security.kubernetes.io/enforce"]; got != step.level {
+			t.Errorf("%s: release's enforce label = %q, want %q", step.name, got, step.level)
+		}
+	}
+}
+
+// pauseRelease pauses the environment of release, the one of no branch, as Olivia.
+func (f *jobsFixture) pauseRelease(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	envs, err := f.c.Environments(ctx, f.website.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, env := range envs {
+		if env.Branch != "" {
+			continue
+		}
+		if _, err := f.c.PauseEnvironment(ctx, f.olivia, f.website.ID, env.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

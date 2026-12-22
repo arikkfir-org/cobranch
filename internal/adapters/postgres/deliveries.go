@@ -644,7 +644,7 @@ func (d pushDelivery) environment() string {
 // queuePushDelivery queues one delivery of a push, unless its environment has one at the same commit that hasn't
 // ended: one waiting for a member gives way to one that doesn't, which supersedes it. An environment whose cluster's
 // namespace another environment holds is refused, and a paused one takes none; either way its target's annotation on
-// the commit says so.
+// the commit says so. A tag its reachableFrom branch doesn't reach is a failed delivery, paused or not.
 func queuePushDelivery(ctx context.Context, q *queries.Queries, d pushDelivery) error {
 	name := code.DeliveryAnnotation(d.target.Name)
 	targetID, err := targetPrincipal(ctx, q, d.orgID, d.event.RepoID, d.target.Name)
@@ -661,7 +661,7 @@ func queuePushDelivery(ctx context.Context, q *queries.Queries, d pushDelivery) 
 	case refusal != "":
 		_, err := setJobAnnotation(ctx, q, d.orgID, targetID, d.event.RepoID, d.event.SHA, name, deliveryAnnotation(code.DeliveryFailed, refusal))
 		return err
-	case env.Paused:
+	case env.Paused && d.unreachable == "":
 		if err := q.MarkOutOfSync(ctx, env.ID); err != nil {
 			return fmt.Errorf("marking environment %s out of sync: %w", env.ID, err)
 		}
@@ -702,9 +702,6 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 	}
 	env, err := q.LiveEnvironment(ctx, targetID, optional(d.branch))
 	if err == nil {
-		if err := q.SetNamespaceLabels(ctx, labels, env.ID); err != nil {
-			return env, "", fmt.Errorf("keeping the namespace labels of %s: %w", d.environment(), err)
-		}
 		if env.Namespace != "" || d.namespace == "" {
 			return env, "", nil
 		}
@@ -816,7 +813,7 @@ func bucketsIntervalSeconds(target code.Target) *int32 {
 
 // keepTargetSettings sets how often each of the default branch's targets has its live environments compared, their
 // Terraform roots planned and their images looked at, and the account they deliver as in this installation's own cluster, as its
-// /cobranch.yaml, main, now says; a target no environment was made for yet has nothing to keep.
+// /cobranch.yaml, main, now says, with their namespaces' labels; a target no environment was made for yet has nothing to keep.
 func keepTargetSettings(ctx context.Context, q *queries.Queries, repoID uuid.UUID, main code.Settings) error {
 	slugs, err := q.Slugs(ctx, repoID)
 	if err != nil {
@@ -837,6 +834,13 @@ func keepTargetSettings(ctx context.Context, q *queries.Queries, repoID uuid.UUI
 		}
 		if err := q.SetServiceAccounts(ctx, delivery.ServiceAccountOf(t, slugs.RepoSlug), targetID); err != nil {
 			return fmt.Errorf("keeping target %s's account: %w", t.Name, err)
+		}
+		labels, err := namespaceLabels(t)
+		if err != nil {
+			return err
+		}
+		if err := q.SetNamespaceLabels(ctx, labels, targetID); err != nil {
+			return fmt.Errorf("keeping target %s's namespace labels: %w", t.Name, err)
 		}
 	}
 	return nil

@@ -14535,11 +14535,11 @@ extend type Branch {
 }
 
 extend type Mutation {
-  "Queues a delivery of the head of one of the repository's environments' branch for the viewer, superseding its deliveries that haven't started applying, and answers it; takes delivery.run. A paused environment is refused (CONFLICT, environment.paused)."
+  "Queues a delivery of the head of one of the repository's environments' branch, or of the tag an environment of tags was last given, for the viewer, superseding its deliveries that haven't started applying, and answers it; takes delivery.run. A paused environment is refused (CONFLICT, environment.paused)."
   redeliver(repositoryID: ID!, environmentID: ID!): Delivery!
   "Pauses one of the repository's environments for the viewer, which then takes no delivery until resumed, cancelling those that haven't started applying, and answers it as it now is; takes delivery.run. A paused one is refused (CONFLICT, environment.paused)."
   pauseEnvironment(repositoryID: ID!, environmentID: ID!): Environment!
-  "Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head, and answers it as it now is; takes delivery.run. One that isn't paused is refused (CONFLICT, environment.not_paused)."
+  "Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head, or of the tag it was last given, and answers it as it now is; takes delivery.run. One that isn't paused is refused (CONFLICT, environment.not_paused)."
   resumeEnvironment(repositoryID: ID!, environmentID: ID!): Environment!
   "Queues one of the repository's deliveries that waits for a member, its tip pushed from outside the organization, for the viewer, and answers it as it now is; takes delivery.run. One that doesn't wait is refused (CONFLICT, delivery.not_waiting)."
   startDelivery(repositoryID: ID!, number: Int!): Delivery!
@@ -14561,7 +14561,7 @@ type Environment {
   namespace: String!
   "Where it answers, its target's url in the default branch's /cobranch.yaml with its variables expanded; null when the target has none."
   url: String
-  "The roots its branch's head renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned."
+  "The roots its branch's head, or the commit of its tag, renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned."
   renders: [Render!]!
   "What it holds, in the order its last apply applied it, each with its health as last read."
   objects: [EnvironmentObject!]! @visitor
@@ -14686,7 +14686,7 @@ type DeliveryTarget {
   url: String
 }
 
-"Whether an environment's cluster holds its branch's newest commit."
+"Whether an environment's cluster holds its branch's newest commit, or its tag's."
 enum EnvironmentSync {
   SYNCED
   "A newer commit waits, or its last delivery failed."
@@ -14695,7 +14695,7 @@ enum EnvironmentSync {
 
 "Where an environment's reconciliation stands."
 enum EnvironmentState {
-  "Its cluster holds its branch's newest commit as rendered."
+  "Its cluster holds its branch's newest commit, or its tag's, as rendered."
   SYNC
   "A newer commit waits, its cluster differs from the render, or a failed delivery waits for its next try."
   DRIFT

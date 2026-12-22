@@ -59,9 +59,10 @@ VALUES (@id, @org_id, @repo_id, @target_id, sqlc.narg(branch), @cluster_secret_i
     sqlc.narg(buckets_drift_interval_seconds))
 RETURNING *;
 
--- SetNamespaceLabels keeps an environment's target's namespace labels as the default branch now sets them.
+-- SetNamespaceLabels keeps a target's live environments' namespace labels as the default branch now sets them.
 -- name: SetNamespaceLabels :exec
-UPDATE environments SET namespace_labels = @namespace_labels WHERE id = @id AND namespace_labels <> @namespace_labels;
+UPDATE environments SET namespace_labels = @namespace_labels
+WHERE target_id = @target_id AND deleted_at IS NULL AND namespace_labels <> @namespace_labels;
 
 -- SetEnvironmentNamespace gives an environment that has no namespace, made while its target had Terraform roots alone,
 -- the cluster and namespace its target now names: nothing of it is anywhere to move. No row for one that has a

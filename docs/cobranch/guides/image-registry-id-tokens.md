@@ -22,7 +22,7 @@ sequenceDiagram
 | --- | --- |
 | The issuer | `<REST API URL>/v1/oidc/orgs/<organization ID>`, as for [a job's ID tokens](run-id-tokens.md#what-you-need): the same issuer signs a delivery's. |
 | The installation | A public REST API URL the cloud can reach, and a secrets key. |
-| The environment's ID | `GET /v1/orgs/<org>/repos/<repo>/environments` lists each environment with its `id`. Grant on it, never on the name. |
+| The environment's ID | `GET /v1/orgs/<org>/repos/<repo>/environments` lists each environment with its `id`. Grant on it, never on the name, except for [an environment of tags](#an-environment-of-tags). |
 | A token endpoint | One that speaks OAuth 2.0 token exchange ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)) and answers an access token the registry takes as a password. |
 
 ## What the token says
@@ -32,12 +32,12 @@ The token is [a delivery's](run-id-tokens.md#from-a-deliverys-terraform-roots):
 | Claim | Holds |
 | --- | --- |
 | `environment`, `environment_id` | The environment's name in `/cobranch.yaml` and its ID |
-| `ref`, `sha` | The environment's branch as a full ref, and the commit whose image is copied |
+| `ref`, `ref_type`, `sha` | The environment's branch as a full ref, `branch`, or the tag a delivery of tags copies, `tag`, and the commit whose image is copied |
 | `action` | `apply` when the delivery copies, `plan` when a dry one only looks |
 | `workspace` | Empty, unless the delivery also runs Terraform roots |
 | `repo_id`, `org_id`, `delivery_id` | The repository, the organization and the delivery |
 
-Match on IDs: a name can be given to another environment, and a slug to another repository.
+Match on IDs: a name can be given to another environment, and a slug to another repository. An environment of tags is the exception.
 
 ## `/cobranch.yaml`
 
@@ -102,6 +102,10 @@ A branch can't change any of it: a delivery reads these keys from `main` alone.
 4. Deliver. The root's log says `Signing in to the destinations' registry with an ID token for …`, and a refusal carries the endpoint's own words, such as `invalid_grant` when the provider's condition turns the token away.
 
 **Not run end to end.** These steps follow Google's documentation of workload identity federation, the Security Token Service and Artifact Registry's `oauth2accesstoken` sign-in; nobody has yet delivered an image to Artifact Registry with them. The step most likely to need a change is the last: the exchange answers a *federated* token, and whether Artifact Registry's Docker sign-in takes it without a service account in between is confirmed only by third-party write-ups. If it refuses, the registry needs a token made by impersonating a service account, which the pod doesn't do ([open question](../designs/image-delivery.md#open-questions)).
+
+### An environment of tags
+
+An [environment of tags](../designs/delivery.md#tags), which publishes each version's image, is made with the first tag that reaches it, whose delivery needs the grant already. Grant it by the repository, its name and `ref_type` instead of `environment_id`, as [a delivery of a tag](run-id-tokens.md#from-a-delivery-of-a-tag) shows for Artifact Registry: only `main`'s file names environments, so that grant holds to the tags the environment takes.
 
 ## Other registries
 
