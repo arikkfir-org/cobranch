@@ -387,7 +387,7 @@ flowchart LR
 
 - **Attention** weighs the 200 branches that moved last in the repositories the viewer reads, and lists at most 20 that
   need them, by need (fix, review, merge, watch), then the latest moved first. A head is the viewer's when its commit's
-  author is their principal; reviewing needs `reviews.submit` and an unmet approvals check, and merging `repo.merge`.
+  author is their principal; reviewing needs `reviews.submit` and an unmet approvals check, and merging `repo.merge` and a Ready branch the [merge queue](merge-queue.md) doesn't hold already.
   Each comes with its branch, status and checks, so a client can say why without asking again.
 - **Activity** is what happened in those repositories: pushes, with the refs they moved and how many commits they
   brought; merges into `main`, a push that brought branches' heads into it; reviews, with the live branch at the

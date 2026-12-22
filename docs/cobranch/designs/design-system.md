@@ -318,6 +318,7 @@ by default, and the quiet variant, a dot and a word, in lists.
 | Branch | Processing | `loader-circle` | info |
 | Branch | Blocked | `octagon-alert` | danger |
 | Branch | Ready | `circle-check` | success |
+| Branch | In queue | `list-ordered` | info |
 | Branch | Empty | `circle-dashed` | neutral |
 | Branch | Merged | `git-merge` | inverse (ink) |
 | Annotation | Pending | `clock` | neutral |

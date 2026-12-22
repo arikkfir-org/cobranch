@@ -87,6 +87,15 @@ func TestAttention(t *testing.T) {
 				f.branch(f.website, "wip/theirs", f.ann, code.StatusProcessing, 1)
 				f.branch(f.website, "broken/theirs", f.ann, code.StatusBlocked, 2, code.Check{Kind: code.CheckAnnotation, Name: "ci/test", Status: code.AnnotationFailed})
 			}},
+		{name: "a Ready branch in the merge queue waits for no one's merge",
+			setup: func(f *attentionFixture) {
+				f.branch(f.website, "queued/theirs", f.ann, code.StatusReady, 1)
+				f.store.UpdateBranch(f.website, "queued/theirs", func(b *code.Branch) {
+					b.AutoMerge = &code.AutoMerge{Queue: &code.QueuePlace{Position: 1}}
+				})
+				f.branch(f.website, "ready/theirs", f.ann, code.StatusReady, 2)
+			},
+			want: []string{"merge website ready/theirs"}},
 		{name: "a repository one only reads asks for no merge and no review",
 			setup: func(f *attentionFixture) {
 				f.branch(f.book, "ready/theirs", f.ann, code.StatusReady, 1)
