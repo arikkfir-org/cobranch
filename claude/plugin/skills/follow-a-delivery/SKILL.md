@@ -33,7 +33,7 @@ A succeeded delivery of a commit means the change is live in that target: say so
 
 1. `list_delivery_roots`: each root, in the order it ran, with its state and why it ended. A root waits for the roots it depends on, so look at the first that failed.
 2. `read_delivery_logs` reads every root's logs, last lines first; `read_delivery_log` reads one root's container, `render` for a Kubernetes root's render, an image root's copy and a bucket root's upload, and `terraform` for a Terraform root's command.
-3. `list_delivery_terraform_roots`: what each Terraform root planned to add, change and destroy. `list_delivery_bucket_roots`: what each bucket root synced, each object written, unchanged or deleted. `list_delivery_image_roots`: what each image root copied, with the digest at its source and at each destination.
+3. `list_delivery_terraform_roots`: what each Terraform root planned to add, change and destroy, how its apply ended for each resource, a failed one with Terraform's error, and its outputs, a sensitive one's value never. `list_delivery_bucket_roots`: what each bucket root synced, each object written, unchanged or deleted. `list_delivery_image_roots`: what each image root copied, with the digest at its source and at each destination.
 4. `get_environment`, `list_environment_objects` and `list_environment_releases`: what the environment holds now, each object's health and each Helm release's status.
 
 ## 3. Act on it

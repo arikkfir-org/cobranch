@@ -346,8 +346,8 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
 
 - **Plan and apply run in a pod** in the organization's [job namespace](jobs.md#job-namespaces), the root's own: its
   container `terraform` runs `options.terraform.image`, an init container copies `cobranch` in (`cobranch install`), and
-  `cobranch terraform` drives the command: `init`, `workspace select -or-create`, `plan -out`, `show -json`, `apply` of
-  that plan. The image must hold the command and a shell-less binary is enough. The installation bounds the container:
+  `cobranch terraform` drives the command: `init`, `workspace select -or-create`, `plan -out`, `show -json`, `apply -json`
+  of that plan, and `output -json` ([how an apply ended](#how-an-apply-ended)). The image must hold the command and a shell-less binary is enough. The installation bounds the container:
   an hour (`delivery.terraform.timeout`) and its memory (`delivery.terraform.resources`). Providers are code the
   repository downloads, so they never run in the controller. Cobranch ships neither Terraform nor OpenTofu, parses no
   HCL and keeps no state: the root's own backend does.
@@ -356,8 +356,9 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
 - **The apply applies the saved plan,** the one shown: no second plan runs between.
 - **The pod reports a summary, never the plan,** with the delivery's own token, as each root is planned, starts to apply
   and ends (`POST …/deliveries/{number}/terraform-roots`; `GET` lists them for whoever reads the delivery): each
-  resource's address, its actions and the names of the attributes that change, at most 500 resources of 50 attributes.
-  `terraform show -json` prints sensitive values in plain text, so the plan stays in the pod.
+  resource's address, its actions and the names of the attributes that change, at most 500 resources of 50 attributes,
+  then how the apply ended for each, and the root's outputs. `terraform show -json` prints sensitive values in plain
+  text, so the plan stays in the pod.
 - **The delivery's log shows the plan and the apply,** per root: what the commit would change in its environment, then
   what it changed. Values of `env` that come from secrets are masked in it.
 - **Observing is a delivery that only plans,** every `options.terraform.driftInterval`: a root whose plan holds changes
@@ -383,6 +384,36 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
 
 The plan applied is the plan uploaded and shown, never a second, fresher one. Each root runs in a pod of its own, once
 the roots it depends on succeeded.
+
+### How an apply ended
+
+A Terraform root's card lists each resource its plan touches with how the apply ended for it, and the root's outputs,
+so that a failed apply says what it changed before it stopped without anyone reading its log.
+
+```mermaid
+flowchart LR
+  A["apply -json<br/>of the saved plan"] -->|each event's message| L[The pod's log]
+  A -->|"apply_complete, apply_errored,<br/>an error's address"| R["Each resource: applied,<br/>failed with Terraform's error,<br/>or unreached"]
+  O["output -json, after an apply that succeeded<br/>or a plan with no changes"] -->|"names, and values<br/>of those not sensitive"| P[The root's last report]
+  R --> P
+  P --> S["delivery_terraform_roots<br/>resources, outputs"] --> API["GET …/terraform-roots<br/>REST, MCP"]
+```
+
+| Result | When |
+| --- | --- |
+| `applied` | Every action the plan does to it completed; all did when the apply succeeded |
+| `failed` | Terraform reported an error for it, kept with it (its summary and detail, at most 4096 bytes), or the apply stopped between its actions, a replacement deleted and not yet created again |
+| `unreached` | The apply failed before it got to it |
+
+- **The log stays one a person reads:** the pod writes each event's message to it, as a plain apply would print it.
+- **A failed root's last report keeps its plan and those results;** before, it said only that the root failed.
+- **Outputs are read once the root holds what its commit says,** after an apply that succeeded or a plan with no
+  changes, into the report and never the log. At most 100, each value as text (a string as it is, anything else as
+  JSON), cut at 4096 bytes. A read that fails reports none and says why in the log: the apply stands.
+- **A sensitive output's value never leaves the pod:** the report names it alone, and the service refuses a report that
+  carries one's value (`outputs.invalid`). Terraform refuses an output that holds a sensitive value without being
+  marked so, so a value shown is one the root's author published. Visitors read no Terraform root's report.
+- **REST and MCP answer both;** GraphQL has never answered Terraform roots' reports.
 
 ### ID tokens
 

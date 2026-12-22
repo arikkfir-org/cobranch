@@ -44,9 +44,13 @@ func (s *CodeStore) ReportTerraformRoot(ctx context.Context, deliveryID uuid.UUI
 		if err != nil {
 			return fmt.Errorf("writing Terraform root %s's resources: %w", report.Name, err)
 		}
+		outputs, err := json.Marshal(append([]code.TerraformOutput{}, report.Outputs...))
+		if err != nil {
+			return fmt.Errorf("writing Terraform root %s's outputs: %w", report.Name, err)
+		}
 		err = q.UpsertTerraformRoot(ctx, queries.UpsertTerraformRootParams{DeliveryID: deliveryID, OrgID: row.OrgID, Name: report.Name,
 			Position: int32(position), State: string(report.State), AddCount: count32(report.AddCount), //nolint:gosec // a root's place in a short list
-			ChangeCount: count32(report.ChangeCount), DestroyCount: count32(report.DestroyCount), Resources: resources})
+			ChangeCount: count32(report.ChangeCount), DestroyCount: count32(report.DestroyCount), Resources: resources, Outputs: outputs})
 		if err != nil {
 			return fmt.Errorf("keeping delivery %s's report of Terraform root %s: %w", deliveryID, report.Name, err)
 		}
@@ -81,6 +85,9 @@ func (s *CodeStore) TerraformRoots(ctx context.Context, deliveryID uuid.UUID) ([
 			ChangeCount: int(row.ChangeCount), DestroyCount: int(row.DestroyCount), ReportedAt: row.ReportedAt}
 		if err := json.Unmarshal(row.Resources, &report.Resources); err != nil {
 			return nil, fmt.Errorf("decoding Terraform root %s's resources: %w", row.Name, err)
+		}
+		if err := json.Unmarshal(row.Outputs, &report.Outputs); err != nil {
+			return nil, fmt.Errorf("decoding Terraform root %s's outputs: %w", row.Name, err)
 		}
 		reports = append(reports, report)
 	}
