@@ -32,13 +32,58 @@ func (s *Service) runRoots(ctx context.Context, w Working, pods map[uuid.UUID]ru
 	}
 	roots := held.Roots
 	heldUntil, err := s.keepLease(ctx, w.ID, leaseUntil, func(ctx context.Context) error {
-		return s.advance(ctx, held.Delivery, roots, pods)
+		err := s.advance(ctx, held.Delivery, roots, pods)
+		return errors.Join(err, wrapIf(s.store.SayDoing(ctx, w.ID, doing(roots, held.Delivery.DryRun)), "saying what delivery "+w.ID.String()+"'s roots are doing"))
 	})
 	if err == nil && !slices.ContainsFunc(roots, func(r Root) bool { return !r.State.ended() }) {
 		// The delivery's own apply keeps a lease of its own.
 		err = s.endRoots(ctx, w, roots)
 	}
 	return errors.Join(err, wrapIf(s.store.ReleaseRoots(ctx, w.ID, heldUntil), "letting go of delivery "+w.ID.String()+"'s roots"))
+}
+
+// doing says what a rendering delivery's roots are doing, for someone watching it: what those that run do, each
+// said once in the roots' order, or, while none runs, what those still waiting will. It is empty when that is
+// rendering alone, which the delivery's state says already. A dry delivery's roots only look.
+func doing(roots []Root, dry bool) string {
+	for _, states := range [][]RootState{{RootRunning, RootApplying}, {RootWaiting}} {
+		var said []string
+		for _, r := range roots {
+			if does := r.does(dry); slices.Contains(states, r.State) && !slices.Contains(said, does) {
+				said = append(said, does)
+			}
+		}
+		if len(said) > 0 && !slices.Equal(said, []string{"rendering"}) {
+			return strings.Join(said, ", ")
+		}
+		if len(said) > 0 {
+			return ""
+		}
+	}
+	return ""
+}
+
+// does is what r's pod does, or the controller with its render; in a dry delivery, what it looks at.
+func (r Root) does(dry bool) string {
+	switch {
+	case r.State == RootApplying:
+		return "applying"
+	case r.Bucket && dry:
+		return "comparing files"
+	case r.Bucket:
+		return "publishing files"
+	case r.Image && dry:
+		return "comparing images"
+	case r.Image:
+		return "copying images"
+	case r.Terraform && dry:
+		return "planning with Terraform"
+	case r.Terraform:
+		return "running Terraform"
+	case r.Helm:
+		return "running Helm"
+	}
+	return "rendering"
 }
 
 // advance is runRoots for a delivery d it holds, whose roots are roots, which it moves on in place. A root it fails to

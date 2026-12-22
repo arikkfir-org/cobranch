@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -951,7 +952,8 @@ func deliveryAnnotation(state code.DeliveryState, reason string) code.Annotation
 	case code.DeliveryWaiting:
 		return code.AnnotationInput{Status: code.AnnotationPending, Summary: capitalize(reason)}
 	case code.DeliveryRendering, code.DeliveryApplying:
-		return code.AnnotationInput{Status: code.AnnotationInProgress, Summary: capitalize(string(state))}
+		// A rendering delivery's reason is what its roots are doing, where that isn't rendering.
+		return code.AnnotationInput{Status: code.AnnotationInProgress, Summary: capitalize(cmp.Or(reason, string(state)))}
 	case code.DeliverySucceeded:
 		return code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: capitalize(reason)}
 	}

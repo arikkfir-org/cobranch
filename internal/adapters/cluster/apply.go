@@ -74,19 +74,37 @@ func (c *Cluster) apply(ctx context.Context, env Environment, renderedObjects []
 			}
 			waited = true
 		}
-		appliedObject, err := c.client(o.resource, o.namespaced, o.u.GetNamespace()).Apply(ctx, o.u.GetName(), o.u,
-			metav1.ApplyOptions{FieldManager: FieldManager, Force: true})
+		ref, err := c.applyObject(ctx, o)
 		if err != nil {
-			return refs, fmt.Errorf("applying %s: %w", o, err)
+			return refs, err
 		}
-		ref := refOf(appliedObject)
-		ref.Action = actionOf(o.live, appliedObject)
 		refs = append(refs, ref)
 	}
 	if !waited {
 		return refs, c.established(ctx, refs)
 	}
 	return refs, nil
+}
+
+// applyObject server-side applies one object and answers it with what the apply did to it. It reads the object just
+// before, as the read that checked its ownership is as old as the whole check: a controller that wrote the object's
+// status since would make an apply that changed nothing read as one that did.
+func (c *Cluster) applyObject(ctx context.Context, o object) (Ref, error) {
+	client := c.client(o.resource, o.namespaced, o.u.GetNamespace())
+	live, err := client.Get(ctx, o.u.GetName(), metav1.GetOptions{})
+	switch {
+	case apierrors.IsNotFound(err):
+		live = nil
+	case err != nil:
+		return Ref{}, fmt.Errorf("reading %s before applying it: %w", o, err)
+	}
+	appliedObject, err := client.Apply(ctx, o.u.GetName(), o.u, metav1.ApplyOptions{FieldManager: FieldManager, Force: true})
+	if err != nil {
+		return Ref{}, fmt.Errorf("applying %s: %w", o, err)
+	}
+	ref := refOf(appliedObject)
+	ref.Action = actionOf(live, appliedObject)
+	return ref, nil
 }
 
 // actionOf is what an apply that answered applied did to an object the cluster held as live before it, nil for none:
