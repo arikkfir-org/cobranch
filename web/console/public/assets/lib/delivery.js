@@ -5,7 +5,7 @@ import { h, replaceKeepingScroll } from "./dom.js";
 import { cantStart, cantStartText, capitalized, doing, fromNow, plural, subject, whenExactly } from "./format.js";
 import { rootCard } from "./deliveryroots.js";
 import { awaitedRuns, busyDelivery, rootWaitNote, waitParts, waitReason } from "./deliverywaits.js";
-import { deliveryGlyphs, dryBadge, emptyCentred, ended, sha, took, tries, wouldChange } from "./environments.js";
+import { deliveryGlyphs, dryBadge, emptyCentred, ended, sha, tagLink, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { newLines, shownLog } from "./livelog.js";
@@ -118,12 +118,12 @@ function stateBadge(d) {
   return h("span", { class: "badge tone-" + (tone || "neutral"), title: d.reason && !said ? capitalized(plainText(d.reason)) : null }, icon(glyph), said || word);
 }
 
-// metaLine is the line under a delivery's title: its branch and its commit, linked, then the commit's subject, or that
-// it tears its environment down, what queued it and who started it, and when it started and how long it took, or
-// that it hasn't.
-// Copy branch name follows the branch. A merge queue candidate's delivery shows the queued branch and the candidate
-// instead, with no Copy branch name: the candidate's own branch is hidden. A visitor's candidate names the merge queue
-// in place of the queued branch.
+// metaLine is the line under a delivery's title: its branch, or the tag it delivers, and its commit, linked, then the
+// commit's subject, or that it tears its environment down, what queued it and who started it, and when it started and
+// how long it took, or that it hasn't.
+// Copy branch name follows the branch, and Copy tag name the tag. A merge queue candidate's delivery shows the queued
+// branch and the candidate instead, with no Copy branch name: the candidate's own branch is hidden. A visitor's
+// candidate names the merge queue in place of the queued branch.
 function metaLine(at, d, e) {
   const candidate = candidateFor(e && e.candidate, d.branch);
   const parts = [d.kind === "teardown" ? "tears down what the environment holds" : d.subject ? subject(d.subject) : null,
@@ -131,8 +131,8 @@ function metaLine(at, d, e) {
   if (d.state === "waiting") parts.push("waiting for a member to start it");
   else if (!d.startedAt) parts.push(h("span", { title: whenExactly(d.queuedAt) }, "queued " + fromNow(d.queuedAt)));
   else parts.push(h("span", { title: whenExactly(d.startedAt) }, "started " + fromNow(d.startedAt)), took(d.startedAt, d.endedAt));
-  return h("p", { class: "run-meta" }, icon("git-branch"),
-    candidate ? candidateParts(at, candidate)
+  return h("p", { class: "run-meta" }, icon(d.tag ? "tag" : "git-branch"), d.tag ? tagLink(at, d.tag)
+    : candidate ? candidateParts(at, candidate)
       : [h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch)],
     d.sha ? sha(at, d.sha) : null,
     h("span", { class: "run-meta-text" }, parts.filter(Boolean).map((p) => ["· ", p, " "])));

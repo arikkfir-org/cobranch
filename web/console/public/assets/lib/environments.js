@@ -1,6 +1,6 @@
 import { plainText } from "./ansi.js";
 import { api, apiPage } from "./api.js";
-import { copyBranchName } from "./code.js";
+import { copyBranchName, copyTagName } from "./code.js";
 import { queuedNote } from "./deliverywaits.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
@@ -143,14 +143,15 @@ const clusterName = (t, own) => t.clusterName ? t.clusterName + " (secret)" : t.
   : h("span", { class: own ? null : "environment-quiet" }, own || "This installation");
 
 // why is why an environment is torn down: its branch is gone, or, while the branch lives, main's targets no longer give
-// it one.
-const why = (live) => (live ? "main stopped matching the branch" : "the branch was archived");
+// it one. An environment of tags is torn down when main drops it or its tags.
+const why = (e, live) => (!e.branch ? "main dropped it or its tags" : live ? "main stopped matching the branch" : "the branch was archived");
 
 // tornDown says when e is torn down: once its branch is gone, or main's targets no longer give it one, and while a
 // teardown runs, why it does. live is whether its branch still is.
 function tornDown(e, list, live) {
   const teardown = list[0] && list[0].kind === "teardown" && !ended(list[0]) ? list[0] : null;
-  if (teardown) return "Now: " + why(live) + " " + fromNow(teardown.queuedAt);
+  if (teardown) return "Now: " + why(e, live) + " " + fromNow(teardown.queuedAt);
+  if (!e.branch) return "When main drops it or its tags";
   return e.branch === "main" ? "When main stops matching it" : "When the branch is archived, or when main stops matching it";
 }
 
@@ -225,7 +226,7 @@ function deliveryRow({ path, at, can, fail }, e, d, live) {
   const [glyph, tone, word] = d.kind === "teardown" && d.state !== "failed" ? ["trash-2", null, "Teardown"] : deliveryGlyphs[d.state];
   const mark = icon(glyph, capitalized(doing(d)) || word + (d.reason ? ": " + plainText(d.reason) : ""));
   if (tone) mark.classList.add("tone-" + tone);
-  const what = d.kind === "teardown" ? h("span", { class: "delivery-subject" }, "Teardown: " + why(live))
+  const what = d.kind === "teardown" ? h("span", { class: "delivery-subject" }, "Teardown: " + why(e, live))
     : [sha(at, d.sha), h("span", { class: "delivery-subject", title: d.subject }, d.subject)];
   const [aside, danger] = deliveryAside(d);
   const start = d.state === "waiting" && can("delivery.run") ? h("button", { class: "btn btn-primary btn-sm", type: "button",
@@ -277,7 +278,7 @@ function actions(ctx, e, list, page) {
   const may = can("delivery.run");
   const tearing = list[0] && list[0].kind === "teardown" && !ended(list[0]);
   const name = e.target.displayName + " of " + branchName(e);
-  const head = candidateFor(e.candidate, e.branch) ? "the candidate's commit" : "the head of " + e.branch;
+  const head = candidateFor(e.candidate, e.branch) ? "the candidate's commit" : e.branch ? "the head of " + e.branch : "tag " + e.tag;
   const open = e.url && !tearing ? h("a", { class: "btn btn-sm", href: e.url, target: "_blank", rel: "noopener", title: "Open " + e.url }, icon("globe"), "Open") : null;
   const main = !may ? null : e.paused ? h("button", { class: "btn btn-primary btn-sm", type: "button", disabled: tearing, title: "Resume " + name + " and deliver " + head,
     onclick: (ev) => act(ctx, e, "resume", ev.currentTarget) }, icon("play"), "Resume")
@@ -293,11 +294,11 @@ function actions(ctx, e, list, page) {
   return [open, main, more];
 }
 
-// environmentCard is e's card: its target, and its branch on its own page; Open, Sync now or Resume, and its menu;
+// environmentCard is e's card: its target, and its branch or tag on its own page; Open, Sync now or Resume, and its menu;
 // its status; its facts; its Helm releases, for a member; its objects; and its deliveries, which it follows with
 // ctx.follow(path, tag) as an apply progresses. head is its branch's head, when known, and live whether the branch
 // still is.
-// On its own page, Copy branch name follows the branch.
+// On its own page, Copy branch name follows the branch, and Copy tag name the tag.
 export async function environmentCard(ctx, e, { page = false, head = "", live = true } = {}) {
   const { path, at, follow, orgCan } = ctx;
   const visitor = !orgCan("org.read");
@@ -313,7 +314,7 @@ export async function environmentCard(ctx, e, { page = false, head = "", live = 
   const objects = objectsAnswer.data.objects;
   const releases = releasesAnswer ? releasesAnswer.data.releases : [];
   const list = first.data.deliveries;
-  const title = h("h2", { class: "card-title" }, e.target.displayName, page ? [icon("git-branch"), environmentBranch(at, e)] : null);
+  const title = h("h2", { class: "card-title" }, e.target.displayName, page ? [icon(e.branch ? "git-branch" : "tag"), environmentBranch(at, e)] : null);
   return h("section", { class: "card environment-card", "aria-label": e.target.displayName + " of " + branchName(e) },
     h("div", { class: "card-header" }, title, actions(ctx, e, list, page)),
     h("div", { class: "environment-status" }, statusLines(at, e, list, head)),
@@ -330,18 +331,23 @@ function shortStanding(at, e) {
   return [d ? h("a", { class: "environment-delivery", href: at.delivery(e.id, d.number), "data-nav": "", title: "Open #" + d.number + ": its roots and their logs" }, "#" + d.number) : null, text];
 }
 
-// branchName is the branch an environment delivers, as text. A merge queue candidate's environment names the queued
-// branch and the candidate instead, since the candidate's own branch is hidden.
+// branchName is the branch an environment delivers, as text, or the tag an environment of tags was last given. A merge
+// queue candidate's environment names the queued branch and the candidate instead, since the candidate's own branch is
+// hidden.
 function branchName(e) {
   const candidate = candidateFor(e.candidate, e.branch);
-  return candidate ? candidateName(candidate) : e.branch;
+  return candidate ? candidateName(candidate) : e.branch || e.tag;
 }
+
+// tagLink is the tag an environment or a delivery runs, linking to its history, then Copy tag name.
+export const tagLink = (at, tag) => [h("a", { class: "environment-branch", href: at.history(tag), "data-nav": "", title: "Tag " + tag }, tag), copyTagName(tag)];
 
 // environmentBranch is the branch an environment delivers, linking to its page on tab, then Copy branch name. A merge
 // queue candidate's environment shows the queued branch and the candidate instead. It has no Copy branch name, since
 // the candidate's own branch is hidden. A visitor's candidate names the merge queue in place of the queued branch, with
-// no link.
+// no link. An environment of tags shows the tag it was last given.
 function environmentBranch(at, e, tab) {
+  if (!e.branch) return e.tag ? tagLink(at, e.tag) : null;
   const candidate = candidateFor(e.candidate, e.branch);
   if (!candidate) return [h("a", { class: "environment-branch", href: at.branchPage(e.branch, tab), "data-nav": "" }, e.branch), copyBranchName(e.branch)];
   if (!candidate.branch) return h("span", { class: "candidate-tag" }, "merge queue · " + candidateWords(candidate));
@@ -350,13 +356,13 @@ function environmentBranch(at, e, tab) {
 }
 
 // environmentRow is e's row in the Delivery page's Environments card: its target, linking to its page, its health,
-// how it stands and its branch; where it answers, the commit it holds and its newest delivery, linking to its page; and Open, until a
+// how it stands and its branch or tag; where it answers, the commit it holds and its newest delivery, linking to its page; and Open, until a
 // teardown deletes it.
-// Copy branch name follows the branch.
+// Copy branch name follows the branch, and Copy tag name the tag.
 const environmentRow = (at, e) => h("li", { class: "card-row environment-row" }, icon("globe"),
   h("div", { class: "card-row-text" },
     h("div", { class: "card-row-title" }, h("a", { class: "environment-name", href: at.environment(e.id), "data-nav": "" }, e.target.displayName),
-      healthBadge(e.health), stateBadge(e, e.latestDelivery), icon("git-branch"), environmentBranch(at, e, "environment")),
+      healthBadge(e.health), stateBadge(e, e.latestDelivery), icon(e.branch ? "git-branch" : "tag"), environmentBranch(at, e, "environment")),
     h("div", { class: "card-row-meta environment-meta" }, e.url ? [h("span", {}, e.url), "·"] : null, e.revision ? sha(at, e.revision) : null,
       h("span", { class: e.latestDelivery && e.latestDelivery.state === "failed" ? "tone-danger" : null }, shortStanding(at, e)))),
   h("div", { class: "card-row-actions" }, e.url && !(e.latestDelivery && e.latestDelivery.kind === "teardown" && !ended(e.latestDelivery))
@@ -372,12 +378,14 @@ export function environmentsCard(at, envs) {
 }
 
 // targetsCard lists the targets main's /cobranch.yaml declares, their variables unexpanded: to a visitor, without
-// their clusters, and without how to change them.
+// their clusters, and without how to change them. Each says the branches it delivers, or its tags and the branch that
+// must reach their commits.
 export function targetsCard(at, targets, visitor) {
-  const row = (t) => h("tr", {}, h("td", { class: "environment-target" }, t.name), h("td", { class: "cell-mono" }, t.branches.join(", ")),
+  const delivers = (t) => (t.tags.length ? "tags " + t.tags.join(", ") + (t.reachableFrom ? " on " + t.reachableFrom : "") : t.branches.join(", "));
+  const row = (t) => h("tr", {}, h("td", { class: "environment-target" }, t.name), h("td", { class: "cell-mono" }, delivers(t)),
     visitor ? null : h("td", {}, clusterName(t)), h("td", { class: "cell-mono" }, t.namespace), h("td", { class: "cell-mono", title: t.url || null }, t.url || ""));
   return h("section", { class: "card targets-card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Targets")),
-    h("table", { class: "table targets-table" + (visitor ? " targets-table-public" : "") }, h("thead", {}, h("tr", {}, ["Target", "Branches", visitor ? null : "Cluster", "Namespace", "URL"].filter(Boolean).map((c) => h("th", {}, c)))),
+    h("table", { class: "table targets-table" + (visitor ? " targets-table-public" : "") }, h("thead", {}, h("tr", {}, ["Target", "Delivers", visitor ? null : "Cluster", "Namespace", "URL"].filter(Boolean).map((c) => h("th", {}, c)))),
       h("tbody", {}, targets.map(row))),
     h("p", { class: "card-body card-note" }, h("span", {}, "Declared under ", h("code", {}, "delivery"), " in ", h("a", { href: at.blob("main", "cobranch.yaml"), "data-nav": "" },
       h("code", {}, "/cobranch.yaml")), " on main." + (visitor ? "" : " Change the file on main to add, rename or drop a target; a branch’s own targets count for nothing."))));

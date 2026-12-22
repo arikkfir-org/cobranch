@@ -57,8 +57,8 @@ async function environmentPage(ctx, id) {
     if (err.status !== 404 && err.status !== 400) throw err;
     return [h("div", { class: "environment-page" }, back, emptyCentred("globe", "No such environment", "This repository has no such environment, or it was torn down."))];
   }
-  // Whether its branch still is, which says why a teardown deletes it.
-  const live = await api("GET", ctx.path + "/branches/" + encodeURIComponent(e.branch)).then(() => true, (err) => {
+  // Whether its branch still is, which says why a teardown deletes it; an environment of tags has none.
+  const live = !e.branch || await api("GET", ctx.path + "/branches/" + encodeURIComponent(e.branch)).then(() => true, (err) => {
     if (err.status === 404) return false;
     throw err;
   });

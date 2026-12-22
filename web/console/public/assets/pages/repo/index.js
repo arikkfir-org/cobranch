@@ -3,7 +3,7 @@ import { api } from "../../lib/api.js";
 import { archivedCount, archivedList, stateSwitch } from "../../lib/archived.js";
 import { autoMergedFor, autoMergedHow } from "../../lib/automerge.js";
 import { archiveDialog, branchBadge, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
-import { copyBranchName } from "../../lib/code.js";
+import { copyBranchName, copyTagName } from "../../lib/code.js";
 import { h } from "../../lib/dom.js";
 import { fromNow, plural, shortSHA } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
@@ -193,18 +193,18 @@ const factRow = (label, value) => h("div", { class: "fact-row" }, h("dt", {}, la
 
 // environmentsCard lists the environments the repository's branches deliver to, each its branch's name and how it
 // stands (Environment rows, until the Patterns page draws them), with a link to Delivery. A merge queue candidate's
-// environment names the queued branch and the candidate.
-// Copy branch name follows each name, but not a candidate's.
+// environment names the queued branch and the candidate, and an environment of tags the tag it was last given.
+// Copy branch name follows each name, but not a candidate's, and Copy tag name each tag.
 function environmentsCard(at, root, environments) {
   const targets = new Set(environments.map((e) => e.target.id)).size;
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Environments"),
     h("a", { class: "card-meta card-link", href: root + "/environments", "data-nav": "" }, "Delivery")),
   environments.length ? h("ul", { class: "list" }, environments.map((e) => {
     const candidate = candidateFor(e.candidate, e.branch);
-    const branch = candidate ? candidateName(candidate) : e.branch;
+    const branch = candidate ? candidateName(candidate) : e.branch || e.tag;
     return h("li", { class: "environment-row" },
       h("span", { class: "row-name" }, h("a", { class: "row-mono", href: at.environment(e.id), "data-nav": "", title: e.target.displayName + " · " + branch },
-        targets > 1 ? e.target.displayName + " · " + branch : branch), candidate ? null : copyBranchName(e.branch)),
+        targets > 1 ? e.target.displayName + " · " + branch : branch), candidate ? null : e.branch ? copyBranchName(e.branch) : copyTagName(e.tag)),
       environmentTag(e));
   }))
     : h("div", { class: "card-body" }, h("p", { class: "muted" }, "None yet. Each target main's /cobranch.yaml declares under delivery makes one for every branch it matches.")));
