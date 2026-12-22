@@ -82,15 +82,21 @@ const readOnlyBranchChat = "Threads on the branch show here, for everyone who re
 // branchSubject is a branch's conversation, as the pane shows it on the branch's pages and those of its commits,
 // files and runs (lib/pane.js): its chat, shared with everyone who reads the repository, agents included, to which a
 // viewer with messages.post posts, and which one with messages.moderate moderates. A branch that isn't live any more
-// shows its chat as it was, to be read; the pane asks whether it is only when it opens. headAuthorID, where the page
-// knows it, is the principal who wrote the branch's head, who resolves the review comments on it too.
+// shows its chat as it was, to be read; the pane asks whether it is only when it opens. headAuthorID is the principal
+// who wrote the branch's head, who resolves the review comments on it too: a page that read the branch passes it, and
+// the pane learns it from the branch it asks for as it opens.
 export function branchSubject(org, repo, path, at, name, can, headAuthorID) {
   const chat = path + "/branches/" + encodeURIComponent(name) + "/chat";
-  return { key: "branch:" + org.slug + "/" + repo.slug + "/" + name, title: name, code: true, scope: "Shared with everyone on the branch", chat, at,
+  const s = { key: "branch:" + org.slug + "/" + repo.slug + "/" + name, title: name, code: true, scope: "Shared with everyone on the branch", chat, at,
     post: can("messages.post"), moderate: can("messages.moderate"), headAuthorID, placeholder: "Message the branch",
     none: can("messages.post") ? "Start a thread here, or on lines of a file from its page on this branch." : readOnlyBranchChat,
-    gone: () => api("GET", path + "/branches/" + encodeURIComponent(name)).then(() => false, (err) => err.status === 404 ? true : Promise.reject(err)) };
+    gone: () => api("GET", path + "/branches/" + encodeURIComponent(name))
+      .then((b) => { s.headAuthorID = headAuthorOf(b); return false; }, (err) => err.status === 404 ? true : Promise.reject(err)) };
+  return s;
 }
+
+// headAuthorOf is the principal who wrote a branch's head, undefined when its author is nobody Cobranch knows.
+export const headAuthorOf = (b) => b.commit?.author?.principal?.id;
 
 // archivedSubject is an archived branch's conversation, as the pane shows it on the branch's page: the chat it had while
 // it lived, which stays open to those who post and moderate, and where Ask brings in an agent, as on a live branch, which
@@ -98,7 +104,7 @@ export function branchSubject(org, repo, path, at, name, can, headAuthorID) {
 export const archivedSubject = (org, repo, path, at, b, can) => ({
   key: "archived:" + org.slug + "/" + repo.slug + "/" + b.id, title: b.name, code: true, scope: "Shared with everyone on the branch",
   chat: path + "/archived-branches/" + b.id + "/chat", at, post: can("messages.post"), moderate: can("messages.moderate"),
-  placeholder: "Message the archived branch",
+  headAuthorID: headAuthorOf(b), placeholder: "Message the archived branch",
   none: can("messages.post") ? "Start a thread here: the branch is archived, and its conversation stays open." : readOnlyBranchChat,
 });
 

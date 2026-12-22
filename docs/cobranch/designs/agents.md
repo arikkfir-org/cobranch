@@ -62,8 +62,9 @@ their own.
 - **Messages are Markdown,** at most 20,000 characters, rendered as the Console renders READMEs, so a message's HTML is
   the same wherever it shows. A message can be edited by its author, and deleted by its author or a moderator; a deleted
   one leaves its place in the thread, saying who deleted it.
-- **Threads resolve.** Its starter resolves or reopens a thread with `messages.post`; anyone else needs
-  `messages.moderate`.
+- **Threads resolve.** Its starter resolves or reopens a thread with `messages.post`, and so does whoever wrote or
+  pushed a branch's head for a review's comment on that branch, which holds their merge
+  ([reviews](reviews.md#required-reviews)); anyone else needs `messages.moderate`.
 - **An anchor stays where it was made.** A thread that points at lines names the commit it read them at. When the branch
   moves on, the Console shows the thread on that commit, marked as on an older commit, rather than guessing where the
   lines went.
@@ -73,7 +74,7 @@ their own.
 | Who | May |
 | --- | --- |
 | `repo.read` | Read the branch's chat, live |
-| `messages.post` | Start threads, reply, edit and delete their own messages, resolve and reopen their own threads |
+| `messages.post` | Start threads, reply, edit and delete their own messages, resolve and reopen their own threads, and the review comments on a branch whose head they wrote or pushed |
 | `messages.moderate` | Delete anyone's messages, resolve and reopen anyone's threads |
 
 ### Live

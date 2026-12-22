@@ -100,13 +100,13 @@ branches:
 
 ![A push that moves main replaces the requirements with those of its /cobranch.yaml](branch-status/requirements.svg)
 
-No `/cobranch.yaml`, or one without `branches`, leaves every branch without requirements, but `main`'s merge queue.
+No `/cobranch.yaml`, or one without `branches`, leaves every branch without requirements, but `main`'s merge queue and its resolved review comments.
 
 - **Read where the push is.** When a push moves `main`, the Git server reads `/cobranch.yaml` at `main`'s new tip, and
   the push's transaction replaces the repository's parsed copy. The requirements in effect for a push are those before
   it, so a push that drops a requirement must meet it once more.
 - **A file that doesn't parse refuses the push** into `main`, naming the line, so the requirements in effect always
-  match the file. No file, or no `branches` key, means no requirements.
+  match the file. No file, or no `branches` key, means no requirements but `main`'s own two.
 - **A branch named there has merge requirements,** even an empty list: [a push into it](#by-a-push) must merge Ready
   branches. A branch not named has none, and anyone with `repo.push` moves it, as today. Only `/cobranch.yaml`'s
   `branches` key counts in this slice; jobs ([ENG-214](https://linear.app/arikkfir/issue/ENG-214)), path rules and the

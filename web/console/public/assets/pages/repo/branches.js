@@ -3,7 +3,7 @@ import { api, apiPage } from "../../lib/api.js";
 import { archivedNamed } from "../../lib/archived.js";
 import { autoMergeOffParts, autoMergedFor, autoMergedHow, mergeMethods } from "../../lib/automerge.js";
 import { branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat, reviewingCheck } from "../../lib/branches.js";
-import { branchSubject } from "../../lib/chat.js";
+import { branchSubject, headAuthorOf } from "../../lib/chat.js";
 import { copyBranchName } from "../../lib/code.js";
 import { dialog } from "../../lib/dialog.js";
 import { diffView } from "../../lib/diff.js";
@@ -94,7 +94,7 @@ async function tabContent(ctx, b, tab, envs) {
     const drafting = reviewDrafting(path, b, can);
     const branch = path + "/branches/" + encodeURIComponent(b.name);
     // Only a signed-in viewer keeps Viewed marks.
-    return [...await diffView(branch + "/diff", at, drafting, branchSubject(org, repo, path, at, b.name, can, b.commit?.author?.principal?.id), me ? branch + "/viewed" : null),
+    return [...await diffView(branch + "/diff", at, drafting, branchSubject(org, repo, path, at, b.name, can, headAuthorOf(b)), me ? branch + "/viewed" : null),
       b.commit ? commitReviews(path, b.commit, can, fail, drafting) : null];
   }
   if (tab === "jobs") return branchJobs(path, at, b, can, fail, ctx.follow);
