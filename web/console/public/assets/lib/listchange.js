@@ -78,3 +78,15 @@ export async function watchLists(read, lists, still, signal, { gone = false } = 
   signal.removeEventListener("abort", abort);
   return changed && !signal.aborted;
 }
+
+// burstMillis is how long, in milliseconds, a page waits after a list it follows changed before it draws again: a
+// push changes a repository's lists several times within a moment, and the one draw after it reads them all.
+export const burstMillis = 250;
+
+// changeSettled is watchLists, answering burstMillis after the change, so the changes of one burst show as one draw;
+// false when signal aborted meanwhile.
+export async function changeSettled(read, lists, still, signal, options, millis = burstMillis) {
+  if (!await watchLists(read, lists, still, signal, options)) return false;
+  await new Promise((resolve) => setTimeout(resolve, millis));
+  return !signal.aborted;
+}
