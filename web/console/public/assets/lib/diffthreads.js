@@ -2,8 +2,10 @@
 // shows under that line (Comment), drawn as the conversation pane draws it (lib/chat.js threadBoard): its messages
 // oldest first, then Reply, Resolve and Open in conversation. A resolved thread folds to a row. A thread is drawn where
 // the API says its lines are in the branch's diff now (its position), which follows them from the commit it names
-// through every push. One whose lines the branch no longer shows has no position, and shows folded at the top of its
-// file as outdated, with the line and commit it names; so does one whose line is outside the change. The diff follows the chat's updates itself, so what anyone posts, edits, resolves or
+// through every push. One whose lines were rewritten since shows under the lines that took their place, folded as
+// outdated, with the line and commit it was written on. One whose lines the branch no longer shows has no position,
+// and shows folded at the top of its file as outdated, with the line and commit it names; so does one whose line is
+// outside the change. The diff follows the chat's updates itself, so what anyone posts, edits, resolves or
 // reopens shows without a reload, whether the pane is open or not.
 
 import { apiPage } from "./api.js";
@@ -28,6 +30,11 @@ const fileOf = (t) => (t.position || t.anchor).path;
 // the branch shows them no longer, that it is outdated, with the lines and commit it names.
 export const looseLabel = (t) => t.position ? [linesOf(t.position)] : ["Outdated · " + linesOf(t.anchor) + " at ", h("code", {}, shortSHA(t.anchor.sha))];
 
+// changedLabel says of thread t, which shows under the lines that took its own's place, that it is outdated, with
+// the lines and commit it was written on; null for any other thread.
+export const changedLabel = (t) => t.position?.changed
+  ? ["Outdated · written on " + linesOf(t.anchor).toLowerCase() + " at ", h("code", {}, shortSHA(t.anchor.sha))] : null;
+
 // lineThreads reads the threads on lines of conversation c (a branch's subject). It answers what a
 // diff draws them with:
 //   - top(paths) is the element that heads a file's card: it takes every thread on the files at paths, folded, and
@@ -51,7 +58,7 @@ export async function lineThreads(c) {
       const w = v && held.get(v.t.id);
       if (w) Object.assign(w.error, { textContent: err.message, hidden: false });
     },
-    folded: (t) => held.get(t.id)?.loose ? looseLabel(t) : null,
+    folded: (t) => held.get(t.id)?.loose ? looseLabel(t) : changedLabel(t),
     actions: (v) => h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => openThread(v.t.id) }, "Open in conversation"),
     // A thread that starts while the diff shows goes under its line, or to the top of its file.
     attach: (v) => {
