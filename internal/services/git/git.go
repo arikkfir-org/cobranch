@@ -335,13 +335,17 @@ func (p Push) MovesDefault() bool {
 const SettingsFile = "cobranch.yaml"
 
 // Requirements are what a merge into a branch needs, as SettingsFile names them under branches: the annotations the
-// incoming head must carry, Successful, whether history stays linear, and the reviews of the incoming head it needs,
-// nil when it requires none. A branch named there has requirements even when they list nothing.
+// incoming head must carry, Successful, whether history stays linear, the reviews of the incoming head it needs,
+// nil when it requires none, and whether every review comment of the incoming branch must be resolved, which it is
+// unless the file says otherwise. A branch named there has requirements even when they list nothing.
 type Requirements struct {
 	Branch        string
 	Annotations   []string
 	LinearHistory bool
 	Reviews       *ReviewRequirements
+	// ResolvedThreads is whether a merge waits for every thread a review's comment started in the incoming branch's
+	// chat to be resolved.
+	ResolvedThreads bool
 	// MergeQueue is the default branch's merge queue, which every merge into it goes through; nil for another branch.
 	// The settings' parser leaves it nil unless the file sets its timeout.
 	MergeQueue *MergeQueue

@@ -296,6 +296,7 @@ const (
 	BranchCheckKindChangesRequested BranchCheckKind = "changes_requested"
 	BranchCheckKindLinearHistory    BranchCheckKind = "linear_history"
 	BranchCheckKindReviewer         BranchCheckKind = "reviewer"
+	BranchCheckKindThreads          BranchCheckKind = "threads"
 	BranchCheckKindUpToDate         BranchCheckKind = "up_to_date"
 )
 
@@ -313,6 +314,8 @@ func (e BranchCheckKind) Valid() bool {
 	case BranchCheckKindLinearHistory:
 		return true
 	case BranchCheckKindReviewer:
+		return true
+	case BranchCheckKindThreads:
 		return true
 	case BranchCheckKindUpToDate:
 		return true
@@ -1221,10 +1224,10 @@ type BranchCheck struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	AiState *AICheckState `json:"aiState,omitempty"`
 
-	// Count For approvals, the approvals that count.
+	// Count For approvals, the approvals that count; for threads, the review comments' threads that are open.
 	Count *int `json:"count,omitempty"`
 
-	// Kind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
+	// Kind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; threads, every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
 	Kind BranchCheckKind `json:"kind"`
 	Met  bool            `json:"met"`
 
@@ -1250,7 +1253,7 @@ type BranchCheck struct {
 	Status *AnnotationStatus `json:"status,omitempty"`
 }
 
-// BranchCheckKind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
+// BranchCheckKind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; threads, every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
 type BranchCheckKind string
 
 // BranchCheckReviewerKind For reviewer, whether principalID is a person (user) or an agent; left out with it.
@@ -1728,6 +1731,9 @@ type MergeRequirements struct {
 
 	// MergeQueue Main's merge queue, which every merge into main goes through; left out of every other branch. Only the queue, or a push by someone holding repo.bypass, moves main.
 	MergeQueue *MergeQueueRequirement `json:"mergeQueue,omitempty"`
+
+	// ResolvedThreads Whether a merge waits for every thread that a review's comment started in the incoming branch's chat to be resolved; true unless the file's requires.resolvedThreads is false.
+	ResolvedThreads bool `json:"resolvedThreads"`
 
 	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each person or agent whose username reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
@@ -3153,14 +3159,14 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `GetChatThread` operationId).
 	GetChatThread(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *GetChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateChatThreadWithBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	// UpdateChatThreadWithBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `UpdateChatThread` operationId).
 	UpdateChatThreadWithBody(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateChatThreadWithApplicationMergePatchPlusJSONBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	// UpdateChatThreadWithApplicationMergePatchPlusJSONBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 	//
 	// Takes a body of the `application/merge-patch+json` content type.
 	//
@@ -4124,7 +4130,7 @@ func (c *Client) GetChatThread(ctx context.Context, org Org, repo Repo, branchNa
 	return c.Client.Do(req)
 }
 
-// UpdateChatThreadWithBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+// UpdateChatThreadWithBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 //
 // Takes any type of body and a specified content type.
 //
@@ -4141,7 +4147,7 @@ func (c *Client) UpdateChatThreadWithBody(ctx context.Context, org Org, repo Rep
 	return c.Client.Do(req)
 }
 
-// UpdateChatThreadWithApplicationMergePatchPlusJSONBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+// UpdateChatThreadWithApplicationMergePatchPlusJSONBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 //
 // Takes a body of the `application/merge-patch+json` content type.
 //
@@ -9042,14 +9048,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `GetChatThread` operationId).
 	GetChatThreadWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *GetChatThreadParams, reqEditors ...RequestEditorFn) (*GetChatThreadResponse, error)
 
-	// UpdateChatThreadWithBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	// UpdateChatThreadWithBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `UpdateChatThread` operationId).
 	UpdateChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateChatThreadResponse, error)
 
-	// UpdateChatThreadWithApplicationMergePatchPlusJSONBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	// UpdateChatThreadWithApplicationMergePatchPlusJSONBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 	//
 	// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -14808,7 +14814,7 @@ func (c *ClientWithResponses) GetChatThreadWithResponse(ctx context.Context, org
 	return ParseGetChatThreadResponse(rsp)
 }
 
-// UpdateChatThreadWithBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+// UpdateChatThreadWithBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -14821,7 +14827,7 @@ func (c *ClientWithResponses) UpdateChatThreadWithBodyWithResponse(ctx context.C
 	return ParseUpdateChatThreadResponse(rsp)
 }
 
-// UpdateChatThreadWithApplicationMergePatchPlusJSONBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+// UpdateChatThreadWithApplicationMergePatchPlusJSONBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 //
 // Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
 //

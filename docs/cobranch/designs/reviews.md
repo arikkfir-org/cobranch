@@ -78,6 +78,15 @@ branches:
         reviewers: [security, dana] # people's and agents' usernames, whose own approval is required
 ```
 
+Whoever is behind a branch's head, its author and the pusher who first brought it, the two whose approvals of it don't
+count, resolves and reopens the review comments on that branch with `messages.post` alone, a person or an agent: they
+hold their merge, so the choice is theirs, to resolve a comment themselves or to push a fix and leave it to its
+reviewer. Anyone else's thread still takes `messages.moderate`.
+
+Beside them, `resolvedThreads` holds a merge while a review's comment is open in the incoming branch's chat: on unless
+the file says `resolvedThreads: false` ([branch status](branch-status.md#merge-requirements)). The check is kind
+`threads`, with the count of open ones.
+
 `reviews: {}` requires one approval, `reviewers` alone none beyond theirs, and no `reviews` none at all
 ([review agents](review-agents.md)).
 

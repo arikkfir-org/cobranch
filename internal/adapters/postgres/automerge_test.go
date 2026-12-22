@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/orgs"
@@ -215,6 +216,87 @@ func TestCodeStoreQueuesAutoMerges(t *testing.T) {
 	f.push(t, p)
 	if got := f.queuedHead(t, "feature"); got != "" {
 		t.Errorf("queued at %q once Blocked at c, want waiting", got)
+	}
+}
+
+// TestOpenReviewCommentsHoldAutoMerge checks that a review's comment on a Ready branch with auto-merge on takes its
+// merge out of the queue where main requires resolved threads, that resolving it queues the merge again without a
+// push, and that opening it again drops it; and that none of it matters where main's file turns the requirement off.
+func TestOpenReviewCommentsHoldAutoMerge(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name            string
+		resolvedThreads bool
+		wantCommented   string
+		wantStatus      code.BranchStatus
+	}{
+		{name: "required", resolvedThreads: true, wantCommented: "", wantStatus: code.StatusBlocked},
+		{name: "turned off", resolvedThreads: false, wantCommented: "b", wantStatus: code.StatusReady},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAutoMergeFixture(t)
+			ctx := context.Background()
+			if _, err := f.pool.Exec(ctx, "UPDATE merge_requirements SET resolved_threads = $1", tt.resolvedThreads); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.enable(ctx, auth.Principal{ID: f.olivia, DisplayName: "Olivia"}, "feature", 0, "", nil); err != nil {
+				t.Fatal(err)
+			}
+			f.pass(t)
+			if got := f.queuedHead(t, "feature"); got != "b" {
+				t.Fatalf("queued at %q once Ready, want b", got)
+			}
+			// The review is of main's commit, not feature's head: its comment holds feature all the same.
+			in := code.ReviewInput{State: code.ReviewNeutral, Branch: "feature", Comments: []code.ReviewComment{
+				{Anchor: code.Anchor{SHA: shaA, Path: "README.md", StartLine: 1, EndLine: 1}, Body: "Typo"}}}
+			if _, err := f.c.SubmitReview(ctx, f.olivia, f.website.ID, shaA, in); err != nil {
+				t.Fatal(err)
+			}
+			b, err := f.c.Branch(ctx, f.website.ID, "feature")
+			if err != nil || b.Status != tt.wantStatus || f.queuedHead(t, "feature") != tt.wantCommented {
+				t.Fatalf("with an open comment: %s, %v, queued at %q; want %s, queued at %q", b.Status, err, f.queuedHead(t, "feature"), tt.wantStatus, tt.wantCommented)
+			}
+			wantOneOpenThread(t, b.Checks, tt.resolvedThreads)
+			f.resolveThenReopen(t, tt.wantCommented)
+		})
+	}
+}
+
+// wantOneOpenThread checks that checks count one open review comment, unmet, where listed, and none otherwise.
+func wantOneOpenThread(t *testing.T, checks []code.Check, listed bool) {
+	t.Helper()
+	i := slices.IndexFunc(checks, func(c code.Check) bool { return c.Kind == code.CheckThreads })
+	if listed != (i >= 0) || (i >= 0 && (checks[i].Count != 1 || checks[i].Met)) {
+		t.Errorf("checks = %+v, want one open thread counted only where required", checks)
+	}
+}
+
+// resolveThenReopen resolves feature's one thread, opens it again and resolves it once more, checking that its
+// auto-merge is queued at b while it is resolved and at wantOpen while it is open.
+func (f *jobsFixture) resolveThenReopen(t *testing.T, wantOpen string) {
+	t.Helper()
+	ctx := context.Background()
+	s := NewChatStore(f.pool)
+	subj, err := s.Subject(ctx, f.website.ID, "feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	threads, _, err := s.Threads(ctx, subj, uuid.Nil, 10)
+	if err != nil || len(threads) != 1 {
+		t.Fatalf("Threads() = %+v, %v; want the comment's", threads, err)
+	}
+	for _, step := range []struct {
+		resolved bool
+		want     string
+	}{{true, "b"}, {false, wantOpen}, {true, "b"}} {
+		if _, err := s.Resolve(ctx, f.olivia, subj, threads[0].ID, chats.AnyVersion, step.resolved); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.queuedHead(t, "feature"); got != step.want {
+			t.Errorf("resolved %v: queued at %q, want %q", step.resolved, got, step.want)
+		}
 	}
 }
 

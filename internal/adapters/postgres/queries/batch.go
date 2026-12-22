@@ -104,8 +104,8 @@ func (b *InsertCommitBatchResults) Close() error {
 }
 
 const insertMergeRequirements = `-- name: InsertMergeRequirements :batchexec
-INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds)
-VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8)
+INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds, resolved_threads)
+VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8, $9)
 `
 
 type InsertMergeRequirementsBatchResults struct {
@@ -123,6 +123,7 @@ type InsertMergeRequirementsParams struct {
 	Approvals                *int32
 	Reviewers                []string
 	MergeQueueTimeoutSeconds *int32
+	ResolvedThreads          bool
 }
 
 func (q *Queries) InsertMergeRequirements(ctx context.Context, arg []InsertMergeRequirementsParams) *InsertMergeRequirementsBatchResults {
@@ -137,6 +138,7 @@ func (q *Queries) InsertMergeRequirements(ctx context.Context, arg []InsertMerge
 			a.Approvals,
 			a.Reviewers,
 			a.MergeQueueTimeoutSeconds,
+			a.ResolvedThreads,
 		}
 		batch.Queue(insertMergeRequirements, vals...)
 	}

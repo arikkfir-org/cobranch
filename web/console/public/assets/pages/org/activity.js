@@ -86,6 +86,7 @@ function blocker(c) {
   case "reviewer": return reviewerState(c.reviewerState).short(c.name);
   case "annotation": return c.status === "failed" ? c.name + " failed" : "waiting for " + c.name;
   case "approvals": return "needs " + plural(Math.max(c.required - c.count, 1), "more approval");
+  case "threads": return plural(c.count, "review comment") + " open";
   default: return "blocked";
   }
 }

@@ -3,7 +3,7 @@ import { api, apiPage } from "../../lib/api.js";
 import { archivedNamed } from "../../lib/archived.js";
 import { autoMergeOffParts, autoMergedFor, autoMergedHow, mergeMethods } from "../../lib/automerge.js";
 import { branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat, reviewingCheck } from "../../lib/branches.js";
-import { branchSubject } from "../../lib/chat.js";
+import { branchSubject, headAuthorOf } from "../../lib/chat.js";
 import { copyBranchName } from "../../lib/code.js";
 import { dialog } from "../../lib/dialog.js";
 import { diffView } from "../../lib/diff.js";
@@ -94,7 +94,7 @@ async function tabContent(ctx, b, tab, envs) {
     const drafting = reviewDrafting(path, b, can);
     const branch = path + "/branches/" + encodeURIComponent(b.name);
     // Only a signed-in viewer keeps Viewed marks.
-    return [...await diffView(branch + "/diff", at, drafting, branchSubject(org, repo, path, at, b.name, can), me ? branch + "/viewed" : null),
+    return [...await diffView(branch + "/diff", at, drafting, branchSubject(org, repo, path, at, b.name, can, headAuthorOf(b)), me ? branch + "/viewed" : null),
       b.commit ? commitReviews(path, b.commit, can, fail, drafting) : null];
   }
   if (tab === "jobs") return branchJobs(path, at, b, can, fail, ctx.follow);
@@ -273,7 +273,8 @@ function statusReason({ at }, b, tab, queued) {
   const reviewed = c.kind === "approvals" || (c.kind === "reviewer" && !["not_reviewing", "missing", "cannot_approve"].includes(c.reviewerState));
   const action = reviewed && (tab === "" || tab === "changes") ? go("#reviews", "View reviews")
     : c.kind === "annotation" && tab === "" ? go("#annotations", "View annotations") : null;
-  return [s.word + ": " + checkShort(c), [whyNot(b), " Every push checks the branch again."], action];
+  const again = c.kind === "threads" ? " Resolving the last one checks the branch again." : " Every push checks the branch again.";
+  return [s.word + ": " + checkShort(c), [whyNot(b), again], action];
 }
 
 // checkRows are b's merge requirements as check rows: its required annotations together, then its approvals, each
@@ -306,6 +307,8 @@ function checkRows({ org }, b) {
     const t = c.reviewerKind === "agent" ? taskOf(c.principalID) : null;
     rows.push(checkRow(s.icon, s.tone, c.name + " approves", [s.detail(sha, c.reason), t ? [" · ", reviewTaskLink(org, t)] : null]));
   }
+  const threads = of("threads")[0];
+  if (threads) rows.push(checkRow(...met(threads), "Review comments resolved", threads.count ? plural(threads.count, "review comment") + " open" : "None open"));
   for (const reviewer of adviceFrom(b, b.commit ? b.commit.reviews : [])) {
     rows.push(checkRow("message-square", "neutral", [principal(reviewer), " requested changes"], "Advice: not a required reviewer"));
   }
@@ -423,6 +426,7 @@ function whyNot(b) {
   if (!c) return "Cobranch works its requirements out once it has processed the push that last moved it.";
   if (c.kind === "annotation") return c.name + (c.status === "failed" ? " failed on " : " isn't Successful on ") + shortSHA(b.head) + ".";
   if (c.kind === "approvals") return b.base + " requires " + plural(c.required, "approval") + " of its head, and it has " + (c.count || "none") + ".";
+  if (c.kind === "threads") return b.base + " requires every review comment resolved, and " + plural(c.count, "review comment") + (c.count === 1 ? " is" : " are") + " open.";
   return reviewerState(c.reviewerState).why(c.name, shortSHA(b.head), c.reason);
 }
 

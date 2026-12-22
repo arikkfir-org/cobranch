@@ -166,9 +166,10 @@ func branchesRequirements(branches *yaml.Node) ([]git.Requirements, error) {
 }
 
 // branchRequirements reads one branch's settings under branches: requires, with its annotations, reviews,
-// linearHistory, which the default branch doesn't take, and mergeQueue, which only it does.
+// linearHistory, which the default branch doesn't take, mergeQueue, which only it does, and resolvedThreads, true
+// unless it says false.
 func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error) {
-	r := git.Requirements{Branch: branch}
+	r := git.Requirements{Branch: branch, ResolvedThreads: true}
 	if isNull(node) {
 		return r, nil
 	}
@@ -179,7 +180,7 @@ func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error
 	if requires == nil || isNull(requires) {
 		return r, nil
 	}
-	if err := onlyKeys(requires, "requires", "annotations", "linearHistory", "reviews", "mergeQueue"); err != nil {
+	if err := onlyKeys(requires, "requires", "annotations", "linearHistory", "reviews", "mergeQueue", "resolvedThreads"); err != nil {
 		return r, err
 	}
 	if n := valueOf(requires, "annotations"); n != nil && !isNull(n) {
@@ -195,6 +196,11 @@ func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error
 			return r, err
 		}
 		r.Reviews = &reviews
+	}
+	if n := valueOf(requires, "resolvedThreads"); n != nil && !isNull(n) {
+		if n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(&r.ResolvedThreads) != nil {
+			return r, &SettingsError{Line: n.Line, Message: "resolvedThreads must be true or false"}
+		}
 	}
 	return r, mergeWays(&r, requires)
 }

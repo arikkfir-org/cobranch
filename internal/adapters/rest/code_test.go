@@ -116,7 +116,7 @@ func TestBranchesAPI(t *testing.T) {
 		{name: "main, with what a merge into it needs", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/main"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				const want = `"checks":[],"commit":`
-				if !strings.Contains(string(body), want) || !strings.Contains(string(body), `"requirements":{"annotations":["ci/build"],"linearHistory":false}`) ||
+				if !strings.Contains(string(body), want) || !strings.Contains(string(body), `"requirements":{"annotations":["ci/build"],"linearHistory":false,"resolvedThreads":false}`) ||
 					strings.Contains(string(body), `"status"`) || strings.Contains(string(body), `"base"`) {
 					t.Errorf("main = %s, want its requirements and no status", body)
 				}

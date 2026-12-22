@@ -39,20 +39,24 @@ func (q *Queries) AgentConversationSubject(ctx context.Context, orgID uuid.UUID,
 }
 
 const archivedChatSubject = `-- name: ArchivedChatSubject :one
-SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug,
+    c.author_id AS head_author_id, p.pusher_id AS head_pusher_id
 FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+LEFT JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head LEFT JOIN pushes p ON p.id = c.first_push_id
 WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL
 `
 
 type ArchivedChatSubjectRow struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	RepoID   uuid.UUID
-	Name     string
-	Head     string
-	Archived bool
-	RepoSlug string
-	OrgSlug  string
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	Name         string
+	Head         string
+	Archived     bool
+	RepoSlug     string
+	OrgSlug      string
+	HeadAuthorID *uuid.UUID
+	HeadPusherID *uuid.UUID
 }
 
 // ArchivedChatSubject finds one of a repository's archived branches by its ID, as the subject of its chat, as
@@ -69,6 +73,8 @@ func (q *Queries) ArchivedChatSubject(ctx context.Context, repoID uuid.UUID, iD 
 		&i.Archived,
 		&i.RepoSlug,
 		&i.OrgSlug,
+		&i.HeadAuthorID,
+		&i.HeadPusherID,
 	)
 	return i, err
 }
@@ -289,25 +295,30 @@ func (q *Queries) ChatMessagesOf(ctx context.Context, threadIds []uuid.UUID) ([]
 }
 
 const chatSubject = `-- name: ChatSubject :one
-SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug,
+    c.author_id AS head_author_id, p.pusher_id AS head_pusher_id
 FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+LEFT JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head LEFT JOIN pushes p ON p.id = c.first_push_id
 WHERE b.repo_id = $1 AND b.name = $2
 ORDER BY b.archived_at DESC NULLS FIRST LIMIT 1
 `
 
 type ChatSubjectRow struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	RepoID   uuid.UUID
-	Name     string
-	Head     string
-	Archived bool
-	RepoSlug string
-	OrgSlug  string
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	Name         string
+	Head         string
+	Archived     bool
+	RepoSlug     string
+	OrgSlug      string
+	HeadAuthorID *uuid.UUID
+	HeadPusherID *uuid.UUID
 }
 
 // ChatSubject finds a repository's branch by name, as the subject of its chat: the live one, or else the one of that
-// name archived last, with the commit it is at, whether it is archived and the slugs of the repository and its organization.
+// name archived last, with the commit it is at, who is behind that commit (its author and the pusher who first brought it),
+// whether it is archived and the slugs of the repository and its organization.
 func (q *Queries) ChatSubject(ctx context.Context, repoID uuid.UUID, name string) (ChatSubjectRow, error) {
 	row := q.db.QueryRow(ctx, chatSubject, repoID, name)
 	var i ChatSubjectRow
@@ -320,6 +331,8 @@ func (q *Queries) ChatSubject(ctx context.Context, repoID uuid.UUID, name string
 		&i.Archived,
 		&i.RepoSlug,
 		&i.OrgSlug,
+		&i.HeadAuthorID,
+		&i.HeadPusherID,
 	)
 	return i, err
 }
