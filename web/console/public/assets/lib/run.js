@@ -138,7 +138,9 @@ function metaLine(at, r, commit, first) {
   else {
     // A member who started a run that waited is named, unless they are who pushed it.
     const starter = r.startedBy && !r.rerunOf && r.startedBy.id !== r.trigger.actorID ? [" by ", principal(r.startedBy)] : "";
-    parts.push([h("span", { title: whenExactly(r.startedAt) }, "started " + fromNow(r.startedAt)), starter], duration(r));
+    // Its pod waits for the cluster: said here until it is stalled, which the banner says.
+    const waits = r.state === "running" && r.startProblem && !cantStart(r) ? "; " + r.startProblem.reason : "";
+    parts.push([h("span", { title: whenExactly(r.startedAt) }, "started " + fromNow(r.startedAt) + waits), starter], duration(r));
   }
   if (r.rerunOf) {
     parts.push("attempt " + r.attempt, ["re-run of ", h("a", { href: at.run(r.rerunOf), "data-nav": "" }, "#" + r.rerunOf), r.startedBy ? [" by ", principal(r.startedBy)] : null]);
@@ -175,7 +177,7 @@ function cause(r, first) {
 }
 
 // failure is the banner of a run that failed or was cancelled, saying why, and, for a viewer who may re-run it, what
-// Re-run does; an agent's run that succeeded says what its task found; and a queued run that can't start says so, as
+// Re-run does; an agent's run that succeeded says what its task found; and a run that can't start says so, as
 // a warning.
 function failure(r, can) {
   if (cantStart(r)) return banner("warning", null, cantStartText(r.startProblem));

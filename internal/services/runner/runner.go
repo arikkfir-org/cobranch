@@ -48,6 +48,8 @@ type Running struct {
 	StartedAt         time.Time
 	// Timeout is the timeout its job declared; zero for the installation's default.
 	Timeout time.Duration
+	// PodWait is what is kept of its pod waiting for the cluster; nil for nothing.
+	PodWait *jobs.StartProblem
 }
 
 // Store keeps the runs: postgres's.
@@ -86,6 +88,9 @@ type Store interface {
 	QueueSlot(ctx context.Context, repoID uuid.UUID, job string, slot time.Time) (bool, error)
 	// DropSlots deletes the slots queued before a time, and answers how many.
 	DropSlots(ctx context.Context, before time.Time) (int64, error)
+	// KeepPodWait keeps what a running run's pod waits for, nil to forget it; once stalled, its job's annotation
+	// says it can't start yet, and In progress again once forgotten.
+	KeepPodWait(ctx context.Context, runID uuid.UUID, failed *jobs.FailedStart) error
 	// KeepSteps keeps the run's steps as they stood when it ended, in place of any it kept before.
 	KeepSteps(ctx context.Context, runID uuid.UUID, steps []jobs.Step) error
 	// JobAgent finds the agent a job of the repository names: the repository's own of that name, unless it is retired,
@@ -196,6 +201,8 @@ type Pod struct {
 	Reason string
 	// Steps are its containers, in the order they run, as they stand.
 	Steps []jobs.Step
+	// Wait is why the cluster hasn't started a pending pod; nil while it starts or runs.
+	Wait *jobs.PodWait
 }
 
 // ErrNoRoom is a pod the organization's quota refuses for now: its run waits for others to end.

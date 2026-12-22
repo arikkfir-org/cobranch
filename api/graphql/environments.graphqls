@@ -260,7 +260,7 @@ type DeliveryRoot {
   state: DeliveryRootState!
   "Why it failed or was skipped, or what it waits for; empty otherwise."
   reason: String!
-  "Its start, which the controller tried and failed, and tries again, while the root waits; null without one, and once its pod starts."
+  "Its start, which the controller tried and failed, and tries again, while the root waits, or its pod, which the cluster hasn't started, while it runs; null without one."
   startProblem: StartProblem
   startedAt: Time
   endedAt: Time

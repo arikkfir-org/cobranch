@@ -105,6 +105,30 @@ func (s *RunStore) FailStart(ctx context.Context, runID uuid.UUID, failed jobs.F
 	})
 }
 
+// KeepPodWait keeps what a running run's pod waits for, nil to forget it; once stalled, its job's annotation says it
+// can't start yet, and In progress again once forgotten (runner.Store).
+func (s *RunStore) KeepPodWait(ctx context.Context, runID uuid.UUID, failed *jobs.FailedStart) error {
+	params, in := queries.KeepRunPodWaitParams{ID: runID}, annotationOfState(jobs.StateRunning, "")
+	if failed != nil {
+		params = queries.KeepRunPodWaitParams{ID: runID, RetryAt: &failed.RetryAt, Reason: failed.Reason, Since: &failed.Since, Error: failed.Error,
+			Stalled: failed.Stalled}
+		in = code.AnnotationInput{Status: code.AnnotationPending, Summary: "Can't start yet: " + failed.Reason}
+	}
+	return s.db.Everywhere(controllerQueues).Transact(ctx, "keeping what the run's pod waits for", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.LockRunQueueOfRun(ctx, runID); err != nil {
+			return fmt.Errorf("locking run %s's repository's runs: %w", runID, err)
+		}
+		row, err := q.KeepRunPodWait(ctx, params)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && failed != nil && !failed.Stalled) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("keeping what run %s's pod waits for: %w", runID, err)
+		}
+		return annotateRun(ctx, q, runRef(row), in, false)
+	})
+}
+
 // MarkRunning marks a queued run running and its job's annotation In progress (runner.Store).
 func (s *RunStore) MarkRunning(ctx context.Context, runID uuid.UUID) (bool, error) {
 	marked := false
@@ -196,7 +220,7 @@ func runningOf(rows []queries.RunningRunsRow) ([]runner.Running, error) {
 			return nil, fmt.Errorf("decoding run %s's definition: %w", r.ID, err)
 		}
 		out = append(out, runner.Running{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, Number: r.Number, StartedAt: orZero(r.StartedAt),
-			Timeout: time.Duration(job.Timeout)})
+			Timeout: time.Duration(job.Timeout), PodWait: startProblem(r.Reason, r.StartFailedAt, 0, nil, r.StartStalledAt)})
 	}
 	return out, nil
 }

@@ -378,6 +378,9 @@ func rootsOf(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) ([]d
 			DependsOn: r.DependsOn,
 			State:     deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt,
 			StartFailedAt: r.StartFailedAt, StartAttemptCount: int(r.StartAttemptCount), StartRetryAt: r.StartRetryAt}
+		if root.State == deliverer.RootRunning {
+			root.PodWait = startProblem(r.Reason, r.StartFailedAt, 0, r.StartRetryAt, r.StartStalledAt)
+		}
 		if r.Kind == rootKindHelm {
 			root.Helm, root.Dropped = true, r.Dropped
 			root.Release = deliverer.Release{Root: r.Name, Name: derefString(r.ReleaseName), Namespace: derefString(r.ReleaseNamespace),
@@ -661,6 +664,16 @@ func (s *DeliveryStore) FailRootStart(ctx context.Context, rootID uuid.UUID, fai
 // ForgetRootStart forgets a root's failed start (deliverer.Store).
 func (s *DeliveryStore) ForgetRootStart(ctx context.Context, rootID uuid.UUID) error {
 	return wrapIf(s.db.Everywhere(controllerQueues).ForgetDeliveryRootStart(ctx, rootID), "forgetting root "+rootID.String()+"'s failed start")
+}
+
+// KeepRootPodWait keeps what a running root's pod waits for, nil to forget it (deliverer.Store).
+func (s *DeliveryStore) KeepRootPodWait(ctx context.Context, rootID uuid.UUID, failed *jobs.FailedStart) error {
+	params := queries.KeepDeliveryRootPodWaitParams{ID: rootID}
+	if failed != nil {
+		params = queries.KeepDeliveryRootPodWaitParams{ID: rootID, RetryAt: &failed.RetryAt, Reason: failed.Reason, Since: &failed.Since,
+			Error: failed.Error, Stalled: failed.Stalled}
+	}
+	return wrapIf(s.db.Everywhere(controllerQueues).KeepDeliveryRootPodWait(ctx, params), "keeping what root "+rootID.String()+"'s pod waits for")
 }
 
 // WaitRoot says why a waiting root waits (deliverer.Store).

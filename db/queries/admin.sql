@@ -57,7 +57,7 @@ FROM (
     SELECT r.id, 'root', r.org_id, d.repo_id, d.number, r.name, r.reason, r.start_error, r.start_failed_at, r.start_attempt_count,
         r.start_retry_at, r.start_stalled_at IS NOT NULL
     FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
-    WHERE r.start_failed_at IS NOT NULL AND r.state = 'waiting' AND d.ended_at IS NULL
+    WHERE r.start_failed_at IS NOT NULL AND r.ended_at IS NULL AND d.ended_at IS NULL
 ) p JOIN organizations o ON o.id = p.org_id JOIN repositories repo ON repo.id = p.repo_id
 WHERE sqlc.narg(after)::uuid IS NULL OR p.id > sqlc.narg(after)::uuid
 ORDER BY p.id

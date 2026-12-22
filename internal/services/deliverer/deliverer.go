@@ -321,6 +321,8 @@ type Root struct {
 	StartFailedAt     *time.Time
 	StartAttemptCount int
 	StartRetryAt      *time.Time
+	// PodWait is what is kept of a running root's pod waiting for the cluster; nil for nothing.
+	PodWait *jobs.StartProblem
 }
 
 // Held is a rendering delivery a controller holds while it runs its roots: the delivery, and its roots in the order
@@ -374,6 +376,8 @@ type Store interface {
 	FailRootStart(ctx context.Context, rootID uuid.UUID, failed jobs.FailedStart) error
 	// ForgetRootStart forgets a root's failed start.
 	ForgetRootStart(ctx context.Context, rootID uuid.UUID) error
+	// KeepRootPodWait keeps what a running root's pod waits for, nil to forget it.
+	KeepRootPodWait(ctx context.Context, rootID uuid.UUID, failed *jobs.FailedStart) error
 	// WaitRoot says why a waiting root waits, until it starts.
 	WaitRoot(ctx context.Context, rootID uuid.UUID, reason string) error
 	// KeepImages keeps a delivery's image roots over those its claim planned: with the run a root takes its

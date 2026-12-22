@@ -66,6 +66,16 @@ WHERE r.id = @id AND r.state = 'waiting'
 UPDATE delivery_roots SET start_failed_at = NULL, start_attempt_count = 0, start_error = '', start_stalled_at = NULL, start_retry_at = NULL
 WHERE id = @id AND start_failed_at IS NOT NULL;
 
+-- KeepDeliveryRootPodWait keeps what a running root's pod waits for, as FailDeliveryRootStart keeps a waiting root's
+-- failed start, or forgets it when since is null: its retry_at is when the root fails if its pod still waits. No row
+-- when the root no longer runs, or its delivery ended meanwhile.
+-- name: KeepDeliveryRootPodWait :exec
+UPDATE delivery_roots r SET start_retry_at = sqlc.narg(retry_at)::timestamptz, reason = @reason, start_failed_at = sqlc.narg(since)::timestamptz,
+    start_attempt_count = 0, start_error = @error,
+    start_stalled_at = CASE WHEN @stalled::boolean THEN coalesce(r.start_stalled_at, now()) END
+WHERE r.id = @id AND r.state = 'running'
+  AND EXISTS (SELECT 1 FROM deliveries d WHERE d.id = r.delivery_id AND d.ended_at IS NULL);
+
 -- SetDeliveryDryRun marks a claimed delivery dry: it observes its environment's roots and applies nothing.
 -- name: SetDeliveryDryRun :exec
 UPDATE deliveries SET dry_run = true WHERE id = @id;
@@ -170,7 +180,7 @@ WHERE id = @id AND state IN ('rendering', 'applying') AND lease_until = @held_un
 -- name: DeliveryRoots :many
 SELECT id, name, kind, depends_on, state, reason, (manifests IS NOT NULL)::boolean AS rendered,
     coalesce(started_at, now())::timestamptz AS started_at, release_name, release_namespace, timeout_seconds, dropped, report,
-    source_chart, source_repository, source_version, start_failed_at, start_attempt_count, start_retry_at
+    source_chart, source_repository, source_version, start_failed_at, start_attempt_count, start_retry_at, start_stalled_at
 FROM delivery_roots WHERE delivery_id = $1 ORDER BY position;
 
 -- ReportDeliveryRelease keeps what a Helm root's pod reported of its release, over what it reported before, while the

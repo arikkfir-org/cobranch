@@ -55,8 +55,8 @@ var eventDescriptions = map[string]string{
 	"issue.changed":         "An issue created, changed, deleted, or linked to a branch or unlinked from one, by its action.",
 	"run.ended":             "A run of a job that ended, however it ended: its state, commit and ref.",
 	"delivery.ended":        "A delivery into an environment that ended, and its state.",
-	"run.stalled":           "A queued run whose start the controller has failed for ten minutes (stalled), with the step that failed, or that got on after that (resumed). The controller keeps trying: nothing of the branch needs fixing.",
-	"delivery.stalled":      "A queued delivery, or a waiting root of one, whose start the controller has failed for ten minutes (stalled), with the step that failed, or that got on after that (resumed); never a resync.",
+	"run.stalled":           "A queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long (stalled), with the step that failed or what the pod waits for, or that got on after that (resumed). The controller keeps trying: nothing of the branch needs fixing.",
+	"delivery.stalled":      "A queued delivery, or a waiting root of one, whose start the controller has failed for ten minutes, or a running root whose pod the cluster hasn't started for that long (stalled), with the step that failed or what the pod waits for, or that got on after that (resumed); never a resync.",
 	"auto_merge.changed":    "A branch's auto-merge turned on, taken over by another, queued as the branch joins the merge queue, unqueued as it leaves with auto-merge still on, or off, with why.",
 }
 

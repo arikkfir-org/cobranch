@@ -284,7 +284,7 @@ func (s *CodeStore) DeliveryRoots(ctx context.Context, repoID uuid.UUID, number 
 		if err := json.Unmarshal(r.Objects, &root.Objects); err != nil {
 			return nil, fmt.Errorf("reading the objects of delivery #%d's root %s: %w", number, r.Name, err)
 		}
-		if root.State == code.RootWaiting {
+		if root.State == code.RootWaiting || root.State == code.RootRunning {
 			// One that ended keeps what its last start failed with, and it is no problem of its any more.
 			root.StartProblem = startProblem(r.Reason, r.StartFailedAt, r.StartAttemptCount, r.StartRetryAt, r.StartStalledAt)
 		}
