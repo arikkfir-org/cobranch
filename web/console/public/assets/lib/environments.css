@@ -98,7 +98,7 @@ a.delivery-number:hover { color: var(--color-fg-link); text-decoration: underlin
    takes what the others leave, and a long list's line holds Show all at its end. */
 .root-card .card-title { display: flex; align-items: center; gap: var(--space-8); }
 .root-card > .card-note { padding-top: 0; }
-.root-card > .environment-section + .card-note { padding-top: var(--space-12); }
+.root-card > :is(.environment-section, .root-table) + .card-note { padding-top: var(--space-12); }
 .root-card > .card-note.root-more { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding-block: var(--space-8); border-top: 1px solid var(--color-border-subtle); }
 .root-table { table-layout: fixed; }
 .root-table td:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

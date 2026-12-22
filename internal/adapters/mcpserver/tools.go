@@ -243,7 +243,7 @@ var jobTools = []Tool{
 		Description: "A page of an archived branch's deliveries, newest first, to every environment it had, teardowns included. A page with one after it answers nextCursor: pass it as cursor for the next."},
 	{Name: "get_delivery", Operation: "getDelivery", Description: "One of the repository's deliveries by its number: its environment, commit, state and why it ended."},
 	{Name: "list_delivery_roots", Operation: "listDeliveryRoots",
-		Description: "The roots a delivery runs, each in a pod of its own, in the order it planned them, with each one's state and why it ended, and a Helm root's release: its revision, status, chart and notes, or what a dry run would change; their names are the roots read_delivery_log reads."},
+		Description: "The roots a delivery runs, each in a pod of its own, in the order it planned them, with each one's state and why it ended, a Helm root's release: its revision, status, chart and notes, or what a dry run would change, and the objects a Kubernetes or Helm root touched, with what it did to each; then any root the delivery didn't run but pruned the objects of. Their names are the roots read_delivery_log reads."},
 	{Name: "list_delivery_terraform_roots", Operation: "listDeliveryTerraformRoots",
 		Description: "What a delivery's pod reported of its Terraform roots, in the order it runs them: each one's state, how many resources it adds, changes and destroys, which, how the apply ended for each, and its outputs, a sensitive one's value never."},
 	{Name: "list_delivery_image_roots", Operation: "listDeliveryImageRoots",

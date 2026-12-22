@@ -399,9 +399,9 @@ func reported(refs []cluster.Ref) []code.ReleaseObject {
 
 // Uninstall uninstalls req's release, as `helm uninstall` does, keeping no history and waiting up to req's timeout
 // for what it deletes to be gone, and reports the objects the release held, which the environment no longer holds,
-// whether Helm deleted them or left them, as it leaves CRDs and what a resource policy keeps, but for those another
-// release took, which Helm leaves to it. A release the cluster holds no revision of reports nothing. A dry request
-// only says what it would delete.
+// those gone then pruned and those Helm left, as it leaves CRDs and what it doesn't own or a resource policy keeps,
+// with no action, but for those another release took, which Helm leaves to it. A release the cluster holds no revision of reports
+// nothing. A dry request only says what it would delete.
 func (c Client) Uninstall(ctx context.Context, req Request) (_ code.ReleaseReport, err error) {
 	ctx, span := tracer.Start(ctx, "helmrelease.Client.Uninstall", attributes(req)...)
 	defer span.End()
@@ -428,14 +428,25 @@ func (c Client) Uninstall(ctx context.Context, req Request) (_ code.ReleaseRepor
 	if err != nil {
 		return code.ReleaseReport{}, fmt.Errorf("reading which of release %s's objects another release took: %w", req.Name, err)
 	}
-	objects := reported(slices.DeleteFunc(refs, func(r cluster.Ref) bool { return slices.Contains(taken, r) }))
+	refs = slices.DeleteFunc(refs, func(r cluster.Ref) bool { return slices.Contains(taken, r) })
 	uninstall := action.NewUninstall(s.helm)
 	uninstall.IgnoreNotFound, uninstall.DeletionPropagation = true, "background"
 	uninstall.WaitStrategy, uninstall.Timeout = kube.StatusWatcherStrategy, req.Timeout
 	if _, err := uninstall.Run(req.Name); err != nil {
 		return code.ReleaseReport{}, fmt.Errorf("uninstalling release %s: %w", req.Name, err)
 	}
-	report.Status, report.Objects = string(rcommon.StatusUninstalled), objects
+	// What Helm deleted, it waited for: what the cluster no longer holds is pruned, whatever Helm's rules for what it
+	// leaves.
+	gone, err := s.cluster.Gone(ctx, refs)
+	if err != nil {
+		return code.ReleaseReport{}, fmt.Errorf("reading which of release %s's objects its uninstall deleted: %w", req.Name, err)
+	}
+	for i := range refs {
+		if slices.Contains(gone, refs[i]) {
+			refs[i].Action = code.ActionPruned
+		}
+	}
+	report.Status, report.Objects = string(rcommon.StatusUninstalled), reported(refs)
 	return report, nil
 }
 

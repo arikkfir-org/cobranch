@@ -313,18 +313,12 @@ func (c *Cluster) OtherReleasesObjects(ctx context.Context, namespace, name stri
 	defer span.End()
 	var out []Ref
 	for _, r := range refs {
-		m, err := c.mapping(r)
-		if meta.IsNoMatchError(err) {
-			continue
-		} else if err != nil {
-			return nil, recordFailure(span, err)
-		}
-		existing, err := c.client(m.Resource, m.Scope.Name() == meta.RESTScopeNameNamespace, r.Namespace).Get(ctx, r.Name, metav1.GetOptions{})
+		existing, found, err := c.live(ctx, r)
 		switch {
-		case apierrors.IsNotFound(err):
-			continue
 		case err != nil:
-			return nil, recordFailure(span, fmt.Errorf("reading %s: %w", r, err))
+			return nil, recordFailure(span, err)
+		case !found:
+			continue
 		}
 		annotations := existing.GetAnnotations()
 		owner, hasOwner := annotations[helmReleaseNameKey]
@@ -333,4 +327,42 @@ func (c *Cluster) OtherReleasesObjects(ctx context.Context, namespace, name stri
 		}
 	}
 	return out, nil
+}
+
+// Gone lists those of refs the cluster holds no more: not found, or of a kind it no longer serves. A Helm root's pod
+// reports them pruned once its release's uninstall is done, which leaves what Helm doesn't own or a resource policy
+// keeps.
+func (c *Cluster) Gone(ctx context.Context, refs []Ref) ([]Ref, error) {
+	ctx, span := tracer.Start(ctx, "cluster.Gone")
+	defer span.End()
+	var out []Ref
+	for _, r := range refs {
+		_, found, err := c.live(ctx, r)
+		if err != nil {
+			return nil, recordFailure(span, err)
+		}
+		if !found {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// live is the object the cluster holds of r, and whether it holds one: none when it isn't found, or the cluster no
+// longer serves its kind.
+func (c *Cluster) live(ctx context.Context, r Ref) (*unstructured.Unstructured, bool, error) {
+	m, err := c.mapping(r)
+	if meta.IsNoMatchError(err) {
+		return nil, false, nil
+	} else if err != nil {
+		return nil, false, err
+	}
+	existing, err := c.client(m.Resource, m.Scope.Name() == meta.RESTScopeNameNamespace, r.Namespace).Get(ctx, r.Name, metav1.GetOptions{})
+	switch {
+	case apierrors.IsNotFound(err):
+		return nil, false, nil
+	case err != nil:
+		return nil, false, fmt.Errorf("reading %s: %w", r, err)
+	}
+	return existing, true, nil
 }

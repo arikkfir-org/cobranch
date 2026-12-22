@@ -60,8 +60,16 @@ func TestReportDeliveryReleaseAPI(t *testing.T) {
 			body: `{"root":"web","revision":1,"changes":[],"objects":[],"chart":"` + strings.Repeat("x", 1025) + `"}`, header: json, wantStatus: 400, check: kept(0)},
 		{name: "an object without a name", viewer: runningHelm(false), method: http.MethodPost, path: fixed(path),
 			body: `{"root":"web","revision":1,"changes":[],"objects":[{"version":"v1","kind":"ConfigMap","name":""}]}`, header: json, wantStatus: 400, check: kept(0)},
-		{name: "an object pruned, which no pod reports", viewer: runningHelm(false), method: http.MethodPost, path: fixed(path),
-			body: `{"root":"web","revision":1,"changes":[],"objects":[{"version":"v1","kind":"ConfigMap","name":"x","action":"pruned"}]}`, header: json, wantStatus: 400, check: kept(0)},
+		{name: "an object its uninstall deleted", viewer: runningHelm(false), method: http.MethodPost, path: fixed(path),
+			body:   `{"root":"web","revision":1,"status":"uninstalled","changes":[],"objects":[{"version":"v1","kind":"ConfigMap","name":"x","action":"pruned"}]}`,
+			header: json, wantStatus: 201, check: func(t *testing.T, f *orgFixture, body []byte) {
+				kept(1)(t, f, body)
+				if r := f.codeStore.ReleaseReports[f.codeStore.DeliveryList[f.website.ID][1].ID][0]; len(r.Objects) != 1 || r.Objects[0].Action != code.ActionPruned {
+					t.Errorf("kept %+v, want the object pruned", r)
+				}
+			}},
+		{name: "an object with an action of no apply's", viewer: runningHelm(false), method: http.MethodPost, path: fixed(path),
+			body: `{"root":"web","revision":1,"changes":[],"objects":[{"version":"v1","kind":"ConfigMap","name":"x","action":"deleted"}]}`, header: json, wantStatus: 400, check: kept(0)},
 		{name: "another delivery's token", viewer: runningHelm(true), method: http.MethodPost, path: fixed(path), body: installed, header: json,
 			wantStatus: 403, wantCode: "auth.forbidden", check: kept(0)},
 		{name: "a member who reads the repository", viewer: withEnvironments(maxReading), method: http.MethodPost, path: fixed(path), body: installed,
