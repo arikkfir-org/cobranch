@@ -15393,6 +15393,32 @@ components:
           items:
             type: string
             maxLength: 1024
+        result:
+          $ref: "#/components/schemas/DeliveryTerraformResult"
+        error:
+          type: string
+          description: Terraform's error for a resource whose apply failed, when it reported one for it; absent otherwise.
+          maxLength: 4096
+    DeliveryTerraformResult:
+      type: string
+      description: How the apply of a Terraform root's plan ended for a resource the plan touches; absent before the apply ended. applied, the apply did all the plan does to it; failed, Terraform reported an error for it, or stopped between its actions; unreached, the apply failed before it got to it.
+      enum: [applied, failed, unreached]
+    DeliveryTerraformOutput:
+      type: object
+      description: An output of a Terraform root.
+      required: [name, sensitive]
+      properties:
+        name:
+          type: string
+          description: Its name in the root.
+          maxLength: 1024
+        sensitive:
+          type: boolean
+          description: Whether Terraform marks it sensitive; its value is never reported then.
+        value:
+          type: string
+          description: Its value as text, a string as it is and anything else as JSON, cut at 4096 bytes; absent for a sensitive one.
+          maxLength: 4096
     DeliveryReleaseInput:
       type: object
       description: What a delivery's pod reports of the release of one of its Helm roots once Helm is done.
@@ -15495,10 +15521,16 @@ components:
           maxItems: 500
           items:
             $ref: "#/components/schemas/DeliveryTerraformResource"
+        outputs:
+          type: array
+          description: The root's outputs, once it holds what its commit says; at most 100.
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/DeliveryTerraformOutput"
     DeliveryTerraformRoot:
       type: object
       description: One of a delivery's Terraform roots, as its pod last reported it.
-      required: [name, state, addCount, changeCount, destroyCount, resources, reportedAt]
+      required: [name, state, addCount, changeCount, destroyCount, resources, outputs, reportedAt]
       properties:
         name:
           type: string
@@ -15516,9 +15548,14 @@ components:
           description: How many resources its plan destroys.
         resources:
           type: array
-          description: The resources its plan touches, at most 500.
+          description: The resources its plan touches, at most 500, each with how the plan's apply ended for it once it ended.
           items:
             $ref: "#/components/schemas/DeliveryTerraformResource"
+        outputs:
+          type: array
+          description: The root's outputs, at most 100, as its pod read them once the root held what its commit says, after an apply that succeeded or a plan that holds no changes; none before, and none of a root that failed.
+          items:
+            $ref: "#/components/schemas/DeliveryTerraformOutput"
         reportedAt:
           type: string
           format: date-time

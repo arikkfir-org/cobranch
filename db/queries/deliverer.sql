@@ -568,12 +568,13 @@ WHERE d.id = @id AND d.state IN ('queued', 'rendering', 'deleting');
 -- A root that began to apply or destroy stays marked so.
 -- name: UpsertTerraformRoot :exec
 INSERT INTO delivery_terraform_roots (delivery_id, org_id, name, position, state, apply_started, add_count, change_count, destroy_count,
-    resources)
+    resources, outputs)
 VALUES (@delivery_id, @org_id, @name, @position, @state, @state::text IN ('applying', 'destroying'), @add_count, @change_count,
-    @destroy_count, @resources)
+    @destroy_count, @resources, @outputs)
 ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state,
     apply_started = delivery_terraform_roots.apply_started OR excluded.apply_started, add_count = excluded.add_count,
-    change_count = excluded.change_count, destroy_count = excluded.destroy_count, resources = excluded.resources, reported_at = now();
+    change_count = excluded.change_count, destroy_count = excluded.destroy_count, resources = excluded.resources, outputs = excluded.outputs,
+    reported_at = now();
 
 -- TerraformRoots lists what a delivery's pod reported of its Terraform roots, in the order it runs them.
 -- name: TerraformRoots :many

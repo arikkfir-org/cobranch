@@ -242,6 +242,7 @@ type DeliveryTerraformRoot struct {
 	DestroyCount int32
 	Resources    []byte
 	ReportedAt   time.Time
+	Outputs      []byte
 }
 
 type Environment struct {
