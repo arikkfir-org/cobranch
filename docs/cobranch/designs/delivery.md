@@ -512,7 +512,7 @@ annotation, since neither delivers a commit.
 | --- | --- | --- |
 | Waiting | Pending: `waits for a member to start it` | The branch's tip was pushed from outside the organization and `main`'s `repository.outsidePushes` is `wait`, the default ([the gate](jobs.md#the-outside-push-gate)): a member with `delivery.run` starts it |
 | Queued | Pending | Waiting for the controller, for the environment's running delivery to end, for its commit's push or jobs: `waits for its commit's push to be processed`, `waits for job <names>`, or for a start that failed to be tried again |
-| Rendering | In progress | Its roots' pods run |
+| Rendering | In progress: what its roots are doing, where that isn't rendering | Its roots' pods run. Its `reason` says what the running ones do, or the waiting ones while none runs: `publishing files`, `copying images`, `running Terraform`, `running Helm`, `applying`, or for a dry delivery `comparing files`, `comparing images`, `planning with Terraform`; several are joined with commas, and rendering alone says nothing. A look says so too, and leaves its commit's annotation as its delivery set it |
 | Applying | In progress | The controller applies, prunes and records |
 | Deleting | None | A teardown deletes what its environment holds, looking again until it is gone |
 | Succeeded | In progress until Healthy, then Successful | Applied and pruned; the environment is Synced at the commit |

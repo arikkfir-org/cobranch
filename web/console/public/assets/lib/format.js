@@ -1,3 +1,4 @@
+import { plainText } from "./ansi.js";
 import { h } from "./dom.js";
 
 export const when = (at) => new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" });
@@ -64,6 +65,12 @@ export function fromNow(at) {
 // its pod has waited for the cluster that long: its start problem is stalled. Before that it says why it waits where
 // its page says why it is queued, and no more.
 export const cantStart = (x) => Boolean(x && x.startProblem && x.startProblem.stalled);
+
+// doing is what delivery d's roots are doing while it renders, where it says so: publishing files, copying images.
+export const doing = (d) => (d.state === "rendering" && d.reason ? plainText(d.reason) : "");
+
+// doingOrState is what a running delivery's rows say of it: what its roots are doing, or its state.
+export const doingOrState = (d) => doing(d) || d.state;
 
 // cantStartText is what a warning banner says of a start problem p, at now: the step that failed, in Cobranch's
 // words, how often it was tried since when, and when it is tried next; or, of a pod the cluster hasn't started, which

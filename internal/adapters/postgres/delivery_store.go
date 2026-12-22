@@ -169,6 +169,21 @@ func (s *DeliveryStore) MarkRendering(ctx context.Context, deliveryID uuid.UUID)
 	return marked, err
 }
 
+// SayDoing says what a rendering delivery's roots are doing, on the delivery and, for a delivery of a commit, on
+// its target's annotation (deliverer.Store).
+func (s *DeliveryStore) SayDoing(ctx context.Context, deliveryID uuid.UUID, doing string) error {
+	return s.db.Everywhere(controllerQueues).Transact(ctx, "saying what the delivery's roots are doing", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		row, err := q.SayDeliveryDoing(ctx, doing, deliveryID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("saying what delivery %s's roots are doing: %w", deliveryID, err)
+		}
+		return annotate(ctx, q, deliveryTarget(row), deliveryAnnotation(code.DeliveryRendering, doing))
+	})
+}
+
 // MarkDeleting marks a queued teardown deleting (deliverer.Store).
 func (s *DeliveryStore) MarkDeleting(ctx context.Context, deliveryID uuid.UUID) (bool, error) {
 	n, err := s.db.Everywhere(controllerQueues).MarkDeliveryDeleting(ctx, deliveryID)

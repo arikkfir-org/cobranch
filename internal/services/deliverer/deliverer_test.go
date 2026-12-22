@@ -29,6 +29,8 @@ type world struct {
 	events []string
 	// listedRepositoryIDs are the repositories the operator lets into the installation's own cluster.
 	listedRepositoryIDs []uuid.UUID
+	// doing is what SayDoing last said a delivery's roots are doing.
+	doing string
 	// moveRefusal is why MoveToOwnCluster moves no environment, empty when it does.
 	moveRefusal string
 	// The store's: the queued deliveries, those that work, the applies TakeApply answers, where each stands, the
@@ -318,6 +320,11 @@ func (s store) MarkRendering(context.Context, uuid.UUID) (bool, error) {
 	}
 	s.log("rendering")
 	return true, nil
+}
+
+func (s store) SayDoing(_ context.Context, _ uuid.UUID, doing string) error {
+	s.doing = doing
+	return nil
 }
 
 func (s store) MarkDeleting(context.Context, uuid.UUID) (bool, error) {
