@@ -398,6 +398,11 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   itself, from the lines the API answers ([ENG-426](https://linear.app/arikkfir/issue/ENG-426)). It compares the pair with Myers' diff, whose work grows with the lines' length times their differences, rather than with the square of their length, so a long paragraph with a few edits marks them ([ENG-468](https://linear.app/arikkfir/issue/ENG-468)).
   In Split, a pair whose words are marked is a changed line: it shares a row, on status/info on both sides, its
   removed words marked on the left and its new words on the right ([ENG-466](https://linear.app/arikkfir/issue/ENG-466)). A removed line and the added line at its place in the change share a row whether or not they are alike, each on its own tint when they aren't, so a line and what replaced it read across; the longer run's other lines follow, with nothing on the other side ([ENG-547](https://linear.app/arikkfir/issue/ENG-547)).
+
+  [![A line that grew, before and after: Split, light](reviews/changed-lines/split-light.webp)](reviews/changed-lines/split-light.webp)
+
+  [![A line that grew, before and after: Split, dark](reviews/changed-lines/split-dark.webp)](reviews/changed-lines/split-dark.webp)
+
 - **A file's header stays in view** in every diff: while a file's lines are on screen, its header (its path, Copy path, what it
   adds and removes, Full file, its menu and Viewed) stays at the top of the content, and when the file ends, the next
   file's header takes its place. Viewed checked there folds the file and brings the next one to the top, to read on from its first line ([ENG-440](https://linear.app/arikkfir/issue/ENG-440)).
