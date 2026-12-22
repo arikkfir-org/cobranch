@@ -440,11 +440,12 @@ WHERE o.environment_id = @environment_id AND o.position = h.position;
 -- A dry delivery records the same, having applied nothing: dry_run says so, and what it found of each side
 -- (terraform_drifted, kubernetes_drifted, images_drifted, buckets_drifted) leaves the environment Out of sync when any differs. A
 -- delivery of a commit leaves the environment holding its image roots, or none when it copied none, just looked at,
--- and its bucket roots likewise.
+-- and its bucket and Terraform roots likewise, so no look returns to a root the commit no longer delivers there.
 -- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = @revision::text, synced_at = now(), health = @health::text, observed_at = now(),
     failure_count = 0, failure_reason = '', retry_at = NULL, dry_run = @dry_run::boolean,
-    terraform = coalesce((SELECT p.terraform FROM deliveries p WHERE p.id = @delivery_id AND p.kind = 'deliver'), e.terraform),
+    terraform = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.kind = 'deliver')
+        THEN (SELECT p.terraform FROM deliveries p WHERE p.id = @delivery_id) ELSE e.terraform END,
     terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.terraform IS NOT NULL)
         THEN now() ELSE e.terraform_observed_at END,
     images_delivery_id = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.kind = 'deliver')

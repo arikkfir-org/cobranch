@@ -369,7 +369,7 @@ func environmentImage(name string, node *yaml.Node, defaults ImageOptions, decla
 	set := image != nil && !isNull(image)
 	switch {
 	case !declaresImage && set:
-		return &SettingsError{Line: image.Line, Message: "roots declares no image root, so " + name + " takes no image"}
+		return &SettingsError{Line: image.Line, Message: "roots declares no image root for " + name + ", so it takes no image"}
 	case !declaresImage:
 		return nil
 	}
@@ -381,7 +381,7 @@ func environmentImage(name string, node *yaml.Node, defaults ImageOptions, decla
 		}
 	}
 	if o.Registry == "" {
-		return &SettingsError{Line: node.Line, Message: "roots declares an image root, so " + name + " needs image's registry, its own or options'"}
+		return &SettingsError{Line: node.Line, Message: "roots declares an image root for " + name + ", so it needs image's registry, its own or options', or the root names its environments"}
 	}
 	t.Image = &o
 	return nil

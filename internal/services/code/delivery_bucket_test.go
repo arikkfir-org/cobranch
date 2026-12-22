@@ -117,9 +117,9 @@ func TestParseSettingsBucketEnvironment(t *testing.T) {
 			want:    &code.BucketOptions{URL: "gs://example-bucket", Credentials: &code.BucketCredentials{KeySecretID: &secret}, DriftInterval: 5 * time.Minute}},
 		{name: "a drift interval too short", bucket: "{url: gs://example-bucket, driftInterval: 10s}",
 			wantErr: "line 16: driftInterval must be a duration such as 10m or 1h, from 1m to 24h"},
-		{name: "no bucket", wantErr: "line 15: roots declares a bucket root, so production needs bucket's url and credentials, its own or options'"},
+		{name: "no bucket", wantErr: "line 15: roots declares a bucket root for production, so it needs bucket's url and credentials, its own or options', or the root names its environments"},
 		{name: "no credentials", bucket: "{url: gs://example-bucket}",
-			wantErr: "line 15: roots declares a bucket root, so production needs bucket's url and credentials, its own or options'"},
+			wantErr: "line 15: roots declares a bucket root for production, so it needs bucket's url and credentials, its own or options', or the root names its environments"},
 		{name: "another store", bucket: "{url: s3://example-bucket}",
 			wantErr: "line 16: url must be a bucket's, such as gs://example-bucket: Google Cloud Storage is the one store a bucket root publishes to"},
 		{name: "a path in the URL", bucket: "{url: gs://example-bucket/site}",
@@ -159,7 +159,7 @@ func TestParseSettingsBucketUndeclared(t *testing.T) {
 	file := "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n" +
 		"      kubernetes: {namespace: app}\n      bucket: " + bucketKey + "\n"
 	_, err := code.ParseSettings([]byte(file))
-	if want := "/cobranch.yaml: line 9: roots declares no bucket root, so production takes no bucket"; err == nil || err.Error() != want {
+	if want := "/cobranch.yaml: line 9: roots declares no bucket root for production, so it takes no bucket"; err == nil || err.Error() != want {
 		t.Errorf("ParseSettings() = %v, want %q", err, want)
 	}
 }

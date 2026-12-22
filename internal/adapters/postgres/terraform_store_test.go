@@ -226,6 +226,43 @@ func TestDeliveryStoreLooksAtTerraform(t *testing.T) {
 	f.scheduleNothing(t, 24*time.Hour, "its roots were planned just now")
 }
 
+// TestDeliveryStoreLeavesTerraformHeldAway has an environment forget the Terraform roots a commit holds away from it:
+// its delivery plans no root and succeeds, and no look returns to them.
+func TestDeliveryStoreLeavesTerraformHeldAway(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	infra := f.pushTerraform(t)
+	f.applyTerraform(t)
+	held := strings.NewReplacer("path: infra/dns", "path: infra/dns\n        environments: [previews]",
+		"path: infra/network", "path: infra/network\n        environments: [previews]").Replace(terraformFile)
+	f.push(t, pushOf(f.website.ID, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
+		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "main", "blob-2", held))
+	d := f.claim(t)
+	if planned := f.plannedRoots(t, d.ID); d.Terraform != nil || len(planned) != 0 {
+		t.Fatalf("Claim() = %+v with roots %v, want a delivery of b that plans no root", d.Terraform, planned)
+	}
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	if why, err := f.d.JoinRenders(ctx, d.ID); why != "" || err != nil {
+		t.Fatalf("JoinRenders() = %q, %v, want the render of no root", why, err)
+	}
+	a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
+	if err != nil || !ok {
+		t.Fatalf("TakeApply() = %+v, %t, %v, want its empty render", a, ok, err)
+	}
+	if err := f.d.Record(ctx, deliverer.Outcome{Apply: a, Health: code.Healthy, State: code.DeliverySucceeded,
+		Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Applied"}}); err != nil {
+		t.Fatalf("Record() = %v", err)
+	}
+	if e := f.wantState(t, infra.ID, code.InSync, "after a delivery that held its roots away"); e.Revision != shaB {
+		t.Errorf("infra = %+v, want it at b", e)
+	}
+	exec(ctx, t, f.pool, "UPDATE environments SET terraform_observed_at = now() - interval '2 hours' WHERE id = $1", infra.ID)
+	f.scheduleNothing(t, 24*time.Hour, "infra delivers no Terraform root any more")
+}
+
 // TestDeliveryStoreLooksAndFindsNothing ends a look whose plans hold no changes with its environment in sync.
 func TestDeliveryStoreLooksAndFindsNothing(t *testing.T) {
 	t.Parallel()

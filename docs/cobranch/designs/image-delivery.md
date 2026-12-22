@@ -76,6 +76,7 @@ A registry that takes short-lived tokens names an [ID token](#id-tokens) in the 
 | `roots.image.<name>.repository` | The delivered branch | The repository under the environment's registry. Takes variables                                                                     |
 | `roots.image.<name>.tags`       | The delivered branch | The tags to publish there, 1 to 20. Take variables                                                                                   |
 | `…dependsOn`                    | The delivered branch | The roots that end first, of any kind, as for [every root](delivery-reconciliation.md#roots-as-a-graph)                              |
+| `…environments`                | The delivered branch | The environments that deliver it; every environment without it, as for [every root](delivery-reconciliation.md#a-root-for-some-environments) |
 | `image.registry`                | `main`              | The registry an environment publishes to: a host, with its port and a path if it has them. `options.image`, or the environment's own |
 | `image.credentials`             | `main`              | A username, and a password or an `idToken`, for that registry                                                                        |
 | `image.sources.<host>`          | `main`              | The same for a registry roots copy from, by its host and port. An environment's entry replaces the options' for that host            |
@@ -85,7 +86,7 @@ A registry that takes short-lived tokens names an [ID token](#id-tokens) in the 
 | `…idToken.exchange.scope`       | `main`              | The scopes the endpoint is asked for. None when left out                                                                             |
 | `image.driftInterval`           | `main`              | How often the tags an environment published are looked at again, one minute to 24 hours. Without it, the installation's `delivery.driftInterval` |
 
-A username or a password is a string, or `{secret: <ID>}`: an organization or repository secret the environment's target reads, with Secret reader on it, as a Terraform root's `env` does. A string is taken as written, without variables. An environment needs `image.registry` exactly when the file declares an image root, and the check that refuses a file says which is missing.
+A username or a password is a string, or `{secret: <ID>}`: an organization or repository secret the environment's target reads, with Secret reader on it, as a Terraform root's `env` does. A string is taken as written, without variables. An environment needs `image.registry` exactly when the file declares an image root [it delivers](delivery-reconciliation.md#a-root-for-some-environments), and the check that refuses a file says which is missing.
 
 Where an image goes, and every credential, is `main`'s to say: a branch chooses what to copy and under which name, never the registry it goes to or a secret. A source's credentials are sent only to the host `main` names them for, and a source on any other host is read as anyone, so a branch that names a host of its own gets no secret there. Two image roots of one environment may not publish the same tag.
 
@@ -119,7 +120,7 @@ sequenceDiagram
 - **The controller reaches no registry.** It plans the root, reads the secrets as the environment's target and starts the pod, in the organization's job namespace, under that namespace's NetworkPolicies: registries on the internet, and nothing of `jobs.egress.except`.
 - **The pod** runs Cobranch's own image with `cobranch image`. It has no checkout: it reads nothing of the commit. Its run, the passwords included, is in the pod's Secret, and the passwords are masked in its log.
 - **Registries are reached over TLS**, with a username and a password, or as anyone. The password is a stored one, or the access token an [ID token](#id-tokens) was exchanged for.
-- **The root succeeds with its pod.** An environment whose roots are all image roots has no namespace and ends `Applied`, as one of Terraform roots alone does.
+- **The root succeeds with its pod.** An environment of a file that declares no Kubernetes root has no namespace and ends `Applied`, whatever its image roots.
 - **Dry mode** looks and copies nothing: the root ends `pending` where a tag lacks the source's digest.
 - **A teardown leaves images.** A registry's tags outlive the environment that published them; nothing deletes them.
 - **`delivery.image.timeout`** (30 minutes) bounds one root's copy.

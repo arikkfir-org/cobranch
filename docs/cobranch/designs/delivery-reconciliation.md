@@ -7,7 +7,7 @@
 **Status**: Agreed 2026-12-12 · v9 · dry mode · Reworks [delivery](delivery.md#applying) · Uses [run ID
 tokens](run-id-tokens.md) · Six slices
 
-An environment names the branches it serves and runs every root the file declares, of any kind, Terraform, Kustomize,
+An environment names the branches it serves and runs every root the file declares, but those that [name other environments](#a-root-for-some-environments), of any kind, Terraform, Kustomize,
 Helm, plain manifests, [an image](image-delivery.md) or [files for a bucket](bucket-delivery.md), each after the roots it depends on. It is always in one of four states, sync, drift, error or
 paused: the controller keeps observing it, applies a drift, retries with backoff and gives up in error, and a member can
 Sync now or Pause. Terraform runs in a sandboxed pod through an optional adapter, in a workspace per environment.
@@ -92,8 +92,10 @@ delivery:
   gets each.
 - **`dependsOn`** on a root names the roots, of any kind, that must succeed before it runs. Roots with nothing between
   them run at the same time.
-- **Every environment runs every root.** An environment lists none: only `dependsOn` orders them, and roots that name
-  none run at the same time (decided 2026-12-10).
+- **Every environment runs every root,** unless the root names its own. An environment lists none: only `dependsOn`
+  orders them, and roots that name none run at the same time (decided 2026-12-10).
+- **`environments`** on a root, of any kind, names the environments that deliver it, by their plain names:
+  `environments: [production]`. Without the key every environment does. See [a root for some environments](#a-root-for-some-environments).
 - **`dryRun: true`** puts an environment in [dry mode](#dry-mode): its deliveries observe its roots and apply nothing.
 - **`kubernetes.namespace`** is optional: without it, an environment's namespace is named after the organization, the
   repository, the environment and the branch. **`kubernetes.serviceAccount`** is optional too, for the installation's
@@ -145,7 +147,7 @@ delivery:
 - **A Kubernetes root's pod** renders that one root for what the cluster serves at that moment, so it sees the kinds an
   earlier root installed, and uploads its render (`POST …/deliveries/{number}/manifests?root=<name>`). The controller
   applies it at once.
-- **An environment has every root the commit's file declares.** A `dependsOn` that names an unknown root fails the
+- **An environment has every root the commit's file declares,** but those that [name other environments](#a-root-for-some-environments). A `dependsOn` that names an unknown root fails the
   file's check, as does a root that depends on itself, directly or through others.
 - **A failed root stops only the roots that depend on it.** The others finish; then the delivery fails, naming each root
   that failed with its reason, and those that didn't run. The environment is in error or backs off, as before.
@@ -159,13 +161,44 @@ delivery:
   Terraform root's turn is a pod that destroys it. The namespace goes with the last Kubernetes root. Objects no root
   applied (an environment of today's `targets`, or one delivered before this) go first.
 - **An environment's `roots` list is gone:** a file that still has one fails its check, saying so. Every environment
-  then needs what the file's roots need: a namespace when it declares a Kubernetes root, Terraform's image when it
-  declares a Terraform root.
+  then needs what the roots it delivers need: Terraform's image when one of them is a Terraform root, and a namespace
+  when the file declares a Kubernetes root, [whichever environments deliver it](#a-root-for-some-environments).
 - **Today's `targets` shape** keeps rendering its roots together, in file order, in one pod.
 
 Rejected: one pod whose containers wait for each other through a board the controller keeps, which needs a second
 protocol inside the pod; and rendering every Kubernetes root before applying any, since a root then can't see the kinds
 or the cluster an earlier root made.
+
+### A root for some environments
+
+A root with `environments` is delivered only by the environments it names ([ENG-532](https://linear.app/arikkfir/issue/ENG-532)). A repository whose branches publish a dev image, and whose `main` also publishes files to a bucket, holds the bucket root to production, and dev needs no bucket:
+
+```yaml
+delivery:
+  roots:
+    image:
+      site: { source: {artifact: image}, repository: site, tags: ["${commit.short}"] }
+    bucket:
+      pages:
+        source: {artifact: pages}
+        prefix: pages/
+        environments: [production]           # only these; every environment without the key
+  environments:
+    dev:
+      branches: ["**", "!main"]
+      image: { registry: dev.example.com }
+    production:
+      branches: [main]
+      image: { registry: example.com }
+      bucket: { url: gs://example-bucket, credentials: { idToken: { … } } }
+```
+
+- **The list** holds one or more distinct environment names, no patterns. A name the same file's `environments` doesn't declare is refused when the file is pushed, with its line, as is any name in a file that declares no environments. The root's file is the branch's and the environments are `main`'s, so a name `main` doesn't declare yet is no error at delivery: no environment of that name exists to deliver it.
+- **An environment's delivery leaves the other roots out:** they aren't planned, rendered, looked at for drift or shown among its roots. A root it keeps doesn't wait for one it leaves out; a `dependsOn` that names a root the file doesn't declare is still refused.
+- **An environment needs a kind's settings only for the roots it delivers:** no `bucket` without a bucket root of its own, and so for `image` and `terraform`. A bucket or image root that does reach an environment with no bucket or registry still fails its delivery, and the reason names the key.
+- **`kubernetes` goes by the file, not the environment:** while the file declares a Kubernetes root, every environment keeps its cluster and namespace, its own or the default, whether or not it delivers one. An environment a root is held away from then prunes it where it delivered it, and never moves to another cluster for it.
+- **An environment left with no root** delivers nothing and succeeds, as one whose file declares none.
+- **Holding a root away from an environment that delivered it** is, there, removing the root from the file: the next delivery prunes a Kubernetes root's objects and uninstalls a Helm root's release. What a Terraform, image or bucket root made stays, and the environment forgets the root: no look returns to it, and its teardown doesn't destroy it. Destroy a Terraform root's resources before holding it away.
 
 ## The state machine
 
@@ -334,7 +367,7 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
   or changed and deleting what has no file, where the root deletes ([bucket delivery](bucket-delivery.md#drift)).
 - **A delivery whose pod runs Terraform roots is never cancelled:** a newer push queues its own delivery, which waits
   until the running one ends, since stopping a pod could stop an apply midway.
-- **An environment of Terraform roots alone** needs no namespace and no cluster.
+- **An environment of a file that declares no Kubernetes root** needs no namespace and no cluster. While the file declares one, every environment has both, [whichever deliver it](#a-root-for-some-environments).
 - **Destroying** runs in a pod too, one per root, at the last commit whose roots began to apply (a commit that failed
   before any did left nothing of its own to destroy), when the root's turn in the teardown comes: `destroy`, then
   `workspace delete`, never of `default`. A destroy that fails once a root began puts the environment in error, and
@@ -439,6 +472,7 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | A workspace per environment | Yes: `default` on `main`, the branch's slug otherwise |
 | Plan-only environments | Per environment: one with `dryRun: true` observes and applies nothing; any other applies, and its delivery's log shows the plan and the apply |
 | Dry mode | A setting on the environment, `dryRun`, so each environment observes or applies by itself |
+| A root for some environments | The root names them, `environments: [production]`; every environment without the key. Rejected: an environment that names no bucket or registry skipping the roots of that kind, where a forgotten bucket would succeed having published nothing; and an environment naming its roots, since roots are the branch's and environments `main`'s, so a root added on a branch would be delivered nowhere until `main` listed it |
 | Jobs and delivery | Per commit, all jobs must run and succeed before any delivery is applied: commit, push, jobs, delivery, and a failed step stops the chain |
 
 ## Open questions

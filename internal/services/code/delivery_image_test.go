@@ -87,10 +87,10 @@ func imageCases() []imageCase {
 func imageRefusals() []imageCase {
 	return []imageCase{
 		{name: "no registry", settings: imageFile("", imageRoots, imageEnvironments),
-			wantErr: "/cobranch.yaml: line 11: roots declares an image root, so dev needs image's registry, its own or options'"},
+			wantErr: "/cobranch.yaml: line 11: roots declares an image root for dev, so it needs image's registry, its own or options', or the root names its environments"},
 		{name: "image without an image root", settings: imageFile("", "    manifests:\n      app: {path: deploy}\n",
 			"    dev:\n      branches: [main]\n      image: {registry: dev.example.com}\n"),
-			wantErr: "/cobranch.yaml: line 9: roots declares no image root, so dev takes no image"},
+			wantErr: "/cobranch.yaml: line 9: roots declares no image root for dev, so it takes no image"},
 		{name: "kubernetes with image roots alone", settings: imageFile(imageOptions, imageRoots,
 			"    dev:\n      branches: [main]\n      kubernetes: {namespace: shop}\n"),
 			wantErr: "/cobranch.yaml: line 14: roots declares no Kubernetes root, so dev takes no kubernetes"},
