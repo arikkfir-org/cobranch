@@ -32,8 +32,8 @@ async function deliveryPage({ path, at, follow, orgCan }) {
     follow(path + "/" + list, tag);
     return data[list];
   }));
-  const none = emptyCentred("globe", "No delivery targets", "Declare targets under delivery in /cobranch.yaml on main: each names the branches it delivers, " +
-    "a cluster and a namespace. Every live branch a target matches then gets an environment.");
+  const none = emptyCentred("globe", "No delivery targets", "Declare targets under delivery in /cobranch.yaml on main: each names the branches or tags it delivers, " +
+    "a cluster and a namespace. Every live branch a target matches then gets an environment, and a target of tags one with its first tag.");
   if (!targets.length) return envs.length ? [environmentsCard(at, envs), none] : [none];
   // Environments in the order main declares their targets, as the Targets card lists them; an environment whose target
   // main no longer declares, until it is torn down, last.
@@ -57,10 +57,15 @@ async function environmentPage(ctx, id) {
     if (err.status !== 404 && err.status !== 400) throw err;
     return [h("div", { class: "environment-page" }, back, emptyCentred("globe", "No such environment", "This repository has no such environment, or it was torn down."))];
   }
-  // Whether its branch still is, which says why a teardown deletes it; an environment of tags has none.
-  const live = !e.branch || await api("GET", ctx.path + "/branches/" + encodeURIComponent(e.branch)).then(() => true, (err) => {
+  return [h("div", { class: "environment-page" }, back, await environmentCard(ctx, e, { page: true, live: await branchLives(ctx.path, e) }))];
+}
+
+// branchLives reports whether environment e's branch, in the repository at path, still is, which says why a teardown
+// deletes it. An environment of tags has none to ask about.
+export async function branchLives(path, e) {
+  if (!e.branch) return true;
+  return api("GET", path + "/branches/" + encodeURIComponent(e.branch)).then(() => true, (err) => {
     if (err.status === 404) return false;
     throw err;
   });
-  return [h("div", { class: "environment-page" }, back, await environmentCard(ctx, e, { page: true, live }))];
 }

@@ -119,22 +119,21 @@ function stateBadge(d) {
 }
 
 // metaLine is the line under a delivery's title: its branch, or the tag it delivers, and its commit, linked, then the
-// commit's subject, or that it tears its environment down, what queued it and who started it, and when it started and
+// commit's subject (a teardown of an environment no tag reached has neither branch nor tag), or that it tears its environment down, what queued it and who started it, and when it started and
 // how long it took, or that it hasn't.
 // Copy branch name follows the branch, and Copy tag name the tag. A merge queue candidate's delivery shows the queued
 // branch and the candidate instead, with no Copy branch name: the candidate's own branch is hidden. A visitor's
 // candidate names the merge queue in place of the queued branch.
-function metaLine(at, d, e) {
+export function metaLine(at, d, e) {
   const candidate = candidateFor(e && e.candidate, d.branch);
   const parts = [d.kind === "teardown" ? "tears down what the environment holds" : d.subject ? subject(d.subject) : null,
     [causes[d.trigger] || d.trigger, d.startedBy ? [" by ", principal(d.startedBy)] : null]];
   if (d.state === "waiting") parts.push("waiting for a member to start it");
   else if (!d.startedAt) parts.push(h("span", { title: whenExactly(d.queuedAt) }, "queued " + fromNow(d.queuedAt)));
   else parts.push(h("span", { title: whenExactly(d.startedAt) }, "started " + fromNow(d.startedAt)), took(d.startedAt, d.endedAt));
-  return h("p", { class: "run-meta" }, icon(d.tag ? "tag" : "git-branch"), d.tag ? tagLink(at, d.tag)
-    : candidate ? candidateParts(at, candidate)
-      : [h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch)],
-    d.sha ? sha(at, d.sha) : null,
+  const ref = d.tag ? [icon("tag"), tagLink(at, d.tag)] : candidate ? [icon("git-branch"), candidateParts(at, candidate)]
+    : d.branch ? [icon("git-branch"), h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch)] : null;
+  return h("p", { class: "run-meta" }, ref, d.sha ? sha(at, d.sha) : null,
     h("span", { class: "run-meta-text" }, parts.filter(Boolean).map((p) => ["· ", p, " "])));
 }
 

@@ -277,8 +277,8 @@ function actions(ctx, e, list, page) {
   const { at, can } = ctx;
   const may = can("delivery.run");
   const tearing = list[0] && list[0].kind === "teardown" && !ended(list[0]);
-  const name = e.target.displayName + " of " + branchName(e);
-  const head = candidateFor(e.candidate, e.branch) ? "the candidate's commit" : e.branch ? "the head of " + e.branch : "tag " + e.tag;
+  const name = environmentName(e);
+  const head = candidateFor(e.candidate, e.branch) ? "the candidate's commit" : e.branch ? "the head of " + e.branch : e.tag ? "tag " + e.tag : "its last tag";
   const open = e.url && !tearing ? h("a", { class: "btn btn-sm", href: e.url, target: "_blank", rel: "noopener", title: "Open " + e.url }, icon("globe"), "Open") : null;
   const main = !may ? null : e.paused ? h("button", { class: "btn btn-primary btn-sm", type: "button", disabled: tearing, title: "Resume " + name + " and deliver " + head,
     onclick: (ev) => act(ctx, e, "resume", ev.currentTarget) }, icon("play"), "Resume")
@@ -314,8 +314,8 @@ export async function environmentCard(ctx, e, { page = false, head = "", live = 
   const objects = objectsAnswer.data.objects;
   const releases = releasesAnswer ? releasesAnswer.data.releases : [];
   const list = first.data.deliveries;
-  const title = h("h2", { class: "card-title" }, e.target.displayName, page ? [icon(e.branch ? "git-branch" : "tag"), environmentBranch(at, e)] : null);
-  return h("section", { class: "card environment-card", "aria-label": e.target.displayName + " of " + branchName(e) },
+  const title = h("h2", { class: "card-title" }, e.target.displayName, page ? [refIcon(e), environmentBranch(at, e)] : null);
+  return h("section", { class: "card environment-card", "aria-label": environmentName(e) },
     h("div", { class: "card-header" }, title, actions(ctx, e, list, page)),
     h("div", { class: "environment-status" }, statusLines(at, e, list, head)),
     facts(e, list, live, visitor), releasesTable(releases), objectsTable(objects), deliveriesList(ctx, e, first, live));
@@ -331,13 +331,17 @@ function shortStanding(at, e) {
   return [d ? h("a", { class: "environment-delivery", href: at.delivery(e.id, d.number), "data-nav": "", title: "Open #" + d.number + ": its roots and their logs" }, "#" + d.number) : null, text];
 }
 
-// branchName is the branch an environment delivers, as text, or the tag an environment of tags was last given. A merge
-// queue candidate's environment names the queued branch and the candidate instead, since the candidate's own branch is
-// hidden.
-function branchName(e) {
+// environmentName is an environment's target and the branch it delivers, as text, or the tag an environment of tags
+// was last given; its target alone before its first tag. A merge queue candidate's environment names the queued branch
+// and the candidate instead, since the candidate's own branch is hidden.
+function environmentName(e) {
   const candidate = candidateFor(e.candidate, e.branch);
-  return candidate ? candidateName(candidate) : e.branch || e.tag;
+  const ref = candidate ? candidateName(candidate) : e.branch || e.tag;
+  return e.target.displayName + (ref ? " of " + ref : "");
 }
+
+// refIcon is the icon of what an environment delivers, a branch or a tag; none before its first tag.
+const refIcon = (e) => (e.branch ? icon("git-branch") : e.tag ? icon("tag") : null);
 
 // tagLink is the tag an environment or a delivery runs, linking to its history, then Copy tag name.
 export const tagLink = (at, tag) => [h("a", { class: "environment-branch", href: at.history(tag), "data-nav": "", title: "Tag " + tag }, tag), copyTagName(tag)];
@@ -362,7 +366,7 @@ function environmentBranch(at, e, tab) {
 const environmentRow = (at, e) => h("li", { class: "card-row environment-row" }, icon("globe"),
   h("div", { class: "card-row-text" },
     h("div", { class: "card-row-title" }, h("a", { class: "environment-name", href: at.environment(e.id), "data-nav": "" }, e.target.displayName),
-      healthBadge(e.health), stateBadge(e, e.latestDelivery), icon(e.branch ? "git-branch" : "tag"), environmentBranch(at, e, "environment")),
+      healthBadge(e.health), stateBadge(e, e.latestDelivery), refIcon(e), environmentBranch(at, e, "environment")),
     h("div", { class: "card-row-meta environment-meta" }, e.url ? [h("span", {}, e.url), "·"] : null, e.revision ? sha(at, e.revision) : null,
       h("span", { class: e.latestDelivery && e.latestDelivery.state === "failed" ? "tone-danger" : null }, shortStanding(at, e)))),
   h("div", { class: "card-row-actions" }, e.url && !(e.latestDelivery && e.latestDelivery.kind === "teardown" && !ended(e.latestDelivery))
@@ -374,7 +378,7 @@ export function environmentsCard(at, envs) {
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Environments"),
     h("span", { class: "card-meta" }, envs.length + " across " + plural(targets, "target"))),
   envs.length ? h("ul", { class: "list" }, envs.map((e) => environmentRow(at, e)))
-    : h("p", { class: "card-body card-note" }, "No environments yet. Each target makes one for every branch it matches, on that branch's first push."));
+    : h("p", { class: "card-body card-note" }, "No environments yet. Each target makes one for every branch it matches, on that branch's first push, or one for its tags, with the first that matches."));
 }
 
 // targetsCard lists the targets main's /cobranch.yaml declares, their variables unexpanded: to a visitor, without
