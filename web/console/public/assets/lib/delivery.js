@@ -1,10 +1,10 @@
 import { ansiLines, ansiReader, plainText } from "./ansi.js";
-import { api } from "./api.js";
+import { api, apiPage } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { h, replaceKeepingScroll } from "./dom.js";
 import { cantStart, cantStartText, capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
 import { rootCard } from "./deliveryroots.js";
-import { awaitedRoots, awaitedRuns, waitReason } from "./deliverywaits.js";
+import { awaitedRuns, busyDelivery, rootWaitNote, waitParts, waitReason } from "./deliverywaits.js";
 import { deliveryGlyphs, dryBadge, emptyCentred, ended, sha, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
@@ -65,7 +65,7 @@ export async function deliveryPage(ctx) {
     visitor || streamed ? [] : api("GET", deliveryPath + "/logs").then((answer) => answer.logs, (err) => err),
   ]);
   const view = { d, e, roots, logs, reports: await rootReports(path, d, roots), reportsRead: 0, live: streamed && !visitor ? new Map() : null,
-    awaited: await commitRuns(path, d) };
+    awaited: await waitsOn(path, d) };
   const body = h("div", { class: "run-body" });
   // The line under the title and its banners, drawn again as the stream brings the delivery and its roots: a start
   // that fails shows there without a change of state.
@@ -143,26 +143,46 @@ const sentence = (text) => (/[.!?]$/.test(text) ? text : text + ".");
 // rootsCantStart are the warning banners of the roots that have failed to start for ten minutes, each named.
 const rootsCantStart = (roots) => roots.filter(cantStart).map((r) => banner("warning", null, (r.name === "*" ? "" : "Root " + r.name + ": ") + cantStartText(r.startProblem)));
 
-// commitRuns are the runs queued delivery d waits for (awaitedRuns), read from its commit's; none for one that waits
-// for none, or whose viewer may not list runs.
-const commitRuns = (path, d) => (waitReason(d) && d.sha
-  ? api("GET", path + "/runs?" + new URLSearchParams({ sha: d.sha, limit: "100" })).then((page) => awaitedRuns(page.runs), () => [])
-  : Promise.resolve([]));
+// commitRuns are the runs queued delivery d waits for (awaitedRuns), read from every page of its commit's; none for
+// one that waits for none, or whose viewer may not list runs.
+async function commitRuns(path, d) {
+  if (!waitReason(d) || !d.sha) return [];
+  const runs = [];
+  try {
+    for (let next = path + "/runs?" + new URLSearchParams({ sha: d.sha, limit: "100" }); next;) {
+      const page = await apiPage(next);
+      runs.push(...page.data.runs);
+      next = page.next;
+    }
+  } catch {
+    return [];
+  }
+  return awaitedRuns(runs);
+}
 
-// waits is the banner of a queued delivery that says why it hasn't started: each job of its commit it waits for,
-// linked to its run, or the reason as the server says it.
-export function waits(at, d, runs) {
-  if (!runs.length) return banner("info", null, sentence(capitalized(plainText(waitReason(d)))));
-  const links = runs.map((r, i) => [i ? ", " : "", h("a", { href: at.run(r.number), "data-nav": "", title: "Open run #" + r.number }, r.job.displayName), " (" + r.state + ")"]);
-  return banner("info", null, ["Waits for " + (runs.length === 1 ? "job " : "jobs "), links, " of its commit. It starts once " + (runs.length === 1 ? "it succeeds." : "they succeed.")]);
+// waitsOn reads what queued delivery d waits for: the runs of its commit's jobs, and, when it gives no reason, the
+// delivery of its environment that runs before it.
+async function waitsOn(path, d) {
+  if (d.state !== "queued") return { runs: [], busy: null };
+  const [runs, deliveries] = await Promise.all([commitRuns(path, d), waitReason(d) ? []
+    : api("GET", path + "/environments/" + d.environmentID + "/deliveries?limit=30").then((page) => page.deliveries, () => [])]);
+  return { runs, busy: busyDelivery(d, deliveries) };
+}
+
+// waits is the banner of a queued delivery that says why it hasn't started (waitParts), its runs and the delivery
+// before it linked; none when it waits for nothing the Console knows.
+export function waits(at, d, { runs, busy }) {
+  const parts = waitParts(d, runs, busy).map((p) => (p.run ? h("a", { href: at.run(p.run.number), "data-nav": "", title: "Open run #" + p.run.number }, p.run.job.displayName)
+    : p.delivery ? h("a", { href: at.delivery(d.environmentID, p.delivery.number), "data-nav": "" }, "#" + p.delivery.number) : p));
+  return parts.length ? banner("info", null, parts) : null;
 }
 
 // outcome is the banner under a delivery's line: what a queued one waits for; that it can't start yet; why it failed, and, while it is its environment's newest, when the
 // environment tries again or that it gave up; why it was cancelled; or, for a dry run that succeeded, what would
 // change, and that nothing was applied.
-function outcome(at, d, e, runs) {
+function outcome(at, d, e, waiting) {
   if (cantStart(d)) return banner("warning", null, cantStartText(d.startProblem) + " Nothing was delivered.");
-  if (waitReason(d)) return waits(at, d, runs);
+  if (d.state === "queued") return waits(at, d, waiting);
   if (d.state === "cancelled") return banner("danger", null, sentence(capitalized(plainText(d.reason) || "cancelled")));
   if (d.state === "failed") {
     const newest = e && e.latestDelivery && e.latestDelivery.number === d.number;
@@ -281,8 +301,7 @@ function noLog(view, r, log) {
   if (logs instanceof Error) return "The logs couldn't be read: " + logs.message;
   if (log) return log.live ? "Nothing logged yet." : "It logged nothing.";
   if (r.state === "skipped") return "It was skipped" + (r.reason ? ": " + plainText(r.reason) : "") + ".";
-  const awaited = ended(d) ? [] : awaitedRoots(r, view.roots);
-  if (awaited.length) return "It starts once " + awaited.join(", ") + " succeeded.";
+  if (!ended(d) && rootWaitNote(r, view.roots)) return rootWaitNote(r, view.roots);
   if (r.state === "waiting") return ended(d) ? "It never started." : "It hasn't started yet.";
   if (r.state === "running" || r.state === "applying") return "Nothing logged yet.";
   return "No log was kept for this root.";
@@ -328,6 +347,8 @@ function followDelivery(path, deliveryPath, view, visitor, refresh) {
       view.reports = reports;
       refresh();
     });
+    // What a queued delivery waits for moves on without an event of its own: a run starts, or is run again.
+    if (view.d.state === "queued") waitsOn(path, view.d).then((awaited) => { if (!stop.signal.aborted) { view.awaited = awaited; refresh(); } });
   };
   if (!visitor) {
     const ticks = setInterval(() => { if (!document.hidden) readReports(); }, 5000);
@@ -343,11 +364,8 @@ function followDelivery(path, deliveryPath, view, visitor, refresh) {
       return true;
     }
     if (kind === "state") {
-      const reason = waitReason(view.d);
       view.d = data;
       refresh();
-      // The jobs it waits for changed: read their runs again.
-      if (waitReason(data) !== reason) commitRuns(path, data).then((runs) => { if (!stop.signal.aborted) { view.awaited = runs; refresh(); } });
     } else if (kind === "roots") {
       view.roots = data.roots;
       ready();
