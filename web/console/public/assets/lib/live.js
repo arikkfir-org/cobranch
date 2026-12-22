@@ -3,6 +3,7 @@
 // asking until it shows again, and its first ask then answers at once with what changed meanwhile.
 
 import { answer } from "./api.js";
+import { listChanged } from "./listchange.js";
 import { previewHeaders } from "./preview.js";
 import { config, follows } from "./state.js";
 
@@ -50,18 +51,22 @@ export async function keepingFilter(draw) {
 // answers true and until signal aborts, and answers true once one of them changes, abandoning the others' reads. A
 // list read without an ETag isn't asked about, and a list the viewer may no longer read stops being asked about; it
 // answers false once none is left to ask about. With gone, a list that is no longer there (404) changed too: a page
-// of one thing, such as an issue, shows that it was deleted.
+// of one thing, such as an issue, shows that it was deleted. A list may come with a third part, same(data): a page
+// that shows only some of a list, as a branch's files show one of the repository's branches, says with it whether
+// the list as it is now shows the same there, and a change that does is asked past, not answered.
 export async function watchLists(lists, still, signal, { gone = false } = {}) {
   const stop = new AbortController();
   const abort = () => stop.abort();
   signal.addEventListener("abort", abort, { once: true });
-  const watch = async ([path, tag]) => {
+  const watch = async ([path, tag, same]) => {
     let delay = 1000;
     while (!stop.signal.aborted) {
       await untilShown();
       if (stop.signal.aborted || !still()) return false;
       try {
-        if (await readTagged(path, tag, 15, stop.signal)) return true;
+        const read = await readTagged(path, tag, 15, stop.signal);
+        if (listChanged(read, same)) return true;
+        if (read) tag = read.tag;
         delay = 1000;
       } catch (err) {
         if (stop.signal.aborted) return false;
