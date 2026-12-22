@@ -309,6 +309,11 @@ Every arrow into REST / GraphQL or Git carries the task token, so each is checke
   death fails the task, whichever pod it is, naming how it died. A task past `agents.timeout` fails, and its pod goes.
   The sweep, every five minutes, removes the pods of tasks that ended, which their harness left once Cobranch refused
   their token.
+- **A pod the cluster doesn't start says why.** A newest pod the cluster took and hasn't started (no node for it, an
+  image it can't pull) is kept on its `agent_task_pods` row, and the task's `startProblem` says what it waits for until
+  it starts; after ten minutes it is stalled, which the task's page and event `task.stalled` say, as a run's
+  ([a pod the cluster doesn't start](jobs.md#a-pod-the-cluster-doesnt-start)). Nothing restarts it: the cluster starts
+  it once it can, and `agents.timeout` fails the task if it still waits.
 - **A waiting task's pod stops.** A task that has waited `agents.idleTimeout` for an answer, 30 minutes unless the operator
   says otherwise, loses its pod, and `agent_task_pods.stopped_at` records it. Once someone else posts in the task's
   thread, the controller starts its next pod with a fresh token, and its harness runs the `ask` call again and finds the

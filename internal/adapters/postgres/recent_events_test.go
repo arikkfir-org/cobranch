@@ -47,7 +47,7 @@ func recentKinds(t *testing.T, store *WebhookStore, orgID uuid.UUID, q webhooks.
 
 // settleTransactions waits until every transaction that began before it has ended, so that a read takes every event
 // recorded so far: the transactions of the tests running beside this one hold the horizon back until they end.
-func settleTransactions(t *testing.T, f *jobsFixture, store *WebhookStore) {
+func settleTransactions(t *testing.T, f *gitFixture, store *WebhookStore) {
 	t.Helper()
 	ctx := context.Background()
 	var mark int64
@@ -84,7 +84,7 @@ func TestRecentEvents(t *testing.T) {
 	exec(ctx, t, f.pool, "INSERT INTO events (actor_id, kind, subject_id, details, org_id) VALUES ($1, 'review.submitted', $2, $3::jsonb, $4)",
 		f.max, uuid.New(), `{"repo": "`+f.website.ID.String()+`", "sha": "`+shaC+`", "state": "approved"}`, f.acme.ID)
 
-	settleTransactions(t, f, store)
+	settleTransactions(t, f.gitFixture, store)
 	all, last := recentKinds(t, store, f.acme.ID, webhooks.RecentQuery{})
 	want := []webhooks.Kind{webhooks.KindPush, webhooks.KindPush, webhooks.KindRunEnded, webhooks.KindPush, webhooks.KindBranchStatusChanged,
 		webhooks.KindReviewSubmitted}
@@ -136,7 +136,7 @@ func assertSnapshotSkipsSettled(t *testing.T, f *jobsFixture, store *WebhookStor
 	if err := running.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	settleTransactions(t, f, store)
+	settleTransactions(t, f.gitFixture, store)
 	got, _ := recentKinds(t, store, f.acme.ID, webhooks.RecentQuery{After: webhooks.Position{TransactionID: snapshot.OldestRunningID},
 		Unsettled: &webhooks.Unsettled{IDs: snapshot.RunningIDs, NextID: snapshot.NextID}})
 	if want := []webhooks.Kind{webhooks.KindIssueChanged, webhooks.KindBranchStatusChanged}; !slices.Equal(got, want) {
@@ -166,7 +166,7 @@ func assertRunningEventWaits(t *testing.T, f *jobsFixture, store *WebhookStore, 
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	settleTransactions(t, f, store)
+	settleTransactions(t, f.gitFixture, store)
 	want := []webhooks.Kind{webhooks.KindIssueChanged, webhooks.KindBranchStatusChanged}
 	if got, _ := recentKinds(t, store, f.acme.ID, webhooks.RecentQuery{After: last}); !slices.Equal(got, want) {
 		t.Errorf("events once it committed = %v, want %v", got, want)

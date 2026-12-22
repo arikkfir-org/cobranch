@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -72,6 +73,8 @@ type ActiveTask struct {
 	Stops   int
 	// Answered says someone posted in its thread since StateAt.
 	Answered bool
+	// PodWait is what is kept of its newest pod waiting for the cluster; nil for nothing.
+	PodWait *jobs.StartProblem
 }
 
 // Store keeps the tasks: postgres's.
@@ -95,6 +98,8 @@ type Store interface {
 	// Stop records that the task's pod numbered pod stops while the task waits; false when it no longer waits, its pod
 	// stopped already, or a newer pod took its place.
 	Stop(ctx context.Context, taskID uuid.UUID, pod int) (bool, error)
+	// KeepPodWait keeps what the task's pod numbered pod waits for, nil to forget it.
+	KeepPodWait(ctx context.Context, taskID uuid.UUID, pod int, failed *jobs.FailedStart) error
 	// Fail ends a task that hasn't ended Failed, for reason, recording the change in its transcript; false when it had
 	// ended already.
 	Fail(ctx context.Context, taskID uuid.UUID, reason string) (bool, error)

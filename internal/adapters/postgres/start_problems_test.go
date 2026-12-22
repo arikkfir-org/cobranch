@@ -33,7 +33,7 @@ func failedStart(reason string, since time.Time, attemptCount int, stalled bool)
 func (f *jobsFixture) stalls(t *testing.T) []string {
 	t.Helper()
 	store := NewWebhookStore(f.pool)
-	settleTransactions(t, f, store)
+	settleTransactions(t, f.gitFixture, store)
 	snapshot, err := store.TransactionSnapshot(context.Background(), f.acme.ID)
 	if err != nil {
 		t.Fatal(err)

@@ -305,11 +305,11 @@ A trigger forgets them all when a run or a delivery leaves Queued, whatever move
 
 ### A pod the cluster doesn't start
 
-A pod the cluster took can still wait there for good: no node has room for it, one of its images can't be pulled, the kubelet can't create a container. The start succeeded, so the run is Running, and a delivery's root too. It used to say nothing until its timeout failed it ([ENG-540](https://linear.app/arikkfir/issue/ENG-540)). Now the controller reads why the pod waits each time it follows it, and keeps it where a failed start is kept, so everything above shows it.
+A pod the cluster took can still wait there for good: no node has room for it, one of its images can't be pulled, the kubelet can't create a container. The start succeeded, so the run is Running, and a delivery's root and an agent's task too. It used to say nothing until its timeout failed it ([ENG-540](https://linear.app/arikkfir/issue/ENG-540), [ENG-557](https://linear.app/arikkfir/issue/ENG-557)). Now the controller reads why the pod waits each time it follows it, and keeps it where a failed start is kept, so everything above shows it.
 
 ```mermaid
 flowchart TD
-  P["Running run or root,<br/>its pod pending"] --> L{The controller follows it}
+  P["Running run, root or task,<br/>its pod pending"] --> L{The controller follows it}
   L -- "it starts or runs" --> N["Nothing kept, or what was kept is forgotten:<br/>event resumed if it was stalled"]
   L -- "the cluster says why it waits" --> K["Kept on it: since when,<br/>what it waits for, for members,<br/>the cluster's message, for operators"]
   K --> L
@@ -327,7 +327,8 @@ flowchart TD
 - **Quiet for ten minutes, as a start that fails.** The run's page says what its pod waits for beside when it started, and a root's status says it in its tooltip. After ten minutes (`jobs.StalledAfter`) it is stalled: the Can't start badge and warning, the job's annotation `Can't start yet: <what it waits for>`, and `run.stalled` or `delivery.stalled`, with the root's name. A pod that then starts says `resumed`, and the annotation is In progress again. A job whose timeout is shorter than ten minutes fails first and never stalls.
 - **Operators see it in the same list**, `GET /v1/start-problems` and the Back-office's Can't start page, with the cluster's message as the error.
 - **An image is the one case that may be the commit's.** The sentence doesn't name the image, as the cluster's message, which does, also names its registry's answer; the run's step shows the container that waits.
-- **What it leaves out.** An agent's task pod, and a delivery that an older controller started as one pod for all its roots, wait as before ([ENG-557](https://linear.app/arikkfir/issue/ENG-557)). Forgetting on an end is migration `00152`: a run's or a root's kept start is forgotten when it ends too, and a root's when its render comes in and it applies, which says it resumed.
+- **An agent's task says it too.** Its newest pod's wait is kept on its `agent_task_pods` row (migration `00155`), which only the controller writes, rather than on the audited task. While the task runs or waits, its `startProblem` says it, with `retryAt` when `agents.timeout` fails the task; the task's page says what its pod waits for beside when it started, then the Can't start warning. Once stalled, event `task.stalled` names the task by its number, its agent as actor, and the branch it works on, so that whoever follows the branch learns of it, and the task's own stream sends it again to whoever follows the task. Only a task that works in a repository and isn't private has the event: a private conversation's task, and one in no repository, show only to their assigner and its agent's managers, who read it on the task. Operators list it with subject `task`, its agent's name and its repository, if any.
+- **What it leaves out.** A delivery that an older controller started as one pod for all its roots, before roots were planned ahead, waits as before: none is started any more, and one left from before an upgrade ends at its timeout. Forgetting on an end is migration `00152`: a run's or a root's kept start is forgotten when it ends too, and a root's when its render comes in and it applies, which says it resumed. A task's is served only while the task runs or waits.
 
 ### In the Console
 

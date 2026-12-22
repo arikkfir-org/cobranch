@@ -57,6 +57,7 @@ var eventDescriptions = map[string]string{
 	"delivery.ended":        "A delivery into an environment that ended, and its state.",
 	"run.stalled":           "A queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long (stalled), with the step that failed or what the pod waits for, or that got on after that (resumed). The controller keeps trying: nothing of the branch needs fixing.",
 	"delivery.stalled":      "A queued delivery, or a waiting root of one, whose start the controller has failed for ten minutes, or a running root whose pod the cluster hasn't started for that long (stalled), with the step that failed or what the pod waits for, or that got on after that (resumed); never a resync.",
+	"task.stalled":          "An agent's task whose pod the cluster hasn't started for ten minutes (stalled), with what the pod waits for, or that got on after that (resumed), with the branch it works on, if any; only a task that works in a repository and isn't private.",
 	"auto_merge.changed":    "A branch's auto-merge turned on, taken over by another, queued as the branch joins the merge queue, unqueued as it leaves with auto-merge still on, or off, with why.",
 }
 

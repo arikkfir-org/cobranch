@@ -37,10 +37,12 @@ ORDER BY p.id DESC
 LIMIT @max_rows;
 
 -- AdminStartProblems lists what the controller tried and failed to start and tries again, in every organization: the
--- queued runs, the queued deliveries and the waiting roots of deliveries, oldest first, each with what names it (a
--- run's job, a delivery's target, a root's name), what its members read of the failure, and the error itself.
+-- queued runs, the queued deliveries and the waiting roots of deliveries, and the runs, roots and tasks whose pods the
+-- cluster hasn't started, oldest first, each with what names it (a run's job, a delivery's target, a root's name, a
+-- task's agent), what its members read of the failure, and the error itself. A task that works in no repository names
+-- none.
 -- name: AdminStartProblems :many
-SELECT p.id, p.subject::text AS subject, o.slug AS org_slug, repo.slug AS repo_slug, p.number::bigint AS number, p.name::text AS name,
+SELECT p.id, p.subject::text AS subject, o.slug AS org_slug, coalesce(repo.slug, '')::text AS repo_slug, p.number::bigint AS number, p.name::text AS name,
     p.reason::text AS reason, p.error::text AS error, p.since::timestamptz AS since, p.attempt_count::integer AS attempt_count,
     coalesce(p.retry_at, p.since)::timestamptz AS retry_at, p.stalled::boolean AS stalled
 FROM (
@@ -58,7 +60,12 @@ FROM (
         r.start_retry_at, r.start_stalled_at IS NOT NULL
     FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
     WHERE r.start_failed_at IS NOT NULL AND r.ended_at IS NULL AND d.ended_at IS NULL
-) p JOIN organizations o ON o.id = p.org_id JOIN repositories repo ON repo.id = p.repo_id
+    UNION ALL
+    SELECT t.id, 'task', t.org_id, t.repo_id, t.number, a.name, tp.wait_reason, tp.wait_error, tp.wait_since, 0, tp.wait_fails_at,
+        tp.wait_stalled_at IS NOT NULL
+    FROM agent_task_pods tp JOIN agent_tasks t ON t.id = tp.task_id JOIN agents a ON a.principal_id = t.agent_id
+    WHERE tp.wait_since IS NOT NULL AND t.state IN ('running', 'waiting')
+) p JOIN organizations o ON o.id = p.org_id LEFT JOIN repositories repo ON repo.id = p.repo_id
 WHERE sqlc.narg(after)::uuid IS NULL OR p.id > sqlc.narg(after)::uuid
 ORDER BY p.id
 LIMIT @max_rows;

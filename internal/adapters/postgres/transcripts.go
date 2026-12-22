@@ -27,7 +27,7 @@ func (s *AgentStore) TaskByID(ctx context.Context, id uuid.UUID) (agents.Work, e
 	}
 	t := task(taskRow{t: r.AgentTask, org: r.OrgSlug, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug, branchOf: r.BranchName,
 		agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername, spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cacheRead: r.CacheReadTokens,
-		cacheWrite: r.CacheWriteTokens, cap: r.Cap, run: r.RunNumber})
+		cacheWrite: r.CacheWriteTokens, cap: r.Cap, run: r.RunNumber, wait: taskPodWait{since: r.WaitSince, failsAt: r.WaitFailsAt, stalledAt: r.WaitStalledAt, reason: r.WaitReason}})
 	w := agents.Work{Task: t, OrgSlug: r.OrgSlug, AgentInstructions: r.AgentInstructions, AgentEmail: agents.Email(t.Agent.ID),
 		BranchArchived: r.BranchArchived}
 	if issue := cmp.Or(r.IssueNumber, r.ThreadIssueNumber); issue != nil {

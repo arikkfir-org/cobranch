@@ -354,6 +354,7 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   | `issue.changed` | The issue |
   | `run.ended`, `run.stalled` | The run's branch. On main, also the branch whose merge made the run's commit |
   | `delivery.ended`, `delivery.stalled` | The environment's branch. On main, also each branch whose merge the delivery carries |
+  | `task.stalled` | The branch the task works on |
 
   A branch's merge makes a commit on main: the branch's head after a fast-forward, or a merge commit with the branch's head as a parent. So a thread that watches its branch also learns when main ran and delivered its merge.
 - **A delivery of main names the branches it delivers** ([#396](https://github.com/arikkfir-org/cobranch/pull/396)). Its event lists, in `delivery.branches`, the branches whose merges it carries, each with its ID, name and the head merged; `delivery.dryRun` says it applied nothing; and the event's actor is the target. Whoever follows a branch, a webhook that watches it or a read of events narrowed to it, then gets the delivery by the branch's name and learns how it ended, with no need to know which commit of main holds the merge.
@@ -383,7 +384,9 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   that Cobranch has failed to start for ten minutes, or a running run or root whose pod the cluster hasn't started for
   that long (`action: stalled`, with the step that failed, or what the pod waits for, as `reason`, and a root's name
   as `delivery.root`), and the same once it starts after all (`action: resumed`)
-  ([a start that fails](jobs.md#a-start-that-fails)). An organization's webhook gets its repositories' events too.
+  ([a start that fails](jobs.md#a-start-that-fails)); `task.stalled`, the same of an agent's task whose pod the
+  cluster hasn't started, in `task`, with the branch it works on, only for a task that works in a repository and isn't
+  private ([a pod the cluster doesn't start](jobs.md#a-pod-the-cluster-doesnt-start)). An organization's webhook gets its repositories' events too.
 - **The payload is thin:** the event's kind and time, who did it, and the IDs, names and URLs of what it happened to.
   The receiver reads the rest through the API with its own credential. Whoever adds or changes a webhook, or reads its
   deliveries, must read what its events carry: `repo.read` where the webhook lives, and `issues.read` there for

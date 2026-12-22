@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,12 +15,15 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/chats"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/secrets"
 	"cobranch.dev/internal/services/taskrunner"
+	"cobranch.dev/internal/services/webhooks"
 )
 
 // taskPodFixture is Acme with Scout on Anthropic's model, which the catalog lists at $3 and $15 a million tokens, with a
@@ -268,4 +274,158 @@ func (f *taskPodFixture) checkIdle(t *testing.T, when string, stopped bool, stop
 	if a.State != agents.TaskWaiting || a.StateAt.Before(time.Now().Add(-time.Minute)) || a.Stopped != stopped || a.Stops != stops || a.Answered != answered {
 		t.Errorf("Active() %s = %+v, want it waiting since a moment ago, stopped %t after %d stops, answered %t", when, a, stopped, stops, answered)
 	}
+}
+
+// TestTaskPodStoreKeepsPodWaits keeps what a task's pod waits for, which members read without the cluster's message
+// and operators with it, says so in event task.stalled once stalled, of a task that works in a repository and isn't
+// private, and forgets it once the pod starts, which says it resumed, or the task ends, which says nothing more.
+func TestTaskPodStoreKeepsPodWaits(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name               string
+		onFeature, private bool
+		// ends ends the task while its pod waits, rather than the pod starting.
+		ends       bool
+		wantListed string
+		wantEvents []string
+	}{
+		{name: "a task on a branch whose pod starts", onFeature: true, wantListed: "task Scout website",
+			wantEvents: []string{"stalled #1 on feature: " + jobs.PodUnscheduled, "resumed #1 on feature: "}},
+		{name: "a task on a branch that ends", onFeature: true, ends: true, wantListed: "task Scout website",
+			wantEvents: []string{"stalled #1 on feature: " + jobs.PodUnscheduled}},
+		{name: "a task in no repository", wantListed: "task Scout "},
+		{name: "a private task", onFeature: true, private: true, wantListed: "task Scout website"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newTaskPodFixture(t)
+			ctx := context.Background()
+			task := f.running(t, tt.onFeature, tt.private)
+			f.checkPodWaits(t, task, tt.wantListed)
+			var err error
+			if tt.ends {
+				_, err = f.s.Fail(ctx, task.ID, "timed out after 24h0m0s")
+			} else {
+				err = f.s.KeepPodWait(ctx, task.ID, 1, nil)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if read, err := f.a.Task(ctx, f.acme.ID, task.Number); err != nil || read.StartProblem != nil || len(f.taskWaits(t)) != 0 {
+				t.Errorf("the task once its pod no longer waits = %+v, %v, want nothing of its pod, and none listed", read.StartProblem, err)
+			}
+			if got := f.taskStalls(t); !slices.Equal(got, tt.wantEvents) {
+				t.Errorf("events = %q, want %q", got, tt.wantEvents)
+			}
+		})
+	}
+}
+
+// running is a task of Scout's that runs in its first pod, perhaps on feature and perhaps private.
+func (f *taskPodFixture) running(t *testing.T, onFeature, private bool) agents.Task {
+	t.Helper()
+	ctx := context.Background()
+	task := agents.Task{ID: v7(), OrgID: f.acme.ID, Agent: agents.Principal{ID: f.scout.ID}, Kind: agents.KindAssigned,
+		AssignedBy: &agents.Principal{ID: f.max}, Title: "Look around", Instructions: "Look.", Private: private}
+	if onFeature {
+		task.RepoID, task.BranchID = f.website.ID, f.feature.BranchID
+	}
+	task, err := f.a.Assign(ctx, f.max, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.claim(t, task.ID)
+	if marked, err := f.s.MarkRunning(ctx, task.ID); !marked || err != nil {
+		t.Fatalf("MarkRunning() = %t, %v", marked, err)
+	}
+	return task
+}
+
+// checkPodWaits keeps what the pod of task, which runs in its first pod, waits for, then stalled, and checks that its
+// members read so and operators list it as listed says, while a pod that is no longer its newest keeps nothing.
+func (f *taskPodFixture) checkPodWaits(t *testing.T, task agents.Task, listed string) {
+	t.Helper()
+	ctx, since := context.Background(), time.Now().Add(-11*time.Minute).Truncate(time.Microsecond)
+	if err := f.s.KeepPodWait(ctx, task.ID, 2, podWait(since, false)); err != nil {
+		t.Fatal(err)
+	}
+	if read, err := f.a.Task(ctx, f.acme.ID, task.Number); err != nil || read.StartProblem != nil {
+		t.Fatalf("a task whose next pod waits = %+v, %v, want nothing kept of a pod it hasn't", read.StartProblem, err)
+	}
+	if err := f.s.KeepPodWait(ctx, task.ID, 1, podWait(since, false)); err != nil {
+		t.Fatal(err)
+	}
+	read, err := f.a.Task(ctx, f.acme.ID, task.Number)
+	if p := read.StartProblem; err != nil || p == nil || p.Reason != jobs.PodUnscheduled || !p.Since.Equal(since) || p.AttemptCount != 0 || p.Stalled ||
+		!p.RetryAt.Equal(since.Add(time.Hour)) || read.Reason != "" {
+		t.Fatalf("a task whose pod waits = %+v, %v, want what its pod waits for, without the cluster's message", p, err)
+	}
+	active, err := f.s.Active(ctx)
+	if err != nil || len(active) != 1 || active[0].PodWait == nil || !active[0].PodWait.Since.Equal(since) || active[0].PodWait.Stalled {
+		t.Fatalf("Active() = %+v, %v, want the task with what its pod waits for", active, err)
+	}
+	if err := f.s.KeepPodWait(ctx, task.ID, 1, podWait(since, true)); err != nil {
+		t.Fatal(err)
+	}
+	if read, err := f.a.Task(ctx, f.acme.ID, task.Number); err != nil || read.StartProblem == nil || !read.StartProblem.Stalled {
+		t.Errorf("a task whose pod waited ten minutes = %+v, %v, want it stalled", read.StartProblem, err)
+	}
+	if got, want := f.taskWaits(t), []string{listed + " stalled"}; !slices.Equal(got, want) {
+		t.Errorf("operators list %q, want %q", got, want)
+	}
+}
+
+// taskWaits reads what operators list of Acme's tasks whose pods wait: each one's subject, agent, repository and
+// whether it is stalled, having checked that it has the cluster's message beside what members read, and no tries.
+func (f *taskPodFixture) taskWaits(t *testing.T) []string {
+	t.Helper()
+	all, err := NewOrgStore(f.pool).AllStartProblems(context.Background(), admin.Page{Limit: 10000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, p := range all {
+		if p.OrgSlug != f.acme.Slug {
+			continue
+		}
+		if p.Error != nodesMessage || p.Reason != jobs.PodUnscheduled || p.AttemptCount != 0 || p.Number != 1 || p.Since.IsZero() || p.RetryAt.IsZero() {
+			t.Errorf("AllStartProblems() has %+v, want task #1, whose pod waits, with the cluster's message and Cobranch's reason", p)
+		}
+		line := p.Subject + " " + p.Name + " " + p.RepoSlug
+		if p.Stalled {
+			line += " stalled"
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// taskStalls reads Acme's task.stalled events, oldest first: each one's action, its task's number, the branch it names
+// and the reason it gives, having checked that none says the cluster's own message.
+func (f *taskPodFixture) taskStalls(t *testing.T) []string {
+	t.Helper()
+	store, ctx := NewWebhookStore(f.pool), context.Background()
+	settleTransactions(t, f.gitFixture, store)
+	snapshot, err := store.TransactionSnapshot(ctx, f.acme.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := store.RecentEvents(ctx, f.acme.ID, webhooks.RecentQuery{Kinds: []webhooks.Kind{webhooks.KindTaskStalled},
+		Horizon: snapshot.OldestRunningID, Limit: webhooks.MaxPageSize})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, e := range recorded {
+		var event webhooks.Event
+		if err := json.Unmarshal(e.Event, &event); err != nil || event.Task == nil || event.Branch == nil || event.Actor.ID != f.scout.ID {
+			t.Fatalf("event %s = %v, want a task, its branch and its agent", e.Event, err)
+		}
+		if strings.Contains(string(e.Event), "nodes are available") {
+			t.Errorf("event %s says the cluster's own message", e.Event)
+		}
+		lines = append(lines, fmt.Sprintf("%s #%d on %s: %s", event.Action, event.Task.Number, event.Branch.Name, event.Task.Reason))
+	}
+	return lines
 }

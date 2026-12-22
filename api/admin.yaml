@@ -280,9 +280,9 @@ paths:
         What the controller tried and failed to start and tries again, in every organization, oldest first, a page at a
         time; takes installation.manage. A queued run, a queued delivery or a waiting root of a delivery stays as it is
         and is tried again, 15 seconds after it first failed, then twice as long after each failure, up to an hour. Its
-        members read only the step that failed; each entry here has the error itself. A running run's pod, or a
-        running root's, that the cluster took and hasn't started is listed too, with the cluster's own message as its
-        error and no attempts. One leaves the list once it starts, ends or is cancelled.
+        members read only the step that failed; each entry here has the error itself. A running run's pod, a running
+        root's or an agent's task's, that the cluster took and hasn't started is listed too, with the cluster's own
+        message as its error and no attempts. One leaves the list once it starts, ends or is cancelled.
       parameters:
         - $ref: "#/components/parameters/cursor"
         - $ref: "#/components/parameters/limit"
@@ -816,30 +816,30 @@ components:
           type: string
     StartProblem:
       type: object
-      description: A start the controller tried and failed, and tries again, or a running run's or root's pod the cluster hasn't started, as an operator reads it.
+      description: A start the controller tried and failed, and tries again, or a running run's, root's or task's pod the cluster hasn't started, as an operator reads it.
       required: [id, subject, organization, repository, number, name, reason, error, since, attemptCount, retryAt, stalled]
       properties:
         id:
           type: string
           format: uuid
-          description: The run's, the delivery's or the root's.
+          description: The run's, the delivery's, the root's or the task's.
         subject:
           type: string
-          description: What couldn't start; a root is one of a delivery's.
-          enum: [run, delivery, root]
+          description: What couldn't start; a root is one of a delivery's, and a task one of an agent's.
+          enum: [run, delivery, root, task]
         organization:
           type: string
           description: Its organization's slug.
         repository:
           type: string
-          description: Its repository's slug.
+          description: Its repository's slug; empty for a task that works in none.
         number:
           type: integer
           format: int64
-          description: The run's number in its repository, or the delivery's, a root's delivery's too.
+          description: The run's number in its repository, or the delivery's, a root's delivery's too, or the task's in its organization.
         name:
           type: string
-          description: The run's job, the delivery's target, or the root's name.
+          description: The run's job, the delivery's target, the root's name, or the task's agent.
         reason:
           type: string
           description: What its organization's members read of it, the step that failed or what its pod waits for, in Cobranch's words.

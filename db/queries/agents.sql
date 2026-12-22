@@ -97,17 +97,19 @@ SELECT number FROM agent_tasks WHERE thread_id = $1 AND state IN ('queued', 'run
 -- Tasks lists at most lim of an organization's tasks, newest first, numbered below before when it isn't null, of the
 -- agent, the states and the repository when they're given, naming no repository or one of readable_repo_ids, and of none of
 -- the kinds in hidden_kinds, with the names of their agents, assigners, cancellers, repositories and branches, their runs'
--- numbers, what each spent and the most it may spend: its agent's cap, or 0 for none; and the organization's slug.
+-- numbers, what each spent and the most it may spend: its agent's cap, or 0 for none; what its pod waits for; and the
+-- organization's slug.
 -- name: Tasks :many
 SELECT sqlc.embed(t), ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
     cn.display_name AS canceller_name, cn.username AS canceller_username,
     rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens, sp.cache_read_tokens, sp.cache_write_tokens,
-    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number, o.slug AS org_slug
+    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number, o.slug AS org_slug,
+    tp.wait_since, tp.wait_reason, tp.wait_fails_at, tp.wait_stalled_at
 FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     JOIN organizations o ON o.id = t.org_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
-    LEFT JOIN job_runs jr ON jr.id = t.run_id
+    LEFT JOIN job_runs jr ON jr.id = t.run_id LEFT JOIN agent_task_pods tp ON tp.task_id = t.id
     CROSS JOIN LATERAL (
         SELECT coalesce(sum(s.cost), 0)::bigint AS spent, coalesce(sum(s.input_tokens), 0)::bigint AS input_tokens,
             coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens,
@@ -127,17 +129,18 @@ ORDER BY t.number DESC LIMIT @lim;
 
 -- Task finds one of an organization's tasks by its number, with the names of its agent, assigner, canceller,
 -- repository and branch, its run's number, what it spent and the most it may spend: its agent's cap, or 0 for none;
--- and its organization's slug.
+-- what its pod waits for; and its organization's slug.
 -- name: Task :one
 SELECT sqlc.embed(t), ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
     cn.display_name AS canceller_name, cn.username AS canceller_username,
     rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens, sp.cache_read_tokens, sp.cache_write_tokens,
-    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number, o.slug AS org_slug
+    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number, o.slug AS org_slug,
+    tp.wait_since, tp.wait_reason, tp.wait_fails_at, tp.wait_stalled_at
 FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     JOIN organizations o ON o.id = t.org_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
-    LEFT JOIN job_runs jr ON jr.id = t.run_id
+    LEFT JOIN job_runs jr ON jr.id = t.run_id LEFT JOIN agent_task_pods tp ON tp.task_id = t.id
     CROSS JOIN LATERAL (
         SELECT coalesce(sum(s.cost), 0)::bigint AS spent, coalesce(sum(s.input_tokens), 0)::bigint AS input_tokens,
             coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens,

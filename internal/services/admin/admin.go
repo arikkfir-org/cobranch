@@ -117,14 +117,15 @@ func validateReason(reason string) error {
 // start, what its organization's members read of it, and the error itself, which may name what only the installation
 // knows (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A start that fails").
 type StartProblem struct {
-	// ID is the run's, the delivery's or the root's.
+	// ID is the run's, the delivery's, the root's or the task's.
 	ID uuid.UUID
-	// Subject is what couldn't start: run, delivery or root.
+	// Subject is what couldn't start: run, delivery, root or task.
 	Subject string
-	// OrgSlug and RepoSlug name where it is, and Number its run or its delivery there.
+	// OrgSlug and RepoSlug name where it is, RepoSlug empty for a task that works in no repository, and Number its run,
+	// its delivery or its task there.
 	OrgSlug, RepoSlug string
 	Number            int64
-	// Name is the run's job, the delivery's target or the root's name.
+	// Name is the run's job, the delivery's target, the root's name or the task's agent.
 	Name string
 	jobs.FailedStart
 }

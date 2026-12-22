@@ -14,6 +14,7 @@ import (
 
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/runner"
 	"cobranch.dev/internal/services/secrets"
@@ -104,6 +105,16 @@ func (s *store) Stop(_ context.Context, taskID uuid.UUID, pod int) (bool, error)
 	}
 	s.events = append(s.events, fmt.Sprintf("%s's pod %d stopped", taskID.String()[:4], pod))
 	return true, nil
+}
+
+func (s *store) KeepPodWait(_ context.Context, taskID uuid.UUID, pod int, failed *jobs.FailedStart) error {
+	if failed == nil {
+		s.events = append(s.events, fmt.Sprintf("%s's pod %d no longer waits", taskID.String()[:4], pod))
+		return nil
+	}
+	s.events = append(s.events, fmt.Sprintf("%s's pod %d waits since %s, fails %s, stalled %t: %s (%s)", taskID.String()[:4], pod,
+		failed.Since.Format("15:04"), failed.RetryAt.Format("Jan 2 15:04"), failed.Stalled, failed.Reason, failed.Error))
+	return nil
 }
 
 func (s *store) Fail(_ context.Context, _ uuid.UUID, reason string) (bool, error) {
@@ -433,9 +444,50 @@ func idleCases() []followCase {
 	}
 }
 
+// waitCases are TestFollow's cases of pods the cluster took and hasn't started, at now: what one waits for is kept when
+// it changes, and the task's timeout, a day after it started, fails it if it still waits then.
+func waitCases() []followCase {
+	org := id("0001")
+	unscheduled := jobs.PodWait{Reason: jobs.PodUnscheduled, Message: "0/3 nodes are available"}
+	activeTask := func(state agents.TaskState, keptAgo time.Duration, stalled bool, change func(*taskrunner.ActiveTask)) []taskrunner.ActiveTask {
+		a := taskrunner.ActiveTask{ID: id("aaaa"), OrgID: org, Number: 7, State: state, StartedAt: now.Add(-time.Hour), Pod: 1,
+			PodStartedAt: now.Add(-20 * time.Minute), TokenAt: now.Add(-10 * time.Minute), StateAt: now.Add(-5 * time.Minute)}
+		if keptAgo > 0 {
+			a.PodWait = &jobs.StartProblem{Reason: jobs.PodUnscheduled, Since: now.Add(-keptAgo), Stalled: stalled}
+		}
+		if change != nil {
+			change(&a)
+		}
+		return []taskrunner.ActiveTask{a}
+	}
+	pod := func(wait *jobs.PodWait) map[uuid.UUID]map[uuid.UUID]taskrunner.Pod {
+		return map[uuid.UUID]map[uuid.UUID]taskrunner.Pod{org: {id("aaaa"): {Number: 1, Pod: runner.Pod{Outcome: runner.Pending, Wait: wait}}}}
+	}
+	waits := func(since time.Duration, stalled bool) string {
+		return fmt.Sprintf("aaaa's pod 1 waits since %s, fails Nov 3 08:00, stalled %t: %s (0/3 nodes are available)",
+			now.Add(-since).Format("15:04"), stalled, jobs.PodUnscheduled)
+	}
+	return []followCase{
+		{name: "a pod the cluster can't schedule says so", active: activeTask(agents.TaskRunning, 0, false, nil), pods: pod(&unscheduled),
+			wantEvents: []string{waits(0, false)}},
+		{name: "a pod that still waits says nothing more", active: activeTask(agents.TaskRunning, 5*time.Minute, false, nil), pods: pod(&unscheduled)},
+		{name: "a pod that waited ten minutes is stalled", active: activeTask(agents.TaskRunning, 10*time.Minute, false, nil), pods: pod(&unscheduled),
+			wantEvents: []string{waits(10*time.Minute, true)}},
+		{name: "a waiting task's next pod waits as a running one's", active: activeTask(agents.TaskWaiting, 0, false, nil), pods: pod(&unscheduled),
+			wantEvents: []string{waits(0, false)}},
+		{name: "a pod that waits and a token to renew", active: activeTask(agents.TaskRunning, 0, false, func(a *taskrunner.ActiveTask) { a.TokenAt = now.Add(-30 * time.Minute) }),
+			pods: pod(&unscheduled), wantEvents: []string{waits(0, false)}, wantCluster: []string{"renewed aaaa/1"}},
+		{name: "a pod that starts after it waited forgets it", active: activeTask(agents.TaskRunning, 12*time.Minute, true, nil), pods: pod(nil),
+			wantEvents: []string{"aaaa's pod 1 no longer waits"}},
+		{name: "a pod that waits past its task's timeout fails it", active: activeTask(agents.TaskRunning, 12*time.Minute, true, func(a *taskrunner.ActiveTask) {
+			a.StartedAt = now.Add(-25 * time.Hour)
+		}), pods: pod(&unscheduled), wantEvents: []string{"failed: timed out after 24h0m0s"}, wantCluster: []string{"removed aaaa"}},
+	}
+}
+
 func TestFollow(t *testing.T) {
 	other := id("0003")
-	for _, tt := range append(followCases(), idleCases()...) {
+	for _, tt := range slices.Concat(followCases(), idleCases(), waitCases()) {
 		t.Run(tt.name, func(t *testing.T) {
 			tasks := map[uuid.UUID]taskrunner.Task{}
 			if !tt.gone {

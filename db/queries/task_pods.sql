@@ -60,6 +60,15 @@ FROM agent_tasks t
 WHERE p.task_id = @task_id AND p.attempt = @attempt AND t.id = p.task_id AND t.state = 'waiting' AND p.stopped_at IS NULL
 RETURNING p.task_id;
 
+-- KeepTaskPodWait keeps what a running or waiting task's newest pod, numbered attempt, waits for, as KeepRunPodWait
+-- keeps a run's, or forgets it when since is null: its fails_at is when the task fails if its pod still waits. No row
+-- when the task ended, or a newer pod took attempt's place.
+-- name: KeepTaskPodWait :exec
+UPDATE agent_task_pods p SET wait_since = sqlc.narg(since)::timestamptz, wait_reason = @reason, wait_error = @error,
+    wait_fails_at = sqlc.narg(fails_at)::timestamptz, wait_stalled_at = CASE WHEN @stalled::boolean THEN coalesce(p.wait_stalled_at, now()) END
+FROM agent_tasks t
+WHERE p.task_id = @task_id AND p.attempt = @attempt AND t.id = p.task_id AND t.state IN ('running', 'waiting');
+
 -- FailTask ends a task that hasn't ended Failed, for reason, and answers its organization, number and agent, and the
 -- kind, repository and head of what it works on; no row when it had ended already.
 -- name: FailTask :one
@@ -68,13 +77,13 @@ WHERE id = @id AND state IN ('queued', 'running', 'waiting')
 RETURNING org_id, number, agent_id, kind, repo_id, sha;
 
 -- ActiveTasks lists the tasks that run or wait in the pods the controller started, with their newest pod, when their
--- newest token was issued, when they last changed state, whether their pod stopped while they wait, and whether
--- someone posted in their thread since they last changed state.
+-- newest token was issued, when they last changed state, whether their pod stopped while they wait, what is kept of
+-- their pod waiting for the cluster, and whether someone posted in their thread since they last changed state.
 -- name: ActiveTasks :many
 SELECT t.id, t.org_id, t.number, t.state, coalesce(t.started_at, t.created_at)::timestamptz AS started_at, p.attempt,
     coalesce(p.pod_started_at, t.created_at)::timestamptz AS pod_started_at,
     coalesce((SELECT max(k.created_at) FROM agent_task_tokens k WHERE k.task_id = t.id), 'epoch')::timestamptz AS token_at,
-    s.state_at, (p.stopped_at IS NOT NULL)::boolean AS stopped, p.stop_count,
+    s.state_at, (p.stopped_at IS NOT NULL)::boolean AS stopped, p.stop_count, p.wait_since, p.wait_reason, p.wait_stalled_at,
     EXISTS (
         SELECT 1 FROM chat_messages m
         WHERE m.thread_id = t.thread_id AND m.created_at > s.state_at AND m.deleted_at IS NULL

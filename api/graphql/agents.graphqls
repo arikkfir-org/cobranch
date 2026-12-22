@@ -235,6 +235,8 @@ type Task {
   state: TaskState!
   "Why it failed or was cancelled; empty otherwise."
   reason: String!
+  "Its newest pod, which the cluster took and hasn't started, while it runs or waits; null without one."
+  startProblem: StartProblem
   "What the agent said it did, once it ended, in Markdown."
   summary: String!
   "The summary rendered and sanitized, as the Console shows it; null for no summary."

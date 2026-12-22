@@ -16,7 +16,7 @@ const activeTasks = `-- name: ActiveTasks :many
 SELECT t.id, t.org_id, t.number, t.state, coalesce(t.started_at, t.created_at)::timestamptz AS started_at, p.attempt,
     coalesce(p.pod_started_at, t.created_at)::timestamptz AS pod_started_at,
     coalesce((SELECT max(k.created_at) FROM agent_task_tokens k WHERE k.task_id = t.id), 'epoch')::timestamptz AS token_at,
-    s.state_at, (p.stopped_at IS NOT NULL)::boolean AS stopped, p.stop_count,
+    s.state_at, (p.stopped_at IS NOT NULL)::boolean AS stopped, p.stop_count, p.wait_since, p.wait_reason, p.wait_stalled_at,
     EXISTS (
         SELECT 1 FROM chat_messages m
         WHERE m.thread_id = t.thread_id AND m.created_at > s.state_at AND m.deleted_at IS NULL
@@ -31,23 +31,26 @@ WHERE t.state IN ('running', 'waiting')
 `
 
 type ActiveTasksRow struct {
-	ID           uuid.UUID
-	OrgID        uuid.UUID
-	Number       int64
-	State        string
-	StartedAt    time.Time
-	Attempt      int32
-	PodStartedAt time.Time
-	TokenAt      time.Time
-	StateAt      time.Time
-	Stopped      bool
-	StopCount    int32
-	Answered     bool
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	Number        int64
+	State         string
+	StartedAt     time.Time
+	Attempt       int32
+	PodStartedAt  time.Time
+	TokenAt       time.Time
+	StateAt       time.Time
+	Stopped       bool
+	StopCount     int32
+	WaitSince     *time.Time
+	WaitReason    string
+	WaitStalledAt *time.Time
+	Answered      bool
 }
 
 // ActiveTasks lists the tasks that run or wait in the pods the controller started, with their newest pod, when their
-// newest token was issued, when they last changed state, whether their pod stopped while they wait, and whether
-// someone posted in their thread since they last changed state.
+// newest token was issued, when they last changed state, whether their pod stopped while they wait, what is kept of
+// their pod waiting for the cluster, and whether someone posted in their thread since they last changed state.
 func (q *Queries) ActiveTasks(ctx context.Context) ([]ActiveTasksRow, error) {
 	rows, err := q.db.Query(ctx, activeTasks)
 	if err != nil {
@@ -69,6 +72,9 @@ func (q *Queries) ActiveTasks(ctx context.Context) ([]ActiveTasksRow, error) {
 			&i.StateAt,
 			&i.Stopped,
 			&i.StopCount,
+			&i.WaitSince,
+			&i.WaitReason,
+			&i.WaitStalledAt,
 			&i.Answered,
 		); err != nil {
 			return nil, err
@@ -177,6 +183,39 @@ func (q *Queries) FailTask(ctx context.Context, reason string, iD uuid.UUID) (Fa
 		&i.Sha,
 	)
 	return i, err
+}
+
+const keepTaskPodWait = `-- name: KeepTaskPodWait :exec
+UPDATE agent_task_pods p SET wait_since = $1::timestamptz, wait_reason = $2, wait_error = $3,
+    wait_fails_at = $4::timestamptz, wait_stalled_at = CASE WHEN $5::boolean THEN coalesce(p.wait_stalled_at, now()) END
+FROM agent_tasks t
+WHERE p.task_id = $6 AND p.attempt = $7 AND t.id = p.task_id AND t.state IN ('running', 'waiting')
+`
+
+type KeepTaskPodWaitParams struct {
+	Since   *time.Time
+	Reason  string
+	Error   string
+	FailsAt *time.Time
+	Stalled bool
+	TaskID  uuid.UUID
+	Attempt int32
+}
+
+// KeepTaskPodWait keeps what a running or waiting task's newest pod, numbered attempt, waits for, as KeepRunPodWait
+// keeps a run's, or forgets it when since is null: its fails_at is when the task fails if its pod still waits. No row
+// when the task ended, or a newer pod took attempt's place.
+func (q *Queries) KeepTaskPodWait(ctx context.Context, arg KeepTaskPodWaitParams) error {
+	_, err := q.db.Exec(ctx, keepTaskPodWait,
+		arg.Since,
+		arg.Reason,
+		arg.Error,
+		arg.FailsAt,
+		arg.Stalled,
+		arg.TaskID,
+		arg.Attempt,
+	)
+	return err
 }
 
 const leaseTaskRestart = `-- name: LeaseTaskRestart :one

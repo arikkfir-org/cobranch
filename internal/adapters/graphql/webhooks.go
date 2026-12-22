@@ -41,6 +41,7 @@ var eventKinds = map[webhooks.Kind]WebhookEventKind{
 	webhooks.KindAutoMergeChanged:    WebhookEventKindAutoMergeChanged,
 	webhooks.KindRunStalled:          WebhookEventKindRunStalled,
 	webhooks.KindDeliveryStalled:     WebhookEventKindDeliveryStalled,
+	webhooks.KindTaskStalled:         WebhookEventKindTaskStalled,
 }
 
 // eventKind is the service's name of k; an unknown one passes on as it is, for the service to refuse.
