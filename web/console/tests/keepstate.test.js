@@ -38,13 +38,18 @@ const names = (els) => els.map((e) => e.nodeName + (e.attrs["data-key"] ? "#" + 
 
 test("pairsOf", async (t) => {
   const row = (key) => el("LI", { "data-key": key });
+  const banner = () => el("DIV", { class: "alert" }), columns = () => el("DIV", { class: "columns" });
   const cases = [
-    { name: "elements without keys pair by their name and place", olds: [el("P"), el("UL"), el("P")], news: [el("P"), el("UL"), el("P")], want: [[0, 0], [1, 1], [2, 2]] },
-    { name: "a row added above leaves each row its own", olds: [row("a"), row("b")], news: [row("new"), row("a"), row("b")], want: [[0, 1], [1, 2]] },
-    { name: "a row removed pairs with none", olds: [row("a"), row("b")], news: [row("b")], want: [[1, 0]] },
-    { name: "rows moved keep their pairs", olds: [row("a"), row("b")], news: [row("b"), row("a")], want: [[0, 1], [1, 0]] },
+    { name: "elements without keys pair by their name, class and place", olds: [el("P"), el("UL"), el("P")], news: [el("P"), el("UL"), el("P")], want: [[0, 0], [2, 2], [1, 1]] },
+    { name: "a keyed row added above leaves each row its own", olds: [row("a"), row("b")], news: [row("new"), row("a"), row("b")], want: [[0, 1], [1, 2]] },
+    { name: "a keyed row removed pairs with none", olds: [row("a"), row("b")], news: [row("b")], want: [[1, 0]] },
+    { name: "keyed rows moved keep their pairs", olds: [row("a"), row("b")], news: [row("b"), row("a")], want: [[0, 1], [1, 0]] },
     { name: "an id tells an element as a key does", olds: [el("DIV", { id: "x" }), el("DIV")], news: [el("DIV"), el("DIV", { id: "x" })], want: [[0, 1], [1, 0]] },
     { name: "an element of another name pairs with none", olds: [el("P")], news: [el("DIV")], want: [] },
+    { name: "a row without a key added above pairs no row with another's", olds: [el("LI"), el("LI")], news: [el("LI"), el("LI"), el("LI")], want: [] },
+    { name: "a row without a key removed pairs no row with another's", olds: [el("LI"), el("LI")], news: [el("LI")], want: [] },
+    { name: "a banner that appears above a section leaves the section its own", olds: [banner(), columns()], news: [banner(), el("DIV", { class: "banner" }), columns()], want: [[0, 0], [1, 2]] },
+    { name: "a second banner of the same class pairs neither, and the section still", olds: [banner(), columns()], news: [banner(), banner(), columns()], want: [[1, 2]] },
   ];
   for (const c of cases) {
     await t.test(c.name, () => assert.deepEqual(pairsOf(c.olds, c.news).map(([old, now]) => [c.olds.indexOf(old), c.news.indexOf(now)]), c.want));
@@ -114,6 +119,17 @@ test("replaceKeeping", async (t) => {
       assert.equal(page.activeElement, news[2]);
     });
   }
+  await t.test("a frame that is the page's own child stays", () => {
+    const frame = el("IFRAME", { srcdoc: "<p>readme" }), kept = el("DIV", { "data-keep": "editor" });
+    const main = el("MAIN", {}, el("P"), frame, kept);
+    el("DIV", {}, main);
+    page.removed = [];
+    replaceKeeping(main, [el("P"), el("IFRAME", { srcdoc: "<p>readme" }), el("DIV", { "data-keep": "editor" })]);
+    assert.deepEqual(names(main.children), ["P", "IFRAME", "DIV"]);
+    assert.equal(main.children[1], frame);
+    assert.equal(main.children[2], kept);
+    assert.equal(page.removed.includes(frame) || page.removed.includes(kept), false);
+  });
   await t.test("a page's first draw has nothing to keep", () => {
     const main = el("MAIN"), content = el("DIV", {}, main);
     content.scrollTop = 300; // the page shown before it, still in place
