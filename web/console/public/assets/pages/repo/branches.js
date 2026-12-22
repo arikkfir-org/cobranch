@@ -16,7 +16,7 @@ import { icon } from "../../lib/icons.js";
 import { issueBadge } from "../../lib/issues.js";
 import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
-import { candidateAnnotations, candidateWords, ejectedWhy, newestRuns, ordinal, queueStanding } from "../../lib/mergequeue.js";
+import { candidateAnnotations, candidateWords, ejectedWhy, newestRuns, ordinal, queueNext, queueStanding, shownStatus } from "../../lib/mergequeue.js";
 import { visiting } from "../../lib/organization.js";
 import { busyUntil } from "../../lib/reads.js";
 import { adviceFrom, openTask, pendingWhy, requiredReviewers, reviewerStanding, reviewerState, reviewerStates, reviewersOf } from "../../lib/reviewerdata.js";
@@ -172,7 +172,7 @@ function branchTabBar({ path, at }, b, shownTab) {
 // Copy branch name follows the name.
 function branchHeader(ctx, b, envs) {
   const title = h("div", { class: "branch-title" }, icon("git-branch"), h("h1", {}, b.name), copyBranchName(b.name),
-    b.status ? branchBadge(b.status) : h("span", { class: "tag" }, "Default branch"));
+    b.status ? branchBadge(shownStatus(b)) : h("span", { class: "tag" }, "Default branch"));
   const merge = mayMerge(ctx, b) && !b.autoMerge && checking.includes(b.status) ? addToQueue(ctx, b) : null;
   const more = visiting(ctx.org) ? null : h("button", { class: "icon-btn", type: "button", "aria-haspopup": "menu", "aria-label": "More", title: "More" }, icon("ellipsis"));
   if (more) more.onclick = () => branchMenu(more, ctx, b);
@@ -229,7 +229,7 @@ function settingsError(b) {
 }
 
 // The tone of each branch status's merge card: Merged and Empty have nothing left to hold them back.
-const statusTones = { blocked: "danger", processing: "info", ready: "success", empty: "neutral", merged: "neutral" };
+const statusTones = { blocked: "danger", processing: "info", ready: "success", queued: "info", empty: "neutral", merged: "neutral" };
 
 // checking are the statuses whose merge requirements a branch's page lists, as its checks stand against them.
 const checking = ["blocked", "processing", "ready"];
@@ -240,13 +240,14 @@ const checking = ["blocked", "processing", "ready"];
 // tab is the tab shown, whose sections its action may link. required is the base's requirements. parts is what
 // queueParts read about the queue.
 function mergeStatus(ctx, b, tab, required, parts) {
-  const s = branchStatuses[b.status];
+  const shown = shownStatus(b);
+  const s = branchStatuses[shown];
   // A visitor reads no auto-merge, so the queue's next step for b isn't theirs to see.
   const [title, message, action] = statusReason(ctx, b, tab, !visiting(ctx.org));
   const last = queueRows(ctx, b, required, parts);
   const rows = (checking.includes(b.status) ? [...checkRows(ctx, b), last]
     : b.status === "empty" ? [last] : []).filter(Boolean);
-  return h("section", { class: "card merge-status tone-" + statusTones[b.status] },
+  return h("section", { class: "card merge-status tone-" + statusTones[shown] },
     h("div", { class: "merge-status-reason" }, icon(s.icon), h("div", { class: "banner-text" }, h("strong", { class: "banner-title" }, title),
       message ? h("p", {}, message) : null), action),
     rows.length ? h("ul", { class: "list" }, rows) : null);
@@ -254,7 +255,8 @@ function mergeStatus(ctx, b, tab, required, parts) {
 
 // statusReason is the title of b's merge card, the sentence beneath it, and the link to what it names, if any: the
 // reviews on the Overview and Files changed tabs, the annotations on the Overview, which alone show them. A Ready
-// branch's sentence says what the merge queue does with it next, for a viewer who reads its auto-merge (queued).
+// branch's sentence says what the merge queue does with it next, for a viewer who reads its auto-merge (queued), and
+// one in the queue is titled so.
 function statusReason({ at }, b, tab, queued) {
   const s = branchStatuses[b.status];
   const go = (href, label) => h("a", { class: "btn btn-ghost btn-sm", href, "data-nav": href.startsWith("#") ? null : "" }, label);
@@ -264,7 +266,7 @@ function statusReason({ at }, b, tab, queued) {
       b.merge ? whenExactly(b.merge.at) : whenExactly(b.updatedAt), ". Archive the branch to tear down its environments."], go(at.history(b.base), "History")];
   }
   if (b.status === "empty") return ["Nothing to merge", ["Every commit of it is in ", h("code", {}, b.base), " already."], null];
-  if (b.status === "ready") return ["Ready to merge", ["It meets every requirement of ", h("code", {}, b.base), " at ", shortSHA(b.head), ".",
+  if (b.status === "ready") return [shownStatus(b) === "queued" ? "In the merge queue" : "Ready to merge", ["It meets every requirement of ", h("code", {}, b.base), " at ", shortSHA(b.head), ".",
     queued ? " " + queueNext(b) : null], null];
   const c = b.status === "blocked" ? b.checks.find((c) => !c.met) : null;
   if (b.status === "processing" || !c) return [s.word + ": " + processingWhat(b), [whyNot(b), " Every push checks the branch again."], null];
@@ -317,14 +319,6 @@ function checkRows({ org }, b) {
   return rows;
 }
 const met = (c) => c.met ? ["circle-check", "success"] : ["circle-x", "danger"];
-
-// queueNext says what the merge queue does next with a Ready branch b. The queue tests it now, or merges it when its
-// turn comes. If b isn't in the queue, the sentence asks to add it.
-function queueNext(b) {
-  const standing = queueStanding(b);
-  if (standing === "tested") return "The merge queue is testing it with " + b.base + " now.";
-  return standing ? "The merge queue merges it when its turn comes." : "Add it to the merge queue to merge it.";
-}
 
 // queueParts reads what b's merge card needs to know about the merge queue. required is the base's requirements. While
 // the queue tests b, it reads the candidate, and the page follows the queue so that the annotations stay current. It

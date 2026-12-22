@@ -130,7 +130,8 @@ export function runsPart(runs) {
 }
 
 // reviewPart is the band's word on where a branch stands as a request to merge: merged; changes a required reviewer
-// asked for; approvals short of what its base requires; a required reviewer not yet approving; then its status.
+// asked for; approvals short of what its base requires; a required reviewer not yet approving; then its status, a
+// Ready branch in its base's merge queue saying so.
 export function reviewPart(branch) {
   const checks = branch.checks || []
   const approvals = checks.find((check) => check.kind === 'approvals')
@@ -139,7 +140,7 @@ export function reviewPart(branch) {
   if (reviewers.some((check) => check.reviewerState === 'changes_requested')) return { text: 'changes requested', color: 'error' }
   if (approvals && !approvals.met) return { text: 'approvals ' + (approvals.count || 0) + '/' + approvals.required, color: 'warning' }
   if (reviewers.length) return { text: 'waiting for ' + reviewers[0].name, color: 'warning' }
-  if (branch.status === 'ready') return { text: 'ready to merge', color: 'success' }
+  if (branch.status === 'ready') return { text: branch.autoMerge && branch.autoMerge.queue ? 'in the merge queue' : 'ready to merge', color: 'success' }
   if (branch.status === 'empty') return { text: 'nothing to merge', color: 'subtle' }
   if (branch.status === 'blocked') return { text: 'blocked', color: 'error' }
   if (approvals) return { text: 'approved', color: 'success' }

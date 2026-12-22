@@ -376,7 +376,7 @@ flowchart LR
   F -- yes --> FIX["fix"]
   F -- no --> R{"Waits for an approval they may give,<br/>of a head they neither wrote nor reviewed?"}
   R -- yes --> REV["review"]
-  R -- no --> M{"Ready, and they hold<br/>repo.merge?"}
+  R -- no --> M{"Ready, not in the merge queue,<br/>and they hold repo.merge?"}
   M -- yes --> MER["merge"]
   M -- no --> W{"Processing, and its head<br/>is the viewer's?"}
   W -- yes --> WAT["watch"]
@@ -387,7 +387,7 @@ flowchart LR
 
 - **Attention** weighs the 200 branches that moved last in the repositories the viewer reads, and lists at most 20 that
   need them, by need (fix, review, merge, watch), then the latest moved first. A head is the viewer's when its commit's
-  author is their principal; reviewing needs `reviews.submit` and an unmet approvals check, and merging `repo.merge`.
+  author is their principal; reviewing needs `reviews.submit` and an unmet approvals check, and merging `repo.merge` and a Ready branch the [merge queue](merge-queue.md) doesn't hold already.
   Each comes with its branch, status and checks, so a client can say why without asking again.
 - **Activity** is what happened in those repositories: pushes, with the refs they moved and how many commits they
   brought; merges into `main`, a push that brought branches' heads into it; reviews, with the live branch at the
@@ -414,7 +414,7 @@ flowchart LR
 
 Branch names carry `/`; the Console takes the rest of the path after `branches/` as the name.
 
-- **A repository's branches**, the tab it opens on, list each branch with its status badge, what it would merge, when it
+- **A repository's branches**, the tab it opens on, list each branch with its status badge ("In queue" for a Ready branch in the [merge queue](merge-queue.md)), what it would merge, when it
   moved and by whose head, and what holds it back, the latest pushed first, `main` above them ([ENG-284](https://linear.app/arikkfir/issue/ENG-284)); filters pick Ready, Blocked or the viewer's own.
   Beside them a card names `main`'s merge requirements, from `/cobranch.yaml`, and another the environments the branches
   deliver to.
