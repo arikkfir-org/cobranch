@@ -67,6 +67,8 @@
 .diff-files-viewed { display: inline-flex; flex: none; color: var(--color-fg-muted); }
 .diff-files-viewed[hidden] { display: none; }
 .diff-card { scroll-margin-top: var(--space-16); }
+/* Under the pinned stats row, a card brought to the top starts where its header pins, so that no line of it is under the header. */
+.app-content:has(.diff-stats-pinned) .diff-card { scroll-margin-top: var(--diff-pinned-height); }
 
 /* A file's header stays at the top of the content, over its padding, while its lines scroll under it, until the card
    ends and the next file's header takes its place. A card clips rather than hides what overflows it, which would make
