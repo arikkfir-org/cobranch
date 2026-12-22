@@ -63,6 +63,9 @@ const cloudStateDir = "/cobranch-cloud-state"
 // ArtifactsDir is where the artifacts' container finds each artifact's volume, by the artifact's name.
 const ArtifactsDir = "/cobranch-artifacts"
 
+// WorkspaceDir is the workspace, where the artifacts' container reads an artifact whose source is in it.
+const WorkspaceDir = workspace
+
 // TakesDir is where the container that restores taken artifacts finds each one's volume, by the artifact's name.
 const TakesDir = "/cobranch-takes"
 
@@ -296,8 +299,8 @@ var cobranchResources = corev1.ResourceRequirements{
 	Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")}}
 
 // keepArtifacts gives the pod what keeps the run's artifacts: for each, a volume of its size mounted at its source in
-// the job's containers, a container that checks first that the run can keep them, and a sidecar of Cobranch's that
-// archives and uploads them once the job's containers end. The pod's grace period is the run's timeout, since
+// the job's containers, unless its source is in the workspace, a container that checks first that the run can keep
+// them, and a sidecar of Cobranch's that archives and uploads them once the job's containers end. The pod's grace period is the run's timeout, since
 // Kubernetes gives the sidecar no longer to upload.
 func (c *Cluster) keepArtifacts(spec *corev1.PodSpec, l runner.Launch) {
 	if len(l.Artifacts) == 0 {
@@ -306,6 +309,10 @@ func (c *Cluster) keepArtifacts(spec *corev1.PodSpec, l runner.Launch) {
 	sidecar := corev1.Container{Name: runner.ArtifactsContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts"},
 		RestartPolicy: new(corev1.ContainerRestartPolicyAlways), Resources: cobranchResources, SecurityContext: c.asRoot("DAC_OVERRIDE")}
 	for i, a := range l.Artifacts {
+		// A volume there would hide the checkout's files: the sidecar reads the workspace, which every container holds.
+		if strings.HasPrefix(a.Source, workspace+"/") {
+			continue
+		}
 		name := volumeArtifact + strconv.Itoa(i)
 		c.mountArtifact(spec, name, a.Source, a.Size)
 		sidecar.VolumeMounts = append(sidecar.VolumeMounts, corev1.VolumeMount{Name: name, MountPath: ArtifactsDir + "/" + a.Name, ReadOnly: true})

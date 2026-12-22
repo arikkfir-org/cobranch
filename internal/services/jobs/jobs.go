@@ -98,6 +98,7 @@ type TakenArtifact struct {
 type Artifact struct {
 	Name string `json:"name"`
 	// Source is the directory, where Cobranch mounts an empty volume of Size bytes: the installation's default when 0.
+	// One in the workspace gets no volume, and its archive is held to Size.
 	Source string `json:"source"`
 	Size   int64  `json:"sizeBytes,omitempty"`
 	// SaveOnFailures keeps it when the run fails too.
