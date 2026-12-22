@@ -40,6 +40,9 @@ const (
 	// CheckReviewer is a person or an agent whose own approval of the branch's head is required: its base names their
 	// username, or an organization's required reviewer of the agent takes the head.
 	CheckReviewer CheckKind = "reviewer"
+	// CheckThreads is the base requiring every review comment of the branch resolved: Count is how many threads that
+	// reviews' comments started in its chat are open.
+	CheckThreads CheckKind = "threads"
 )
 
 // ReviewerState is how a reviewer's check of a branch's head stands, or what holds an approvals check pending.
@@ -126,7 +129,8 @@ type RequiredReviewer struct {
 // they were submitted and who is behind it (its author and the pusher who first brought it, whose approvals don't
 // count), the people and agents whose approval of its head is required (Required: those whose usernames its base
 // names, then the agents of the organization's required reviewers that take the head), each agent's latest review
-// task of its head (Tasks), and whether a merge took its head into its base.
+// task of its head (Tasks), how many threads that reviews' comments started in its chat are open (OpenThreads), and
+// whether a merge took its head into its base.
 type Standing struct {
 	Waiting      bool
 	Requirements git.Requirements
@@ -136,6 +140,7 @@ type Standing struct {
 	Authors      []uuid.UUID
 	Required     []RequiredReviewer
 	Tasks        []ReviewTask
+	OpenThreads  int
 	Merged       bool
 }
 
@@ -164,9 +169,9 @@ func Evaluate(s Standing) (BranchStatus, []Check) {
 }
 
 // Checks lists how a branch meets its base's requirements: each required annotation on its head, Successful; the
-// approvals required of its head, and each required reviewer's approval.
+// approvals required of its head, each required reviewer's approval, and its review comments, resolved.
 func Checks(s Standing) []Check {
-	checks := make([]Check, 0, len(s.Requirements.Annotations)+len(s.Required)+1)
+	checks := make([]Check, 0, len(s.Requirements.Annotations)+len(s.Required)+2)
 	for _, name := range s.Requirements.Annotations {
 		c := Check{Kind: CheckAnnotation, Name: name}
 		if i := slices.IndexFunc(s.Annotations, func(a Annotation) bool { return a.Name == name }); i >= 0 {
@@ -181,6 +186,9 @@ func Checks(s Standing) []Check {
 	}
 	for _, r := range s.Required {
 		checks = append(checks, reviewerCheck(latest, s.Authors, r))
+	}
+	if s.Requirements.ResolvedThreads {
+		checks = append(checks, Check{Kind: CheckThreads, Count: s.OpenThreads, Met: s.OpenThreads == 0})
 	}
 	return checks // not its base's tip: the merge queue brings that in itself
 }

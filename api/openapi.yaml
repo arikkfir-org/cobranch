@@ -8192,8 +8192,8 @@ paths:
     patch:
       operationId: updateArchivedChatThread
       summary: >-
-        Resolves one of the archived branch's chat threads, or opens it again; takes messages.post for a thread the viewer started
-        and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is
+        Resolves one of the archived branch's chat threads, or opens it again; takes messages.post for a thread the viewer started,
+        and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is
         428. A thread already so is answered as it is.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8772,8 +8772,8 @@ paths:
     patch:
       operationId: updateChatThread
       summary: >-
-        Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started
-        and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is
+        Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started,
+        and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is
         428. A thread already so is answered as it is.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -13746,10 +13746,12 @@ components:
             annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its
             pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names
             their username under reviews.reviewers or as a required reviewer of the organization's takes the head;
+            threads, every thread that a review's comment started in its chat resolved, which the base requires unless
+            its requires.resolvedThreads is false;
             linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any
             more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and
             a branch shows them only until its status is worked out again.
-          enum: [annotation, linear_history, approvals, reviewer, changes_requested, ai, up_to_date]
+          enum: [annotation, linear_history, approvals, reviewer, threads, changes_requested, ai, up_to_date]
         name:
           type: string
           description: The required annotation's name, for annotation; the username, as required, for reviewer.
@@ -13769,7 +13771,7 @@ components:
           $ref: "#/components/schemas/AnnotationStatus"
         count:
           type: integer
-          description: For approvals, the approvals that count.
+          description: For approvals, the approvals that count; for threads, the review comments' threads that are open.
         required:
           type: integer
           description: For approvals, how many the base requires.
@@ -13809,7 +13811,7 @@ components:
     MergeRequirements:
       type: object
       description: What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name, but main, which always has its merge queue.
-      required: [annotations, linearHistory]
+      required: [annotations, linearHistory, resolvedThreads]
       properties:
         annotations:
           type: array
@@ -13819,6 +13821,11 @@ components:
         linearHistory:
           type: boolean
           description: Whether no merge commit may come in by a push; never true of main, whose merge queue lands merge commits.
+        resolvedThreads:
+          type: boolean
+          description: >-
+            Whether a merge waits for every thread that a review's comment started in the incoming branch's chat to be
+            resolved; true unless the file's requires.resolvedThreads is false.
         reviews:
           $ref: "#/components/schemas/ReviewRequirements"
         mergeQueue:

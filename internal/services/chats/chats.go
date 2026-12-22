@@ -70,6 +70,10 @@ type Subject struct {
 	Branch string
 	// Head is the object that branch is at; empty for a repository without it.
 	Head string
+	// HeadAuthorID and HeadPusherID are who is behind the commit the branch is at: its author's principal and the
+	// pusher who first brought it, whose approvals of it don't count and who settle its review comments; uuid.Nil
+	// where there is none, and for any other chat.
+	HeadAuthorID, HeadPusherID uuid.UUID
 	// Archived is whether the branch is archived, which its ID then names rather than its name.
 	Archived bool
 	// IssueID is the issue's; uuid.Nil for any other chat.

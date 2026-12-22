@@ -158,7 +158,7 @@ extend type Mutation {
   editChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
   "Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes messages.post for the viewer's own and messages.moderate for another's. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
   deleteChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
-  "Resolves one of the threads of a branch's chat, or opens it again when resolved is false, and answers it; takes messages.post for a thread the viewer started and messages.moderate for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
+  "Resolves one of the threads of a branch's chat, or opens it again when resolved is false, and answers it; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
   resolveChatThread(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
 }
 

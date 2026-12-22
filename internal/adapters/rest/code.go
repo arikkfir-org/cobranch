@@ -192,7 +192,7 @@ func branch(b code.Branch) Branch {
 		out.Ahead, out.Behind = &b.Facts.Ahead, &b.Facts.Behind
 	}
 	if r := b.Requirements; r != nil {
-		out.Requirements = &MergeRequirements{Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory}
+		out.Requirements = &MergeRequirements{Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory, ResolvedThreads: r.ResolvedThreads}
 		if r.Reviews != nil {
 			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, Reviewers: nonNil(r.Reviews.Reviewers)}
 		}
@@ -267,6 +267,8 @@ func check(c code.Check) BranchCheck {
 		if c.Reason != "" {
 			out.Reason = &c.Reason
 		}
+	case code.CheckThreads:
+		out.Count = &c.Count
 	case checkRetired:
 		out.Name = &c.Name
 	}

@@ -30,6 +30,7 @@ export function branchBadge(status) {
 export function checkShort(c) {
   if (c.kind === "annotation") return c.name + (c.status ? " " + annotationStatuses[c.status].word.toLowerCase() : " missing");
   if (c.kind === "approvals") return c.count + " of " + plural(c.required, "approval");
+  if (c.kind === "threads") return plural(c.count, "review comment") + " open";
   return reviewerState(c.reviewerState).short(c.name);
 }
 

@@ -77,7 +77,8 @@ func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uu
 			State: string(in.State), Body: in.Body}); err != nil {
 			return fmt.Errorf("recording the review: %w", err)
 		}
-		if err := openComments(ctx, q, actor, repoID, id, in); err != nil {
+		branchID, err := openComments(ctx, q, actor, repoID, id, in)
+		if err != nil {
 			return err
 		}
 		row, err := q.ReviewOf(ctx, repoID, id)
@@ -89,7 +90,7 @@ func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uu
 		if err := orgEvent(ctx, q, &orgID, actor, "review.submitted", id, details); err != nil {
 			return err
 		}
-		if err := restatusAt(ctx, q, repoID, sha); err != nil || !follows {
+		if err := restatusCommented(ctx, q, repoID, branchID, &sha); err != nil || !follows {
 			return err
 		}
 		return queueBranchRuns(ctx, q, jobs.Event{Kind: jobs.EventReview, RepoID: repoID, SHA: sha, State: string(in.State), ActorID: actor})
@@ -99,44 +100,45 @@ func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uu
 
 // openComments opens the comments of the review reviewID names as threads of the chat of the repository's branch that
 // in names, which it holds for the rest of the transaction, each anchored with its first message, and appends their
-// events. A branch that is gone, or archived, is chats.ErrBranchArchived: an archived branch takes no review.
-func openComments(ctx context.Context, q *queries.Queries, actor, repoID, reviewID uuid.UUID, in code.ReviewInput) error {
+// events, and answers the branch's ID, uuid.Nil without comments. A branch that is gone, or archived, is
+// chats.ErrBranchArchived: an archived branch takes no review.
+func openComments(ctx context.Context, q *queries.Queries, actor, repoID, reviewID uuid.UUID, in code.ReviewInput) (uuid.UUID, error) {
 	if len(in.Comments) == 0 {
-		return nil
+		return uuid.Nil, nil
 	}
 	row, err := q.ChatSubject(ctx, repoID, in.Branch)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return chats.ErrBranchArchived
+		return uuid.Nil, chats.ErrBranchArchived
 	}
 	if err != nil {
-		return fmt.Errorf("finding branch %s: %w", in.Branch, err)
+		return uuid.Nil, fmt.Errorf("finding branch %s: %w", in.Branch, err)
 	}
 	subj := chatSubjectOf(row)
 	if err := holdChat(ctx, q, subj); err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	if archived, err := q.BranchArchived(ctx, subj.BranchID); err != nil {
-		return fmt.Errorf("reading whether branch %s is archived: %w", in.Branch, err)
+		return uuid.Nil, fmt.Errorf("reading whether branch %s is archived: %w", in.Branch, err)
 	} else if archived {
-		return chats.ErrBranchArchived
+		return uuid.Nil, chats.ErrBranchArchived
 	}
 	for _, c := range in.Comments {
 		id, err := uuid.NewV7()
 		if err != nil {
-			return fmt.Errorf("naming the comment's thread: %w", err)
+			return uuid.Nil, fmt.Errorf("naming the comment's thread: %w", err)
 		}
 		messageID, err := uuid.NewV7()
 		if err != nil {
-			return fmt.Errorf("naming the comment's message: %w", err)
+			return uuid.Nil, fmt.Errorf("naming the comment's message: %w", err)
 		}
 		if _, err := insertThread(ctx, q, chats.Poster{ID: actor}, subj, id, messageID, &c.Anchor, &reviewID, chats.MessageContent{Body: c.Body}); err != nil {
-			return err
+			return uuid.Nil, err
 		}
 		if err := chatChanged(ctx, q, actor, subj, chats.ThreadStarted, chatEvent{Thread: id, Message: &messageID}); err != nil {
-			return err
+			return uuid.Nil, err
 		}
 	}
-	return nil
+	return subj.BranchID, nil
 }
 
 // reviewsAt lists the reviews on those of the repository's commits that shas name, by commit, each commit's in the

@@ -82,11 +82,12 @@ const readOnlyBranchChat = "Threads on the branch show here, for everyone who re
 // branchSubject is a branch's conversation, as the pane shows it on the branch's pages and those of its commits,
 // files and runs (lib/pane.js): its chat, shared with everyone who reads the repository, agents included, to which a
 // viewer with messages.post posts, and which one with messages.moderate moderates. A branch that isn't live any more
-// shows its chat as it was, to be read; the pane asks whether it is only when it opens.
-export function branchSubject(org, repo, path, at, name, can) {
+// shows its chat as it was, to be read; the pane asks whether it is only when it opens. headAuthorID, where the page
+// knows it, is the principal who wrote the branch's head, who resolves the review comments on it too.
+export function branchSubject(org, repo, path, at, name, can, headAuthorID) {
   const chat = path + "/branches/" + encodeURIComponent(name) + "/chat";
   return { key: "branch:" + org.slug + "/" + repo.slug + "/" + name, title: name, code: true, scope: "Shared with everyone on the branch", chat, at,
-    post: can("messages.post"), moderate: can("messages.moderate"), placeholder: "Message the branch",
+    post: can("messages.post"), moderate: can("messages.moderate"), headAuthorID, placeholder: "Message the branch",
     none: can("messages.post") ? "Start a thread here, or on lines of a file from its page on this branch." : readOnlyBranchChat,
     gone: () => api("GET", path + "/branches/" + encodeURIComponent(name)).then(() => false, (err) => err.status === 404 ? true : Promise.reject(err)) };
 }
@@ -415,11 +416,11 @@ export function threadBoard(s, o) {
     v.foot.hidden = folded;
     if (v.reply) v.reply.hidden = folded;
   };
-  // foot is a thread's actions: replying, for a viewer who may post, and resolving or reopening it, for its starter
-  // or a moderator.
+  // foot is a thread's actions: replying, for a viewer who may post, and resolving or reopening it, for its starter,
+  // a moderator, or the author of the branch's head when it is a review's comment, which holds their merge.
   const foot = (v) => {
     const t = v.t;
-    const may = moderate || (post && me && t.startedBy && t.startedBy.id === me.id);
+    const may = moderate || (post && me && ((t.startedBy && t.startedBy.id === me.id) || (t.reviewID && s.headAuthorID === me.id)));
     const toggle = (e) => {
       e.target.disabled = true;
       api("PATCH", chat + "/threads/" + t.id, { resolved: !t.resolvedAt }, { "If-Match": `"${t.version}"` }).then((updatedThread) => place(updatedThread))

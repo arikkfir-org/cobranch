@@ -8,13 +8,13 @@ SELECT id FROM branches WHERE repo_id = $1 AND archived_at IS NULL ORDER BY id F
 DELETE FROM merge_requirements WHERE repo_id = $1;
 
 -- name: InsertMergeRequirements :batchexec
-INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds)
-VALUES (@repo_id, @branch, @org_id, @annotations, @linear_history, sqlc.narg(approvals), @reviewers::text[], sqlc.narg(merge_queue_timeout_seconds));
+INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds, resolved_threads)
+VALUES (@repo_id, @branch, @org_id, @annotations, @linear_history, sqlc.narg(approvals), @reviewers::text[], sqlc.narg(merge_queue_timeout_seconds), @resolved_threads);
 
 -- MergeRequirementsOf finds what a merge into a repository's branch needs: none when /cobranch.yaml names no such
 -- branch.
 -- name: MergeRequirementsOf :one
-SELECT annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds FROM merge_requirements WHERE repo_id = $1 AND branch = $2;
+SELECT annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds, resolved_threads FROM merge_requirements WHERE repo_id = $1 AND branch = $2;
 
 -- SetBranchFacts stores what a push's objects say of a live branch against its base, and has it wait for the push,
 -- when the push moved it or its base (force), or the facts changed, or none were stored before.
@@ -39,6 +39,22 @@ SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, me
 WHERE repo_id = $1 AND head = $2 AND archived_at IS NULL AND base IS NOT NULL
 ORDER BY id
 FOR UPDATE;
+
+-- BranchesCommentedOn lists the live branch of an ID, and with a commit those of its repository whose head it is, that
+-- have a base, but those that wait for the push worker, by ID, locked until the transaction ends: those whose status
+-- a change to the branch's review comments works out again, with a review of the commit when it brought them.
+-- name: BranchesCommentedOn :many
+SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head, changed_paths FROM branches
+WHERE (id = @id OR (repo_id = @repo_id AND head = sqlc.narg(sha)::text))
+  AND archived_at IS NULL AND base IS NOT NULL AND pending_push_id IS NULL
+ORDER BY id
+FOR UPDATE;
+
+-- OpenReviewThreads counts the open threads that reviews' comments started in each of the branches' chats.
+-- name: OpenReviewThreads :many
+SELECT branch_id, count(*)::integer AS open_count FROM chat_threads
+WHERE branch_id = ANY (@branch_ids::uuid[]) AND review_id IS NOT NULL AND resolved_at IS NULL
+GROUP BY branch_id;
 
 -- OrgBranches lists an organization's live branches that have a base, but those that wait for the push worker, by ID,
 -- locked until the transaction ends: those whose status a change of the organization's reviewers works out again.

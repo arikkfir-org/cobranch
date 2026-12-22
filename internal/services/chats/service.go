@@ -664,8 +664,9 @@ func (s *Service) Delete(ctx context.Context, v Viewer, subj Subject, threadID, 
 }
 
 // Resolve resolves one of the chat's threads, or opens it again when resolved is false, at version or at any version
-// for AnyVersion, and answers it with its messages; it takes messages.post for a thread the viewer started and
-// messages.moderate for another's, or issues.write and issues.manage for an issue's. A thread at another version is ErrChanged; one already so is answered as it is.
+// for AnyVersion, and answers it with its messages; it takes messages.post for a thread the viewer started, and for a
+// review's comment on a branch whose head the viewer wrote or pushed, which holds their merge until it is resolved,
+// and messages.moderate for another's, or issues.write and issues.manage for an issue's. A thread at another version is ErrChanged; one already so is answered as it is.
 func (s *Service) Resolve(ctx context.Context, v Viewer, subj Subject, id uuid.UUID, resolved bool, version int64) (Thread, error) {
 	ctx, span := tracer.Start(ctx, "chats.Service.Resolve", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
@@ -681,7 +682,7 @@ func (s *Service) Resolve(ctx context.Context, v Viewer, subj Subject, id uuid.U
 	if err != nil {
 		return Thread{}, recordFailure(span, "resolving the thread", err)
 	}
-	own := t.StartedBy != nil && t.StartedBy.ID == v.ID
+	own := (t.StartedBy != nil && t.StartedBy.ID == v.ID) || (t.ReviewID != nil && subj.behindHead(v.ID))
 	switch {
 	case own && !viewerAccess.post && !viewerAccess.moderate:
 		err = viewerAccess.forbidden(viewerAccess.rules.post, "")
@@ -697,6 +698,12 @@ func (s *Service) Resolve(ctx context.Context, v Viewer, subj Subject, id uuid.U
 		err = s.present(ctx, subj, &t)
 	}
 	return t, recordFailure(span, "resolving the thread", err)
+}
+
+// behindHead reports whether id is the author of the commit the subject's branch is at, or the pusher who first
+// brought it: those whose approvals of it don't count.
+func (s Subject) behindHead(id uuid.UUID) bool {
+	return id != uuid.Nil && (id == s.HeadAuthorID || id == s.HeadPusherID)
 }
 
 // reach checks that v reads the subject's chat and reaches its thread threadID.

@@ -71,8 +71,15 @@ func (s *ChatStore) ArchivedBranch(ctx context.Context, repoID, branchID uuid.UU
 
 // chatSubjectOf is the domain's view of a branch as a chat's subject.
 func chatSubjectOf(row queries.ChatSubjectRow) chats.Subject {
-	return chats.Subject{OrgID: row.OrgID, RepoID: row.RepoID, BranchID: row.ID, Branch: row.Name, Head: row.Head, Archived: row.Archived, OrgSlug: row.OrgSlug,
+	subj := chats.Subject{OrgID: row.OrgID, RepoID: row.RepoID, BranchID: row.ID, Branch: row.Name, Head: row.Head, Archived: row.Archived, OrgSlug: row.OrgSlug,
 		RepoSlug: row.RepoSlug}
+	if row.HeadAuthorID != nil {
+		subj.HeadAuthorID = *row.HeadAuthorID
+	}
+	if row.HeadPusherID != nil {
+		subj.HeadPusherID = *row.HeadPusherID
+	}
+	return subj
 }
 
 // Issue finds one of the organization's issues by number as a chat's subject, or repos.ErrNotFound (chats.Store).
@@ -570,6 +577,11 @@ func (s *ChatStore) Resolve(ctx context.Context, actor uuid.UUID, subj chats.Sub
 			return "", chatEvent{}, chats.ErrChanged
 		} else if err != nil {
 			return "", chatEvent{}, fmt.Errorf("resolving thread %s: %w", id, err)
+		}
+		if subj.BranchID != uuid.Nil { // an open review comment holds its branch's merge
+			if err := restatusCommented(ctx, q, subj.RepoID, subj.BranchID, nil); err != nil {
+				return "", chatEvent{}, err
+			}
 		}
 		var err error
 		out, err = chatThread(ctx, q, subj, id)

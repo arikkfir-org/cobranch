@@ -518,7 +518,7 @@ A message an agent posts links its task’s page, so a reader sees how it got th
 | `GET /chat`, a page of threads with their messages | `Repository.chat(branch)` | `repo.read` |
 | `POST /chat/threads`, `POST /chat/threads/{thread}/messages` | `startChatThread`, `postChatMessage` | `messages.post` |
 | `PATCH`, `DELETE /chat/threads/{thread}/messages/{message}` | `editChatMessage`, `deleteChatMessage` | `messages.post` on one's own, `messages.moderate` to delete another's |
-| `PATCH /chat/threads/{thread}` (`resolved`) | `resolveChatThread` | `messages.post` on one's own, `messages.moderate` on another's |
+| `PATCH /chat/threads/{thread}` (`resolved`) | `resolveChatThread` | `messages.post` on one's own, and on a review's comment on a branch whose head one wrote or pushed; `messages.moderate` on another's |
 | `GET /chat/updates` | `chatUpdates` (subscription) | `repo.read` |
 
 | REST, under `/v1/orgs/{org}` | GraphQL | Takes |

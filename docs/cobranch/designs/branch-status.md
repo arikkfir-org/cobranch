@@ -80,7 +80,8 @@ A name another principal set is refused to everyone else, Maintainers included, 
 ## Merge requirements
 
 A branch's merge requirements are what a merge into it needs: the annotations its incoming head must carry, Successful,
-and, for a branch other than `main`, optionally linear history, which is off by default. They are settings, so they live in the default branch's
+every review comment of the incoming branch resolved, which is on unless the file turns it off, and, for a branch other
+than `main`, optionally linear history, which is off by default. They are settings, so they live in the default branch's
 `/cobranch.yaml`, as the [architecture](architecture.md#data-model) agreed, and PostgreSQL keeps a parsed copy:
 
 ```yaml
@@ -92,6 +93,7 @@ branches:
   release:
     requires:
       linearHistory: true
+      resolvedThreads: false   # merge with review comments still open
 ```
 
 **A push that moves main replaces the requirements with those of its /cobranch.yaml**
@@ -109,6 +111,13 @@ No `/cobranch.yaml`, or one without `branches`, leaves every branch without requ
   branches. A branch not named has none, and anyone with `repo.push` moves it, as today. Only `/cobranch.yaml`'s
   `branches` key counts in this slice; jobs ([ENG-214](https://linear.app/arikkfir/issue/ENG-214)), path rules and the
   Console's editing through `cobranch/settings` add to the same file later.
+- **Review comments are resolved first,** wherever a branch has merge requirements: `main` always, with or without
+  the file, and each branch the file names. A thread that a [review's comment](reviews.md#comments) started in the
+  incoming branch's chat holds its merge while it is open, whichever commit it was written at and whoever wrote it, a
+  person or an agent; a thread somebody started in the chat holds nothing. `resolvedThreads: false` under a branch's
+  `requires` turns it off ([ENG-543](https://linear.app/arikkfir/issue/ENG-543)). It is on by default so that an
+  approval with comments doesn't merge them unanswered: whoever wrote or pushed the branch's head resolves them
+  ([reviews](reviews.md#required-reviews)), or pushes a fix and leaves them to their reviewer.
 - **`main` always has its merge queue,** with or without the file ([ENG-515](https://linear.app/arikkfir/issue/ENG-515)).
   Branches merge into `main` only through the queue, and a Ready branch doesn't need `main`'s tip: the
   [merge queue](merge-queue.md) brings it in. `mergeQueue: {timeout: 2h}` sets how long a candidate may take. The
@@ -130,7 +139,7 @@ The order is the [product design’s](product.md#branches). Reviews join Blocked
 | Status | When |
 | --- | --- |
 | Processing | The push worker hasn't processed the push that last changed the branch, or a required annotation on its head is Pending or In progress |
-| Blocked | It has commits to merge, and a required annotation on its head is missing or Failed, or a required review is |
+| Blocked | It has commits to merge, and a required annotation on its head is missing or Failed, a required review is, or a review comment's thread is open |
 | Empty | Nothing to merge: its head is in `main`, and no merge took it there |
 | Merged | Its head is in `main`, and a merge took it there, by the principal it names |
 | Ready | Anything else: it has commits to merge and nothing blocks them |
@@ -185,6 +194,10 @@ never computes a status from facts newer than it.
   names it. A branch that a later push changed waits for that one instead.
 - **After an annotation changes,** the API's own transaction recomputes the status of every live branch whose head is
   that commit, unless it waits for the push worker, so a CI system's verdict shows at once.
+- **After a review comment's thread opens, resolves or opens again,** that change's transaction recomputes the
+  status of its branch, wherever its head is, so resolving the last one makes the branch Ready without a push, and
+  [queues its merge](auto-merge.md) when auto-merge is on. A branch in the merge queue whose thread opens again leaves
+  its place, as any branch that stops being Ready does.
 - **The status is stored,** with the requirement checks behind it, so lists filter by status and a push's transaction
   checks Ready without recomputing.
 
