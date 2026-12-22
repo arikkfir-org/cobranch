@@ -6,7 +6,7 @@ import { h } from "./dom.js";
 import { fromNow, plural, shortSHA, size, subject, whenExactly } from "./format.js";
 import { failure, field, input, textarea } from "./forms.js";
 import { icon } from "./icons.js";
-import { sameHead } from "./listchange.js";
+import { followingBranch } from "./listchange.js";
 import { readTagged } from "./live.js";
 import { renderedFrame } from "./markdown.js";
 import { mentionMenu } from "./mentionmenu.js";
@@ -29,12 +29,7 @@ export async function repositoryFiles(org, repo, path, at, isFile, rest, can, fo
   const toolbar = h("div", { class: "files-toolbar" }, refPicker(branches, tags, ref, (r) => (isFile ? at.blob(r, file) : at.tree(r, file))),
     filePath(repo, at, ref, file), goToFile(path, at, ref, isFile ? file.split("/").slice(0, -1).join("/") : file));
   const onBranch = branches.some((b) => b.name === ref) ? ref : null;
-  const head = onBranch && branches.find((b) => b.name === ref).head;
-  if (onBranch) follow(path + "/branches", tag, (d) => {
-    if (!sameHead(d.branches, ref, head)) return false;
-    branches.splice(0, branches.length, ...d.branches);
-    return true;
-  });
+  if (onBranch) follow(path + "/branches", tag, followingBranch(branches, ref));
   const content = isFile ? await repositoryFile(repo, path, at, ref, file, onBranch, can) : await repositoryTree(repo, path, at, ref, file);
   return [toolbar, ...content];
 }
