@@ -856,7 +856,7 @@ components:
         retryAt:
           type: string
           format: date-time
-          description: When it is tried again, or when a pod that still waits fails its run or root.
+          description: When it is tried again, or when a pod that still waits fails its run, root or task.
         stalled:
           type: boolean
           description: Whether it has failed, or its pod has waited, for ten minutes, which is when its members' lists and events say so.

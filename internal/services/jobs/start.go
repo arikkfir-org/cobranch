@@ -45,7 +45,7 @@ type StartProblem struct {
 	Since time.Time
 	// AttemptCount counts those failures; zero for a pod that waits, which the cluster starts by itself.
 	AttemptCount int
-	// RetryAt is when it is tried again, or when a pod that still waits fails its run or root.
+	// RetryAt is when it is tried again, or when a pod that still waits fails its run, root or task.
 	RetryAt time.Time
 	// Stalled is whether it has failed, or waited, for StalledAfter.
 	Stalled bool
