@@ -7,9 +7,13 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/harness"
 	"cobranch.dev/internal/services/reviewer"
 	"cobranch.dev/internal/services/reviewers"
 )
@@ -155,6 +159,70 @@ func (c *API) SubmitReview(ctx context.Context, org, repo, sha string, in code.R
 		return code.Review{}, refused("submitting a review of "+sha, resp.StatusCode(), resp.Body)
 	}
 	return review(*resp.JSON201), nil
+}
+
+// BranchThreads answers every thread of the branch's chat, newest first, with its messages, a page at a time (reviewer.API).
+func (c *API) BranchThreads(ctx context.Context, org, repo, branch string) ([]chats.Thread, error) {
+	var out []chats.Thread
+	params := &ListChatThreadsParams{Limit: new(reviewsPage)}
+	for {
+		resp, err := c.api.ListChatThreadsWithResponse(ctx, org, repo, branch, params)
+		if err != nil {
+			return nil, fmt.Errorf("listing branch %s's threads: %w", branch, err)
+		}
+		if resp.JSON200 == nil {
+			return nil, notFound(refused("listing branch "+branch+"'s threads", resp.StatusCode(), resp.Body), resp.StatusCode())
+		}
+		for _, t := range resp.JSON200.Threads {
+			out = append(out, chatThread(t))
+		}
+		next := nextCursor(resp.HTTPResponse.Header.Get("Link"))
+		if next == "" {
+			return out, nil
+		}
+		params.Cursor = &next
+	}
+}
+
+// chatThread is t as the reviewer reads it: who started and resolved it, the lines it is about and its messages.
+func chatThread(t ChatThread) chats.Thread {
+	out := chats.Thread{ID: t.Id, Outdated: t.Outdated, ReviewID: t.ReviewID, StartedBy: chatPrincipal(t.StartedBy), CreatedAt: t.CreatedAt,
+		ResolvedAt: t.ResolvedAt, ResolvedBy: chatPrincipal(t.ResolvedBy), Version: t.Version}
+	if a := t.Anchor; a != nil {
+		out.Anchor = &chats.Anchor{SHA: a.Sha, Path: a.Path, StartLine: a.StartLine, EndLine: a.EndLine}
+	}
+	for _, m := range deref(t.Messages, nil) {
+		out.Messages = append(out.Messages, chats.Message{ID: m.Id, ThreadID: m.ThreadID, Body: m.Body, Author: chatPrincipal(m.Author),
+			CreatedAt: m.CreatedAt, DeletedAt: m.DeletedAt})
+	}
+	return out
+}
+
+// chatPrincipal is p as a chat names who started, posted or resolved; nil for none.
+func chatPrincipal(p *Principal) *chats.Principal {
+	if p == nil {
+		return nil
+	}
+	return &chats.Principal{ID: p.Id, DisplayName: p.DisplayName}
+}
+
+// Reply posts message id to one of the branch's threads as the token; posting it again changes nothing (reviewer.API).
+func (c *API) Reply(ctx context.Context, org, repo, branch string, thread, id uuid.UUID, body string) error {
+	return c.Post(ctx, org, harness.Chat{Repo: repo, Branch: branch}, thread, id, body, uuid.Nil)
+}
+
+// Resolve resolves one of the branch's threads as the token, or opens it again, whatever its version (reviewer.API).
+func (c *API) Resolve(ctx context.Context, org, repo, branch string, thread uuid.UUID, resolved bool) error {
+	what := "resolving thread " + thread.String()
+	resp, err := c.api.UpdateChatThreadWithApplicationMergePatchPlusJSONBodyWithResponse(ctx, org, repo, branch, thread,
+		&UpdateChatThreadParams{IfMatch: new("*")}, ChatThreadPatch{Resolved: resolved})
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if resp.JSON200 == nil {
+		return refused(what, resp.StatusCode(), resp.Body)
+	}
+	return nil
 }
 
 // notFound is err, or reviewer.ErrNotFound beside it for a 404.

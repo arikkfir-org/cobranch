@@ -125,6 +125,10 @@ The task is today’s review task, for whichever agent a reviewer names.
 - **The task is today's review task,** for that agent: kind `review`, at the head, detached, 30 minutes, ending with
   exactly one review of the head with its comments. Its instructions are Cobranch's review instructions, then the
   agent's own, then its reviewers'.
+- **It settles its earlier threads first.** The threads the agent opened on the branch in earlier reviews are its own:
+  it resolves each that the new head fixes, whose answer it accepts or that no longer applies, with a line saying why,
+  leaves open what still stands, and opens again a resolved one the head brings back. Its verdict counts only what
+  still stands ([reviews](reviews.md#a-reviewer-settles-its-own-threads)).
 - **What the agent needs:** `repo.read` and `reviews.submit` on the repository. A repository agent declares them in its
   `permissions`; an organization agent holds them through a grant, such as the Automation organization role, which
   reaches every repository. Without them, or without a model, its task fails as it starts, saying which, and the branch
@@ -258,6 +262,7 @@ A reviewer defined right after slice 1 deploys reviews from the next push; the C
 | `approvals` and `reviewers` each stand alone or together; a named agent's approval counts toward `approvals`; an empty `reviews` block means one approval | The owner, 2026-12-14: support both, require only one | Agreed 2026-12-14 |
 | `requires.reviews.reviewers` names the people and agents, by username, whose approval is required, replacing `ai` | A repository can still require a particular agent's verdict | Agreed 2026-12-14 |
 | The migration keeps each former reviewer as an ordinary agent and defines no reviewer | History stays; nothing reviews on Cobranch's choice. Rejected: writing an organization reviewer for it, a built-in reviewer in all but name that would also review repositories that had turned reviews off | Agreed 2026-12-14 |
+| A review agent resolves and reopens the threads it opened, by the permission anyone has on their own threads, and nobody else's | An agent is just another actor: a reviewer who accepts a fix resolves their thread ([ENG-527](https://linear.app/arikkfir/issue/ENG-527)). Rejected: resolving for it when its next review approves, which says nothing on the thread and closes what it never read | The owner, 2026-12-22 |
 
 ## Open questions
 

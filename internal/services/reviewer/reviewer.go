@@ -3,7 +3,9 @@
 // model is asked, it reads the reviewers of the repository's pushes that name the task's agent and take its branch, and
 // the branch's diff, through Cobranch's API, as the task's own token; it reviews a change it may not read itself, with a
 // neutral review that says why, and otherwise gives the model Cobranch's review instructions before the agent's own,
-// its reviewers' after them, and two tools: one reads the diff, the other submits the one review a task writes.
+// its reviewers' after them, and two tools: one reads the diff, the other submits the one review a task writes. A task
+// whose agent opened threads on the branch before gets two more, which read those threads and settle them: it resolves
+// what the new commit fixed or answered, leaves open what still stands, and opens again what came back.
 package reviewer
 
 import (
@@ -12,12 +14,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/harness"
 	"cobranch.dev/internal/services/reviewers"
@@ -52,6 +56,12 @@ type API interface {
 	Reviews(ctx context.Context, org, repo, sha string) ([]code.Review, error)
 	// SubmitReview submits the token's review of the commit.
 	SubmitReview(ctx context.Context, org, repo, sha string, in code.ReviewInput) (code.Review, error)
+	// BranchThreads answers every thread of the branch's chat, newest first, with its messages.
+	BranchThreads(ctx context.Context, org, repo, branch string) ([]chats.Thread, error)
+	// Reply posts message id to one of the branch's threads as the token; posting it again changes nothing.
+	Reply(ctx context.Context, org, repo, branch string, thread, id uuid.UUID, body string) error
+	// Resolve resolves one of the branch's threads as the token, or opens it again.
+	Resolve(ctx context.Context, org, repo, branch string, thread uuid.UUID, resolved bool) error
 }
 
 // Reviewer prepares review tasks: the harness's Kind for agents.KindReview.
@@ -101,22 +111,31 @@ func (r *Reviewer) Prepare(ctx context.Context, w agents.Work) (harness.Kit, err
 	if endKit, err = rv.read(ctx, d, joined); err != nil || endKit != nil {
 		return orEnd(endKit), recordFailure(span, err)
 	}
+	if err = rv.own(ctx); err != nil {
+		return harness.Kit{}, recordFailure(span, err)
+	}
 	instructions, err := rv.instructions(ctx, joined)
 	if err != nil {
 		return harness.Kit{}, recordFailure(span, err)
 	}
-	return harness.Kit{Tools: []harness.Tool{readDiff{rv}, submitReview{rv}}, Lead: rv.lead(), Instructions: instructions,
-		Unfinished: rv.unfinished, Timeout: Timeout, Quiet: true}, nil
+	tools := []harness.Tool{readDiff{rv}, submitReview{rv}}
+	if len(rv.threads) > 0 {
+		tools = append(tools, readThreads{rv}, settleThread{rv})
+	}
+	return harness.Kit{Tools: tools, Lead: rv.lead(), Instructions: instructions, Unfinished: rv.unfinished, Timeout: Timeout, Quiet: true}, nil
 }
 
 // review is the review task the harness works: its organization and task, and once read, the change it reviews, with
-// how many of its files the reviewers' paths leave out.
+// how many of its files the reviewers' paths leave out, and the threads its agent opened on the branch before, with
+// those the task settled.
 type review struct {
 	api              API
 	org              string
 	task             agents.Task
 	diff             code.Diff
 	ignoredFileCount int
+	threads          []chats.Thread
+	settled          map[uuid.UUID]bool
 }
 
 // submitted answers the review the task submitted, nil before it did: the reviewer's latest of the commit since the
