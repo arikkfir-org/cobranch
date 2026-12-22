@@ -154,20 +154,7 @@ func (f *deliveryFixture) installRelease(t *testing.T) deliverer.Release {
 	}
 	installed := siteRelease(1)
 	installed.Status, installed.Chart, installed.ChartVersion, installed.Notes = "deployed", "web", "0.1.0", siteNotes
-	held := inventory(code.Healthy, "site")
-	held[0].Root = "web"
-	held[0].Action = code.ActionCreated
-	left := inventory(code.Healthy, "rendered")
-	pruned := slices.Clone(left)
-	pruned[0].Action = code.ActionPruned
-	if err := f.d.RecordRelease(ctx, web.ID, deliveredEnvironment(d), installed, held, left, pruned); err != nil {
-		t.Fatalf("RecordRelease() = %v", err)
-	}
-	touched := []code.DeliveryObject{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "site", Action: code.ActionCreated},
-		{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "rendered", Action: code.ActionPruned}}
-	if read, err := f.c.DeliveryRoots(ctx, f.website.ID, d.Number); err != nil || len(read) != 2 || !slices.Equal(read[1].Objects, touched) {
-		t.Errorf("DeliveryRoots() = %+v, %v, want root web to keep %+v", read, err, touched)
-	}
+	f.recordInstalled(t, d, web.ID, installed)
 	if releases, err := f.d.Releases(ctx, d.EnvironmentID); err != nil || !slices.Equal(releases, []deliverer.Release{installed}) {
 		t.Fatalf("Releases() = %+v, %v, want release site at revision 1", releases, err)
 	}
@@ -189,6 +176,27 @@ func (f *deliveryFixture) installRelease(t *testing.T) deliverer.Release {
 		t.Fatalf("Finish() = %t, %v", finished, err)
 	}
 	return installed
+}
+
+// recordInstalled records release installed of delivery d's root rootID with the object it created, ConfigMap site,
+// and the one it pruned, ConfigMap rendered, and checks that the root keeps both with their actions.
+func (f *deliveryFixture) recordInstalled(t *testing.T, d deliverer.Delivery, rootID uuid.UUID, installed deliverer.Release) {
+	t.Helper()
+	ctx := context.Background()
+	held := inventory(code.Healthy, "site")
+	held[0].Root = "web"
+	held[0].Action = code.ActionCreated
+	left := inventory(code.Healthy, "rendered")
+	pruned := slices.Clone(left)
+	pruned[0].Action = code.ActionPruned
+	if err := f.d.RecordRelease(ctx, rootID, deliveredEnvironment(d), installed, held, left, pruned); err != nil {
+		t.Fatalf("RecordRelease() = %v", err)
+	}
+	touched := []code.DeliveryObject{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "site", Action: code.ActionCreated},
+		{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "rendered", Action: code.ActionPruned}}
+	if read, err := f.c.DeliveryRoots(ctx, f.website.ID, d.Number); err != nil || len(read) != 2 || !slices.Equal(read[1].Objects, touched) {
+		t.Errorf("DeliveryRoots() = %+v, %v, want root web to keep %+v", read, err, touched)
+	}
 }
 
 // reportRelease has rendering delivery d's pod of Helm root web report its release twice, the second report kept

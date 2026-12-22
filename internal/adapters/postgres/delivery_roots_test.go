@@ -343,6 +343,34 @@ func TestDeliveryStoreKeepsWhatRootsTouched(t *testing.T) {
 	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
 		t.Fatalf("MarkRendering() = %t, %v", marked, err)
 	}
+	f.applyRootsTouching(t, d)
+	if why, err := f.d.JoinRenders(ctx, d.ID); why != "" || err != nil {
+		t.Fatalf("JoinRenders() = %q, %v", why, err)
+	}
+	a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
+	if err != nil || !ok {
+		t.Fatalf("TakeApply() = %t, %v", ok, err)
+	}
+	pruned := inventory(code.Healthy, "gone", "of-a-dropped-root", "older")
+	pruned[0].Root, pruned[1].Root = "app", "dropped"
+	for i := range pruned {
+		pruned[i].Action = code.ActionPruned
+	}
+	if err := f.d.Record(ctx, deliverer.Outcome{Apply: a, Inventory: a.Inventory, Pruned: pruned, Health: code.Healthy,
+		State: code.DeliverySucceeded, Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Healthy"}}); err != nil {
+		t.Fatalf("Record() = %v", err)
+	}
+	f.checkTouched(t, d, map[string][]string{
+		"extra": {"new-extra created", "changed-extra configured", "same-extra unchanged"},
+		"app":   {"new-app created", "changed-app configured", "same-app unchanged", "gone pruned"},
+	})
+}
+
+// applyRootsTouching applies each root of rendering delivery d, recording for each an object its apply created, one
+// it configured, one it left unchanged and one it says nothing of.
+func (f *deliveryFixture) applyRootsTouching(t *testing.T, d deliverer.Delivery) {
+	t.Helper()
+	ctx := context.Background()
 	for name, root := range f.hold(t, d.ID) {
 		if err := f.c.KeepRender(ctx, d.ID, name, []byte("kind: ConfigMap\n")); err != nil {
 			t.Fatalf("KeepRender(%s) = %v", name, err)
@@ -362,45 +390,27 @@ func TestDeliveryStoreKeepsWhatRootsTouched(t *testing.T) {
 			t.Fatalf("RecordRoot(%s) = %v", name, err)
 		}
 	}
-	if why, err := f.d.JoinRenders(ctx, d.ID); why != "" || err != nil {
-		t.Fatalf("JoinRenders() = %q, %v", why, err)
+}
+
+// checkTouched checks that each root of delivery d keeps the objects want names for it, each a ConfigMap of shop with
+// its action.
+func (f *deliveryFixture) checkTouched(t *testing.T, d deliverer.Delivery, want map[string][]string) {
+	t.Helper()
+	read, err := f.c.DeliveryRoots(context.Background(), f.website.ID, d.Number)
+	if err != nil || len(read) != len(want) {
+		t.Fatalf("DeliveryRoots() = %+v, %v, want its %d roots", read, err, len(want))
 	}
-	a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
-	if err != nil || !ok {
-		t.Fatalf("TakeApply() = %t, %v", ok, err)
-	}
-	pruned := inventory(code.Healthy, "gone", "of-a-dropped-root", "older")
-	pruned[0].Root, pruned[1].Root = "app", "dropped"
-	for i := range pruned {
-		pruned[i].Action = code.ActionPruned
-	}
-	if err := f.d.Record(ctx, deliverer.Outcome{Apply: a, Inventory: a.Inventory, Pruned: pruned, Health: code.Healthy,
-		State: code.DeliverySucceeded, Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Healthy"}}); err != nil {
-		t.Fatalf("Record() = %v", err)
-	}
-	read, err := f.c.DeliveryRoots(ctx, f.website.ID, d.Number)
-	if err != nil || len(read) != 2 {
-		t.Fatalf("DeliveryRoots() = %+v, %v, want its two roots", read, err)
-	}
-	for i, c := range []struct {
-		root string
-		want []string
-	}{
-		{"extra", []string{"new-extra created", "changed-extra configured", "same-extra unchanged"}},
-		{"app", []string{"new-app created", "changed-app configured", "same-app unchanged", "gone pruned"}},
-	} {
-		t.Run(c.root, func(t *testing.T) {
-			var got []string
-			for _, o := range read[i].Objects {
-				if o.Version != "v1" || o.Kind != "ConfigMap" || o.Namespace != "shop" || o.Group != "" {
-					t.Errorf("object %+v, want ConfigMap %s of shop", o, o.Name)
-				}
-				got = append(got, o.Name+" "+string(o.Action))
+	for _, root := range read {
+		var got []string
+		for _, o := range root.Objects {
+			if o.Version != "v1" || o.Kind != "ConfigMap" || o.Namespace != "shop" || o.Group != "" {
+				t.Errorf("object %+v, want ConfigMap %s of shop", o, o.Name)
 			}
-			if read[i].Name != c.root || !slices.Equal(got, c.want) {
-				t.Errorf("root %s touched %q, want root %s and %q", read[i].Name, got, c.root, c.want)
-			}
-		})
+			got = append(got, o.Name+" "+string(o.Action))
+		}
+		if !slices.Equal(got, want[root.Name]) {
+			t.Errorf("root %s touched %q, want %q", root.Name, got, want[root.Name])
+		}
 	}
 }
 

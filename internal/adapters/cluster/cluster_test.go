@@ -231,6 +231,22 @@ func (f *fixture) checkApplied(t *testing.T, first []cluster.Ref) {
 	}
 }
 
+// checkUnchanged applies docs, which the environment holds as they are, and checks that the apply says it left each
+// unchanged.
+func (f *fixture) checkUnchanged(t *testing.T, docs ...string) {
+	t.Helper()
+	again, err := f.cluster.Apply(context.Background(), f.env, render(t, docs...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range again {
+		if r.Action != code.ActionUnchanged {
+			t.Errorf("the same Apply() again did %v, want every object unchanged", actions(again))
+			return
+		}
+	}
+}
+
 func TestApplyPruneAndHealth(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -263,15 +279,8 @@ func TestApplyPruneAndHealth(t *testing.T) {
 	if got, want := actions(second), []code.ObjectAction{code.ActionConfigured, code.ActionCreated}; !slices.Equal(got, want) {
 		t.Errorf("the second Apply() did %v, want %v", got, want)
 	}
-	again, err := f.cluster.Apply(ctx, f.env, render(t,
-		"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\ndata:\n  mode: second",
-		"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: d"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := actions(again), []code.ObjectAction{code.ActionUnchanged, code.ActionUnchanged}; !slices.Equal(got, want) {
-		t.Errorf("the same Apply() again did %v, want %v", got, want)
-	}
+	f.checkUnchanged(t, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\ndata:\n  mode: second",
+		"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: d")
 
 	// An object the inventory names but someone else now owns stays, and so does one recreated since it was applied,
 	// though it carries the environment's label.
