@@ -53,7 +53,7 @@ func (r Release) same(other Release) bool {
 // ReleaseReport is what a Helm root's pod reports of its release: the revision it is at, 0 when there is none, its
 // status, the name and version of its chart and the notes Helm rendered from it, the digests of its chart and merged
 // values, what a dry run would change, empty when nothing, and the objects its manifest holds, or for an uninstall
-// those it let go.
+// those it let go, each it deleted pruned.
 type ReleaseReport struct {
 	Revision                   int
 	Status                     string

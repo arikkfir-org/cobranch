@@ -253,9 +253,14 @@ WHERE id = @id AND state IN ('waiting', 'running', 'applying');
 UPDATE delivery_roots SET objects = @objects WHERE id = @id;
 
 -- AddDeliveryRootObjects adds, to the objects a delivery's root touched, those its delivery pruned once every root
--- had applied; a root the delivery doesn't run keeps none.
+-- had applied. A root the delivery doesn't run, as its commit dropped it or its render no longer holds it, gets a row
+-- of its own after the others: a Kubernetes root, dropped, that succeeded without starting.
 -- name: AddDeliveryRootObjects :exec
-UPDATE delivery_roots SET objects = objects || @objects::jsonb WHERE delivery_id = @delivery_id AND name = @name;
+INSERT INTO delivery_roots (id, delivery_id, org_id, name, kind, position, state, ended_at, dropped, objects)
+SELECT uuidv7(), d.id, d.org_id, @name, 'kubernetes',
+    coalesce((SELECT max(r.position) + 1 FROM delivery_roots r WHERE r.delivery_id = d.id), 0), 'succeeded', now(), true, @objects::jsonb
+FROM deliveries d WHERE d.id = @delivery_id
+ON CONFLICT (delivery_id, name) DO UPDATE SET objects = delivery_roots.objects || excluded.objects;
 
 -- KeepRootRender keeps the render of one of a delivery's Kubernetes roots, once, while the root runs: no row when it
 -- doesn't, or has one. A root still waiting runs too, as its pod may upload before the controller marks it running.

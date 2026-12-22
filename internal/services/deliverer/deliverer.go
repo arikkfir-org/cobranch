@@ -466,7 +466,8 @@ type Store interface {
 	// release did to each object of held, and pruned, those of left that are gone.
 	RecordRelease(ctx context.Context, rootID uuid.UUID, env Environment, r Release, held, left, pruned []Object) error
 	// ForgetRelease ends a Helm root's turn Succeeded once its release is uninstalled, in one transaction that holds
-	// its environment: the environment no longer holds the release, nor left, what the uninstall let go.
+	// its environment: the environment no longer holds the release, nor left, what the uninstall let go. Of left, the
+	// root keeps those the uninstall deleted, pruned.
 	ForgetRelease(ctx context.Context, rootID uuid.UUID, env Environment, r Release, left []Object) error
 	// SetHealth records the health of an environment's objects and its own, and, when its own changed, sets the
 	// annotation of its revision's delivery to report.

@@ -194,7 +194,8 @@ type releaseStep struct {
 	wantChanges                []string
 	wantGreeting               string
 	wantRevisions, wantObjects int
-	// wantActions is what the revision did to the release's objects, sorted; empty where the report says none.
+	// wantActions is what the revision, or the uninstall, did to the release's objects, sorted; empty where the report
+	// says none.
 	wantActions []code.ObjectAction
 }
 
@@ -231,7 +232,9 @@ func TestDeliver(t *testing.T) {
 			wantActions: []code.ObjectAction{code.ActionUnchanged, code.ActionUnchanged}},
 		{name: "a dry uninstall", uninstall: true, dryRun: true, wantRevision: 3, wantStatus: "deployed", wantChart: "web 0.1.0",
 			wantChanges: []string{"would be uninstalled, with what Helm owns of the 2 objects it holds"}, wantGreeting: "hi", wantRevisions: 3},
-		{name: "the uninstall", uninstall: true, wantRevision: 3, wantStatus: "uninstalled", wantChart: "web 0.1.0", wantObjects: 2},
+		// It deletes the ConfigMap, and leaves the CRD.
+		{name: "the uninstall", uninstall: true, wantRevision: 3, wantStatus: "uninstalled", wantChart: "web 0.1.0", wantObjects: 2,
+			wantActions: []code.ObjectAction{code.ActionPruned}},
 		{name: "an uninstall of nothing", uninstall: true},
 	}
 	for _, s := range steps {

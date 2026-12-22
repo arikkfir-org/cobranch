@@ -841,7 +841,7 @@ type DeliveryPage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// One of the roots a delivery runs, each in a pod of its own: a root of its commit's /cobranch.yaml.
+// One of the roots a delivery runs, each in a pod of its own: a root of its commit's /cobranch.yaml; or, after them, a root of the environment's that the delivery didn't run but pruned the objects of, as its commit dropped it or its render no longer holds it, a KUBERNETES root that SUCCEEDED without starting.
 type DeliveryRoot struct {
 	// Its name in /cobranch.yaml; * for the one root of a delivery to a target that lists none.
 	Name string           `json:"name"`
@@ -857,7 +857,7 @@ type DeliveryRoot struct {
 	EndedAt      *time.Time    `json:"endedAt,omitempty"`
 	// A Helm root's release; null for another root.
 	Release *DeliveryRootRelease `json:"release,omitempty"`
-	// The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing.
+	// The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last, or those a Helm root's uninstall deleted; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing.
 	Objects []*DeliveryRootObject `json:"objects"`
 }
 
@@ -4521,7 +4521,7 @@ const (
 	DeliveryObjectActionConfigured DeliveryObjectAction = "CONFIGURED"
 	// It found it as the render holds it.
 	DeliveryObjectActionUnchanged DeliveryObjectAction = "UNCHANGED"
-	// It deleted it, or found it gone, once the render held it no longer.
+	// It deleted it, or found it gone, once the render held it no longer or Helm uninstalled its release.
 	DeliveryObjectActionPruned DeliveryObjectAction = "PRUNED"
 )
 

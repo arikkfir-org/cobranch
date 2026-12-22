@@ -13,13 +13,18 @@ import (
 )
 
 const addDeliveryRootObjects = `-- name: AddDeliveryRootObjects :exec
-UPDATE delivery_roots SET objects = objects || $1::jsonb WHERE delivery_id = $2 AND name = $3
+INSERT INTO delivery_roots (id, delivery_id, org_id, name, kind, position, state, ended_at, dropped, objects)
+SELECT uuidv7(), d.id, d.org_id, $1, 'kubernetes',
+    coalesce((SELECT max(r.position) + 1 FROM delivery_roots r WHERE r.delivery_id = d.id), 0), 'succeeded', now(), true, $2::jsonb
+FROM deliveries d WHERE d.id = $3
+ON CONFLICT (delivery_id, name) DO UPDATE SET objects = delivery_roots.objects || excluded.objects
 `
 
 // AddDeliveryRootObjects adds, to the objects a delivery's root touched, those its delivery pruned once every root
-// had applied; a root the delivery doesn't run keeps none.
-func (q *Queries) AddDeliveryRootObjects(ctx context.Context, objects []byte, deliveryID uuid.UUID, name string) error {
-	_, err := q.db.Exec(ctx, addDeliveryRootObjects, objects, deliveryID, name)
+// had applied. A root the delivery doesn't run, as its commit dropped it or its render no longer holds it, gets a row
+// of its own after the others: a Kubernetes root, dropped, that succeeded without starting.
+func (q *Queries) AddDeliveryRootObjects(ctx context.Context, name string, objects []byte, deliveryID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, addDeliveryRootObjects, name, objects, deliveryID)
 	return err
 }
 
