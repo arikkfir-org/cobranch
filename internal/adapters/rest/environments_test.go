@@ -62,7 +62,7 @@ func TestListEnvironmentsAPI(t *testing.T) {
 					t.Fatalf("environments = %s", body)
 				}
 				e := got.Environments[1]
-				if e.Target.DisplayName != "production" || e.Branch != "main" || e.Namespace != "shop" || e.ClusterSecretID != nil ||
+				if e.Target.DisplayName != "production" || orEmpty(e.Branch) != "main" || e.Namespace != "shop" || e.ClusterSecretID != nil ||
 					e.Revision == nil || *e.Revision != shaOf("b") || e.Sync != "out_of_sync" || e.Health != "healthy" ||
 					e.SyncedAt == nil || e.SyncedAt.Location() != time.UTC || e.LatestDelivery == nil || e.LatestDelivery.Number != 2 ||
 					e.LatestDelivery.State != "queued" || e.Version != 1 {
@@ -116,7 +116,7 @@ func TestEnvironmentAPI(t *testing.T) {
 					t.Fatalf("deliveries = %s", body)
 				}
 				d := got.Deliveries[1]
-				if d.EnvironmentID != productionID || d.Target != "production" || d.Branch != "main" || d.Kind != "deliver" || d.Trigger != "push" ||
+				if d.EnvironmentID != productionID || d.Target != "production" || orEmpty(d.Branch) != "main" || d.Kind != "deliver" || d.Trigger != "push" ||
 					d.Sha == nil || *d.Sha != shaOf("b") || d.State != "succeeded" || d.EndedAt == nil || d.QueuedAt.Location() != time.UTC {
 					t.Errorf("delivery = %+v", d)
 				}
@@ -203,7 +203,7 @@ func TestDeliveryAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "one by number", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/3"), wantStatus: 200,
 			wantTag: `"1-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if d := decode[Delivery](t, body); d.Number != 3 || d.State != "waiting" || d.EnvironmentID != previewID || d.Branch != "feature/login" ||
+				if d := decode[Delivery](t, body); d.Number != 3 || d.State != "waiting" || d.EnvironmentID != previewID || orEmpty(d.Branch) != "feature/login" ||
 					d.StartProblem != nil {
 					t.Errorf("delivery = %s", body)
 				}

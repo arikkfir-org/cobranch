@@ -36,10 +36,12 @@ const (
 	Manifests Kind = "manifests"
 )
 
-// Context is what a delivery's variables name besides its target: the branch it delivers, the commit, and the
-// repository's and its organization's slugs, which may be empty where nothing names them.
+// Context is what a delivery's variables name besides its target: the branch it delivers, or the tag for an
+// environment that delivers tags, the commit, and the repository's and its organization's slugs, which may be empty
+// where nothing names them.
 type Context struct {
 	Branch       string
+	Tag          string
 	Commit       string
 	Repository   string
 	Organization string
@@ -75,10 +77,11 @@ type TerraformRoot struct {
 const DefaultWorkspace = "default"
 
 // Workspace is the Terraform workspace of an environment of branch: DefaultWorkspace for the default branch's, and
-// the branch's slug for any other, so that each environment keeps a state of its own. Another branch whose slug is
-// DefaultWorkspace has none: Plan.add refuses its Terraform roots.
+// for a target's one environment of tags, which has no branch, and the branch's slug for any other, so that each
+// environment keeps a state of its own. Another branch whose slug is DefaultWorkspace has none: Plan.add refuses its
+// Terraform roots.
 func Workspace(branch string) string {
-	if branch == git.DefaultBranch {
+	if branch == "" || branch == git.DefaultBranch {
 		return DefaultWorkspace
 	}
 	return Slug(branch)
@@ -117,7 +120,18 @@ const AdoptAnnotation = "cobranch.dev/adopt"
 func TargetsOf(d code.DeliverySettings, branch string) []code.Target {
 	var out []code.Target
 	for _, t := range d.Targets {
-		if jobs.MatchList(t.Branches, branch) {
+		if len(t.Tags) == 0 && jobs.MatchList(t.Branches, branch) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// TargetsOfTag is the targets that deliver tags and whose patterns match tag, in the order d declares them.
+func TargetsOfTag(d code.DeliverySettings, tag string) []code.Target {
+	var out []code.Target
+	for _, t := range d.Targets {
+		if len(t.Tags) > 0 && jobs.MatchList(t.Tags, tag) {
 			out = append(out, t)
 		}
 	}
@@ -161,10 +175,14 @@ func Slug(branch string) string {
 
 // DefaultNamespace is the namespace of the environment of target that branch of repository of organization delivers,
 // when the target names none: the four joined with '-', each lowercased with every run of characters other than
-// letters and digits a '-', the branch as its slug. One over 63 characters is cut, and ends with '-' and the first
-// slugHashLen characters of the whole name's SHA-256, so that two long names that start alike stay apart.
+// letters and digits a '-', the branch as its slug, left out for a target's one environment of tags, which has none.
+// One over 63 characters is cut, and ends with '-' and the first slugHashLen characters of the whole name's SHA-256,
+// so that two long names that start alike stay apart.
 func DefaultNamespace(organization, repository, target, branch string) string {
-	parts := []string{organization, repository, target, Slug(branch)}
+	parts := []string{organization, repository, target}
+	if branch != "" {
+		parts = append(parts, Slug(branch))
+	}
 	for i, part := range parts {
 		parts[i] = strings.Trim(nonAlphanumeric.ReplaceAllString(strings.ToLower(part), "-"), "-")
 	}
@@ -280,7 +298,7 @@ func (p *Plan) add(r servedRoot, target code.Target, branch string, vars map[str
 		if target.Terraform == nil {
 			return fmt.Errorf("it is a Terraform root, and environment %s doesn't say how to run one", target.Name)
 		}
-		if branch != git.DefaultBranch && Slug(branch) == DefaultWorkspace {
+		if branch != "" && branch != git.DefaultBranch && Slug(branch) == DefaultWorkspace {
 			return fmt.Errorf("it is a Terraform root, and branch %s's workspace would be %s, the default branch's: rename the branch", branch, DefaultWorkspace)
 		}
 		planned, err := planTerraform(r.Root, vars)
@@ -377,9 +395,16 @@ func rootsOf(roots []code.Root, target code.Target) []servedRoot {
 	return out
 }
 
-// variables are the values of the Variables a delivery of c to target expands, but ${namespace}.
+// variables are the values of the Variables a delivery of c to target expands, but ${namespace}: a tag's delivery
+// has ${tag} and no branch's, and a branch's the reverse.
 func variables(target code.Target, c Context) map[string]string {
-	vars := map[string]string{"environment": target.Name, "target": target.Name, "branch": c.Branch, "branch.slug": Slug(c.Branch)}
+	vars := map[string]string{"environment": target.Name, "target": target.Name}
+	if c.Tag != "" {
+		vars["tag"] = c.Tag
+	}
+	if c.Branch != "" {
+		vars["branch"], vars["branch.slug"] = c.Branch, Slug(c.Branch)
+	}
 	if c.Commit != "" {
 		vars["commit"], vars["commit.short"] = c.Commit, c.Commit[:min(7, len(c.Commit))]
 	}

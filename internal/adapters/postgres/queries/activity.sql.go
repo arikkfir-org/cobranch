@@ -18,7 +18,7 @@ SELECT a.id, a.at::timestamptz AS at, a.kind::text AS kind, a.actor_id, coalesce
     coalesce(pu.ref_updates, '[]'::jsonb) AS ref_updates, coalesce(pu.merged_heads, '[]'::jsonb) AS merged, a.commits::int AS commits,
     coalesce(a.sha, '')::text AS sha, a.review_state::text AS review_state, coalesce(rb.name, a.deleted_branch, '')::text AS branch,
     a.delivery_number::bigint AS delivery_number, a.delivery_kind::text AS delivery_kind,
-    a.delivery_state::text AS delivery_state, coalesce(env.branch, '')::text AS environment_branch,
+    a.delivery_state::text AS delivery_state, env.branch AS environment_branch, a.delivery_tag,
     a.mirror_url::text AS mirror_url, a.mirror_drifted_ref_count::int AS mirror_drifted_ref_count, a.mirror_sync_result::text AS mirror_sync_result,
     a.mirror_reason::text AS mirror_reason,
     coalesce(a.restored_branch_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS restored_branch_id,
@@ -31,7 +31,7 @@ FROM (
         CASE WHEN e.kind = 'branch.deleted' THEN e.details ->> 'head' ELSE e.details ->> 'sha' END AS sha,
         coalesce(e.details ->> 'state', '') AS review_state,
         CASE WHEN e.kind = 'branch.deleted' THEN e.details ->> 'branch' END AS deleted_branch,
-        0::bigint AS delivery_number, '' AS delivery_kind, '' AS delivery_state, NULL::uuid AS environment_id,
+        0::bigint AS delivery_number, '' AS delivery_kind, '' AS delivery_state, NULL::text AS delivery_tag, NULL::uuid AS environment_id,
         CASE WHEN e.kind LIKE 'mirror.%' THEN coalesce(e.details ->> 'url', '') ELSE '' END AS mirror_url,
         CASE WHEN e.kind = 'mirror.drifted' THEN coalesce((e.details ->> 'refCount')::int, 0) ELSE 0 END AS mirror_drifted_ref_count,
         CASE WHEN e.kind <> 'mirror.drifted' THEN '' WHEN coalesce((e.details ->> 'repaired')::boolean, false) THEN 'synced'
@@ -41,7 +41,7 @@ FROM (
     FROM events e
     WHERE e.org_id = $1 AND e.kind IN ('repo.pushed', 'repo.created', 'review.submitted', 'branch.deleted', 'mirror.drifted', 'mirror.failed')
     UNION ALL
-    SELECT d.id, d.ended_at, 'delivery.ended', t.target_id, d.repo_id, NULL, 0, d.sha, '', NULL, d.number, d.kind, d.state, d.environment_id, '', 0, '', '', NULL,
+    SELECT d.id, d.ended_at, 'delivery.ended', t.target_id, d.repo_id, NULL, 0, d.sha, '', NULL, d.number, d.kind, d.state, d.tag, d.environment_id, '', 0, '', '', NULL,
         NULL, NULL
     FROM deliveries d JOIN environments t ON t.id = d.environment_id
     WHERE d.org_id = $1 AND d.ended_at IS NOT NULL AND d.kind <> 'resync' AND d.state IN ('succeeded', 'failed')
@@ -86,7 +86,8 @@ type OrganizationActivityRow struct {
 	DeliveryNumber        int64
 	DeliveryKind          string
 	DeliveryState         string
-	EnvironmentBranch     string
+	EnvironmentBranch     *string
+	DeliveryTag           *string
 	MirrorUrl             string
 	MirrorDriftedRefCount int32
 	MirrorSyncResult      string
@@ -104,7 +105,7 @@ type OrganizationActivityRow struct {
 // of repositories created, and of mirrors that found refs someone else wrote or began to fail, with the
 // remote and what the event says of it, a drift how the sync that found it ended; and its deliveries that ended,
 // succeeded or failed, but those that applied a render again, as their environment's target, with their environment's
-// branch. Each with who acted, the app they acted through, if any, and the repository.
+// branch, or the tag they delivered. Each with who acted, the app they acted through, if any, and the repository.
 func (q *Queries) OrganizationActivity(ctx context.Context, arg OrganizationActivityParams) ([]OrganizationActivityRow, error) {
 	rows, err := q.db.Query(ctx, organizationActivity,
 		arg.OrgID,
@@ -140,6 +141,7 @@ func (q *Queries) OrganizationActivity(ctx context.Context, arg OrganizationActi
 			&i.DeliveryKind,
 			&i.DeliveryState,
 			&i.EnvironmentBranch,
+			&i.DeliveryTag,
 			&i.MirrorUrl,
 			&i.MirrorDriftedRefCount,
 			&i.MirrorSyncResult,

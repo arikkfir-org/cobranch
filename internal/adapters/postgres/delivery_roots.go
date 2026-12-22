@@ -121,7 +121,7 @@ func awaitJobs(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) e
 // of Terraform.
 func claimedDelivery(row queries.ClaimDeliveryRow) deliverer.Delivery {
 	return deliverer.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID, TargetID: row.TargetID,
-		Number: row.Number, Kind: code.DeliveryKind(row.Kind), Target: row.TargetName, Branch: row.Branch, SHA: row.Sha, OrgSlug: row.OrgSlug,
+		Number: row.Number, Kind: code.DeliveryKind(row.Kind), Target: row.TargetName, Branch: derefString(row.Branch), Tag: derefString(row.Tag), SHA: row.Sha, OrgSlug: row.OrgSlug,
 		RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace, ServiceAccount: row.ServiceAccount, DryRun: row.DryRun,
 		StartFailedAt: row.StartFailedAt, StartAttemptCount: int(row.StartAttemptCount)}
 }
@@ -235,13 +235,17 @@ func planCommit(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) 
 	return roots, nil
 }
 
-// planTip plans claimed delivery d of a commit for target from its branch's tip, which must be d's commit, and answers
-// false, with d's Problem set, when the branch no longer holds the commit or its file or roots don't plan.
+// planTip plans claimed delivery d of a commit for target from its branch's tip, or from the commit of the tag its
+// environment was last given, which must be d's commit, and answers false, with d's Problem set, when the branch or
+// the environment no longer holds the commit or its file or roots don't plan.
 func planTip(ctx context.Context, q *queries.Queries, d *deliverer.Delivery, target code.Target) (delivery.Plan, bool, error) {
-	tip, err := tipOf(ctx, q, d.RepoID, d.Branch)
+	tip, err := headOf(ctx, q, d.RepoID, d.EnvironmentID, d.Branch)
 	switch {
 	case err != nil:
 		return delivery.Plan{}, false, err
+	case tip.head != d.SHA && d.Branch == "":
+		d.Problem = "the environment was given another tag's commit since"
+		return delivery.Plan{}, false, nil
 	case tip.head != d.SHA:
 		d.Problem = "branch " + d.Branch + " no longer holds this commit"
 		return delivery.Plan{}, false, nil
@@ -249,7 +253,7 @@ func planTip(ctx context.Context, q *queries.Queries, d *deliverer.Delivery, tar
 		d.Problem = "/cobranch.yaml: " + tip.settingsProblem
 		return delivery.Plan{}, false, nil
 	}
-	plan, err := delivery.PlanFor(tip.roots, target, delivery.Context{Branch: d.Branch, Commit: d.SHA, Repository: d.RepoSlug, Organization: d.OrgSlug})
+	plan, err := delivery.PlanFor(tip.roots, target, delivery.Context{Branch: d.Branch, Tag: d.Tag, Commit: d.SHA, Repository: d.RepoSlug, Organization: d.OrgSlug})
 	if err != nil {
 		d.Problem = err.Error()
 		return delivery.Plan{}, false, nil

@@ -67,7 +67,7 @@ func terraformCases() []terraformCase {
 		{name: "a var that is a list", settings: terraformFile("", "    terraform:\n      cloud: {path: infra, vars: {zones: [a, b]}}\n", ""),
 			wantErr: "/cobranch.yaml: line 5: var zones must be a string, a number or a boolean"},
 		{name: "a var's unknown variable", settings: terraformFile("", "    terraform:\n      cloud: {path: infra, vars: {zone: \"${zone}\"}}\n", ""),
-			wantErr: "/cobranch.yaml: line 5: ${zone} is not a variable: use ${environment}, ${target}, ${branch}, ${branch.slug}, ${commit}, ${commit.short}, ${namespace}, ${repository}, ${organization}"},
+			wantErr: "/cobranch.yaml: line 5: ${zone} is not a variable: use ${environment}, ${target}, ${branch}, ${branch.slug}, ${tag}, ${commit}, ${commit.short}, ${namespace}, ${repository}, ${organization}"},
 		{name: "an env variable of Cobranch's own", settings: terraformFile("", "    terraform:\n      cloud: {path: infra, env: {COBRANCH_TOKEN: a}}\n", ""),
 			wantErr: `/cobranch.yaml: line 5: "COBRANCH_TOKEN" is no environment variable a root may set`},
 		{name: "an env variable that is a number", settings: terraformFile("", "    terraform:\n      cloud: {path: infra, env: {RETRIES: 3}}\n", ""),

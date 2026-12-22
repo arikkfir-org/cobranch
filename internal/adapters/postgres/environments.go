@@ -108,13 +108,13 @@ func (s *CodeStore) withPlans(ctx context.Context, repoID uuid.UUID, envs []code
 			continue // its target is gone, and its teardown comes
 		}
 		tip, ok := tips[e.Branch]
-		if !ok {
-			if tip, err = tipOf(ctx, s.db.Of(Repositories, repoID).Queries, repoID, e.Branch); err != nil {
+		if !ok || e.Branch == "" {
+			if tip, err = headOf(ctx, s.db.Of(Repositories, repoID).Queries, repoID, e.ID, e.Branch); err != nil {
 				return err
 			}
 			tips[e.Branch] = tip
 		}
-		c := delivery.Context{Branch: e.Branch, Commit: tip.head, Repository: slugs.RepoSlug, Organization: slugs.OrgSlug}
+		c := delivery.Context{Branch: e.Branch, Tag: tip.tag, Commit: tip.head, Repository: slugs.RepoSlug, Organization: slugs.OrgSlug}
 		envs[i].URL, _ = delivery.URLFor(target, c, e.Namespace) // a URL that doesn't expand opens nothing
 		target.Namespace, target.NamespaceOmitted = e.Namespace, false
 		if plan, err := delivery.PlanFor(tip.roots, target, c); err == nil && tip.settingsProblem == "" {
@@ -406,14 +406,15 @@ func (s *CodeStore) StartDelivery(ctx context.Context, actor uuid.UUID, repoID u
 	return s.Delivery(ctx, repoID, number)
 }
 
-// deliverHead queues, for actor, or for nobody when the schedule tries again, a delivery of the head of the environment's branch, superseding every one of its
+// deliverHead queues, for actor, or for nobody when the schedule tries again, a delivery of the head of the environment's branch,
+// or of the tag it was last given, superseding every one of its
 // deliveries that hasn't started applying, and works out the status of the branches at the head again; it answers the
 // delivery's number. A head whose /cobranch.yaml doesn't parse fails its delivery with the file's error, as a push
 // of it does. A branch that is gone is repos.ErrNotFound. Its caller holds the repository's delivery queue, as
 // environmentForUpdate takes it, which a push takes to queue its deliveries, not to move the head: the head may be one whose push is yet to be processed, and its delivery waits for that (awaitJobs).
 func deliverHead(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, actor *uuid.UUID, trigger code.DeliveryTrigger) (int64, error) {
 	env := row.Environment
-	head, err := tipOf(ctx, q, env.RepoID, env.Branch)
+	head, err := headOf(ctx, q, env.RepoID, env.ID, derefString(env.Branch))
 	if err != nil {
 		return 0, err
 	}
@@ -467,7 +468,7 @@ func environmentForUpdate(ctx context.Context, q *queries.Queries, repoID, id uu
 // environmentView is the domain's view of an environments row, its target named target.
 func environmentView(e queries.Environment, target string) code.Environment {
 	sync := code.Sync(e.SyncStatus)
-	out := code.Environment{ID: e.ID, Target: code.Principal{ID: e.TargetID, DisplayName: target}, Branch: e.Branch,
+	out := code.Environment{ID: e.ID, Target: code.Principal{ID: e.TargetID, DisplayName: target}, Branch: derefString(e.Branch), Tag: derefString(e.Tag),
 		ClusterSecretID: e.ClusterSecretID, Namespace: e.Namespace, SyncedAt: e.SyncedAt, Sync: sync, State: code.StateOf(sync, e.Paused),
 		RetryAt: e.RetryAt, ObservedAt: e.ObservedAt, Health: code.Health(e.Health), Paused: e.Paused, DryRun: e.DryRun,
 		CreatedAt: e.CreatedAt, Version: e.Version}
@@ -486,8 +487,8 @@ func environmentView(e queries.Environment, target string) code.Environment {
 
 // deliveryView is the domain's view of a deliveries row, of target's environment of branch, started by who startedBy
 // and startedByUsername name, if anyone, delivering a commit of subject.
-func deliveryView(d queries.Delivery, target, branch string, startedBy, startedByUsername *string, subject string) code.Delivery {
-	out := code.Delivery{ID: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: target, Branch: branch,
+func deliveryView(d queries.Delivery, target string, branch, startedBy, startedByUsername *string, subject string) code.Delivery {
+	out := code.Delivery{ID: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: target, Branch: derefString(branch), Tag: derefString(d.Tag),
 		Subject: subject, Kind: code.DeliveryKind(d.Kind), Trigger: code.DeliveryTrigger(d.Trigger), PushID: d.PushID,
 		State: code.DeliveryState(d.State), Reason: d.Reason, StartedBy: principalOf(d.StartedBy, startedBy, startedByUsername),
 		QueuedAt: d.QueuedAt, StartedAt: d.StartedAt, EndedAt: d.EndedAt, Version: d.Version, DryRun: d.DryRun,

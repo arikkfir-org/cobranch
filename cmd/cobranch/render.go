@@ -24,7 +24,7 @@ import (
 )
 
 // renderUsage is what `cobranch render` takes: its input, as flags, since it is a one-off command.
-const renderUsage = "usage: cobranch render --target <target> --branch <branch> --commit <sha> [--namespace <namespace>] [--root <name>] [--dir <checkout>] [--repository <slug>] [--organization <slug>]"
+const renderUsage = "usage: cobranch render --target <target> (--branch <branch> | --tag <tag>) --commit <sha> [--namespace <namespace>] [--root <name>] [--dir <checkout>] [--repository <slug>] [--organization <slug>]"
 
 // errUsage is a command line `cobranch render` doesn't take.
 var errUsage = errors.New(renderUsage)
@@ -50,7 +50,7 @@ func runRender(ctx context.Context, args []string, stdout, stderr io.Writer) int
 
 // renderFlags are `cobranch render`'s flags.
 type renderFlags struct {
-	dir, target, namespace, root, branch, commit, repository, organization string
+	dir, target, namespace, root, branch, tag, commit, repository, organization string
 }
 
 // parseRenderFlags reads args, or errUsage.
@@ -63,10 +63,11 @@ func parseRenderFlags(args []string) (renderFlags, error) {
 	set.StringVar(&f.namespace, "namespace", "", "the environment's namespace, rather than the checkout's target's")
 	set.StringVar(&f.root, "root", "", "the name of the one root to render, of those an environment delivers, rather than every root of the checkout's target")
 	set.StringVar(&f.branch, "branch", "", "the branch delivered")
+	set.StringVar(&f.tag, "tag", "", "the tag delivered, by an environment that delivers tags and no branch")
 	set.StringVar(&f.commit, "commit", "", "the commit delivered")
 	set.StringVar(&f.repository, "repository", "", "the repository's slug")
 	set.StringVar(&f.organization, "organization", "", "the organization's slug")
-	if err := set.Parse(args); err != nil || set.NArg() > 0 || f.target == "" || f.branch == "" || f.commit == "" {
+	if err := set.Parse(args); err != nil || set.NArg() > 0 || f.target == "" || (f.branch == "") == (f.tag == "") || f.commit == "" {
 		return f, errUsage
 	}
 	return f, nil
@@ -90,7 +91,7 @@ func renderCheckout(ctx context.Context, args []string, stdout io.Writer) error 
 	if err != nil {
 		return fmt.Errorf("planning: %w", err)
 	}
-	c := delivery.Context{Branch: f.branch, Commit: f.commit, Repository: f.repository, Organization: f.organization}
+	c := delivery.Context{Branch: f.branch, Tag: f.tag, Commit: f.commit, Repository: f.repository, Organization: f.organization}
 	plan, err := delivery.PlanFor(d.Roots, target, c)
 	if f.root != "" {
 		plan, err = delivery.PlanRoot(d.Roots, target, c, f.root)

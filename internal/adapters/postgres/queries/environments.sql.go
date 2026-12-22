@@ -14,7 +14,7 @@ import (
 
 const activeDeliveryAt = `-- name: ActiveDeliveryAt :one
 SELECT id, state FROM deliveries
-WHERE environment_id = $1 AND sha = $2 AND state IN ('waiting', 'queued', 'rendering', 'applying')
+WHERE environment_id = $1 AND sha = $2 AND tag IS NOT DISTINCT FROM $3::text AND state IN ('waiting', 'queued', 'rendering', 'applying')
 ORDER BY number DESC LIMIT 1
 FOR UPDATE
 `
@@ -24,17 +24,17 @@ type ActiveDeliveryAtRow struct {
 	State string
 }
 
-// ActiveDeliveryAt finds an environment's newest delivery of a commit that hasn't ended, locked until the transaction
-// ends.
-func (q *Queries) ActiveDeliveryAt(ctx context.Context, environmentID uuid.UUID, sha *string) (ActiveDeliveryAtRow, error) {
-	row := q.db.QueryRow(ctx, activeDeliveryAt, environmentID, sha)
+// ActiveDeliveryAt finds an environment's newest delivery of a commit, and of a tag when it delivers tags, that hasn't
+// ended, locked until the transaction ends.
+func (q *Queries) ActiveDeliveryAt(ctx context.Context, environmentID uuid.UUID, sha *string, tag *string) (ActiveDeliveryAtRow, error) {
+	row := q.db.QueryRow(ctx, activeDeliveryAt, environmentID, sha, tag)
 	var i ActiveDeliveryAtRow
 	err := row.Scan(&i.ID, &i.State)
 	return i, err
 }
 
 const archivedBranchDeliveries = `-- name: ArchivedBranchDeliveries :many
-SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, d.tag, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM branches b JOIN environments e ON e.repo_id = b.repo_id AND e.branch = b.name
     JOIN deliveries d ON d.environment_id = e.id JOIN delivery_targets t ON t.principal_id = e.target_id
@@ -59,7 +59,7 @@ type ArchivedBranchDeliveriesParams struct {
 type ArchivedBranchDeliveriesRow struct {
 	Delivery          Delivery
 	TargetName        string
-	Branch            string
+	Branch            *string
 	StartedByName     *string
 	StartedByUsername *string
 	Subject           string
@@ -111,6 +111,7 @@ func (q *Queries) ArchivedBranchDeliveries(ctx context.Context, arg ArchivedBran
 			&i.Delivery.StartAttemptCount,
 			&i.Delivery.StartError,
 			&i.Delivery.StartStalledAt,
+			&i.Delivery.Tag,
 			&i.TargetName,
 			&i.Branch,
 			&i.StartedByName,
@@ -125,6 +126,25 @@ func (q *Queries) ArchivedBranchDeliveries(ctx context.Context, arg ArchivedBran
 		return nil, err
 	}
 	return items, nil
+}
+
+const branchReaches = `-- name: BranchReaches :one
+WITH RECURSIVE history (sha, parents) AS (
+    SELECT c.sha, c.parents FROM branches b JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head
+    WHERE b.repo_id = $2 AND b.name = $3 AND b.archived_at IS NULL
+    UNION
+    SELECT p.sha, p.parents FROM history JOIN commits p ON p.repo_id = $2 AND p.sha = ANY (history.parents)
+)
+SELECT EXISTS (SELECT 1 FROM history WHERE sha = $1::text)::boolean
+`
+
+// BranchReaches reports whether a live branch's head reaches a commit through its history: the commit is the head or
+// one of its ancestors. The walk stops once it finds the commit.
+func (q *Queries) BranchReaches(ctx context.Context, sha string, repoID uuid.UUID, branch string) (bool, error) {
+	row := q.db.QueryRow(ctx, branchReaches, sha, repoID, branch)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const clusterSecrets = `-- name: ClusterSecrets :many
@@ -168,7 +188,7 @@ func (q *Queries) ClusterSecrets(ctx context.Context, repoID uuid.UUID, ids []uu
 }
 
 const deliveriesOf = `-- name: DeliveriesOf :many
-SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, d.tag, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -188,7 +208,7 @@ type DeliveriesOfParams struct {
 type DeliveriesOfRow struct {
 	Delivery          Delivery
 	TargetName        string
-	Branch            string
+	Branch            *string
 	StartedByName     *string
 	StartedByUsername *string
 	Subject           string
@@ -237,6 +257,7 @@ func (q *Queries) DeliveriesOf(ctx context.Context, arg DeliveriesOfParams) ([]D
 			&i.Delivery.StartAttemptCount,
 			&i.Delivery.StartError,
 			&i.Delivery.StartStalledAt,
+			&i.Delivery.Tag,
 			&i.TargetName,
 			&i.Branch,
 			&i.StartedByName,
@@ -254,7 +275,7 @@ func (q *Queries) DeliveriesOf(ctx context.Context, arg DeliveriesOfParams) ([]D
 }
 
 const deliveryByNumber = `-- name: DeliveryByNumber :one
-SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, d.tag, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -264,7 +285,7 @@ WHERE d.repo_id = $1 AND d.number = $2
 type DeliveryByNumberRow struct {
 	Delivery          Delivery
 	TargetName        string
-	Branch            string
+	Branch            *string
 	StartedByName     *string
 	StartedByUsername *string
 	Subject           string
@@ -300,6 +321,7 @@ func (q *Queries) DeliveryByNumber(ctx context.Context, repoID uuid.UUID, number
 		&i.Delivery.StartAttemptCount,
 		&i.Delivery.StartError,
 		&i.Delivery.StartStalledAt,
+		&i.Delivery.Tag,
 		&i.TargetName,
 		&i.Branch,
 		&i.StartedByName,
@@ -310,7 +332,7 @@ func (q *Queries) DeliveryByNumber(ctx context.Context, repoID uuid.UUID, number
 }
 
 const deliveryForUpdate = `-- name: DeliveryForUpdate :one
-SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, e.target_id, t.name AS target_name
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, d.tag, e.target_id, t.name AS target_name
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE d.repo_id = $1 AND d.number = $2
 FOR UPDATE OF d
@@ -353,6 +375,7 @@ func (q *Queries) DeliveryForUpdate(ctx context.Context, repoID uuid.UUID, numbe
 		&i.Delivery.StartAttemptCount,
 		&i.Delivery.StartError,
 		&i.Delivery.StartStalledAt,
+		&i.Delivery.Tag,
 		&i.TargetID,
 		&i.TargetName,
 	)
@@ -440,7 +463,7 @@ func (q *Queries) EndDelivery(ctx context.Context, state string, reason string, 
 }
 
 const environmentByID = `-- name: EnvironmentByID :one
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, e.buckets_delivery_id, e.buckets_drift_interval_seconds, e.buckets_observed_at, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, e.buckets_delivery_id, e.buckets_drift_interval_seconds, e.buckets_observed_at, e.tag, e.tag_commit, e.tag_settings_blob, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
 `
@@ -490,13 +513,16 @@ func (q *Queries) EnvironmentByID(ctx context.Context, repoID uuid.UUID, iD uuid
 		&i.Environment.BucketsDeliveryID,
 		&i.Environment.BucketsDriftIntervalSeconds,
 		&i.Environment.BucketsObservedAt,
+		&i.Environment.Tag,
+		&i.Environment.TagCommit,
+		&i.Environment.TagSettingsBlob,
 		&i.TargetName,
 	)
 	return i, err
 }
 
 const environmentForUpdate = `-- name: EnvironmentForUpdate :one
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, e.buckets_delivery_id, e.buckets_drift_interval_seconds, e.buckets_observed_at, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, e.buckets_delivery_id, e.buckets_drift_interval_seconds, e.buckets_observed_at, e.tag, e.tag_commit, e.tag_settings_blob, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
 FOR UPDATE OF e
@@ -548,6 +574,9 @@ func (q *Queries) EnvironmentForUpdate(ctx context.Context, repoID uuid.UUID, iD
 		&i.Environment.BucketsDeliveryID,
 		&i.Environment.BucketsDriftIntervalSeconds,
 		&i.Environment.BucketsObservedAt,
+		&i.Environment.Tag,
+		&i.Environment.TagCommit,
+		&i.Environment.TagSettingsBlob,
 		&i.TargetName,
 	)
 	return i, err
@@ -570,8 +599,35 @@ func (q *Queries) EnvironmentNamespace(ctx context.Context, id uuid.UUID) (Envir
 	return i, err
 }
 
+const environmentTagSettings = `-- name: EnvironmentTagSettings :one
+SELECT e.tag, e.tag_commit, f.settings, f.error
+FROM environments e LEFT JOIN settings_files f ON f.repo_id = e.repo_id AND f.blob = e.tag_settings_blob
+WHERE e.id = $1
+`
+
+type EnvironmentTagSettingsRow struct {
+	Tag       *string
+	TagCommit *string
+	Settings  []byte
+	Error     *string
+}
+
+// EnvironmentTagSettings finds the tag an environment that delivers tags was last given, the commit it named and the
+// /cobranch.yaml there: what it says or why it doesn't parse, both null without one.
+func (q *Queries) EnvironmentTagSettings(ctx context.Context, id uuid.UUID) (EnvironmentTagSettingsRow, error) {
+	row := q.db.QueryRow(ctx, environmentTagSettings, id)
+	var i EnvironmentTagSettingsRow
+	err := row.Scan(
+		&i.Tag,
+		&i.TagCommit,
+		&i.Settings,
+		&i.Error,
+	)
+	return i, err
+}
+
 const environmentsOf = `-- name: EnvironmentsOf :many
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, e.buckets_delivery_id, e.buckets_drift_interval_seconds, e.buckets_observed_at, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, e.buckets_delivery_id, e.buckets_drift_interval_seconds, e.buckets_observed_at, e.tag, e.tag_commit, e.tag_settings_blob, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.deleted_at IS NULL AND ($2::text = '' OR e.branch = $2::text)
 ORDER BY t.name, e.branch
@@ -630,6 +686,9 @@ func (q *Queries) EnvironmentsOf(ctx context.Context, repoID uuid.UUID, branch s
 			&i.Environment.BucketsDeliveryID,
 			&i.Environment.BucketsDriftIntervalSeconds,
 			&i.Environment.BucketsObservedAt,
+			&i.Environment.Tag,
+			&i.Environment.TagCommit,
+			&i.Environment.TagSettingsBlob,
 			&i.TargetName,
 		); err != nil {
 			return nil, err
@@ -725,10 +784,10 @@ func (q *Queries) HasLiveEnvironments(ctx context.Context, repoID uuid.UUID) (bo
 }
 
 const insertDelivery = `-- name: InsertDelivery :exec
-INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, trigger, push_id, state, reason, started_by, ended_at,
+INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, tag, trigger, push_id, state, reason, started_by, ended_at,
     terraform, images, buckets)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-        CASE WHEN $10::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, $13, $14, $15)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+        CASE WHEN $11::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, $14, $15, $16)
 `
 
 type InsertDeliveryParams struct {
@@ -739,6 +798,7 @@ type InsertDeliveryParams struct {
 	EnvironmentID uuid.UUID
 	Kind          string
 	Sha           *string
+	Tag           *string
 	Trigger       string
 	PushID        *uuid.UUID
 	State         string
@@ -758,6 +818,7 @@ func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) 
 		arg.EnvironmentID,
 		arg.Kind,
 		arg.Sha,
+		arg.Tag,
 		arg.Trigger,
 		arg.PushID,
 		arg.State,
@@ -776,7 +837,7 @@ INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
     $10, $11, $12,
     $13)
-RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted, buckets_delivery_id, buckets_drift_interval_seconds, buckets_observed_at
+RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted, buckets_delivery_id, buckets_drift_interval_seconds, buckets_observed_at, tag, tag_commit, tag_settings_blob
 `
 
 type InsertEnvironmentParams struct {
@@ -784,7 +845,7 @@ type InsertEnvironmentParams struct {
 	OrgID                         uuid.UUID
 	RepoID                        uuid.UUID
 	TargetID                      uuid.UUID
-	Branch                        string
+	Branch                        *string
 	ClusterSecretID               *uuid.UUID
 	Namespace                     string
 	NamespaceLabels               []byte
@@ -849,6 +910,9 @@ func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentPa
 		&i.BucketsDeliveryID,
 		&i.BucketsDriftIntervalSeconds,
 		&i.BucketsObservedAt,
+		&i.Tag,
+		&i.TagCommit,
+		&i.TagSettingsBlob,
 	)
 	return i, err
 }
@@ -934,7 +998,7 @@ func (q *Queries) InventoryOf(ctx context.Context, environmentID uuid.UUID) ([]I
 }
 
 const latestDeliveries = `-- name: LatestDeliveries :many
-SELECT DISTINCT ON (d.environment_id) d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
+SELECT DISTINCT ON (d.environment_id) d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, d.tag, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -945,7 +1009,7 @@ ORDER BY d.environment_id, d.number DESC
 type LatestDeliveriesRow struct {
 	Delivery          Delivery
 	TargetName        string
-	Branch            string
+	Branch            *string
 	StartedByName     *string
 	StartedByUsername *string
 	Subject           string
@@ -989,6 +1053,7 @@ func (q *Queries) LatestDeliveries(ctx context.Context, ids []uuid.UUID) ([]Late
 			&i.Delivery.StartAttemptCount,
 			&i.Delivery.StartError,
 			&i.Delivery.StartStalledAt,
+			&i.Delivery.Tag,
 			&i.TargetName,
 			&i.Branch,
 			&i.StartedByName,
@@ -1036,11 +1101,12 @@ func (q *Queries) LiveBranchHeads(ctx context.Context, repoID uuid.UUID) ([]Live
 }
 
 const liveEnvironment = `-- name: LiveEnvironment :one
-SELECT id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted, buckets_delivery_id, buckets_drift_interval_seconds, buckets_observed_at FROM environments WHERE target_id = $1 AND branch = $2 AND deleted_at IS NULL
+SELECT id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted, buckets_delivery_id, buckets_drift_interval_seconds, buckets_observed_at, tag, tag_commit, tag_settings_blob FROM environments WHERE target_id = $1 AND branch IS NOT DISTINCT FROM $2::text AND deleted_at IS NULL
 `
 
-// LiveEnvironment finds a target's live environment of a branch.
-func (q *Queries) LiveEnvironment(ctx context.Context, targetID uuid.UUID, branch string) (Environment, error) {
+// LiveEnvironment finds a target's live environment of a branch, or its one environment when it delivers tags and the
+// branch is null.
+func (q *Queries) LiveEnvironment(ctx context.Context, targetID uuid.UUID, branch *string) (Environment, error) {
 	row := q.db.QueryRow(ctx, liveEnvironment, targetID, branch)
 	var i Environment
 	err := row.Scan(
@@ -1080,6 +1146,9 @@ func (q *Queries) LiveEnvironment(ctx context.Context, targetID uuid.UUID, branc
 		&i.BucketsDeliveryID,
 		&i.BucketsDriftIntervalSeconds,
 		&i.BucketsObservedAt,
+		&i.Tag,
+		&i.TagCommit,
+		&i.TagSettingsBlob,
 	)
 	return i, err
 }
@@ -1164,7 +1233,7 @@ WHERE e.cluster_secret_id IS NOT DISTINCT FROM $1::uuid AND e.namespace = $2 AND
 type NamespaceHolderRow struct {
 	ID         uuid.UUID
 	RepoID     uuid.UUID
-	Branch     string
+	Branch     *string
 	TargetName string
 }
 
@@ -1284,7 +1353,7 @@ func (q *Queries) SetDriftIntervals(ctx context.Context, arg SetDriftIntervalsPa
 const setEnvironmentNamespace = `-- name: SetEnvironmentNamespace :one
 UPDATE environments SET cluster_secret_id = $1, namespace = $2
 WHERE id = $3 AND namespace = '' AND deleted_at IS NULL
-RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted, buckets_delivery_id, buckets_drift_interval_seconds, buckets_observed_at
+RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted, buckets_delivery_id, buckets_drift_interval_seconds, buckets_observed_at, tag, tag_commit, tag_settings_blob
 `
 
 // SetEnvironmentNamespace gives an environment that has no namespace, made while its target had Terraform roots alone,
@@ -1330,6 +1399,9 @@ func (q *Queries) SetEnvironmentNamespace(ctx context.Context, clusterSecretID *
 		&i.BucketsDeliveryID,
 		&i.BucketsDriftIntervalSeconds,
 		&i.BucketsObservedAt,
+		&i.Tag,
+		&i.TagCommit,
+		&i.TagSettingsBlob,
 	)
 	return i, err
 }
@@ -1344,6 +1416,73 @@ func (q *Queries) SetEnvironmentPaused(ctx context.Context, paused bool, iD uuid
 	return err
 }
 
+const setEnvironmentTag = `-- name: SetEnvironmentTag :one
+UPDATE environments SET tag = $1::text, tag_commit = $2::text, tag_settings_blob = $3::text
+WHERE id = $4
+RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted, buckets_delivery_id, buckets_drift_interval_seconds, buckets_observed_at, tag, tag_commit, tag_settings_blob
+`
+
+type SetEnvironmentTagParams struct {
+	Tag             string
+	TagCommit       string
+	TagSettingsBlob *string
+	ID              uuid.UUID
+}
+
+// SetEnvironmentTag gives an environment that delivers tags the tag its next delivery runs: its name, the commit it
+// names and the /cobranch.yaml there, none with a null blob.
+func (q *Queries) SetEnvironmentTag(ctx context.Context, arg SetEnvironmentTagParams) (Environment, error) {
+	row := q.db.QueryRow(ctx, setEnvironmentTag,
+		arg.Tag,
+		arg.TagCommit,
+		arg.TagSettingsBlob,
+		arg.ID,
+	)
+	var i Environment
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.TargetID,
+		&i.Branch,
+		&i.ClusterSecretID,
+		&i.Namespace,
+		&i.Revision,
+		&i.SyncedAt,
+		&i.SyncStatus,
+		&i.Health,
+		&i.Paused,
+		&i.CreatedAt,
+		&i.DeletedAt,
+		&i.Version,
+		&i.NamespaceLabels,
+		&i.FailureCount,
+		&i.FailureReason,
+		&i.RetryAt,
+		&i.ObservedAt,
+		&i.DriftIntervalSeconds,
+		&i.Terraform,
+		&i.TerraformDriftIntervalSeconds,
+		&i.TerraformObservedAt,
+		&i.DryRun,
+		&i.TerraformDrifted,
+		&i.KubernetesDrifted,
+		&i.ServiceAccount,
+		&i.ImagesDeliveryID,
+		&i.ImagesDriftIntervalSeconds,
+		&i.ImagesObservedAt,
+		&i.ImagesDrifted,
+		&i.BucketsDrifted,
+		&i.BucketsDeliveryID,
+		&i.BucketsDriftIntervalSeconds,
+		&i.BucketsObservedAt,
+		&i.Tag,
+		&i.TagCommit,
+		&i.TagSettingsBlob,
+	)
+	return i, err
+}
+
 const setEnvironmentTerraform = `-- name: SetEnvironmentTerraform :exec
 UPDATE environments SET terraform = $1 WHERE id = $2
 `
@@ -1356,12 +1495,13 @@ func (q *Queries) SetEnvironmentTerraform(ctx context.Context, terraform []byte,
 }
 
 const setNamespaceLabels = `-- name: SetNamespaceLabels :exec
-UPDATE environments SET namespace_labels = $1 WHERE id = $2 AND namespace_labels <> $1
+UPDATE environments SET namespace_labels = $1
+WHERE target_id = $2 AND deleted_at IS NULL AND namespace_labels <> $1
 `
 
-// SetNamespaceLabels keeps an environment's target's namespace labels as the default branch now sets them.
-func (q *Queries) SetNamespaceLabels(ctx context.Context, namespaceLabels []byte, iD uuid.UUID) error {
-	_, err := q.db.Exec(ctx, setNamespaceLabels, namespaceLabels, iD)
+// SetNamespaceLabels keeps a target's live environments' namespace labels as the default branch now sets them.
+func (q *Queries) SetNamespaceLabels(ctx context.Context, namespaceLabels []byte, targetID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setNamespaceLabels, namespaceLabels, targetID)
 	return err
 }
 

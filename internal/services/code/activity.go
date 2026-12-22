@@ -57,11 +57,12 @@ type Actor struct {
 }
 
 // ActivityDelivery is the delivery an ActivityDelivered ended: its number, what it did, the branch of the environment
-// it delivered to, and how it ended.
+// it delivered to, or the tag it delivered to an environment of tags, and how it ended.
 type ActivityDelivery struct {
 	Number      int64
 	Kind        DeliveryKind
 	Environment string
+	Tag         string
 	State       DeliveryState
 }
 

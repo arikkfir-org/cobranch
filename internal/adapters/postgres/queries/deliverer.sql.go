@@ -92,7 +92,7 @@ WITH claimed AS (
 UPDATE deliveries d SET lease_until = $1::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
-RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
+RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch, d.tag,
     e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets,
     d.start_failed_at, d.start_attempt_count
 `
@@ -106,7 +106,8 @@ type ClaimDeliveryRow struct {
 	Kind              string
 	Sha               string
 	TargetID          uuid.UUID
-	Branch            string
+	Branch            *string
+	Tag               *string
 	ClusterSecretID   *uuid.UUID
 	Namespace         string
 	ServiceAccount    string
@@ -138,6 +139,7 @@ func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (Clai
 		&i.Sha,
 		&i.TargetID,
 		&i.Branch,
+		&i.Tag,
 		&i.ClusterSecretID,
 		&i.Namespace,
 		&i.ServiceAccount,
@@ -979,7 +981,7 @@ UPDATE deliveries d SET lease_until = $1::timestamptz
 FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = $2 AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
-RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
+RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch, d.tag,
     e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets,
     d.start_failed_at, d.start_attempt_count
 `
@@ -993,7 +995,8 @@ type HoldDeliveryRootsRow struct {
 	Kind              string
 	Sha               string
 	TargetID          uuid.UUID
-	Branch            string
+	Branch            *string
+	Tag               *string
 	ClusterSecretID   *uuid.UUID
 	Namespace         string
 	ServiceAccount    string
@@ -1023,6 +1026,7 @@ func (q *Queries) HoldDeliveryRoots(ctx context.Context, leaseUntil time.Time, i
 		&i.Sha,
 		&i.TargetID,
 		&i.Branch,
+		&i.Tag,
 		&i.ClusterSecretID,
 		&i.Namespace,
 		&i.ServiceAccount,
@@ -1704,8 +1708,8 @@ UPDATE environments e SET revision = $1::text, synced_at = now(), health = $2::t
     images_drifted = $7::boolean, buckets_drifted = $8::boolean,
     sync_status = CASE WHEN NOT ($5::boolean OR $6::boolean OR $7::boolean
             OR $8::boolean)
-        AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
-            AND b.head = $1::text)
+        AND ((e.branch IS NULL AND e.tag_commit = $1::text) OR EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch
+            AND b.archived_at IS NULL AND b.head = $1::text))
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> $4
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
 WHERE e.id = $9
@@ -1762,8 +1766,8 @@ UPDATE environments e SET
             AND NOT coalesce($2::boolean, e.kubernetes_drifted)
             AND NOT coalesce($3::boolean, e.images_drifted)
             AND NOT coalesce($4::boolean, e.buckets_drifted)
-            AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
-                AND b.head = e.revision)
+            AND ((e.branch IS NULL AND e.tag_commit = e.revision) OR EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch
+                AND b.archived_at IS NULL AND b.head = e.revision))
             AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
                 AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
 WHERE e.id = $5
@@ -1866,8 +1870,8 @@ UPDATE environments e SET failure_count = 0, failure_reason = '', retry_at = NUL
         THEN now() ELSE e.images_observed_at END,
     buckets_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $1 AND p.buckets IS NOT NULL)
         THEN now() ELSE e.buckets_observed_at END,
-    sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
-            AND b.head = e.revision)
+    sync_status = CASE WHEN ((e.branch IS NULL AND e.tag_commit = e.revision) OR EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch
+            AND b.archived_at IS NULL AND b.head = e.revision))
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> $1
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
 WHERE e.id = $2
@@ -2040,7 +2044,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = $2 AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
   AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster_secret_id, e.namespace, e.service_account, e.target_id, e.branch, t.name AS target_name, d.terraform, d.roots_planned, repo.slug AS repo_slug,
+    e.cluster_secret_id, e.namespace, e.service_account, e.target_id, e.branch, d.tag, t.name AS target_name, d.terraform, d.roots_planned, repo.slug AS repo_slug,
     o.slug AS org_slug
 `
 
@@ -2055,7 +2059,8 @@ type TakeTeardownRow struct {
 	Namespace       string
 	ServiceAccount  string
 	TargetID        uuid.UUID
-	Branch          string
+	Branch          *string
+	Tag             *string
 	TargetName      string
 	Terraform       []byte
 	RootsPlanned    bool
@@ -2081,6 +2086,7 @@ func (q *Queries) TakeTeardown(ctx context.Context, leaseUntil time.Time, iD uui
 		&i.ServiceAccount,
 		&i.TargetID,
 		&i.Branch,
+		&i.Tag,
 		&i.TargetName,
 		&i.Terraform,
 		&i.RootsPlanned,

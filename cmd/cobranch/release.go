@@ -21,7 +21,7 @@ import (
 )
 
 // releaseUsage is what `cobranch release` takes: its input, as flags, since its pod runs it once.
-const releaseUsage = "usage: cobranch release --target <target> --namespace <namespace> --branch <branch> --commit <sha> --root <name> [--revision <n> | --adopt] [--earlier-stopped-by <time>] [--repository <slug>] [--organization <slug>] [--dir <checkout>] [--dry-run]\n" +
+const releaseUsage = "usage: cobranch release --target <target> --namespace <namespace> (--branch <branch> | --tag <tag>) --commit <sha> --root <name> [--revision <n> | --adopt] [--earlier-stopped-by <time>] [--repository <slug>] [--organization <slug>] [--dir <checkout>] [--dry-run]\n" +
 	"       cobranch release --uninstall --root <name> --release <name> --release-namespace <namespace> --timeout <duration> [--dry-run]"
 
 // errReleaseUsage is a command line `cobranch release` doesn't take.
@@ -53,12 +53,12 @@ func runRelease(ctx context.Context, args []string, stdout, stderr io.Writer) in
 
 // releaseFlags are `cobranch release`'s flags.
 type releaseFlags struct {
-	dir, target, namespace, root, branch, commit, repository, organization string
-	revision                                                               int
-	adopt, dryRun, uninstall                                               bool
-	release, releaseNamespace                                              string
-	timeout                                                                time.Duration
-	earlierStoppedBy                                                       time.Time
+	dir, target, namespace, root, branch, tag, commit, repository, organization string
+	revision                                                                    int
+	adopt, dryRun, uninstall                                                    bool
+	release, releaseNamespace                                                   string
+	timeout                                                                     time.Duration
+	earlierStoppedBy                                                            time.Time
 }
 
 // parseReleaseFlags reads args, or errReleaseUsage.
@@ -71,6 +71,7 @@ func parseReleaseFlags(args []string) (releaseFlags, error) {
 	set.StringVar(&f.namespace, "namespace", "", "the environment's namespace")
 	set.StringVar(&f.root, "root", "", "the Helm root's name")
 	set.StringVar(&f.branch, "branch", "", "the branch delivered")
+	set.StringVar(&f.tag, "tag", "", "the tag delivered, by an environment that delivers tags and no branch")
 	set.StringVar(&f.commit, "commit", "", "the commit delivered")
 	set.StringVar(&f.repository, "repository", "", "the repository's slug")
 	set.StringVar(&f.organization, "organization", "", "the organization's slug")
@@ -95,7 +96,7 @@ func parseReleaseFlags(args []string) (releaseFlags, error) {
 	if f.uninstall && (f.release == "" || f.releaseNamespace == "" || f.timeout <= 0) {
 		return f, errReleaseUsage
 	}
-	if !f.uninstall && (f.target == "" || f.namespace == "" || f.branch == "" || f.commit == "") {
+	if !f.uninstall && (f.target == "" || f.namespace == "" || (f.branch == "") == (f.tag == "") || f.commit == "") {
 		return f, errReleaseUsage
 	}
 	return f, nil
@@ -170,7 +171,7 @@ func deliverRelease(ctx context.Context, f releaseFlags, client helmrelease.Clie
 // name other targets first, and then among all.
 func planRelease(roots []code.Root, f releaseFlags) (delivery.Plan, error) {
 	target := code.Target{Name: f.target, Namespace: f.namespace, EveryRoot: true}
-	c := delivery.Context{Branch: f.branch, Commit: f.commit, Repository: f.repository, Organization: f.organization}
+	c := delivery.Context{Branch: f.branch, Tag: f.tag, Commit: f.commit, Repository: f.repository, Organization: f.organization}
 	if _, err := strconv.Atoi(f.root); err == nil {
 		target.EveryRoot = false
 		if plan, err := delivery.PlanRoot(roots, target, c, f.root); err == nil {

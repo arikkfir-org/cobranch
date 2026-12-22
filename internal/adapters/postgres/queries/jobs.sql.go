@@ -732,6 +732,23 @@ func (q *Queries) ScheduledSettings(ctx context.Context, branch string) ([]Sched
 	return items, nil
 }
 
+const settingsFile = `-- name: SettingsFile :one
+SELECT settings, error FROM settings_files WHERE repo_id = $1 AND blob = $2
+`
+
+type SettingsFileRow struct {
+	Settings []byte
+	Error    string
+}
+
+// SettingsFile reads a /cobranch.yaml a push recorded: what it says or why it doesn't parse.
+func (q *Queries) SettingsFile(ctx context.Context, repoID uuid.UUID, blob string) (SettingsFileRow, error) {
+	row := q.db.QueryRow(ctx, settingsFile, repoID, blob)
+	var i SettingsFileRow
+	err := row.Scan(&i.Settings, &i.Error)
+	return i, err
+}
+
 const startWaitingRun = `-- name: StartWaitingRun :exec
 UPDATE job_runs SET state = 'queued', reason = '', started_by = $1, queued_at = now() WHERE id = $2 AND state = 'waiting'
 `
