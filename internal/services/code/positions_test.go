@@ -81,8 +81,9 @@ func TestFileDiffRelocate(t *testing.T) {
 func withPositions(f *fixture) *fixture {
 	withDiffs(f)
 	f.objects.Commit(sha(8), map[string]string{"README.md": "# Hi\n", "notes.txt": "Note\n"})
-	f.objects.Commit(sha(9), map[string]string{"logo.png": "\x00one\n", "icon.png": "\x00one\n"}, "trunk")
-	f.objects.Commit(sha(10), map[string]string{"logo.png": "\x00two\n"})
+	f.objects.Commit(sha(9), map[string]string{"logo.png": "one\n", "icon.png": "one\n"}, "trunk")
+	f.objects.Commit(sha(10), map[string]string{"logo.png": "two\n"})
+	f.objects.Binary = []string{"logo.png", "icon.png"}
 	f.store.SetBranch(f.repo, "binary", sha(10))
 	f.store.UpdateBranch(f.repo, "binary", func(b *code.Branch) { b.Base = "trunk" })
 	return f

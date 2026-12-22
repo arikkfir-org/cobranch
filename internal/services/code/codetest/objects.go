@@ -36,6 +36,7 @@ type Objects struct {
 	Restorings []code.RestoreRequest
 	OnRestore  func(req code.RestoreRequest) error
 	Diffs      []code.DiffRequest
+	Binary     []string   // the paths whose change a diff answers as a binary file's
 	diffsMu    sync.Mutex // GraphQL resolves a query's fields at once, and two of them may ask for a diff
 	Earlier    bool       // answers a walk of history as a Git server of an earlier release: neither filtered nor counted
 	Opened     int        // the readers OpenObjects opened
@@ -326,6 +327,9 @@ func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (co
 			continue
 		}
 		f := fileDiff(p, old, had, content, has)
+		if slices.Contains(o.Binary, p) {
+			f.Binary, f.Hunks, f.Additions, f.Deletions = true, nil, 0, 0
+		}
 		d.Files = append(d.Files, f)
 		d.Additions += f.Additions
 		d.Deletions += f.Deletions
@@ -349,8 +353,7 @@ func heldTo(path string, paths []string) bool {
 	})
 }
 
-// fileDiff is the change at path from old, when the base had it, to content, when the head has it: one hunk, or, for
-// content that holds a NUL on either side, a binary file's change, which has none.
+// fileDiff is the change at path from old, when the base had it, to content, when the head has it: one hunk.
 func fileDiff(path, old string, had bool, content string, has bool) code.FileDiff {
 	f := code.FileDiff{Status: code.FileModified, Path: path, OldMode: "100644", Mode: "100644"}
 	switch {
@@ -358,10 +361,6 @@ func fileDiff(path, old string, had bool, content string, has bool) code.FileDif
 		f.Status, f.OldMode = code.FileAdded, ""
 	case !has:
 		f.Status, f.Mode = code.FileDeleted, ""
-	}
-	if strings.ContainsRune(old+content, 0) {
-		f.Binary = true
-		return f
 	}
 	h := code.Hunk{OldStart: 1, NewStart: 1}
 	for i, line := range lines(old) {
