@@ -422,7 +422,7 @@ Researcher waits for a task.
 | [Delivery · Helm release](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=552-125177) | A delivery's page on a Helm root: its Release card above the log, with Helm's status, the revision, release, namespace, chart and notes; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=553-125448) mode beside it |
 | [Delivery · Helm release · States](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=553-125518) | The Release card of a dry run, with what it would change, of an uninstall, and of a root Helm hasn't finished; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=554-891) mode beside it |
 | [Delivery · Root · Image · Published](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=674-157787) | A delivery's page on an image root: its card above the log, with its state, when its pod reported, its source and digest, and each destination with what happened there and the digest a copy wrote over; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=674-158263) mode beside it |
-| [Delivery · Root · Image · Drift repaired](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-158883) | The card of a delivery that drift queued, with how many tags held another image and were put back; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-159340) mode beside it |
+| [Delivery · Root · Image · Drift repaired](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-158883) | The card of a look for drift, with how many tags held another image and were put back; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-159340) mode beside it |
 | [Delivery · Root · Image · Dry run](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=679-169740) | The card of a dry delivery: Would copy, and what a delivery would do at each destination; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=679-170137) mode beside it |
 | [Delivery · Root · Bucket · Published, long list](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-159437) | A bucket root's card: its source, its bucket's name and URL, its objects counted by state, and the objects it changed, the first eight under Show all, the unchanged counted and not listed; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-159998) mode beside it |
 | [Delivery · Root · Bucket · Dry run](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-160123) | The card of a dry delivery: Would publish, each object it found missing, different or extra, and what a delivery would do about it; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-160683) mode beside it |
@@ -528,6 +528,28 @@ Researcher waits for a task.
 | [Account · Change username](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117382) | Account's Profile names the username, whose button changes it in a dialog that checks the name as it is typed: [Taken](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117687) says so; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117536) mode beside each |
 | [Person](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-119914) | A person's page at `/@username`: Avatar 40, their name and @username, and a Profile card with the username and the organizations the viewer shares with them; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120719) one too |
 | [Person · Not found](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120254) | A username no one holds, or one the viewer shares no organization with: an Empty state, "No one goes by @nobody here"; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120741) one too |
+
+The cards of a delivery's roots, each Figma screen beside the Console as built, at 1440 wide, light above dark. The Console ran on demo data, with the delivery's API answers set to each screen's content:
+
+[![An image root, published: the Figma screen beside the Console, light and dark](delivery-roots/image-published.webp)](delivery-roots/image-published.webp)
+
+[![An image root after a look for drift: the Figma screen beside the Console, light and dark](delivery-roots/image-drift.webp)](delivery-roots/image-drift.webp)
+
+[![An image root of a dry delivery: the Figma screen beside the Console, light and dark](delivery-roots/image-dry.webp)](delivery-roots/image-dry.webp)
+
+[![A bucket root, published, with a long list: the Figma screen beside the Console, light and dark](delivery-roots/bucket-published.webp)](delivery-roots/bucket-published.webp)
+
+[![A bucket root of a dry delivery: the Figma screen beside the Console, light and dark](delivery-roots/bucket-dry.webp)](delivery-roots/bucket-dry.webp)
+
+[![A Terraform root, applied: the Figma screen beside the Console, light and dark](delivery-roots/terraform-applied.webp)](delivery-roots/terraform-applied.webp)
+
+[![A Terraform root whose apply failed: the Figma screen beside the Console, light and dark](delivery-roots/terraform-failed.webp)](delivery-roots/terraform-failed.webp)
+
+[![A Terraform root with nothing to change: the Figma screen beside the Console, light and dark](delivery-roots/terraform-unchanged.webp)](delivery-roots/terraform-unchanged.webp)
+
+[![A Kubernetes root, applied: the Figma screen beside the Console, light and dark](delivery-roots/kubernetes-applied.webp)](delivery-roots/kubernetes-applied.webp)
+
+[![A Helm root, deployed: the Figma screen beside the Console, light and dark](delivery-roots/helm-deployed.webp)](delivery-roots/helm-deployed.webp)
 
 Error states are drawn beside the screen they belong to.
 

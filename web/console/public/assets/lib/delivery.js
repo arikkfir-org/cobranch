@@ -172,7 +172,7 @@ function rootsCard(d, roots, picked, select) {
 }
 
 // cardOf is the card of root r that a delivery's page shows above its log, or null for one with none.
-const cardOf = (view, r) => rootCard(r, { e: view.e, reports: view.reports, ended: ended(view.d), drift: view.d.trigger === "drift" });
+const cardOf = (view, r) => rootCard(r, { e: view.e, reports: view.reports, ended: ended(view.d), look: view.d.kind === "resync" });
 
 // rootReports reads what a delivery's page shows of its roots beyond their rows: what its pods reported of its image,
 // bucket and Terraform roots, and the objects its environment holds, for the roots that apply some. It reads only the
@@ -279,16 +279,26 @@ function addRootLines(live, lines) {
 
 // followDelivery follows a delivery that hasn't ended through its stream (lib/stream.js), while its page shows. The
 // page draws again whole once the delivery's state changes or it ends. Its Roots card and its log's header draw again
-// in place (refresh) when its roots change, which also reads again what their pods reported, and every five seconds for
-// their durations, without a read. Each log's
+// in place (refresh) when its roots change, and every five seconds, for their durations and for what their pods
+// reported, which is read again each time. Each log's
 // new lines are added to its end, and the body draws again once the picked root's shown log changes. A visitor's
 // stream holds the delivery alone. followDelivery answers once the page can draw: at once for a visitor, else once
 // the roots came, within a second and a half.
 function followDelivery(path, deliveryPath, view, visitor, refresh) {
   const stop = new AbortController();
   follows(stop, "own");
+  // readReports reads again what the roots' pods reported, which no event of the stream tells; an answer a later read
+  // overtook is dropped.
+  const readReports = () => {
+    const read = ++view.reportsRead;
+    rootReports(path, view.d, view.roots).then((reports) => {
+      if (read !== view.reportsRead || stop.signal.aborted) return;
+      view.reports = reports;
+      refresh();
+    });
+  };
   if (!visitor) {
-    const ticks = setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+    const ticks = setInterval(() => { if (!document.hidden) readReports(); }, 5000);
     stop.signal.addEventListener("abort", () => clearInterval(ticks), { once: true });
   }
   let ready;
@@ -307,13 +317,7 @@ function followDelivery(path, deliveryPath, view, visitor, refresh) {
       view.roots = data.roots;
       ready();
       refresh();
-      // What the roots' pods reported is read again as the roots change; an answer a later read overtook is dropped.
-      const read = ++view.reportsRead;
-      rootReports(path, view.d, view.roots).then((reports) => {
-        if (read !== view.reportsRead || stop.signal.aborted) return;
-        view.reports = reports;
-        refresh();
-      });
+      readReports();
     } else if (kind === "lines") {
       addRootLines(view.live, data);
       const picked = view.roots.length ? pickedRoot(view.roots) : null;

@@ -29,7 +29,7 @@ const object = (name, kind, health, more) => ({ version: "v1", kind, namespace: 
 
 test("rootCard", async (t) => {
   const cases = [
-    { name: "an image root's copies after drift", root: { name: "site", kind: "image" }, drift: true,
+    { name: "an image root's copies in a look for drift", root: { name: "site", kind: "image" }, look: true,
       reports: image("published", [{ reference: "r.example.com/site:main", digest, state: "copied", replacedDigest: replaced },
         { reference: "r.example.com/site:latest", digest, state: "present" }]),
       want: ["Image", "Published", "Source", "artifact image of run #412", "Digest", digest, "Drift", "1 of 2 tags held another image, and was put back",
@@ -66,17 +66,21 @@ test("rootCard", async (t) => {
       want: ["Bucket", "Unchanged", "Source", "artifact pages of run #42", "Destination", "gs://example-docs/", "Objects", "4 unchanged", "Objects",
         "0 changed of 4", "Every object already matched: nothing to write or delete."] },
     { name: "a Terraform root's applied plan", root: { name: "storage", kind: "terraform", dependsOn: ["network"] },
-      reports: terraform({ state: "applied", addCount: 1, changeCount: 1, destroyCount: 1, resources: [
+      reports: terraform({ state: "applied", addCount: 1, changeCount: 1, destroyCount: 2, resources: [
         { address: "google_storage_bucket.docs", actions: ["update"], attributes: ["labels", "lifecycle_rule"] },
         { address: "module.cdn.backend", actions: ["delete", "create"], attributes: ["bucket_name"] },
         { address: "google_iam.legacy", actions: ["delete"] }] }),
-      want: ["Terraform", "Applied", "Plan", "1 to add · 1 to change · 1 to destroy", "Depends on", "network", "Resources",
+      want: ["Terraform", "Applied", "Plan", "1 to add · 1 to change · 2 to destroy", "Depends on", "network", "Resources",
         "3 touched · the plan’s values are never shown", "Resource", "Action", "Changed attributes", "google_storage_bucket.docs", "Update",
         "labels, lifecycle_rule", "module.cdn.backend", "Replace", "bucket_name", "google_iam.legacy", "Delete", "–"] },
     { name: "a Terraform root whose apply failed", root: { name: "storage", kind: "terraform", reason: "terraform apply failed: exit status 1" },
       reports: terraform({ state: "failed", addCount: 1, resources: [{ address: "google_iam.writer", actions: ["create"] }] }),
       want: ["Terraform", "Failed", "Reason", "Terraform apply failed: exit status 1. The log says how far the apply got.", "Plan", "1 to add", "Resources",
         "1 planned · which of them were applied is only in the log", "Resource", "Action", "Changed attributes", "google_iam.writer", "Create", "–"] },
+    { name: "a Terraform root whose plan touches more than its pod reports", root: { name: "storage", kind: "terraform" },
+      reports: terraform({ state: "planned", addCount: 600, resources: Array.from({ length: 500 }, (_, i) => ({ address: "r" + i, actions: ["create"] })) }),
+      want: ["Terraform", "Planned", "Plan", "600 to add", "Resources", "500 planned · the plan’s values are never shown", "Resource", "Action", "Changed attributes",
+        ...Array.from({ length: 500 }, (_, i) => ["r" + i, "Create", "–"]).flat(), "Showing the first 500 resources its plan touches; its log has them all."] },
     { name: "a Terraform root with nothing to change", root: { name: "storage", kind: "terraform" }, reports: terraform({ state: "unchanged" }),
       want: ["Terraform", "Unchanged", "Plan", "No changes", "Resources", "none touched", "Its plan touches no resources: what is live matches the commit."] },
     { name: "a Kubernetes root's objects, another root's left out", root: { name: "app", kind: "kubernetes" }, e: { namespace: "shop" },
@@ -99,7 +103,7 @@ test("rootCard", async (t) => {
   ];
   for (const c of cases) {
     await t.test(c.name, () => {
-      const card = rootCard(c.root, { e: c.e || null, reports: c.reports, ended: false, drift: Boolean(c.drift) });
+      const card = rootCard(c.root, { e: c.e || null, reports: c.reports, ended: false, look: Boolean(c.look) });
       assert.deepEqual(card && texts(card), c.want);
     });
   }

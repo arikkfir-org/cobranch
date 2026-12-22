@@ -9,6 +9,8 @@ import { changesSentence, chartOf, releaseNoteText } from "./releases.js";
 
 // shownObjectCount is how many of a bucket's changed objects its card lists before Show all.
 const shownObjectCount = 8;
+// reportedResourceCount is how many of a plan's resources a Terraform root's pod reports at most.
+const reportedResourceCount = 500;
 
 // imageStates, bucketStates and terraformStates are each kind's root states as Badge/Quiet draws them.
 const imageStates = { copying: ["info", "Copying"], published: ["success", "Published"], unchanged: ["neutral", "Unchanged"],
@@ -54,10 +56,10 @@ const note = (text) => h("p", { class: "card-body card-note" }, text);
 
 // rootCard is the card of root r, of a delivery to environment e, or null for one with nothing to show of its kind:
 // reports hold what the delivery's pods reported of its image, bucket and Terraform roots, and the objects its
-// environment holds; ended says whether the delivery has, and drift whether drift queued it.
-export function rootCard(r, { e, reports, ended, drift }) {
+// environment holds; ended says whether the delivery has, and look whether it looked for drift.
+export function rootCard(r, { e, reports, ended, look }) {
   const named = (list) => (list || []).find((report) => report.name === r.name);
-  if (r.kind === "image") return named(reports.image) ? imageCard(r, named(reports.image), drift) : null;
+  if (r.kind === "image") return named(reports.image) ? imageCard(r, named(reports.image), look) : null;
   if (r.kind === "bucket") return named(reports.bucket) ? bucketCard(r, named(reports.bucket)) : null;
   if (r.kind === "terraform") return named(reports.terraform) ? terraformCard(r, named(reports.terraform)) : null;
   // An object applied before roots applied apart names none, as the one root of a delivery that lists none.
@@ -66,10 +68,10 @@ export function rootCard(r, { e, reports, ended, drift }) {
   return objects.length ? kubernetesCard(r, e, objects) : null;
 }
 
-// imageCard is an image root's card: its source and the digest it resolved to, what a delivery that drift queued put
+// imageCard is an image root's card: its source and the digest it resolved to, what a look for drift put
 // back or that a dry delivery copied nothing, and each destination with what the pod did or found there and the digest
 // it wrote over, or what a delivery would do.
-function imageCard(r, image, drift) {
+function imageCard(r, image, look) {
   const dry = image.state === "pending";
   const destinations = image.destinations || [];
   const replacedCount = destinations.filter((d) => d.replacedDigest).length;
@@ -80,7 +82,7 @@ function imageCard(r, image, drift) {
       : h("td", { class: "cell-mono", title: d.replacedDigest || null }, d.replacedDigest ? shortDigest(d.replacedDigest) : "–"));
   return card("Image", badge(imageStates, image.state), image.reportedAt,
     h("div", { class: "facts" }, fact("Source", image.source, true), image.sourceDigest ? fact("Digest", image.sourceDigest, true) : null,
-      drift && !dry && replacedCount ? fact("Drift", replacedCount + " of " + plural(destinations.length, "tag") + " held another image, and "
+      look && !dry && replacedCount ? fact("Drift", replacedCount + " of " + plural(destinations.length, "tag") + " held another image, and "
         + (replacedCount === 1 ? "was" : "were") + " put back") : null,
       dry ? fact("Dry run", "Nothing was copied") : null, dependsOn(r)),
     section("Destinations", dry ? changeCount + " of " + plural(destinations.length, "tag") + " would change"
@@ -135,7 +137,6 @@ export const resourceAction = (actions) => (actions.includes("delete") && action
 // failed apply got is in its log.
 function terraformCard(r, terraform) {
   const resources = terraform.resources || [];
-  const plannedCount = (terraform.addCount || 0) + (terraform.changeCount || 0) + (terraform.destroyCount || 0);
   const failed = terraform.state === "failed";
   const row = (res) => h("tr", {}, h("td", { class: "cell-mono", title: res.address }, res.address),
     h("td", {}, badge(resourceActions, resourceAction(res.actions || []))),
@@ -148,7 +149,7 @@ function terraformCard(r, terraform) {
       fact("Plan", planSentence(terraform)), dependsOn(r)),
     section("Resources", meta),
     resources.length ? [table("root-resources", ["Resource", "Action", "Changed attributes"], resources.map(row)),
-      plannedCount > resources.length ? note("Showing the first " + resources.length + " of the " + plannedCount + " resources its plan touches.") : null]
+      resources.length >= reportedResourceCount ? note("Showing the first " + resources.length + " resources its plan touches; its log has them all.") : null]
       : note(failed ? "It failed before its plan was reported." : "Its plan touches no resources: what is live matches the commit."));
 }
 
