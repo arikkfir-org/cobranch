@@ -3,7 +3,7 @@
 // tests check.
 
 // KINDS are the kinds of event the mod follows: all of a branch's. An issue's events name no branch.
-export const KINDS = ['push', 'branch.merged', 'branch.status_changed', 'review.submitted', 'message.posted', 'run.ended', 'delivery.ended', 'auto_merge.changed', 'run.stalled', 'delivery.stalled']
+export const KINDS = ['push', 'branch.merged', 'branch.status_changed', 'review.submitted', 'message.posted', 'run.ended', 'delivery.ended', 'auto_merge.changed', 'run.stalled', 'delivery.stalled', 'task.stalled']
 
 // WAIT_SECONDS is how long one read waits for an event: the longest the server allows.
 export const WAIT_SECONDS = 15
@@ -121,7 +121,7 @@ function deliveryTurn(event, branch) {
   return `${what} succeeded: ${live}. Say so, and check it works if you can.`
 }
 
-// stalledTurn is what Claude is told of a run, a delivery or a delivery's root that Cobranch has failed to start for
+// stalledTurn is what Claude is told of a run, a delivery, a delivery's root or a task that Cobranch has failed to start for
 // ten minutes and keeps trying: what waits and why, in Cobranch's words, and that nothing in the branch is at fault.
 // One that then starts (resumed) gives no turn: next says which turn follows, a delivery's end or a run's failure.
 function stalledTurn(event, what, reason, next) {
@@ -191,6 +191,8 @@ export function turnFor(event, branch, own, place = 0) {
       const root = event.delivery?.root ? `Root ${event.delivery.root} of ${lowerFirst(deliveryName(event))}` : deliveryName(event)
       return stalledTurn(event, root + (carriesMerge(event, branch) ? ', which carries this branch’s merge,' : ''), event.delivery?.reason, 'you get a turn when it ends')
     }
+    case 'task.stalled':
+      return stalledTurn(event, `Task #${event.task?.number} of ${who(event)}`, event.task?.reason, 'you get no turn when it no longer waits, so read it with get_task when your person asks')
     case 'auto_merge.changed':
       return queueTurn(event, place)
     default:
@@ -314,6 +316,8 @@ export function eventText(event, branch) {
       return `run #${event.run?.number} ${event.action === 'stalled' ? 'can’t start' : 'starts'}`
     case 'delivery.stalled':
       return `delivery #${event.delivery?.number} ${event.action === 'stalled' ? 'can’t start' : 'starts'}`
+    case 'task.stalled':
+      return `task #${event.task?.number} ${event.action === 'stalled' ? 'can’t start' : 'no longer waits'}`
     case 'branch.status_changed':
       return 'status ' + event.branch?.status
     case 'auto_merge.changed':

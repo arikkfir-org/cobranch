@@ -15800,14 +15800,14 @@ components:
         which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each
         failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so
         it names the step that failed and never what the cluster answered, which operators read (the Admin API's
-        start-problems). A running run's pod, or a running root's, that the cluster took and hasn't started (no node for
-        it, an image it can't pull, a container it can't create) says so the same way, with attemptCount 0 and retryAt
-        when it fails if its pod still waits.
+        start-problems). A running run's pod, a running root's or a running or waiting task's, that the cluster took and
+        hasn't started (no node for it, an image it can't pull, a container it can't create) says so the same way, with
+        attemptCount 0 and retryAt when it fails if its pod still waits.
       required: [reason, since, attemptCount, retryAt, stalled]
       properties:
         reason:
           type: string
-          description: The step that failed, in Cobranch's words, such as "Cobranch couldn't prepare this organization's job namespace", or what its pod waits for, such as "The cluster has no node for its pod"; its subject's reason says the same.
+          description: The step that failed, in Cobranch's words, such as "Cobranch couldn't prepare this organization's job namespace", or what its pod waits for, such as "The cluster has no node for its pod"; a run's, a delivery's or a root's reason says the same.
         since:
           type: string
           format: date-time
@@ -15818,10 +15818,10 @@ components:
         retryAt:
           type: string
           format: date-time
-          description: When it is tried again, or when a pod that still waits fails its run or root.
+          description: When it is tried again, or when a pod that still waits fails its run, root or task.
         stalled:
           type: boolean
-          description: Whether it has failed, or its pod has waited, for ten minutes, which is when event run.stalled or delivery.stalled says so, once, and when a list says it can't start.
+          description: Whether it has failed, or its pod has waited, for ten minutes, which is when event run.stalled, delivery.stalled or task.stalled says so, once, and when a list says it can't start.
     DeliveryRootRelease:
       type: object
       description: >-
@@ -17037,9 +17037,11 @@ components:
         none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the
         branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has
         failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on
-        after that; delivery.stalled, the same of a queued delivery or a root of one, a resync none.
+        after that; delivery.stalled, the same of a queued delivery or a root of one, a resync none; task.stalled, the
+        same of an agent's task whose pod the cluster hasn't started, of a task that works in a repository and isn't
+        private.
       enum: [push, branch.merged, branch.status_changed, review.submitted, message.posted, issue.changed, run.ended, delivery.ended,
-        auto_merge.changed, run.stalled, delivery.stalled]
+        auto_merge.changed, run.stalled, delivery.stalled, task.stalled]
     WebhookBodyFormat:
       type: string
       description: >-
@@ -17503,8 +17505,8 @@ components:
         branch.status_changed a branch; review.submitted a review, with the live branches at its commit; message.posted a
         thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue and the action;
         run.ended a run; delivery.ended a delivery; auto_merge.changed a branch, its auto-merge and the action; run.stalled
-        a run and the action; delivery.stalled a delivery and the action. URLs are absent when the installation's REST API
-        has no public URL.
+        a run and the action; delivery.stalled a delivery and the action; task.stalled a task, the action, and the branch
+        it works on, if any. URLs are absent when the installation's REST API has no public URL.
       required: [id, kind, at, actor, organization]
       properties:
         id:
@@ -17536,8 +17538,9 @@ components:
           description: >-
             What happened to the issue of an issue.changed event, or to the auto-merge of an auto_merge.changed event: on,
             taken_over by another, queued as its branch joins the merge queue, unqueued as the branch leaves the queue
-            with auto-merge still on, or off; or to the run or the delivery of a run.stalled or delivery.stalled event:
-            stalled once the controller has failed to start it, or the cluster its pod, for ten minutes, and resumed once it got on after that.
+            with auto-merge still on, or off; or to the run, the delivery or the task of a run.stalled, delivery.stalled
+            or task.stalled event: stalled once the controller has failed to start it, or the cluster its pod, for ten
+            minutes, and resumed once it got on after that, or a task's pod that stalled stopped or another replaced it.
           enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, queued, unqueued, "off", stalled, resumed]
         push:
           type: object
@@ -17716,6 +17719,26 @@ components:
               maxItems: 50
               items:
                 $ref: "#/components/schemas/WebhookEventBranch"
+            url:
+              type: string
+        task:
+          type: object
+          description: >-
+            The agent's task of a task.stalled event: its number in its organization, its state, and while stalled what
+            its pod waits for, in Cobranch's words; what it was asked, and its kind, are read with the task, which shows
+            only to whoever may read it. The event's actor is its agent.
+          required: [id, number, state]
+          properties:
+            id:
+              type: string
+              format: uuid
+            number:
+              type: integer
+              format: int64
+            state:
+              type: string
+            reason:
+              type: string
             url:
               type: string
     WebhookEventPage:
@@ -18952,6 +18975,10 @@ components:
         reason:
           type: string
           description: Why it failed or was cancelled; empty otherwise.
+        startProblem:
+          description: Its newest pod, which the cluster took and hasn't started, while it runs or waits; absent without one.
+          allOf:
+            - $ref: "#/components/schemas/StartProblem"
         summary:
           type: string
           description: What the agent said it did, once it ended, in Markdown.

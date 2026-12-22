@@ -61,8 +61,8 @@ export function fromNow(at) {
   return minutes < 30 * 24 * 60 ? plural(Math.floor(minutes / (7 * 24 * 60)), "week") + " ago" : "on " + when(at);
 }
 
-// cantStart is whether what x names, a run, a delivery or a delivery's root, has failed to start for ten minutes, or
-// its pod has waited for the cluster that long: its start problem is stalled. Before that it says why it waits where
+// cantStart is whether what x names, a run, a delivery, a delivery's root or an agent's task, has failed to start for
+// ten minutes, or its pod has waited for the cluster that long: its start problem is stalled. Before that it says why it waits where
 // its page says why it is queued, and no more.
 export const cantStart = (x) => Boolean(x && x.startProblem && x.startProblem.stalled);
 

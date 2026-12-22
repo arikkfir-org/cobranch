@@ -10,14 +10,16 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/runner"
 )
 
 // Follow keeps the running tasks' pods: it renews each task's token every RenewEvery, fails a task that outlived its
 // timeout, starts a task's pod again when it died, vanished or ended while the task hadn't, failing the task once it
-// has had MaxPods, and stops the pod of a task that waited IdleTimeout for an answer, starting its next once one comes. A task
-// it fails to follow is followed again on the next pass; Follow goes on with the rest and answers what failed.
+// has had MaxPods, stops the pod of a task that waited IdleTimeout for an answer, starting its next once one comes, and
+// keeps what a pod the cluster hasn't started waits for. A task it fails to follow is followed again on the next pass;
+// Follow goes on with the rest and answers what failed.
 func (s *Service) Follow(ctx context.Context) (err error) {
 	ctx, span := tracer.Start(ctx, "taskrunner.Service.Follow")
 	defer span.End()
@@ -49,7 +51,7 @@ func (s *Service) Follow(ctx context.Context) (err error) {
 
 // follow keeps a's pod, which pod reports when it is a's newest: it fails a that outlived its timeout, wakes a whose
 // pod stopped once it has an answer, starts its pod again when it died, stops the pod of a that waited too long for an
-// answer, and renews its token otherwise.
+// answer, and otherwise keeps what its pod waits for and renews its token.
 func (s *Service) follow(ctx context.Context, a ActiveTask, pod Pod) error {
 	now := s.now()
 	ok := pod.Number == a.Pod
@@ -68,7 +70,14 @@ func (s *Service) follow(ctx context.Context, a ActiveTask, pod Pod) error {
 		return s.restart(ctx, a, "its harness exited while the task hadn't ended")
 	case a.State == agents.TaskWaiting && !a.Answered && now.Sub(a.StateAt) >= s.settings.IdleTimeout:
 		return s.stop(ctx, a)
-	case now.Sub(a.TokenAt) >= RenewEvery:
+	}
+	failed, changed := jobs.NextPodWait(pod.Wait, a.PodWait, now, a.StartedAt.Add(s.settings.Timeout))
+	if changed {
+		if err := s.store.KeepPodWait(ctx, a.ID, a.Pod, failed); err != nil {
+			return fmt.Errorf("keeping what task %s's pod waits for: %w", a.ID, err)
+		}
+	}
+	if now.Sub(a.TokenAt) >= RenewEvery {
 		return s.renew(ctx, a)
 	}
 	return nil

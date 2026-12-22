@@ -2105,6 +2105,24 @@ type Role struct {
 	Permissions []string            `json:"permissions"`
 }
 
+// StartProblem A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read (the Admin API's start-problems). A running run's pod, a running root's or a running or waiting task's, that the cluster took and hasn't started (no node for it, an image it can't pull, a container it can't create) says so the same way, with attemptCount 0 and retryAt when it fails if its pod still waits.
+type StartProblem struct {
+	// AttemptCount How many times it failed in a row; 0 for a pod that waits, which the cluster starts by itself.
+	AttemptCount int `json:"attemptCount"`
+
+	// Reason The step that failed, in Cobranch's words, such as "Cobranch couldn't prepare this organization's job namespace", or what its pod waits for, such as "The cluster has no node for its pod"; a run's, a delivery's or a root's reason says the same.
+	Reason string `json:"reason"`
+
+	// RetryAt When it is tried again, or when a pod that still waits fails its run, root or task.
+	RetryAt time.Time `json:"retryAt"`
+
+	// Since When the start first failed, of the failures in a row, or when its pod was first seen waiting.
+	Since time.Time `json:"since"`
+
+	// Stalled Whether it has failed, or its pod has waited, for ten minutes, which is when event run.stalled, delivery.stalled or task.stalled says so, once, and when a list says it can't start.
+	Stalled bool `json:"stalled"`
+}
+
 // Task A task of one of the organization's agents, which the organization numbers.
 type Task struct {
 	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
@@ -2162,8 +2180,11 @@ type Task struct {
 	Sha *string `json:"sha,omitempty"`
 
 	// SpentUSD What it spent so far, at the catalog's prices, in US dollars such as 0.42.
-	SpentUSD  string     `json:"spentUSD"`
-	StartedAt *time.Time `json:"startedAt,omitempty"`
+	SpentUSD string `json:"spentUSD"`
+
+	// StartProblem Its newest pod, which the cluster took and hasn't started, while it runs or waits; absent without one.
+	StartProblem *StartProblem `json:"startProblem,omitempty"`
+	StartedAt    *time.Time    `json:"startedAt,omitempty"`
 
 	// State Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
 	State TaskState `json:"state"`

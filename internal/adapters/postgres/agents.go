@@ -468,6 +468,14 @@ type taskRow struct {
 	agentUsername, assignerUsername, cancellerUsername *string
 	spent, input, output, cacheRead, cacheWrite, cap   int64
 	run                                                *int64
+	// wait is what its pod's row keeps of the pod waiting for the cluster; empty for a task without a pod.
+	wait taskPodWait
+}
+
+// taskPodWait is what a task pod's row keeps of the pod waiting for the cluster, as a read of the task answers it.
+type taskPodWait struct {
+	since, failsAt, stalledAt *time.Time
+	reason                    *string
 }
 
 // task is the domain's view of a task's row.
@@ -497,6 +505,9 @@ func task(r taskRow) agents.Task {
 	}
 	out.Spent, out.InputTokens, out.OutputTokens, out.Cap = agents.USD(r.spent), r.input, r.output, agents.USD(r.cap)
 	out.CacheReadTokens, out.CacheWriteTokens = r.cacheRead, r.cacheWrite
+	if out.State.Active() {
+		out.StartProblem = startProblem(orEmpty(r.wait.reason), r.wait.since, 0, r.wait.failsAt, r.wait.stalledAt)
+	}
 	return out
 }
 
@@ -550,7 +561,7 @@ func (s *AgentStore) Tasks(ctx context.Context, orgID uuid.UUID, f agents.TaskFi
 		out = append(out, task(taskRow{t: r.AgentTask, org: r.OrgSlug, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
 			branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
 			spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cacheRead: r.CacheReadTokens, cacheWrite: r.CacheWriteTokens,
-			cap: r.Cap, run: r.RunNumber}))
+			cap: r.Cap, run: r.RunNumber, wait: taskPodWait{since: r.WaitSince, failsAt: r.WaitFailsAt, stalledAt: r.WaitStalledAt, reason: r.WaitReason}}))
 	}
 	return out, nil
 }
@@ -569,7 +580,7 @@ func findTask(ctx context.Context, q *queries.Queries, orgID uuid.UUID, number i
 	return task(taskRow{t: r.AgentTask, org: r.OrgSlug, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
 		branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
 		spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cacheRead: r.CacheReadTokens, cacheWrite: r.CacheWriteTokens,
-		cap: r.Cap, run: r.RunNumber}), nil
+		cap: r.Cap, run: r.RunNumber, wait: taskPodWait{since: r.WaitSince, failsAt: r.WaitFailsAt, stalledAt: r.WaitStalledAt, reason: r.WaitReason}}), nil
 }
 
 // Assign numbers the task in its organization and records it for actor, Queued, and answers it; orgs.ErrNotFound

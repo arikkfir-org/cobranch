@@ -423,17 +423,17 @@
     // (docs/cobranch/designs/jobs, "A start that fails").
     function showStartProblems(main) {
       const moment = (at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-      const subjects = { run: "Run", delivery: "Delivery", root: "Root" };
+      const subjects = { run: "Run", delivery: "Delivery", root: "Root", task: "Task" };
       const row = (p) => h("tr", {},
         h("td", {}, h("strong", {}, p.subject === "root" ? "Root " + p.name + " of delivery #" + p.number : subjects[p.subject] + " #" + p.number + " of " + p.name),
           p.stalled ? h("span", { class: "chip", title: "It has failed, or its pod has waited, for ten minutes: its members' lists and events say so" }, "can't start") : null),
-        h("td", {}, p.organization + "/" + p.repository),
+        h("td", {}, p.organization + (p.repository ? "/" + p.repository : "")),
         h("td", {}, h("div", {}, p.reason), h("div", { class: "muted" }, p.error)),
         h("td", {}, moment(p.since)), h("td", { class: "number" }, p.attemptCount ? String(p.attemptCount) : "–"), h("td", {}, moment(p.retryAt)));
       const starts = list({ path: "/start-problems", key: "startProblems", head: ["What", "Repository", "Its members read, and the error", "Since", "Tries", "Next try, or its end"], row,
         empty: "Everything queued starts." });
       main.append(h("h1", {}, "Can't start"),
-        h("p", { class: "muted" }, "Runs, deliveries and roots the controller tried and failed to start. Each stays queued and is tried again, 15 seconds after it first failed, then twice as long each time, up to an hour, until it starts or someone cancels it. A running run or root whose pod the cluster hasn't started is listed too, with the cluster's message and no tries: the cluster starts it once it can, and its timeout fails it at the time shown."),
+        h("p", { class: "muted" }, "Runs, deliveries and roots the controller tried and failed to start. Each stays queued and is tried again, 15 seconds after it first failed, then twice as long each time, up to an hour, until it starts or someone cancels it. A running run, root or agent's task whose pod the cluster hasn't started is listed too, with the cluster's message and no tries: the cluster starts it once it can, and its timeout fails it at the time shown."),
         starts.panel);
     }
 

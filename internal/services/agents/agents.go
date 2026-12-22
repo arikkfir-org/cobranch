@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 )
 
@@ -227,6 +228,9 @@ type Task struct {
 	State   TaskState
 	// Reason says why it failed or was cancelled; empty otherwise.
 	Reason string
+	// StartProblem is what its newest pod, which the cluster took and hasn't started, waits for while the task runs or
+	// waits; nil otherwise.
+	StartProblem *jobs.StartProblem
 	// Summary is what the agent said it did, once it ended, in Markdown, and SummaryHTML that rendered (Markdown);
 	// empty for none, or where the service renders no Markdown.
 	Summary     string

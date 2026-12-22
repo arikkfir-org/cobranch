@@ -24,7 +24,7 @@ type Event struct {
 	Repository   *Repository  `json:"repository,omitempty"`
 	// Action is what happened to an issue of an issue.changed event: created, changed, deleted, branch_linked or
 	// branch_unlinked; to the auto-merge of an auto_merge.changed event: on, taken_over, queued, unqueued or off; or to
-	// the run or the delivery of a run.stalled or delivery.stalled event: stalled or resumed.
+	// the run, the delivery or the task of a run.stalled, delivery.stalled or task.stalled event: stalled or resumed.
 	Action    string         `json:"action,omitempty"`
 	Push      *Push          `json:"push,omitempty"`
 	Branch    *Branch        `json:"branch,omitempty"`
@@ -35,6 +35,7 @@ type Event struct {
 	Message   *Message       `json:"message,omitempty"`
 	Run       *Run           `json:"run,omitempty"`
 	Delivery  *EventDelivery `json:"delivery,omitempty"`
+	Task      *Task          `json:"task,omitempty"`
 }
 
 // Actor is who did what an event says: a person, an agent, a job or Cobranch itself, by kind.
@@ -165,6 +166,16 @@ type EventDelivery struct {
 	URL         string      `json:"url,omitempty"`
 }
 
+// Task is an agent's task, by its number in its organization; one that is stalled says what its pod waits for, in
+// Cobranch's words.
+type Task struct {
+	ID     uuid.UUID `json:"id"`
+	Number int64     `json:"number"`
+	State  string    `json:"state"`
+	Reason string    `json:"reason,omitempty"`
+	URL    string    `json:"url,omitempty"`
+}
+
 // Environment is the environment a delivery went into, by the branch it delivers; none for a target's environment of
 // tags.
 type Environment struct {
@@ -203,6 +214,9 @@ func (e *Event) addURLs(api string) {
 	if e.Issue != nil && e.Action != "deleted" {
 		e.Issue.URL = org + "/issues/" + strconv.Itoa(e.Issue.Number)
 		chat = e.Issue.URL + "/chat"
+	}
+	if e.Task != nil {
+		e.Task.URL = org + "/tasks/" + strconv.FormatInt(e.Task.Number, 10)
 	}
 	if repo == "" {
 		e.addChatURLs(chat)

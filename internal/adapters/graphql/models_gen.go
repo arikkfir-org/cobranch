@@ -2957,17 +2957,17 @@ type SignedWebhook struct {
 	SigningSecret string `json:"signingSecret"`
 }
 
-// A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read. A running run's pod, or a running root's, that the cluster took and hasn't started (no node for it, an image it can't pull, a container it can't create) says so the same way, with attemptCount 0 and retryAt when it fails if its pod still waits.
+// A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read. A running run's pod, a running root's or a running or waiting task's, that the cluster took and hasn't started (no node for it, an image it can't pull, a container it can't create) says so the same way, with attemptCount 0 and retryAt when it fails if its pod still waits.
 type StartProblem struct {
-	// The step that failed, or what its pod waits for, in Cobranch's words; its subject's reason says the same.
+	// The step that failed, or what its pod waits for, in Cobranch's words; a run's, a delivery's or a root's reason says the same.
 	Reason string `json:"reason"`
 	// When the start first failed, of the failures in a row, or when its pod was first seen waiting.
 	Since time.Time `json:"since"`
 	// How many times it failed in a row; 0 for a pod that waits, which the cluster starts by itself.
 	AttemptCount int `json:"attemptCount"`
-	// When it is tried again, or when a pod that still waits fails its run or root.
+	// When it is tried again, or when a pod that still waits fails its run, root or task.
 	RetryAt time.Time `json:"retryAt"`
-	// Whether it has failed, or its pod has waited, for ten minutes, which is when event run.stalled or delivery.stalled says so, once, and when a list says it can't start.
+	// Whether it has failed, or its pod has waited, for ten minutes, which is when event run.stalled, delivery.stalled or task.stalled says so, once, and when a list says it can't start.
 	Stalled bool `json:"stalled"`
 }
 
@@ -3014,6 +3014,8 @@ type Task struct {
 	State TaskState `json:"state"`
 	// Why it failed or was cancelled; empty otherwise.
 	Reason string `json:"reason"`
+	// Its newest pod, which the cluster took and hasn't started, while it runs or waits; null without one.
+	StartProblem *StartProblem `json:"startProblem,omitempty"`
 	// What the agent said it did, once it ended, in Markdown.
 	Summary string `json:"summary"`
 	// The summary rendered and sanitized, as the Console shows it; null for no summary.
@@ -7868,6 +7870,8 @@ const (
 	WebhookEventKindRunStalled WebhookEventKind = "RUN_STALLED"
 	// A queued delivery, or a waiting root of one, whose start the controller has failed for ten minutes, or a running root whose pod the cluster hasn't started for that long, or that got on after that, by its action; a resync is none.
 	WebhookEventKindDeliveryStalled WebhookEventKind = "DELIVERY_STALLED"
+	// An agent's task whose pod the cluster hasn't started for ten minutes, or once that pod no longer waits, by its action; only a task that works in a repository and isn't private.
+	WebhookEventKindTaskStalled WebhookEventKind = "TASK_STALLED"
 )
 
 var AllWebhookEventKind = []WebhookEventKind{
@@ -7882,11 +7886,12 @@ var AllWebhookEventKind = []WebhookEventKind{
 	WebhookEventKindAutoMergeChanged,
 	WebhookEventKindRunStalled,
 	WebhookEventKindDeliveryStalled,
+	WebhookEventKindTaskStalled,
 }
 
 func (e WebhookEventKind) IsValid() bool {
 	switch e {
-	case WebhookEventKindPush, WebhookEventKindBranchMerged, WebhookEventKindBranchStatusChanged, WebhookEventKindReviewSubmitted, WebhookEventKindMessagePosted, WebhookEventKindIssueChanged, WebhookEventKindRunEnded, WebhookEventKindDeliveryEnded, WebhookEventKindAutoMergeChanged, WebhookEventKindRunStalled, WebhookEventKindDeliveryStalled:
+	case WebhookEventKindPush, WebhookEventKindBranchMerged, WebhookEventKindBranchStatusChanged, WebhookEventKindReviewSubmitted, WebhookEventKindMessagePosted, WebhookEventKindIssueChanged, WebhookEventKindRunEnded, WebhookEventKindDeliveryEnded, WebhookEventKindAutoMergeChanged, WebhookEventKindRunStalled, WebhookEventKindDeliveryStalled, WebhookEventKindTaskStalled:
 		return true
 	}
 	return false

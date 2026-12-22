@@ -54,11 +54,14 @@ const (
 	// KindDeliveryStalled is a queued delivery, or a waiting root of one, whose start the controller has failed for
 	// ten minutes (stalled), or that got on after that (resumed); a resync is none.
 	KindDeliveryStalled Kind = "delivery.stalled"
+	// KindTaskStalled is an agent's task whose pod the cluster hasn't started for ten minutes (stalled), or that got
+	// on after that (resumed), of a task that works in a repository and isn't private.
+	KindTaskStalled Kind = "task.stalled"
 )
 
 // Kinds are the kinds of events, in the order a webhook lists them.
 var Kinds = []Kind{KindPush, KindBranchMerged, KindBranchStatusChanged, KindReviewSubmitted, KindMessagePosted, KindIssueChanged, KindRunEnded,
-	KindDeliveryEnded, KindAutoMergeChanged, KindRunStalled, KindDeliveryStalled}
+	KindDeliveryEnded, KindAutoMergeChanged, KindRunStalled, KindDeliveryStalled, KindTaskStalled}
 
 // BodyFormat is how a webhook's posts carry their event.
 type BodyFormat string

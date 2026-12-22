@@ -9,7 +9,7 @@ import { messageBody } from "./chat.js";
 import { copyBranchName } from "./code.js";
 import { ask } from "./dialog.js";
 import { h } from "./dom.js";
-import { ago, capitalized, plural, separated, whenExactly } from "./format.js";
+import { ago, cantStart, cantStartText, capitalized, plural, separated, whenExactly } from "./format.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { drawInPlace, newEntries } from "./livetranscript.js";
@@ -38,6 +38,8 @@ const ends = { succeeded: "finished", failed: "failed", cancelled: "cancelled" }
 // whenOf is when t started, or was queued, and by whom, then when it ended.
 const whenOf = (t) => [[t.startedAt ? "started " + ago(t.startedAt) : "queued " + ago(t.createdAt), t.assignedBy ? [" by ", assigner(t)] : null],
   t.endedAt ? (ends[t.state] || "ended") + " " + ago(t.endedAt) : ""];
+// waitsOf is what t's pod waits for, said in its header until it is stalled, which its banner says.
+const waitsOf = (t) => t.startProblem && !cantStart(t) ? t.startProblem.reason : "";
 // badge is t's state (Badge/Quiet); a task's page says a task that succeeded finished.
 const badge = (t) => t.state === "succeeded" ? quiet("Finished", "success") : stateBadge(t.state);
 // turnsOf is how many turns t's model took, as the page says it: the turn it is on while t runs, how many once it ended.
@@ -92,12 +94,12 @@ function named(org, id, name, title) {
 }
 
 // taskHeader is the top of t's page: its number, title and state, whose it is, where it came from, where it works,
-// when and by whom, and, once it started, how many turns its model took; then Open run for a job's run, or Open branch,
+// when and by whom, what its pod waits for, and, once it started, how many turns its model took; then Open run for a job's run, or Open branch,
 // and, for a viewer who may, Cancel task. A job's run works at its commit, which the header names.
 function taskHeader(org, t, can, turns, cancel) {
   const at = t.kind === "job" && t.sha ? " at " + t.sha.slice(0, 7) : "";
   const where = t.repositorySlug && "on " + (at ? t.repositorySlug + at : [t.repositorySlug, t.branch].filter(Boolean).join(" "));
-  const facts = separated([principal(t.agent, { agent: true, org }), originOf(t), where, ...whenOf(t), t.startedAt ? turnsOf(t, turns) : ""]);
+  const facts = separated([principal(t.agent, { agent: true, org }), originOf(t), where, ...whenOf(t), waitsOf(t), t.startedAt ? turnsOf(t, turns) : ""]);
   const run = runOf(org, t);
   const branch = run ? h("a", { class: "btn", href: run, "data-nav": "" }, icon("bot"), "Open run")
     : t.repositorySlug && t.branch
@@ -111,8 +113,10 @@ function taskHeader(org, t, can, turns, cancel) {
       mayCancel(t, can) ? h("button", { class: "btn btn-danger", type: "button", onclick: cancel }, icon("x"), "Cancel task") : ""));
 }
 
-// outcome is how t ended, or that it waits for an answer, as a Banner in its tone; nothing while it is queued or runs.
+// outcome is how t ended, that its pod can't start, or that it waits for an answer, as a Banner in its tone; nothing
+// while it is queued or runs.
 function outcome(t) {
+  if (cantStart(t)) return banner("warning", null, cantStartText(t.startProblem));
   if (t.state === "succeeded") return banner("success", "Finished", t.summaryHTML ? rendered(t.summaryHTML) : t.summary);
   if (t.state === "failed") return banner("danger", "Failed", t.reason && capitalized(t.reason));
   // The Console's Cancel task gives no reason of its own, which the API records as "Cancelled".

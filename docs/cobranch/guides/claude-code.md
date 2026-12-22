@@ -186,7 +186,7 @@ Claude sets it up by itself, the first time a thread of the project starts work 
    | Field | Value |
    | --- | --- |
    | URL | `https://api.anthropic.com/v1/claude_code/routines/<the task's ID>/fire` |
-   | Events | `run.ended`, `review.submitted`, `message.posted`, `branch.merged`, `auto_merge.changed`, `issue.changed`, `delivery.ended`, `run.stalled`, `delivery.stalled` |
+   | Events | `run.ended`, `review.submitted`, `message.posted`, `branch.merged`, `auto_merge.changed`, `issue.changed`, `delivery.ended`, `run.stalled`, `delivery.stalled`, `task.stalled` |
    | Body format | `text` |
    | Headers | `anthropic-version`: `2023-06-01`; `anthropic-beta`: `experimental-cc-routine-2026-04-01`; `Authorization`: `Bearer <token>`, which you add |
    | Branches and issues | The branches and issues the project's threads watch |

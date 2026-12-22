@@ -1920,6 +1920,7 @@ type ComplexityRoot struct {
 		Run              func(childComplexity int) int
 		Sha              func(childComplexity int) int
 		SpentUsd         func(childComplexity int) int
+		StartProblem     func(childComplexity int) int
 		StartedAt        func(childComplexity int) int
 		State            func(childComplexity int) int
 		Summary          func(childComplexity int) int
@@ -11615,6 +11616,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.SpentUsd(childComplexity), true
+	case "Task.startProblem":
+		if e.ComplexityRoot.Task.StartProblem == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.StartProblem(childComplexity), true
 	case "Task.startedAt":
 		if e.ComplexityRoot.Task.StartedAt == nil {
 			break
@@ -12626,6 +12633,8 @@ type Task {
   state: TaskState!
   "Why it failed or was cancelled; empty otherwise."
   reason: String!
+  "Its newest pod, which the cluster took and hasn't started, while it runs or waits; null without one."
+  startProblem: StartProblem
   "What the agent said it did, once it ended, in Markdown."
   summary: String!
   "The summary rendered and sanitized, as the Console shows it; null for no summary."
@@ -15574,17 +15583,17 @@ type JobArtifact {
   required: Boolean!
 }
 
-"A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read. A running run's pod, or a running root's, that the cluster took and hasn't started (no node for it, an image it can't pull, a container it can't create) says so the same way, with attemptCount 0 and retryAt when it fails if its pod still waits."
+"A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read. A running run's pod, a running root's or a running or waiting task's, that the cluster took and hasn't started (no node for it, an image it can't pull, a container it can't create) says so the same way, with attemptCount 0 and retryAt when it fails if its pod still waits."
 type StartProblem {
-  "The step that failed, or what its pod waits for, in Cobranch's words; its subject's reason says the same."
+  "The step that failed, or what its pod waits for, in Cobranch's words; a run's, a delivery's or a root's reason says the same."
   reason: String!
   "When the start first failed, of the failures in a row, or when its pod was first seen waiting."
   since: Time!
   "How many times it failed in a row; 0 for a pod that waits, which the cluster starts by itself."
   attemptCount: Int!
-  "When it is tried again, or when a pod that still waits fails its run or root."
+  "When it is tried again, or when a pod that still waits fails its run, root or task."
   retryAt: Time!
-  "Whether it has failed, or its pod has waited, for ten minutes, which is when event run.stalled or delivery.stalled says so, once, and when a list says it can't start."
+  "Whether it has failed, or its pod has waited, for ten minutes, which is when event run.stalled, delivery.stalled or task.stalled says so, once, and when a list says it can't start."
   stalled: Boolean!
 }
 `, BuiltIn: false},
@@ -17153,6 +17162,8 @@ enum WebhookEventKind {
   RUN_STALLED
   "A queued delivery, or a waiting root of one, whose start the controller has failed for ten minutes, or a running root whose pod the cluster hasn't started for that long, or that got on after that, by its action; a resync is none."
   DELIVERY_STALLED
+  "An agent's task whose pod the cluster hasn't started for ten minutes, or once that pod no longer waits, by its action; only a task that works in a repository and isn't private."
+  TASK_STALLED
 }
 
 "What a webhook's post holds."
@@ -20667,6 +20678,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_state(ctx, field)
 	case "reason":
 		return ec.fieldContext_Task_reason(ctx, field)
+	case "startProblem":
+		return ec.fieldContext_Task_startProblem(ctx, field)
 	case "summary":
 		return ec.fieldContext_Task_summary(ctx, field)
 	case "summaryHTML":
@@ -63516,6 +63529,38 @@ func (ec *executionContext) fieldContext_Task_reason(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
 }
 
+func (ec *executionContext) _Task_startProblem(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_startProblem(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartProblem, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *StartProblem) graphql.Marshaler {
+			return ec.marshalOStartProblem2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐStartProblem(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Task_startProblem(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Task",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_StartProblem(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Task_summary(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -82088,6 +82133,11 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 		case "reason":
 			out.Values[i] = ec._Task_reason(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "startProblem":
+			out.Values[i] = ec._Task_startProblem(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "summary":
