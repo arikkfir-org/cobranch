@@ -1,7 +1,7 @@
 // Tests of a branch's threads on the lines of its diff (lib/diffthreads.js, lib/diff.js threadsBadge, lib/chat.js
 // threadBoard): each file that holds threads counts them open / resolved on its Files row and on its card's header;
-// a thread shows under its line, folded once resolved, or folded at the top of its file when the diff shows its line
-// nowhere; and what the chat's updates bring shows without a reload. Run with `node --test web/console/tests/`.
+// a thread shows under the line its position names, where its lines are now, folded once resolved, or folded at the
+// top of its file when the diff shows its line nowhere, as outdated once it has no position; and what the chat's updates bring shows without a reload. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -99,11 +99,19 @@ const files = [
 ];
 const ada = { id: "p1", displayName: "Ada", username: "ada" };
 const message = (id, body, extra = {}) => ({ id, version: 1, body, author: ada, createdAt: "2026-12-18T09:00:00Z", ...extra });
-// thread is a thread on line 1 of path at commit sha.
-const thread = (id, sha, path, extra = {}) => ({ id, version: 1, createdAt: "2026-12-18T09:00:00Z", anchor: { sha, path, startLine: 1, endLine: 1 },
-  messages: [message(id + "m1", "Why " + id + "?")], ...extra });
+// sideOf is the side of the diff each of its commits is; a thread on another commit has no position unless it names one.
+const sideOf = { h1: "head", b0: "base" };
+// thread is a thread on line 1 of path at commit sha, whose lines are still there when sha is one of the diff's commits.
+const thread = (id, sha, path, extra = {}) => {
+  const anchor = extra.anchor || { sha, path, startLine: 1, endLine: 1 };
+  return { id, version: 1, createdAt: "2026-12-18T09:00:00Z", anchor, ...(sideOf[sha] ? { position: { side: sideOf[sha], ...anchor } } : {}),
+    messages: [message(id + "m1", "Why " + id + "?")], ...extra };
+};
+// movedTo is where the lines of a thread on another commit are now: line 1 of path at the diff's head.
+const movedTo = (path) => ({ outdated: true, position: { side: "head", sha: "h1", path, startLine: 1, endLine: 1 } });
 const resolved = { resolvedAt: "2026-12-18T10:00:00Z" };
 let threads = [];
+let shownFiles = files; // the files the diff answers
 let update = null; // answers the chat's updates the diff waits for
 const posted = [];
 const answer = (body) => Promise.resolve({ status: 200, ok: true, headers: { get: () => null }, json: async () => body });
@@ -124,7 +132,7 @@ globalThis.fetch = (url, options = {}) => {
   if (path.includes("/chat/threads/")) return answer({ ...threads.find((t) => t.id === path.split("/").pop()), messages: undefined });
   if (path.endsWith("/chat")) return answer({ threads, updatesCursor: "c1" });
   if (path.endsWith("/chat/updates")) return new Promise((resolve) => { update = (u) => resolve({ status: 200, ok: true, headers: { get: () => null }, json: async () => ({ updates: [u], updatesCursor: "c2" }) }); });
-  if (path.endsWith("/diff")) return answer({ base: "b0", head: "h1", additions: 3, deletions: 3, filesLeftOut: 0, files });
+  if (path.endsWith("/diff")) return answer({ base: "b0", head: "h1", additions: 3, deletions: 3, filesLeftOut: 0, files: shownFiles });
   return new Promise(() => {});
 };
 const { diffView } = await import("../public/assets/lib/diff.js");
@@ -157,6 +165,8 @@ test("counting a file's threads", async (t) => {
       want: ["none", "none", "2 / 0 tone-warning", "none"] },
     { name: "an open thread on a commit the branch moved on from counts too", threads: [thread("t1", "old", "d.go", { outdated: true })],
       want: ["none", "none", "none", "1 / 0 tone-warning"] },
+    { name: "a thread whose lines moved to a renamed file counts there", threads: [thread("t1", "old", "gone/c.go", movedTo("c.go"))],
+      want: ["none", "none", "1 / 0 tone-warning", "none"] },
     { name: "a thread on no line counts nowhere", threads: [{ id: "t1", version: 1, messages: [] }], want: ["none", "none", "none", "none"] },
   ];
   for (const c of cases) {
@@ -175,8 +185,17 @@ test("placing a file's threads", async (t) => {
     { name: "a resolved thread shows folded under its line", threads: [thread("t1", "h1", "a.go", resolved)], want: { top: [], lines: ["t1 folded"] } },
     { name: "threads on one line show oldest first", threads: [thread("t2", "h1", "a.go", { createdAt: "2026-12-18T11:00:00Z" }), thread("t1", "h1", "a.go")],
       want: { top: [], lines: ["t1 open", "t2 open"] } },
-    { name: "a thread on a commit the branch moved on from shows folded at the top of its file", threads: [thread("t1", "old", "a.go", { outdated: true })],
+    { name: "a thread whose lines the branch no longer shows is folded at the top of its file", threads: [thread("t1", "old", "a.go", { outdated: true })],
       want: { top: ["t1 folded"], lines: [] } },
+    { name: "a thread on an earlier commit shows under the line its lines are on now",
+      threads: [thread("t1", "old", "a.go", { anchor: { sha: "old", path: "a.go", startLine: 9, endLine: 9 }, ...movedTo("a.go") })], want: { top: [], lines: ["t1 open"] } },
+    { name: "a resolved thread on an earlier commit shows folded under the line its lines are on now",
+      threads: [thread("t1", "old", "a.go", { ...resolved, ...movedTo("a.go") })], want: { top: [], lines: ["t1 folded"] } },
+    { name: "a thread on a file renamed since shows under its line in the file's card", card: 2,
+      threads: [thread("t1", "old", "gone/c.go", movedTo("c.go"))], want: { top: [], lines: ["t1 open"] } },
+    { name: "a thread on a line the branch removes shows under it at the diff's base",
+      threads: [thread("t1", "old", "a.go", { outdated: true, position: { side: "base", sha: "b0", path: "a.go", startLine: 1, endLine: 1 } })],
+      want: { top: [], lines: ["t1 open"] }, files: [{ ...files[0], hunks: [{ ...hunk, newLines: 0, lines: [{ kind: "removed", text: "x", oldLine: 1 }] }] }] },
     { name: "a thread on a line outside the change shows folded at the top of its file",
       threads: [thread("t1", "h1", "a.go", { anchor: { sha: "h1", path: "a.go", startLine: 40, endLine: 40 } })], want: { top: ["t1 folded"], lines: [] } },
     { name: "a thread of another file shows nowhere in this one", threads: [thread("t1", "h1", "b.go")], want: { top: [], lines: [] } },
@@ -184,8 +203,29 @@ test("placing a file's threads", async (t) => {
   for (const c of cases) {
     await t.test(c.name, async () => {
       threads = c.threads;
+      shownFiles = c.files || files;
       const { cards } = await drawn();
-      assert.deepEqual(placed(cards[0]), c.want);
+      shownFiles = files;
+      assert.deepEqual(placed(cards[c.card || 0]), c.want);
+    });
+  }
+});
+
+test("a thread away from its lines says where they are", async (t) => {
+  const cases = [
+    { name: "outdated, with the line and commit it names, once the branch shows them no longer",
+      thread: thread("t1", "0123456789abcdef", "a.go", { anchor: { sha: "0123456789abcdef", path: "a.go", startLine: 66, endLine: 66 }, outdated: true }),
+      want: /^Outdated · Line 66 at 0123456 · 1 message · / },
+    { name: "the lines they are on now, outside the change",
+      thread: thread("t1", "old", "a.go", { outdated: true, position: { side: "head", sha: "h1", path: "a.go", startLine: 40, endLine: 42 } }),
+      want: /^Lines 40–42 · 1 message · / },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      threads = [c.thread];
+      const { cards } = await drawn();
+      assert.deepEqual(placed(cards[0]), { top: ["t1 folded"], lines: [] });
+      assert.match(textOf(find(cards[0], hasClass("app-thread-folded"))), c.want);
     });
   }
 });
@@ -248,7 +288,7 @@ test("replying and resolving under the line", async () => {
   // A part drawn again replaces its listener: the first one here is never called.
   tallied.listen("files\na.go", () => { throw new Error("a replaced listener ran"); });
   tallied.listen("files\na.go", () => calls++);
-  const [view] = tallied.under(threads[0].anchor, new Element("div"));
+  const [view] = tallied.under(threads[0].position, new Element("div"));
   button(view, "Reply").dispatch("click");
   const form = find(view, (el) => el.tagName === "form");
   form.querySelector("textarea").value = "Because.";

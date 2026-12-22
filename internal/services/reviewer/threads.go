@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/chats"
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/harness"
 )
 
@@ -105,7 +106,7 @@ func (readThreads) Spec() harness.Spec {
 	return harness.Spec{
 		Name: readThreadsName,
 		Description: "Reads the threads you opened on this branch in earlier reviews, oldest first, a page at a time from the thread numbered from " +
-			"(0, the first, when left out): each open one with the lines it is about and every reply, each resolved one with its first message " +
+			"(0, the first, when left out): each open one with the lines it is about, where they are in the branch now, and every reply, each resolved one with its first message " +
 			"and who resolved it. The page ends saying where the next starts.",
 		Parameters: json.RawMessage(`{"type":"object","properties":{` +
 			`"from":{"type":"integer","minimum":0,"description":"The number of the thread the page starts at; 0 when left out"}}}`),
@@ -151,9 +152,14 @@ func (rv *review) threadText(t chats.Thread) string {
 	fmt.Fprintf(&b, "## Thread %s: %s", t.ID, state)
 	if a := t.Anchor; a != nil {
 		fmt.Fprintf(&b, "\nOn %s, lines %d to %d, at commit %s", a.Path, a.StartLine, a.EndLine, short(a.SHA))
-		if t.Outdated {
-			fmt.Fprintf(&b, ", which the branch moved on from: `git diff %s %s -- %s` in your workspace shows what became of those lines", short(a.SHA),
-				short(rv.task.SHA), a.Path)
+		switch p := t.Position; {
+		case p != nil && p.Side == code.SideBase:
+			fmt.Fprintf(&b, ", which the branch removes: lines %d to %d of %s at its base", p.StartLine, p.EndLine, p.Path)
+		case p != nil && t.Outdated:
+			fmt.Fprintf(&b, ", now lines %d to %d of %s at the branch's head", p.StartLine, p.EndLine, p.Path)
+		case t.Outdated:
+			fmt.Fprintf(&b, ", which the branch has since removed or rewritten: `git diff %s %s -- %s` in your workspace shows what became of those lines",
+				short(a.SHA), short(rv.task.SHA), a.Path)
 		}
 		b.WriteString(".")
 	}

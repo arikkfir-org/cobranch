@@ -134,6 +134,8 @@ type Service struct {
 	// notifier says when an organization's branches or activity may have changed, for those who follow them; nil,
 	// which never says, leaves followers to read again once a minute.
 	notifier live.Notifier
+	// lineMoves keeps how files' lines moved between commits, for the threads' positions.
+	lineMoves lineMoves
 }
 
 // NewService returns a Service over store, objects for what only the Git server reads and markdown for rendering

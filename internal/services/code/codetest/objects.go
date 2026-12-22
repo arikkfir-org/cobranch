@@ -36,6 +36,7 @@ type Objects struct {
 	Restorings []code.RestoreRequest
 	OnRestore  func(req code.RestoreRequest) error
 	Diffs      []code.DiffRequest
+	Binary     []string   // the paths whose change a diff answers as a binary file's
 	diffsMu    sync.Mutex // GraphQL resolves a query's fields at once, and two of them may ask for a diff
 	Earlier    bool       // answers a walk of history as a Git server of an earlier release: neither filtered nor counted
 	Opened     int        // the readers OpenObjects opened
@@ -326,6 +327,9 @@ func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (co
 			continue
 		}
 		f := fileDiff(p, old, had, content, has)
+		if slices.Contains(o.Binary, p) {
+			f.Binary, f.Hunks, f.Additions, f.Deletions = true, nil, 0, 0
+		}
 		d.Files = append(d.Files, f)
 		d.Additions += f.Additions
 		d.Deletions += f.Deletions

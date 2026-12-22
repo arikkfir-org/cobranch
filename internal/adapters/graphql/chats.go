@@ -49,6 +49,9 @@ func chatThread(t chats.Thread) *ChatThread {
 	if a := t.Anchor; a != nil {
 		out.Anchor = &ChatAnchor{Sha: a.SHA, Path: a.Path, StartLine: a.StartLine, EndLine: a.EndLine}
 	}
+	if p := t.Position; p != nil {
+		out.Position = &ChatPosition{Side: DiffSide(strings.ToUpper(string(p.Side))), Sha: p.SHA, Path: p.Path, StartLine: p.StartLine, EndLine: p.EndLine}
+	}
 	if t.Messages != nil {
 		out.Messages = mapAll(t.Messages, chatMessage)
 	}

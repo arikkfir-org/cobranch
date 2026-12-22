@@ -382,17 +382,19 @@ export function threadBoard(s, o) {
       m.artifact && !m.deletedAt ? artifactCard(m.artifact) : null);
   };
   // head is a thread's anchor, when it has one: the lines it is on, whether a review opened it, and whether it is
-  // resolved or the branch has moved on from them, which a line under it explains.
+  // resolved or the branch no longer shows them (it moved on and they have no position now), which a line under it
+  // explains.
   const head = (t) => {
     const a = t.anchor;
-    if (o.inline || (!a && !t.reviewID && !t.outdated && !t.resolvedAt)) return null;
-    const state = t.resolvedAt ? h("span", { class: "badge-quiet tone-success" }, "Resolved") : t.outdated ? h("span", { class: "badge-quiet tone-warning" }, "Outdated") : null;
+    const outdated = t.outdated && !t.position;
+    if (o.inline || (!a && !t.reviewID && !outdated && !t.resolvedAt)) return null;
+    const state = t.resolvedAt ? h("span", { class: "badge-quiet tone-success" }, "Resolved") : outdated ? h("span", { class: "badge-quiet tone-warning" }, "Outdated") : null;
     return h("div", { class: "app-thread-head" },
       h("div", { class: "app-thread-anchor" },
         a ? h("a", { class: "app-thread-lines", href: s.at.blob(a.sha, a.path) + linesAnchor(a.startLine, a.endLine), "data-nav": "", title: "At " + shortSHA(a.sha) },
           icon("file"), h("code", {}, lineLabel(a))) : h("span", { class: "app-thread-lines" }, icon("message-square"), h("span", {}, "Thread")),
         t.reviewID ? h("span", { class: "tag tone-neutral", title: "A comment of a review, which opened this thread." }, "review") : null, state),
-      t.outdated && a && !t.resolvedAt ? h("p", { class: "app-thread-note" }, "The lines changed after " + shortSHA(a.sha) + "; this thread is about that version.") : null);
+      outdated && a && !t.resolvedAt ? h("p", { class: "app-thread-note" }, "The lines changed after " + shortSHA(a.sha) + "; this thread is about that version.") : null);
   };
   // foldedRow stands for a folded thread's messages, which Show opens: who resolved it and when, or why else it is
   // folded (o.folded), and how many it has; a diff's also says who started it and how it starts.

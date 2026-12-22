@@ -63,8 +63,9 @@ func TestChats(t *testing.T) {
 	anchor := `anchor: {sha: "` + shaOf("c") + `", path: "README.md", startLine: 1, endLine: 2}`
 	steps := []chatStep{
 		{name: "an Owner starts an anchored thread", viewer: olivia,
-			document: `mutation { startChatThread(` + target + `, input: {body: "Why *this*?", ` + anchor + `}) { id outdated startedBy { displayName } version messages { html } } }`,
-			want:     []string{`"outdated":false`, `"startedBy":{"displayName":"Olivia"}`, `"version":1`, `"html":"\u003cp\u003eWhy \u003cem\u003ethis\u003c/em\u003e?\u003c/p\u003e\n"`}},
+			document: `mutation { startChatThread(` + target + `, input: {body: "Why *this*?", ` + anchor + `}) { id outdated position { side sha path startLine endLine } startedBy { displayName } version messages { html } } }`,
+			want: []string{`"outdated":false`, `"position":{"side":"HEAD","sha":"` + shaOf("c") + `","path":"README.md","startLine":2,"endLine":3}`,
+				`"startedBy":{"displayName":"Olivia"}`, `"version":1`, `"html":"\u003cp\u003eWhy \u003cem\u003ethis\u003c/em\u003e?\u003c/p\u003e\n"`}},
 		{name: "a Reader reads the chat", viewer: maxAs(auth.RoleReader), document: chat,
 			want: []string{`"updatesCursor":"1","nextCursor":null`, `"id":"{thread}","anchor":{"path":"README.md","startLine":1,"endLine":2}`}},
 		{name: "a Reader may not post", viewer: maxAs(auth.RoleReader),

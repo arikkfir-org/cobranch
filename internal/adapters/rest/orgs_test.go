@@ -219,7 +219,8 @@ func (f *orgFixture) addChats() {
 	}
 	f.chatStore.SetBranch(chats.Subject{OrgID: f.acme.ID, RepoID: f.website.ID, Branch: "feature/login", Head: shaOf("c"), OrgSlug: "acme", RepoSlug: "website"})
 	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 7, IssueIdentifier: "ACME-7", OrgSlug: "acme"})
-	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store))
+	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store)).
+		WithLines(&chatstest.Lines{Head: shaOf("c")})
 }
 
 // setUpSecrets gives the fixture the secrets' service, on a store that sees the organizations', sealing in plain sight,
