@@ -13,7 +13,9 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
+	plans "cobranch.dev/internal/services/delivery"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/jobs"
 )
 
 // plannedRoots lists the roots a claim planned for a delivery, in order, each as its name, and "after" the roots it
@@ -394,6 +396,46 @@ func TestDeliveryStoreReleaseRoutesClosed(t *testing.T) {
 			closedAt, closed, err := f.d.ReleaseRoutesClosed(context.Background(), d.EnvironmentID, release, asking)
 			if err != nil || closed != tt.wantClosed || closed && !closedAt.Equal(ended) {
 				t.Errorf("ReleaseRoutesClosed() = %s, %t, %v, want %t at %s", closedAt, closed, err, tt.wantClosed, ended)
+			}
+		})
+	}
+}
+
+// TestEnvironmentRootsAcrossBuckets orders an environment's roots across kinds and buckets: a bucket root to one
+// bucket waits for a Helm root, which waits for a bucket root to another.
+func TestEnvironmentRootsAcrossBuckets(t *testing.T) {
+	credentials := &code.BucketCredentials{KeySecretID: &uuid.UUID{1}}
+	bucketRoot := func(name, bucket string, dependsOn ...string) code.Root {
+		return code.Root{Name: name, DependsOn: dependsOn, Bucket: &code.BucketRoot{Bucket: bucket, Prefix: "a/", Artifact: &jobs.TakenArtifact{Name: name, Job: "ci/" + name, Required: true}}}
+	}
+	target := code.Target{Name: "production", Namespace: "shop", EveryRoot: true,
+		Buckets: map[string]code.BucketOptions{"y": {URL: "gs://y", Credentials: credentials}, "w": {URL: "gs://w", Credentials: credentials}}}
+	tests := []struct {
+		name  string
+		roots []code.Root
+		want  []string
+	}{
+		{name: "as the file lists them", want: []string{"x to gs://y", "app", "z to gs://w"},
+			roots: []code.Root{bucketRoot("x", "y"), bucketRoot("z", "w", "app"), {Name: "app", Path: "deploy/chart", Helm: &code.HelmRoot{}, DependsOn: []string{"x"}}}},
+		{name: "the last first", want: []string{"x to gs://y", "app", "z to gs://w"},
+			roots: []code.Root{bucketRoot("z", "w", "app"), {Name: "app", Path: "deploy/chart", Helm: &code.HelmRoot{}, DependsOn: []string{"x"}}, bucketRoot("x", "y")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plan, err := plans.PlanFor(tt.roots, target, plans.Context{Branch: "main", Commit: shaA, Repository: "shop"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			urls := map[string]string{}
+			for _, r := range plan.Buckets {
+				urls[r.Name] = " to " + r.URL
+			}
+			var got []string
+			for _, r := range inDependencyOrder(environmentRoots(plan)) {
+				got = append(got, r.name+urls[r.name])
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("roots in order = %v, want %v", got, tt.want)
 			}
 		})
 	}

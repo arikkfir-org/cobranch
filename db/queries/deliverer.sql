@@ -617,12 +617,12 @@ SELECT * FROM delivery_image_roots WHERE delivery_id = $1 ORDER BY position;
 -- the place the delivery planned the root; no row for a delivery that doesn't render, or that planned no bucket root
 -- of that name.
 -- name: UpsertBucketRoot :execrows
-INSERT INTO delivery_bucket_roots (delivery_id, org_id, name, position, state, source, destination, counts, objects)
-SELECT d.id, d.org_id, r.name, r.position, @state, @source, @destination, @counts, @objects
+INSERT INTO delivery_bucket_roots (delivery_id, org_id, name, position, state, source, bucket, destination, counts, objects)
+SELECT d.id, d.org_id, r.name, r.position, @state, @source, @bucket, @destination, @counts, @objects
 FROM deliveries d JOIN delivery_roots r ON r.delivery_id = d.id
 WHERE d.id = @delivery_id AND d.state = 'rendering' AND r.name = @name AND r.kind = 'bucket'
-ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state, source = excluded.source, destination = excluded.destination,
-    counts = excluded.counts, objects = excluded.objects, reported_at = now();
+ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state, source = excluded.source, bucket = excluded.bucket,
+    destination = excluded.destination, counts = excluded.counts, objects = excluded.objects, reported_at = now();
 
 -- BucketRoots lists what a delivery's pods reported of its bucket roots, in the order it planned them.
 -- name: BucketRoots :many

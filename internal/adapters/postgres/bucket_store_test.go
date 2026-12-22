@@ -148,7 +148,7 @@ func TestDeliveryStorePublishesBuckets(t *testing.T) {
 	if got := expiredRuns(t, runs); len(got) != 0 {
 		t.Errorf("ExpiredArtifacts() while the delivery that takes it runs = %v, want none", got)
 	}
-	published := code.BucketRootReport{Name: "site", State: code.BucketPublished, Source: "artifact dist of run", Destination: "gs://example-bucket/prod/",
+	published := code.BucketRootReport{Name: "site", State: code.BucketPublished, Source: "artifact dist of run", Bucket: "web", Destination: "gs://example-bucket/prod/",
 		Counts:  map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectDeleted: 1},
 		Objects: []code.BucketObject{{Key: "prod/setup.sh", State: code.ObjectWritten}, {Key: "prod/old.html", State: code.ObjectDeleted}}}
 	for _, report := range []code.BucketRootReport{{Name: "site", State: code.BucketPublishing, Source: published.Source, Destination: published.Destination}, published} {

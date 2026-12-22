@@ -25,7 +25,7 @@ func (q *Queries) AwaitDeliveryJobs(ctx context.Context, waitSeconds float64, re
 }
 
 const bucketRoots = `-- name: BucketRoots :many
-SELECT delivery_id, org_id, name, position, state, source, destination, counts, objects, reported_at FROM delivery_bucket_roots WHERE delivery_id = $1 ORDER BY position
+SELECT delivery_id, org_id, name, position, state, source, destination, counts, objects, reported_at, bucket FROM delivery_bucket_roots WHERE delivery_id = $1 ORDER BY position
 `
 
 // BucketRoots lists what a delivery's pods reported of its bucket roots, in the order it planned them.
@@ -49,6 +49,7 @@ func (q *Queries) BucketRoots(ctx context.Context, deliveryID uuid.UUID) ([]Deli
 			&i.Counts,
 			&i.Objects,
 			&i.ReportedAt,
+			&i.Bucket,
 		); err != nil {
 			return nil, err
 		}
@@ -1984,17 +1985,18 @@ func (q *Queries) UnstartDeliveryRoot(ctx context.Context, id uuid.UUID) error {
 }
 
 const upsertBucketRoot = `-- name: UpsertBucketRoot :execrows
-INSERT INTO delivery_bucket_roots (delivery_id, org_id, name, position, state, source, destination, counts, objects)
-SELECT d.id, d.org_id, r.name, r.position, $1, $2, $3, $4, $5
+INSERT INTO delivery_bucket_roots (delivery_id, org_id, name, position, state, source, bucket, destination, counts, objects)
+SELECT d.id, d.org_id, r.name, r.position, $1, $2, $3, $4, $5, $6
 FROM deliveries d JOIN delivery_roots r ON r.delivery_id = d.id
-WHERE d.id = $6 AND d.state = 'rendering' AND r.name = $7 AND r.kind = 'bucket'
-ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state, source = excluded.source, destination = excluded.destination,
-    counts = excluded.counts, objects = excluded.objects, reported_at = now()
+WHERE d.id = $7 AND d.state = 'rendering' AND r.name = $8 AND r.kind = 'bucket'
+ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state, source = excluded.source, bucket = excluded.bucket,
+    destination = excluded.destination, counts = excluded.counts, objects = excluded.objects, reported_at = now()
 `
 
 type UpsertBucketRootParams struct {
 	State       string
 	Source      string
+	Bucket      string
 	Destination string
 	Counts      []byte
 	Objects     []byte
@@ -2009,6 +2011,7 @@ func (q *Queries) UpsertBucketRoot(ctx context.Context, arg UpsertBucketRootPara
 	result, err := q.db.Exec(ctx, upsertBucketRoot,
 		arg.State,
 		arg.Source,
+		arg.Bucket,
 		arg.Destination,
 		arg.Counts,
 		arg.Objects,

@@ -53,7 +53,7 @@ func (s *Service) bucketPod(ctx context.Context, d Delivery, root Root, delivery
 	run := delivery.BucketRun{Action: delivery.BucketPublish, Name: planned.Name, Source: planned.Source, Artifact: *planned.Artifact,
 		// The repository's runs are beside its deliveries.
 		RunsURL: deliveryURL[:strings.LastIndex(deliveryURL, "/deliveries/")] + "/runs",
-		URL:     planned.URL, Prefix: planned.Prefix, DeleteAbsent: planned.DeleteAbsent, Headers: planned.Headers,
+		Bucket:  planned.Bucket, URL: planned.URL, Prefix: planned.Prefix, DeleteAbsent: planned.DeleteAbsent, Headers: planned.Headers,
 		Credentials: delivery.BucketLogin{IDToken: planned.Credentials.IDToken}}
 	if d.DryRun {
 		run.Action = delivery.BucketLook
