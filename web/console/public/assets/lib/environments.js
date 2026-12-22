@@ -78,7 +78,7 @@ function standing(d) {
   if (d.state === "cancelled") return ["cancelled " + fromNow(d.endedAt || d.queuedAt) + reason, false];
   if (d.state === "waiting") return [plainText(d.reason) || "waits to start", false];
   if (cantStart(d)) return ["queued " + fromNow(d.queuedAt) + " · " + plainText(d.reason), false];
-  if (d.state === "queued") return ["queued" + (d.sha ? " for " + shortSHA(d.sha) : ""), false];
+  if (d.state === "queued") return ["queued" + (d.sha ? " for " + shortSHA(d.sha) : "") + (d.reason ? " · " + plainText(d.reason) : ""), false];
   if (running(d)) return [d.state + (d.sha ? " " + shortSHA(d.sha) : "") + " · " + took(d.startedAt || d.queuedAt), false];
   if (d.dryRun) return ["dry run " + fromNow(d.endedAt), false];
   return [(d.kind === "resync" ? "resynced " : "delivered ") + fromNow(d.endedAt), false];
@@ -214,7 +214,7 @@ function deliveryAside(d) {
   if (d.state === "failed") return [fromNow(d.endedAt || d.queuedAt) + " · failed" + (d.reason ? ": " + plainText(d.reason) : ""), true];
   if (d.state === "cancelled") return [fromNow(d.endedAt || d.queuedAt) + " · cancelled" + (d.reason ? ": " + plainText(d.reason) : ""), false];
   if (d.state === "waiting") return ["pushed " + fromNow(d.queuedAt) + " · waiting for a member", false];
-  if (d.state === "queued") return ["queued " + fromNow(d.queuedAt) + (cantStart(d) ? " · can't start yet: " + plainText(d.reason) : ""), false];
+  if (d.state === "queued") return ["queued " + fromNow(d.queuedAt) + (cantStart(d) ? " · can't start yet: " + plainText(d.reason) : d.reason ? " · " + plainText(d.reason) : ""), false];
   return ["started " + fromNow(d.startedAt || d.queuedAt) + " · " + d.state, false];
 }
 

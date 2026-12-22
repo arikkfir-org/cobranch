@@ -836,7 +836,10 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
   "delivered".
 - **A delivery's page** opens from its number: its target, number and state, Dry run when it applied nothing, its
   branch, commit and what queued it, and a banner that says why it failed, and when its environment tries again, or
-  what a dry run found. Under it, its roots, each with its state, what runs it and for how long, beside the log of the
+  what a dry run found. While it is queued, the banner says what it waits for
+  ([ENG-554](https://linear.app/arikkfir/issue/ENG-554)): each job of its commit that has yet to end, linked to its
+  run and read again as the jobs end, or the reason in the server's words; its environment's card and its row in the
+  environment's deliveries say the same reason, and a root that waits for the roots it depends on names them. Under it, its roots, each with its state, what runs it and for how long, beside the log of the
   one selected, numbered, with Raw to open it as text; the root that failed is the one shown. The roots stay in view
   beside the log, and a long list scrolls on its own, so the log never leaves the screen. The selected root shows a
   card made for its kind above its log, from what its pod reported: an image root its source, the digest and each

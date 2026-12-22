@@ -4,6 +4,7 @@ import { copyBranchName } from "./code.js";
 import { h, replaceKeepingScroll } from "./dom.js";
 import { cantStart, cantStartText, capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
 import { rootCard } from "./deliveryroots.js";
+import { awaitedRoots, awaitedRuns, waitReason } from "./deliverywaits.js";
 import { deliveryGlyphs, dryBadge, emptyCentred, ended, sha, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
@@ -63,12 +64,13 @@ export async function deliveryPage(ctx) {
     visitor || streamed ? [] : api("GET", deliveryPath + "/roots").then((answer) => answer.roots, () => []),
     visitor || streamed ? [] : api("GET", deliveryPath + "/logs").then((answer) => answer.logs, (err) => err),
   ]);
-  const view = { d, e, roots, logs, reports: await rootReports(path, d, roots), reportsRead: 0, live: streamed && !visitor ? new Map() : null };
+  const view = { d, e, roots, logs, reports: await rootReports(path, d, roots), reportsRead: 0, live: streamed && !visitor ? new Map() : null,
+    awaited: await commitRuns(path, d) };
   const body = h("div", { class: "run-body" });
   // The line under the title and its banners, drawn again as the stream brings the delivery and its roots: a start
   // that fails shows there without a change of state.
   const meta = h("div", { class: "run-meta-slot" });
-  const drawMeta = () => meta.replaceChildren(...[metaLine(at, view.d, e), outcome(view.d, e), ...rootsCantStart(view.roots)].filter(Boolean));
+  const drawMeta = () => meta.replaceChildren(...[metaLine(at, view.d, e), outcome(at, view.d, e, view.awaited), ...rootsCantStart(view.roots)].filter(Boolean));
   // draw draws the body again and keeps the Roots list scrolled where it was. It runs when the viewer picks a root, and
   // when the log the page shows changed.
   const draw = () => {
@@ -141,11 +143,26 @@ const sentence = (text) => (/[.!?]$/.test(text) ? text : text + ".");
 // rootsCantStart are the warning banners of the roots that have failed to start for ten minutes, each named.
 const rootsCantStart = (roots) => roots.filter(cantStart).map((r) => banner("warning", null, (r.name === "*" ? "" : "Root " + r.name + ": ") + cantStartText(r.startProblem)));
 
-// outcome is the banner under a delivery's line: that it can't start yet; why it failed, and, while it is its environment's newest, when the
+// commitRuns are the runs queued delivery d waits for (awaitedRuns), read from its commit's; none for one that waits
+// for none, or whose viewer may not list runs.
+const commitRuns = (path, d) => (waitReason(d) && d.sha
+  ? api("GET", path + "/runs?" + new URLSearchParams({ sha: d.sha, limit: "100" })).then((page) => awaitedRuns(page.runs), () => [])
+  : Promise.resolve([]));
+
+// waits is the banner of a queued delivery that says why it hasn't started: each job of its commit it waits for,
+// linked to its run, or the reason as the server says it.
+export function waits(at, d, runs) {
+  if (!runs.length) return banner("info", null, sentence(capitalized(plainText(waitReason(d)))));
+  const links = runs.map((r, i) => [i ? ", " : "", h("a", { href: at.run(r.number), "data-nav": "", title: "Open run #" + r.number }, r.job.displayName), " (" + r.state + ")"]);
+  return banner("info", null, ["Waits for " + (runs.length === 1 ? "job " : "jobs "), links, " of its commit. It starts once " + (runs.length === 1 ? "it succeeds." : "they succeed.")]);
+}
+
+// outcome is the banner under a delivery's line: what a queued one waits for; that it can't start yet; why it failed, and, while it is its environment's newest, when the
 // environment tries again or that it gave up; why it was cancelled; or, for a dry run that succeeded, what would
 // change, and that nothing was applied.
-function outcome(d, e) {
+function outcome(at, d, e, runs) {
   if (cantStart(d)) return banner("warning", null, cantStartText(d.startProblem) + " Nothing was delivered.");
+  if (waitReason(d)) return waits(at, d, runs);
   if (d.state === "cancelled") return banner("danger", null, sentence(capitalized(plainText(d.reason) || "cancelled")));
   if (d.state === "failed") {
     const newest = e && e.latestDelivery && e.latestDelivery.number === d.number;
@@ -231,11 +248,11 @@ function rootLog(path, view, r) {
     const log = liveRootLog(live, r);
     view.shown = log;
     return h("section", { class: "card" }, rootLogHeader(path, d, r, log, true),
-      log ? log.el : h("div", { class: "log" }, h("p", { class: "log-note" }, noLog(d, r, logs, log))));
+      log ? log.el : h("div", { class: "log" }, h("p", { class: "log-note" }, noLog(view, r, log))));
   }
   const log = shownLog(Array.isArray(logs) ? logs.filter((l) => l.root === r.name) : [], (l) => Boolean(l.text));
   return h("section", { class: "card" }, rootLogHeader(path, d, r, log, false),
-    h("div", { class: "log" }, log && log.text ? logLines(log.text) : h("p", { class: "log-note" }, noLog(d, r, logs, log))));
+    h("div", { class: "log" }, log && log.text ? logLines(log.text) : h("p", { class: "log-note" }, noLog(view, r, log))));
 }
 
 // rootLogHeader is the header of a root's log card: the root's name, the container the log is of and how long the
@@ -259,10 +276,13 @@ const logLines = (text) => ansiLines(text.replace(/\n$/, "")).map((runs, i) => l
 const logLine = (runs, n) => h("div", { class: "log-line" }, h("span", { class: "log-time" }, String(n)), logText(runs));
 
 // noLog says why a root shows no log.
-function noLog(d, r, logs, log) {
+function noLog(view, r, log) {
+  const { d, logs } = view;
   if (logs instanceof Error) return "The logs couldn't be read: " + logs.message;
   if (log) return log.live ? "Nothing logged yet." : "It logged nothing.";
   if (r.state === "skipped") return "It was skipped" + (r.reason ? ": " + plainText(r.reason) : "") + ".";
+  const awaited = ended(d) ? [] : awaitedRoots(r, view.roots);
+  if (awaited.length) return "It starts once " + awaited.join(", ") + " succeeded.";
   if (r.state === "waiting") return ended(d) ? "It never started." : "It hasn't started yet.";
   if (r.state === "running" || r.state === "applying") return "Nothing logged yet.";
   return "No log was kept for this root.";
@@ -323,8 +343,11 @@ function followDelivery(path, deliveryPath, view, visitor, refresh) {
       return true;
     }
     if (kind === "state") {
+      const reason = waitReason(view.d);
       view.d = data;
       refresh();
+      // The jobs it waits for changed: read their runs again.
+      if (waitReason(data) !== reason) commitRuns(path, data).then((runs) => { if (!stop.signal.aborted) { view.awaited = runs; refresh(); } });
     } else if (kind === "roots") {
       view.roots = data.roots;
       ready();
