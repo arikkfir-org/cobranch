@@ -3,7 +3,8 @@
 // the session's branches are in, through one read that waits for the next event, and gives Claude a turn for the
 // events that need it. A full read every 5 minutes is its safety net.
 //
-// The session's branches are the branch checked out in the session's folder, and each branch the session pushed.
+// The session's branches are the branch checked out in the session's folder, and each branch the session pushed. A tag
+// the session pushed gets the turns of its deliveries, as an environment of tags delivers it.
 // It reads Cobranch through the session's own connection to the plugin's server, with read tools only, and acts only
 // by starting turns: Claude does everything else with its tools. In a session on Anthropic's hosted servers, a cloud
 // session, it follows no events and starts no turns.
@@ -14,7 +15,7 @@
 // $.store.
 
 import { bandLine, pane } from './draw.js'
-import { Counter, KINDS, WAIT_SECONDS, backoffMs, carriesMerge, catchUpText, eventBranches, eventText, isPush, messageLine, ownPush, promptText, reviewComment, turnFor, uuidsIn } from './live.js'
+import { Counter, KINDS, WAIT_SECONDS, backoffMs, carriesMerge, catchUpText, deliveryTag, eventBranches, eventText, isPush, messageLine, ownPush, pushedTags, promptText, reviewComment, turnFor, uuidsIn } from './live.js'
 import { answerOf, cloneOf, latestRuns, openThreads, withETag } from './summary.js'
 
 // PANE is the pane's ID, and the command that opens it.
@@ -69,6 +70,8 @@ const state = {
   branches: new Map(),
   // pushed are the branches the session pushed, { org, repo, branch }, kept in the store.
   pushed: [],
+  // tags are the tags the session pushed, { org, repo, tag }, kept in the store.
+  tags: [],
   // follows holds the event reads, one per repository by org/repo.
   follows: new Map(),
   // own are the commits the session's clone held when Claude pushed, and the IDs of what Claude posted.
@@ -329,6 +332,7 @@ async function restore($) {
     state.sessionID = await $.session.id()
     const kept = (await $.store.get(SESSION_KEY + state.sessionID)) || {}
     state.pushed = Array.isArray(kept.pushed) ? kept.pushed : []
+    state.tags = Array.isArray(kept.tags) ? kept.tags : []
     state.muted = kept.muted === true
     for (const [key, cursor] of Object.entries(kept.cursors || {})) {
       const [org, repo] = key.split('/')
@@ -360,7 +364,7 @@ async function save($) {
   for (const [key, f] of state.follows) if (f.cursor) cursors[key] = f.cursor
   const own = { shas: [...state.own.ownSHAs].slice(-OWN_KEPT), ids: [...state.own.ownIDs].slice(-OWN_KEPT) }
   try {
-    await $.store.set(SESSION_KEY + state.sessionID, { pushed: state.pushed, muted: state.muted, cursors, own, savedAt: await $.clock.now() })
+    await $.store.set(SESSION_KEY + state.sessionID, { pushed: state.pushed, tags: state.tags, muted: state.muted, cursors, own, savedAt: await $.clock.now() })
   } catch {
     // The store refused: the session goes on, and forgets this after a restart.
   }
@@ -639,8 +643,9 @@ function standing(b) {
 }
 
 // onEvent handles one event of a repository: a push of a commit Claude's clone holds puts its branch among the
-// session's; an event on one of the session's branches reads that branch again, and joins the burst that gives Claude
-// a turn.
+// session's, and one of a tag the clone holds there puts the tag among the session's tags; an event on one of the
+// session's branches reads that branch again, and joins the burst that gives Claude a turn, as a delivery of one of
+// its tags does.
 async function onEvent($, f, event) {
   state.counter.add('events', await $.clock.now())
   const names = eventBranches(event)
@@ -651,18 +656,43 @@ async function onEvent($, f, event) {
         await save($)
       }
     }
+    await noteOwnTags($, f, event)
   }
   for (const name of names) {
     if (!isSessionBranch(f.org, f.repo, name)) continue
     const b = state.branches.get(keyOf(f.org, f.repo, name))
     b.lastEvent = { text: eventText(event, name), at: event.at }
     await readBranch($, b)
-    if (!state.muted) {
-      state.burst.push({ event, org: f.org, repo: f.repo, branch: name })
-      if (!state.burstTimer) state.burstTimer = $.clock.after(BURST_MS, () => flush($))
-    }
+    joinBurst($, { event, org: f.org, repo: f.repo, branch: name })
   }
+  const tag = deliveryTag(event)
+  if (tag && isSessionTag(f.org, f.repo, tag)) joinBurst($, { event, org: f.org, repo: f.repo, branch: 'tag ' + tag })
   $.ui.invalidate('ui.render')
+}
+
+// joinBurst adds an event on one of the session's branches or tags to the burst that gives Claude a turn, unless the
+// mod is muted.
+function joinBurst($, item) {
+  if (state.muted) return
+  state.burst.push(item)
+  if (!state.burstTimer) state.burstTimer = $.clock.after(BURST_MS, () => flush($))
+}
+
+// isSessionTag reports whether a repository's tag is one the session pushed.
+function isSessionTag(org, repo, tag) {
+  return state.tags.some((t) => t.org === org && t.repo === repo && t.tag === tag)
+}
+
+// noteOwnTags puts among the session's tags each tag a push of the clone's repository created or moved to the object
+// the clone's own tag of that name is at: a tag Claude pushed.
+async function noteOwnTags($, f, event) {
+  if (state.clone?.org !== f.org || state.clone?.repo !== f.repo) return
+  const cwd = await $.session.cwd()
+  for (const { tag, sha } of pushedTags(event)) {
+    if (isSessionTag(f.org, f.repo, tag) || (await git($, cwd, ['rev-parse', '-q', '--verify', 'refs/tags/' + tag])) !== sha) continue
+    state.tags.push({ org: f.org, repo: f.repo, tag })
+    await save($)
+  }
 }
 
 // flush turns the burst's events into lines for Claude: those that need it, with each message's words read. Claude

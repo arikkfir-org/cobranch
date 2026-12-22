@@ -72,7 +72,7 @@ A thread of a Claude project runs in the cloud, and can't hear Cobranch's events
 
 ## Prompts from the Cobranch mod
 
-In a session on your own computer, this plugin's mod follows the events of the session's branches: the branch the session's folder checks out, and each branch you pushed from it. When an event needs you, the mod starts a turn. Claude Code names the plugin as the sender, and the prompt lists the events, oldest first, each under its repository and branch.
+In a session on your own computer, this plugin's mod follows the events of the session's branches: the branch the session's folder checks out, and each branch you pushed from it, and the deliveries of each tag you pushed from it. When an event needs you, the mod starts a turn. Claude Code names the plugin as the sender, and the prompt lists the events, oldest first, each under its repository and branch, or `tag <name>`.
 
 - **Handle each line in order.** Each says what happened and what to do: pull someone else's push, read a failed run's log and fix it, answer a review, answer a message, say that a branch merged, say that a delivery put its change live, say why a delivery failed, say that a run or a delivery can't start yet. That last one is the installation's to fix, not the branch's: Cobranch keeps trying, so change nothing for it and tell your person.
 - **An approval is not a request to merge.** A review agent may approve every push. Merge only when your person asked you to ship the branch, as `ship-a-branch` says. Otherwise tell them it is approved.

@@ -121,6 +121,9 @@ folded in by [ENG-475](https://linear.app/arikkfir/issue/ENG-475).
   looks at the folder's branch after each of Claude's git commands, at the end of each turn, after each read of events
   and every 15 seconds, so a new branch or upstream shows within seconds. The Mac app's sessions were seen not to run
   the 15-second clock, and a clock the host stopped starts again at the next turn.
+- **The session's tags:** each tag Claude pushes from the folder, which a push's event moved to the object the folder's
+  own tag of that name is at. A tag has no branch, so the mod gives a turn for the deliveries an environment of tags
+  makes of it ([delivery](delivery.md#tags)), under `tag <name>`, and for nothing else.
 - **A pane, opened with `/cobranch`,** with three tabs: **Branches** (a card for each of the session's branches, each
   run and thread a row, and the last event), **Attention** (branches that wait for you, from
   `list_branches_needing_attention`) and **Issues** (open issues assigned to you). Each row links to its page in the
@@ -137,7 +140,7 @@ folded in by [ENG-475](https://linear.app/arikkfir/issue/ENG-475).
   no turn. A delivery is one of the session's when it
   delivered one of its branches, or `main` with the merge of one: its event names the branches whose merges it carries
   ([Events](mcp-server.md#events)), so the session that merged a branch is told when its change is live, and where,
-  without polling. A delivery that was cancelled, and a dry run or a teardown that succeeded, give no turn; a failed one does, named as
+  without polling. One that delivered a tag the session pushed is the session's too. A delivery that was cancelled, and a dry run or a teardown that succeeded, give no turn; a failed one does, named as
   what it was. A run, a delivery or a delivery's root that Cobranch can't start gives one turn when it has failed for
   ten minutes (`run.stalled`, `delivery.stalled`): it says what waits and why, that Cobranch keeps trying, and that
   nothing in the branch is at fault, so Claude tells its person instead of changing the branch; its start after that
