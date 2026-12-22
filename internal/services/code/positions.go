@@ -39,8 +39,8 @@ type Position struct {
 type block struct{ old, removed, added int }
 
 // fileLines is how a file's lines moved from one commit to another: its path there, "" once the file is gone or its
-// change can't be read (a binary file, one past a diff's limits), which unread tells apart, and the blocks its change
-// replaced, in order.
+// change can't be read (a binary file, one past a diff's limits, that both commits hold), which unread tells apart,
+// and the blocks its change replaced, in order.
 type fileLines struct {
 	path   string
 	unread bool
@@ -49,11 +49,11 @@ type fileLines struct {
 
 // linesOf is how the lines of the old file of f moved: every run of removed and added lines of its hunks is a block.
 func linesOf(f FileDiff) fileLines {
-	if f.Binary || f.Truncated {
-		return fileLines{unread: true}
-	}
 	if f.Status == FileDeleted || f.Status == FileAdded {
 		return fileLines{}
+	}
+	if f.Binary || f.Truncated {
+		return fileLines{unread: true}
 	}
 	moved := fileLines{path: f.Path}
 	for _, h := range f.Hunks {

@@ -77,11 +77,11 @@ func TestFileDiffRelocate(t *testing.T) {
 }
 
 // withPositions gives withDiffs' fixture commit 8, which holds README.md as feature/x's head does, beside a file of
-// its own, and binary, a branch at 10 on main's 9, which changes a binary file.
+// its own, and binary, a branch at 10 on main's 9, which changes one binary file and deletes another.
 func withPositions(f *fixture) *fixture {
 	withDiffs(f)
 	f.objects.Commit(sha(8), map[string]string{"README.md": "# Hi\n", "notes.txt": "Note\n"})
-	f.objects.Commit(sha(9), map[string]string{"logo.png": "\x00one\n"}, "trunk")
+	f.objects.Commit(sha(9), map[string]string{"logo.png": "\x00one\n", "icon.png": "\x00one\n"}, "trunk")
 	f.objects.Commit(sha(10), map[string]string{"logo.png": "\x00two\n"})
 	f.store.SetBranch(f.repo, "binary", sha(10))
 	f.store.UpdateBranch(f.repo, "binary", func(b *code.Branch) { b.Base = "trunk" })
@@ -120,6 +120,8 @@ func TestBranchPositions(t *testing.T) {
 				position(code.SideHead, 6, "README.md", 7)}, wantDiffs: 1},
 		{name: "a file whose change can't be read, on neither side, though the base holds the line", branch: "binary",
 			anchors: []code.Anchor{at(9, "logo.png", 1)}, want: []*code.Position{nil}, wantDiffs: 1},
+		{name: "a file the branch deletes whose change can't be read, at its base", branch: "binary",
+			anchors: []code.Anchor{at(9, "icon.png", 1)}, want: []*code.Position{position(code.SideBase, 9, "icon.png", 1)}, wantDiffs: 3},
 		{name: "the default branch has no diff to be in", branch: "main", anchors: []code.Anchor{at(5, "a.txt", 1)}, want: []*code.Position{nil}},
 		{name: "no anchors", branch: "feature/x", want: []*code.Position{}},
 	}
