@@ -76,11 +76,16 @@ func TestArchive(t *testing.T) {
 	tests := []struct {
 		name    string
 		entries []string
-		want    []string
-		wantErr string
+		// workspace archives a directory of the workspace, not a volume.
+		workspace bool
+		want      []string
+		wantErr   string
 	}{
 		{name: "empty"},
 		{name: "only the file system's own", entries: []string{"lost+found/", "lost+found/x"}},
+		{name: "a file named as the file system's own", entries: []string{"a", "lost+found", "z"}, want: []string{"a", "lost+found", "z"}},
+		{name: "the workspace's lost+found is the commit's", entries: []string{"lost+found/", "lost+found/x"}, workspace: true,
+			want: []string{"lost+found/", "lost+found/x"}},
 		{name: "files and directories", entries: []string{"a", "lib/", "lib/b", "lib/deep/", "lib/deep/c"},
 			want: []string{"a", "lib/", "lib/b", "lib/deep/", "lib/deep/c"}},
 		{name: "links, kept as links", entries: []string{"a", "bin/", "bin/a->../a", "out->" + outside + "/secret"},
@@ -97,7 +102,7 @@ func TestArchive(t *testing.T) {
 			}
 			defer func() { _ = root.Close() }()
 			var archived bytes.Buffer
-			entries, err := archive(&archived, root)
+			entries, err := archive(&archived, root, !tt.workspace)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
 					t.Fatalf("archive() = %v, want %q", err, tt.wantErr)

@@ -135,7 +135,7 @@ func (k Keeper) keep(ctx context.Context, a jobs.Artifact) (int64, error) {
 	}
 	defer func() { _ = root.Close() }() // only read; nothing to tell
 	var size counter
-	switch entries, err := archive(&size, root); {
+	switch entries, err := archive(&size, root, !inWorkspace); {
 	case err != nil:
 		return 0, err
 	case entries == 0:
@@ -150,7 +150,7 @@ func (k Keeper) keep(ctx context.Context, a jobs.Artifact) (int64, error) {
 	}
 	body, w := io.Pipe()
 	go func() {
-		_, err := archive(w, root)
+		_, err := archive(w, root, !inWorkspace)
 		w.CloseWithError(err)
 	}()
 	return int64(size), k.upload(ctx, uploadURL, a.Name, body, int64(size))
@@ -244,16 +244,16 @@ func (c *counter) Write(p []byte) (int, error) {
 }
 
 // archive writes root, for its owner and mode, and its files, directories and links as a tar to w, each with its
-// owner, and answers how many it holds. It follows no link, and leaves out lost+found, which is the volume's file
+// owner, and answers how many it holds. It follows no link, and leaves out a volume's lost+found, which is its file
 // system's own.
-func archive(w io.Writer, root *os.Root) (int, error) {
+func archive(w io.Writer, root *os.Root, volume bool) (int, error) {
 	tw := tar.NewWriter(w)
 	entries := 0
 	err := fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
 			return fmt.Errorf("reading %s: %w", name, err)
-		case name == "lost+found":
+		case volume && name == "lost+found" && d.IsDir():
 			return fs.SkipDir
 		case name != ".":
 			entries++

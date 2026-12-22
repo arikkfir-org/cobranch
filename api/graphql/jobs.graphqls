@@ -288,9 +288,9 @@ type JobTakenArtifact {
 type JobArtifact {
   "Its name, one among its repository's jobs' artifacts."
   name: String!
-  "The directory, an absolute path, where the run's pod mounts an empty volume."
+  "The directory, an absolute path, where the run's pod mounts an empty volume, or a directory of the workspace, kept as the run leaves it."
   source: String!
-  "The volume's size; null for the installation's default."
+  "The volume's size, or the most the archive of a directory of the workspace may be; null for the installation's default."
   sizeBytes: Int64
   "Whether it is kept when the run fails too."
   saveOnFailures: Boolean!
