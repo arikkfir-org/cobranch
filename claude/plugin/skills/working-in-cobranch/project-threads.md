@@ -25,7 +25,7 @@ Do this when you start work on a branch or an issue and the project's memory has
    | Field | Value |
    | --- | --- |
    | `url` | `https://api.anthropic.com/v1/claude_code/routines/<the task's ID>/fire` |
-   | `events` | `run.ended`, `review.submitted`, `message.posted`, `branch.merged`, `auto_merge.changed`, `issue.changed`, `delivery.ended`, `run.stalled`, `delivery.stalled` |
+   | `events` | `run.ended`, `review.submitted`, `message.posted`, `branch.merged`, `auto_merge.changed`, `issue.changed`, `delivery.ended`, `run.stalled`, `delivery.stalled`, `task.stalled` |
    | `bodyFormat` | `text` |
    | `headers` | `anthropic-version` with value `2023-06-01`, and `anthropic-beta` with value `experimental-cc-routine-2026-04-01` |
    | `branches` | The branch you start work on. Leave it out when you start on an issue alone |
@@ -123,6 +123,8 @@ Cobranch event · <kind> · <where> · <what> · by <actor> · <at>
   - run.stalled: as run.ended, then " · " and action, stalled for a run Cobranch can't start or resumed once it
     starts
   - delivery.stalled: as delivery.ended, with action, stalled or resumed, in place of delivery.state
+  - task.stalled: "branch " and branch.name, then " · task " and task.number, then " · " and action, stalled for a
+    task whose pod the cluster can't start or resumed once it starts
 - <actor> is actor.name, or actor.kind when it has no name.
 - <at> is the event's at, as it is.
 

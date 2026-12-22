@@ -549,7 +549,7 @@ test("the mod follows the repository's events with one read that waits, each fro
   const { s, events } = await following();
   await s.advance(1);
   await s.advance(1);
-  assert.deepEqual(events.reads[0], { org: "acme", repo: "website", kind: ["push", "branch.merged", "branch.status_changed", "review.submitted", "message.posted", "run.ended", "delivery.ended", "auto_merge.changed", "run.stalled", "delivery.stalled"], limit: 100 });
+  assert.deepEqual(events.reads[0], { org: "acme", repo: "website", kind: ["push", "branch.merged", "branch.status_changed", "review.submitted", "message.posted", "run.ended", "delivery.ended", "auto_merge.changed", "run.stalled", "delivery.stalled", "task.stalled"], limit: 100 });
   assert.equal(events.reads[1].cursor, "cur-1");
   assert.equal(events.reads[1].waitSeconds, 15);
   assert.equal(events.reads[2].cursor, "cur-2");
@@ -825,15 +825,34 @@ test("a run, a delivery or a root that can't start gives Claude a turn once, whi
   ]);
 });
 
-test("an installation older than the stalled kinds is followed without them", async () => {
-  const events = feed();
-  const replies = answers();
-  replies.list_repository_webhook_events = (args) => (args.kind.includes("run.stalled") ? { status: 400, title: "Bad request", detail: "kind isn't one." } : events.reply(args));
-  const s = await session({ replies });
-  await s.start();
+test("an installation older than the stalled kinds is followed without them, and one older than task.stalled without it alone", async () => {
+  const before = ["push", "branch.merged", "branch.status_changed", "review.submitted", "message.posted", "run.ended", "delivery.ended", "auto_merge.changed"];
+  for (const [refused, want] of [["run.stalled", before], ["task.stalled", [...before, "run.stalled", "delivery.stalled"]]]) {
+    const events = feed();
+    const replies = answers();
+    replies.list_repository_webhook_events = (args) => (args.kind.includes(refused) ? { status: 400, title: "Bad request", detail: "kind isn't one." } : events.reply(args));
+    const s = await session({ replies });
+    await s.start();
+    for (let i = 0; i < 3; i++) await s.advance(1);
+    assert.deepEqual(events.reads[0].kind, want, "an installation that refuses " + refused);
+  }
+});
+
+test("an agent's task on the branch that can't start gives Claude a turn once, which says to change nothing, and none when it then starts", async () => {
+  const { s, events } = await following();
+  const scout = { id: "a-1", name: "Scout", kind: "agent" };
+  const task = { id: "t-9", number: 9, state: "running" };
+  events.queue.push(
+    event("task.stalled", { action: "stalled", actor: scout, branch: { name: "fix-footer" }, task: { ...task, reason: "The cluster has no node for its pod" } }),
+    event("task.stalled", { action: "resumed", actor: scout, branch: { name: "fix-footer" }, task }),
+    event("task.stalled", { action: "stalled", actor: scout, branch: { name: "other" }, task: { ...task, number: 10, reason: "The cluster has no node for its pod" } }),
+  );
   await s.advance(1);
-  await s.advance(1);
-  assert.deepEqual(events.reads[0].kind, ["push", "branch.merged", "branch.status_changed", "review.submitted", "message.posted", "run.ended", "delivery.ended", "auto_merge.changed"]);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  assert.deepEqual(s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line)), [
+    "1. acme/website · fix-footer: Task #9 of Scout can’t start yet: The cluster has no node for its pod. Cobranch keeps trying, and it starts once it can. Nothing in the branch is at fault, so change nothing for it: an operator of the installation has to fix what fails. Tell your person, and don’t poll: you get no turn when it starts, so read it with get_task when your person asks.",
+  ]);
 });
 
 test("a delivery of main that carries two of the session's branches gives each its line", async () => {
@@ -993,7 +1012,7 @@ test("a viewer who may not read the repository's chats follows its other events"
   await s.start();
   await s.advance(1);
   await s.advance(1);
-  assert.deepEqual(events.reads[0].kind, ["push", "branch.merged", "branch.status_changed", "review.submitted", "run.ended", "delivery.ended", "auto_merge.changed", "run.stalled", "delivery.stalled"]);
+  assert.deepEqual(events.reads[0].kind, ["push", "branch.merged", "branch.status_changed", "review.submitted", "run.ended", "delivery.ended", "auto_merge.changed", "run.stalled", "delivery.stalled", "task.stalled"]);
   events.queue.push(event("run.ended", { run: { number: 7, state: "failed", sha: SHA_THEIRS, ref: "refs/heads/fix-footer", job: { name: "lint" } } }));
   await s.advance(1);
   await s.advance(3000);
