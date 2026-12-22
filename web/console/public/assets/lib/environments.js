@@ -4,7 +4,7 @@ import { copyBranchName } from "./code.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { fact, healthBadge, notesLog, quiet, releaseBadge, section } from "./facts.js";
-import { age, cantStart, fromNow, plural, shortSHA, whenExactly } from "./format.js";
+import { age, cantStart, capitalized, doing, fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { popover } from "./menu.js";
@@ -79,7 +79,7 @@ function standing(d) {
   if (d.state === "waiting") return [plainText(d.reason) || "waits to start", false];
   if (cantStart(d)) return ["queued " + fromNow(d.queuedAt) + " · " + plainText(d.reason), false];
   if (d.state === "queued") return ["queued" + (d.sha ? " for " + shortSHA(d.sha) : ""), false];
-  if (running(d)) return [d.state + (d.sha ? " " + shortSHA(d.sha) : "") + " · " + took(d.startedAt || d.queuedAt), false];
+  if (running(d)) return [(doing(d) || d.state) + (d.sha ? " " + shortSHA(d.sha) : "") + " · " + took(d.startedAt || d.queuedAt), false];
   if (d.dryRun) return ["dry run " + fromNow(d.endedAt), false];
   return [(d.kind === "resync" ? "resynced " : "delivered ") + fromNow(d.endedAt), false];
 }
@@ -222,7 +222,7 @@ function deliveryAside(d) {
 // subject, or what tears it down, Dry run when it applied nothing, and how it went; Start while it waits, for a viewer holding delivery.run.
 function deliveryRow({ path, at, can, fail }, e, d, live) {
   const [glyph, tone, word] = d.kind === "teardown" && d.state !== "failed" ? ["trash-2", null, "Teardown"] : deliveryGlyphs[d.state];
-  const mark = icon(glyph, word + (d.reason ? ": " + plainText(d.reason) : ""));
+  const mark = icon(glyph, capitalized(doing(d)) || word + (d.reason ? ": " + plainText(d.reason) : ""));
   if (tone) mark.classList.add("tone-" + tone);
   const what = d.kind === "teardown" ? h("span", { class: "delivery-subject" }, "Teardown: " + why(live))
     : [sha(at, d.sha), h("span", { class: "delivery-subject", title: d.subject }, d.subject)];

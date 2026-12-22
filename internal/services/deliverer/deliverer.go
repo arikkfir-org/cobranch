@@ -399,6 +399,9 @@ type Store interface {
 	// MarkRendering marks a queued delivery rendering and its target's annotation In progress; false when it is no
 	// longer queued.
 	MarkRendering(ctx context.Context, deliveryID uuid.UUID) (bool, error)
+	// SayDoing says what a rendering delivery of a commit's roots are doing, as its reason and on its target's
+	// annotation: nothing changes for one that says so already, or renders no more.
+	SayDoing(ctx context.Context, deliveryID uuid.UUID, doing string) error
 	// MarkDeleting marks a queued teardown deleting; false when it is no longer queued.
 	MarkDeleting(ctx context.Context, deliveryID uuid.UUID) (bool, error)
 	// Working lists the deliveries that render, those whose apply a controller left, and the teardowns no controller

@@ -2,7 +2,7 @@ import { ansiLines, ansiReader, plainText } from "./ansi.js";
 import { api } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { h, replaceKeepingScroll } from "./dom.js";
-import { cantStart, cantStartText, capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
+import { cantStart, cantStartText, capitalized, doing, fromNow, plural, subject, whenExactly } from "./format.js";
 import { rootCard } from "./deliveryroots.js";
 import { deliveryGlyphs, dryBadge, emptyCentred, ended, sha, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
@@ -112,7 +112,8 @@ export async function deliveryPage(ctx) {
 // stateBadge is a delivery's state as a Badge draws it, why in its tooltip.
 function stateBadge(d) {
   const [glyph, tone, word] = d.kind === "teardown" && !ended(d) ? ["trash-2", "info", "Deleting"] : deliveryGlyphs[d.state];
-  return h("span", { class: "badge tone-" + (tone || "neutral"), title: d.reason ? capitalized(plainText(d.reason)) : null }, icon(glyph), word);
+  const said = capitalized(doing(d));
+  return h("span", { class: "badge tone-" + (tone || "neutral"), title: d.reason && !said ? capitalized(plainText(d.reason)) : null }, icon(glyph), said || word);
 }
 
 // metaLine is the line under a delivery's title: its branch and its commit, linked, then the commit's subject, or that

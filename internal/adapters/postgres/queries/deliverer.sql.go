@@ -1541,6 +1541,37 @@ func (q *Queries) RootRendersLength(ctx context.Context, deliveryID uuid.UUID) (
 	return column_1, err
 }
 
+const sayDeliveryDoing = `-- name: SayDeliveryDoing :one
+UPDATE deliveries d SET reason = $1
+FROM environments e, delivery_targets t
+WHERE d.id = $2 AND d.state = 'rendering' AND d.kind = 'deliver' AND d.reason <> $1 AND e.id = d.environment_id
+  AND t.principal_id = e.target_id
+RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name
+`
+
+type SayDeliveryDoingRow struct {
+	OrgID      uuid.UUID
+	RepoID     uuid.UUID
+	Sha        string
+	TargetID   uuid.UUID
+	TargetName string
+}
+
+// SayDeliveryDoing says what the roots of a delivery of a commit are doing while it renders, as its reason, and
+// answers its commit and its target for the annotation; no row when it says so already.
+func (q *Queries) SayDeliveryDoing(ctx context.Context, doing string, iD uuid.UUID) (SayDeliveryDoingRow, error) {
+	row := q.db.QueryRow(ctx, sayDeliveryDoing, doing, iD)
+	var i SayDeliveryDoingRow
+	err := row.Scan(
+		&i.OrgID,
+		&i.RepoID,
+		&i.Sha,
+		&i.TargetID,
+		&i.TargetName,
+	)
+	return i, err
+}
+
 const setDeliveryBuckets = `-- name: SetDeliveryBuckets :exec
 UPDATE deliveries SET buckets = $1 WHERE id = $2
 `
