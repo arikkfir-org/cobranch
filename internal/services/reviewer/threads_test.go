@@ -111,7 +111,7 @@ func TestEarlierThreads(t *testing.T) {
 		r := run(t, kit, "read_threads", `{}`)
 		failedAs(t, r, "")
 		says(t, r.out, []string{
-			"## Thread " + openID.String() + ": open\nOn a.go, lines 4 to 4, at commit cccccccccccc, which the branch moved on from: " +
+			"## Thread " + openID.String() + ": open\nOn a.go, lines 4 to 4, at commit cccccccccccc, which the branch has since removed or rewritten: " +
 				"`git diff cccccccccccc aaaaaaaaaaaa -- a.go` in your workspace",
 			"From you at 2026-11-02 11:00 UTC:\nFinding 1.", "From Dana at 2026-11-02 11:59 UTC:\nDone in cccc.",
 			"## Thread " + resolvedID.String() + ": resolved by Dana at 2026-11-02 11:59 UTC", "Its first message of 3:", "Finding 3.",
@@ -121,6 +121,38 @@ func TestEarlierThreads(t *testing.T) {
 		}
 		failedAs(t, run(t, kit, "read_threads", `{"from":3}`), "from is a thread's number, from 0 to 2")
 	})
+}
+
+func TestThreadsSayWhereTheirLinesAre(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		outdated bool
+		position *chats.Position
+		want     string
+		never    string
+	}{
+		{name: "at the commit reviewed, its lines alone", position: &chats.Position{Side: code.SideHead, Path: "a.go", StartLine: 4, EndLine: 4},
+			want: "at commit cccccccccccc.", never: "now lines"},
+		{name: "lines a push moved, where they are now", outdated: true, position: &chats.Position{Side: code.SideHead, Path: "b.go", StartLine: 9, EndLine: 9},
+			want: "at commit cccccccccccc, now lines 9 to 9 of b.go at the branch's head.", never: "git diff"},
+		{name: "lines the branch removes, at its base", outdated: true, position: &chats.Position{Side: code.SideBase, Path: "a.go", StartLine: 4, EndLine: 4},
+			want: "at commit cccccccccccc, which the branch removes: lines 4 to 4 of a.go at its base.", never: "git diff"},
+		{name: "lines the branch shows no longer, how to find what became of them", outdated: true,
+			want: "which the branch has since removed or rewritten: `git diff cccccccccccc aaaaaaaaaaaa -- a.go`", never: "now lines"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			th := thread(openID, critic, false)
+			th.Outdated, th.Position = tt.outdated, tt.position
+			kit, err := reviewer.New(&api{diff: change("a.go"), threads: []chats.Thread{th}}).Prepare(context.Background(), work())
+			if err != nil {
+				t.Fatal(err)
+			}
+			says(t, run(t, kit, "read_threads", `{}`).out, []string{tt.want}, []string{tt.never})
+		})
+	}
 }
 
 func TestSettleThread(t *testing.T) {

@@ -152,6 +152,9 @@ func ConversationID(owner, orgID, repoID, agentID uuid.UUID) uuid.UUID {
 // the branch moves on. A review's comments are anchored threads too, so the code package holds it.
 type Anchor = code.Anchor
 
+// Position is where a thread's lines are in its branch's diff now, as the code package places them.
+type Position = code.Position
+
 // Thread is one of a chat's threads, with its messages in the order they were posted.
 type Thread struct {
 	ID     uuid.UUID
@@ -159,6 +162,9 @@ type Thread struct {
 	// Outdated is whether the branch has moved on from the commit its anchor names, or for a review's comment from the
 	// commit the review reviewed, whose diff it may anchor at its base; false without an anchor.
 	Outdated bool
+	// Position is where its anchor's lines are in the branch's diff now: at its head, or at its base for lines the
+	// branch removes; nil once the branch shows them no longer, and without an anchor.
+	Position *Position
 	// ReviewID names the review the thread is a comment of, which opened it; nil for a thread started in the chat, and
 	// once its review is gone.
 	ReviewID *uuid.UUID

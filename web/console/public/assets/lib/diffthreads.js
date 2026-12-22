@@ -1,8 +1,9 @@
 // A branch's chat's threads on the lines of its diff, as Branch · Files changed draws them: each thread about a line
 // shows under that line (Comment), drawn as the conversation pane draws it (lib/chat.js threadBoard): its messages
-// oldest first, then Reply, Resolve and Open in conversation. A resolved thread folds to a row. A thread whose line the
-// diff doesn't show, because the branch moved on from the commit it names or the line is outside the change, shows
-// folded at the top of its file. The diff follows the chat's updates itself, so what anyone posts, edits, resolves or
+// oldest first, then Reply, Resolve and Open in conversation. A resolved thread folds to a row. A thread is drawn where
+// the API says its lines are in the branch's diff now (its position), which follows them from the commit it names
+// through every push. One whose lines the branch no longer shows has no position, and shows folded at the top of its
+// file as outdated, with the line and commit it names; so does one whose line is outside the change. The diff follows the chat's updates itself, so what anyone posts, edits, resolves or
 // reopens shows without a reload, whether the pane is open or not.
 
 import { apiPage } from "./api.js";
@@ -17,16 +18,23 @@ const pages = 10;
 // linesOf says which lines an anchor is on, for a thread that shows away from them.
 const linesOf = (a) => a.endLine > a.startLine ? "Lines " + a.startLine + "–" + a.endLine : "Line " + a.startLine;
 
-// lineKey names the line an anchor ends on, which its thread shows under.
+// lineKey names the line an anchor or a position ends on, which its thread shows under.
 const lineKey = (a) => a.sha + "\n" + a.path + "\n" + a.endLine;
+
+// fileOf is the path of the file a thread shows in: where its lines are now, or, once they are gone, where they were.
+const fileOf = (t) => (t.position || t.anchor).path;
+
+// looseLabel says where the lines of thread t are, for one that shows away from them: where they are now, or, once
+// the branch shows them no longer, that it is outdated, with the lines and commit it names.
+export const looseLabel = (t) => t.position ? [linesOf(t.position)] : ["Outdated · " + linesOf(t.anchor) + " at ", h("code", {}, shortSHA(t.anchor.sha))];
 
 // lineThreads reads the threads on lines of conversation c (a branch's subject). It answers what a
 // diff draws them with:
 //   - top(paths) is the element that heads a file's card: it takes every thread on the files at paths, folded, and
 //     the lines drawn after it take theirs back;
-//   - under(anchor, row) is the views of the threads on the line anchor names, which row shows, each drawn once and
-//     kept, so a view moves with its line as the diff's layout changes;
-//   - countAt(sha, path) is how many are on lines of the file at path in the commit sha names;
+//   - under(anchor, row) is the views of the threads whose lines are now on the line anchor names, which row shows,
+//     each drawn once and kept, so a view moves with its line as the diff's layout changes;
+//   - countAt(sha, path) is how many are now on lines of the file at path in the commit sha names;
 //   - tally(paths) is how many on the files at paths are open and how many resolved (Badge/Threads), and
 //     listen(key, fn) calls fn after each change of a thread; key names what fn paints, so the same part drawn again
 //     replaces its fn;
@@ -35,7 +43,7 @@ const lineKey = (a) => a.sha + "\n" + a.path + "\n" + a.endLine;
 export async function lineThreads(c) {
   const stop = new AbortController();
   const held = new Map(), byLine = new Map(), rows = new Map(), tops = new Map(), listeners = new Map();
-  const on = (paths) => [...held.values()].filter((w) => paths.includes(w.v.t.anchor.path));
+  const on = (paths) => [...held.values()].filter((w) => paths.includes(fileOf(w.v.t)));
   // loose folds thread view w, or opens it, as it leaves its line or takes it.
   const loose = (w, is) => { w.loose = is; board.fold(w.v); };
   const board = threadBoard(c, { post: c.post, moderate: c.moderate, signal: stop.signal, inline: true,
@@ -43,7 +51,7 @@ export async function lineThreads(c) {
       const w = v && held.get(v.t.id);
       if (w) Object.assign(w.error, { textContent: err.message, hidden: false });
     },
-    folded: (t) => held.get(t.id)?.loose ? [linesOf(t.anchor) + " at ", h("code", {}, shortSHA(t.anchor.sha))] : null,
+    folded: (t) => held.get(t.id)?.loose ? looseLabel(t) : null,
     actions: (v) => h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => openThread(v.t.id) }, "Open in conversation"),
     // A thread that starts while the diff shows goes under its line, or to the top of its file.
     attach: (v) => {
@@ -51,14 +59,15 @@ export async function lineThreads(c) {
       const error = h("p", { class: "alert", hidden: true });
       const w = { v, error, loose: true, el: h("div", { class: "diff-thread", "data-thread": v.t.id }, h("div", { class: "diff-thread-comment" }, v.el), error) };
       held.set(v.t.id, w);
-      const key = lineKey(v.t.anchor);
-      byLine.set(key, [...(byLine.get(key) || []), w].sort((a, b) => a.v.t.createdAt < b.v.t.createdAt ? -1 : 1));
+      // A thread without a position is on no line the diff shows.
+      const key = v.t.position ? lineKey(v.t.position) : "";
+      if (key) byLine.set(key, [...(byLine.get(key) || []), w].sort((a, b) => a.v.t.createdAt < b.v.t.createdAt ? -1 : 1));
       let row = rows.get(key);
       if (row && row.isConnected) {
         while (row.nextElementSibling && row.nextElementSibling.classList.contains("diff-thread")) row = row.nextElementSibling;
         row.after(w.el);
         w.loose = false;
-      } else tops.get(v.t.anchor.path)?.append(w.el);
+      } else tops.get(fileOf(v.t))?.append(w.el);
     },
     drawn: (v) => {
       const w = held.get(v.t.id);
@@ -84,7 +93,7 @@ export async function lineThreads(c) {
       rows.set(key, row);
       return (byLine.get(key) || []).map((w) => { loose(w, false); return w.el; });
     },
-    countAt: (sha, path) => [...held.values()].filter((w) => w.v.t.anchor.sha === sha && w.v.t.anchor.path === path).length,
+    countAt: (sha, path) => [...held.values()].filter((w) => w.v.t.position?.sha === sha && w.v.t.position.path === path).length,
     tally: (paths) => on(paths).reduce((counts, w) => { counts[w.v.t.resolvedAt ? "resolved" : "open"]++; return counts; }, { open: 0, resolved: 0 }),
     listen: (key, fn) => listeners.set(key, fn),
     follow: (el) => {

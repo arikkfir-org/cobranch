@@ -17,6 +17,26 @@ type ChatPage {
   updatesCursor: String!
 }
 
+"The end of a branch's diff that lines are at."
+enum DiffSide {
+  "Its head, where the lines it adds and keeps are."
+  HEAD
+  "Its base, where the lines it removes are."
+  BASE
+}
+
+"Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, and to the file's new path when it was renamed."
+type ChatPosition {
+  side: DiffSide!
+  "The commit at that end, by its full name."
+  sha: String!
+  "The file's path there, from the repository's root."
+  path: String!
+  startLine: Int!
+  "The last line, at or after startLine."
+  endLine: Int!
+}
+
 "One of a branch's chat threads."
 type ChatThread {
   id: ID!
@@ -24,6 +44,8 @@ type ChatThread {
   anchor: ChatAnchor
   "Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit the review reviewed, whose diff it may anchor at its base; false without an anchor."
   outdated: Boolean!
+  "Where its anchor's lines are in the branch's diff now; null once the branch shows them no longer, removed or rewritten since the anchor's commit or in a commit the repository lost, on the default branch, which has no diff, and without an anchor."
+  position: ChatPosition
   "The review the thread is a comment of, which opened it; null for a thread started in the chat, and once its review is gone."
   reviewID: ID
   "Who started it; null once they are gone."

@@ -65,9 +65,10 @@ their own.
 - **Threads resolve.** Its starter resolves or reopens a thread with `messages.post`, and so does whoever wrote or
   pushed a branch's head for a review's comment on that branch, which holds their merge
   ([reviews](reviews.md#required-reviews)); anyone else needs `messages.moderate`.
-- **An anchor stays where it was made.** A thread that points at lines names the commit it read them at. When the branch
-  moves on, the Console shows the thread on that commit, marked as on an older commit, rather than guessing where the
-  lines went.
+- **An anchor stays where it was made.** A thread that points at lines names the commit it read them at, and that never
+  changes. Beside it, the thread answers its `position`: where Git's diff from that commit says those lines are in the
+  branch's diff now, which the Console draws it under ([reviews](reviews.md#where-a-threads-lines-are-now)). Lines the
+  branch no longer shows have no position, and the thread is marked outdated on the commit it names: nothing is guessed.
 - **A message may carry its own ID,** a UUIDv7 its poster picks: posting it again answers the message already there, so
   an agent that resumes, or a client that lost an answer, never posts twice.
 
@@ -599,7 +600,7 @@ land.
 | Proposal | Why | Decision |
 | --- | --- | --- |
 | A branch's chat is threads of Markdown messages; a thread may point at a file and line range at one commit | The product's branch chat; review comments point at code | Agreed |
-| An anchor stays on the commit it was made at, marked when the branch moves on | Guessing where lines went misleads; the reader sees what the writer saw | Proposed |
+| An anchor stays on the commit it was made at; the thread's `position` says where Git's diff puts those lines now, and a thread whose lines are gone is marked outdated | Guessing where lines went misleads; the reader sees what the writer saw. A diff doesn't guess: lines it shows as kept are followed, and lines it shows as changed are not ([ENG-535](https://linear.app/arikkfir/issue/ENG-535)) | Agreed |
 | Live updates are GraphQL subscriptions woken by `NOTIFY` and replayed from `events`; REST long-polls the same feed, which the Console follows | The architecture's live updates; agents, SDKs and the Console's REST pages need no WebSocket | Proposed |
 | A message may carry its poster's own ID, and a repeat answers the first | Agents resume and clients retry without double posts | Proposed |
 | Agents are principals of kind `agent`, owned by the organization, with a row in `agents` | The principals design | Agreed |

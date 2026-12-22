@@ -411,3 +411,59 @@ func lineSummary(l code.DiffLine) string {
 	}
 	return s
 }
+
+// A thread's lines are followed from the commit it names to the branch's head through the diff between the two
+// (code.FileDiff's Relocate), however many pushes lie between: past what was added and removed before them, into a
+// renamed file, and from a commit a forced push left behind.
+func TestInternalDiffRelocatesLines(t *testing.T) {
+	t.Parallel()
+	b := newBrowsed(t)
+	dir := b.dir
+	mustGit(t, dir, "checkout", "-q", "--detach", b.merge)
+	anchored := commit(t, dir, "lines.txt", numbered("line %d\n", 1, 30))
+	lost := commit(t, dir, "lines.txt", numbered("line %d\n", 1, 2)+"line three\n"+numbered("line %d\n", 4, 30))
+	mustGit(t, dir, "push", "-q", "-f", "origin", lost+":refs/heads/moved")
+	mustGit(t, dir, "checkout", "-q", "--detach", anchored)
+	pushed := commit(t, dir, "lines.txt", "new 1\nnew 2\n"+numbered("line %d\n", 1, 9)+numbered("line %d\n", 11, 19)+"line twenty\n"+numbered("line %d\n", 21, 30))
+	mustGit(t, dir, "mv", "lines.txt", "moved.txt")
+	write(t, dir, "moved.txt", "new 1\nnew 2\n"+numbered("line %d\n", 1, 9)+numbered("line %d\n", 11, 19)+"line twenty\n"+numbered("line %d\n", 21, 31))
+	renamed := commitPaths(t, dir, "Rename", "moved.txt")
+	mustGit(t, dir, "push", "-q", "-f", "origin", renamed+":refs/heads/moved")
+	tests := []struct {
+		name               string
+		from, to           string
+		paths              []string
+		start, end         int
+		wantPath           string
+		wantStart, wantEnd int
+		gone               bool
+	}{
+		{name: "below lines a push added", from: anchored, to: pushed, start: 5, end: 6, wantPath: "lines.txt", wantStart: 7, wantEnd: 8},
+		{name: "a line a push removed", from: anchored, to: pushed, start: 10, end: 10, wantPath: "lines.txt", gone: true},
+		{name: "between a push's changes", from: anchored, to: pushed, start: 15, end: 15, wantPath: "lines.txt", wantStart: 16, wantEnd: 16},
+		{name: "a line a push rewrote", from: anchored, to: pushed, start: 20, end: 20, wantPath: "lines.txt", gone: true},
+		{name: "below every change", from: anchored, to: pushed, start: 30, end: 30, wantPath: "lines.txt", wantStart: 31, wantEnd: 31},
+		{name: "two pushes on, in the renamed file", from: anchored, to: renamed, start: 5, end: 5, wantPath: "moved.txt", wantStart: 7, wantEnd: 7},
+		{name: "a diff held to the old path sees a deleted file, not a rename", from: anchored, to: renamed, paths: []string{"lines.txt"}, start: 5, end: 5,
+			wantPath: "lines.txt", gone: true},
+		{name: "from a commit a forced push left behind", from: lost, to: renamed, start: 5, end: 5, wantPath: "moved.txt", wantStart: 7, wantEnd: 7},
+		{name: "a line only the commit left behind had", from: lost, to: renamed, start: 3, end: 3, wantPath: "moved.txt", gone: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d, err := b.client.Diff(b.ctx(t), website, code.DiffRequest{Base: tt.from, Head: tt.to, Paths: tt.paths})
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(d.Files, func(f code.FileDiff) bool { return f.Path == "lines.txt" || f.OldPath == "lines.txt" })
+			if i < 0 {
+				t.Fatalf("Diff() lists no lines.txt: %v", d.Files)
+			}
+			start, end, ok := d.Files[i].Relocate(tt.start, tt.end)
+			if d.Files[i].Path != tt.wantPath || ok == tt.gone || start != tt.wantStart || end != tt.wantEnd {
+				t.Errorf("lines %d to %d are at %s %d to %d, %t; want %s %d to %d, %t", tt.start, tt.end, d.Files[i].Path, start, end, ok,
+					tt.wantPath, tt.wantStart, tt.wantEnd, !tt.gone)
+			}
+		})
+	}
+}
