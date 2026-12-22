@@ -1,7 +1,6 @@
 package code
 
 import (
-	"cmp"
 	"fmt"
 	"maps"
 	"net/url"
@@ -18,8 +17,8 @@ import (
 // BucketRoot is what a bucket root sets: Artifact, the artifact a job of the file keeps its files in; Prefix, what
 // each object's key starts with before the file's path, which may name Variables; DeleteAbsent, whether the objects
 // under Prefix that the artifact holds no file for are deleted; Headers, the headers its objects carry, by their
-// files' paths; and Bucket, which of its environment's buckets it publishes to, by name, empty for an environment
-// that names one alone. It holds neither a bucket's URL nor credentials: a branch declares it, and a branch must not
+// files' paths; and Bucket, which of its environment's buckets it publishes to, by name.
+// It holds neither a bucket's URL nor credentials: a branch declares it, and a branch must not
 // say where files go or which secret goes there. A delivery syncs the files, it builds nothing
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.md).
 type BucketRoot struct {
@@ -161,7 +160,11 @@ func bucketRoot(name string, node *yaml.Node) (*BucketRoot, error) {
 			return nil, err
 		}
 	}
-	if r.Bucket, err = bucketName(valueOf(node, "bucket")); err != nil {
+	bucket := valueOf(node, "bucket")
+	if bucket == nil || isNull(bucket) {
+		return nil, &SettingsError{Line: node.Line, Message: name + " needs a bucket: the name of one of its environments' buckets"}
+	}
+	if r.Bucket, err = bucketName(bucket); err != nil {
 		return nil, err
 	}
 	prefix := valueOf(node, "prefix")
@@ -182,11 +185,8 @@ func bucketRoot(name string, node *yaml.Node) (*BucketRoot, error) {
 	return r, err
 }
 
-// bucketName reads which of its environment's buckets a bucket root names, from its bucket key, node; none without it.
+// bucketName reads which of its environment's buckets a bucket root names, from its bucket key, node.
 func bucketName(node *yaml.Node) (string, error) {
-	if node == nil || isNull(node) {
-		return "", nil
-	}
 	message := "bucket must be the name of one of the environment's buckets"
 	name, err := stringOf(node, message)
 	if err == nil && !rootName.MatchString(name) {
@@ -275,38 +275,21 @@ func distinctPrefixes(node *yaml.Node, roots []Root) error {
 	return nil
 }
 
-// environmentBucket reads where the environment named name publishes roots, the bucket roots it delivers, into t:
-// from its bucket key, one bucket for them all, or from buckets, several by name, of which each root names one. Each
-// is read over defaults. It takes neither key where it delivers no bucket root, and not both.
+// environmentBucket reads the buckets the environment named name names under buckets into t, each over defaults:
+// those the bucket roots it delivers, among roots, name. It takes none where it delivers no bucket root.
 func environmentBucket(name string, node *yaml.Node, defaults BucketOptions, roots []Root, t *Target) error {
-	bucket, buckets := valueOf(node, "bucket"), valueOf(node, "buckets")
-	one, several := bucket != nil && !isNull(bucket), buckets != nil && !isNull(buckets)
+	buckets := valueOf(node, "buckets")
+	named := buckets != nil && !isNull(buckets)
 	roots = slices.DeleteFunc(slices.Clone(roots), func(r Root) bool { return r.Bucket == nil })
 	switch {
-	case one && several:
-		return &SettingsError{Line: buckets.Line, Message: name + " names bucket and buckets: name its buckets under buckets alone"}
-	case len(roots) == 0 && (one || several):
-		return &SettingsError{Line: cmp.Or(bucket, buckets).Line, Message: "roots declares no bucket root for " + name + ", so it takes no bucket"}
+	case len(roots) == 0 && named:
+		return &SettingsError{Line: buckets.Line, Message: "roots declares no bucket root for " + name + ", so it takes no buckets"}
 	case len(roots) == 0:
 		return nil
-	case several:
-		return environmentBuckets(name, buckets, defaults, roots, t)
+	case !named:
+		return &SettingsError{Line: node.Line, Message: "roots declares a bucket root for " + name + ", so it needs buckets, each with a url and credentials, its own or options', or the root names its environments"}
 	}
-	o := defaults
-	if one {
-		var err error
-		if o, err = bucketSettings(bucket, defaults); err != nil {
-			return err
-		}
-	}
-	if o.URL == "" || o.Credentials == nil {
-		return &SettingsError{Line: node.Line, Message: "roots declares a bucket root for " + name + ", so it needs bucket's url and credentials, its own or options', or the root names its environments"}
-	}
-	if i := slices.IndexFunc(roots, func(r Root) bool { return r.Bucket.Bucket != "" }); i >= 0 {
-		return &SettingsError{Line: node.Line, Message: fmt.Sprintf("root %s names bucket %s, and %s names one bucket: name its buckets under buckets", roots[i].Name, roots[i].Bucket.Bucket, name)}
-	}
-	t.Bucket = &o
-	return nil
+	return environmentBuckets(name, buckets, defaults, roots, t)
 }
 
 // environmentBuckets reads the buckets the environment named name names under buckets, node, each over defaults,
@@ -350,12 +333,9 @@ func namedBuckets(name string, node *yaml.Node, roots []Root, buckets map[string
 	return nil
 }
 
-// BucketsDriftInterval is how often t's environments look at the objects they published: its bucket's interval, or
-// the one its buckets share; zero leaves it to the installation.
+// BucketsDriftInterval is how often t's environments look at the objects they published: the interval its buckets
+// share; zero leaves it to the installation.
 func (t Target) BucketsDriftInterval() time.Duration {
-	if t.Bucket != nil {
-		return t.Bucket.DriftInterval
-	}
 	for _, o := range t.Buckets {
 		return o.DriftInterval
 	}

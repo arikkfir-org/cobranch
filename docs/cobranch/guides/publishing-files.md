@@ -28,6 +28,7 @@ delivery:
     bucket:
       docs:
         source: {artifact: site}
+        bucket: site
         prefix: docs/
         headers:
           "**": {Cache-Control: "public, max-age=300"}
@@ -35,20 +36,21 @@ delivery:
   environments:
     production:
       branches: [main]
-      bucket:
-        url: gs://example-bucket
-        credentials:
-          idToken:
-            audience: //iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/cobranch/providers/cobranch-deliveries
-            exchange:
-              url: https://sts.googleapis.com/v1/token
-              scope: https://www.googleapis.com/auth/devstorage.read_write
+      buckets:
+        site:
+          url: gs://example-bucket
+          credentials:
+            idToken:
+              audience: //iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/cobranch/providers/cobranch-deliveries
+              exchange:
+                url: https://sts.googleapis.com/v1/token
+                scope: https://www.googleapis.com/auth/devstorage.read_write
 ```
 
 - **`deleteAbsent` is on by default,** so the root must write its `prefix`. `prefix: ""` makes the whole bucket the root's: everything in it that the artifact lacks is deleted.
 - **Deletions come last,** once every file is written, and only under the prefix.
-- **Every environment delivers the root,** so each needs a `bucket`. Where branches have an environment that publishes no files, hold the root to those that do with `environments: [production]` on it.
-- **`bucket` is one bucket for every root, and deprecated.** Write `buckets` in its place, also for one bucket: see [several buckets](#several-buckets-in-one-environment).
+- **Every environment delivers the root,** so each names the root's bucket under its `buckets`. Where branches have an environment that publishes no files, hold the root to those that do with `environments: [production]` on it.
+- **The environment names its buckets under `buckets`,** and the root says which one with `bucket`, also where there is one: see [several buckets](#several-buckets-in-one-environment).
 - **A file takes every pattern that matches it,** in the order written, a later one's header over an earlier one's: `assets/app.js` is cached for a year, `index.html` for five minutes.
 
 ## A bundle named by its content, and the script that names it
@@ -74,6 +76,7 @@ delivery:
     bucket:
       bundle:
         source: {artifact: dist}
+        bucket: releases
         deleteAbsent: false
         headers:
           "bundles/**": {Cache-Control: "public, max-age=31536000, immutable"}
@@ -81,14 +84,15 @@ delivery:
   environments:
     production:
       branches: [main]
-      bucket:
-        url: gs://example-bucket
-        credentials:
-          idToken:
-            audience: //iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/cobranch/providers/cobranch-deliveries
-            exchange:
-              url: https://sts.googleapis.com/v1/token
-              scope: https://www.googleapis.com/auth/devstorage.read_write
+      buckets:
+        releases:
+          url: gs://example-bucket
+          credentials:
+            idToken:
+              audience: //iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/cobranch/providers/cobranch-deliveries
+              exchange:
+                url: https://sts.googleapis.com/v1/token
+                scope: https://www.googleapis.com/auth/devstorage.read_write
 ```
 
 - **A bundle is written once.** It is named by its content, so the next delivery finds it unchanged and skips it.
@@ -155,11 +159,11 @@ delivery:
 - **A bucket's name** is 1 to 40 lowercase letters, digits and `-`. It has its own `url` and `credentials`; `options.bucket` gives each what it leaves out.
 - **Every bucket root names one,** with `bucket: <name>`, also where the environment names a single bucket. A name an environment that delivers the root lacks is refused at the push.
 - **One identity signs in to them all.** Grant the environment's principal on each bucket, as [above](#signing-in-to-google-cloud-storage-with-an-id-token).
-- **`bucket` and `buckets` never go together** on one environment. To move from `bucket`, rename it to `buckets: {<name>: {…}}` and write `bucket: <name>` on each bucket root, in one change ([the design](../designs/bucket-delivery.md#moving-from-bucket-to-buckets)).
+- **An environment's own `bucket` key is refused.** It once named one bucket for every root; write `buckets: {<name>: {…}}` in its place, and `bucket: <name>` on each bucket root ([the design](../designs/bucket-delivery.md#the-one-bucket-an-environment-once-named)).
 
 ## Between deliveries
 
-Every `bucket.driftInterval` (the installation's drift interval by default), the prefix is synced again from the files the last delivery published: an object someone changed or removed is put back and, where the root deletes, one someone added is deleted.
+Every `driftInterval` of the environment's buckets (the installation's drift interval by default), the prefix is synced again from the files the last delivery published: an object someone changed or removed is put back and, where the root deletes, one someone added is deleted.
 
 ## Reading what a delivery published
 

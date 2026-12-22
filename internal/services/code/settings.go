@@ -385,6 +385,16 @@ func valueOf(node *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
+// keyOf is the node of key in mapping node, where its line is; nil when node has none.
+func keyOf(node *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return node.Content[i]
+		}
+	}
+	return nil
+}
+
 // isNull reports whether node is YAML's null: empty, ~ or null.
 func isNull(node *yaml.Node) bool {
 	return node.Kind == yaml.ScalarNode && node.Tag == "!!null"

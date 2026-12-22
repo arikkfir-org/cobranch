@@ -181,6 +181,7 @@ delivery:
     bucket:
       pages:
         source: {artifact: pages}
+        bucket: site
         prefix: pages/
         environments: [production]           # only these; every environment without the key
   environments:
@@ -190,12 +191,13 @@ delivery:
     production:
       branches: [main]
       image: { registry: example.com }
-      bucket: { url: gs://example-bucket, credentials: { idToken: { … } } }
+      buckets:
+        site: { url: gs://example-bucket, credentials: { idToken: { … } } }
 ```
 
 - **The list** holds one or more distinct environment names, no patterns. A name the same file's `environments` doesn't declare is refused when the file is pushed, with its line, as is any name in a file that declares no environments. The root's file is the branch's and the environments are `main`'s, so a name `main` doesn't declare yet is no error at delivery: no environment of that name exists to deliver it.
 - **An environment's delivery leaves the other roots out:** they aren't planned, rendered, looked at for drift or shown among its roots. A root it keeps doesn't wait for one it leaves out; a `dependsOn` that names a root the file doesn't declare is still refused.
-- **An environment needs a kind's settings only for the roots it delivers:** no `bucket` without a bucket root of its own, and so for `image` and `terraform`. A bucket or image root that does reach an environment with no bucket or registry still fails its delivery, and the reason names the key.
+- **An environment needs a kind's settings only for the roots it delivers:** no `buckets` without a bucket root of its own, and so for `image` and `terraform`. A bucket or image root that does reach an environment with no bucket or registry still fails its delivery, and the reason names the key.
 - **`kubernetes` goes by the file, not the environment:** while the file declares a Kubernetes root, every environment keeps its cluster and namespace, its own or the default, whether or not it delivers one. An environment a root is held away from then prunes it where it delivered it, and never moves to another cluster for it.
 - **An environment left with no root** delivers nothing and succeeds, as one whose file declares none.
 - **Holding a root away from an environment that delivered it** is, there, removing the root from the file: the next delivery prunes a Kubernetes root's objects and uninstalls a Helm root's release. What a Terraform, image or bucket root made stays, and the environment forgets the root: no look returns to it, and its teardown doesn't destroy it. Destroy a Terraform root's resources before holding it away.

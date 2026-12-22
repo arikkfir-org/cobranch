@@ -14,7 +14,8 @@ import (
 )
 
 // The parts of a /cobranch.yaml whose production environment publishes bucket root site, the artifact job ci/site
-// keeps: bucketFile joins a root's keys and an environment's bucket key to them.
+// keeps: bucketFile joins a root's keys, after which it names bucket web, and what the environment sets for that
+// bucket to them.
 const (
 	bucketJob    = "jobs:\n  ci/site:\n    on:\n      push: {}\n    script: make site\n    artifacts: [{source: /dist}]\n"
 	bucketSecret = "0190a3e8-7d0b-7c5e-9a51-3c1f2b6d4e70"
@@ -22,9 +23,9 @@ const (
 )
 
 func bucketFile(root, bucket string) string {
-	file := bucketJob + "delivery:\n  roots:\n    bucket:\n      site:\n" + root + "  environments:\n    production:\n      branches: [main]\n"
+	file := bucketJob + "delivery:\n  roots:\n    bucket:\n      site:\n" + root + "        bucket: web\n  environments:\n    production:\n      branches: [main]\n"
 	if bucket != "" {
-		file += "      bucket: " + bucket + "\n"
+		file += "      buckets: {web: " + bucket + "}\n"
 	}
 	return file
 }
@@ -40,14 +41,14 @@ func TestParseSettingsBucketRoot(t *testing.T) {
 		name, root, wantErr string
 		want                *code.BucketRoot
 	}{
-		{name: "an artifact under a prefix", root: source + "        prefix: docs/\n", want: &code.BucketRoot{Artifact: taken, Prefix: "docs/", DeleteAbsent: true}},
-		{name: "the whole bucket, written so", root: source + "        prefix: \"\"\n", want: &code.BucketRoot{Artifact: taken, DeleteAbsent: true}},
-		{name: "no prefix, deleting nothing", root: kept, want: &code.BucketRoot{Artifact: taken}},
+		{name: "an artifact under a prefix", root: source + "        prefix: docs/\n", want: &code.BucketRoot{Artifact: taken, Bucket: "web", Prefix: "docs/", DeleteAbsent: true}},
+		{name: "the whole bucket, written so", root: source + "        prefix: \"\"\n", want: &code.BucketRoot{Artifact: taken, Bucket: "web", DeleteAbsent: true}},
+		{name: "no prefix, deleting nothing", root: kept, want: &code.BucketRoot{Artifact: taken, Bucket: "web"}},
 		{name: "a prefix and headers, in the file's order", root: kept + "        prefix: site/${branch}/\n        headers:\n" +
 			"          \"**\": {Cache-Control: no-cache}\n" +
 			"          \"bundles/**\":\n            Cache-Control: \"public, max-age=31536000, immutable\"\n            Content-Type: application/gzip\n" +
 			"          \"*.txt\": {Content-Disposition: attachment, Content-Encoding: gzip, Content-Language: en}\n",
-			want: &code.BucketRoot{Artifact: taken, Prefix: "site/${branch}/", Headers: []code.HeaderRule{
+			want: &code.BucketRoot{Artifact: taken, Bucket: "web", Prefix: "site/${branch}/", Headers: []code.HeaderRule{
 				{Pattern: "**", Headers: code.ObjectHeaders{CacheControl: "no-cache"}},
 				{Pattern: "bundles/**", Headers: code.ObjectHeaders{CacheControl: "public, max-age=31536000, immutable", ContentType: "application/gzip"}},
 				{Pattern: "*.txt", Headers: code.ObjectHeaders{ContentDisposition: "attachment", ContentEncoding: "gzip", ContentLanguage: "en"}}}}},
@@ -95,9 +96,9 @@ func TestParseSettingsBucketRoot(t *testing.T) {
 	}
 }
 
-// TestParseSettingsBucketEnvironment reads where an environment publishes bucket roots, its bucket's URL and the
+// TestParseSettingsBucketEnvironment reads where an environment publishes bucket roots, a bucket's URL and the
 // credentials that sign in to it, its own over options', and refuses a store it can't publish to, a key written in
-// the file, and an environment that names no bucket for the roots the file declares.
+// the file, and an environment that names no buckets for the roots the file declares.
 func TestParseSettingsBucketEnvironment(t *testing.T) {
 	secret := uuid.MustParse(bucketSecret)
 	idToken := "{url: gs://example-bucket, credentials: {idToken: {audience: //iam.example.com/pool, exchange: {url: https://sts.example.com/v1/token, scope: storage}}}}"
@@ -116,19 +117,18 @@ func TestParseSettingsBucketEnvironment(t *testing.T) {
 			options: "  options:\n    bucket: " + strings.Replace(bucketKey, "{url", "{driftInterval: 1h, url", 1) + "\n",
 			want:    &code.BucketOptions{URL: "gs://example-bucket", Credentials: &code.BucketCredentials{KeySecretID: &secret}, DriftInterval: 5 * time.Minute}},
 		{name: "a drift interval too short", bucket: "{url: gs://example-bucket, driftInterval: 10s}",
-			wantErr: "line 16: driftInterval must be a duration such as 10m or 1h, from 1m to 24h"},
-		{name: "no bucket", wantErr: "line 15: roots declares a bucket root for production, so it needs bucket's url and credentials, its own or options', or the root names its environments"},
-		{name: "no credentials", bucket: "{url: gs://example-bucket}",
-			wantErr: "line 15: roots declares a bucket root for production, so it needs bucket's url and credentials, its own or options', or the root names its environments"},
+			wantErr: "line 17: driftInterval must be a duration such as 10m or 1h, from 1m to 24h"},
+		{name: "no buckets", wantErr: "line 16: roots declares a bucket root for production, so it needs buckets, each with a url and credentials, its own or options', or the root names its environments"},
+		{name: "no credentials", bucket: "{url: gs://example-bucket}", wantErr: "line 17: bucket web needs a url and credentials, its own or options'"},
 		{name: "another store", bucket: "{url: s3://example-bucket}",
-			wantErr: "line 16: url must be a bucket's, such as gs://example-bucket: Google Cloud Storage is the one store a bucket root publishes to"},
+			wantErr: "line 17: url must be a bucket's, such as gs://example-bucket: Google Cloud Storage is the one store a bucket root publishes to"},
 		{name: "a path in the URL", bucket: "{url: gs://example-bucket/site}",
-			wantErr: "line 16: url must be a bucket's, such as gs://example-bucket: Google Cloud Storage is the one store a bucket root publishes to"},
+			wantErr: "line 17: url must be a bucket's, such as gs://example-bucket: Google Cloud Storage is the one store a bucket root publishes to"},
 		{name: "a key in the file", bucket: "{url: gs://example-bucket, credentials: {key: '{\"type\": \"service_account\"}'}}",
-			wantErr: "line 16: credentials's key must be {secret: <a secret's ID>}"},
+			wantErr: "line 17: credentials's key must be {secret: <a secret's ID>}"},
 		{name: "a key and an ID token", bucket: "{url: gs://example-bucket, credentials: {key: {secret: " + bucketSecret + "}, idToken: {}}}",
-			wantErr: "line 16: credentials needs a key or an idToken, and not both"},
-		{name: "an unknown key", bucket: "{url: gs://example-bucket, prune: true}", wantErr: `line 16: bucket takes no "prune"`},
+			wantErr: "line 17: credentials needs a key or an idToken, and not both"},
+		{name: "an unknown key", bucket: "{url: gs://example-bucket, prune: true}", wantErr: `line 17: bucket takes no "prune"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -147,19 +147,19 @@ func TestParseSettingsBucketEnvironment(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := settings.Delivery.Targets[0].Bucket; !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("production's bucket = %+v, want %+v", got, tt.want)
+			if got := settings.Delivery.Targets[0].Buckets["web"]; !reflect.DeepEqual(&got, tt.want) {
+				t.Errorf("production's bucket web = %+v, want %+v", got, tt.want)
 			}
 		})
 	}
 }
 
-// TestParseSettingsBucketUndeclared refuses an environment's bucket in a file that declares no bucket root.
+// TestParseSettingsBucketUndeclared refuses an environment's buckets in a file that declares no bucket root.
 func TestParseSettingsBucketUndeclared(t *testing.T) {
 	file := "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n" +
-		"      kubernetes: {namespace: app}\n      bucket: " + bucketKey + "\n"
+		"      kubernetes: {namespace: app}\n      buckets: {web: " + bucketKey + "}\n"
 	_, err := code.ParseSettings([]byte(file))
-	if want := "/cobranch.yaml: line 9: roots declares no bucket root for production, so it takes no bucket"; err == nil || err.Error() != want {
+	if want := "/cobranch.yaml: line 9: roots declares no bucket root for production, so it takes no buckets"; err == nil || err.Error() != want {
 		t.Errorf("ParseSettings() = %v, want %q", err, want)
 	}
 }
@@ -176,7 +176,7 @@ func TestParseSettingsBucketPrefixes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			root := "        source: {artifact: dist}\n        prefix: \"" + tt.site + "\"\n      docs:\n        source: {artifact: dist}\n        prefix: \"" + tt.docs + "\"\n"
+			root := "        source: {artifact: dist}\n        bucket: web\n        prefix: \"" + tt.site + "\"\n      docs:\n        source: {artifact: dist}\n        prefix: \"" + tt.docs + "\"\n"
 			_, err := code.ParseSettings([]byte(bucketFile(root, bucketKey)))
 			if (tt.wantErr == "") != (err == nil) || err != nil && err.Error() != "/cobranch.yaml: "+tt.wantErr {
 				t.Errorf("ParseSettings() = %v, want %q", err, tt.wantErr)
@@ -186,9 +186,9 @@ func TestParseSettingsBucketPrefixes(t *testing.T) {
 }
 
 // TestParseSettingsBuckets reads the buckets an environment names under buckets, each over options', and the one
-// each bucket root names with its bucket key. It refuses bucket beside buckets, a root that names no bucket of an
-// environment that delivers it, and two roots under one prefix of one bucket; an environment that names one bucket
-// with its bucket key reads as it always did, and takes no root that names one.
+// each bucket root names with its bucket key. It refuses the bucket key an environment once took, with its line, a
+// root that names no bucket, or none of an environment that delivers it, and two roots under one prefix of one
+// bucket.
 func TestParseSettingsBuckets(t *testing.T) {
 	credentials := &code.BucketCredentials{KeySecretID: new(uuid.MustParse(bucketSecret))}
 	both := "      buckets:\n        web: " + bucketKey + "\n        files: {url: gs://example-files}\n"
@@ -206,14 +206,14 @@ func TestParseSettingsBuckets(t *testing.T) {
 		{name: "a root that names a bucket the environment lacks", roots: named("        bucket: web\n", "        bucket: cdn\n"), environment: both,
 			wantErr: "line 24: root docs must name one of production's buckets with its bucket key: files, web"},
 		{name: "a root that names none", roots: named("        bucket: web\n", "        deleteAbsent: false\n"), environment: both,
-			wantErr: "line 24: root docs must name one of production's buckets with its bucket key: files, web"},
-		{name: "a root another environment delivers", roots: named("        bucket: web\n        environments: [production]\n", "        environments: [dev]\n"),
-			environment: both + "    dev:\n      branches: [dev]\n      bucket: {url: gs://example-dev}\n",
+			wantErr: "line 17: docs needs a bucket: the name of one of its environments' buckets"},
+		{name: "a root another environment delivers", roots: named("        bucket: web\n        environments: [production]\n", "        bucket: cdn\n        environments: [dev]\n"),
+			environment: both + "    dev:\n      branches: [dev]\n      buckets: {cdn: {url: gs://example-dev}}\n",
 			wantBuckets: map[string]code.BucketOptions{"web": {URL: "gs://example-bucket", Credentials: credentials}, "files": {URL: "gs://example-files", Credentials: credentials}}},
-		{name: "bucket beside buckets", roots: named("        bucket: web\n", "        bucket: files\n"), environment: "      bucket: " + bucketKey + "\n" + both,
-			wantErr: "line 25: production names bucket and buckets: name its buckets under buckets alone"},
-		{name: "a root that names a bucket of an environment with one", roots: named("        bucket: web\n", ""), environment: "      bucket: " + bucketKey + "\n",
-			wantErr: "line 21: root site names bucket web, and production names one bucket: name its buckets under buckets"},
+		{name: "the bucket key it once took", roots: named("        bucket: web\n", "        bucket: files\n"), environment: "      bucket:\n        url: gs://example-bucket\n",
+			wantErr: "line 23: production names a bucket under bucket, which is read no more: name it under buckets, and have each bucket root name it with its bucket key"},
+		{name: "the bucket key it once took, beside buckets", roots: named("        bucket: web\n", "        bucket: files\n"), environment: both + "      bucket: " + bucketKey + "\n",
+			wantErr: "line 26: production names a bucket under bucket, which is read no more: name it under buckets, and have each bucket root name it with its bucket key"},
 		{name: "a bucket with no URL", roots: named("        bucket: web\n", "        bucket: files\n"), environment: "      buckets:\n        web: " + bucketKey + "\n        files: {}\n",
 			wantErr: "line 25: bucket files needs a url and credentials, its own or options'"},
 		{name: "one bucket with an interval beside one without", roots: named("        bucket: web\n", "        bucket: files\n"),
@@ -245,22 +245,21 @@ func TestParseSettingsBuckets(t *testing.T) {
 				t.Fatal(err)
 			}
 			production := settings.Delivery.Targets[0]
-			if production.Bucket != nil || !reflect.DeepEqual(production.Buckets, tt.wantBuckets) || settings.Delivery.Roots[0].Bucket.Bucket != "web" {
-				t.Errorf("production's buckets = %+v beside %+v, root site's %q, want %+v and web", production.Buckets, production.Bucket, settings.Delivery.Roots[0].Bucket.Bucket, tt.wantBuckets)
+			if !reflect.DeepEqual(production.Buckets, tt.wantBuckets) || settings.Delivery.Roots[0].Bucket.Bucket != "web" {
+				t.Errorf("production's buckets = %+v, root site's %q, want %+v and web", production.Buckets, settings.Delivery.Roots[0].Bucket.Bucket, tt.wantBuckets)
 			}
 		})
 	}
 }
 
-// TestBucketsDriftInterval is a target's bucket's interval, or the one its buckets share.
+// TestBucketsDriftInterval is the interval a target's buckets share.
 func TestBucketsDriftInterval(t *testing.T) {
 	tests := []struct {
 		name   string
 		target code.Target
 		want   time.Duration
 	}{
-		{name: "no bucket"},
-		{name: "one bucket", target: code.Target{Bucket: &code.BucketOptions{DriftInterval: time.Hour}}, want: time.Hour},
+		{name: "no buckets"},
 		{name: "several buckets' one interval", want: 5 * time.Minute,
 			target: code.Target{Buckets: map[string]code.BucketOptions{"web": {DriftInterval: 5 * time.Minute}, "files": {DriftInterval: 5 * time.Minute}}}},
 		{name: "several buckets that set none", target: code.Target{Buckets: map[string]code.BucketOptions{"web": {}, "files": {}}}},
