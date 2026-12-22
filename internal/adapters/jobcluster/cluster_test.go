@@ -733,6 +733,42 @@ func TestPods(t *testing.T) {
 	}
 }
 
+func TestWaitOf(t *testing.T) {
+	waits := func(name, reason, message string) corev1.ContainerStatus {
+		return corev1.ContainerStatus{Name: name, State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: reason, Message: message}}}
+	}
+	unscheduled := corev1.PodCondition{Type: corev1.PodScheduled, Status: corev1.ConditionFalse, Reason: corev1.PodReasonUnschedulable,
+		Message: "0/3 nodes are available: 3 Insufficient cpu."}
+	tests := []struct {
+		name   string
+		status corev1.PodStatus
+		want   *jobs.PodWait
+	}{
+		{name: "pending, nothing said yet", status: corev1.PodStatus{Phase: corev1.PodPending}},
+		{name: "scheduled and starting", status: corev1.PodStatus{Phase: corev1.PodPending,
+			Conditions:        []corev1.PodCondition{{Type: corev1.PodScheduled, Status: corev1.ConditionTrue}},
+			ContainerStatuses: []corev1.ContainerStatus{waits("main", "ContainerCreating", "")}}},
+		{name: "running", status: corev1.PodStatus{Phase: corev1.PodRunning,
+			ContainerStatuses: []corev1.ContainerStatus{{Name: "main", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}}}},
+		{name: "no node fits it", status: corev1.PodStatus{Phase: corev1.PodPending, Conditions: []corev1.PodCondition{unscheduled}},
+			want: &jobs.PodWait{Reason: jobs.PodUnscheduled, Message: "0/3 nodes are available: 3 Insufficient cpu."}},
+		{name: "an image it can't pull", status: corev1.PodStatus{Phase: corev1.PodPending,
+			ContainerStatuses: []corev1.ContainerStatus{waits("main", "ImagePullBackOff", `Back-off pulling image "example.com/none:1"`)}},
+			want: &jobs.PodWait{Reason: jobs.PodImageUnpulled, Message: `main: ImagePullBackOff: Back-off pulling image "example.com/none:1"`}},
+		{name: "a container the kubelet can't create", status: corev1.PodStatus{Phase: corev1.PodPending,
+			InitContainerStatuses: []corev1.ContainerStatus{waits("cobranch-checkout", "CreateContainerConfigError", `secret "x" not found`)}},
+			want: &jobs.PodWait{Reason: jobs.PodContainerUnmade, Message: `cobranch-checkout: CreateContainerConfigError: secret "x" not found`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := outcomeOf(&corev1.Pod{Status: tt.status}).Wait
+			if (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
+				t.Errorf("outcomeOf().Wait = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestLogs(t *testing.T) {
 	ctx := context.Background()
 	client := fake.NewClientset()

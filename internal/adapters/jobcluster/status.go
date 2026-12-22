@@ -66,7 +66,35 @@ func outcomeOf(pod *corev1.Pod) runner.Pod {
 	case corev1.PodFailed:
 		return runner.Pod{Outcome: runner.Failed, Reason: failureOf(pod)}
 	}
-	return runner.Pod{Outcome: runner.Pending}
+	return runner.Pod{Outcome: runner.Pending, Wait: waitOf(pod)}
+}
+
+// unpulledReasons and unmadeReasons are the reasons a container waits that no time alone mends: its image can't be
+// pulled, or the kubelet can't create it.
+var (
+	unpulledReasons = []string{"ImagePullBackOff", "ErrImagePull", "InvalidImageName", "ErrImageNeverPull"}
+	unmadeReasons   = []string{"CreateContainerConfigError", "CreateContainerError", "RunContainerError"}
+)
+
+// waitOf is why the cluster hasn't started a pending pod: no node takes it, or the first of its containers whose image
+// can't be pulled or that can't be created; nil for a pod that starts or runs.
+func waitOf(pod *corev1.Pod) *jobs.PodWait {
+	for _, c := range pod.Status.Conditions {
+		if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse && c.Reason == corev1.PodReasonUnschedulable {
+			return &jobs.PodWait{Reason: jobs.PodUnscheduled, Message: c.Message}
+		}
+	}
+	for _, c := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+		w := c.State.Waiting
+		switch {
+		case w == nil:
+		case slices.Contains(unpulledReasons, w.Reason):
+			return &jobs.PodWait{Reason: jobs.PodImageUnpulled, Message: c.Name + ": " + w.Reason + ": " + w.Message}
+		case slices.Contains(unmadeReasons, w.Reason):
+			return &jobs.PodWait{Reason: jobs.PodContainerUnmade, Message: c.Name + ": " + w.Reason + ": " + w.Message}
+		}
+	}
+	return nil
 }
 
 // stepsOf is each of the pod's containers as a step of its run, in the order they run: its init containers', the

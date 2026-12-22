@@ -75,6 +75,15 @@ func (s *store) FailStart(_ context.Context, _ uuid.UUID, failed jobs.FailedStar
 	return nil
 }
 
+func (s *store) KeepPodWait(_ context.Context, _ uuid.UUID, failed *jobs.FailedStart) error {
+	if failed == nil {
+		s.events = append(s.events, "its pod no longer waits")
+		return nil
+	}
+	s.events = append(s.events, fmt.Sprintf("its pod waits since %s, stalled %t: %s (%s)", failed.Since.Format("15:04"), failed.Stalled, failed.Reason, failed.Error))
+	return nil
+}
+
 func (s *store) MarkRunning(context.Context, uuid.UUID) (bool, error) {
 	if s.ended {
 		return false, nil
@@ -686,6 +695,48 @@ func TestFollow(t *testing.T) {
 				t.Fatalf("Follow() = %v, want %q", err, tt.wantErr)
 			}
 			checkSwept(t, s, c, a, tt.wantEvents, tt.wantCluster, tt.wantLogs)
+		})
+	}
+}
+
+// TestFollowPodWaits keeps what a running run's pod waits for when it changes: first seen, stalled, and gone.
+func TestFollowPodWaits(t *testing.T) {
+	org := id("0001")
+	running := func(startedAgo time.Duration) runner.Running {
+		return runner.Running{ID: id("aaaa"), OrgID: org, RepoID: id("0002"), StartedAt: now.Add(-startedAgo)}
+	}
+	unscheduled := jobs.PodWait{Reason: jobs.PodUnscheduled, Message: "0/3 nodes are available"}
+	waiting := func(r runner.Running, ago time.Duration, stalled bool) runner.Running {
+		r.PodWait = &jobs.StartProblem{Reason: jobs.PodUnscheduled, Since: now.Add(-ago), Stalled: stalled}
+		return r
+	}
+	tests := []struct {
+		name       string
+		running    runner.Running
+		pod        runner.Pod
+		wantEvents []string
+	}{
+		{name: "a pod the cluster can't schedule says so", running: running(time.Minute), pod: runner.Pod{Outcome: runner.Pending, Wait: &unscheduled},
+			wantEvents: []string{"its pod waits since " + now.Format("15:04") + ", stalled false: The cluster has no node for its pod (0/3 nodes are available)"}},
+		{name: "a pod that still waits says nothing more", running: waiting(running(2*time.Minute), time.Minute, false), pod: runner.Pod{Outcome: runner.Pending, Wait: &unscheduled}},
+		{name: "a pod that waited ten minutes is stalled", running: waiting(running(11*time.Minute), 10*time.Minute, false), pod: runner.Pod{Outcome: runner.Pending, Wait: &unscheduled},
+			wantEvents: []string{"its pod waits since " + now.Add(-10*time.Minute).Format("15:04") +
+				", stalled true: The cluster has no node for its pod (0/3 nodes are available)"}},
+		{name: "a pod that starts after it waited forgets it", running: waiting(running(11*time.Minute), 10*time.Minute, true), pod: runner.Pod{Outcome: runner.Pending},
+			wantEvents: []string{"its pod no longer waits"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{running: []runner.Running{tt.running}}
+			c := &cluster{pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{org: {id("aaaa"): tt.pod}}}
+			svc := runner.NewService(s, c, vault{}, archive{}, &poster{}, authz{}, settings)
+			svc.SetClock(func() time.Time { return now })
+			if err := svc.Follow(context.Background()); err != nil {
+				t.Fatalf("Follow() = %v", err)
+			}
+			if !slices.Equal(s.events, tt.wantEvents) || len(c.events) != 0 {
+				t.Errorf("store events = %q, cluster events = %q, want %q and none", s.events, c.events, tt.wantEvents)
+			}
 		})
 	}
 }

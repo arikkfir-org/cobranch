@@ -226,7 +226,11 @@ func (s *Service) settle(ctx context.Context, d Delivery, root *Root, pod runner
 	case elapsed > timeout+lateSlack:
 		return s.endRoot(ctx, d, root, RootFailed, because("its pod timed out after "+timeout.String()+" without running"), true)
 	}
-	return nil
+	failed, changed := jobs.NextPodWait(pod.Wait, root.PodWait, s.now(), root.StartedAt.Add(timeout+lateSlack))
+	if !changed {
+		return nil
+	}
+	return wrapIf(s.store.KeepRootPodWait(ctx, root.ID, failed), "keeping what the pod of delivery "+d.ID.String()+"'s root "+root.Name+" waits for")
 }
 
 // endRoot ends a root in state, for the reason its pod's logs give, if it had a pod, whose logs it keeps and which

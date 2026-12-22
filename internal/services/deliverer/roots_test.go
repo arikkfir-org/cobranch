@@ -12,6 +12,7 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -161,6 +162,10 @@ func rootsThatFail() []rootsCase {
 			pods: map[string]runner.Pod{"edge": {}},
 			want: []string{"root infra failed: its pod vanished", "root crds skipped: it depends on root infra, which didn't succeed",
 				"root app skipped: it depends on root crds, which didn't succeed"}},
+		{name: "a pod the cluster can't schedule says so, and its root goes on waiting for it",
+			states: map[string]deliverer.RootState{"infra": succeeded, "edge": succeeded, "crds": running}, startedAgo: time.Minute,
+			pods: map[string]runner.Pod{"crds": {Wait: &jobs.PodWait{Reason: jobs.PodUnscheduled, Message: "0/3 nodes are available"}}},
+			want: []string{"root crds's pod waits, stalled false: The cluster has no node for its pod (0/3 nodes are available)"}},
 		{name: "a pod not seen yet is given time", states: map[string]deliverer.RootState{"infra": running, "edge": running},
 			startedAgo: 30 * time.Second, want: nil},
 		{name: "a pod that outlived its timeout fails its root", states: map[string]deliverer.RootState{"infra": succeeded, "edge": succeeded, "crds": running},
