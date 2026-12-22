@@ -270,14 +270,17 @@ type applyCase struct {
 
 // applyCases are TestDriverSaysHowAnApplyEnded's.
 func applyCases() []applyCase {
-	complete := func(address string) string {
-		return `{"@message":"` + address + `: Creation complete","type":"apply_complete","hook":{"resource":{"addr":"` + address + `"},"action":"create"}}` + "\n"
+	// complete is the event of one action's completion: Terraform applies a replacement as a delete and a create, each
+	// with its own events (ResourceInstanceChange.Simplify).
+	complete := func(address, action string) string {
+		return `{"@message":"` + address + `: ` + action + ` complete","type":"apply_complete","hook":{"resource":{"addr":"` + address + `"},"action":"` +
+			action + `"}}` + "\n"
 	}
 	const quota = `{"@message":"Error: Quota exceeded","type":"diagnostic","diagnostic":{"severity":"error","summary":"Quota exceeded",` +
 		`"detail":"The zone holds\n100 records.","address":"example_record.www"}}` + "\n"
 	return []applyCase{
 		{name: "an apply that succeeds applied every resource, and reads the outputs",
-			apply: complete("example_network.this") + "not an event\n" + complete("example_record.www"),
+			apply: complete("example_network.this", "create") + "not an event\n" + complete("example_record.www", "create"),
 			output: `{"url":{"sensitive":false,"value":"https://example.com"},"token":{"sensitive":true,"value":"s3cret"},"ports":{"value":[80, 443]},"none":{"value":null},` +
 				`"long":{"value":"` + strings.Repeat("é", code.MaxTerraformTextBytes) + `"}}`,
 			wantState:     code.TerraformApplied,
@@ -285,12 +288,17 @@ func applyCases() []applyCase {
 			wantOutputs: []string{"long=" + strings.Repeat("é", code.MaxTerraformTextBytes/2-2) + "…", "none=null", "ports=[80,443]", "token (sensitive)",
 				"url=https://example.com"}},
 		{name: "an apply that fails says which resource failed, with Terraform's error, and which it never reached", exit: "1",
-			apply: complete("example_network.this") + `{"@message":"failed","type":"apply_errored","hook":{"resource":{"addr":"example_record.www"}}}` +
+			apply: complete("example_network.this", "create") + `{"@message":"failed","type":"apply_errored","hook":{"resource":{"addr":"example_record.www"}}}` +
 				"\n" + quota + `{"type":"diagnostic","diagnostic":{"severity":"error","summary":"Later"}}`,
 			wantState: code.TerraformFailed, wantErr: "/terraform apply exited 1: Quota exceeded",
 			wantResources: []string{"example_network.this applied ", "example_record.www failed Quota exceeded: The zone holds 100 records.",
 				"example_disk.data unreached "}},
-		{name: "a replacement the apply left between its actions failed", exit: "1", apply: complete("example_disk.data"),
+		{name: "a replacement whose delete and create completed applied, though a later resource failed", exit: "1",
+			apply: complete("example_disk.data", "delete") + complete("example_disk.data", "create") +
+				`{"@message":"failed","type":"apply_errored","hook":{"resource":{"addr":"example_network.this"}}}` + "\n",
+			wantState: code.TerraformFailed, wantErr: "/terraform apply exited 1",
+			wantResources: []string{"example_network.this failed ", "example_record.www unreached ", "example_disk.data applied "}},
+		{name: "a replacement the apply left between its actions failed", exit: "1", apply: complete("example_disk.data", "delete"),
 			wantState: code.TerraformFailed, wantErr: "/terraform apply exited 1",
 			wantResources: []string{"example_network.this unreached ", "example_record.www unreached ",
 				"example_disk.data failed The apply stopped between its actions."}},
