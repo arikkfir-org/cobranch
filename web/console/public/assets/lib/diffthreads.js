@@ -20,7 +20,7 @@ const linesOf = (a) => a.endLine > a.startLine ? "Lines " + a.startLine + "–" 
 // lineKey names the line an anchor ends on, which its thread shows under.
 const lineKey = (a) => a.sha + "\n" + a.path + "\n" + a.endLine;
 
-// lineThreads reads the threads on lines of conversation c (a branch's subject) and follows them. It answers what a
+// lineThreads reads the threads on lines of conversation c (a branch's subject). It answers what a
 // diff draws them with:
 //   - top(paths) is the element that heads a file's card: it takes every thread on the files at paths, folded, and
 //     the lines drawn after it take theirs back;
@@ -30,7 +30,8 @@ const lineKey = (a) => a.sha + "\n" + a.path + "\n" + a.endLine;
 //   - tally(paths) is how many on the files at paths are open and how many resolved (Badge/Threads), and
 //     listen(key, fn) calls fn after each change of a thread; key names what fn paints, so the same part drawn again
 //     replaces its fn;
-//   - until(el) stops following once el, which shows the diff, has left the page, or never joined it.
+//   - follow(el) applies the chat's updates as they come, until el, which shows the diff, has left the page, or
+//     never joined it.
 export async function lineThreads(c) {
   const stop = new AbortController();
   const held = new Map(), byLine = new Map(), rows = new Map(), tops = new Map(), listeners = new Map();
@@ -71,7 +72,6 @@ export async function lineThreads(c) {
     if (!page.next || n === pages) break;
     page = await apiPage(page.next);
   }
-  followChat(c.chat, after, board.apply, h("div", {}, h("p", {})), stop.signal);
   return {
     top: (paths) => {
       const el = tops.get(paths[0]) || h("div", { class: "diff-threads" });
@@ -87,7 +87,8 @@ export async function lineThreads(c) {
     countAt: (sha, path) => [...held.values()].filter((w) => w.v.t.anchor.sha === sha && w.v.t.anchor.path === path).length,
     tally: (paths) => on(paths).reduce((counts, w) => { counts[w.v.t.resolvedAt ? "resolved" : "open"]++; return counts; }, { open: 0, resolved: 0 }),
     listen: (key, fn) => listeners.set(key, fn),
-    until: (el) => {
+    follow: (el) => {
+      followChat(c.chat, after, board.apply, h("div", {}, h("p", {})), stop.signal);
       let shown = false, waited = 0;
       const timer = setInterval(() => {
         shown ||= el.isConnected;

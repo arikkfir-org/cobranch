@@ -437,7 +437,13 @@ export function threadBoard(s, o) {
     const close = () => { v.reply.remove(); v.reply = null; };
     v.reply = composerBox("Reply in Markdown", "Reply", { ask: s.ask, button: "Reply", cancel: close }, (text, picker, done) => {
       const was = atBottom();
-      return api("POST", chat + "/threads/" + v.t.id + "/messages", { body: text.value, ...asking(picker) }).then((m) => { close(); message(v, m); keepDown(was); }).finally(done);
+      return api("POST", chat + "/threads/" + v.t.id + "/messages", { body: text.value, ...asking(picker) }).then((m) => {
+        close();
+        message(v, m);
+        keepDown(was);
+        // A reply changes its thread's version, which Resolve sends; the chat's updates bring it if this read fails.
+        return api("GET", chat + "/threads/" + v.t.id).then(place, () => {});
+      }).finally(done);
     }, (err) => fail(err, v));
     v.reply.classList.add("app-pane-reply");
     v.el.append(v.reply);

@@ -82,7 +82,7 @@ async function diffParts(url, at, drafting, chat, viewed, missing, folds, whites
   const cards = h("div", { class: "diff-cards" });
   const unread = threads && threads.failed ? banner("warning", null, "The branch's threads on these lines couldn't be read: " + threads.failed.message) : null;
   if (unread) threads = null;
-  if (threads) threads.until(cards);
+  if (threads) threads.follow(cards);
   const unmarked = marks && marks.failed ? banner("warning", null, "Your Viewed marks couldn't be read: " + marks.failed.message) : null;
   if (unmarked) marks = null;
   // Why a mark didn't change, once one didn't.

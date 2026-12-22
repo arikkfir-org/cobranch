@@ -112,12 +112,16 @@ globalThis.fetch = (url, options = {}) => {
   if (options.method === "PATCH") {
     const id = path.split("/").pop();
     const body = JSON.parse(options.body);
-    return answer({ ...threads.find((t) => t.id === id), messages: undefined, resolvedAt: body.resolved ? "2026-12-18T12:00:00Z" : null, version: 2 });
+    // The API refuses a change that names another version of the thread than it holds.
+    if (options.headers["If-Match"] !== `"${threads.find((t) => t.id === id).version}"`) return Promise.resolve({ status: 412, ok: false, headers: { get: () => null }, json: async () => ({ detail: "The thread changed." }) });
+    return answer({ ...threads.find((t) => t.id === id), messages: undefined, resolvedAt: body.resolved ? "2026-12-18T12:00:00Z" : null, version: threads.find((t) => t.id === id).version + 1 });
   }
   if (options.method === "POST") {
     posted.push(path);
+    threads.find((t) => t.id === path.split("/").at(-2)).version++; // a reply changes its thread's version
     return answer(message("new", JSON.parse(options.body).body));
   }
+  if (path.includes("/chat/threads/")) return answer({ ...threads.find((t) => t.id === path.split("/").pop()), messages: undefined });
   if (path.endsWith("/chat")) return answer({ threads, updatesCursor: "c1" });
   if (path.endsWith("/chat/updates")) return new Promise((resolve) => { update = (u) => resolve({ status: 200, ok: true, headers: { get: () => null }, json: async () => ({ updates: [u], updatesCursor: "c2" }) }); });
   if (path.endsWith("/diff")) return answer({ base: "b0", head: "h1", additions: 3, deletions: 3, filesLeftOut: 0, files });
@@ -256,5 +260,5 @@ test("replying and resolving under the line", async () => {
   await tick();
   assert.deepEqual(tallied.tally(["a.go"]), { open: 0, resolved: 1 });
   assert.ok(find(view, hasClass("app-thread-messages")).hidden);
-  assert.equal(calls, 1);
+  assert.equal(calls, 2); // the thread read again after the reply, then resolved
 });
