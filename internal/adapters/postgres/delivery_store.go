@@ -169,8 +169,8 @@ func (s *DeliveryStore) MarkRendering(ctx context.Context, deliveryID uuid.UUID)
 	return marked, err
 }
 
-// SayDoing says what a rendering delivery's roots are doing, on the delivery and on its target's annotation
-// (deliverer.Store).
+// SayDoing says what a rendering delivery's roots are doing, on the delivery and, for a delivery of a commit, on
+// its target's annotation (deliverer.Store).
 func (s *DeliveryStore) SayDoing(ctx context.Context, deliveryID uuid.UUID, doing string) error {
 	return s.db.Everywhere(controllerQueues).Transact(ctx, "saying what the delivery's roots are doing", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		row, err := q.SayDeliveryDoing(ctx, doing, deliveryID)

@@ -115,6 +115,26 @@ func (f *deliveryFixture) checkLook(t *testing.T, look, d deliverer.Delivery) {
 	}
 }
 
+// checkLookSaysDoing has a rendering look say what its roots are doing, as its reason, and nothing once they are
+// done, so that it ends with no reason of its own; its commit's annotation stays its delivery's.
+func (f *deliveryFixture) checkLookSaysDoing(t *testing.T, look deliverer.Delivery) {
+	t.Helper()
+	ctx := context.Background()
+	annotation := f.note(t, look.RepoID, shaA, "delivery/prod")
+	for _, doing := range []string{"copying images", ""} {
+		if err := f.d.SayDoing(ctx, look.ID, doing); err != nil {
+			t.Fatalf("SayDoing(%q) of a look = %v", doing, err)
+		}
+		const reasons = "SELECT count(*) FROM deliveries WHERE id = $1 AND reason = $2"
+		if count(t, f.pool, reasons, look.ID, doing) != 1 {
+			t.Errorf("the look's reason isn't %q, which its roots are doing", doing)
+		}
+		if got := f.note(t, look.RepoID, shaA, "delivery/prod"); got != annotation {
+			t.Errorf("the annotation while the look says %q = %q, want it as its delivery left it, %q", doing, got, annotation)
+		}
+	}
+}
+
 // TestDeliveryStoreLooksAtImages has the schedule queue a look at the images an environment published once their
 // drift interval passed: a resync whose image roots are the delivery's, each held to the digest it recorded. A look
 // whose pods copied again to a tag that had moved ends with the environment in sync and says what had drifted, and
@@ -133,6 +153,7 @@ func TestDeliveryStoreLooksAtImages(t *testing.T) {
 	repaired[0].Destinations[1].State, repaired[0].Destinations[1].ReplacedDigest = code.ImageCopied, otherDigest
 	look, _ := f.runImages(t, repaired)
 	f.checkLook(t, look, d)
+	f.checkLookSaysDoing(t, look)
 	f.wantState(t, d.EnvironmentID, code.InSync, "while a look at its images runs")
 	working, err := f.d.Working(ctx)
 	if err != nil || len(working) != 1 || !working[0].Images || working[0].Terraform || working[0].Kind != code.Resync {

@@ -1544,9 +1544,9 @@ func (q *Queries) RootRendersLength(ctx context.Context, deliveryID uuid.UUID) (
 const sayDeliveryDoing = `-- name: SayDeliveryDoing :one
 UPDATE deliveries d SET reason = $1
 FROM environments e, delivery_targets t
-WHERE d.id = $2 AND d.state = 'rendering' AND d.kind = 'deliver' AND d.reason <> $1 AND e.id = d.environment_id
-  AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name
+WHERE d.id = $2 AND d.state = 'rendering' AND d.reason <> $1 AND e.id = d.environment_id AND t.principal_id = e.target_id
+RETURNING d.org_id, d.repo_id, (CASE WHEN d.kind = 'deliver' THEN coalesce(d.sha, '') ELSE '' END)::text AS sha, e.target_id,
+    t.name AS target_name
 `
 
 type SayDeliveryDoingRow struct {
@@ -1557,8 +1557,9 @@ type SayDeliveryDoingRow struct {
 	TargetName string
 }
 
-// SayDeliveryDoing says what the roots of a delivery of a commit are doing while it renders, as its reason, and
-// answers its commit and its target for the annotation; no row when it says so already.
+// SayDeliveryDoing says what the roots of a delivery are doing while it renders, as its reason, and answers its
+// target and, for a delivery of a commit, its commit, for the annotation, which a look leaves alone; no row when it
+// says so already.
 func (q *Queries) SayDeliveryDoing(ctx context.Context, doing string, iD uuid.UUID) (SayDeliveryDoingRow, error) {
 	row := q.db.QueryRow(ctx, sayDeliveryDoing, doing, iD)
 	var i SayDeliveryDoingRow
