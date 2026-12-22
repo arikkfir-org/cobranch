@@ -508,8 +508,8 @@ func releaseSettings(node *yaml.Node, h *HelmRoot) error {
 		}
 	}
 	if n := valueOf(node, "namespace"); n != nil && !isNull(n) {
-		// A release stays in one namespace whatever commit it delivers.
-		if h.Namespace, err = templated(n, "namespace", []string{"commit", "commit.short"}); err != nil {
+		// A release stays in one namespace whatever commit or tag it delivers.
+		if h.Namespace, err = templated(n, "namespace", []string{"commit", "commit.short", "tag"}); err != nil {
 			return err
 		}
 	}

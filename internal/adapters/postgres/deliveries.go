@@ -73,7 +73,8 @@ func queueBranch(ctx context.Context, q *queries.Queries, e jobs.Event, branch s
 }
 
 // queueRef queues a delivery of tip, the commit of d's event, to each of targets: d names the branch or the tag
-// delivered, and a target whose reachableFrom branch doesn't reach the commit gets a delivery that failed, saying so.
+// delivered, and a target whose reachableFrom branch doesn't reach the commit gets a delivery that failed, saying so,
+// or, before a tag has made its environment, its annotation on the commit failed, saying so.
 func queueRef(ctx context.Context, q *queries.Queries, d pushDelivery, tip branchTip, targets []code.Target) error {
 	e := d.event
 	orgID, err := q.CommitOrg(ctx, e.RepoID, e.SHA)
@@ -693,7 +694,7 @@ func queuePushDelivery(ctx context.Context, q *queries.Queries, d pushDelivery) 
 // environmentOf finds the target's live environment of the push's branch, or makes it in the namespace the push
 // planned: refused, saying why, when that namespace is no DNS label or another live environment holds it in the
 // target's cluster. A live environment without a namespace, made of Terraform roots alone, takes the one the push
-// planned, refused the same way.
+// planned, refused the same way. A tag its reachableFrom branch doesn't reach makes none: it is refused, saying so.
 func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targetID uuid.UUID) (queries.Environment, string, error) {
 	labels, err := namespaceLabels(d.target)
 	if err != nil {
@@ -711,6 +712,9 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return env, "", fmt.Errorf("finding %s: %w", d.environment(), err)
+	}
+	if d.unreachable != "" {
+		return env, capitalize(d.unreachable), nil
 	}
 	if d.namespace == "" && (d.target.Namespace != "" || d.target.NamespaceOmitted) && d.planErr != nil {
 		return env, capitalize(d.planErr.Error()), nil

@@ -10309,7 +10309,7 @@ paths:
   /orgs/{org}/repos/{repo}/environments/{environment}/redeliver:
     post:
       operationId: redeliver
-      summary: Queues a delivery of the head of one of the repository's environments' branch for the viewer, superseding its deliveries that haven't started applying; takes delivery.run. A paused environment answers 409 environment.paused.
+      summary: Queues a delivery of the head of one of the repository's environments' branch, or of the tag an environment of tags was last given, for the viewer, superseding its deliveries that haven't started applying; takes delivery.run. A paused environment answers 409 environment.paused.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -10370,7 +10370,7 @@ paths:
   /orgs/{org}/repos/{repo}/environments/{environment}/resume:
     post:
       operationId: resumeEnvironment
-      summary: Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head; takes delivery.run. One that isn't paused answers 409 environment.not_paused.
+      summary: Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head, or of the tag it was last given; takes delivery.run. One that isn't paused answers 409 environment.not_paused.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"

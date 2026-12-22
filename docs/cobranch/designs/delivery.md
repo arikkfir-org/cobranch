@@ -228,8 +228,9 @@ delivery:
   never both, and the file's check refuses one that names both, or neither, at its line.
 - **`reachableFrom`** names one branch, beside `tags` only: a tag whose commit that branch doesn't reach gets a
   delivery that fails at once, saying `tag v1.2.0 names commit 3b7d0c4, which main doesn't reach: environment release
-  delivers only tags of commits on main`, and nothing of it runs; the environment keeps what it runs. Without it, any
-  tag that matches is delivered, wherever its commit is.
+  delivers only tags of commits on main`, and nothing of it runs; the environment keeps what it runs. Before a tag has
+  reached the environment, none is made, and the target's annotation on the commit fails, saying the same. Without it,
+  any tag that matches is delivered, wherever its commit is.
 - **One environment, whatever tag.** A target that delivers tags has one environment, with no branch, as `production`
   is one for `main`; it is made with the first tag that reaches it, and its ID stays, so a grant by `environment_id`
   holds across versions. Each tag's delivery replaces what the one before delivered, as each push to a branch does,

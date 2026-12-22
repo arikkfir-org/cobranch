@@ -63,6 +63,13 @@ func TestGitStoreQueuesTagDeliveries(t *testing.T) {
 	olivia := person("Olivia", "olivia@example.com")
 	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, olivia)),
 		tip(t, "main", "blob-1", tagDeliveryFile))
+	f.tagPush(t, "v0.9.0", git.ZeroSHA, shaD, commit(shaD, olivia, shaA))
+	if got := f.deliveries(t, repo); slices.ContainsFunc(got, func(line string) bool { return strings.Contains(line, " release ") }) {
+		t.Fatalf("after a first tag main doesn't reach, deliveries = %q, want none to release, which it doesn't make", got)
+	}
+	if got := f.note(t, repo, shaD, "delivery/release"); !strings.HasPrefix(got, "failed: Tag v0.9.0 names commit ddddddd") {
+		t.Errorf("the first unreachable tag's annotation = %q, want it failed for the tag", got)
+	}
 	unreachable := "tag v2.0.0 names commit ccccccc, which main doesn't reach: environment release delivers only tags of commits on main"
 	steps := []struct {
 		name string

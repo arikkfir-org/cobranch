@@ -255,11 +255,11 @@ var jobTools = []Tool{
 	{Name: "read_delivery_logs", Operation: "getDeliveryLogs", Defaults: logLines,
 		Description: "Every log of a delivery's roots, by root in the order it planned them, each root's preparation first: the last 200 lines of each, or 200 of each from line fromLine, counted from 1; lineCount asks for another number."},
 	{Name: "redeliver_environment", Operation: "redeliver",
-		Description: "Queues a delivery of the head of an environment's branch, superseding its deliveries that haven't started applying, and answers it; takes delivery.run."},
+		Description: "Queues a delivery of the head of an environment's branch, or of the tag an environment of tags was last given, superseding its deliveries that haven't started applying, and answers it; takes delivery.run."},
 	{Name: "pause_environment", Operation: "pauseEnvironment",
 		Description: "Pauses an environment, which then takes no delivery until resumed, cancelling those that haven't started applying; takes delivery.run."},
 	{Name: "resume_environment", Operation: "resumeEnvironment",
-		Description: "Resumes a paused environment and queues a delivery of its branch's head; takes delivery.run."},
+		Description: "Resumes a paused environment and queues a delivery of its branch's head, or of the tag it was last given; takes delivery.run."},
 	{Name: "start_delivery", Operation: "startDelivery",
 		Description: "Starts a delivery that waits for a member because its commit was pushed from outside the organization; takes delivery.run."},
 }

@@ -94,6 +94,9 @@ func TestParseSettingsTagRefusals(t *testing.T) {
 			wantErr: "/cobranch.yaml: line 9: release delivers tags, so its namespace takes no ${branch} or ${branch.slug}"},
 		{name: "a namespace of ${tag}", settings: manifestsFile("        namespace: shop-${tag}\n"),
 			wantErr: "/cobranch.yaml: line 9: a namespace takes no ${tag}: an environment keeps one namespace"},
+		{name: "a Helm root's namespace of ${tag}", settings: "delivery:\n  roots:\n    helm:\n      web:\n        path: chart\n        namespace: shop-${tag}\n" +
+			"        environments: [release]\n  environments:\n" + release,
+			wantErr: "/cobranch.yaml: line 6: a namespace takes no ${tag}: an environment keeps one namespace"},
 		{name: "a URL of ${branch}", settings: manifestsFile("        namespace: shop\n        url: https://${branch}.example.com\n"),
 			wantErr: "/cobranch.yaml: line 10: release delivers tags, so its url takes no ${branch} or ${branch.slug}"},
 		{name: "a URL of ${tag}", settings: manifestsFile("        namespace: shop\n        url: https://${tag}.example.com\n"),
