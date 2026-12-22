@@ -280,6 +280,9 @@ flowchart LR
   `configured`; the window is one request.
 - **A Kubernetes root's actions are those of its own apply.** The delivery applies the whole render once more before it
   prunes; that apply records nothing, as it changes nothing the roots' applies didn't.
+- **A root applied again records its last apply only.** A Kubernetes root whose apply is taken again, as the
+  controller stopped before recording it or its lease lapsed, finds what the first attempt created or configured
+  already applied, and lists those objects `unchanged`.
 - **A Helm root's actions compare manifests,** as Helm says nothing of what an upgrade changed: an object whose
   manifest is the same may still have been put back by Helm where someone changed it live.
 - **A pruned object is listed under the root that applied it,** as the inventory names it. One whose root the commit
