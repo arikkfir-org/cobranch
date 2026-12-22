@@ -152,7 +152,8 @@ func (s *DeliveryStore) MoveToOwnCluster(ctx context.Context, environmentID uuid
 	return refusal, err
 }
 
-// MarkRendering marks a queued delivery rendering and its target's annotation In progress (deliverer.Store).
+// MarkRendering marks a queued delivery rendering and, for a delivery of a commit, its target's annotation In
+// progress (deliverer.Store).
 func (s *DeliveryStore) MarkRendering(ctx context.Context, deliveryID uuid.UUID) (bool, error) {
 	marked := false
 	err := s.db.Everywhere(controllerQueues).Transact(ctx, "marking the delivery rendering", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
@@ -334,6 +335,9 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 			return fmt.Errorf("ending delivery %s: %w", a.ID, err)
 		}
 		if err := setInventory(ctx, q, a.EnvironmentID, a.ID, o.Inventory); err != nil {
+			return err
+		}
+		if err := addPruned(ctx, q, a.ID, o.Pruned); err != nil {
 			return err
 		}
 		if o.State == code.DeliverySucceeded {

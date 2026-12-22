@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -280,6 +281,9 @@ func (s *CodeStore) DeliveryRoots(ctx context.Context, repoID uuid.UUID, number 
 		root := code.DeliveryRoot{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Kind: code.DeliveryRootKind(r.Kind),
 			DependsOn: r.DependsOn, State: code.DeliveryRootState(r.State), Reason: r.Reason, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
 			Release: release}
+		if err := json.Unmarshal(r.Objects, &root.Objects); err != nil {
+			return nil, fmt.Errorf("reading the objects of delivery #%d's root %s: %w", number, r.Name, err)
+		}
 		if root.State == code.RootWaiting || root.State == code.RootRunning {
 			// One that ended keeps what its last start failed with, and it is no problem of its any more.
 			root.StartProblem = startProblem(r.Reason, r.StartFailedAt, r.StartAttemptCount, r.StartRetryAt, r.StartStalledAt)

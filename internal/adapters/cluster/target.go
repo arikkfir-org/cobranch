@@ -58,12 +58,14 @@ func (t *Target) Drift(ctx context.Context, env deliverer.Environment, manifests
 	return differences, nil
 }
 
-// Prune deletes what previous holds and current doesn't (deliverer.Target).
-func (t *Target) Prune(ctx context.Context, env deliverer.Environment, previous, current []deliverer.Object) error {
-	if err := t.Cluster.Prune(ctx, t.environment(env), refsOf(previous), refsOf(current)); err != nil {
-		return fmt.Errorf("pruning namespace %s: %w", env.Namespace, err)
+// Prune deletes what previous holds and current doesn't, and answers what it deleted or found gone
+// (deliverer.Target).
+func (t *Target) Prune(ctx context.Context, env deliverer.Environment, previous, current []deliverer.Object) ([]deliverer.Object, error) {
+	pruned, err := t.Cluster.Prune(ctx, t.environment(env), refsOf(previous), refsOf(current))
+	if err != nil {
+		return objectsOf(pruned), fmt.Errorf("pruning namespace %s: %w", env.Namespace, err)
 	}
-	return nil
+	return objectsOf(pruned), nil
 }
 
 // Health reads the objects' healths, in order, and the worst of them (deliverer.Target).
@@ -135,7 +137,7 @@ func (t *Target) environment(env deliverer.Environment) Environment {
 // objectOf is the inventory's object of r, its health not read.
 func objectOf(r Ref) deliverer.Object {
 	return deliverer.Object{Group: r.Group, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name, UID: r.UID,
-		Health: code.Unknown}
+		Action: r.Action, Health: code.Unknown}
 }
 
 // objectsOf is the inventory's objects of refs, in order.

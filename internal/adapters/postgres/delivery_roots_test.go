@@ -330,6 +330,90 @@ func TestDeliveryStoreTearsDownRoots(t *testing.T) {
 	}
 }
 
+// TestDeliveryStoreKeepsWhatRootsTouched keeps, with each root, the objects its apply acted on and what it did to
+// each, and adds those the delivery pruned once every root applied, under the root that held each: none for a root
+// the delivery doesn't run.
+func TestDeliveryStoreKeepsWhatRootsTouched(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	f.push(t, pushOf(f.website.ID, f.max, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Max", "max@example.com"))), tip(t, "main", "blob-1", environmentsFile))
+	d := f.claim(t)
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	f.applyRootsTouching(t, d)
+	if why, err := f.d.JoinRenders(ctx, d.ID); why != "" || err != nil {
+		t.Fatalf("JoinRenders() = %q, %v", why, err)
+	}
+	a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
+	if err != nil || !ok {
+		t.Fatalf("TakeApply() = %t, %v", ok, err)
+	}
+	pruned := inventory(code.Healthy, "gone", "of-a-dropped-root", "older")
+	pruned[0].Root, pruned[1].Root = "app", "dropped"
+	for i := range pruned {
+		pruned[i].Action = code.ActionPruned
+	}
+	if err := f.d.Record(ctx, deliverer.Outcome{Apply: a, Inventory: a.Inventory, Pruned: pruned, Health: code.Healthy,
+		State: code.DeliverySucceeded, Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Healthy"}}); err != nil {
+		t.Fatalf("Record() = %v", err)
+	}
+	f.checkTouched(t, d, map[string][]string{
+		"extra": {"new-extra created", "changed-extra configured", "same-extra unchanged"},
+		"app":   {"new-app created", "changed-app configured", "same-app unchanged", "gone pruned"},
+	})
+}
+
+// applyRootsTouching applies each root of rendering delivery d, recording for each an object its apply created, one
+// it configured, one it left unchanged and one it says nothing of.
+func (f *deliveryFixture) applyRootsTouching(t *testing.T, d deliverer.Delivery) {
+	t.Helper()
+	ctx := context.Background()
+	for name, root := range f.hold(t, d.ID) {
+		if err := f.c.KeepRender(ctx, d.ID, name, []byte("kind: ConfigMap\n")); err != nil {
+			t.Fatalf("KeepRender(%s) = %v", name, err)
+		}
+		if started, err := f.d.StartRoot(ctx, root.ID); !started || err != nil {
+			t.Fatalf("StartRoot(%s) = %t, %v", name, started, err)
+		}
+		a, ok, err := f.d.TakeRootApply(ctx, root.ID, time.Now().Add(time.Hour))
+		if err != nil || !ok {
+			t.Fatalf("TakeRootApply(%s) = %t, %v", name, ok, err)
+		}
+		applied := inventory(code.Healthy, "new-"+name, "changed-"+name, "same-"+name, "read-"+name)
+		for i, action := range []code.ObjectAction{code.ActionCreated, code.ActionConfigured, code.ActionUnchanged, ""} {
+			applied[i].Root, applied[i].Action = name, action
+		}
+		if err := f.d.RecordRoot(ctx, root.ID, a, applied, deliverer.RootSucceeded, ""); err != nil {
+			t.Fatalf("RecordRoot(%s) = %v", name, err)
+		}
+	}
+}
+
+// checkTouched checks that each root of delivery d keeps the objects want names for it, each a ConfigMap of shop with
+// its action.
+func (f *deliveryFixture) checkTouched(t *testing.T, d deliverer.Delivery, want map[string][]string) {
+	t.Helper()
+	read, err := f.c.DeliveryRoots(context.Background(), f.website.ID, d.Number)
+	if err != nil || len(read) != len(want) {
+		t.Fatalf("DeliveryRoots() = %+v, %v, want its %d roots", read, err, len(want))
+	}
+	for _, root := range read {
+		var got []string
+		for _, o := range root.Objects {
+			if o.Version != "v1" || o.Kind != "ConfigMap" || o.Namespace != "shop" || o.Group != "" {
+				t.Errorf("object %+v, want ConfigMap %s of shop", o, o.Name)
+			}
+			got = append(got, o.Name+" "+string(o.Action))
+		}
+		if !slices.Equal(got, want[root.Name]) {
+			t.Errorf("root %s touched %q, want %q", root.Name, got, want[root.Name])
+		}
+	}
+}
+
 // TestDeliveryStoreStartsRootOnce marks a waiting root running once, whichever controller asks first, puts one whose
 // pod didn't start back to waiting, and starts none of a delivery that ended.
 func TestDeliveryStoreStartsRootOnce(t *testing.T) {
