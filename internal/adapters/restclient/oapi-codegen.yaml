@@ -6,7 +6,7 @@ generate:
   models: true
   client: true
 output-options:
-  include-operation-ids: [getMyTask, listTranscript, appendTranscript, getChatThread, startChatThread, postChatMessage,
+  include-operation-ids: [getMyTask, listTranscript, appendTranscript, getChatThread, startChatThread, updateChatThread, postChatMessage,
     getIssueChatThread, startIssueChatThread, postIssueChatMessage, listChatThreads, listChatUpdates, listIssueChatThreads,
     listIssueChatUpdates, getOrganizationConversationThread, startOrganizationConversationThread,
     postOrganizationConversationMessage, listOrganizationConversationThreads, listOrganizationConversationUpdates,

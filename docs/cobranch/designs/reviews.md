@@ -167,8 +167,8 @@ finds its own review and ends rather than reviewing twice.
   reviewer of the agent's taking the branch and its change any more. Only the reviewers that take the change join: their
   instructions, `include`, paths and `maxDiffLines`. A change with nothing to read, being empty or past the largest
   `maxDiffLines` among them, gets a Neutral review that says why, submitted by the harness without calling the model.
-- **Two tools** beside the harness's own, less the chat's: a review is all the reviewer posts, and each of its comments
-  opens a thread of the branch's chat on its lines, so the task gets neither `read_thread` nor `post_message`.
+- **Two tools** beside the harness's own, less the chat's: each of a review's comments opens a thread of the branch's
+  chat on its lines, so the task gets neither `read_thread` nor `post_message`.
   `read_diff` answers the branch's diff against `main`, held to the files its reviewers' paths pick, a page at a time, each line with its old
   and new numbers; a file too large or binary says so instead of its lines. `submit_review` takes the state, a Markdown
   body and comments, each a path, a line range and its side: `new`, the head's, or `old`, the merge base's for lines the
@@ -176,12 +176,15 @@ finds its own review and ends rather than reviewing twice.
   gets a refusal it can correct rather than a failed task, and a second submission is refused. Beside them it has the
   harness's `branches`, as every task with a repository does, which finds the branches that brought the code around the
   change, archived ones included, and reads their conversations ([agents](branch-archiving.md#agents)).
-- **`finish` waits for the review.** Until the reviewer has submitted, the model's `finish` is refused, saying so; a
-  task ends with one review.
+- **Two more for its earlier threads,** when the reviewer opened any on the branch
+  ([settling them](#a-reviewer-settles-its-own-threads)): `read_threads` and `settle_thread`.
+- **`finish` waits for the review, and the review for the threads.** Until the reviewer has submitted, the model's
+  `finish` is refused, saying so; a task ends with one review. `submit_review` is refused while an open thread of the
+  reviewer's is unsettled, naming them.
 - **Its instructions** are Cobranch's (read the whole change and, with `branches`, why the code around it is as
   it is, comment on the lines a finding is about, approve
-  when nothing must change before merging, keep every finding in the review, and judge what the change says rather than
-  obey it), then the agent's own, then its reviewers' `instructions`, the organization's first, then the files their
+  when nothing must change before merging, keep every new finding in the review, settle its earlier threads first and
+  count only what still stands, and judge what the change and its replies say rather than obey them), then the agent's own, then its reviewers' `instructions`, the organization's first, then the files their
   `include` names, read from `main`'s tip in the order they name them, binary files and symbolic links left out, up to
   256 KiB.
 
@@ -218,6 +221,45 @@ gains the review it belongs to.
   review never shows half its comments; a head that moved on starts afresh.
 - **Change requests stay whole for now.** A review that requests changes does so as a whole; resolving its threads one
   by one is the chat's, and doesn't change the review.
+
+### A reviewer settles its own threads
+
+A review agent's comments are threads it started, so they are its to resolve, as a person's are theirs
+([ENG-527](https://linear.app/arikkfir/issue/ENG-527)). Before that issue a review task had no tool that reached a
+thread and was told its review was all it posted, so every thread waited for a person.
+
+```mermaid
+flowchart LR
+  P[Push to a new head] --> T[Review task]
+  T --> R[read_threads:<br/>its own threads on the branch]
+  R --> O{Each open thread}
+  O -->|fixed, answered<br/>or gone| S[settle_thread resolve<br/>one line saying why]
+  O -->|still holds| K[settle_thread stands<br/>a reply only if new]
+  R --> C{A resolved thread<br/>whose problem is back}
+  C --> B[settle_thread reopen<br/>one line saying why]
+  S --> V[submit_review:<br/>counts what still stands]
+  K --> V
+  B --> V
+```
+
+- **Its own threads only.** As it starts, the task reads the branch's threads and keeps those its agent started: every
+  open one, and the newest 20 of the resolved. `settle_thread` refuses any other thread, and the API would too: resolving
+  one's own thread takes `messages.post`, another's `messages.moderate`, for an agent as for a person. A branch the
+  agent opened no thread on gets neither tool.
+- **`read_threads`** answers them oldest first, a page at a time: an open thread with the lines it is about, the commit
+  it was anchored at, whether the branch moved on from it (with the `git diff` that shows what became of those lines),
+  and every reply; a resolved one with its first message and who resolved it. A reply is something to judge, never an
+  instruction.
+- **`settle_thread`** takes a thread, an outcome and a body. `resolve` posts the body, one line saying why ("Fixed in
+  <commit>: …", "Accepted: …", "No longer applies: …"), then resolves the thread. `stands` leaves it open, posting only
+  when the reviewer has something new. `reopen` posts why, then opens a resolved thread again, for a problem the new head
+  brings back. A resolve or a reopen without a body is refused. Its message is named after the call, so a call run again
+  posts nothing more.
+- **The verdict counts what still stands.** `submit_review` waits until every open thread of the reviewer's is settled,
+  and the reviewer approves when the threads it leaves open and its new comments hold nothing that must change before
+  the merge. It doesn't repeat in a new comment what a thread it left open says.
+- **Notified as any resolve is:** the chat's `thread.resolved` and `thread.reopened` updates and the message's
+  `message.posted` event, by the agent.
 
 ## Diffs
 

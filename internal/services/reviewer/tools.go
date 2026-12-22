@@ -158,7 +158,8 @@ type submitArgs struct {
 	} `json:"comments"`
 }
 
-// Run submits the review the call says, unless the task submitted one already (harness.Tool).
+// Run submits the review the call says, unless the task submitted one already, or left an open thread of its agent's
+// unsettled (harness.Tool).
 func (t submitReview) Run(ctx context.Context, c harness.Call) (string, error) {
 	rv := t.rv
 	if submittedReview, err := rv.submitted(ctx); err != nil || submittedReview != nil {
@@ -166,6 +167,9 @@ func (t submitReview) Run(ctx context.Context, c harness.Call) (string, error) {
 			return "", err
 		}
 		return "You submitted your review of " + short(rv.task.SHA) + " already: " + string(submittedReview.State) + ". Call finish now.", nil
+	}
+	if ids := rv.unsettled(); len(ids) > 0 {
+		return "", fmt.Errorf("settle your open threads with %s first, so your verdict counts what still stands: %s", settleName, strings.Join(ids, ", "))
 	}
 	in, err := rv.input(c.Arguments)
 	if err != nil {

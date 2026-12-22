@@ -1,0 +1,180 @@
+package reviewer_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/chats"
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/reviewer"
+)
+
+var (
+	openID     = uuid.MustParse("0190f1b2-0000-7000-8000-000000000001")
+	answeredID = uuid.MustParse("0190f1b2-0000-7000-8000-000000000002")
+	resolvedID = uuid.MustParse("0190f1b2-0000-7000-8000-000000000003")
+	othersID   = uuid.MustParse("0190f1b2-0000-7000-8000-000000000004")
+	critic     = &chats.Principal{ID: agentID, DisplayName: "Critic"}
+	dana       = &chats.Principal{ID: uuid.MustParse("0190f1b2-0000-7000-8000-00000000da9a"), DisplayName: "Dana"}
+)
+
+func (a *api) BranchThreads(_ context.Context, _, _, branch string) ([]chats.Thread, error) {
+	if branch != "feature" {
+		return nil, errors.New("another branch's threads")
+	}
+	return slices.Clone(a.threads), a.threadErr
+}
+
+func (a *api) Reply(_ context.Context, _, _, _ string, thread, _ uuid.UUID, body string) error {
+	a.posted = append(a.posted, thread.String()[35:]+": "+body)
+	return nil
+}
+
+func (a *api) Resolve(_ context.Context, _, _, _ string, thread uuid.UUID, resolved bool) error {
+	a.settled = append(a.settled, fmt.Sprintf("%s: %v", thread.String()[35:], resolved))
+	return nil
+}
+
+// thread is a thread that by started on a.go's line 4 at an earlier commit, with messages from by and then each of
+// replies' authors, resolved by Dana when resolved.
+func thread(id uuid.UUID, by *chats.Principal, resolved bool, replies ...string) chats.Thread {
+	t := chats.Thread{ID: id, StartedBy: by, CreatedAt: created.Add(-time.Hour), Outdated: true,
+		Anchor:   &chats.Anchor{SHA: strings.Repeat("c", 40), Path: "a.go", StartLine: 4, EndLine: 4},
+		Messages: []chats.Message{{ID: uuid.New(), ThreadID: id, Author: by, Body: "Finding " + id.String()[35:] + ".", CreatedAt: created.Add(-time.Hour)}}}
+	for _, r := range replies {
+		t.Messages = append(t.Messages, chats.Message{ID: uuid.New(), ThreadID: id, Author: dana, Body: r, CreatedAt: created.Add(-time.Minute)})
+	}
+	if resolved {
+		t.ResolvedAt, t.ResolvedBy = new(created.Add(-time.Second)), dana
+	}
+	return t
+}
+
+// earlier is a branch the reviewer reviewed before: its chat holds, newest first, another's thread, a thread of the
+// reviewer's that Dana resolved, one she answered, and one nobody answered.
+func earlier() *api {
+	return &api{diff: change("a.go"), threads: []chats.Thread{thread(othersID, dana, false), thread(resolvedID, critic, true, "Fixed.", "Really."),
+		thread(answeredID, critic, false, "Done in cccc."), thread(openID, critic, false)}}
+}
+
+func TestEarlierThreads(t *testing.T) {
+	t.Parallel()
+	t.Run("a branch the reviewer opened no thread on", func(t *testing.T) {
+		t.Parallel()
+		a := &api{diff: change("a.go"), threads: []chats.Thread{thread(othersID, dana, false)}}
+		kit, err := reviewer.New(a).Prepare(context.Background(), work())
+		if err != nil {
+			t.Fatal(err)
+		}
+		reviews(t, a, kit)
+		says(t, kit.Lead, nil, []string{"Your earlier threads"})
+	})
+	t.Run("threads that can't be read", func(t *testing.T) {
+		t.Parallel()
+		a := &api{diff: change("a.go"), threadErr: errors.New("the API answered 502")}
+		if _, err := reviewer.New(a).Prepare(context.Background(), work()); err == nil || !strings.Contains(err.Error(), "reading the branch's threads") {
+			t.Fatalf("Prepare() = %v, want the threads' failure", err)
+		}
+	})
+	t.Run("a branch reviewed before", func(t *testing.T) {
+		t.Parallel()
+		a := earlier()
+		kit, err := reviewer.New(a).Prepare(context.Background(), work())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, tool := range kit.Tools {
+			names = append(names, tool.Spec().Name)
+		}
+		if !slices.Equal(names, []string{"read_diff", "submit_review", "read_threads", "settle_thread"}) {
+			t.Fatalf("tools %v", names)
+		}
+		says(t, kit.Lead, []string{"You opened 2 threads on this branch that are still open, and 1 that are resolved.",
+			"Your verdict counts what still stands", "never another's"}, nil)
+		r := run(t, kit, "read_threads", `{}`)
+		failedAs(t, r, "")
+		says(t, r.out, []string{
+			"## Thread " + openID.String() + ": open\nOn a.go, lines 4 to 4, at commit cccccccccccc, which the branch moved on from: " +
+				"`git diff cccccccccccc aaaaaaaaaaaa -- a.go` in your workspace",
+			"From you at 2026-11-02 11:00 UTC:\nFinding 1.", "From Dana at 2026-11-02 11:59 UTC:\nDone in cccc.",
+			"## Thread " + resolvedID.String() + ": resolved by Dana at 2026-11-02 11:59 UTC", "Its first message of 3:", "Finding 3.",
+			"Threads 0 to 2 of 3."}, []string{othersID.String(), "Fixed.", "Really."})
+		if i, j := strings.Index(r.out, openID.String()), strings.Index(r.out, resolvedID.String()); i > j {
+			t.Error("the threads aren't oldest first")
+		}
+		failedAs(t, run(t, kit, "read_threads", `{"from":3}`), "from is a thread's number, from 0 to 2")
+	})
+}
+
+func TestSettleThread(t *testing.T) {
+	t.Parallel()
+	arg := func(id uuid.UUID, outcome, body string) string {
+		return fmt.Sprintf(`{"thread":%q,"outcome":%q,"body":%q}`, id, outcome, body)
+	}
+	tests := []struct {
+		name, args       string
+		want, wantErr    string
+		posted, resolved []string
+	}{
+		{name: "a fix it verified", args: arg(answeredID, "resolve", "Fixed in cccc: the bound is checked."),
+			want:   "Thread " + answeredID.String() + ": resolve. 1 of your open threads are left to settle.",
+			posted: []string{"2: Fixed in cccc: the bound is checked."}, resolved: []string{"2: true"}},
+		{name: "one that still stands, with nothing new", args: arg(openID, "stands", ""),
+			want: "Thread " + openID.String() + ": stands. 1 of your open threads are left to settle."},
+		{name: "one that still stands, with something new", args: arg(openID, "stands", "Still off by one at line 9."),
+			want: "Thread " + openID.String() + ": stands.", posted: []string{"1: Still off by one at line 9."}},
+		{name: "a problem that came back", args: arg(resolvedID, "reopen", "Back: the check is gone again."),
+			want: "Thread " + resolvedID.String() + ": reopen. 2 of your open threads", posted: []string{"3: Back: the check is gone again."}, resolved: []string{"3: false"}},
+		{name: "a resolve that doesn't say why", args: arg(openID, "resolve", " "), wantErr: "resolve needs a body: one line saying why"},
+		{name: "a reopen that doesn't say why", args: arg(resolvedID, "reopen", ""), wantErr: "reopen needs a body"},
+		{name: "another's thread", args: arg(othersID, "resolve", "Accepted: fine."), wantErr: "thread " + othersID.String() + " isn't one read_threads lists"},
+		{name: "an open thread reopened", args: arg(openID, "reopen", "Back."), wantErr: "thread " + openID.String() + " is open"},
+		{name: "a resolved thread resolved", args: arg(resolvedID, "resolve", "Accepted: fine."), wantErr: "thread " + resolvedID.String() + " is resolved"},
+		{name: "a resolved thread that stands", args: arg(resolvedID, "stands", ""), wantErr: "thread " + resolvedID.String() + " is resolved"},
+		{name: "an outcome that isn't one", args: arg(openID, "close", "Done."), wantErr: "outcome is resolve, reopen or stands"},
+		{name: "arguments that aren't an object", args: `[]`, wantErr: "settle_thread takes an object of thread, outcome and body"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			a := earlier()
+			kit, err := reviewer.New(a).Prepare(context.Background(), work())
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := run(t, kit, "settle_thread", tt.args)
+			if failedAs(t, r, tt.wantErr) && !strings.HasPrefix(r.out, tt.want) {
+				t.Errorf("settle_thread = %q, want %q", r.out, tt.want)
+			}
+			if !slices.Equal(a.posted, tt.posted) || !slices.Equal(a.settled, tt.resolved) {
+				t.Errorf("posted %v and settled %v, want %v and %v", a.posted, a.settled, tt.posted, tt.resolved)
+			}
+		})
+	}
+}
+
+// TestVerdictWaitsForThreads checks that a review is refused while an open thread of the reviewer's is unsettled, and
+// taken once each is resolved or left standing.
+func TestVerdictWaitsForThreads(t *testing.T) {
+	t.Parallel()
+	a := earlier()
+	kit, err := reviewer.New(a).Prepare(context.Background(), work())
+	if err != nil {
+		t.Fatal(err)
+	}
+	failedAs(t, run(t, kit, "submit_review", `{"state":"approved"}`),
+		"settle your open threads with settle_thread first, so your verdict counts what still stands: "+openID.String()+", "+answeredID.String())
+	failedAs(t, run(t, kit, "settle_thread", fmt.Sprintf(`{"thread":%q,"outcome":"resolve","body":"Accepted: it stays."}`, answeredID)), "")
+	failedAs(t, run(t, kit, "submit_review", `{"state":"approved"}`), "settle your open threads with settle_thread first, so your verdict counts what still stands: "+openID.String())
+	failedAs(t, run(t, kit, "settle_thread", fmt.Sprintf(`{"thread":%q,"outcome":"stands"}`, openID)), "")
+	failedAs(t, run(t, kit, "submit_review", `{"state":"changes_requested","body":"One thread still stands."}`), "")
+	submittedOnce(t, a, true, &code.ReviewInput{State: code.ReviewChangesRequested, Body: "One thread still stands."})
+}

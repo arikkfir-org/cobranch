@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -28,6 +29,8 @@ type codeAPI struct {
 	submitted []ReviewInput
 	// limited submissions are refused as too many before they are recorded; lost ones are recorded, then answered 502.
 	limited, lost int
+	// settled records what was posted to the branch's threads and how each was resolved.
+	settled []string
 }
 
 func (a *codeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +59,18 @@ func (a *codeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.reviews(w, q.Get("cursor"))
 	case "POST commits/" + reviewedSHA + "/reviews":
 		a.submit(w, r)
+	case "GET branches/feature/chat":
+		a.threads(w, q.Get("cursor"))
+	case "POST branches/feature/chat/threads/" + reviewThreadID.String() + "/messages":
+		var in ChatMessageInput
+		_ = json.NewDecoder(r.Body).Decode(&in) // a body that doesn't decode records an empty message
+		a.settled = append(a.settled, "posted "+in.Body)
+		answer(w, http.StatusCreated, ChatMessage{Id: *in.Id, ThreadID: reviewThreadID, Body: in.Body})
+	case "PATCH branches/feature/chat/threads/" + reviewThreadID.String():
+		var in ChatThreadPatch
+		_ = json.NewDecoder(r.Body).Decode(&in) // a body that doesn't decode records an open thread
+		a.settled = append(a.settled, fmt.Sprintf("resolved %v if %s", in.Resolved, r.Header.Get("If-Match")))
+		answer(w, http.StatusOK, ChatThread{Id: reviewThreadID})
 	default:
 		problem(w, http.StatusNotFound, "branch.not_found", "No such branch.")
 	}
@@ -70,6 +85,26 @@ func (a *codeAPI) reviews(w http.ResponseWriter, cursor string) {
 		page[0].Body, page[0].Reviewer, page[0].ByPerson, page[0].ReviewerKind = "Two.", &Principal{Id: agentID, DisplayName: "AI reviewer"}, false, "agent"
 	}
 	answer(w, http.StatusOK, map[string]any{"reviews": page})
+}
+
+// reviewThreadID names the reviewer's thread of branch feature's chat.
+var reviewThreadID = uuid.MustParse("0190f1b2-0000-7000-8000-000000000001")
+
+// threads answers the branch's threads in two pages: another's, then the reviewer's, which a person answered and
+// resolved.
+func (a *codeAPI) threads(w http.ResponseWriter, cursor string) {
+	at := time.Unix(3, 0).UTC()
+	page := []ChatThread{{Id: uuid.New(), CreatedAt: at}}
+	if cursor == "" {
+		w.Header().Set("Link", `<?cursor=second&limit=100>; rel="next"`)
+	} else {
+		reviewer, dana := &Principal{Id: agentID, DisplayName: "AI reviewer"}, &Principal{Id: uuid.New(), DisplayName: "Dana"}
+		page = []ChatThread{{Id: reviewThreadID, CreatedAt: at, Outdated: true, StartedBy: reviewer, ResolvedAt: &at, ResolvedBy: dana, Version: 3,
+			Anchor: &ChatAnchor{Sha: reviewedSHA, Path: "b.go", StartLine: 1, EndLine: 2}, Messages: &[]ChatMessage{
+				{Id: uuid.New(), ThreadID: reviewThreadID, Author: reviewer, Body: "Off by one.", CreatedAt: at},
+				{Id: uuid.New(), ThreadID: reviewThreadID, Author: dana, Body: "Done.", CreatedAt: at, DeletedAt: &at}}}}
+	}
+	answer(w, http.StatusOK, map[string]any{"threads": page, "updatesCursor": "9"})
 }
 
 // submit records a review, and answers it; a blank neutral one is refused.
@@ -142,6 +177,37 @@ func TestReviewerReads(t *testing.T) {
 	if err != nil || len(reviews) != 2 || reviews[0].Body != "One." || reviews[0].Reviewer != nil || reviews[0].ReviewerKind != auth.KindUser ||
 		reviews[1].Reviewer == nil || reviews[1].Reviewer.ID != agentID || reviews[1].ReviewerKind != auth.KindAgent {
 		t.Errorf("Reviews() = %+v, %v", reviews, err)
+	}
+}
+
+func TestReviewerSettlesThreads(t *testing.T) {
+	t.Parallel()
+	a := &codeAPI{}
+	c, ctx := codeClient(t, a), context.Background()
+	threads, err := c.BranchThreads(ctx, "acme", "website", "feature")
+	if err != nil || len(threads) != 2 || threads[0].StartedBy != nil {
+		t.Fatalf("BranchThreads() = %+v, %v", threads, err)
+	}
+	th := threads[1]
+	if th.ID != reviewThreadID || th.StartedBy.ID != agentID || !th.Outdated || th.ResolvedAt == nil || th.ResolvedBy.DisplayName != "Dana" ||
+		*th.Anchor != (code.Anchor{SHA: reviewedSHA, Path: "b.go", StartLine: 1, EndLine: 2}) || len(th.Messages) != 2 ||
+		th.Messages[0].Body != "Off by one." || th.Messages[0].Author.ID != agentID || th.Messages[1].DeletedAt == nil {
+		t.Errorf("the reviewer's thread = %+v", th)
+	}
+	if _, err := c.BranchThreads(ctx, "acme", "website", "gone"); !errors.Is(err, reviewer.ErrNotFound) {
+		t.Errorf("BranchThreads(a branch that is gone) = %v", err)
+	}
+	if err := c.Reply(ctx, "acme", "website", "feature", reviewThreadID, uuid.New(), "Back: the bound is gone."); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Resolve(ctx, "acme", "website", "feature", reviewThreadID, false); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"posted Back: the bound is gone.", "resolved false if *"}; !reflect.DeepEqual(a.settled, want) {
+		t.Errorf("the API was sent %v, want %v", a.settled, want)
+	}
+	if err := c.Resolve(ctx, "acme", "website", "feature", uuid.New(), true); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Errorf("Resolve(a thread that is gone) = %v", err)
 	}
 }
 
