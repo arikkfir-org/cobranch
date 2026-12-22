@@ -347,13 +347,18 @@ function followDelivery(path, deliveryPath, view, visitor, refresh) {
       view.reports = reports;
       refresh();
     });
-    // What a queued delivery waits for moves on without an event of its own: a run starts, or is run again.
+  };
+  // readWaits reads again what a queued delivery waits for, which moves on without an event of its own: a run starts,
+  // or is run again. A visitor's page reads it too.
+  const readWaits = () => {
     if (view.d.state === "queued") waitsOn(path, view.d).then((awaited) => { if (!stop.signal.aborted) { view.awaited = awaited; refresh(); } });
   };
-  if (!visitor) {
-    const ticks = setInterval(() => { if (!document.hidden) readReports(); }, 5000);
-    stop.signal.addEventListener("abort", () => clearInterval(ticks), { once: true });
-  }
+  const ticks = setInterval(() => {
+    if (document.hidden) return;
+    if (!visitor) readReports();
+    readWaits();
+  }, 5000);
+  stop.signal.addEventListener("abort", () => clearInterval(ticks), { once: true });
   let ready;
   const drawable = new Promise((resolve) => { ready = resolve; });
   const onEvent = (kind, data) => {

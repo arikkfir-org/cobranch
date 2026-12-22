@@ -23,8 +23,8 @@ export function awaitedRuns(runs) {
 // delivery's roots; none for a root that has started.
 export function awaitedRoots(r, roots) {
   if (r.state !== "waiting" || !r.dependsOn) return [];
-  const running = new Set(roots.filter((o) => ["waiting", "running", "applying"].includes(o.state)).map((o) => o.name));
-  return r.dependsOn.filter((name) => running.has(name));
+  const unendedRootNames = new Set(roots.filter((o) => ["waiting", "running", "applying"].includes(o.state)).map((o) => o.name));
+  return r.dependsOn.filter((name) => unendedRootNames.has(name));
 }
 
 // rootWaitNote says which roots waiting root r starts after, among its delivery's roots; empty when it waits for none.
