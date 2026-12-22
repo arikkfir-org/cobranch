@@ -42,6 +42,20 @@ CREATE TRIGGER forget_start_problem BEFORE UPDATE ON deliveries FOR EACH ROW
     WHEN (OLD.state = 'queued' AND NEW.state <> 'queued' AND OLD.start_failed_at IS NOT NULL) EXECUTE FUNCTION forget_start_problem();
 
 -- +goose StatementBegin
+-- forget_roots_start_problems forgets the failed starts of an ended delivery's roots: a root that still waited when its
+-- delivery failed, was cancelled or was superseded is never started, so nothing else would forget its.
+CREATE FUNCTION forget_roots_start_problems() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE delivery_roots SET start_failed_at = NULL, start_attempt_count = 0, start_error = '', start_stalled_at = NULL, start_retry_at = NULL
+    WHERE delivery_id = NEW.id AND start_failed_at IS NOT NULL;
+    RETURN NULL;
+END
+$$;
+-- +goose StatementEnd
+CREATE TRIGGER forget_roots_start_problems AFTER UPDATE ON deliveries FOR EACH ROW
+    WHEN (OLD.ended_at IS NULL AND NEW.ended_at IS NOT NULL) EXECUTE FUNCTION forget_roots_start_problems();
+
+-- +goose StatementBegin
 -- record_run_stall records event run.stalled, by the run's job: stalled as its start has failed long enough, and
 -- resumed once it no longer fails while the run goes on. One that ends says so with run.ended alone.
 CREATE FUNCTION record_run_stall() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -141,6 +155,8 @@ DROP FUNCTION record_delivery_root_stalls();
 DROP FUNCTION record_delivery_stalls();
 DROP FUNCTION record_delivery_stall(deliveries, text, text, boolean);
 DROP FUNCTION record_run_stall();
+DROP TRIGGER forget_roots_start_problems ON deliveries;
+DROP FUNCTION forget_roots_start_problems();
 DROP TRIGGER forget_start_problem ON deliveries;
 DROP TRIGGER forget_start_problem ON job_runs;
 DROP FUNCTION forget_start_problem();

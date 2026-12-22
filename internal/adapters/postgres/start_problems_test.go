@@ -245,6 +245,45 @@ func TestDeliveryStoreFailsStarts(t *testing.T) {
 	}
 }
 
+// TestDeliveryStoreForgetsRootsFailedStarts forgets the failed start of a root that still waits when its delivery
+// ends: nothing starts it any more, so it leaves the operators' list and says no resumed.
+func TestDeliveryStoreForgetsRootsFailedStarts(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx, repo := context.Background(), f.website.ID
+	f.push(t, pushOf(repo, f.max, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Max", "max@example.com"))), tip(t, "main", "blob-1", environmentsFile))
+	d, since := f.claim(t), time.Now().Add(-11*time.Minute).Truncate(time.Microsecond)
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	extra := f.hold(t, d.ID)["extra"]
+	if err := f.d.FailRootStart(ctx, extra.ID, failedStart(jobs.CouldNotCreatePod, since, 7, true)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := f.startProblems(t), []string{"root extra stalled"}; !slices.Equal(got, want) {
+		t.Fatalf("operators list %q, want %q", got, want)
+	}
+	if finished, err := f.d.Finish(ctx, d.ID, code.DeliveryFailed, "a root failed"); !finished || err != nil {
+		t.Fatalf("Finish() = %t, %v", finished, err)
+	}
+	roots, err := f.c.DeliveryRoots(ctx, repo, 1)
+	if err != nil || len(roots) == 0 {
+		t.Fatalf("DeliveryRoots() = %+v, %v", roots, err)
+	}
+	for _, r := range roots {
+		if r.StartProblem != nil {
+			t.Errorf("DeliveryRoots() of an ended delivery has root %s with %+v, want no failed start", r.Name, r.StartProblem)
+		}
+	}
+	if got := f.startProblems(t); len(got) != 0 {
+		t.Errorf("operators list %q of an ended delivery, want none", got)
+	}
+	if got, want := f.stalls(t), []string{"delivery.stalled stalled #1 extra: " + jobs.CouldNotCreatePod}; !slices.Equal(got, want) {
+		t.Errorf("events = %q, want %q", got, want)
+	}
+}
+
 // checkRootFailsStarts fails the start of rendering delivery d's root extra, twice, and then starts it.
 func (f *deliveryFixture) checkRootFailsStarts(t *testing.T, d deliverer.Delivery, since time.Time) {
 	t.Helper()

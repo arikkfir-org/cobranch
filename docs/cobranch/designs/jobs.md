@@ -279,7 +279,7 @@ flowchart TD
 ```
 
 - **It stays as it is.** A run or a delivery stays Queued, and a root Waiting. No state is added, and nothing gives up: it is tried for as long as it is queued, and a member with `jobs.run` or `delivery.run` can still cancel it. There is no start timeout and no setting for one.
-- **The schedule.** The first retry comes 15 seconds after the first failure, and each later one after twice as long as the one before: 15 s, 30 s, 1 min, 2 min, 4 min, then 16 min, 32 min, and every hour from there. One try lands at ten minutes exactly, so the threshold below is decided by a try, not by the clock alone. A start that succeeds forgets the count, so the next failure starts at 15 seconds again.
+- **The schedule.** The first retry comes 15 seconds after the first failure, and each later one after twice as long as the one before, up to an hour: 15 s, 30 s, 1 min, 2 min, 4 min, then 8 min cut short so that a try lands at ten minutes exactly, then 16 min, 32 min, and every hour from there. So the threshold below is decided by a try, not by the clock alone. A start that succeeds forgets the count, so the next failure starts at 15 seconds again.
 - **It "can't start" after ten minutes.** Something that has failed every try for 10 minutes since its first failure is stalled. Ten minutes is a constant (`jobs.StalledAfter`), not a setting. Before that the failure is quiet: the run's or the delivery's own page says why it is queued, as it says any other reason, and nothing else changes.
 - **Members read the step, operators the error.** What members read is one of Cobranch's own sentences, naming the step that failed: `Cobranch couldn't prepare this organization's job namespace`, `Cobranch couldn't create its pod`, `Cobranch couldn't reach the cluster`, or `Cobranch couldn't start it`. The cluster's own message never reaches them: it can name the cluster, its admission policies and where it runs. Operators read it whole, in the controller's log as before and in the list below. A visitor reads none of a delivery's, as they read no delivery's reason.
 
@@ -301,7 +301,7 @@ flowchart TD
 | `reason` | The step, in Cobranch's words, as members read it |
 | `lease_until`, and `start_retry_at` on a root | When it is tried again |
 
-A trigger forgets them all when a run or a delivery leaves Queued, whatever moved it on; a root's are forgotten once its pod starts.
+A trigger forgets them all when a run or a delivery leaves Queued, whatever moved it on; a root's are forgotten once its pod starts, or its delivery ends while it still waits.
 
 ### In the Console
 
