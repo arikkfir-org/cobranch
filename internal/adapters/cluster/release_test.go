@@ -183,6 +183,43 @@ func TestReleaseObjects(t *testing.T) {
 	}
 }
 
+// TestReleaseChanges says what a revision did to each object its manifests hold, by the revision before's: created
+// what that one lacked, or everything for a release's first, configured what its manifest holds otherwise, and left
+// the rest unchanged, an object that names no namespace being the one that names the release's.
+func TestReleaseChanges(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	secret := "---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: token\n"
+	settings := "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n  namespace: " + f.env.Namespace + "\ndata:\n  mode: "
+	role := "---\napiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: web-reader\n"
+	current := []string{secret + settings + "second\n" + role}
+	cases := []struct {
+		name     string
+		previous []string
+		want     []string
+	}{
+		{"a release's first revision", nil, []string{"Secret/token created", "ConfigMap/settings created", "ClusterRole/web-reader created"}},
+		{"a revision after another", []string{secret, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\ndata:\n  mode: first\n"},
+			[]string{"Secret/token unchanged", "ConfigMap/settings configured", "ClusterRole/web-reader created"}},
+		{"the same revision", current, []string{"Secret/token unchanged", "ConfigMap/settings unchanged", "ClusterRole/web-reader unchanged"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			refs, err := f.cluster.ReleaseChanges(context.Background(), f.env.Namespace, c.previous, current)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, r := range refs {
+				got = append(got, r.Kind+"/"+r.Name+" "+string(r.Action))
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("ReleaseChanges() = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // TestOtherReleasesObjects names the objects Helm's annotations give to another release, in another namespace too,
 // and none that are the release's own, name no release, are gone or are of a kind the cluster doesn't serve.
 func TestOtherReleasesObjects(t *testing.T) {

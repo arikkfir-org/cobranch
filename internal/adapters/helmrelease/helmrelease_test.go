@@ -194,6 +194,8 @@ type releaseStep struct {
 	wantChanges                []string
 	wantGreeting               string
 	wantRevisions, wantObjects int
+	// wantActions is what the revision did to the release's objects, sorted; empty where the report says none.
+	wantActions []code.ObjectAction
 }
 
 // TestDeliver says what a dry run of a first install would do, installs a release, leaves it as it is while nothing
@@ -206,14 +208,14 @@ func TestDeliver(t *testing.T) {
 		{name: "a dry run of the first install", values: hello, dryRun: true, wantChart: "web 0.1.0", wantNotes: "Installed web.",
 			wantChanges: []string{"would be installed, as it isn't installed"}},
 		{name: "the first install", values: hello, wantRevision: 1, wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
-			wantGreeting: "hello", wantRevisions: 1, wantObjects: 2},
+			wantGreeting: "hello", wantRevisions: 1, wantObjects: 2, wantActions: []code.ObjectAction{code.ActionCreated, code.ActionCreated}},
 		{name: "nothing differs", values: hello, revision: 1, wantRevision: 1, wantStatus: "deployed", wantChart: "web 0.1.0",
-			wantNotes: "Installed web.", wantGreeting: "hello", wantRevisions: 1, wantObjects: 2},
+			wantNotes: "Installed web.", wantGreeting: "hello", wantRevisions: 1, wantObjects: 2, wantActions: []code.ObjectAction{code.ActionUnchanged, code.ActionUnchanged}},
 		{name: "a dry run of new values", values: hi, revision: 1, dryRun: true, wantRevision: 1, wantStatus: "deployed", wantChart: "web 0.1.0",
 			wantNotes: "Installed web.", wantChanges: []string{"would be upgraded from revision 1, as its values changed"}, wantGreeting: "hello",
 			wantRevisions: 1},
 		{name: "new values", values: hi, revision: 1, wantRevision: 2, wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
-			wantGreeting: "hi", wantRevisions: 2, wantObjects: 2},
+			wantGreeting: "hi", wantRevisions: 2, wantObjects: 2, wantActions: []code.ObjectAction{code.ActionConfigured, code.ActionUnchanged}},
 		{name: "a dry run of its chart's new version", chart: chartAt("web", "0.2.0", ""), values: hi, revision: 2, dryRun: true, wantRevision: 2,
 			wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
 			wantChanges: []string{"would be upgraded from revision 2, as its chart web changed from version 0.1.0 to 0.2.0"}, wantGreeting: "hi", wantRevisions: 2},
@@ -224,7 +226,9 @@ func TestDeliver(t *testing.T) {
 			wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
 			wantChanges: []string{"would be upgraded from revision 2, as its chart changed from web 0.1.0 to site 1.0.0"}, wantGreeting: "hi", wantRevisions: 2},
 		{name: "a hand edit of an object", values: hi, revision: 2, before: handEdit, wantRevision: 3, wantStatus: "deployed",
-			wantChart: "web 0.1.0", wantNotes: "Installed web.", wantGreeting: "hi", wantRevisions: 3, wantObjects: 2},
+			wantChart: "web 0.1.0", wantNotes: "Installed web.", wantGreeting: "hi", wantRevisions: 3, wantObjects: 2,
+			// The manifest is the revision before's: Helm applies it again, and the report compares manifests.
+			wantActions: []code.ObjectAction{code.ActionUnchanged, code.ActionUnchanged}},
 		{name: "a dry uninstall", uninstall: true, dryRun: true, wantRevision: 3, wantStatus: "deployed", wantChart: "web 0.1.0",
 			wantChanges: []string{"would be uninstalled, with what Helm owns of the 2 objects it holds"}, wantGreeting: "hi", wantRevisions: 3},
 		{name: "the uninstall", uninstall: true, wantRevision: 3, wantStatus: "uninstalled", wantChart: "web 0.1.0", wantObjects: 2},
@@ -277,6 +281,16 @@ func (f *fixture) step(t *testing.T, s releaseStep) {
 	if report.Revision != s.wantRevision || report.Status != s.wantStatus || !slices.Equal(report.Changes, s.wantChanges) ||
 		len(report.Objects) != s.wantObjects {
 		t.Errorf("report = %+v, want revision %d, %q, changes %q and %d objects", report, s.wantRevision, s.wantStatus, s.wantChanges, s.wantObjects)
+	}
+	var did []code.ObjectAction
+	for _, o := range report.Objects {
+		if o.Action != "" {
+			did = append(did, o.Action)
+		}
+	}
+	slices.Sort(did)
+	if !slices.Equal(did, s.wantActions) {
+		t.Errorf("report's objects' actions = %v, want %v", did, s.wantActions)
 	}
 	if chart := strings.TrimSpace(report.Chart + " " + report.ChartVersion); chart != s.wantChart || strings.TrimSpace(report.Notes) != s.wantNotes {
 		t.Errorf("report's chart = %q with notes %q, want %q with %q", chart, report.Notes, s.wantChart, s.wantNotes)

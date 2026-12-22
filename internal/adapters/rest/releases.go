@@ -25,7 +25,8 @@ func (a api) ReportDeliveryRelease(ctx context.Context, req ReportDeliveryReleas
 		ChartVersion: deref(req.Body.ChartVersion), Notes: deref(req.Body.Notes), ChartDigest: deref(req.Body.ChartDigest),
 		ValuesDigest: deref(req.Body.ValuesDigest), Changes: req.Body.Changes,
 		Objects: mapAll(req.Body.Objects, func(o DeliveryReleaseObject) code.ReleaseObject {
-			return code.ReleaseObject{Group: deref(o.Group), Version: o.Version, Kind: o.Kind, Namespace: deref(o.Namespace), Name: o.Name}
+			return code.ReleaseObject{Group: deref(o.Group), Version: o.Version, Kind: o.Kind, Namespace: deref(o.Namespace), Name: o.Name,
+				Action: code.ObjectAction(deref(o.Action))}
 		})}
 	if err := a.code.ReportRelease(ctx, v, repo.ID, req.Number, report); err != nil {
 		return nil, fail(err, "delivery")

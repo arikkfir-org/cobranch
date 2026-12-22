@@ -106,7 +106,9 @@ func (w Working) looks() bool { return w.Kind == code.Resync && (w.Terraform || 
 type Object struct {
 	Group, Version, Kind, Namespace, Name, UID string
 	// Root is the name of the root whose apply last held the object; empty for one applied before roots applied apart.
-	Root      string
+	Root string
+	// Action is what the apply that answered the object did to it; empty from anything else.
+	Action    code.ObjectAction
 	Health    code.Health
 	Message   string
 	Ready     string
@@ -183,10 +185,12 @@ type Teardown struct {
 type Outcome struct {
 	Apply     Apply
 	Inventory []Object
-	Health    code.Health
-	State     code.DeliveryState
-	Reason    string
-	Report    code.AnnotationInput
+	// Pruned are the objects the apply deleted, each under the root that held it.
+	Pruned []Object
+	Health code.Health
+	State  code.DeliveryState
+	Reason string
+	Report code.AnnotationInput
 	// TerraformDrifted, KubernetesDrifted, ImagesDrifted and BucketsDrifted are what a dry delivery found: whether
 	// a Terraform root's plan holds changes, whether the cluster differs from the render, whether a tag lacks its
 	// image, and whether a bucket lacks an object.
@@ -451,8 +455,9 @@ type Store interface {
 	Releases(ctx context.Context, environmentID uuid.UUID) ([]Release, error)
 	// RecordRelease ends a Helm root's turn Succeeded, in one transaction that holds its environment: its
 	// environment's inventory holds the objects its release holds now, held, in place of left, what it held before
-	// that the release no longer does, and the environment holds the release as installed.
-	RecordRelease(ctx context.Context, rootID uuid.UUID, env Environment, r Release, held, left []Object) error
+	// that the release no longer does, and the environment holds the release as installed. The root keeps what its
+	// release did to each object of held, and pruned, those of left that are gone.
+	RecordRelease(ctx context.Context, rootID uuid.UUID, env Environment, r Release, held, left, pruned []Object) error
 	// ForgetRelease ends a Helm root's turn Succeeded once its release is uninstalled, in one transaction that holds
 	// its environment: the environment no longer holds the release, nor left, what the uninstall let go.
 	ForgetRelease(ctx context.Context, rootID uuid.UUID, env Environment, r Release, left []Object) error
@@ -521,8 +526,9 @@ type Target interface {
 	// Drift lists how the environment's namespace differs from the render, one difference an object, and nothing when
 	// applying the render would change nothing. It changes nothing.
 	Drift(ctx context.Context, env Environment, manifests []byte) ([]string, error)
-	// Prune deletes what previous holds and current doesn't, when it is still the environment's.
-	Prune(ctx context.Context, env Environment, previous, current []Object) error
+	// Prune deletes what previous holds and current doesn't, when it is still the environment's, and answers what
+	// it deleted or found gone, on an error too.
+	Prune(ctx context.Context, env Environment, previous, current []Object) ([]Object, error)
 	// Health reads the objects' healths, in order, and the worst of them.
 	Health(ctx context.Context, objects []Object) ([]Object, code.Health, error)
 	// Teardown deletes those of objects that are still the environment's, CRDs never, and answers which of them

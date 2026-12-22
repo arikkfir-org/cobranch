@@ -8,6 +8,7 @@
 package cluster
 
 import (
+	"cobranch.dev/internal/services/code"
 	"context"
 	"errors"
 	"fmt"
@@ -66,6 +67,8 @@ type Ref struct {
 	Namespace string `json:"namespace,omitempty"`
 	Name      string `json:"name"`
 	UID       string `json:"uid"`
+	// Action is what the apply that answered the ref did to the object; empty from anything else.
+	Action code.ObjectAction `json:"-"`
 }
 
 // key is what makes an object the same one across renders: its group, kind, namespace and name, whatever its version.

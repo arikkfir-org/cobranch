@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"bytes"
+	"cobranch.dev/internal/services/code"
 	"context"
 	"errors"
 	"fmt"
@@ -78,12 +79,26 @@ func (c *Cluster) apply(ctx context.Context, env Environment, renderedObjects []
 		if err != nil {
 			return refs, fmt.Errorf("applying %s: %w", o, err)
 		}
-		refs = append(refs, refOf(appliedObject))
+		ref := refOf(appliedObject)
+		ref.Action = actionOf(o.live, appliedObject)
+		refs = append(refs, ref)
 	}
 	if !waited {
 		return refs, c.established(ctx, refs)
 	}
 	return refs, nil
+}
+
+// actionOf is what an apply that answered applied did to an object the cluster held as live before it, nil for none:
+// the API server leaves the resource version of an object an apply doesn't change.
+func actionOf(live, applied *unstructured.Unstructured) code.ObjectAction {
+	switch {
+	case live == nil:
+		return code.ActionCreated
+	case live.GetResourceVersion() == applied.GetResourceVersion():
+		return code.ActionUnchanged
+	}
+	return code.ActionConfigured
 }
 
 // checked resolves and checks every rendered object, or refuses the render naming each object it can't take.

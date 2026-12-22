@@ -321,6 +321,9 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 		if err := setInventory(ctx, q, a.EnvironmentID, a.ID, o.Inventory); err != nil {
 			return err
 		}
+		if err := addPruned(ctx, q, a.ID, o.Pruned); err != nil {
+			return err
+		}
 		if o.State == code.DeliverySucceeded {
 			err = q.SetEnvironmentDelivered(ctx, queries.SetEnvironmentDeliveredParams{Revision: a.SHA, Health: string(o.Health),
 				DryRun: a.DryRun, DeliveryID: a.ID, TerraformDrifted: o.TerraformDrifted, KubernetesDrifted: o.KubernetesDrifted,

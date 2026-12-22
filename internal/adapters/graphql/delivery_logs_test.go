@@ -129,8 +129,11 @@ func TestDeliveryLogEvent(t *testing.T) {
 			want: `{"kind":"LINES","lines":{"root":"network","container":"terraform","fromLine":4,"lines":["Plan: 1 to add","ok �"]},` +
 				`"cursor":"network/cobranch-checkout:2,network/terraform:5"}`},
 		{name: "the roots, as deliveryRoots answers them",
-			event: code.DeliveryLogEvent{Kind: code.LogEventRoots, Roots: []code.DeliveryRoot{{Name: "network", Kind: code.RootTerraform, State: code.RootRunning, StartedAt: &started}}},
-			want:  `{"kind":"ROOTS","roots":[{"name":"network","kind":"TERRAFORM","dependsOn":[],"state":"RUNNING","reason":"","startedAt":"2026-12-17T07:00:00Z"}]}`},
+			event: code.DeliveryLogEvent{Kind: code.LogEventRoots, Roots: []code.DeliveryRoot{{Name: "network", Kind: code.RootTerraform, State: code.RootRunning, StartedAt: &started},
+				{Name: "app", Kind: code.RootKubernetes, State: code.RootSucceeded, Objects: []code.DeliveryObject{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "settings", Action: code.ActionConfigured}}}}},
+			want: `{"kind":"ROOTS","roots":[{"name":"network","kind":"TERRAFORM","dependsOn":[],"state":"RUNNING","reason":"","startedAt":"2026-12-17T07:00:00Z","objects":[]},` +
+				`{"name":"app","kind":"KUBERNETES","dependsOn":[],"state":"SUCCEEDED","reason":"","objects":[{"group":"","version":"v1","kind":"ConfigMap",` +
+				`"namespace":"shop","name":"settings","action":"CONFIGURED"}]}]}`},
 		{name: "no event a delivery's stream doesn't send", event: code.DeliveryLogEvent{Kind: code.LogEventSteps}},
 	}
 	for _, tt := range tests {

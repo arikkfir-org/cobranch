@@ -156,8 +156,17 @@ func (f *deliveryFixture) installRelease(t *testing.T) deliverer.Release {
 	installed.Status, installed.Chart, installed.ChartVersion, installed.Notes = "deployed", "web", "0.1.0", siteNotes
 	held := inventory(code.Healthy, "site")
 	held[0].Root = "web"
-	if err := f.d.RecordRelease(ctx, web.ID, deliveredEnvironment(d), installed, held, inventory(code.Healthy, "rendered")); err != nil {
+	held[0].Action = code.ActionCreated
+	left := inventory(code.Healthy, "rendered")
+	pruned := slices.Clone(left)
+	pruned[0].Action = code.ActionPruned
+	if err := f.d.RecordRelease(ctx, web.ID, deliveredEnvironment(d), installed, held, left, pruned); err != nil {
 		t.Fatalf("RecordRelease() = %v", err)
+	}
+	touched := []code.DeliveryObject{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "site", Action: code.ActionCreated},
+		{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "rendered", Action: code.ActionPruned}}
+	if read, err := f.c.DeliveryRoots(ctx, f.website.ID, d.Number); err != nil || len(read) != 2 || !slices.Equal(read[1].Objects, touched) {
+		t.Errorf("DeliveryRoots() = %+v, %v, want root web to keep %+v", read, err, touched)
 	}
 	if releases, err := f.d.Releases(ctx, d.EnvironmentID); err != nil || !slices.Equal(releases, []deliverer.Release{installed}) {
 		t.Fatalf("Releases() = %+v, %v, want release site at revision 1", releases, err)
@@ -352,7 +361,7 @@ func TestDeliveryStoreKeepsChartSources(t *testing.T) {
 	installed := web.Release
 	installed.Revision, installed.Status, installed.Chart, installed.ChartVersion = 1, "deployed", "shop", "0.0.0-main.1860.gee5666a"
 	installed.ChartDigest, installed.ValuesDigest = "chart-1", "values-1"
-	if err := f.d.RecordRelease(ctx, web.ID, deliveredEnvironment(d), installed, nil, nil); err != nil {
+	if err := f.d.RecordRelease(ctx, web.ID, deliveredEnvironment(d), installed, nil, nil, nil); err != nil {
 		t.Fatalf("RecordRelease() = %v", err)
 	}
 	if releases, err := f.d.Releases(ctx, d.EnvironmentID); err != nil || !slices.Equal(releases, []deliverer.Release{installed}) {

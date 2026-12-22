@@ -24,7 +24,7 @@ func TestReportDeliveryReleaseAPI(t *testing.T) {
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/releases"
 	const installed = `{"root":"web","revision":2,"status":"deployed","chart":"web","chartVersion":"0.1.0","notes":"Visit http://web.shop\n",
 		"chartDigest":"c1","valuesDigest":"v1","changes":[],"objects":[
-		{"version":"v1","kind":"ConfigMap","namespace":"shop","name":"settings"},{"group":"apiextensions.k8s.io","version":"v1","kind":"CustomResourceDefinition","name":"widgets.example.com"}]}`
+		{"version":"v1","kind":"ConfigMap","namespace":"shop","name":"settings","action":"configured"},{"group":"apiextensions.k8s.io","version":"v1","kind":"CustomResourceDefinition","name":"widgets.example.com"}]}`
 	json := http.Header{"Content-Type": {"application/json"}}
 	kept := func(want int) func(*testing.T, *orgFixture, []byte) {
 		return func(t *testing.T, f *orgFixture, _ []byte) {
@@ -41,9 +41,9 @@ func TestReportDeliveryReleaseAPI(t *testing.T) {
 				r := f.codeStore.ReleaseReports[f.codeStore.DeliveryList[f.website.ID][1].ID][0]
 				if r.Root != "web" || r.Revision != 2 || r.Status != "deployed" || r.Chart != "web" || r.ChartVersion != "0.1.0" ||
 					r.Notes != "Visit http://web.shop\n" || r.ChartDigest != "c1" || r.ValuesDigest != "v1" || len(r.Objects) != 2 ||
-					r.Objects[0] != (code.ReleaseObject{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "settings"}) ||
-					r.Objects[1].Group != "apiextensions.k8s.io" || r.Objects[1].Namespace != "" {
-					t.Errorf("kept %+v, want the release's revision, status, chart, notes, digests and objects", r)
+					r.Objects[0] != (code.ReleaseObject{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "settings", Action: code.ActionConfigured}) ||
+					r.Objects[1].Group != "apiextensions.k8s.io" || r.Objects[1].Namespace != "" || r.Objects[1].Action != "" {
+					t.Errorf("kept %+v, want the release's revision, status, chart, notes, digests and objects, the first with its action", r)
 				}
 			}},
 		{name: "a root it doesn't run", viewer: runningHelm(false), method: http.MethodPost, path: fixed(path),
@@ -60,6 +60,8 @@ func TestReportDeliveryReleaseAPI(t *testing.T) {
 			body: `{"root":"web","revision":1,"changes":[],"objects":[],"chart":"` + strings.Repeat("x", 1025) + `"}`, header: json, wantStatus: 400, check: kept(0)},
 		{name: "an object without a name", viewer: runningHelm(false), method: http.MethodPost, path: fixed(path),
 			body: `{"root":"web","revision":1,"changes":[],"objects":[{"version":"v1","kind":"ConfigMap","name":""}]}`, header: json, wantStatus: 400, check: kept(0)},
+		{name: "an object pruned, which no pod reports", viewer: runningHelm(false), method: http.MethodPost, path: fixed(path),
+			body: `{"root":"web","revision":1,"changes":[],"objects":[{"version":"v1","kind":"ConfigMap","name":"x","action":"pruned"}]}`, header: json, wantStatus: 400, check: kept(0)},
 		{name: "another delivery's token", viewer: runningHelm(true), method: http.MethodPost, path: fixed(path), body: installed, header: json,
 			wantStatus: 403, wantCode: "auth.forbidden", check: kept(0)},
 		{name: "a member who reads the repository", viewer: withEnvironments(maxReading), method: http.MethodPost, path: fixed(path), body: installed,

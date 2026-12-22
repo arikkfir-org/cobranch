@@ -231,7 +231,7 @@ func (s *Service) recordRelease(ctx context.Context, d Delivery, root *Root) (st
 		return "", fmt.Errorf("listing environment %s's releases: %w", env.ID, err)
 	}
 	recorded := slices.ContainsFunc(releases, root.Release.same)
-	var left []Object
+	var left, pruned []Object
 	if !slices.ContainsFunc(releases, func(r Release) bool { return r.Root == root.Name && !r.same(root.Release) }) {
 		if left, err = s.leftBehind(ctx, env.ID, root.Name, held); err != nil {
 			return "", err
@@ -247,14 +247,14 @@ func (s *Service) recordRelease(ctx context.Context, d Delivery, root *Root) (st
 				return "", fmt.Errorf("handing environment %s's objects to release %s: %w", env.ID, root.Release, err)
 			}
 		}
-		if err := target.Prune(ctx, env, left, held); err != nil {
+		if pruned, err = target.Prune(ctx, env, left, held); err != nil {
 			return "", fmt.Errorf("deleting what release %s no longer holds: %w", root.Release, err)
 		}
 	}
 	r := root.Release
 	r.Revision, r.Status, r.ChartDigest, r.ValuesDigest = root.Report.Revision, root.Report.Status, root.Report.ChartDigest, root.Report.ValuesDigest
 	r.Chart, r.ChartVersion, r.Notes = root.Report.Chart, root.Report.ChartVersion, root.Report.Notes
-	if err := s.store.RecordRelease(ctx, root.ID, env, r, held, left); err != nil {
+	if err := s.store.RecordRelease(ctx, root.ID, env, r, held, left, prunedOf(left, pruned)); err != nil {
 		return "", fmt.Errorf("recording delivery %s's release %s: %w", d.ID, root.Release, err)
 	}
 	return "", nil
