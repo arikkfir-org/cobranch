@@ -89,7 +89,8 @@ delivery:
   Roots come from the delivered branch, so a branch tests its own changes to them.
 - **`environments`** come from `main` only, as targets do today, so a branch can't send itself somewhere. An environment
   is the pattern; each live branch it matches gets an instance of it, as today. A branch that several environments match
-  gets each.
+  gets each. One that names `tags` in `branches`' place, and `reachableFrom` beside it, delivers each tag pushed that
+  matches them to its one instance ([tags](delivery.md#tags)).
 - **`dependsOn`** on a root names the roots, of any kind, that must succeed before it runs. Roots with nothing between
   them run at the same time.
 - **Every environment runs every root,** unless the root names its own. An environment lists none: only `dependsOn`
@@ -102,7 +103,7 @@ delivery:
   own cluster: the account Cobranch makes in the namespace and delivers as, named after the repository by default
   ([delivery](delivery.md#this-installations-cluster)).
 - **Variables** are today's, plus `${environment}`: `${branch}`, `${branch.slug}`, `${commit}`, `${namespace}`,
-  `${repository}`, `${organization}`.
+  `${repository}`, `${organization}`, and `${tag}` in place of the branch's two in a tag's delivery.
 - **Today's `targets`** are read as environments for a while, each with its roots in file order; the file's check names
   the new shape.
 
@@ -275,6 +276,8 @@ not held again: a redelivery or found drift delivers what its jobs once let thro
   would otherwise find no job to wait for, and deliver a commit nothing had checked.
 - **A commit the environment already holds is not held again:** a redelivery and found drift deliver the commit its jobs
   let through the first time. A teardown and a look for drift deliver no commit, and wait for nothing.
+- **A tag's delivery waits for its push's jobs,** those whose `on.tag` it triggered, beside the commit's others. A second
+  tag of the commit the environment of tags already holds waits for none, by the rule above ([tags](delivery.md#tags)).
 - **Any kind of root:** the gate sits before the roots, so it holds Kubernetes and Terraform alike.
 
 ## Dry mode
@@ -406,7 +409,7 @@ trades it for its own credentials.
 | `environment`, `environment_id` | The environment's name in `/cobranch.yaml` and its ID | `production`, `0193e2…` |
 | `workspace` | The Terraform workspace the roots run in; empty in a delivery that runs no Terraform root, only [image roots](image-delivery.md#id-tokens) or [bucket roots](bucket-delivery.md#id-tokens) | `default` |
 | `action` | `plan` for a look for drift and for a delivery in [dry mode](#dry-mode), `apply` for any other delivery of a commit, `destroy` for a teardown | `apply` |
-| `ref`, `ref_type`, `sha` | The environment's branch, `branch`, and the commit whose roots run | `refs/heads/main`, `branch`, `4f2a…` |
+| `ref`, `ref_type`, `sha` | The environment's branch, `branch`, or in a [tag's delivery](delivery.md#tags) its tag, `tag`, and the commit whose roots run | `refs/heads/main`, `branch`, `4f2a…` |
 | `delivery_id`, `delivery_number` | The delivery | `0193d4…`, `42` |
 | `iss`, `aud`, `iat`, `nbf`, `exp`, `jti`, `org_id`, `org`, `repo_id`, `repo` | As a run's token | |
 
@@ -425,7 +428,7 @@ trades it for its own credentials.
 An environment on main uses workspace `default`; any other uses its branch’s slug.
 
 - **Every environment has its own Terraform workspace.** Cobranch selects it before each plan: `default` for an
-  environment on `main`, the branch's slug for any other.
+  environment on `main` and for an [environment of tags](delivery.md#tags), the branch's slug for any other.
 - **A preview's roots build their own copies** of what they declare, in their own state, so a feature branch can't touch
   production. Which roots an environment lists, and how each root's resources stay apart between environments
   (`${environment}`, `${branch.slug}` and the workspace are there for it), is the author's to arrange: Cobranch knows

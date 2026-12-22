@@ -189,6 +189,54 @@ sequenceDiagram
 - **Drift.** A look takes the run its delivery recorded, never a later one, and downloads the artifact only when a tag lacks the recorded digest. An artifact whose layout is another image than the one recorded is refused.
 - **An artifact in use is kept.** Maintenance doesn't expire an artifact while a delivery that takes it runs, or while that delivery is the one a living environment's images were last published by (`environments.images_delivery_id`), however old it is: a repair needs it. The expiry query computes this from the deliveries' recorded runs; nothing is written on the artifact. Once the environment publishes from another delivery, or is torn down, the artifact expires as any other, by [its retention](run-artifacts.md#retention).
 
+## Publishing a version
+
+An [environment of tags](delivery.md#tags) publishes a version, the tag's name, from the image an environment of `main` already published for the tagged commit: nothing new, since `source` takes the variables, and no build.
+
+```mermaid
+sequenceDiagram
+  participant M as Push to main
+  participant P as Environment production
+  participant T as Push of tag v1.2.0
+  participant R as Environment release
+  participant D as registry.example.com/acme/api
+  M->>P: deliver 3b7d0c4
+  P->>D: publish :3b7d0c4
+  T->>R: deliver 3b7d0c4, tag v1.2.0
+  R->>D: resolve :3b7d0c4, by digest
+  R->>D: publish :v1.2.0, the same digest
+```
+
+```yaml
+# /cobranch.yaml
+delivery:
+  options:
+    image:
+      registry: registry.example.com/acme
+  roots:
+    image:
+      api:
+        source: ci.example.com/acme/api:${commit.short}
+        repository: api
+        tags: ["${commit.short}"]
+        environments: [production]
+      api-version:
+        source: registry.example.com/acme/api:${commit.short}
+        repository: api
+        tags: ["${tag}"]
+        environments: [release]
+  environments:
+    production:
+      branches: [main]
+    release:
+      tags: ["v*"]
+      reachableFrom: main
+```
+
+- **A copy, by digest:** the version is, digest for digest, the image `production` published and the commit's jobs tested, however long ago: a registry keeps it, where a [run artifact](#an-image-a-job-kept) expires by its retention once no environment publishes from it.
+- **`reachableFrom: main`** holds versions to commits that `main` reached, which `production` delivered once its jobs passed. A tag of a commit `main` never delivered finds no `:${commit.short}` to copy, and its root fails, naming the source.
+- **Drift** holds what the newest delivery published: the look holds `:v1.2.0` to its digest; an older version's tag is no longer looked at.
+
 ## Drift
 
 A tag is a name anyone with the registry's credentials can move or delete. Between deliveries, an environment's published tags are looked at again, and one that lacks its image is copied again.
@@ -289,6 +337,7 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 | The pod downloads the artifact when it reads the source | A look at tags in place downloads nothing, where the artifact may be gigabytes; one piece of code restores for runs and roots | A restore init container, as a run has: every look would download the archive to compare digests it already has |
 | The run is recorded on the delivery's plan    | The pod, the report and every look name one run, and the hold reads it; no new column                       | Finding the latest run again at each look: a rerun of the job would change what an environment holds |
 | An artifact in use is held by the expiry query | Nothing to keep in step: the hold ends the moment the environment moves on (the owner, 2026-12-21)         | A retention written on the artifact, set and reset as deliveries come and go               |
+| A version is copied from the image an environment of `main` published | One image from test to every version, by digest, a month later as a minute later, with nothing new to build or keep ([ENG-556](https://linear.app/arikkfir/issue/ENG-556)) | A tag's job rebuilding the commit, and a run artifact, which expires |
 
 ## Security and failure modes
 

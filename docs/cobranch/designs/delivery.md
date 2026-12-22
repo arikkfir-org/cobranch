@@ -130,6 +130,7 @@ it, is an error.
 | `${branch}` | The branch's name | `feature/Login` |
 | `${branch.slug}` | The name lowercased, each run of other characters than letters and digits a `-`, trimmed, at most 40 characters; a longer one is cut to end, within the 40, with `-` and 6 characters of a hash of the name, so two long names that start alike stay apart | `feature-login` |
 | `${commit}`, `${commit.short}` | The commit delivered, whole and its first 7 characters | `3b7d0c4…`, `3b7d0c4` |
+| `${tag}` | The tag delivered, only in a delivery of an [environment of tags](#tags), which sets no `${branch}` or `${branch.slug}` | |
 | `${namespace}` | The environment's namespace, rendered | `acme-api-feature-login` |
 | `${repository}`, `${organization}` | Their slugs | `api`, `acme` |
 
@@ -172,6 +173,89 @@ none.
   each job name is ([Who delivers](#who-delivers)).
 - **Ends with its branch,** with its target, or when `main` stops matching the branch: its teardown deletes what it
   created, and the environment ends with it ([Teardown](#teardown)).
+
+## Tags
+
+**A pushed tag delivers its commit to the one environment of each target whose `tags` match it**
+([ENG-556](https://linear.app/arikkfir/issue/ENG-556))
+
+```mermaid
+flowchart LR
+  push([Push of tag v1.2.0]) --> match{"An environment of main's file<br/>whose tags match it?"}
+  match -- no --> none([Nothing delivers])
+  match -- yes --> reach{"reachableFrom main<br/>reaches its commit?"}
+  reach -- no --> refused(["A failed delivery that says so;<br/>the environment keeps what it runs"])
+  reach -- yes --> queued["release now runs v1.2.0:<br/>a delivery of its commit is queued"]
+  queued --> jobs{"The commit's jobs,<br/>on.tag's among them, succeeded?"}
+  jobs -- yes --> roots["Roots of the tagged commit's file,<br/>with ${tag} = v1.2.0"]
+  jobs -- no --> failed([The delivery fails])
+```
+
+An environment of `/cobranch.yaml`'s `environments` ([reconciliation](delivery-reconciliation.md#cobranchyaml)) names
+`tags` in the place of `branches`, so that a version is delivered by pushing its tag. Here `production` publishes each
+commit of `main` as `${commit.short}`, and `release` publishes, under the tag's name, the image `production` published
+for the tagged commit, without a rebuild ([image delivery](image-delivery.md#publishing-a-version)):
+
+```yaml
+# /cobranch.yaml
+delivery:
+  options:
+    image:
+      registry: registry.example.com/acme
+  roots:
+    image:
+      api:
+        source: ci.example.com/acme/api:${commit.short}
+        repository: api
+        tags: ["${commit.short}"]
+        environments: [production]
+      api-version:
+        source: registry.example.com/acme/api:${commit.short}   # what production published
+        repository: api
+        tags: ["${tag}"]
+        environments: [release]               # a root that uses ${tag} names its environments
+  environments:
+    production:
+      branches: [main]
+    release:
+      tags: ["v*.*.*", "!v*-*"]               # a version without a suffix
+      reachableFrom: main                     # only tags of commits on main
+```
+
+- **`tags`** takes the patterns a job's `on.tag.tags` takes: `*` within a segment, `**` across them, `?` for one
+  character, and `!` in front of one to exclude what it matches. There are no character classes, so no pattern says
+  "digits only": `v*.*.*` with `!v*-*` is the closest to a plain version. An environment names `branches` or `tags`,
+  never both, and the file's check refuses one that names both, or neither, at its line.
+- **`reachableFrom`** names one branch, beside `tags` only: a tag whose commit that branch doesn't reach gets a
+  delivery that fails at once, saying `tag v1.2.0 names commit 3b7d0c4, which main doesn't reach: environment release
+  delivers only tags of commits on main`, and nothing of it runs; the environment keeps what it runs. Without it, any
+  tag that matches is delivered, wherever its commit is.
+- **One environment, whatever tag.** A target that delivers tags has one environment, with no branch, as `production`
+  is one for `main`; it is made with the first tag that reaches it, and its ID stays, so a grant by `environment_id`
+  holds across versions. Each tag's delivery replaces what the one before delivered, as each push to a branch does,
+  and the last push wins: `v1.0.1` pushed after `v2.0.0` is delivered, and no order of versions is guessed.
+- **Queued with the push** that creates or moves a matching tag, in its transaction, as a branch's are, with the
+  target's annotation on the commit; one by someone outside the organization waits for a member, as a branch's does.
+  Tags that exist when `main` first names `tags` deliver nothing until they are pushed again.
+- **What it reads:** the environment, its registries, buckets and credentials from `main`'s file, as for a branch; its
+  roots from the file at the tagged commit. The environment keeps the tag, its commit and that file, so a Sync now, a
+  retry and a look for drift deliver the tag it was last given.
+- **A commit's jobs come first,** those the tag's push ran (`on.tag`) among them
+  ([reconciliation](delivery-reconciliation.md#a-commits-jobs-come-first)). A second tag of a commit the environment
+  already holds waits for none of them, as a redelivery doesn't.
+- **`${tag}`** is the tag's name, set only in a tag's delivery, where `${branch}` and `${branch.slug}` are not. A root
+  that uses `${tag}` lists, under its `environments`, only environments of tags, and one that uses `${branch}` lists
+  none of them; the check refuses either otherwise, at its line. A namespace and a URL take no `${tag}`, since an
+  environment keeps one of each, and those of an environment of tags take no `${branch}`. Without `namespace`, an
+  environment of tags is `<organization>-<repository>-<target>`, and its Terraform roots run in workspace `default`, as
+  `main`'s environments do.
+- **A deleted tag changes nothing:** the environment keeps what it runs. Removing the environment from `main`'s file, or
+  its `tags`, tears it down, as [a target `main` drops](#teardown) is.
+- **The merge queue is untouched:** a tag moves no branch, and a candidate is no tag.
+- **Its ID token says the tag:** `ref` is `refs/tags/v1.2.0` and `ref_type` `tag`, so a cloud can grant a version's
+  delivery apart from `main`'s ([run ID tokens](../guides/run-id-tokens.md#from-a-delivery-of-a-tag)).
+- **Events and APIs name it:** an environment of tags answers `tag` in `branch`'s place, on REST, GraphQL and MCP, and
+  each of its deliveries names its tag; a delivery's event says `tag`, and its `environment` names no branch.
 
 ## Roots and rendering
 
@@ -888,6 +972,11 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 None carries trigger `audit()`: targets and environments follow from `/cobranch.yaml` and branches, whose history is
 Git’s, and deliveries are history themselves. Every row carries `org_id`.
 
+Migration `00154` gives [tags](#tags) their place: `environments.branch` is null for a target's one environment of
+tags, which keeps the tag it was last given, its commit and the `/cobranch.yaml` there (`tag`, `tag_commit`,
+`tag_settings_blob`); `deliveries.tag` says the tag a delivery runs, and `pushes.tag_settings_blobs` the file at each
+tag a push moved. Its Down drops the columns and the environments of tags.
+
 ## Rollout
 
 **Five pull requests, each keeping main working; three wait for a part of jobs**
@@ -952,6 +1041,10 @@ owns.
   A large index, read often, costs the controller time and the source requests.
 - **A range installs what its source publishes.** A new version's templates run as the environment's identity without
   a commit to review. Name a range only for a source you trust as much as the commit.
+- **Whoever may push may push a tag that delivers,** with `repo.push`, as a push to a branch an environment matches
+  does. `reachableFrom` holds an environment of tags to commits that reached its branch, through that branch's
+  requirements; without it, a tag of any commit delivers.
+- **A webhook that watches some branches gets no event of a tag's delivery:** its environment names no branch.
 
 ## Decisions
 
@@ -985,6 +1078,9 @@ owns.
 | A Helm root is a Helm release, installed and upgraded by Helm's own library in the root's pod, which reaches the cluster only through the controller's route, as the environment's identity; render-only Helm roots are gone, and those that rendered become releases on their next delivery, taking what they applied | People who know Helm know what a Helm root does: hooks, `NOTES.txt`, `lookup`, `helm list` and `helm history` work; rejected: Helm in the controller (a chart's templates are repository code), a kubeconfig in the pod (the credential beside repository code), and a render-only kind beside releases | Agreed ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)) |
 | A Helm root's release is named after its chart's directory by default | Roots that rendered before keep their objects' release name when they become releases | Agreed ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)) |
 | A Helm root's `version` takes a range as Helm reads one, and Cobranch installs the newest version it admits, reading the source again every `driftInterval` and delivering when that version differs from the release's (2026-12-18, chosen by the owner; it reverses "the exact version, never a range" of [ENG-429](https://linear.app/arikkfir/issue/ENG-429)) | A chart published on every push reaches its environments without a commit for each version. Helm's own syntax and code, so a person who knows `helm install --version` knows what it installs. The cost, accepted: a delivery no longer follows from its commit alone | Agreed ([ENG-457](https://linear.app/arikkfir/issue/ENG-457)) |
+| An environment names `tags` in `branches`' place, never both; a target of tags has one environment, with no branch, which each tag's delivery moves, the last pushed winning | A version is delivered as a branch's head is, to the place it runs, and an environment's ID, its namespace and a cloud's grant stay across versions; rejected: an environment per tag (a namespace and a grant for each version), and ordering versions (no rule fits every scheme) | Agreed ([ENG-556](https://linear.app/arikkfir/issue/ENG-556)) |
+| `reachableFrom` names one branch; a tag it doesn't reach fails a delivery that says so | A version is what its branch's requirements let through, and the refusal shows where the tag's deliveries are listed; rejected: several branches, and ignoring the tag in silence | Agreed ([ENG-556](https://linear.app/arikkfir/issue/ENG-556)) |
+| An environment of tags runs its Terraform roots in workspace `default`, as `main`'s do | It has no branch whose slug names one, and a target's name could be a branch's slug, sharing that branch's workspace; its roots keep apart from `main`'s environments by `${environment}`, as `main`'s own do | Built ([ENG-556](https://linear.app/arikkfir/issue/ENG-556)) |
 | Waves, promotion, charts from repositories and registries, secrets in manifests, cloud identities, several namespaces and diffs come later | Keeps this slice to its issue; charts from repositories and registries are [ENG-429](https://linear.app/arikkfir/issue/ENG-429) | Proposed |
 
 ## Open questions
