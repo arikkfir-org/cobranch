@@ -144,7 +144,7 @@ Between deliveries, the objects an environment published are looked at again, ev
 
 ## What a root reports
 
-The delivery's page lists the root with its state and its log, as it does any root. `GET …/deliveries/{n}/bucket-roots`, and the MCP tool `list_delivery_bucket_roots`, answer each root's report:
+The delivery's page lists the root with its state and its log, as it does any root, and shows its report in a card above the log: its source, its bucket's name and URL, its objects counted by state, and the objects it changed, the unchanged counted and not listed. `GET …/deliveries/{n}/bucket-roots`, and the MCP tool `list_delivery_bucket_roots`, answer each root's report:
 
 | Field | Holds |
 | --- | --- |

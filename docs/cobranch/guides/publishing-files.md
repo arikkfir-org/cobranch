@@ -137,7 +137,7 @@ Every `bucket.driftInterval` (the installation's drift interval by default), the
 
 ## Reading what a delivery published
 
-- The delivery's page shows the root with its log, one line per object. A look that repaired something appears among the environment's deliveries with what had drifted as its reason.
+- The delivery's page shows the root's card above its log: its source, the bucket, its objects counted by state, and each object it wrote or deleted, or, for a dry delivery, would. The log has one line per object. A look that repaired something appears among the environment's deliveries with what had drifted as its reason.
 - `GET /v1/orgs/<org>/repos/<repo>/deliveries/<number>/bucket-roots`, or the MCP tool `list_delivery_bucket_roots`, answers each root's state, its counts and each object with `written`, `unchanged` or `deleted`, or for a dry delivery, which changes nothing, `missing`, `differs` or `extra`.
 
 ## When it fails

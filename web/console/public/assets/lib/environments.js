@@ -3,36 +3,24 @@ import { api, apiPage } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
+import { fact, healthBadge, notesLog, quiet, releaseBadge, section } from "./facts.js";
 import { age, fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { popover } from "./menu.js";
 import { candidateFor, candidateName, candidateWords } from "./mergequeue.js";
-import { chartOf, notesLines, releaseTone, releaseWord } from "./releases.js";
+import { chartOf } from "./releases.js";
 import { render } from "./router.js";
 import { follows } from "./state.js";
 
 // An environment as the Figma file's Branch · Environment and Repository · Delivery screens draw it: its health and
 // how it stands as Badge/Quiet, its facts as Fact rows, its objects in a table, and its deliveries, resyncs left out.
 
-// quiet is a Badge/Quiet of word in tone.
-export const quiet = (tone, word) => h("span", { class: "badge-quiet tone-" + tone }, word);
-
 // dryBadge marks an environment in dry mode, and a delivery that ran in it: it observed its roots and applied nothing.
 export const dryBadge = () => h("span", { class: "badge-quiet tone-info", title: "Plans and compares, and applies nothing" }, "Dry run");
 
 // wouldChange is what a dry delivery that succeeded found: what would change, or that nothing would.
 export const wouldChange = (d) => (d.reason ? plainText(d.reason).replace(/^dry run: /i, "") : "nothing would change");
-
-// healths are an environment's or an object's healths, as Badge/Quiet draws them.
-const healths = {
-  healthy: ["success", "Healthy"],
-  progressing: ["info", "Progressing"],
-  unknown: ["neutral", "Unknown"],
-  missing: ["warning", "Missing"],
-  degraded: ["danger", "Degraded"],
-};
-const healthBadge = (health) => quiet(...(healths[health] || healths.unknown));
 
 // states are each reconciliation state's Badge/Quiet: Synced, Drift while the controller applies or waits to try
 // again, Error once it gave up, and Paused.
@@ -162,10 +150,6 @@ function tornDown(e, list, live) {
   return e.branch === "main" ? "When main stops matching it" : "When the branch is archived, or when main stops matching it";
 }
 
-// fact is a Fact row of label and value; code sets the value in Code/Small.
-export const fact = (label, value, code) => h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, label),
-  h("span", { class: "fact-value" + (code ? " environment-code" : "") }, value));
-
 // rendered names what a root renders: its kind, then its directory, or a chart of a chart repository or a registry
 // as a delivery's log names it.
 const rendered = (r) => r.kind + " " + (!r.chart ? r.path : r.chart.name + " " + r.chart.version + (r.chart.repository ? " of " + r.chart.repository : ""));
@@ -178,10 +162,6 @@ const facts = (e, list, live, visitor) => h("div", { class: "facts environment-f
   fact("Renders", e.renders.length ? e.renders.map(rendered).join(" · ") : h("span", { class: "environment-quiet" }, "Nothing: no root renders for it"), e.renders.length > 0),
   fact("Torn down", tornDown(e, list, live)),
   e.dryRun ? fact("Mode", "Dry run: deliveries plan and compare, and apply nothing") : null);
-
-// section is a card's Section line: a title and, at its end, what it holds.
-export const section = (title, meta, cls) => h("div", { class: "environment-section" + (cls ? " " + cls : "") }, h("h3", {}, title),
-  meta ? h("span", { class: "card-meta" }, meta) : null);
 
 // objectsTable is what e holds, as its last apply recorded it, each with its kind, health, how much of it is ready and
 // its age.
@@ -199,13 +179,6 @@ function objectsTable(objects) {
     h("table", { class: "table environment-objects" }, h("thead", {}, h("tr", {}, ["Object", "Kind", "Health", "Ready", "Age"].map((c) => h("th", {}, c)))),
       h("tbody", {}, objects.map(row)))];
 }
-
-// releaseBadge is Helm's status of a release's revision as a Badge/Quiet says it: Deployed, Failed, Pending upgrade.
-export const releaseBadge = (status) => quiet(releaseTone(status), releaseWord(status));
-
-// notesLog is a chart's notes as Log/Line draws them, numbered.
-export const notesLog = (notes) => h("div", { class: "log" }, notesLines(notes).map((line, i) => h("div", { class: "log-line" },
-  h("span", { class: "log-time" }, String(i + 1)), h("span", { class: "log-text" }, line))));
 
 // openNotes opens a release's notes in a dialog (Repository · Environment · Release notes): what Helm rendered from its
 // chart's NOTES.txt for the revision, as Helm stores it.

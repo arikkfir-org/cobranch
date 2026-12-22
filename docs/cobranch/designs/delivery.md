@@ -837,9 +837,15 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
   branch, commit and what queued it, and a banner that says why it failed, and when its environment tries again, or
   what a dry run found. Under it, its roots, each with its state, what runs it and for how long, beside the log of the
   one selected, numbered, with Raw to open it as text; the root that failed is the one shown. The roots stay in view
-  beside the log, and a long list scrolls on its own, so the log never leaves the screen. A Helm root shows its
-  release above its log: its status and revision, name, namespace and chart, and the chart's notes, or what a dry run
-  would change, or, while Helm is at work and when it ended without a report, why there is nothing yet. A root's log is read
+  beside the log, and a long list scrolls on its own, so the log never leaves the screen. The selected root shows a
+  card made for its kind above its log, from what its pod reported: an image root its source, the digest and each
+  destination with what happened there; a bucket root its source, its bucket, its objects counted by state and those it
+  changed; a Terraform root its plan's counts and each resource the plan touches, with the names of the attributes it
+  changes; a Kubernetes root the objects its environment holds of it, each with its health, which the objects' `root`
+  tells apart. A Helm root shows its
+  release: its status and revision, name, namespace and chart, the release's objects, and the chart's notes, or what a dry run
+  would change, or, while Helm is at work and when it ended without a report, why there is nothing yet. A root that
+  reported nothing shows its log alone. A root's log is read
   from its pod while it runs and from the object store once it ended, and drawn as a run's log is: its colours and
   emphasis as its escape sequences say, which Raw keeps as written.
   Until the delivery ends, the page holds its stream open ([live logs](live-logs.md#deliveries)).

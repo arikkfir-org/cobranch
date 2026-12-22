@@ -301,7 +301,8 @@ delivery apply.
   and leaves its target as it was.
 - **The Console says a delivery was dry.** A dry environment reads Dry run beside its state, and a dry delivery reads
   "dry run", with what would change, where another reads "delivered". The delivery's page lists its roots and shows each
-  root's log, which holds Terraform's plan.
+  root's log, which holds Terraform's plan, under the root's card, which lists what the plan, or the look at a bucket
+  or a registry, found to change.
 - **Removing `dryRun`** is a commit to `main`, whose delivery applies as any other does. Jobs gate a dry delivery like
   any other.
 
