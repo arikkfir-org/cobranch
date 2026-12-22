@@ -70,7 +70,7 @@ const TakesDir = "/cobranch-takes"
 // (runner.Cluster). A pod left by an earlier attempt, which may have started with an older token, is removed instead,
 // and the run starts again once its claim lapses.
 func (c *Cluster) Start(ctx context.Context, l runner.Launch) error {
-	return c.start(ctx, runs, l)
+	return c.start(ctx, runs, l, l.Run.Subject())
 }
 
 // The parts of a delivery's pod that run its Terraform roots.
@@ -112,15 +112,18 @@ func (c *Cluster) StartRender(ctx context.Context, r deliverer.Render) error {
 		return fmt.Errorf("encoding pod %s: %w", r.ID, err)
 	}
 	l.Pod = spec
-	return c.start(ctx, renders, l)
+	return c.start(ctx, renders, l, r.Subject)
 }
 
-// start creates the pod of the workload l launches, and its Secret.
-func (c *Cluster) start(ctx context.Context, w workload, l runner.Launch) (err error) {
+// start creates the pod of the workload l launches, which says it runs for subject, and its Secret.
+func (c *Cluster) start(ctx context.Context, w workload, l runner.Launch, subject runner.Subject) (err error) {
 	ctx, span := tracer.Start(ctx, "jobcluster.Cluster.Start", w.attrs(l.Run.OrgID, l.Run.ID))
 	defer span.End()
 	defer func() { record(span, err) }()
 	pod, err := c.podOf(l, w)
+	if err == nil {
+		describe(&pod.ObjectMeta, w.kind, l.Run.OrgID, subject)
+	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", runner.ErrRefused, err)
 	}
@@ -241,7 +244,7 @@ func (c *Cluster) podOf(l runner.Launch, w workload) (*corev1.Pod, error) {
 		dress(&spec.Containers[i], slices.Concat(env, envOf(l.ContainerEnv[spec.Containers[i].Name], secret)))
 	}
 	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: w.name(l.Run.ID), Namespace: c.namespace(l.Run.OrgID),
-		Labels: map[string]string{labelManagedBy: "cobranch", w.label: l.Run.ID.String()}}, Spec: spec}, nil
+		Labels: map[string]string{w.label: l.Run.ID.String()}}, Spec: spec}, nil
 }
 
 // cloudAccess gives the pod what signs the job's containers in to the clouds the job names, and answers Cobranch's

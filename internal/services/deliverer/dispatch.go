@@ -131,7 +131,7 @@ func (s *Service) start(ctx context.Context, d Delivery) error {
 // cluster route; or a Kubernetes root's, which renders it for what the environment's cluster serves by now and
 // uploads the render as that root's. It answers why it can't when the root should fail for it.
 func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, string, error) {
-	r := Render{ID: root.ID, OrgID: d.OrgID, Timeout: s.rootTimeout(root), Checkout: true}
+	r := Render{ID: root.ID, OrgID: d.OrgID, Timeout: s.rootTimeout(root), Checkout: true, Subject: d.subject(root)}
 	var copyEnv map[string]string
 	sha := d.SHA
 	deliveryURL := s.deliveryURL(d.OrgSlug, d.RepoSlug, d.Number)

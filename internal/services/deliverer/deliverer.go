@@ -212,6 +212,38 @@ type Environment struct {
 	ServiceAccount string
 }
 
+// kind is what r is delivered by, as its pod says it: helm, terraform, image, bucket or kubernetes.
+func (r Root) kind() string {
+	switch {
+	case r.Helm:
+		return "helm"
+	case r.Terraform:
+		return "terraform"
+	case r.Image:
+		return "image"
+	case r.Bucket:
+		return "bucket"
+	}
+	return "kubernetes"
+}
+
+// subject is what the pod of d's root runs for.
+func (d Delivery) subject(root Root) runner.Subject {
+	s := runner.Subject{OrgSlug: d.OrgSlug, RepoSlug: d.RepoSlug, RepoID: d.RepoID, SHA: d.SHA, DeliveryID: d.ID,
+		DeliveryNumber: d.Number, DeliveryKind: string(d.Kind), EnvironmentID: d.EnvironmentID, EnvironmentName: d.Target,
+		RootName: root.Name, RootKind: root.kind()}
+	if d.Branch != "" {
+		s.Ref = "refs/heads/" + d.Branch
+	}
+	return s
+}
+
+// subject is what the pod that takes t's root apart runs for.
+func (t Teardown) subject(root Root) runner.Subject {
+	return Delivery{ID: t.ID, RepoID: t.RepoID, Number: t.Number, Kind: code.Teardown, EnvironmentID: t.Environment.ID,
+		Target: t.Environment.Target, Branch: t.Branch, OrgSlug: t.OrgSlug, RepoSlug: t.RepoSlug}.subject(root)
+}
+
 // Observation is a live environment the schedule found due to be compared with its cluster: the commit it holds and
 // that commit's render, which its last delivery to succeed applied.
 type Observation struct {
@@ -448,6 +480,8 @@ type Render struct {
 	// Artifact is the artifact an image root's or a bucket root's pod unpacks, which gets a volume of its size at its Target; nil
 	// without one.
 	Artifact *jobs.TakenArtifact
+	// Subject is what the pod runs for: the delivery, its environment and the root.
+	Subject runner.Subject
 }
 
 // Pods runs the render pods in the organizations' job namespaces: the job cluster's.

@@ -191,7 +191,7 @@ needs no namespace.
   delivery renders in a pod in the organization's [job namespace](jobs.md#job-namespaces), which has no ingress and
   reaches only DNS and the internet, under its LimitRange, as a run does.
 - **The render pod** is Cobranch's own image running `cobranch render`, after the [checkout](jobs.md#pods-and-scripts)
-  init container fetches the commit. It reads the roots from the commit's `/cobranch.yaml` and the target from the
+  init container fetches the commit. Like every pod of a delivery, it says [what it runs for](jobs.md#what-a-pod-says-it-runs-for): the delivery, its environment and its root. It reads the roots from the commit's `/cobranch.yaml` and the target from the
   controller, its name and the environment's namespace, which `main`'s grants (`--target`, `--namespace`), since the
   commit's own targets count for nothing; it renders its root (`--root`), or each root in order for a target that isn't an environment, and uploads the manifests with
   `POST /v1/orgs/{org}/repos/{repo}/deliveries/{n}/manifests`, using a token scoped to that one delivery, `cbd_…`, valid
