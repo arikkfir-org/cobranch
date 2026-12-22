@@ -265,6 +265,16 @@ func TestDeliveryStoreForgetsRootsFailedStarts(t *testing.T) {
 	if got, want := f.startProblems(t), []string{"root extra stalled"}; !slices.Equal(got, want) {
 		t.Fatalf("operators list %q, want %q", got, want)
 	}
+	// A try whose pod can't be made puts it back to waiting, which forgets nothing and says no resumed.
+	if started, err := f.d.StartRoot(ctx, extra.ID); !started || err != nil {
+		t.Fatalf("StartRoot() = %t, %v", started, err)
+	}
+	if err := f.d.UnstartRoot(ctx, extra.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := f.startProblems(t), []string{"root extra stalled"}; !slices.Equal(got, want) {
+		t.Fatalf("operators list %q once a try put it back, want %q", got, want)
+	}
 	if finished, err := f.d.Finish(ctx, d.ID, code.DeliveryFailed, "a root failed"); !finished || err != nil {
 		t.Fatalf("Finish() = %t, %v", finished, err)
 	}

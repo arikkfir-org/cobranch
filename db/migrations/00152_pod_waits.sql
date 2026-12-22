@@ -9,8 +9,8 @@ CREATE TRIGGER forget_start_problem BEFORE UPDATE ON job_runs FOR EACH ROW
     EXECUTE FUNCTION forget_start_problem();
 
 -- +goose StatementBegin
--- forget_root_start_problem forgets what a root keeps of its start once it no longer runs, whatever moved it on: its
--- render came in, so it applies, which says it resumed, or it ended, whose reason stays.
+-- forget_root_start_problem forgets what a root keeps of its start once its render came in, so it applies, which says
+-- it resumed, or it ended, whose reason stays. A root put back to waiting keeps its: that start failed again.
 CREATE FUNCTION forget_root_start_problem() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     NEW.start_failed_at := NULL;
@@ -26,7 +26,7 @@ END
 $$;
 -- +goose StatementEnd
 CREATE TRIGGER forget_start_problem BEFORE UPDATE ON delivery_roots FOR EACH ROW
-    WHEN (OLD.start_failed_at IS NOT NULL AND ((OLD.state = 'running' AND NEW.state <> 'running') OR (OLD.ended_at IS NULL AND NEW.ended_at IS NOT NULL)))
+    WHEN (OLD.start_failed_at IS NOT NULL AND ((OLD.state = 'running' AND NEW.state = 'applying') OR (OLD.ended_at IS NULL AND NEW.ended_at IS NOT NULL)))
     EXECUTE FUNCTION forget_root_start_problem();
 
 -- +goose Down

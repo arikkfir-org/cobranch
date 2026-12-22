@@ -301,7 +301,7 @@ flowchart TD
 | `reason` | The step, in Cobranch's words, as members read it |
 | `lease_until`, and `start_retry_at` on a root | When it is tried again |
 
-A trigger forgets them all when a run or a delivery leaves Queued, whatever moved it on; a root's are forgotten once its pod starts, or its delivery ends while it still waits.
+A trigger forgets them all when a run or a delivery leaves Queued, whatever moved it on, and when a run ends; a root's are forgotten once its pod starts, once it applies or ends, or when its delivery ends while it still waits.
 
 ### A pod the cluster doesn't start
 
