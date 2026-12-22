@@ -463,8 +463,8 @@ jobs:
     retention: 720h
   artifacts:
     # The size of the volume a run keeps an artifact in, when its job names none, and the largest a job may ask for,
-    # which is also the largest artifact a run may keep An artifact of a directory of the workspace gets no volume: the size
-    # bounds its archive.
+    # which is also the largest artifact a run may keep. An artifact of a directory of the workspace gets no volume:
+    # the size bounds its archive.
     defaultSize: 1Gi
     maxSize: 10Gi
     # The StorageClass of those volumes, which must provision volumes on demand. Empty: the cluster's default.
