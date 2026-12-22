@@ -114,6 +114,8 @@ test("reviewPart says where a branch stands as a request to merge", () => {
     { name: "approvals short", branch: { status: "blocked", checks: [{ kind: "approvals", met: false, count: 0, required: 1 }] }, want: { text: "approvals 0/1", color: "warning" } },
     { name: "a required reviewer", branch: { status: "blocked", checks: [{ kind: "reviewer", met: false, name: "ada", reviewerState: "unreviewed" }] }, want: { text: "waiting for ada", color: "warning" } },
     { name: "ready", branch: { status: "ready", checks: [{ kind: "approvals", met: true, count: 1, required: 1 }] }, want: { text: "ready to merge", color: "success" } },
+    { name: "ready, in the merge queue", branch: { status: "ready", checks: [], autoMerge: { queue: { position: 2 } } }, want: { text: "in the merge queue", color: "success" } },
+    { name: "ready, auto-merge not yet placed", branch: { status: "ready", checks: [], autoMerge: {} }, want: { text: "ready to merge", color: "success" } },
     { name: "empty", branch: { status: "empty", checks: [] }, want: { text: "nothing to merge", color: "subtle" } },
     { name: "blocked otherwise", branch: { status: "blocked", checks: [{ kind: "up_to_date", met: false, count: 2 }] }, want: { text: "blocked", color: "error" } },
     { name: "approved while processing", branch: { status: "processing", checks: [{ kind: "approvals", met: true, count: 1, required: 1 }] }, want: { text: "approved", color: "success" } },

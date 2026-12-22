@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 // lib/dom.js, which lib/format.js imports, looks the page's root up as it loads.
 globalThis.document = { getElementById: () => null };
-const { branchCount, candidateAnnotations, candidateFor, candidateName, candidateWords, ejectedWhy, newestRuns, ordinal, queueStanding, timeoutWords } =
+const { branchCount, candidateAnnotations, candidateFor, candidateName, candidateWords, ejectedWhy, newestRuns, ordinal, queueNext, queueStanding, shownStatus, timeoutWords } =
   await import("../public/assets/lib/mergequeue.js");
 
 const dana = { id: "p-dana", displayName: "Dana" };
@@ -88,4 +88,32 @@ test("candidateFor reads a member's candidate, or a visitor's from the hidden br
 test("candidateName names the queued branch and the candidate, or the merge queue when the branch is unknown", () => {
   assert.equal(candidateName({ number: 17, branch: "feature/push-worker" }), "feature/push-worker · candidate #17");
   assert.equal(candidateName({ number: 17 }), "merge queue · candidate #17");
+});
+
+test("queueNext says what the queue does next with a Ready branch", () => {
+  const candidate = { number: 17, branch: "cobranch/queue/17", commit: "c0ffee", base: "05f5a7b", since: "2026-12-17T21:00:00Z" };
+  const on = (queue) => ({ holder: dana, since: "2026-12-17T20:00:00Z", version: 1, ...(queue ? { queue } : {}) });
+  const cases = [
+    { name: "not in the queue", branch: {}, want: "Add it to the merge queue to merge it." },
+    { name: "left the queue", branch: { autoMergeEnded: { reason: "ejected", message: "it conflicts with main" } }, want: "Add it to the merge queue to merge it." },
+    { name: "about to join", branch: { autoMerge: on() }, want: "The merge queue merges it when its turn comes." },
+    { name: "waiting at its place", branch: { autoMerge: on({ position: 2 }) }, want: "It is 2nd in the queue and merges when its turn comes." },
+    { name: "being tested", branch: { autoMerge: on({ position: 1, candidate }) }, want: "The queue is testing it with main now, as candidate #17." },
+  ];
+  for (const { name, branch, want } of cases) assert.equal(queueNext({ base: "main", status: "ready", ...branch }), want, name);
+});
+
+test("shownStatus shows a Ready branch in the queue as queued", () => {
+  const on = (queue) => ({ holder: dana, since: "2026-12-17T20:00:00Z", version: 1, ...(queue ? { queue } : {}) });
+  const cases = [
+    { name: "Ready, not in the queue", branch: { status: "ready" }, want: "ready" },
+    { name: "Ready, waiting at its place", branch: { status: "ready", autoMerge: on({ position: 2 }) }, want: "queued" },
+    { name: "Ready, being tested", branch: { status: "ready", autoMerge: on({ position: 1, candidate: { number: 17 } }) }, want: "queued" },
+    { name: "Ready, auto-merge on, not yet placed", branch: { status: "ready", autoMerge: on() }, want: "ready" },
+    { name: "Blocked, joins once Ready", branch: { status: "blocked", autoMerge: on() }, want: "blocked" },
+    { name: "Ready again after it left the queue", branch: { status: "ready", autoMergeEnded: { reason: "ejected" } }, want: "ready" },
+    { name: "Merged", branch: { status: "merged" }, want: "merged" },
+    { name: "the default branch", branch: {}, want: undefined },
+  ];
+  for (const { name, branch, want } of cases) assert.equal(shownStatus(branch), want, name);
 });

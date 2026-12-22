@@ -19,6 +19,8 @@ export const branchStatuses = {
   empty: { word: "Empty", icon: "circle-dashed", tone: "neutral" },
   merged: { word: "Merged", icon: "git-merge", tone: "inverse" },
   ready: { word: "Ready", icon: "circle-check", tone: "success" },
+  // Not a status of its own: a Ready branch in its base's merge queue, as lib/mergequeue.js's shownStatus says it.
+  queued: { word: "In queue", icon: "list-ordered", tone: "info" },
 };
 // branchBadge is a branch's status as a badge, as annotationBadge draws an annotation's.
 export function branchBadge(status) {

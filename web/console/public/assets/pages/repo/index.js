@@ -8,7 +8,7 @@ import { h } from "../../lib/dom.js";
 import { fromNow, plural, shortSHA } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
-import { branchCount, candidateAnnotations, candidateFor, candidateName, candidateWords, ordinal, timeoutWords } from "../../lib/mergequeue.js";
+import { branchCount, candidateAnnotations, candidateFor, candidateName, candidateWords, ordinal, shownStatus, timeoutWords } from "../../lib/mergequeue.js";
 import { author as authorPrincipal, authorFace, principal, principalFace } from "../../lib/principal.js";
 import { visiting } from "../../lib/organization.js";
 import { reviewsWords } from "../../lib/reviewerdata.js";
@@ -117,7 +117,7 @@ function branchRow({ org, path, at, can }, b) {
     h("div", { class: "row-text" }, h("span", { class: "row-name" }, h("a", { class: "row-title", href: at.branchPage(b.name), "data-nav": "" }, b.name),
       copyBranchName(b.name)), meta),
     autoMergeBadge(b),
-    b.status ? branchBadge(b.status) : null, author ? authorFace(author) : null,
+    b.status ? branchBadge(shownStatus(b)) : null, author ? authorFace(author) : null,
     mayArchive(b, can) ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": label, title: label,
       onclick: () => archiveDialog({ org, path }, b, render) }, icon("archive")) : null);
 }
