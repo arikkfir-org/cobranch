@@ -28,10 +28,11 @@ import (
 type Keeper struct {
 	// URL is the run's artifacts in the REST API, and Token the run's own.
 	URL, Token string
-	// Dir holds each artifact's directory, by the artifact's name.
-	Dir    string
-	Client *http.Client
-	Stdout io.Writer
+	// Dir holds each artifact's directory, by the artifact's name, and Workspace the run's workspace, which holds the
+	// directory of an artifact whose source is in it.
+	Dir, Workspace string
+	Client         *http.Client
+	Stdout         io.Writer
 	// Patience is how long Check tries.
 	Patience time.Duration
 }
@@ -128,9 +129,9 @@ var errEmpty = errors.New("its directory is empty")
 // keep uploads one artifact's archive and answers its size. It archives twice: registering needs the archive's size,
 // and no archive is held in memory or on disk.
 func (k Keeper) keep(ctx context.Context, a jobs.Artifact) (int64, error) {
-	root, err := os.OpenRoot(filepath.Join(k.Dir, a.Name))
+	root, inWorkspace, err := k.open(a)
 	if err != nil {
-		return 0, fmt.Errorf("opening its directory: %w", err)
+		return 0, err
 	}
 	defer func() { _ = root.Close() }() // only read; nothing to tell
 	var size counter
@@ -139,6 +140,9 @@ func (k Keeper) keep(ctx context.Context, a jobs.Artifact) (int64, error) {
 		return 0, err
 	case entries == 0:
 		return 0, errEmpty
+	case inWorkspace && int64(size) > a.Size:
+		// No volume of its size holds it back there.
+		return 0, fmt.Errorf("its archive is %d bytes, more than its size, %d", size, a.Size)
 	}
 	uploadURL, err := k.register(ctx, a, int64(size))
 	if err != nil {
@@ -150,6 +154,24 @@ func (k Keeper) keep(ctx context.Context, a jobs.Artifact) (int64, error) {
 		w.CloseWithError(err)
 	}()
 	return int64(size), k.upload(ctx, uploadURL, a.Name, body, int64(size))
+}
+
+// open opens the artifact's directory, and says whether it is in the workspace: its volume, or its source for one in
+// the workspace, which no link of the checkout leads out of.
+func (k Keeper) open(a jobs.Artifact) (root *os.Root, inWorkspace bool, err error) {
+	dir, inWorkspace := strings.CutPrefix(a.Source, k.Workspace+"/")
+	if inWorkspace = inWorkspace && k.Workspace != ""; !inWorkspace {
+		root, err = os.OpenRoot(filepath.Join(k.Dir, a.Name))
+	} else if workspace, wErr := os.OpenRoot(k.Workspace); wErr != nil {
+		err = wErr
+	} else {
+		root, err = workspace.OpenRoot(dir)
+		_ = workspace.Close() // only read; nothing to tell
+	}
+	if err != nil {
+		return nil, inWorkspace, fmt.Errorf("opening its directory: %w", err)
+	}
+	return root, inWorkspace, nil
 }
 
 // register registers the artifact and answers the object store's URL that takes its archive, or "" when the REST API

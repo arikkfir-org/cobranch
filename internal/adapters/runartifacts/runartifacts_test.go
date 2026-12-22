@@ -162,14 +162,7 @@ func TestKeep(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tests := []struct {
-		name        string
-		server      server
-		artifacts   []jobs.Artifact
-		wantUploads []string
-		wantErr     string
-		wantLog     string
-	}{
+	runKeep(t, dir, "", []keepTest{
 		{name: "through the API", artifacts: []jobs.Artifact{{Name: "dist", SaveOnFailures: true, Required: true}},
 			wantUploads: []string{"registered dist of 4096 bytes", "/runs/7/artifacts/dist/content Bearer cbr_token 4 whole"},
 			wantLog:     "kept artifact dist, 4096 bytes\n"},
@@ -192,13 +185,45 @@ func TestKeep(t *testing.T) {
 			wantLog: "artifact dist wasn't kept: registering it: 409 Conflict: This organization keeps 9 GiB of run artifacts, and this one adds 2 GiB: over its limit of 10 GiB.\n"},
 		{name: "refused, and not required", server: server{refuses: true}, artifacts: []jobs.Artifact{{Name: "dist"}},
 			wantLog: "skipped artifact dist: registering it: 404 Not Found: {\"title\":\"Not found\"}\n"},
-	}
+	})
+}
+
+// TestKeepInWorkspace keeps artifacts whose source is in the workspace: docs is a directory of the checkout, and out a
+// link that leaves the workspace.
+func TestKeepInWorkspace(t *testing.T) {
+	workspace := tree(t, "docs/", "docs/page", "out->"+t.TempDir())
+	runKeep(t, t.TempDir(), workspace, []keepTest{
+		{name: "a directory of the workspace", artifacts: []jobs.Artifact{{Name: "docs", Source: workspace + "/docs", Size: 1 << 20, Required: true}},
+			wantUploads: []string{"registered docs of 2560 bytes", "/runs/7/artifacts/docs/content Bearer cbr_token 2 whole"},
+			wantLog:     "kept artifact docs, 2560 bytes\n"},
+		{name: "a directory of the workspace larger than its size", artifacts: []jobs.Artifact{{Name: "docs", Source: workspace + "/docs", Size: 1024, Required: true}},
+			wantErr: "artifact docs wasn't kept: its archive is 2560 bytes, more than its size, 1024"},
+		{name: "a directory the workspace lacks", artifacts: []jobs.Artifact{{Name: "none", Source: workspace + "/none", Required: true}},
+			wantErr: "artifact none wasn't kept: opening its directory: openat none: no such file or directory"},
+		{name: "a link out of the workspace", artifacts: []jobs.Artifact{{Name: "out", Source: workspace + "/out", Required: true}},
+			wantErr: "artifact out wasn't kept: opening its directory: openat out: path escapes from parent"},
+	})
+}
+
+// keepTest is one call of Keep: what the server does, the artifacts, and what is uploaded, failed and logged.
+type keepTest struct {
+	name        string
+	server      server
+	artifacts   []jobs.Artifact
+	wantUploads []string
+	wantErr     string
+	wantLog     string
+}
+
+// runKeep runs tests against a Keeper whose artifacts' volumes are in dir, beside workspace.
+func runKeep(t *testing.T, dir, workspace string, tests []keepTest) {
+	t.Helper()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := httptest.NewServer(&tt.server)
 			defer api.Close()
 			var log bytes.Buffer
-			keeper := Keeper{URL: api.URL + "/runs/7/artifacts", Token: "cbr_token", Dir: dir, Client: api.Client(), Stdout: &log}
+			keeper := Keeper{URL: api.URL + "/runs/7/artifacts", Token: "cbr_token", Dir: dir, Workspace: workspace, Client: api.Client(), Stdout: &log}
 			err := keeper.Keep(context.Background(), tt.artifacts)
 			if (err == nil) != (tt.wantErr == "") || (err != nil && err.Error() != tt.wantErr) {
 				t.Fatalf("Keep() = %v, want %q", err, tt.wantErr)
