@@ -345,6 +345,18 @@ func (q *Queries) NotifyPush(ctx context.Context, pushID string) error {
 	return err
 }
 
+const packUploadListed = `-- name: PackUploadListed :one
+SELECT EXISTS (SELECT 1 FROM packs WHERE repo_id = $1 AND upload_id = $2)
+`
+
+// PackUploadListed reports whether a pack's row, whatever its state, names a repository's upload.
+func (q *Queries) PackUploadListed(ctx context.Context, repoID uuid.UUID, uploadID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, packUploadListed, repoID, uploadID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const packUploads = `-- name: PackUploads :many
 SELECT upload_id FROM packs
 `

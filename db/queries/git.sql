@@ -143,3 +143,7 @@ DELETE FROM packs WHERE repo_id = @repo_id AND name = @name AND upload_id = @upl
 -- PackUploads lists every upload a pack's row names, whatever its state.
 -- name: PackUploads :many
 SELECT upload_id FROM packs;
+
+-- PackUploadListed reports whether a pack's row, whatever its state, names a repository's upload.
+-- name: PackUploadListed :one
+SELECT EXISTS (SELECT 1 FROM packs WHERE repo_id = @repo_id AND upload_id = @upload_id);

@@ -573,6 +573,18 @@ func (q *Queries) RepositoriesLeft(ctx context.Context, ids []uuid.UUID) ([]uuid
 	return items, nil
 }
 
+const runListed = `-- name: RunListed :one
+SELECT EXISTS (SELECT 1 FROM job_runs WHERE id = $1 AND repo_id = $2)
+`
+
+// RunListed reports whether a repository's run is there still.
+func (q *Queries) RunListed(ctx context.Context, runID uuid.UUID, repoID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, runListed, runID, repoID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const runTokenByHash = `-- name: RunTokenByHash :one
 SELECT t.run_id, t.hint, t.created_at, t.expires_at, t.last_used_at, r.org_id, r.repo_id,
        coalesce(r.definition -> 'permissions', '[]'::jsonb)::jsonb AS permissions, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by, p.username, p.version

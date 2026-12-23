@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"maps"
 	"os"
 	"reflect"
@@ -10,7 +11,7 @@ import (
 )
 
 // every names every variable the loaders read, to unset before each test.
-var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_URL", "BACKUP_URL", "BACKUP_PG_DUMP_PATH", "SHUTDOWN_TIMEOUT", "CONSOLE_URL", "REST_URL", "GRAPHQL_URL",
+var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_URL", "BLOB_RETIRED_URL", "BLOB_RETIRED_DELETES", "BACKUP_URL", "BACKUP_PG_DUMP_PATH", "SHUTDOWN_TIMEOUT", "CONSOLE_URL", "REST_URL", "GRAPHQL_URL",
 	"AUTH_URL", "ADMIN_URL", "BACK_OFFICE_URL", "AUTH_PROVIDERS", "AUTH_SIGN_UP_POLICY", "AUTH_SIGN_UP_DOMAINS", "AUTH_ADMINS", "ORGANIZATIONS_SELF_SERVE", "SEED", "SECRETS_KEY",
 	"AUTH_CLIENT_SECRET_GOOGLE", "AUTH_CLIENT_SECRET_MY_IDP", "PUSH_POLL_INTERVAL", "GIT_DATA_DIR", "GIT_CACHE_SIZE",
 	"GIT_MAX_PUSH_SIZE", "GIT_COMPACT_MIN_PACKS", "GIT_SSH_ADDR", "GIT_SSH_HOST_KEY", "HOOK_URL", "HOOK_TOKEN",
@@ -417,6 +418,17 @@ func TestLoadMaintenance(t *testing.T) {
 			want: Maintenance{BlobURL: "gs://objects", GitDataDir: "/data", CompactMinPacks: 4}},
 		{name: "the packs moving into the database", env: map[string]string{"COBRANCH_BLOB_MOVE_FROM_URL": "gs://objects", "COBRANCH_GIT_COMPACT_MIN_PACKS": "8"},
 			want: Maintenance{BlobMoveFromURL: "gs://objects", GitDataDir: "/var/lib/cobranch/git", CompactMinPacks: 8}},
+		{name: "the packs moved out of the database", env: map[string]string{"COBRANCH_BLOB_URL": "gs://objects", "COBRANCH_BLOB_RETIRED_URL": "postgres://"},
+			want: Maintenance{BlobURL: "gs://objects", BlobRetiredURL: "postgres://", GitDataDir: "/var/lib/cobranch/git"}},
+		{name: "deleting the unreferenced objects too",
+			env:  map[string]string{"COBRANCH_BLOB_URL": "gs://objects", "COBRANCH_BLOB_RETIRED_URL": "postgres://", "COBRANCH_BLOB_RETIRED_DELETES": "unreferenced"},
+			want: Maintenance{BlobURL: "gs://objects", BlobRetiredURL: "postgres://", BlobRetiredDeletes: "unreferenced", GitDataDir: "/var/lib/cobranch/git"}},
+		{name: "a dry run", env: map[string]string{"COBRANCH_BLOB_RETIRED_URL": "gs://objects", "COBRANCH_BLOB_RETIRED_DELETES": "none"},
+			want: Maintenance{BlobRetiredURL: "gs://objects", BlobRetiredDeletes: "none", GitDataDir: "/var/lib/cobranch/git"}},
+		{name: "deleting what no value names", env: map[string]string{"COBRANCH_BLOB_RETIRED_URL": "gs://objects", "COBRANCH_BLOB_RETIRED_DELETES": "all"},
+			wantErr: true},
+		{name: "deleting from a store while objects move", env: map[string]string{"COBRANCH_BLOB_MOVE_FROM_URL": "gs://objects", "COBRANCH_BLOB_RETIRED_URL": "gs://objects"},
+			wantErr: true},
 		{name: "logs kept 30 days", env: map[string]string{"COBRANCH_JOBS_LOGS_RETENTION": "720h"},
 			want: Maintenance{GitDataDir: "/var/lib/cobranch/git", LogsRetention: 720 * time.Hour}},
 		{name: "a retention below 0", env: map[string]string{"COBRANCH_JOBS_LOGS_RETENTION": "-1h"}, wantErr: true},
@@ -440,6 +452,9 @@ func TestLoadMaintenance(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			clean(t, tt.env)
+			if !tt.wantErr {
+				tt.want.BlobRetiredDeletes = cmp.Or(tt.want.BlobRetiredDeletes, "identical") // the default
+			}
 			got, err := LoadMaintenance()
 			if (err != nil) != tt.wantErr || !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("LoadMaintenance() = %+v, %v, want %+v", got, err, tt.want)

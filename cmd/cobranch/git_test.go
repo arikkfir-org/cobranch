@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	gocloudblob "gocloud.dev/blob"
 	"golang.org/x/crypto/ssh"
 
@@ -121,7 +123,7 @@ func TestWorkloadsStopWhenTheyCantServe(t *testing.T) {
 	}
 	defer func() { _ = held.Close() }()
 	key := string(pem.EncodeToMemory(hostKeyPEM(t).block))
-	database := postgrestest.Database(t)
+	database, store := postgrestest.Database(t), t.TempDir()
 	tests := []struct {
 		name    string
 		run     func(ctx context.Context, logs io.Writer) error
@@ -142,6 +144,9 @@ func TestWorkloadsStopWhenTheyCantServe(t *testing.T) {
 		{name: "maintenance moving its store to itself", run: runMaintenance,
 			env:     map[string]string{"COBRANCH_BLOB_URL": "postgres://", "COBRANCH_BLOB_MOVE_FROM_URL": "postgres://"},
 			wantErr: "objects can't move from the database to itself"},
+		{name: "maintenance deleting from the store objects are in", run: runMaintenance,
+			env:     map[string]string{"COBRANCH_BLOB_URL": "file://" + store, "COBRANCH_BLOB_RETIRED_URL": "file://" + store + "/"},
+			wantErr: "holds the objects: it is no store they moved from"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -174,7 +179,8 @@ func checkStops(t *testing.T, run func(ctx context.Context, logs io.Writer) erro
 }
 
 // TestRunMaintenanceMoves runs maintenance while packs move from a directory into the database: it copies them over
-// and leaves the directory as it was.
+// and leaves the directory as it was. Once the move is over, it deletes from the directory what the database holds and
+// what nothing needs, and logs what it deleted and what is left.
 func TestRunMaintenanceMoves(t *testing.T) {
 	ctx := context.Background()
 	databaseURL := postgrestest.Database(t)
@@ -205,5 +211,23 @@ func TestRunMaintenanceMoves(t *testing.T) {
 		if got, err := store.ReadAll(ctx, "git/repo/upload/pack-1.pack"); string(got) != "PACK" || err != nil {
 			t.Errorf("%s holds %q, %v; want PACK", name, got, err)
 		}
+	}
+	for _, key := range []string{blob.LogKey(uuid.New(), uuid.New(), "main"), "notes/readme"} {
+		if err := old.WriteAll(ctx, key, []byte("left behind"), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("COBRANCH_BLOB_MOVE_FROM_URL", "")
+	t.Setenv("COBRANCH_BLOB_RETIRED_URL", "file://"+dir)
+	t.Setenv("COBRANCH_BLOB_RETIRED_DELETES", "unreferenced")
+	var logs bytes.Buffer
+	if err := runMaintenance(ctx, &logs); err != nil {
+		t.Fatalf("runMaintenance() = %v", err)
+	}
+	if want := "deletedCount=2 leftCount=1 identicalCount=1 unreferencedCount=1 differentCount=0 neededCount=0 unknownCount=1"; !strings.Contains(logs.String(), want) {
+		t.Errorf("maintenance logged %s; want %s", logs.String(), want)
+	}
+	if ok, err := old.Exists(ctx, "notes/readme"); !ok || err != nil {
+		t.Errorf("the directory holds notes/readme: %t, %v; want it kept, as Cobranch doesn't write it", ok, err)
 	}
 }

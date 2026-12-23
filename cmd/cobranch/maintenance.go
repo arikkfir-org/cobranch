@@ -33,7 +33,8 @@ import (
 // publication checks public mirrors wait for that nothing started, syncs the model catalog from its URL, given one, and, given a
 // number of packs to compact at, deletes the packs nobody lists any more and compacts the repositories that have too
 // many, and, while objects move between stores, copies the old store over, and, given a retention, deletes the runs'
-// logs kept past it and those of repositories that are gone, once, and exits. The chart runs it as an hourly CronJob.
+// logs kept past it and those of repositories that are gone, and, given a store objects moved from, deletes from it,
+// once, and exits. The chart runs it as an hourly CronJob.
 // A failure of one part leaves the others to run, and fails the run.
 func runMaintenance(ctx context.Context, logs io.Writer) error {
 	flush, err := telemetry.Setup(ctx, logs, "maintenance", buildinfo.Version())
@@ -52,7 +53,8 @@ func runMaintenance(ctx context.Context, logs io.Writer) error {
 	defer pool.Close()
 	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool), purgeRepositories(ctx, pool), archiveBranches(ctx, pool),
 		checkPublicMirrors(ctx, pool), syncModelCatalog(ctx, cfg.ModelCatalogURL, pool))
-	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.LogsRetention == 0 && cfg.JobsArtifactsRetention == 0 && !cfg.JobsPodsEnabled {
+	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.BlobRetiredURL == "" && cfg.LogsRetention == 0 && cfg.JobsArtifactsRetention == 0 &&
+		!cfg.JobsPodsEnabled {
 		return expireErr
 	}
 	return errors.Join(expireErr, maintainStore(ctx, cfg, pool))
@@ -175,8 +177,9 @@ func deleteExpired(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 // maintainStore deletes the packs nobody lists any more and compacts the repositories with cfg.CompactAt active packs or
-// more, given cfg.CompactAt, then copies the store objects move from over, and deletes the runs' logs kept past
-// cfg.LogsRetention and their artifacts kept past their retention, given one, each past the others' failures.
+// more, given cfg.CompactAt, then copies the store objects move from over, deletes the runs' logs kept past
+// cfg.LogsRetention and their artifacts kept past their retention, given one, and deletes from the store objects moved
+// from what cfg.BlobRetiredDeletes names, each past the others' failures.
 func maintainStore(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool) error {
 	stores, err := blob.OpenStores(ctx, cfg.BlobURL, cfg.BlobMoveFromURL, pool)
 	if err != nil {
@@ -188,7 +191,47 @@ func maintainStore(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Po
 		compactErr = compactPacks(ctx, cfg, pool, stores.Bucket)
 	}
 	return errors.Join(compactErr, moveObjects(ctx, cfg, stores), expireLogs(ctx, cfg, pool, stores.Bucket),
-		expireArtifacts(ctx, cfg, pool, stores.Bucket))
+		expireArtifacts(ctx, cfg, pool, stores.Bucket), retireStore(ctx, cfg, pool, stores.Bucket))
+}
+
+// retireStore deletes from the store objects moved from, cfg.BlobRetiredURL, what cfg.BlobRetiredDeletes names, and
+// logs how many objects it deleted and how many are left, by why; from the database, it then gives their disk back.
+func retireStore(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool, current *gocloudblob.Bucket) error {
+	if cfg.BlobRetiredURL == "" {
+		return nil
+	}
+	from, deletes := blob.Name(cfg.BlobRetiredURL), blob.Deletes(cfg.BlobRetiredDeletes)
+	retired, err := blob.OpenRetired(ctx, current, cfg.BlobRetiredURL, pool)
+	if err != nil {
+		return fmt.Errorf("opening %s, which objects moved from: %w", from, err)
+	}
+	defer func() { _ = retired.Close() }() // only deleted from
+	references := blob.References{Rows: postgres.NewObjectRows(pool), LogsRetention: cfg.LogsRetention, Now: time.Now()}
+	counts, err := blob.Retire(ctx, current, retired, references.Need, deletes)
+	slog.InfoContext(ctx, "Deleted from the store objects moved from", "from", from, "deletes", deletes, "deletedCount", counts.DeletedCount,
+		"leftCount", counts.LeftCount(), "identicalCount", counts.IdenticalCount, "unreferencedCount", counts.UnreferencedCount,
+		"differentCount", counts.DifferentCount, "neededCount", counts.NeededCount, "unknownCount", counts.UnknownCount, "failedCount", counts.FailedCount)
+	if err != nil {
+		return fmt.Errorf("deleting from %s: %w", from, err)
+	}
+	if from != blob.Name(blob.InDatabase) || deletes == blob.DeletesNone {
+		return nil
+	}
+	space, err := postgres.ReclaimLargeObjects(ctx, pool, counts.DeletedCount > 0)
+	switch {
+	case err != nil:
+		return fmt.Errorf("giving back the disk deleted large objects held: %w", err)
+	case space.Denied:
+		slog.WarnContext(ctx, "PostgreSQL didn't let Cobranch's role give back the disk deleted large objects held: run VACUUM FULL pg_largeobject, pg_largeobject_metadata as the database's owner",
+			"largeObjectsBytes", space.BeforeBytes)
+	case space.Vacuumed && space.AfterBytes < space.BeforeBytes:
+		slog.InfoContext(ctx, "Gave back the disk deleted large objects held", "largeObjectsBeforeBytes", space.BeforeBytes, "largeObjectsAfterBytes", space.AfterBytes,
+			"databaseBeforeBytes", space.DatabaseBeforeBytes, "databaseAfterBytes", space.DatabaseAfterBytes)
+	case space.Vacuumed:
+		slog.InfoContext(ctx, "PostgreSQL kept the disk deleted large objects held, for a transaction open since before they were deleted: a later run vacuums again",
+			"largeObjectsBytes", space.AfterBytes)
+	}
+	return nil
 }
 
 // expireLogs deletes the runs' logs the store kept longer than cfg.LogsRetention, given one, and those of repositories

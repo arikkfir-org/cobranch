@@ -6,7 +6,10 @@ import (
 	"crypto/rand"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"gocloud.dev/blob"
@@ -231,4 +234,94 @@ func TestKeyAfter(t *testing.T) {
 			t.Errorf("keyAfter(%q) = %q, want %q", tt.prefix, got, tt.want)
 		}
 	}
+}
+
+// TestReclaimLargeObjects gives back the disk of deleted large objects: after a run deleted some or all, or, once a
+// run that deleted them stopped first, while the table holds more than twice its objects; and skips it where there is
+// nothing to give back, or the role may not.
+func TestReclaimLargeObjects(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name         string
+		deleteCount  int
+		deleted      bool
+		roleMayNot   bool
+		wantVacuumed bool
+	}{
+		{name: "after a run deleted some", deleteCount: 6, deleted: true, wantVacuumed: true},
+		{name: "after a run deleted them all", deleteCount: 8, deleted: true, wantVacuumed: true},
+		{name: "after a run that deleted them stopped first", deleteCount: 6, wantVacuumed: true},
+		{name: "with nothing to give back", deleteCount: 1},
+		{name: "as a role that may not", deleteCount: 8, deleted: true, roleMayNot: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, pool := context.Background(), blobDatabase(t)
+			writeObjects(ctx, t, Bucket(pool), 8, tt.deleteCount)
+			if tt.roleMayNot {
+				pool = poolOfRole(t, pool)
+			}
+			space, err := ReclaimLargeObjects(ctx, pool, tt.deleted)
+			if err != nil || space.Vacuumed != tt.wantVacuumed || space.Denied != tt.roleMayNot {
+				t.Fatalf("ReclaimLargeObjects() = %+v, %v; want vacuumed %t, denied %t", space, err, tt.wantVacuumed, tt.roleMayNot)
+			}
+			// What the deleted ones held comes back: half a MiB each, short of their pages' headers.
+			wantAfter := space.BeforeBytes
+			if tt.wantVacuumed {
+				wantAfter -= int64(tt.deleteCount) * 500 << 10
+			}
+			// A transaction open anywhere on the server since before the deletes, as other tests' are, keeps their
+			// pages: the next runs vacuum again until they're gone.
+			before := space.BeforeBytes
+			for i := 0; err == nil && space.Vacuumed && space.AfterBytes > wantAfter && i < 30; i++ {
+				time.Sleep(time.Second)
+				space, err = ReclaimLargeObjects(ctx, pool, false)
+			}
+			if err != nil || space.AfterBytes > wantAfter || (!tt.wantVacuumed && space.AfterBytes != before) {
+				t.Errorf("the large objects took %d bytes, then %d, %v; want %d at most", before, space.AfterBytes, err, wantAfter)
+			}
+		})
+	}
+}
+
+// writeObjects writes count objects of half a MiB each, and deletes the first deleteCount of them.
+func writeObjects(ctx context.Context, t *testing.T, bucket *blob.Bucket, count, deleteCount int) {
+	t.Helper()
+	for i := range count {
+		key := string(rune('a' + i))
+		if err := bucket.WriteAll(ctx, key, randomBytes(t, 512<<10), nil); err != nil {
+			t.Fatal(err)
+		}
+		if i < deleteCount {
+			if err := bucket.Delete(ctx, key); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// poolOfRole connects to pool's database as a role of its own, which owns nothing and reads blobs alone.
+func poolOfRole(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
+	ctx := context.Background()
+	role := "test_" + strings.ToLower(rand.Text())
+	exec(ctx, t, pool, "CREATE ROLE "+role+" LOGIN PASSWORD 'secret'")
+	exec(ctx, t, pool, "GRANT SELECT ON blobs TO "+role)
+	t.Cleanup(func() {
+		if _, err := pool.Exec(ctx, "DROP OWNED BY "+role+"; DROP ROLE "+role); err != nil {
+			t.Errorf("dropping role %s: %v", role, err)
+		}
+	})
+	u, err := url.Parse(pool.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(role, "secret")
+	rolePool, err := Connect(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(rolePool.Close)
+	return rolePool
 }
