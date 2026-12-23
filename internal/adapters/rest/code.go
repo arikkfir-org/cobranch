@@ -724,6 +724,12 @@ func reviewInput(body *SubmitReviewJSONRequestBody) code.ReviewInput {
 				EndLine: c.Anchor.EndLine}, Body: c.Body}
 		}
 	}
+	if body.Replies != nil {
+		in.Replies = make([]code.ReviewReply, len(*body.Replies))
+		for i, r := range *body.Replies {
+			in.Replies[i] = code.ReviewReply{ThreadID: r.ThreadID, Body: r.Body}
+		}
+	}
 	return in
 }
 

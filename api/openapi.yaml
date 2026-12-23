@@ -9723,7 +9723,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: submitReview
-      summary: Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+      summary: Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -14466,6 +14466,10 @@ components:
           $ref: "#/components/schemas/Principal"
         artifact:
           $ref: "#/components/schemas/ChatArtifact"
+        reviewID:
+          type: string
+          format: uuid
+          description: The review that sent it as its reply to the thread; absent for a message posted on its own, for a review's comment, whose thread carries the review instead, and once the review is gone.
         version:
           type: integer
           format: int64
@@ -15991,13 +15995,13 @@ components:
         body:
           type: string
           description: >-
-            What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments, may
-            leave blank.
+            What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments or
+            replies, may leave blank.
         branch:
           type: string
           description: >-
-            The live branch in whose chat the comments open their threads, without refs/heads/; a review without comments
-            needs none.
+            The live branch in whose chat the comments open their threads and the replies are posted, without
+            refs/heads/; a review without either needs none.
         comments:
           type: array
           maxItems: 100
@@ -16006,6 +16010,14 @@ components:
             opens, anchored there, its first message the comment.
           items:
             $ref: "#/components/schemas/ReviewComment"
+        replies:
+          type: array
+          maxItems: 100
+          description: >-
+            The review's replies to threads already open in the branch's chat, each a message the review's transaction
+            posts to its thread, naming the review as its reviewID, so that the answers arrive with the verdict.
+          items:
+            $ref: "#/components/schemas/ReviewReply"
     ReviewComment:
       type: object
       description: >-
@@ -16018,6 +16030,18 @@ components:
         body:
           type: string
           description: The comment's Markdown, at most 20,000 characters, not blank.
+    ReviewReply:
+      type: object
+      description: A review's reply to a thread of the branch's chat, which the review's transaction posts to the thread.
+      required: [threadID, body]
+      properties:
+        threadID:
+          type: string
+          format: uuid
+          description: The thread it answers, of the chat of the branch the review names.
+        body:
+          type: string
+          description: The reply's Markdown, at most 20,000 characters, not blank.
     AnnotationInput:
       type: object
       description: What a principal sets an annotation to.

@@ -83,6 +83,7 @@ func chatMessage(m chats.Message) ChatMessage {
 	if a := m.Artifact; a != nil {
 		out.Artifact = &ChatArtifact{Id: a.ID, Title: a.Title, Kind: ArtifactKind(a.Kind)}
 	}
+	out.ReviewID = m.ReviewID
 	return out
 }
 

@@ -72,6 +72,10 @@ func chatMessage(m chats.Message) *ChatMessage {
 	if a := m.Artifact; a != nil {
 		out.Artifact = &ChatArtifact{ID: a.ID.String(), Title: a.Title, Kind: ArtifactKind(strings.ToUpper(a.Kind))}
 	}
+	if m.ReviewID != nil {
+		id := m.ReviewID.String()
+		out.ReviewID = &id
+	}
 	return out
 }
 

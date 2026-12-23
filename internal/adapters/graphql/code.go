@@ -253,8 +253,9 @@ var reviewStates = map[code.ReviewState]ReviewState{
 	code.ReviewApproved: ReviewStateApproved, code.ReviewChangesRequested: ReviewStateChangesRequested, code.ReviewNeutral: ReviewStateNeutral,
 }
 
-// reviewInput is the review in submits, as the code service takes it.
-func reviewInput(in ReviewInput) code.ReviewInput {
+// reviewInput is the review in submits, as the code service takes it; a reply's thread ID that isn't a UUID names no
+// thread, which is refused (BAD_USER_INPUT, thread.unknown).
+func reviewInput(ctx context.Context, in ReviewInput) (code.ReviewInput, error) {
 	out := code.ReviewInput{State: reviewStateOf(in.State), Body: in.Body, Comments: make([]code.ReviewComment, len(in.Comments))}
 	if in.Branch != nil {
 		out.Branch = *in.Branch
@@ -262,7 +263,14 @@ func reviewInput(in ReviewInput) code.ReviewInput {
 	for i, c := range in.Comments {
 		out.Comments[i] = code.ReviewComment{Anchor: *anchorOf(c.Anchor), Body: c.Body}
 	}
-	return out
+	for _, r := range in.Replies {
+		threadID, err := uuid.Parse(r.ThreadID)
+		if err != nil {
+			return code.ReviewInput{}, refuse(ctx, badUserInput, "thread.unknown", "the branch's chat has no such thread")
+		}
+		out.Replies = append(out.Replies, code.ReviewReply{ThreadID: threadID, Body: r.Body})
+	}
+	return out, nil
 }
 
 // reviewStateOf is the domain's review state that state is.

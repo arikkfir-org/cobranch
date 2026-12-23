@@ -651,7 +651,7 @@ func chatMessageOf(r queries.ChatMessagesByIDRow, tasks map[uuid.UUID]queries.Ch
 	m := r.ChatMessage
 	out := chats.Message{ID: m.ID, ThreadID: m.ThreadID, Body: m.Body, Author: principalOf(m.AuthorID, r.AuthorName, r.AuthorUsername), CreatedAt: m.CreatedAt,
 		EditedAt: m.EditedAt, DeletedAt: m.DeletedAt, DeletedBy: principalOf(m.DeletedBy, r.DeleterName, r.DeleterUsername),
-		Artifact: cardOf(m, r.ArtifactTitle, r.ArtifactKind), Version: m.Version}
+		Artifact: cardOf(m, r.ArtifactTitle, r.ArtifactKind), ReviewID: m.ReviewID, Version: m.Version}
 	if m.TaskID != nil {
 		if t, found := tasks[*m.TaskID]; found {
 			out.Task = &chats.TaskRef{ID: t.ID, Number: t.Number}

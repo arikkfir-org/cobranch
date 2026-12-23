@@ -114,6 +114,7 @@ type ChatMessage struct {
 	TaskID      *uuid.UUID
 	ArtifactID  *uuid.UUID
 	AskedTaskID *uuid.UUID
+	ReviewID    *uuid.UUID
 }
 
 type ChatThread struct {

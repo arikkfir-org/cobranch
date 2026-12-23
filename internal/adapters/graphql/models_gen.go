@@ -596,6 +596,8 @@ type ChatMessage struct {
 	AskedAgent *PrincipalRef `json:"askedAgent,omitempty"`
 	// The artifact it names, which the conversation draws as a card that opens it; null for none, and once the artifact is deleted.
 	Artifact *ChatArtifact `json:"artifact,omitempty"`
+	// The review that sent it as its reply to the thread; null for a message posted on its own, for a review's comment, whose thread carries the review instead, and once the review is gone.
+	ReviewID *string `json:"reviewID,omitempty"`
 	// Counts its changes from 1: an edit or a deletion names it as expectedVersion to refuse one made meanwhile.
 	Version int `json:"version"`
 }
@@ -2702,12 +2704,22 @@ type ReviewCommentInput struct {
 // The review a principal submits.
 type ReviewInput struct {
 	State ReviewState `json:"state"`
-	// What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments, may leave blank.
+	// What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments or replies, may leave blank.
 	Body string `json:"body"`
-	// The live branch in whose chat the comments open their threads, without refs/heads/; a review without comments needs none.
+	// The live branch in whose chat the comments open their threads and the replies are posted, without refs/heads/; a review without either needs none.
 	Branch *string `json:"branch,omitempty"`
 	// The review's comments on lines of files, at most 100, each a thread of the branch's chat that the review's transaction opens, anchored there, its first message the comment.
 	Comments []*ReviewCommentInput `json:"comments"`
+	// The review's replies to threads already open in the branch's chat, at most 100, each a message the review's transaction posts to its thread, naming the review as its reviewID, so that the answers arrive with the verdict.
+	Replies []*ReviewReplyInput `json:"replies"`
+}
+
+// A review's reply to a thread of the branch's chat, which the review's transaction posts to the thread.
+type ReviewReplyInput struct {
+	// The thread it answers, of the chat of the branch the review names.
+	ThreadID string `json:"threadID"`
+	// The reply's Markdown, at most 20,000 characters, not blank.
+	Body string `json:"body"`
 }
 
 // The reviews a merge needs of the incoming head: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.

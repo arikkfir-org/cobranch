@@ -208,6 +208,9 @@ type Message struct {
 	// Artifact is the artifact of the organization it names, which the conversation draws as a card that opens it; nil
 	// for none, and once the artifact is deleted.
 	Artifact *ArtifactRef
+	// ReviewID is the review that sent it as its reply to the thread; nil for a message posted on its own, for a
+	// review's comment, whose thread names the review instead, and once the review is gone.
+	ReviewID *uuid.UUID
 	// Version counts its changes from 1: it is its ETag, which an edit or a deletion names.
 	Version int64
 }

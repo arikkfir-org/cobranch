@@ -134,6 +134,61 @@ func TestSubmitReviewComments(t *testing.T) {
 	}
 }
 
+func TestSubmitReviewReplies(t *testing.T) {
+	to := func(body string) code.ReviewReply {
+		return code.ReviewReply{ThreadID: uuid.Must(uuid.NewV7()), Body: body}
+	}
+	review := func(state code.ReviewState, branch string, replies ...code.ReviewReply) code.ReviewInput {
+		return code.ReviewInput{State: state, Branch: branch, Replies: replies}
+	}
+	many := make([]code.ReviewReply, code.MaxReviewReplies+1)
+	for i := range many {
+		many[i] = to("Still holds")
+	}
+	tests := []struct {
+		name    string
+		viewer  func(*annotators) code.Viewer
+		in      code.ReviewInput
+		wantErr error
+	}{
+		{name: "a comment in replies alone", in: review(code.ReviewNeutral, "feature", to("Fixed, thanks"), to("Still holds"))},
+		{name: "replies beside comments, a body and a verdict", in: code.ReviewInput{State: code.ReviewChangesRequested, Body: "One more round", Branch: "feature",
+			Comments: []code.ReviewComment{{Anchor: code.Anchor{SHA: sha(3), Path: "cmd/main.go", StartLine: 1, EndLine: 1}, Body: "And this"}},
+			Replies:  []code.ReviewReply{to("Not yet")}}},
+		{name: "Automation replies", viewer: func(f *annotators) code.Viewer { return f.ci }, in: review(code.ReviewApproved, "feature", to("Fine now"))},
+		{name: "as many replies as a review carries", in: review(code.ReviewNeutral, "feature", many[1:]...)},
+		{name: "one reply too many", in: review(code.ReviewNeutral, "feature", many...), wantErr: invalid("replies.too_many")},
+		{name: "replies without a branch", in: review(code.ReviewNeutral, "", to("Here")), wantErr: invalid("branch.required")},
+		{name: "a branch the repository doesn't have", in: review(code.ReviewNeutral, "gone", to("Here")), wantErr: invalid("branch.unknown")},
+		{name: "a reply to no thread", in: review(code.ReviewNeutral, "feature", code.ReviewReply{Body: "Here"}), wantErr: invalid("thread.required")},
+		{name: "a reply of blanks", in: review(code.ReviewNeutral, "feature", to(" \n")), wantErr: invalid("body.empty")},
+		{name: "a reply of 20,001 characters", in: review(code.ReviewNeutral, "feature", to(strings.Repeat("é", code.MaxMessageBody+1))),
+			wantErr: invalid("body.too_long")},
+		{name: "a reviewer who may not post to the chat", viewer: func(f *annotators) code.Viewer { return f.nia },
+			in: review(code.ReviewApproved, "feature", to("Here")), wantErr: auth.ErrForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAnnotators()
+			f.store.BranchList[f.repo] = []code.Branch{{Name: "feature", Head: sha(3)}}
+			reviewer := orgs.Role{ID: uuid.New(), Name: "Reviewer", Permissions: []string{"repo.read", code.PermReview}}
+			f.orgs.RepositoryRoles = append(f.orgs.RepositoryRoles, reviewer)
+			f.orgs.Grant(f.nia.ID, reviewer.ID, auth.ScopeRepository, f.repo)
+			v := f.dev
+			if tt.viewer != nil {
+				v = tt.viewer(f)
+			}
+			got, err := f.service.SubmitReview(t.Context(), v, f.repo, sha(3), tt.in)
+			if !sameError(err, tt.wantErr) {
+				t.Fatalf("SubmitReview() error = %v, want %v", err, tt.wantErr)
+			}
+			if submitted := f.store.Submitted[got.ID]; err == nil && !reflect.DeepEqual(submitted, tt.in) {
+				t.Errorf("the store took %+v, want %+v", submitted, tt.in)
+			}
+		})
+	}
+}
+
 // checkSubmitted checks that got is v's review in of commit at, by a principal of kind wantKind, and that a Reader finds it.
 func checkSubmitted(t *testing.T, f *annotators, v code.Viewer, at string, in code.ReviewInput, wantKind auth.Kind, got code.Review) {
 	t.Helper()

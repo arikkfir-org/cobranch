@@ -418,6 +418,7 @@ type ComplexityRoot struct {
 		EditedAt        func(childComplexity int) int
 		HTML            func(childComplexity int) int
 		ID              func(childComplexity int) int
+		ReviewID        func(childComplexity int) int
 		TaskID          func(childComplexity int) int
 		TaskNumber      func(childComplexity int) int
 		ThreadID        func(childComplexity int) int
@@ -3965,6 +3966,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ChatMessage.ID(childComplexity), true
+	case "ChatMessage.reviewID":
+		if e.ComplexityRoot.ChatMessage.ReviewID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChatMessage.ReviewID(childComplexity), true
 	case "ChatMessage.taskID":
 		if e.ComplexityRoot.ChatMessage.TaskID == nil {
 			break
@@ -12292,6 +12299,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("RepositoryInput", ec.unmarshalInputRepositoryInput),
 			graphql.NewInputUnmarshaler("ReviewCommentInput", ec.unmarshalInputReviewCommentInput),
 			graphql.NewInputUnmarshaler("ReviewInput", ec.unmarshalInputReviewInput),
+			graphql.NewInputUnmarshaler("ReviewReplyInput", ec.unmarshalInputReviewReplyInput),
 			graphql.NewInputUnmarshaler("ReviewerPatch", ec.unmarshalInputReviewerPatch),
 			graphql.NewInputUnmarshaler("RoleInput", ec.unmarshalInputRoleInput),
 			graphql.NewInputUnmarshaler("SSHKeyInput", ec.unmarshalInputSSHKeyInput),
@@ -13210,6 +13218,8 @@ type ChatMessage {
   askedAgent: PrincipalRef
   "The artifact it names, which the conversation draws as a card that opens it; null for none, and once the artifact is deleted."
   artifact: ChatArtifact
+  "The review that sent it as its reply to the thread; null for a message posted on its own, for a review's comment, whose thread carries the review instead, and once the review is gone."
+  reviewID: ID
   "Counts its changes from 1: an edit or a deletion names it as expectedVersion to refuse one made meanwhile."
   version: Int!
 }
@@ -13676,7 +13686,7 @@ extend type Mutation {
   deleteArchivedBranch(repositoryID: ID!, id: ID!, expectedHead: String!): Boolean!
   "Archives one of the repository's branches, as archiveBranch does, and answers true."
   deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
-  "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
+  "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction, and answers it; takes reviews.submit, and messages.post with comments or replies. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived), and so is a reply's thread the branch's chat doesn't have (BAD_USER_INPUT, thread.unknown), each with nothing submitted. A resolved thread takes a reply and stays resolved."
   submitReview(repositoryID: ID!, sha: String!, input: ReviewInput!): Review!
   "Asks one of the agents reviewing the branch's head, by its username in any case, for another review of it, and answers its task; takes repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a head pushed from outside the organization; without agent, it asks the only one reviewing the head. A username no agent of the repository's or its organization's holds is refused (NOT_FOUND, agent.not_found), an agent none of whose reviewers takes the head, or a request without agent for a head no agent reviews, too (CONFLICT, review.off), and a request without agent for a head that more than one agent reviews (BAD_USER_INPUT, review.agent_required). main's pushes are never reviewed."
   requestReview(repositoryID: ID!, branch: String!, agent: String): ReviewTask!
@@ -13840,12 +13850,22 @@ extend type ArchivedBranch {
 "The review a principal submits."
 input ReviewInput {
   state: ReviewState!
-  "What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments, may leave blank."
+  "What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments or replies, may leave blank."
   body: String! = ""
-  "The live branch in whose chat the comments open their threads, without refs/heads/; a review without comments needs none."
+  "The live branch in whose chat the comments open their threads and the replies are posted, without refs/heads/; a review without either needs none."
   branch: String
   "The review's comments on lines of files, at most 100, each a thread of the branch's chat that the review's transaction opens, anchored there, its first message the comment."
   comments: [ReviewCommentInput!]! = []
+  "The review's replies to threads already open in the branch's chat, at most 100, each a message the review's transaction posts to its thread, naming the review as its reviewID, so that the answers arrive with the verdict."
+  replies: [ReviewReplyInput!]! = []
+}
+
+"A review's reply to a thread of the branch's chat, which the review's transaction posts to the thread."
+input ReviewReplyInput {
+  "The thread it answers, of the chat of the branch the review names."
+  threadID: ID!
+  "The reply's Markdown, at most 20,000 characters, not blank."
+  body: String!
 }
 
 "A review's comment on lines of a file at a commit the repository holds: the reviewed commit's side of its diff, or its base's."
@@ -17996,6 +18016,8 @@ func (ec *executionContext) childFields_ChatMessage(ctx context.Context, field g
 		return ec.fieldContext_ChatMessage_askedAgent(ctx, field)
 	case "artifact":
 		return ec.fieldContext_ChatMessage_artifact(ctx, field)
+	case "reviewID":
+		return ec.fieldContext_ChatMessage_reviewID(ctx, field)
 	case "version":
 		return ec.fieldContext_ChatMessage_version(ctx, field)
 	}
@@ -33078,6 +33100,29 @@ func (ec *executionContext) fieldContext_ChatMessage_artifact(_ context.Context,
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _ChatMessage_reviewID(ctx context.Context, field graphql.CollectedField, obj *ChatMessage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChatMessage_reviewID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReviewID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ChatMessage_reviewID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ChatMessage", field, false, false, "ID")
 }
 
 func (ec *executionContext) _ChatMessage_version(ctx context.Context, field graphql.CollectedField, obj *ChatMessage) (ret graphql.Marshaler) {
@@ -69422,8 +69467,11 @@ func (ec *executionContext) unmarshalInputReviewInput(ctx context.Context, obj a
 	if _, present := asMap["comments"]; !present {
 		asMap["comments"] = []any{}
 	}
+	if _, present := asMap["replies"]; !present {
+		asMap["replies"] = []any{}
+	}
 
-	fieldsInOrder := [...]string{"state", "body", "branch", "comments"}
+	fieldsInOrder := [...]string{"state", "body", "branch", "comments", "replies"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -69458,6 +69506,13 @@ func (ec *executionContext) unmarshalInputReviewInput(ctx context.Context, obj a
 				return it, err
 			}
 			it.Comments = data
+		case "replies":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("replies"))
+			data, err := ec.unmarshalNReviewReplyInput2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewReplyInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Replies = data
 		}
 	}
 	return it, nil
@@ -69472,6 +69527,55 @@ func (ec *executionContext) unmarshalInputReviewInput(ctx context.Context, obj a
 func UnmarshalReviewInput(ctx context.Context, raw any) (ReviewInput, error) {
 	var out ReviewInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "ReviewInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputReviewReplyInput(ctx context.Context, obj any) (ReviewReplyInput, error) {
+	var it ReviewReplyInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"threadID", "body"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "threadID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("threadID"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ThreadID = data
+		case "body":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("body"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Body = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalReviewReplyInput unmarshals raw into the ReviewReplyInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalReviewReplyInput(ctx context.Context, raw any) (ReviewReplyInput, error) {
+	var out ReviewReplyInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ReviewReplyInput", raw, &out)
 	return out, err
 }
 
@@ -72546,6 +72650,11 @@ func (ec *executionContext) _ChatMessage(ctx context.Context, sel ast.SelectionS
 			}
 		case "artifact":
 			out.Values[i] = ec._ChatMessage_artifact(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "reviewID":
+			out.Values[i] = ec._ChatMessage_reviewID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -86365,6 +86474,25 @@ func (ec *executionContext) unmarshalNReviewCommentInput2ᚖcobranchᚗdevᚋint
 func (ec *executionContext) unmarshalNReviewInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewInput(ctx context.Context, v any) (ReviewInput, error) {
 	res, err := ec.unmarshalInputReviewInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNReviewReplyInput2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewReplyInputᚄ(ctx context.Context, v any) ([]*ReviewReplyInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*ReviewReplyInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNReviewReplyInput2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewReplyInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNReviewReplyInput2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewReplyInput(ctx context.Context, v any) (*ReviewReplyInput, error) {
+	res, err := ec.unmarshalInputReviewReplyInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalNReviewState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewState(ctx context.Context, v any) (ReviewState, error) {
