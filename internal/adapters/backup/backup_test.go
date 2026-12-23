@@ -228,7 +228,7 @@ func migrate(ctx context.Context, url string) error {
 }
 
 // checkPgTools skips the test unless pg_dump and pg_restore are on the PATH, of the server's major version or newer, and
-// fails it in CI, which installs them (.tekton/scripts/pg-client.sh).
+// fails it in CI, which installs them (ci/pg-client.sh).
 func checkPgTools(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	skip := t.Skipf

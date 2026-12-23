@@ -1,22 +1,15 @@
 #!/bin/sh
 # Restores main's Go caches that its arguments name, each archive main/go/<name>.tar.zst of bucket
-# arikkfir-cobranch-ci-cache, which main's warm task saves (go-cache-save.sh), into GO_CACHE/<name> (/go-cache by
+# arikkfir-cobranch-ci-cache, which main's job warm saves (go-cache-save.sh), into GO_CACHE/<name> (/go-cache by
 # default), which the steps name as GOMODCACHE, GOCACHE or GOLANGCI_LINT_CACHE: mod, the modules; generate, build, race
 # and lint, Go's build caches of the generators, the static binaries, the tests with the race detector and the linters;
 # golangci, golangci-lint's own. A task restores only those its steps use, side by side, each unpacking on a core of its
 # own. Without its archive, a cache starts empty. Go marks a cache entry it uses by its modification time, at most once
 # an hour: dated two hours back here, each entry a run uses shows it, and go-cache-save.sh keeps only those. Runs in
-# curlimages/curl, as the step's Workload Identity, or, seeding the Docker daemon's cache mounts (go-cache-seed.sh),
-# with the token that the build's secret gcs-token holds.
+# curlimages/curl, as the run's Google identity (google-token.sh): without a token, every cache starts empty.
 set -eu
 dir="${GO_CACHE:-/go-cache}"
-if [ -r /run/secrets/gcs-token ]; then
-  token="$(cat /run/secrets/gcs-token)"
-else
-  token="$(curl -fsS -H 'Metadata-Flavor: Google' \
-    http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token |
-    sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')"
-fi
+token="$(sh ci/google-token.sh)" || echo "No Google access token: the caches start empty"
 entry_mtime="$(($(date +%s) - 7200))"
 # restore NAME streams main/go/NAME.tar.zst into the cache NAME and dates its entries, or empties it.
 restore() {

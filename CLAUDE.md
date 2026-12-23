@@ -39,11 +39,9 @@
   run as Linear projects (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Projects"): suggest one to your person and create
   it once they agree; one issue per slice, however many pull requests it takes; slices preferably self-contained and
   deployable on their own; keep the project's status current, with an update at each milestone or significant change.
-- Tekton files stay short and composed (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Continuous integration"): a
-  PipelineRun references its Pipeline (`pipelineRef`), or its inline `pipelineSpec` its Tasks (`taskRef`), by name,
-  each in a file beside it (`<name>.pipeline.yaml`, `<name>.task.yaml`), steps that Tasks share are StepActions
-  (`<name>.step.yaml`), and a step names its command or runs a script file of this repository rather than an inline
-  script of more than a few lines. A change to a long, inlined file splits what it touches.
+- The repository lives on cobranch.app, as `kfirs/cobranch`; GitHub's `arikkfir-org/cobranch` is a read-only mirror:
+  never push to it. `/cobranch.yaml` declares its jobs and delivery, and a job's container names its command or runs
+  a script file of `ci/` rather than an inline script of more than a few lines.
 
 ## Code
 
@@ -127,7 +125,7 @@
   (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Images at full size"). When
   the code needs what the file lacks (a state, an empty or error screen), the file gets it first; a forced divergence
   is said in the pull request and corrected in the file in the same unit of work.
-- Cobranch's pages are in `docs/cobranch/`, and nothing publishes them for now: read them here. The designs are in
+- Cobranch's pages are in `docs/cobranch/`, and every merge into `main` publishes them to the docs site. The designs are in
   `designs/`, MDX pages (`<name>.mdx`) whose components are in `designs/components/` (`index.js` lists
   them; `Flow` and `Sequence` draw a diagram from its data, which `diagrams.js` describes), and walk-throughs of the codebase in `walkthroughs/` (HTML pages that share `walkthrough.css` and
   `walkthrough.js`, which draws their diagrams). A change keeps those it touches true, in the same pull request.

@@ -8,8 +8,7 @@
 # one host with a path per workload, SSH with the operator's host key, another provider, an autoscaled push worker, no
 # traces, its own limits, the demo data with its seed Job, job pods placed, bounded by a quota and held by the
 # cluster's own policies, reaching the operator's gateway, agents in an image of their own, pulled with a pull secret, and a repository listed to
-# deliver into the cluster, its namespaces enforcing a Pod Security level of the operator's. Writes the bundled
-# PostgreSQL's image to .ci/postgresql-image, for the cluster to load.
+# deliver into the cluster, its namespaces enforcing a Pod Security level of the operator's.
 set -eu
 chart=chart/cobranch
 out=.ci/manifests
@@ -55,4 +54,3 @@ helm template cobranch "$chart" --namespace cobranch --set blob.url=s3://cobranc
 kubeconform -strict -summary -kubernetes-version 1.37.0 -schema-location default \
   -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
   "$out"/*.yaml
-yq '.postgresql.image.repository + ":" + .postgresql.image.tag' "$chart/values.yaml" >.ci/postgresql-image
