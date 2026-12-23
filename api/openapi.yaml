@@ -15768,7 +15768,7 @@ components:
           $ref: "#/components/schemas/DeliveryRootRelease"
         objects:
           type: array
-          description: The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last, or those a Helm root's uninstall deleted; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing.
+          description: The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last, or those a Helm root's uninstall, or a teardown's Kubernetes root, deleted; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing.
           items:
             $ref: "#/components/schemas/DeliveryRootObject"
     DeliveryRootObject:
@@ -15795,7 +15795,7 @@ components:
           $ref: "#/components/schemas/DeliveryObjectAction"
     DeliveryObjectAction:
       type: string
-      description: What a delivery's apply did to an object. created, it made it; configured, it changed it; unchanged, it found it as the render holds it; pruned, it deleted it, or found it gone, once the render held it no longer or Helm uninstalled its release. A Kubernetes root's apply says what the cluster answered; a Helm root's compares its release's manifest with the revision before, as Helm applies every object of a revision.
+      description: What a delivery's apply did to an object. created, it made it; configured, it changed it; unchanged, it found it as the render holds it; pruned, it deleted it, or found it gone, once the render held it no longer, Helm uninstalled its release or the environment was torn down. A Kubernetes root's apply says what the cluster answered; a Helm root's compares its release's manifest with the revision before, as Helm applies every object of a revision.
       enum: [created, configured, unchanged, pruned]
     StartProblem:
       type: object

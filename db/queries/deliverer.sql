@@ -252,6 +252,12 @@ WHERE id = @id AND state IN ('waiting', 'running', 'applying');
 -- name: SetDeliveryRootObjects :exec
 UPDATE delivery_roots SET objects = @objects WHERE id = @id;
 
+-- KeepDeliveryRootObjects adds, to the objects a root touched, those of objects it doesn't hold yet.
+-- name: KeepDeliveryRootObjects :exec
+UPDATE delivery_roots r SET objects = r.objects || coalesce((SELECT jsonb_agg(a.o ORDER BY a.n)
+    FROM jsonb_array_elements(@objects::jsonb) WITH ORDINALITY AS a (o, n) WHERE NOT r.objects @> jsonb_build_array(a.o)), '[]')
+WHERE r.id = @id;
+
 -- AddDeliveryRootObjects adds, to the objects a delivery's root touched, those its delivery pruned once every root
 -- had applied. A root the delivery doesn't run, as its commit dropped it or its render no longer holds it, gets a row
 -- of its own after the others: a Kubernetes root, dropped, that succeeded without starting.

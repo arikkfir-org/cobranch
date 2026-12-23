@@ -83,17 +83,14 @@ func (t *Target) Health(ctx context.Context, objects []deliverer.Object) ([]deli
 	return out, consoleHealth(worst), nil
 }
 
-// Teardown deletes those of objects that are still env's, and answers which remain (deliverer.Target).
-func (t *Target) Teardown(ctx context.Context, env deliverer.Environment, objects []deliverer.Object) ([]deliverer.Object, error) {
-	remaining, err := t.Cluster.Teardown(ctx, t.environment(env), refsOf(objects))
-	remainingObjects := make([]deliverer.Object, 0, len(remaining))
-	for _, r := range remaining {
-		remainingObjects = append(remainingObjects, objectOf(r))
-	}
+// Teardown deletes those of objects that are still env's, and answers which are gone and which remain
+// (deliverer.Target).
+func (t *Target) Teardown(ctx context.Context, env deliverer.Environment, objects []deliverer.Object) ([]deliverer.Object, []deliverer.Object, error) {
+	gone, remaining, err := t.Cluster.Teardown(ctx, t.environment(env), refsOf(objects))
 	if err != nil {
-		return remainingObjects, fmt.Errorf("tearing namespace %s down: %w", env.Namespace, err)
+		return objectsOf(gone), objectsOf(remaining), fmt.Errorf("tearing namespace %s down: %w", env.Namespace, err)
 	}
-	return remainingObjects, nil
+	return objectsOf(gone), objectsOf(remaining), nil
 }
 
 // ReleaseDrift lists how the cluster differs from release r as the environment's delivery left it: a release that is

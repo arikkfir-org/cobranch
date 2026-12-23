@@ -249,8 +249,8 @@ func TestPrepare(t *testing.T) {
 		t.Errorf("Apply(a Service) = %v, %v, want refused: the account role grants no Services", names(applied), err)
 	}
 	applied = f.applyGranted(t, target, env)
-	if remaining, err := target.Teardown(ctx, env, applied); err != nil || len(remaining) > 0 {
-		t.Errorf("Teardown() = %v, %v, want nothing left", names(remaining), err)
+	if gone, remaining, err := target.Teardown(ctx, env, applied); err != nil || len(remaining) > 0 || !slices.Equal(names(gone), names(applied)) {
+		t.Errorf("Teardown() = %v, %v, %v, want all of %v gone and nothing left", names(gone), names(remaining), err, names(applied))
 	}
 	// The test's API server runs no namespace controller, so the namespace stays as it is deleting.
 	if gone, err := target.Release(ctx, env); gone || err != nil {
@@ -426,12 +426,14 @@ func TestTeardownWithoutNamespace(t *testing.T) {
 	crd := deliverer.Object{Group: "apiextensions.k8s.io", Version: "v1", Kind: "CustomResourceDefinition", Name: "sites.example.com"}
 	elsewhere := deliverer.Object{Group: "scheduling.k8s.io", Version: "v1", Kind: "PriorityClass", Name: "site"}
 	target := f.target(t, env)
-	if remaining, err := target.Teardown(ctx, env, []deliverer.Object{inside, crd}); err != nil || len(remaining) > 0 {
-		t.Errorf("Teardown(what the namespace held) = %v, %v, want none left", names(remaining), err)
+	if gone, remaining, err := target.Teardown(ctx, env, []deliverer.Object{inside, crd}); err != nil || len(remaining) > 0 ||
+		!slices.Equal(names(gone), []string{"ConfigMap/site"}) {
+		t.Errorf("Teardown(what the namespace held) = %v, %v, %v, want ConfigMap/site gone and none left", names(gone), names(remaining), err)
 	}
-	remaining, err := target.Teardown(ctx, env, []deliverer.Object{inside, crd, elsewhere})
-	if err == nil || !slices.Equal(names(remaining), []string{"PriorityClass/site"}) {
-		t.Errorf("Teardown(with an object elsewhere) = %v, %v, want PriorityClass/site left, saying why", names(remaining), err)
+	gone, remaining, err := target.Teardown(ctx, env, []deliverer.Object{inside, crd, elsewhere})
+	if err == nil || !slices.Equal(names(gone), []string{"ConfigMap/site"}) || !slices.Equal(names(remaining), []string{"PriorityClass/site"}) {
+		t.Errorf("Teardown(with an object elsewhere) = %v, %v, %v, want ConfigMap/site gone and PriorityClass/site left, saying why",
+			names(gone), names(remaining), err)
 	}
 }
 

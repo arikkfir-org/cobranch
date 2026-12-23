@@ -320,6 +320,7 @@ func TestDeliveryStoreTearsDownRoots(t *testing.T) {
 	if started, err := f.d.StartRoot(ctx, td.Roots[0].ID); !started || err != nil {
 		t.Fatalf("StartRoot(app) of the teardown = %t, %v", started, err)
 	}
+	f.checkTeardownKeeps(t, d, td)
 	if err := errors.Join(f.d.EndRoot(ctx, td.Roots[0].ID, deliverer.RootSucceeded, ""), f.d.LookAgain(ctx, d.ID, time.Now().Add(-time.Second))); err != nil {
 		t.Fatalf("taking root app apart = %v", err)
 	}
@@ -327,6 +328,31 @@ func TestDeliveryStoreTearsDownRoots(t *testing.T) {
 	if err != nil || !ok || len(again.Roots) != 2 || again.Roots[0].ID != td.Roots[0].ID || again.Roots[0].State != deliverer.RootSucceeded ||
 		again.Roots[1].ID != td.Roots[1].ID || again.Roots[1].State != deliverer.RootWaiting {
 		t.Errorf("TakeTeardown() again = %+v, %t, %v, want the roots it planned, app succeeded", again.Roots, ok, err)
+	}
+}
+
+// checkTeardownKeeps has teardown d's root app, td's first, keep what each look of the teardown finds gone, pruned,
+// and checks that d's roots answer, under app alone, every object a look found, once, though a later look can't read
+// it.
+func (f *deliveryFixture) checkTeardownKeeps(t *testing.T, d deliverer.Delivery, td deliverer.Teardown) {
+	t.Helper()
+	for _, look := range []struct {
+		name       string
+		gone, want []string
+	}{
+		{name: "the first look", gone: []string{"of-app"}, want: []string{"of-app pruned"}},
+		{name: "a later look, which finds it gone again, and another", gone: []string{"of-app", "other"},
+			want: []string{"of-app pruned", "other pruned"}},
+		{name: "a look that can't read the first", gone: []string{"other"}, want: []string{"of-app pruned", "other pruned"}},
+	} {
+		deleted := inventory(code.Healthy, look.gone...)
+		for i := range deleted {
+			deleted[i].Root, deleted[i].Action = "app", code.ActionPruned
+		}
+		if err := f.d.KeepRootObjects(context.Background(), td.Roots[0].ID, deleted); err != nil {
+			t.Fatalf("KeepRootObjects(app) in %s = %v", look.name, err)
+		}
+		f.checkTouched(t, d, map[string][]string{"app": look.want, "extra": nil})
 	}
 }
 

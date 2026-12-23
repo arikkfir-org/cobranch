@@ -864,7 +864,7 @@ type DeliveryRoot struct {
 	EndedAt      *time.Time    `json:"endedAt,omitempty"`
 	// A Helm root's release; null for another root.
 	Release *DeliveryRootRelease `json:"release,omitempty"`
-	// The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last, or those a Helm root's uninstall deleted; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing.
+	// The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last, or those a Helm root's uninstall, or a teardown's Kubernetes root, deleted; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing.
 	Objects []*DeliveryRootObject `json:"objects"`
 }
 
@@ -4546,7 +4546,7 @@ const (
 	DeliveryObjectActionConfigured DeliveryObjectAction = "CONFIGURED"
 	// It found it as the render holds it.
 	DeliveryObjectActionUnchanged DeliveryObjectAction = "UNCHANGED"
-	// It deleted it, or found it gone, once the render held it no longer or Helm uninstalled its release.
+	// It deleted it, or found it gone, once the render held it no longer, Helm uninstalled its release or the environment was torn down.
 	DeliveryObjectActionPruned DeliveryObjectAction = "PRUNED"
 )
 
