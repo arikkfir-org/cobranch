@@ -125,11 +125,11 @@
   (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Images at full size"). When
   the code needs what the file lacks (a state, an empty or error screen), the file gets it first; a forced divergence
   is said in the pull request and corrected in the file in the same unit of work.
-- Cobranch's pages are in `docs/cobranch/`, published to the docs site under `cobranch/`: the designs in `designs/`, MDX
-  pages (`<name>.mdx`, shown at `<name>.mdx.html`) whose components are in `designs/components/` (`index.js` lists
+- Cobranch's pages are in `docs/cobranch/`, and nothing publishes them for now: read them here. The designs are in
+  `designs/`, MDX pages (`<name>.mdx`) whose components are in `designs/components/` (`index.js` lists
   them; `Flow` and `Sequence` draw a diagram from its data, which `diagrams.js` describes), and walk-throughs of the codebase in `walkthroughs/` (HTML pages that share `walkthrough.css` and
   `walkthrough.js`, which draws their diagrams). A change keeps those it touches true, in the same pull request.
-- Pages at `https://docs.dev.kfirs.com/<path>` (every repository's `docs/`) are behind the hub's sign-in. Read one with
+- Pages at `https://docs.dev.kfirs.com/<path>` (other repositories' `docs/`) are behind the hub's sign-in. Read one with
   `curl -fsS https://storage.googleapis.com/arikkfir-docs/.layers/<repository>/<path>`, where `<repository>` is the
-  path's first segment when it names a repository (`cobranch/designs/repository.mdx` is `cobranch`'s) and `docs`
+  path's first segment when it names a repository (`tooling/designs/pr-reviewer.md` is `tooling`'s) and `docs`
   otherwise (`CONTRIBUTING.md`). Don't clone a repository to read its docs.

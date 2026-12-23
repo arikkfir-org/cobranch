@@ -34,7 +34,7 @@ One repository holds every part of Cobranch, laid out as the [technical architec
 | `sdk/` | _Planned_: the Go, Python and TypeScript SDKs |
 | `chart/cobranch/` | The Helm chart that installs Cobranch |
 | `Dockerfile` | Image `cobranch`: the binary, with `git` |
-| `docs/cobranch/` | The design documents, published to the docs site under `cobranch/` |
+| `docs/cobranch/` | The designs, as MDX pages, the walk-throughs of the codebase and the root-cause write-ups |
 | `.claude-plugin/`, `claude/plugin/` | Claude Code's plugin: the marketplace file, and the plugin with its connection to cobranch.app's MCP server and its skills ([the guide](docs/cobranch/guides/claude-code.md)) |
 | `.octomaton.yaml`, `.tekton/` | CI, run by [Octomaton](https://github.com/arikkfir-org/octomaton) |
 

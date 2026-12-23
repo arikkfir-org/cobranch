@@ -125,6 +125,9 @@ type Delivery struct {
 	// driftInterval; TeardownTimeout how long a teardown waits for what it deleted to go.
 	DriftInterval   time.Duration `envconfig:"DELIVERY_DRIFT_INTERVAL" default:"10m"`
 	TeardownTimeout time.Duration `envconfig:"DELIVERY_TEARDOWN_TIMEOUT" default:"10m"`
+	// VersionRangeInterval is how often the controller reads the tags of each registry's chart a Helm root names by a
+	// range of versions, apart from the drift look, so that a version pushed into the range delivers within it.
+	VersionRangeInterval time.Duration `envconfig:"DELIVERY_VERSION_RANGE_INTERVAL" default:"30s"`
 	// BackoffInitial is how long after a delivery fails its environment is delivered again, doubled for each failure
 	// in a row; after BackoffRetries such tries the environment is in error, and nothing tries again.
 	BackoffInitial time.Duration `envconfig:"DELIVERY_BACKOFF_INITIAL" default:"30s"`
@@ -224,9 +227,10 @@ func LoadController() (Controller, error) {
 	case c.Agents.Timeout <= 0 || c.Agents.IdleTimeout <= 0 || c.Agents.MaxTurns <= 0 || c.Agents.ShellTimeout <= 0 || c.Agents.MaxTokens <= 0:
 		return Controller{}, errors.New("COBRANCH_AGENTS_TIMEOUT, COBRANCH_AGENTS_IDLE_TIMEOUT, COBRANCH_AGENTS_MAX_TURNS, COBRANCH_AGENTS_SHELL_TIMEOUT and COBRANCH_AGENTS_MODEL_MAX_TOKENS must be positive")
 	case c.RenderTimeout <= 0 || c.HealthInterval <= 0 || c.DriftInterval <= 0 || c.TeardownTimeout <= 0 || c.BackoffInitial <= 0 ||
-		c.TerraformTimeout <= 0 || c.ImageTimeout <= 0:
+		c.TerraformTimeout <= 0 || c.ImageTimeout <= 0 || c.VersionRangeInterval <= 0:
 		return Controller{}, errors.New("COBRANCH_DELIVERY_RENDER_TIMEOUT, COBRANCH_DELIVERY_HEALTH_INTERVAL, COBRANCH_DELIVERY_DRIFT_INTERVAL, " +
-			"COBRANCH_DELIVERY_TEARDOWN_TIMEOUT, COBRANCH_DELIVERY_BACKOFF_INITIAL, COBRANCH_DELIVERY_TERRAFORM_TIMEOUT and COBRANCH_DELIVERY_IMAGE_TIMEOUT must be positive")
+			"COBRANCH_DELIVERY_TEARDOWN_TIMEOUT, COBRANCH_DELIVERY_BACKOFF_INITIAL, COBRANCH_DELIVERY_TERRAFORM_TIMEOUT, COBRANCH_DELIVERY_IMAGE_TIMEOUT " +
+			"and COBRANCH_DELIVERY_VERSION_RANGE_INTERVAL must be positive")
 	case c.BackoffRetries < 0:
 		return Controller{}, errors.New("COBRANCH_DELIVERY_BACKOFF_RETRIES must not be negative: 0 puts an environment in error on its first failed delivery")
 	case c.MaxKeptRenders < 1:

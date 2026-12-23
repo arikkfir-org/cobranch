@@ -1,4 +1,4 @@
-// What the pages of this folder share on the docs site: their title, their mark and the left-hand tree, which holds every
+// What the pages of this folder share when they are drawn: their title, their mark and the left-hand tree, which holds every
 // design, in order, as [label, file name without .mdx]. A new design needs its line here.
 export const title = 'Cobranch designs';
 export const mark = './components/mark.svg';

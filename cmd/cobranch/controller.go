@@ -70,6 +70,11 @@ func runController(ctx context.Context, logs io.Writer) error {
 	for what, r := range loops {
 		loopGroup.Go(func() { controller.Run(work, what, r, cfg.PollInterval, cfg.SweepInterval) })
 	}
+	// Version ranges are looked at in a loop of their own, at an interval of their own: a slow registry holds up no
+	// delivery.
+	loopGroup.Go(func() {
+		controller.Run(work, "version ranges", controller.Follower(deliveries.FollowRanges), cfg.VersionRangeInterval, cfg.SweepInterval)
+	})
 	// The loops stop with the server, even one that failed before ctx ended, and the run, task or delivery in hand
 	// finishes its step before the pool closes.
 	defer func() { stop(); loopGroup.Wait() }()
@@ -135,7 +140,8 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 		Clusters: clusters, Secrets: vault, Archive: archive, Charts: look, Artifacts: postgres.NewRunStore(pool)}, deliverer.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
 		Timeout: d.RenderTimeout, TerraformTimeout: d.TerraformTimeout, ImageTimeout: d.ImageTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, ClusterRouteURL: d.ClusterRouteURL,
 		ClusterRouteCutTimeout: clusterroute.DefaultLimits.CutTimeout(), LogLimit: int64(j.LogsMaxBytes),
-		VanishGrace: j.VanishGrace, HealthEvery: d.HealthInterval, KeepRenders: d.MaxKeptRenders, DriftInterval: d.DriftInterval, TeardownTimeout: d.TeardownTimeout})
+		VanishGrace: j.VanishGrace, HealthEvery: d.HealthInterval, KeepRenders: d.MaxKeptRenders, DriftInterval: d.DriftInterval, TeardownTimeout: d.TeardownTimeout,
+		VersionRangeInterval: d.VersionRangeInterval})
 	// A store closed as the controller exits has nothing left to flush.
 	idTokenKeys := controller.Sweeper(idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).Rotate)
 	webhookDeliveries := webhooks.NewDeliverer(postgres.NewWebhookStore(pool), poster, box,

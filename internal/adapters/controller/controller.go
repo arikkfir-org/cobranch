@@ -41,6 +41,19 @@ func (Sweeper) Follow(context.Context) error { return nil }
 // Sweep runs s.
 func (s Sweeper) Sweep(ctx context.Context) error { return s(ctx) }
 
+// Follower is a Runner that only follows: work the controller does on every poll of a loop of its own, with nothing
+// to start or sweep, such as the look at Helm roots' version ranges.
+type Follower func(ctx context.Context) error
+
+// Dispatch starts nothing.
+func (Follower) Dispatch(context.Context) (bool, error) { return false, nil }
+
+// Follow runs f.
+func (f Follower) Follow(ctx context.Context) error { return f(ctx) }
+
+// Sweep sweeps nothing.
+func (Follower) Sweep(context.Context) error { return nil }
+
 // Scheduler is a Runner that also queues the schedules' runs: runner.Service.
 type Scheduler interface {
 	Schedule(ctx context.Context) error

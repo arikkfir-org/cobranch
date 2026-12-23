@@ -196,6 +196,22 @@ WHERE r.delivery_id = @delivery_id AND r.name = @name AND r.kind = 'helm' AND r.
 -- name: EnvironmentReleases :many
 SELECT * FROM environment_releases WHERE environment_id = $1 ORDER BY namespace, name;
 
+-- RegistryChartReleases lists the Helm releases of a registry's chart that environments hold while they are in sync,
+-- with no delivery working or waiting, neither paused nor being deleted, by environment, each with its environment's
+-- place and revision: those the look at version ranges reads.
+-- name: RegistryChartReleases :many
+SELECT sqlc.embed(er), e.repo_id, e.target_id, e.namespace AS environment_namespace, e.revision, e.dry_run
+FROM environment_releases er
+    JOIN environments e ON e.id = er.environment_id
+    JOIN organizations o ON o.id = e.org_id
+    JOIN repositories r ON r.id = e.repo_id
+WHERE starts_with(er.source_chart, 'oci://')
+  AND e.deleted_at IS NULL AND NOT e.paused AND e.sync_status = 'synced' AND e.retry_at IS NULL
+  AND e.revision IS NOT NULL AND e.namespace <> '' AND o.deleting_at IS NULL AND r.deleting_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
+      AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting'))
+ORDER BY e.id, er.namespace, er.name;
+
 -- UpsertEnvironmentRelease records a release an environment holds as a delivery installed or upgraded it.
 -- name: UpsertEnvironmentRelease :exec
 INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, status, chart, chart_version, notes,

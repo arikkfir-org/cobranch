@@ -313,11 +313,30 @@ func releaseDrift(ctx context.Context, target Target, o Observation) ([]string, 
 	return differences, nil
 }
 
+// chartRead is what a look read of a chart: the newest version its range admits, or what failed.
+type chartRead struct {
+	newest string
+	err    error
+}
+
+// readChart reads the newest version source's range admits, for a look. A read that fails is logged, for the look
+// to read it again later.
+func (s *Service) readChart(ctx context.Context, source ChartSource) chartRead {
+	var read chartRead
+	read.newest, read.err = s.charts.Newest(ctx, source)
+	if read.err != nil {
+		slog.WarnContext(ctx, "Reading the versions of a chart failed: a later look reads them again",
+			"chart", source.Chart, "range", source.Version, "error", read.err)
+	}
+	return read
+}
+
 // newerCharts lists the releases o's environment holds whose root names its chart's version as a range that admits
 // another version now than the one the release was made from, each difference naming its release. "Another", not
-// "newer": the commit's range wins both ways, as it does for any release. A chart whose repository or registry fails
-// to answer is no difference: it is logged and read again at the next look.
-func (s *Service) newerCharts(ctx context.Context, o Observation) []string {
+// "newer": the commit's range wins both ways, as it does for any release. Each chart and range is read once a look,
+// its read kept in reads for the other environments that name it. A chart whose repository or registry fails to answer is no
+// difference: it is logged and read again at a later look.
+func (s *Service) newerCharts(ctx context.Context, o Observation, reads map[ChartSource]chartRead) []string {
 	if s.charts == nil {
 		return nil
 	}
@@ -326,15 +345,14 @@ func (s *Service) newerCharts(ctx context.Context, o Observation) []string {
 		if r.Source.Chart == "" || !code.IsVersionRange(r.Source.Version) {
 			continue
 		}
-		newest, err := s.charts.Newest(ctx, r.Source)
-		if err != nil {
-			slog.WarnContext(ctx, "Reading the versions of a release's chart failed: the next look reads them again",
-				"environment", o.Environment.ID, "release", r.Name, "namespace", r.Namespace, "error", err)
-			continue
+		read, ok := reads[r.Source]
+		if !ok {
+			read = s.readChart(ctx, r.Source)
+			reads[r.Source] = read
 		}
-		if newest != r.ChartVersion {
+		if read.err == nil && read.newest != r.ChartVersion {
 			differences = append(differences, fmt.Sprintf("release %s: chart %s %s is the newest in its range, the release has %s",
-				r.Name, r.Source.name(), newest, r.ChartVersion))
+				r.Name, r.Source.name(), read.newest, r.ChartVersion))
 		}
 	}
 	return differences

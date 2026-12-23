@@ -451,6 +451,10 @@ type Store interface {
 	// Terraform roots' plans hold changes. It records nothing when a delivery of it works or waits by now, it is
 	// paused, or it holds another revision.
 	Matched(ctx context.Context, o Observation) error
+	// RangeObservations lists the environments in sync, with no delivery working or waiting, neither paused nor being
+	// deleted, that hold a Helm release of a registry's chart whose root names a range of versions, each with those
+	// releases alone and without its render: what the look at version ranges reads.
+	RangeObservations(ctx context.Context) ([]Observation, error)
 	// Finish ends a delivery that hasn't ended, in state with reason, sets its target's annotation to match and deletes
 	// its token; false when it had ended already.
 	Finish(ctx context.Context, deliveryID uuid.UUID, state code.DeliveryState, reason string) (bool, error)
@@ -630,6 +634,9 @@ type Settings struct {
 	// DriftInterval is how often each environment is compared with its cluster, where its target sets none;
 	// TeardownTimeout how long a teardown waits for what it deleted to go.
 	DriftInterval, TeardownTimeout time.Duration
+	// VersionRangeInterval is how often FollowRanges runs; a chart whose reads failed n times in a row waits it doubled
+	// n times, at most DriftInterval, before it is read again.
+	VersionRangeInterval time.Duration
 }
 
 // Service delivers the deliveries.
@@ -650,6 +657,8 @@ type Service struct {
 	lastHealthRead map[uuid.UUID]time.Time
 	// routes are the clusters the cluster route reached for each Helm root, by the root's ID.
 	routes map[uuid.UUID]routedTarget
+	// chartBackoffs are the charts whose reads failed at the look at version ranges, and when each is read again.
+	chartBackoffs map[ChartSource]chartBackoff
 }
 
 // Ports are what a Service works through. An installation that lets no repository into its own cluster has no Own:
@@ -677,7 +686,8 @@ type Artifacts interface {
 // cluster, or to the one a target's kubeconfig, a secret it reads, reaches, keeping the renders' logs in the archive.
 func NewService(p Ports, settings Settings) *Service {
 	return &Service{store: p.Store, pods: p.Pods, own: p.Own, clusters: p.Clusters, secrets: p.Secrets, archive: p.Archive,
-		charts: p.Charts, artifacts: p.Artifacts, settings: settings, now: time.Now, lastHealthRead: map[uuid.UUID]time.Time{}, routes: map[uuid.UUID]routedTarget{}}
+		charts: p.Charts, artifacts: p.Artifacts, settings: settings, now: time.Now, lastHealthRead: map[uuid.UUID]time.Time{}, routes: map[uuid.UUID]routedTarget{},
+		chartBackoffs: map[ChartSource]chartBackoff{}}
 }
 
 // SetClock replaces the Service's clock, for tests.
