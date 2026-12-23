@@ -50,11 +50,12 @@ func wrapIf(err error, what string) error {
 }
 
 // supersede cancels the job's runs that haven't ended on the new run's ref at other commits, but for those queued or
-// running in a queue, as superseded by the run numbered number, failing their annotations there, whose branches' status
-// it works out again.
+// running in a queue, and those in no queue when the new run is in one, as superseded by the run numbered number,
+// failing their annotations there, whose branches' status it works out again.
 func supersede(ctx context.Context, q *queries.Queries, r newRun, jobID uuid.UUID, number int64) error {
 	reason := fmt.Sprintf("superseded by #%d", number)
-	rows, err := q.SupersedeRuns(ctx, queries.SupersedeRunsParams{Reason: reason, JobID: jobID, Ref: r.event.Ref, Sha: r.event.SHA})
+	rows, err := q.SupersedeRuns(ctx, queries.SupersedeRunsParams{Reason: reason, JobID: jobID, Ref: r.event.Ref, Sha: r.event.SHA,
+		SupersedingQueue: nullableString(r.job.Queue)})
 	if err != nil {
 		return fmt.Errorf("superseding job %s's runs: %w", r.job.Name, err)
 	}
@@ -109,13 +110,9 @@ func insertRun(ctx context.Context, q *queries.Queries, r newRun, jobID uuid.UUI
 	if r.event.CauseRunID != uuid.Nil {
 		cause = &r.event.CauseRunID
 	}
-	var queue *string
-	if r.job.Queue != "" {
-		queue = &r.job.Queue
-	}
 	if err := q.InsertRun(ctx, queries.InsertRunParams{ID: id, OrgID: r.orgID, RepoID: r.event.RepoID, Number: number, JobID: jobID,
 		Sha: r.event.SHA, Ref: r.event.Ref, Trigger: trigger, CauseRunID: cause, Definition: definition, State: string(state),
-		Reason: reason, Attempt: max(r.attempt, 1), RerunOf: r.rerunOf, StartedBy: r.by, Queue: queue}); err != nil {
+		Reason: reason, Attempt: max(r.attempt, 1), RerunOf: r.rerunOf, StartedBy: r.by, Queue: nullableString(r.job.Queue)}); err != nil {
 		return fmt.Errorf("queueing run #%d of job %s: %w", number, r.job.Name, err)
 	}
 	return nil

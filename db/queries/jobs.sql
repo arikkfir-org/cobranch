@@ -62,12 +62,12 @@ ON CONFLICT (repo_id) DO UPDATE SET last = run_numbers.last + 1
 RETURNING last;
 
 -- SupersedeRuns cancels a job's runs that haven't ended on a ref at other commits than one, and answers the commit of
--- each: those in no queue, and those waiting for a member, which aren't in their queue yet. A run in a queue waits its
--- turn, and is never superseded.
+-- each: those in no queue, unless the new run is in a queue, and those waiting for a member, which aren't in their queue
+-- yet. A run in a queue waits its turn, and is never superseded.
 -- name: SupersedeRuns :many
 UPDATE job_runs SET state = 'cancelled', reason = @reason, ended_at = now(), lease_until = NULL
 WHERE job_id = @job_id AND state IN ('waiting', 'queued', 'running') AND ref = @ref AND sha <> @sha
-  AND (queue IS NULL OR state = 'waiting')
+  AND (state = 'waiting' OR (queue IS NULL AND sqlc.narg(superseding_queue)::text IS NULL))
 RETURNING id, sha;
 
 -- QueueHoldsRuns reports whether a queue of a repository has a run that is queued or running: one a run joining it now

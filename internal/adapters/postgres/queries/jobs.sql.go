@@ -815,15 +815,16 @@ func (q *Queries) StartWaitingRun(ctx context.Context, startedBy *uuid.UUID, iD 
 const supersedeRuns = `-- name: SupersedeRuns :many
 UPDATE job_runs SET state = 'cancelled', reason = $1, ended_at = now(), lease_until = NULL
 WHERE job_id = $2 AND state IN ('waiting', 'queued', 'running') AND ref = $3 AND sha <> $4
-  AND (queue IS NULL OR state = 'waiting')
+  AND (state = 'waiting' OR (queue IS NULL AND $5::text IS NULL))
 RETURNING id, sha
 `
 
 type SupersedeRunsParams struct {
-	Reason string
-	JobID  uuid.UUID
-	Ref    string
-	Sha    string
+	Reason           string
+	JobID            uuid.UUID
+	Ref              string
+	Sha              string
+	SupersedingQueue *string
 }
 
 type SupersedeRunsRow struct {
@@ -832,14 +833,15 @@ type SupersedeRunsRow struct {
 }
 
 // SupersedeRuns cancels a job's runs that haven't ended on a ref at other commits than one, and answers the commit of
-// each: those in no queue, and those waiting for a member, which aren't in their queue yet. A run in a queue waits its
-// turn, and is never superseded.
+// each: those in no queue, unless the new run is in a queue, and those waiting for a member, which aren't in their queue
+// yet. A run in a queue waits its turn, and is never superseded.
 func (q *Queries) SupersedeRuns(ctx context.Context, arg SupersedeRunsParams) ([]SupersedeRunsRow, error) {
 	rows, err := q.db.Query(ctx, supersedeRuns,
 		arg.Reason,
 		arg.JobID,
 		arg.Ref,
 		arg.Sha,
+		arg.SupersedingQueue,
 	)
 	if err != nil {
 		return nil, err

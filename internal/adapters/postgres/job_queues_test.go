@@ -36,12 +36,18 @@ type queueStepsFixture struct {
 // mainAt is Olivia's push that moves main from old to sha, a commit whose parent is old, with queueFile at its tip.
 func (f *queueStepsFixture) mainAt(t *testing.T, old, sha string) {
 	t.Helper()
+	f.mainWith(t, old, sha, queueFile)
+}
+
+// mainWith is mainAt with file at main's tip.
+func (f *queueStepsFixture) mainWith(t *testing.T, old, sha, file string) {
+	t.Helper()
 	var parents []string
 	if old != git.ZeroSHA {
 		parents = []string{old}
 	}
 	f.push(t, pushOf(f.website.ID, f.olivia, "pack-"+sha[:1], []git.RefUpdate{{Name: "refs/heads/main", Old: old, New: sha}},
-		commit(sha, person("Olivia", "olivia@example.com"), parents...)), tip(t, "main", "blob-1", queueFile))
+		commit(sha, person("Olivia", "olivia@example.com"), parents...)), tip(t, "main", "blob-"+sha[:1], file))
 }
 
 // claims claims runs until none is left to claim, keeps their IDs, and answers their numbers in the order claimed.
@@ -192,19 +198,32 @@ const unqueuedFile = `jobs:
     script: ./apply.sh identity
 `
 
-// TestJobQueuesAreNeverSuperseded has main's next commit drop a job's queue: the job's new run, in no queue,
-// supersedes none of its runs that were queued while it named one.
-func TestJobQueuesAreNeverSuperseded(t *testing.T) {
+// TestJobQueueChangesSupersedeNothing has main's next commit drop a job's queue, or add one: a new run in no queue
+// supersedes none of the job's runs in a queue, and a new run in a queue supersedes none of its runs in no queue.
+func TestJobQueueChangesSupersedeNothing(t *testing.T) {
 	t.Parallel()
-	f := &queueStepsFixture{runFixture: newRunFixture(t), claimed: map[int64]uuid.UUID{}}
-	repo := f.website.ID
-	f.mainAt(t, git.ZeroSHA, shaA)
-	f.push(t, pushOf(repo, f.olivia, "pack-b", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
-		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "main", "blob-2", unqueuedFile))
-	want := []string{"#1 apply/identity main@a queued", "#2 apply/network main@a queued: waits for #1 in queue terraform",
-		"#3 ci/build main@a queued", "#4 apply/identity main@b queued"}
-	if got := f.runs(t, repo); !slices.Equal(got, want) {
-		t.Errorf("runs = %q, want %q", got, want)
+	cases := []struct {
+		name        string
+		first, next string
+		want        []string
+	}{
+		{name: "dropping a queue", first: queueFile, next: unqueuedFile,
+			want: []string{"#1 apply/identity main@a queued", "#2 apply/network main@a queued: waits for #1 in queue terraform",
+				"#3 ci/build main@a queued", "#4 apply/identity main@b queued"}},
+		{name: "adding a queue", first: unqueuedFile, next: queueFile,
+			want: []string{"#1 apply/identity main@a queued", "#2 apply/identity main@b queued",
+				"#3 apply/network main@b queued: waits for #2 in queue terraform", "#4 ci/build main@b queued"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := &queueStepsFixture{runFixture: newRunFixture(t), claimed: map[int64]uuid.UUID{}}
+			f.mainWith(t, git.ZeroSHA, shaA, c.first)
+			f.mainWith(t, shaA, shaB, c.next)
+			if got := f.runs(t, f.website.ID); !slices.Equal(got, c.want) {
+				t.Errorf("runs = %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 
