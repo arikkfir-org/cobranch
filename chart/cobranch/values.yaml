@@ -580,6 +580,11 @@ delivery:
   # in drift and the controller applies the render again. It also tears an environment down once its branch is gone, or
   # main's targets no longer give it one. A paused environment isn't compared.
   driftInterval: 10m
+  # How often the controller reads the tags of each registry's chart that a Helm root names by a range of versions,
+  # once however many environments name it: when the newest version the range admits differs from an environment's
+  # release, that environment is delivered again. A registry that fails is read again after twice as long, doubled for
+  # each failure in a row, at most driftInterval. A chart repository's index is read at driftInterval alone.
+  versionRangeInterval: 30s
   # A delivery that fails is tried again after `initial`, then after twice as long each time; once `retries` tries in a
   # row failed too, the environment is in error and waits for a new commit or a redelivery.
   backoff:
