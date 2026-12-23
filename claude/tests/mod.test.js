@@ -691,6 +691,25 @@ test("the comments of Claude's own review give it no turn, and a reply to one do
   assert.match(s.prompts[0], /Bob wrote in thread t9 of the branch's chat:\n   > Why\?/);
 });
 
+test("the replies of Claude's own review give it no turn", async () => {
+  const replies = answers();
+  const review = "5b0e4f2a-3c1d-4e8f-9a7b-2d6c1e0f4a83";
+  replies.get_branch_thread = (args) => ({
+    id: args.thread,
+    messages: [
+      { id: "m-1", threadID: args.thread, body: "Why this bound?", author: { displayName: "Bob" } },
+      { id: "m-2", threadID: args.thread, body: "Fixed now.", author: { displayName: "Ada" }, reviewID: review },
+    ],
+  });
+  const { s, events } = await following({ replies });
+  await s.tool({ tool: "mcp__claude_ai_cobranch__submit_review", org: "acme", repo: "website", branch: "fix-footer", state: "approved", replies: [{ threadID: "t9", body: "Fixed now." }] },
+    { content: [{ type: "text", text: `{"id":"${review}","state":"approved"}` }] });
+  events.queue.push(event("message.posted", { thread: { id: "t9" }, message: { id: "m-2" }, branch: { name: "fix-footer" } }));
+  await s.advance(1);
+  await s.advance(3000);
+  assert.deepEqual(s.prompts, [], "the review's reply is Claude's own");
+});
+
 test("/cobranch in claude -p reads once and follows no events", async () => {
   const { s, events } = await following({ surface: null, surfaces: [] });
   await s.command();
