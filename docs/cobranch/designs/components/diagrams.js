@@ -213,7 +213,7 @@ function groupSvg(g) {
 }
 
 function markers(mid) {
-  const tones = ['', 'accent', 'success', 'danger', 'ai'];
+  const tones = ['', 'accent', 'success', 'warning', 'danger', 'ai'];
   return '<defs>' + tones.map(t => `<marker id="${mid}-a${t ? '-' + t : ''}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="arrow${t ? ' tone-' + t : ''}"/></marker>`).join('') + '</defs>';
 }
 

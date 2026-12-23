@@ -61,9 +61,11 @@
 .dg .rim.tone-accent { stroke: var(--color-status-info-solid); }
 .dg .edge.tone-accent { stroke: var(--color-status-info-solid); }
 .dg .edge.tone-success { stroke: var(--color-status-success-solid); }
+.dg .edge.tone-warning { stroke: var(--color-status-warning-solid); }
 .dg .edge.tone-danger { stroke: var(--color-status-danger-solid); }
 .dg .edge.tone-ai { stroke: var(--color-status-ai-solid); }
 .dg .arrow.tone-accent { fill: var(--color-status-info-solid); }
 .dg .arrow.tone-success { fill: var(--color-status-success-solid); }
+.dg .arrow.tone-warning { fill: var(--color-status-warning-solid); }
 .dg .arrow.tone-danger { fill: var(--color-status-danger-solid); }
 .dg .arrow.tone-ai { fill: var(--color-status-ai-solid); }
