@@ -357,7 +357,11 @@ jobs:
   # than 30 minutes.
   warm:
     on:
-      push:
+      # Once production delivered main's commit, not on its push: a commit's jobs gate its delivery, and this one must
+      # not.
+      annotation:
+        names: [production]
+        statuses: [successful]
         branches: [main]
     cloud: *google
     pod:
@@ -405,7 +409,11 @@ jobs:
   # will publish the chart once it can (ENG-621).
   chart:
     on:
-      push:
+      # Once production delivered main's commit, not on its push: a commit's jobs gate its delivery, and this one must
+      # not.
+      annotation:
+        names: [production]
+        statuses: [successful]
         branches: [main]
     cloud: *google
     pod:

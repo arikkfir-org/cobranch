@@ -8,8 +8,8 @@
 set -eu
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: Bearer ${COBRANCH_TOKEN}" \
   GIT_CONFIG_KEY_1=safe.directory GIT_CONFIG_VALUE_1=/workspace
-# The checkout is shallow: count main's commits up to the run's in its whole history, fetching the commits alone.
-git fetch --quiet --unshallow --filter=tree:0 "$COBRANCH_GIT_URL" "$COBRANCH_SHA"
+# The checkout is shallow: count main's commits up to the run's in its whole history.
+git fetch --quiet --unshallow "$COBRANCH_GIT_URL" "$COBRANCH_SHA"
 sha=$(printf '%s' "$COBRANCH_SHA" | cut -c1-7)
 version="0.0.0-main.$(git rev-list --count "$COBRANCH_SHA").g$sha"
 helm package chart/cobranch --version "$version" --app-version "$sha" --destination /tmp/chart
