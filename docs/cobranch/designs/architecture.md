@@ -132,9 +132,9 @@ pod or Service: runs reach Cobranch at its Services, whatever its public URLs re
 other pod a job may reach is the operator's gateway, on the public ports `jobs.egress.gateway` names, so that a job's
 own fetch of a public URL of the installation works as it does outside ([jobs](jobs.md#public-urls-of-the-installation)).
 
-**A job or agent reaches the internet and Cobranch’s servers, and nothing else in the cluster**
+**A job or agent reaches the internet, Cobranch’s servers and the operator’s gateway, and nothing else in the cluster**
 
-![A job or agent reaches the internet and Cobranch’s servers, and nothing else in the cluster](architecture/isolation.svg)
+![A job or agent reaches the internet, Cobranch’s servers and the operator’s gateway, and nothing else in the cluster](architecture/isolation.svg)
 
 The controller creates the namespace and its policies with the organization’s first job or agent task, and binds the
 chart’s role that lets the REST and GraphQL servers read its pods’ logs.

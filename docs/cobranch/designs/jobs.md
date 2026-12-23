@@ -390,14 +390,15 @@ agent](repo-agents.md#jobs-that-name-an-agent)); the rest of this section is abo
 ### Job namespaces
 
 **Agreed** ([architecture](architecture.md#job-isolation)): each organization's runs execute in a namespace of their
-own, with no ingress and egress only to the internet, the cluster's DNS and the installation's own servers.
+own, with no ingress and egress only to the internet, the cluster's DNS and the installation's own servers, and to
+the operator's gateway where `jobs.egress.gateway` names it ([below](#public-urls-of-the-installation)).
 
-**An organization’s runs execute in a namespace of its own, reaching only the internet, DNS and Cobranch’s servers**
+**An organization’s runs execute in a namespace of its own, reaching only the internet, DNS, Cobranch’s servers and the operator’s gateway**
 
-![An organization’s runs execute in a namespace of its own, reaching only the internet, DNS and Cobranch’s servers](jobs/namespace.svg)
+![An organization’s runs execute in a namespace of its own, reaching only the internet, DNS, Cobranch’s servers and the operator’s gateway](jobs/namespace.svg)
 
 The prefix, `<namespace>-jobs-` by default, keeps two installations in one cluster apart; the organization’s ID never
-changes. Runs reach the REST, GraphQL and Git servers’ pods on their port and the controller’s cluster route on its port, and nothing else inside the cluster. The
+changes. Runs reach the REST, GraphQL and Git servers’ pods on their port, the controller’s cluster route on its port and the operator’s gateway on the ports `jobs.egress.gateway` names, and nothing else inside the cluster. The
 namespace names the installation’s controller ClusterRole as its owner, so uninstalling deletes it.
 
 - **Its name** is the chart's `jobs.namespacePrefix`, the release's namespace and `-jobs-` by default, then the
@@ -448,9 +449,10 @@ load balancer in front of the operator's ingress or gateway. It works outside th
   balancer's ports target, such as `9443` behind `443`. An `ipBlock` serves a gateway whose address the cluster doesn't
   rewrite. Every public URL then works in a job as it does outside, the Git host's and the web host's alike, with no
   change to the job.
-- **A rule names both.** A rule without peers would admit every address, one without ports every port of the
-  gateway's pods: the chart's values schema refuses either, and so does the controller, which then prepares no job
-  namespace, so each run waits as [a start that fails](#a-start-that-fails), its error naming the rule.
+- **A rule names both.** Each rule names its peers, each by a selector or an address range, and its ports, each by
+  its number or name: a peer that names nothing would admit every address, and a port without its number every port
+  of the gateway's pods. The chart's values schema refuses either, and so does the controller, which then prepares no
+  job namespace, so each run waits as [a start that fails](#a-start-that-fails), its error naming the rule.
 - **Empty by default.** Nothing in a cluster says which pods serve the installation's URLs: the chart's HTTPRoutes name
   a Gateway, whose pods no standard label names, and an Ingress controller's pods carry labels of its own.
 - **Within what the internet reaches.** The gateway serves the job what it serves anyone, and the job reaches nothing
