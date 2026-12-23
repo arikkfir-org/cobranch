@@ -5,14 +5,14 @@
 // card's top, brings the card after it to the top, so its viewer reads on from the next file's first line; after the
 // last file, it brings the folded card itself as near the top as the page's end lets it come. It passes over cards that
 // don't show, such as files hidden once viewed; when no card after it shows and the folded card doesn't either, it
-// scrolls nothing. A card whose top shows folds where it is. It answers what takes the fold back: it unfolds card, as
-// unfold does, and returns a viewer it scrolled to where they were reading.
+// scrolls nothing. A card whose top shows folds where it is, the cards after it moving up. It answers what takes the
+// fold back: it unfolds card, as unfold does, and returns its viewer to where they were reading.
 export function foldReadingOn(card, header, fold, unfold) {
   // A header sits on its card's top border, unless it is pinned below it: then the card's top is above the screen.
   const pinned = header.getBoundingClientRect().top - card.getBoundingClientRect().top > card.clientTop + 0.5;
-  const scroller = pinned ? scrollerOf(card) : null;
+  const scroller = scrollerOf(card);
   const scrollTop = scroller ? scroller.scrollTop : 0;
-  fold();
+  unanchored(scroller, fold);
   if (pinned) {
     let next = card.nextElementSibling;
     while (next && !shows(next)) next = next.nextElementSibling;
@@ -22,6 +22,16 @@ export function foldReadingOn(card, header, fold, unfold) {
     unfold();
     if (scroller) scroller.scrollTop = scrollTop;
   };
+}
+
+// unanchored makes change with scroller's scroll anchoring off: for a card that leaves the page, the browser would hold
+// the next card still instead, scrolling the page up by the card's height, to its top for a short one.
+function unanchored(scroller, change) {
+  if (!scroller) return change();
+  scroller.style.overflowAnchor = "none";
+  change();
+  void scroller.offsetHeight; // lays the change out while anchoring is off
+  scroller.style.overflowAnchor = "";
 }
 
 // shows tells whether el takes a place on the page: an element that isn't drawn has no boxes.
