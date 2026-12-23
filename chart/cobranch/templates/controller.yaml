@@ -36,6 +36,7 @@ defaults stand in. */}}
   "LOGS_READER" (include "cobranch.serviceAccount" .)
   "EGRESS_EXCEPT" (join "," $jobs.egress.except)
   "EGRESS_DNS" (toJson $jobs.egress.dns)
+  "EGRESS_GATEWAY" (toJson (dig "gateway" list $jobs.egress))
   "RESOURCES" (toJson $jobs.resources)
   "QUOTA" (toJson $jobs.quota)
   "NODE_SELECTOR" (toJson $jobs.nodeSelector)

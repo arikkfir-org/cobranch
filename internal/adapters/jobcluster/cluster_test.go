@@ -23,6 +23,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
@@ -252,6 +253,56 @@ func TestPrepareRefusesABadRange(t *testing.T) {
 	err := New(installed(), cfg).Prepare(context.Background(), org)
 	if err == nil || !strings.Contains(err.Error(), `jobs' egress excepts "10.0.0.0/33"`) {
 		t.Errorf("Prepare() = %v, want the range named", err)
+	}
+}
+
+func TestPrepareGateway(t *testing.T) {
+	traefik := networkingv1.NetworkPolicyPeer{
+		NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": "traefik"}},
+		PodSelector:       &metav1.LabelSelector{MatchLabels: map[string]string{"app.kubernetes.io/name": "traefik"}}}
+	internal := networkingv1.NetworkPolicyPeer{IPBlock: &networkingv1.IPBlock{CIDR: "10.128.0.5/32"}}
+	tcp, websecure, https := corev1.ProtocolTCP, intstr.FromInt32(8443), intstr.FromInt32(443)
+	tests := []struct {
+		name    string
+		gateway []networkingv1.NetworkPolicyEgressRule
+		wantErr string
+	}{
+		{name: "none"},
+		{name: "a gateway's pods on its public port", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{To: []networkingv1.NetworkPolicyPeer{traefik}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}}}},
+		{name: "a gateway's pods and a load balancer's address", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{To: []networkingv1.NetworkPolicyPeer{traefik}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}},
+			{To: []networkingv1.NetworkPolicyPeer{internal}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &https}}}}},
+		{name: "a rule without peers", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}}},
+			wantErr: "jobs' gateway rule 1 names no peer or no port"},
+		{name: "a later rule without ports", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{To: []networkingv1.NetworkPolicyPeer{traefik}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}},
+			{To: []networkingv1.NetworkPolicyPeer{internal}}},
+			wantErr: "jobs' gateway rule 2 names no peer or no port"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			client := installed()
+			cfg := config()
+			cfg.Gateway = tt.gateway
+			err := New(client, cfg).Prepare(ctx, org)
+			egress, getErr := client.NetworkingV1().NetworkPolicies(ns).Get(ctx, policyEgress, metav1.GetOptions{})
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || !apierrors.IsNotFound(getErr) {
+					t.Errorf("Prepare() = %v, egress policy error = %v; want %q and no policy", err, getErr, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || getErr != nil {
+				t.Fatalf("Prepare() = %v, egress policy error = %v", err, getErr)
+			}
+			checkEgress(t, egress.Spec.Egress)
+			if got := egress.Spec.Egress[4:]; len(got) != len(tt.gateway) || len(got) > 0 && !reflect.DeepEqual(got, tt.gateway) {
+				t.Errorf("egress to the gateway = %+v, want %+v", got, tt.gateway)
+			}
+		})
 	}
 }
 

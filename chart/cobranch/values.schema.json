@@ -776,6 +776,33 @@
               "items": {
                 "type": "object"
               }
+            },
+            "gateway": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "to",
+                  "ports"
+                ],
+                "properties": {
+                  "to": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "ports": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
             }
           }
         },

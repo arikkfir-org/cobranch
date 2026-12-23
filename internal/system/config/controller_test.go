@@ -40,18 +40,21 @@ func TestLoadController(t *testing.T) {
 		}},
 		{name: "the chart's maps and lists", env: controllerEnv(map[string]string{
 			"COBRANCH_JOBS_NAMESPACE_LABELS": `{"example.com/team":"ci"}`, "COBRANCH_JOBS_EGRESS_EXCEPT": "10.0.0.0/8,fc00::/7",
-			"COBRANCH_JOBS_EGRESS_DNS": `[{"podSelector":{"matchLabels":{"k8s-app":"kube-dns"}},"namespaceSelector":{}}]`,
-			"COBRANCH_JOBS_RESOURCES":  `{"requests":{"cpu":"100m"},"limits":{"memory":"1Gi"}}`, "COBRANCH_JOBS_QUOTA": `{"pods":"10"}`,
+			"COBRANCH_JOBS_EGRESS_DNS":     `[{"podSelector":{"matchLabels":{"k8s-app":"kube-dns"}},"namespaceSelector":{}}]`,
+			"COBRANCH_JOBS_EGRESS_GATEWAY": `[{"to":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"traefik"}}}],"ports":[{"port":8443}]}]`,
+			"COBRANCH_JOBS_RESOURCES":      `{"requests":{"cpu":"100m"},"limits":{"memory":"1Gi"}}`, "COBRANCH_JOBS_QUOTA": `{"pods":"10"}`,
 			"COBRANCH_JOBS_TOLERATIONS": `[{"key":"pool","operator":"Equal","value":"ci","effect":"NoSchedule"}]`,
 			"COBRANCH_JOBS_AFFINITY":    `{"nodeAffinity":{}}`, "COBRANCH_JOBS_IMAGE_PULL_SECRETS": "registry,mirror"}),
 			check: func(c Controller) bool {
 				return c.NamespaceLabels.Value["example.com/team"] == "ci" && len(c.EgressExcept) == 2 && len(c.EgressDNS.Value) == 1 &&
+					len(c.EgressGateway.Value) == 1 && c.EgressGateway.Value[0].Ports[0].Port.IntValue() == 8443 &&
 					c.Resources.Value.Limits.Memory().String() == "1Gi" && c.Quota.Value.Pods().String() == "10" &&
 					len(c.Tolerations.Value) == 1 && c.Affinity.Value.NodeAffinity != nil &&
 					slices.Equal(c.ImagePullSecrets, []string{"registry", "mirror"})
 			}},
 		{name: "no checkout image", env: controllerEnv(map[string]string{"COBRANCH_JOBS_CHECKOUT_IMAGE": ""}), wantErr: "JOBS_CHECKOUT_IMAGE"},
 		{name: "no owner role", env: controllerEnv(map[string]string{"COBRANCH_JOBS_OWNER_ROLE": ""}), wantErr: "JOBS_OWNER_ROLE"},
+		{name: "a gateway that isn't JSON", env: controllerEnv(map[string]string{"COBRANCH_JOBS_EGRESS_GATEWAY": "traefik:8443"}), wantErr: "JOBS_EGRESS_GATEWAY"},
 		{name: "resources that aren't JSON", env: controllerEnv(map[string]string{"COBRANCH_JOBS_RESOURCES": "cpu=1"}), wantErr: "JOBS_RESOURCES"},
 		{name: "a default beyond the most", env: controllerEnv(map[string]string{"COBRANCH_JOBS_TIMEOUT": "25h"}), wantErr: "within the most"},
 		{name: "an artifact's default size beyond the most", env: controllerEnv(map[string]string{"COBRANCH_JOBS_ARTIFACTS_MAX_SIZE": "500Mi"}),

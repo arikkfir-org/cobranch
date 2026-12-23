@@ -168,7 +168,7 @@ func clusterOf(cfg config.Controller) (kube, error) {
 	jobs := jobcluster.New(client, jobcluster.Config{Prefix: j.NamespacePrefix, Installation: j.Installation,
 		PodSecurity: j.PodSecurity, Labels: j.NamespaceLabels.Value, Home: j.ReleaseNamespace, Controller: j.ServiceAccount, Release: j.Release,
 		RunnerRole: j.RunnerRole, OwnerRole: j.OwnerRole, LogsRole: j.LogsRole, LogsReader: j.LogsReader, EgressExcept: j.EgressExcept,
-		DNS: j.EgressDNS.Value, Resources: j.Resources.Value, Quota: j.Quota.Value, NodeSelector: j.NodeSelector.Value,
+		DNS: j.EgressDNS.Value, Gateway: j.EgressGateway.Value, Resources: j.Resources.Value, Quota: j.Quota.Value, NodeSelector: j.NodeSelector.Value,
 		Tolerations: j.Tolerations.Value, Affinity: j.Affinity.Value, CheckoutImage: j.CheckoutImage,
 		ArtifactStorageClass: j.ArtifactsStorageClass,
 		RenderResources:      cfg.RenderResources.Value, TerraformResources: cfg.TerraformResources.Value,

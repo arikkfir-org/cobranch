@@ -191,9 +191,11 @@ type Namespaces struct {
 	LogsRole   string `envconfig:"JOBS_LOGS_ROLE"`
 	LogsReader string `envconfig:"JOBS_LOGS_READER"`
 	// EgressExcept are the address ranges runs may not reach; EgressDNS the NetworkPolicy peers they may ask DNS, on
-	// port 53, any address without them.
-	EgressExcept []string                               `envconfig:"JOBS_EGRESS_EXCEPT"`
-	EgressDNS    JSON[[]networkingv1.NetworkPolicyPeer] `envconfig:"JOBS_EGRESS_DNS"`
+	// port 53, any address without them; EgressGateway the egress rules to the operator's ingress or gateway, which
+	// serves the installation's public URLs.
+	EgressExcept  []string                                     `envconfig:"JOBS_EGRESS_EXCEPT"`
+	EgressDNS     JSON[[]networkingv1.NetworkPolicyPeer]       `envconfig:"JOBS_EGRESS_DNS"`
+	EgressGateway JSON[[]networkingv1.NetworkPolicyEgressRule] `envconfig:"JOBS_EGRESS_GATEWAY"`
 	// Resources are a container's defaults; Quota the most one organization's runs take at once.
 	Resources JSON[corev1.ResourceRequirements] `envconfig:"JOBS_RESOURCES"`
 	Quota     JSON[corev1.ResourceList]         `envconfig:"JOBS_QUOTA"`
