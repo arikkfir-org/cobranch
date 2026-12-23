@@ -9,13 +9,15 @@ import (
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+
+	contract "cobranch.dev/api"
 )
 
 func TestToolsBuildTheirOperationsRequests(t *testing.T) {
 	t.Parallel()
-	spec, err := contract()
+	spec, err := contract.REST()
 	if err != nil {
-		t.Fatalf("contract() = %v", err)
+		t.Fatalf("contract.REST() = %v", err)
 	}
 	tests := []struct {
 		name        string

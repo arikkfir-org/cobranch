@@ -12,6 +12,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 
+	contract "cobranch.dev/api"
 	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/auth"
 )
@@ -33,7 +34,7 @@ var visitorsReachEverywhere = []string{"getHome"}
 // path reaches every operation as themselves, and with a preview only those marked for visitors, previewing, and those
 // that take no credential, as themselves; any other answers 403.
 func TestOperationAdmissions(t *testing.T) {
-	spec, err := GetSwagger()
+	spec, err := contract.REST()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +72,7 @@ func TestOperationAdmissions(t *testing.T) {
 // her as a visitor, asking to join serves her as herself, and every other answers 404 before its handler runs, the
 // access list, API keys, mirrors, spend and every Settings page's data among them. Elsewhere she is herself.
 func TestSignedInVisitorAdmissions(t *testing.T) {
-	spec, err := GetSwagger()
+	spec, err := contract.REST()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +307,7 @@ func TestVisitorRateLimits(t *testing.T) {
 
 // TestCostlyReads checks that every operation costlyReads names is one of api/openapi.yaml's, marked for visitors.
 func TestCostlyReads(t *testing.T) {
-	spec, err := GetSwagger()
+	spec, err := contract.REST()
 	if err != nil {
 		t.Fatal(err)
 	}
