@@ -21,10 +21,11 @@ type chartBackoff struct {
 }
 
 // FollowRanges is the look at version ranges: it reads the tags of each registry's chart a Helm root names by a range,
-// once however many environments name it, and queues a delivery of each environment in sync whose release was made
+// once for each range however many environments name it, and queues a delivery of each environment in sync whose release was made
 // from another version than the newest its root's range admits now (newerCharts). The controller runs it every
 // VersionRangeInterval, apart from the drift look, so that a chart pushed into a range starts delivering within that
-// interval. A chart whose read failed is left alone until its backoff ends
+// interval. Each environment's reads have one interval, so that a slow registry holds up the look by that at most: a
+// read that outlasts it fails, and a chart whose read failed is left alone until its backoff ends
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "A version range").
 func (s *Service) FollowRanges(ctx context.Context) (err error) {
 	ctx, span := tracer.Start(ctx, "deliverer.Service.FollowRanges")
@@ -40,7 +41,9 @@ func (s *Service) FollowRanges(ctx context.Context) (err error) {
 	driftedCount := 0
 	for _, o := range observations {
 		o.Releases = slices.DeleteFunc(slices.Clone(o.Releases), func(r Release) bool { return waiting[r.Source] })
-		differences := s.newerCharts(ctx, o, reads)
+		readCtx, cancel := context.WithTimeout(ctx, s.settings.VersionRangeInterval)
+		differences := s.newerCharts(readCtx, o, reads)
+		cancel()
 		if len(differences) == 0 {
 			continue
 		}

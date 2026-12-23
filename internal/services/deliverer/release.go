@@ -321,8 +321,8 @@ type chartRead struct {
 
 // newerCharts lists the releases o's environment holds whose root names its chart's version as a range that admits
 // another version now than the one the release was made from, each difference naming its release. "Another", not
-// "newer": the commit's range wins both ways, as it does for any release. Each chart is read once a look, its read
-// kept in reads for the other environments that name it. A chart whose repository or registry fails to answer is no
+// "newer": the commit's range wins both ways, as it does for any release. Each chart and range is read once a look,
+// its read kept in reads for the other environments that name it. A chart whose repository or registry fails to answer is no
 // difference: it is logged and read again at a later look.
 func (s *Service) newerCharts(ctx context.Context, o Observation, reads map[ChartSource]chartRead) []string {
 	if s.charts == nil {

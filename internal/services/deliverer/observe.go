@@ -40,7 +40,7 @@ func (s *Service) Schedule(ctx context.Context) (err error) {
 // its resync, or a delivery of its revision when a release differs, saying how; it answers whether it did. One in dry
 // mode that matches is recorded so. An environment whose cluster this installation can't open is left as it stands:
 // its next delivery says why. A release whose root names a range of chart versions differs too when the range admits
-// another version now (newerCharts), each chart read once a look, its read kept in reads.
+// another version now (newerCharts), each chart and range read once a look, its read kept in reads.
 func (s *Service) observe(ctx context.Context, o Observation, reads map[ChartSource]chartRead) (bool, error) {
 	target, why, err := s.open(ctx, o.Environment)
 	if err != nil || why != "" {

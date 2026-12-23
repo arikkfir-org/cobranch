@@ -103,10 +103,11 @@ type world struct {
 	// The Helm releases each environment holds, by its ID, and how the cluster differs from each, by its name.
 	releases           map[uuid.UUID][]deliverer.Release
 	releaseDifferences map[string][]string
-	// The charts': the newest version each chart's range admits, by its chart, and what reading one fails with; and the
-	// environments the look at version ranges reads.
+	// The charts': the newest version each chart's range admits, by its chart, what reading one fails with, and whether
+	// it hangs until its context ends; and the environments the look at version ranges reads.
 	newestCharts      map[string]string
 	chartsErr         error
+	chartsHang        bool
 	rangeObservations []deliverer.Observation
 
 	// mu guards events, which the controller's lease keeper adds to while a pass works.
@@ -615,8 +616,12 @@ func (t target) API() (*url.URL, http.RoundTripper) {
 // chartSources is the world's deliverer.Charts.
 type chartSources struct{ *world }
 
-func (c chartSources) Newest(_ context.Context, source deliverer.ChartSource) (string, error) {
+func (c chartSources) Newest(ctx context.Context, source deliverer.ChartSource) (string, error) {
 	c.log("read the versions of %s in range %s", source.Chart, source.Version)
+	if c.chartsHang {
+		<-ctx.Done()
+		return "", fmt.Errorf("reading the versions of %s: %w", source.Chart, ctx.Err())
+	}
 	return c.newestCharts[source.Chart], c.chartsErr
 }
 
