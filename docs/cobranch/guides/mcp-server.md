@@ -1,6 +1,6 @@
 # Connecting Claude to Cobranch
 
-Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, and takes branches from push to merge; it follows their jobs' runs and their environments' deliveries, reads their logs, and reruns or redelivers them; and it files and tracks issues. This guide connects a client signed in as you with OAuth, or with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
+Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, and takes branches from push to merge; it follows their jobs' runs and their environments' deliveries, reads their logs, and reruns or redelivers them; and it files and tracks issues. This guide connects a client signed in as you with OAuth, or with an API key; the [design](../designs/mcp-server.mdx) says why it is built this way and what comes next.
 
 ```mermaid
 sequenceDiagram
@@ -232,7 +232,7 @@ Managing an organization's webhooks takes `webhooks.manage` there, which Owner g
 | `create_reviewer`, `update_reviewer`, `delete_reviewer` | Adds a reviewer of one of the organization's agents, by username; changes one, keeping what it leaves out; removes one, keeping its agent |
 | `list_repository_reviewers` | Every reviewer of a repository's pushes: the organization's whose repositories take it, then those its main `/cobranch.yaml` declares under `reviewers` |
 
-Reading an organization's reviewers takes `org.read`, and changing them `org.manage`, which Owner gives; a repository's reviewers take `repo.read` there. A repository's own reviewers change in its main `/cobranch.yaml` alone ([review agents](../designs/review-agents.md#in-a-repository)).
+Reading an organization's reviewers takes `org.read`, and changing them `org.manage`, which Owner gives; a repository's reviewers take `repo.read` there. A repository's own reviewers change in its main `/cobranch.yaml` alone ([review agents](../designs/review-agents.mdx#in-a-repository)).
 
 ### The Back-office
 

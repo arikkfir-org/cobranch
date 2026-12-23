@@ -1,5 +1,5 @@
 -- Review replies: a review may carry replies to threads already open in its branch's chat, which its transaction posts
--- with it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "Replies sent with a
+-- with it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "Replies sent with a
 -- review").
 -- +goose Up
 

@@ -1,5 +1,5 @@
 -- The ServiceAccount each environment delivers as in the installation's own cluster, which Cobranch makes in the
--- environment's namespace there (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md,
+-- environment's namespace there (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx,
 -- "This installation's cluster"): its target's serviceAccount, or its repository's slug as ${branch.slug} makes a
 -- branch's, kept as the default branch's file names it. An environment that exists takes its repository's slug, until
 -- the file says otherwise.

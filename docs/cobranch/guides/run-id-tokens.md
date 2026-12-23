@@ -1,6 +1,6 @@
 # Reaching a cloud from a job without a stored secret
 
-A job's run can ask Cobranch for a short-lived ID token that says which organization, repository, job, ref and commit it is. A cloud you tell to trust your organization's issuer trades that token for its own credentials, so the job holds no key of the cloud's. This guide sets that up; the [design](../designs/run-id-tokens.md) says why it is built this way.
+A job's run can ask Cobranch for a short-lived ID token that says which organization, repository, job, ref and commit it is. A cloud you tell to trust your organization's issuer trades that token for its own credentials, so the job holds no key of the cloud's. This guide sets that up; the [design](../designs/run-id-tokens.mdx) says why it is built this way.
 
 ```mermaid
 sequenceDiagram
@@ -74,7 +74,7 @@ It carries `iss`, `aud`, `org_id`, `org`, `repo_id` and `repo` as a run's token 
 
 ### From a delivery of a tag
 
-An [environment of tags](../designs/delivery.md#tags) delivers each pushed tag that matches it, and its token says so: `ref` is the tag, `refs/tags/v1.2.0`, `ref_type` is `tag`, and `environment` the environment's name. Only `main`'s file names environments, so a grant by the repository, the environment's name and `ref_type` holds to the tags that environment takes, `reachableFrom` included. Grant by name, not `environment_id`: the environment and its ID are made with the first tag that reaches it, whose delivery needs the grant already, and the ID then stays for every tag after.
+An [environment of tags](../designs/delivery.mdx#tags) delivers each pushed tag that matches it, and its token says so: `ref` is the tag, `refs/tags/v1.2.0`, `ref_type` is `tag`, and `environment` the environment's name. Only `main`'s file names environments, so a grant by the repository, the environment's name and `ref_type` holds to the tags that environment takes, `reachableFrom` included. Grant by name, not `environment_id`: the environment and its ID are made with the first tag that reaches it, whose delivery needs the grant already, and the ID then stays for every tag after.
 
 For environment `release`, in Google Cloud, map an attribute that joins the three and grant on it:
 

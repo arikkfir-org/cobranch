@@ -1,0 +1,643 @@
+---
+title: Git hosting
+description: Organizations keep their code in Cobranch.
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Agreed 2026-11-01" variant="success" /> · [ENG-198](https://linear.app/arikkfir/issue/ENG-198) · Builds the [architecture’s Git storage and pushes](./architecture.mdx#git-storage-and-pushes) and [principals and permissions](./principals-and-permissions.mdx) · Adds the Git server and the push worker to the chart · Built by [ENG-198](https://linear.app/arikkfir/issue/ENG-198), in six pull requests
+
+Organizations keep their code in Cobranch: a repository is packs in the object store and refs in PostgreSQL, the Git server serves clone, fetch and push over HTTPS and then SSH, and a push returns only once the Git server has recorded its refs, commits and branches, so the Console shows it the moment Git returns; the push worker adds the principals behind them after.
+
+## Scope
+
+How Cobranch hosts Git ([ENG-198](https://linear.app/arikkfir/issue/ENG-198)): repositories in organizations, the Git server that serves clone, fetch and push over HTTPS and then SSH and records every push before the client returns, the push worker that does what follows, the principals behind commits and pushes, and the Console's first view of code. The [architecture](./architecture.mdx#git-storage-and-pushes) already fixed the storage and the push path; this page builds them, and names what it adds and changes.
+
+<Flow
+  id="fig-scope"
+  title="This slice hosts repositories and records every push; branch status, jobs and settings build on it"
+  label="ENG-198 builds repositories and their grants, personal tokens, the Git server over HTTPS and then SSH, the push worker, principals for authors and pushers, the Console’s code pages, and pack compaction. Later slices: branch status and merge requirements, jobs on push, settings from /cobranch.yaml, signature checks, public repositories, deleting repositories, and browsing files and diffs"
+  groups={[
+      { x: 8, y: 8, w: 364, h: 454, label: 'ENG-198 builds', tone: 'surface' },
+      { x: 388, y: 8, w: 364, h: 454, label: 'Later slices' },
+    ]}
+  nodes={[
+      { id: 'in0', x: 24, y: 44, w: 332, h: 48, title: 'Repositories', lines: ['create, list, rename; grants on them'], tone: 'accent' },
+      { id: 'in1', x: 24, y: 102, w: 332, h: 48, title: 'Personal tokens', lines: ['`cbp_`, a password for Git over HTTPS'] },
+      { id: 'in2', x: 24, y: 160, w: 332, h: 48, title: 'The Git server', lines: ['clone, fetch, push: HTTPS, then SSH'], tone: 'accent' },
+      { id: 'in3', x: 24, y: 218, w: 332, h: 48, title: 'The push worker', lines: ['principals, after each push'], tone: 'accent' },
+      { id: 'in4', x: 24, y: 276, w: 332, h: 48, title: 'Principals behind commits', lines: ['pushers; authors, login-less if unknown'] },
+      { id: 'in5', x: 24, y: 334, w: 332, h: 48, title: 'The Console’s code pages', lines: ['repositories, branches, commits'] },
+      { id: 'in6', x: 24, y: 392, w: 332, h: 48, title: 'Compaction and clean-up', lines: ['the maintenance job repacks'] },
+      { id: 'later0', x: 404, y: 44, w: 332, h: 48, title: 'Branch status, merge requirements', lines: ['ENG-199: what a push must merge'], dashed: true },
+      { id: 'later1', x: 404, y: 102, w: 332, h: 48, title: 'Jobs on a push', lines: ['ENG-214, from the push’s tasks'], dashed: true },
+      { id: 'later2', x: 404, y: 160, w: 332, h: 48, title: 'Settings from `/cobranch.yaml`', lines: ['the default branch’s copy'], dashed: true },
+      { id: 'later3', x: 404, y: 218, w: 332, h: 48, title: 'Signature checks', lines: ['with users’ signing keys'], dashed: true },
+      { id: 'later4', x: 404, y: 276, w: 332, h: 48, title: 'Public repositories', lines: ['grants to Anonymous, and refusing them'], dashed: true },
+      { id: 'later5', x: 404, y: 334, w: 332, h: 48, title: 'Deleting repositories', lines: ['with their packs'], dashed: true },
+      { id: 'later6', x: 404, y: 392, w: 332, h: 48, title: 'Browsing files and diffs', lines: ['the Git server reads objects'], dashed: true },
+    ]}
+>
+  Every later slice reads what a push records here: its commits and branches, written in the push’s one transaction, and their principals, which the push worker adds after.
+</Flow>
+
+Choices beyond the agreed designs are collected under [Decisions](#decisions).
+
+## Components
+
+<Flow
+  id="fig-components"
+  title="Two workloads join: the Git server, which clients reach, and the push worker, which nobody calls"
+  label="Git clients reach the Git server over HTTPS, later SSH; the Git server reads and writes packs in the object store, PostgreSQL’s large objects by default, and records each push in PostgreSQL in one transaction, whose notification wakes the push worker, which claims the push from PostgreSQL and maps its commits to principals. The browser loads the Console, which calls the REST and GraphQL servers for repositories, branches and commits. The operator routes urls.git to the Git server, may autoscale the push worker, and exposes SSH"
+  groups={[
+      { x: 8, y: 96, w: 744, h: 220, label: 'Cobranch' },
+      { x: 8, y: 334, w: 744, h: 88, label: 'The operator’s', dashed: true },
+    ]}
+  nodes={[
+      { id: 'git', x: 24, y: 16, w: 200, h: 48, title: 'Git client', lines: ['a token, or an SSH key'] },
+      { id: 'browser', x: 440, y: 16, w: 296, h: 48, title: 'Browser', lines: ['the Console’s pages, the session cookie'] },
+      { id: 'gs', x: 24, y: 136, w: 184, h: 68, title: 'Git server', lines: ['`cobranch git-server`, new', 'a pack cache on `emptyDir`'], tone: 'accent' },
+      { id: 'pw', x: 272, y: 136, w: 152, h: 68, title: 'Push worker', lines: ['`cobranch push-worker`,', 'new: what follows a push'], tone: 'accent' },
+      { id: 'api', x: 440, y: 136, w: 160, h: 68, title: 'REST, GraphQL', lines: ['repositories, tokens,', 'branches, commits'] },
+      { id: 'console', x: 616, y: 136, w: 120, h: 68, title: 'Console', lines: ['code pages'] },
+      { id: 'bucket', kind: 'store', x: 24, y: 236, w: 200, h: 60, title: 'Object store', lines: ['`git/<repo-id>/` packs'] },
+      { id: 'pg', kind: 'store', x: 256, y: 236, w: 480, h: 60, title: 'PostgreSQL', lines: ['repositories, refs, packs, pushes, commits, branches, tokens'] },
+      { id: 'route', x: 24, y: 362, w: 220, h: 48, title: 'A route to `urls.git`', lines: ['a host, or a path prefix'], dashed: true },
+      { id: 'scale', x: 268, y: 362, w: 220, h: 48, title: 'An autoscaler, if any', lines: ['the push worker, to zero'], dashed: true },
+      { id: 'ssh', x: 512, y: 362, w: 224, h: 48, title: 'SSH exposure', lines: ['a load balancer, a node port'], dashed: true },
+    ]}
+  edges={[
+      { points: [[116, 64], [116, 136]], label: 'HTTPS, then SSH', label_at: [124, 104], label_anchor: 'start' },
+      { points: [[536, 64], [536, 136]], label: 'API', label_at: [544, 104], label_anchor: 'start' },
+      { points: [[676, 64], [676, 136]], label: 'pages', label_at: [684, 104], label_anchor: 'start' },
+      { points: [[116, 204], [116, 236]] },
+      { points: [[190, 204], [190, 220], [264, 220], [264, 236]], label: 'records', label_at: [272, 216], label_anchor: 'start' },
+      { points: [[340, 236], [340, 204]], label: 'wakes', label_at: [348, 226], label_anchor: 'start' },
+      { points: [[392, 204], [392, 236]], label: 'claims', label_at: [400, 226], label_anchor: 'start' },
+      { points: [[520, 204], [520, 236]] },
+    ]}
+>
+  Every workload runs image `cobranch` at the chart’s version, which already holds `git`. Neither new workload has a Kubernetes token, and the push worker has no Service: the two share only PostgreSQL.
+</Flow>
+
+- **The Git server** (`cobranch git-server`) serves Git's smart HTTP protocol at `/<org>/<repo>.git`, and SSH in the last pull request. It reads PostgreSQL, keeps a pack cache on an ephemeral volume, reads and writes packs in the object store, and runs the `git` CLI, which the `cobranch` image already holds. Two replicas, no Kubernetes token.
+- **The push worker** (`cobranch push-worker`) claims each push the Git server recorded, from PostgreSQL, and does what can wait: in this slice, the principals behind its commits. Nobody calls it: no Service, no route, no object store, no Kubernetes token. Two replicas, or none while no push waits under an operator's autoscaler.
+- **No internal call.** The two share only PostgreSQL: a push's row is the push worker's task, and the push's transaction notifies the push workers, so the Git server never waits on one, and neither holds a secret of the other's. Changed from the architecture, whose push worker wrote every ref behind an internal call.
+- **The Git server serves as if it were alone,** at `/`; the operator mounts it at a host or a path prefix, which `urls.git` names. Git clients carry no cookie, so the Git server's URL needn't share the others' parent domain and doesn't take part in naming the session cookie.
+
+## Repositories
+
+A repository belongs to one organization, which owns its rows, packs and refs. It has a slug for its URLs, a name and a description. Its default branch is `main`, in every repository, and nobody changes it.
+
+<Flow
+  id="fig-lifecycle"
+  title="A repository starts empty and private; its first push gives it refs"
+  label="Creating a repository makes it empty and private, its creator its Maintainer; the first push gives it refs and branches, every later push moves them; a rename keeps the old slug as a redirect; deleting comes later"
+  nodes={[
+      { id: 's', kind: 'start', x: 16, y: 51 },
+      { id: 'empty', kind: 'state', x: 150, y: 43, w: 120, title: 'Empty', tone: 'muted' },
+      { id: 'refs', kind: 'state', x: 400, y: 43, w: 120, title: 'Has refs', tone: 'success' },
+      { id: 'del', kind: 'state', x: 616, y: 43, w: 120, title: 'Deleted', dashed: true },
+    ]}
+  edges={[
+      { from: 's', to: 'empty', label: ['created, the', 'creator Maintainer'], label_at: [86, 30] },
+      { from: 'empty', to: 'refs', label: ['the first push', 'creates branches'], label_at: [335, 30] },
+      { from: 'refs', to: 'del', dashed: true, label: 'later', label_at: [568, 52] },
+      { points: [[440, 77], [440, 120], [480, 120], [480, 77]], label: 'every push moves refs', label_at: [460, 138], label_anchor: 'middle' },
+    ]}
+  texts={[
+      { x: 210, y: 100, text: 'clones as an empty repository', anchor: 'middle' },
+      { x: 210, y: 116, text: 'Private: the creator and Owners', anchor: 'middle' },
+      { x: 676, y: 100, text: 'with its packs', anchor: 'middle' },
+    ]}
+>
+  A rename, in either state, keeps the old slug as a redirect until another repository of the organization takes it.
+</Flow>
+
+- **Creating one** takes `repos.create` at the organization. Its creator becomes its Maintainer, so it starts [Private](./principals-and-permissions.mdx#visibility): only the creator and the organization's Owners reach it.
+- **Slugs** are 1 to 100 lowercase letters, digits, hyphens, dots and underscores, starting with a letter or digit and not ending in `.git`, and may not be one of the Console's pages under an organization (`issues`, `members`, `roles`, `api-keys`, `agents`, `tasks`, `secrets`, `settings`, `repos`, `new`). A repository that took one before its page came moves, on the upgrade that brings the page, to `<slug>-repository`, or the first of `<slug>-repository-2`, `-3` and on that its organization has free; its old slug still leads to it in the API and Git's URLs, while the Console shows its page there. A rename keeps the old slug as a redirect, in the API, the Console and Git's URLs alike, until another repository of the organization takes it.
+- **Empty until pushed.** A new repository has no refs and no packs; cloning it gives an empty repository. Git's `HEAD` names `refs/heads/main` from the start, whatever the first push creates.
+- **SHA-1 for now.** The schema keeps SHAs as `bytea` and each repository's object format, so SHA-256 repositories arrive without a migration of the data.
+- **Deleting one** takes `repo.manage` there ([below](#deleting-one)).
+
+### Deleting one
+
+**Proposed** ([ENG-366](https://linear.app/arikkfir/issue/ENG-366), [ENG-600](https://linear.app/arikkfir/issue/ENG-600)): whoever manages a repository deletes it from its Settings · General's Danger zone or through the API, as an Owner [deletes an organization](./sign-in-and-organizations.mdx#deleting-one). It is gone for everyone at once; its rows go once what it runs elsewhere is torn down.
+
+**Deleting a repository takes it from everyone at once, and its rows once its environments are torn down**
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant API as REST or GraphQL
+    participant PG as PostgreSQL
+    participant D as Deliverer's schedule
+    participant M as Hourly maintenance
+    C->>API: DELETE /v1/orgs/{org}/repos/{repo}, If-Match
+    API->>PG: lock the organization's row, then the repository's
+    alt an environment holds Terraform roots, or a delivery may be applying some
+        API-->>C: 409 repository.terraform_environments
+    else
+        PG->>PG: Deleting: slugs and grants gone, runs, tasks and unstarted deliveries cancelled, GitHub mirrors deleting
+        API-->>C: 204
+        D->>PG: queue a teardown of each live environment
+        M->>PG: once teardowns and mirrors ended, or a day later: DELETE the row, its principals and events
+        M->>M: delete the packs no row lists, a day later
+    end
+```
+
+**A repository is Live, then Deleting until its environments are torn down, then gone**
+
+```mermaid
+stateDiagram-v2
+    Live --> Deleting: DELETE (repo.manage)
+    Deleting --> Gone: purge, once teardowns end or a day passed
+```
+
+There is no undo, and a Deleting repository's slug is free at once: a new repository may take it.
+
+- **Who.** `repo.manage` on the repository: its Maintainers and the organization's Owners. REST's `DELETE /v1/orgs/{org}/repos/{repo}` takes its ETag in `If-Match` (`*` for any; `428` without one, `412` once it changed) and answers `204`; GraphQL's `deleteRepository(id)` answers `true`. Whoever may not read it gets `404`.
+- **In the Console** the Danger zone shows only to them. Its dialog says what goes and what stays, waits for the repository's URL name to be typed, and deletes the version the page read, then opens the organization's page. A refusal, for Terraform roots or a change meanwhile, shows there in the API's words and deletes nothing. The page reads the repository again by itself once the dialog closes, so after a change meanwhile, closing the dialog and opening it again tries at the new version.
+- **At once, in one transaction** that locks its organization's row first, then its own, the repository becomes Deleting: its slug and old slugs are free, every grant on it goes, its waiting, queued and running runs and tasks are cancelled, and its deliveries that haven't started applying. From here on nothing reaches it: every check of a repository's permissions finds none, its lists, usage and quotas leave it out, and what would start work there (the push worker, a run, a review, a task, a delivery other than a teardown, a mirror's sync, archiving) holds its organization's row first, then finds it Deleting. A deletion that comes after such a hold waits for it, then cancels what was queued under it. Nothing holds the repository's own row, which a push being recorded locks.
+- **Its environments are torn down first,** by the deliverer's schedule, as an organization's are ([teardown](./delivery.mdx#teardown)). A teardown that fails leaves what it couldn't delete in its cluster, and the purge logs it.
+- **Not while Terraform roots stay behind.** A Terraform root's destroy clones the repository, which a teardown can't once the repository is gone. So a repository whose live environments hold Terraform roots, or whose delivery's pod may be applying some, is refused with `409` (`repository.terraform_environments`): its owner tears those environments down first, by deleting their branches or taking their targets out of `main`'s `/cobranch.yaml`.
+- **Its GitHub mirrors archive their repositories** ([remote mirrors](./remote-mirrors.mdx#security-and-failure-modes)), as when its organization is deleted.
+- **The purge** is the hourly maintenance's: once nothing of the repository delivers, its environments' teardowns ended and no mirror of its is still being deleted, or a day after the deletion whatever they do, one `DELETE` of its row, whose `ON DELETE CASCADE`s reach every table that carries `repo_id` but issues, with the grants on it, the principals it owns (its jobs', agents', targets' and mirrors') and its organization's events about it. Its issues stay in the organization, attached to no repository (`ON DELETE SET NULL`), with their chats. Maintenance then deletes its packs' files, which no row lists any more, a day after they were written ([below](#storage-and-clean-up)).
+- **Who did it.** The audit log names whoever deleted it on the repository's row as it became Deleting; the purge's deletes are Cobranch's own.
+
+### Who reaches a repository
+
+<Flow
+  id="fig-access"
+  title="A repository check reads its own grants and the viewer’s organization roles, narrowed by a personal token"
+  label="A request’s credential resolves to a principal; the authorizer reads, in one query, the permissions of the principal’s grants on the repository and the repository permissions of its roles at the organization; a personal token keeps only the permissions it lists; without repo.read the repository answers 404; with it but without the operation’s permission, 403; otherwise the operation runs"
+  nodes={[
+      { id: 'req', kind: 'pill', x: 230, y: 16, w: 300, h: 36, title: 'A request about a repository' },
+      { id: 'cred', x: 210, y: 76, w: 340, h: 52, title: 'Its credential’s principal', lines: ['a session, a personal token, an API key'] },
+      { id: 'repo', x: 24, y: 160, w: 330, h: 52, title: 'Grants on the repository', lines: ['every permission of their roles'], tone: 'accent' },
+      { id: 'org', x: 406, y: 160, w: 330, h: 52, title: 'Roles at its organization', lines: ['their repository permissions only'], tone: 'accent' },
+      { id: 'union', x: 230, y: 244, w: 300, h: 52, title: 'Both, in one query', lines: ['nothing cached between requests'] },
+      { id: 'tok', x: 230, y: 324, w: 300, h: 52, title: 'A personal token keeps', lines: ['only the permissions it lists'] },
+      { id: 'd1', kind: 'decision', x: 250, y: 404, w: 260, h: 68, title: 'Holds `repo.read`?' },
+      { id: 'nf', x: 576, y: 412, w: 160, h: 52, title: '`404`', lines: ['as if it weren’t there'], tone: 'danger' },
+      { id: 'd2', kind: 'decision', x: 230, y: 500, w: 300, h: 76, title: 'Holds the operation’s', lines: ['permission?'] },
+      { id: 'fb', x: 576, y: 512, w: 160, h: 52, title: '`403`', lines: ['it may see, not do'], tone: 'danger' },
+      { id: 'ok', x: 280, y: 604, w: 200, h: 40, title: 'The operation runs', tone: 'success' },
+    ]}
+  edges={[
+      { from: 'req', to: 'cred' },
+      { points: [[300, 128], [300, 144], [189, 144], [189, 160]] },
+      { points: [[460, 128], [460, 144], [571, 144], [571, 160]] },
+      { points: [[189, 212], [189, 228], [330, 228], [330, 244]] },
+      { points: [[571, 212], [571, 228], [430, 228], [430, 244]] },
+      { from: 'union', to: 'tok' },
+      { from: 'tok', to: 'd1' },
+      { from: 'd1', to: 'nf', label: 'no' },
+      { from: 'd1', to: 'd2', label: 'yes' },
+      { from: 'd2', to: 'fb', label: 'no' },
+      { from: 'd2', to: 'ok', label: 'yes' },
+    ]}
+>
+  The same check serves REST, GraphQL, Git over HTTPS and SSH. A list of repositories asks which of an organization’s the principal reads, in one query too.
+</Flow>
+
+- **A grant reaches its scope and everything inside it** ([principals](./principals-and-permissions.mdx#scopes-and-grants)): a repository's permissions are those its own grants give, and the repository permissions of the viewer's roles at its organization. The authorizer reads both in one query, so an Owner reaches every repository and a Member only those granted to them.
+- **Repository grants** give a built-in repository role (Reader, Developer, Maintainer, Automation) or one of the organization's custom roles, whose repository permissions apply there. Granting takes `org.grants.manage` and every permission of the role ([grants](./sign-in-and-organizations.mdx#roles-and-grants)); members and the organization's API keys and agents receive them.
+- **Visibility is a label** the API infers from grants: Private, or Internal once a user besides the creator and the Owners holds a grant that reaches it. Public once Anonymous holds a grant that reaches it, which an Owner gives where the installation allows it ([public access](./public-access.mdx#api-console-and-git)).
+- **Lists show only what the viewer reaches.** The authorizer answers which of an organization's repositories a principal holds `repo.read` on, all of them when an organization role gives it.
+
+## Personal tokens
+
+A Git client over HTTPS authenticates with a password, and Cobranch stores none: a user makes a **personal token**, `cbp_…`, which acts as them ([API keys and personal tokens](./principals-and-permissions.mdx#api-keys-and-personal-tokens)).
+
+<Sequence
+  id="fig-token"
+  title="A personal token is made from a session, shown once, and stands in for a password"
+  label="A signed-in user asks the Console for a personal token with a name, permissions and an expiry; the REST server checks the request comes from a session, makes the cbp_ secret and stores its hash with the permissions and the session’s identity; the Console shows it once; the user gives it to Git, whose credential helper sends it as the Basic password; the Git server resolves it to the user, narrowed to its permissions"
+  number
+  right_room={60}
+  actors={[
+      { id: 'u', name: 'User' },
+      { id: 'c', name: 'Console' },
+      { id: 'r', name: 'REST server' },
+      { id: 'pg', name: 'PostgreSQL' },
+      { id: 'git', name: 'Git client' },
+      { id: 'gs', name: 'Git server', tone: 'accent' },
+    ]}
+  steps={[
+      { from: 'u', to: 'c', text: 'a new token: a name, permissions, an expiry' },
+      { from: 'c', to: 'r', text: '`POST /v1/me/tokens`, with the session cookie', wrap: 230 },
+      { from: 'r', to: 'r', text: 'a session only: no token makes a token', wrap: 200 },
+      { from: 'r', to: 'pg', text: 'its hash, hint, permissions, expiry, and the session’s identity', wrap: 240 },
+      { from: 'r', to: 'c', text: 'the `cbp_` secret, once', reply: true },
+      { from: 'c', to: 'u', text: 'copy it now: it is never shown again', reply: true },
+      { from: 'u', to: 'git', text: 'the token, when Git asks for a password', wrap: 220 },
+      { from: 'git', to: 'gs', text: 'Basic: any name, the token as the password', wrap: 240 },
+      { from: 'gs', to: 'pg', text: 'find it by its hash: live, not revoked', wrap: 220 },
+      { from: 'gs', to: 'gs', text: 'the user, narrowed to the token', wrap: 120 },
+    ]}
+>
+  The token’s page lists each token’s name, hint, permissions, last use and expiry, and revokes it. REST and GraphQL take it as a bearer token too.
+</Sequence>
+
+- **Made from a session.** Only a signed-in user makes one, in the Console, never another token or an API key; the token keeps the identity of that session, for the organizations' [providers](./principals-and-permissions.mdx#sign-in-and-sign-up).
+- **Narrowed to permissions.** A token lists the permissions it may use, `repo.read` and `repo.push` by default; a check under the token holds only what both the user's grants and the token's list give. Narrowing to organizations or repositories comes later.
+- **Must expire.** 30 days by default, a year at most, as the [lifetimes](./principals-and-permissions.mdx#lifetimes) say; revoking one stops it on the next request.
+- **The same shape** as an API key's secret: the prefix, 32 random bytes in base62 and a CRC32 checksum, kept as its SHA-256 and last four characters ([API keys](./sign-in-and-organizations.mdx#api-keys)). REST and GraphQL take it as a bearer token too.
+
+## Git over HTTPS
+
+- **Basic or bearer.** A token as the password, with any user name, or as `Authorization: Bearer`. A personal token acts as its user, an API key's secret as the key, and a [Git credential](./principals-and-permissions.mdx#git-credentials), `cbg_…`, as whoever asked for it, on its own repository alone. The Git server never reads the session cookie, so no page can push for its visitor.
+- **401, 404, 403.** A request without a credential gets `401` and a Basic challenge, so Git asks for one and nobody learns what exists, but for a fetch of a public repository, which needs none ([public access](./public-access.mdx#api-console-and-git)); a credential that can't see the repository gets `404`; one that reads it but may not push gets `403`.
+- **Protocol v2 and v0.** `Git-Protocol` passes through to `git upload-pack`, but for a visitor, whose fetch speaks v0 and gets only what a live branch or tag reaches ([D14](./public-access.mdx#decisions)); smart HTTP only, no dumb protocol.
+- **Limits.** A push's pack is capped by `gitServer.maxPushSize` (2 GiB by default), and `git` checks every object it receives.
+
+### A fetch
+
+<Sequence
+  id="fig-fetch"
+  title="A fetch serves a throwaway repository built from one snapshot over the pod’s pack cache"
+  label="A clone or fetch is two requests, the ref advertisement and the fetch. For each the Git server authenticates, checks repo.read, which a public repository gives its visitors, reads the refs and the pack list in one statement, downloads the packs its cache lacks, builds a throwaway bare repository whose pack directory hard-links the snapshot’s packs and whose packed-refs holds the refs, and runs git upload-pack on it; a visitor’s fetch first gets each of its wants checked against what the branches and tags reach"
+  number
+  actors={[
+      { id: 'c', name: 'Git client' },
+      { id: 'g', name: 'Git server', tone: 'accent' },
+      { id: 'pg', name: 'PostgreSQL' },
+      { id: 'b', name: 'Object store' },
+      { id: 'git', name: 'git upload-pack' },
+    ]}
+  steps={[
+      { from: 'c', to: 'g', text: '`GET …/info/refs?service=git-upload-pack`', wrap: 260 },
+      { from: 'g', to: 'g', text: 'no credential: `401`, so Git asks for one, but for a public repository', wrap: 200 },
+      { from: 'g', to: 'pg', text: 'the credential; `repo.read`, else `404`', wrap: 240 },
+      { from: 'g', to: 'pg', text: 'the refs and the pack list, in one statement', wrap: 240 },
+      { from: 'g', to: 'b', text: 'the packs the cache lacks, and their indexes', wrap: 280 },
+      { from: 'g', to: 'g', text: 'a throwaway bare repository: hard links to the snapshot’s packs, its refs in `packed-refs`', wrap: 200 },
+      { from: 'g', to: 'git', text: '`--advertise-refs`' },
+      { from: 'git', to: 'c', text: 'the refs, through the Git server', reply: true },
+      { from: 'c', to: 'g', text: '`POST …/git-upload-pack`: wants and haves', wrap: 260 },
+      { from: 'g', to: 'g', text: 'the same checks, a fresh snapshot, another throwaway repository', wrap: 200 },
+      { from: 'g', to: 'g', text: 'a visitor’s wants: what a branch or tag reaches, else `401` or `not our ref`', wrap: 200 },
+      { from: 'g', to: 'git', text: '`--stateless-rpc`' },
+      { from: 'git', to: 'c', text: 'the pack', reply: true },
+      { from: 'g', to: 'g', text: 'delete the throwaway repository', wrap: 200 },
+    ]}
+>
+  The two requests may reach two pods and two snapshots: any SHA may be wanted, but by a visitor, and packs outlive their last listing by a day, so the second serves what the first advertised.
+</Sequence>
+
+- **One snapshot.** The refs and the pack list are read in one statement, so a fetch never sees a ref without the pack that holds it ([a fetch](./architecture.mdx#a-fetch)).
+- **Hard links, not alternates.** The throwaway repository links the snapshot's packs from the cache by hard link, rather than pointing `objects/info/alternates` at the cache. Changed from the architecture: the cache can then evict any file at any time, and a fetch in flight keeps the packs it linked.
+- **Any SHA in a want.** Smart HTTP's ref advertisement and its fetch are two requests, which may reach two pods and two snapshots; `uploadpack.allowAnySHA1InWant` lets the second serve what the first advertised, as packs stay a day after nobody lists them. A visitor's fetch gets `uploadpack.allowReachableSHA1InWant` instead, and the Git server checks its wants itself before `git upload-pack` runs, since Git holds only commits to what a ref reaches, and only in protocol v0: each is a commit a branch or tag reaches, or an object one names, else `401` without a credential and `not our ref` with one ([D14](./public-access.mdx#decisions)).
+
+### A push
+
+<Sequence
+  id="fig-push"
+  title="A push returns once the Git server has committed it; the push worker does the rest later"
+  label="The Git server authenticates the push and checks repo.push before reading the pack, builds a throwaway repository from a snapshot and runs git receive-pack on it; receive-pack quarantines and indexes the pack and runs the pre-receive hook, cobranch git-hook, which posts the ref updates to its Git server over loopback; the Git server builds the manifest with rev-list and cat-file, uploads the pack and commits the push in one PostgreSQL transaction by its push ID; the answer flows back through the hook, which exits 0, and receive-pack reports ok to the client. Later the transaction’s notification wakes the push worker, which claims the push and maps its commits to principals"
+  number
+  actors={[
+      { id: 'c', name: 'Git client' },
+      { id: 'g', name: 'Git server', tone: 'accent' },
+      { id: 'rp', name: 'receive-pack, hook' },
+      { id: 'b', name: 'Object store' },
+      { id: 'pg', name: 'PostgreSQL' },
+      { id: 'w', name: 'Push worker', tone: 'accent' },
+    ]}
+  steps={[
+      { from: 'c', to: 'g', text: '`POST …/git-receive-pack`: ref updates and a pack', wrap: 240 },
+      { from: 'g', to: 'g', text: 'authenticate; `repo.push` before a byte of the pack', wrap: 210 },
+      { from: 'g', to: 'rp', text: 'a throwaway repository from a snapshot; `--stateless-rpc`', wrap: 230 },
+      { from: 'rp', to: 'rp', text: 'quarantine the pack; `index-pack --fix-thin`', wrap: 180 },
+      { from: 'rp', to: 'g', text: '`pre-receive`: the ref updates, over loopback with the push’s token', wrap: 230 },
+      { activate: 'rp' },
+      { from: 'g', to: 'g', text: 'refuse other refs; the manifest from `rev-list` and `cat-file`', wrap: 210 },
+      { from: 'g', to: 'b', text: 'upload the quarantined pack and its index', wrap: 230 },
+      { from: 'g', to: 'pg', text: 'one transaction, by the push ID', wrap: 240 },
+      { note: 'Lock the repository; check every ref’s old SHA; list the pack; insert the push, waiting for the push worker, and its new commits; move the refs; create, move and delete branches; append event repo.pushed; notify cobranch_pushes.', over: ['b', 'pg'], w: 300, tone: 'accent' },
+      { from: 'pg', to: 'g', text: 'committed', reply: true },
+      { from: 'g', to: 'rp', text: 'accepted: the hook exits 0', reply: true },
+      { deactivate: 'rp' },
+      { from: 'rp', to: 'c', text: '`ok refs/heads/main`: the push returns', reply: true, wrap: 240 },
+      { frame: 'later', label: 'whenever a push worker runs' },
+      { from: 'pg', to: 'w', text: 'the notification wakes it', reply: true },
+      { from: 'w', to: 'pg', text: 'claim the oldest waiting push, `SKIP LOCKED`', wrap: 150 },
+      { note: 'Map its commits’ authors and committers to principals; mark it processed. A failure waits for a retry.', over: ['pg', 'w'], w: 260 },
+      { end: true, over: ['pg', 'w'] },
+    ]}
+>
+  The advertisement before the push, a `GET …/info/refs?service=git-receive-pack`, runs as a fetch’s does. A stale ref or a failure makes the hook exit 1 with a `remote:` line saying why, and nothing changes. A store call that failed, maybe after it committed, is asked again with the same push ID, which records nothing twice.
+</Sequence>
+
+- **Permission first.** `repo.push` is checked before a byte of the pack is read.
+- **Git quarantines and indexes,** with `receive.unpackLimit` 1 so every push keeps its objects as one pack, `index-pack --fix-thin` completing a thin one, and `receive.autogc` off.
+- **The hook calls home.** The `pre-receive` hook is `cobranch git-hook`, which posts its standard input to the Git server process that started it, on a loopback port with a token made for this push, and streams back the answer as `remote:` lines. The manifest, the upload, the push's transaction and its trace all stay in the Git server, whose configuration and credentials the hook never holds.
+- **The manifest** holds the ref updates and every new commit: `git rev-list` of the new tips not reachable from any existing ref, each commit read with `git cat-file` and parsed in Go, so authors, committers, times with their zones, messages and signatures arrive whole. Annotated tags are refs to tag objects; their commits come in like any other.
+- **The Git server's one transaction** locks the repository's row, so pushes into one repository apply one at a time; checks every ref's old SHA; lists the pack; inserts the push, waiting for the push worker; moves the refs; creates, moves and archives branches; inserts its new commits, each with the branch it brought it to ([finding archived work](./branch-archiving.mdx#finding-archived-work)); marks each of the repository's mirrors one generation behind, due a sync within two seconds ([remote mirrors](./remote-mirrors.mdx#a-sync)); appends event `repo.pushed`; and notifies `cobranch_pushes`. A push is recorded once by its ID: a store call that failed, maybe after it committed, is asked again with the same ID, up to four times, and a push already recorded is accepted as it was ([failure modes](./architecture.mdx#failure-modes)).
+- **Then the push worker,** in a transaction of its own: it claims the push that has waited longest, `FOR UPDATE SKIP LOCKED`, so two replicas never take one push; maps its commits' authors and committers to principals; and marks it processed. A push it fails keeps its error and waits for another try, due a second after the first failure and twice as long after each, at most an hour, and taken at the push worker's next wake once due. `LISTEN` wakes it, and a poll every 30 seconds catches a lost notification and a retry that came due; its span links the push's trace, whose `traceparent` the push's row keeps. Until then a commit names its author's email but no principal.
+
+### Which pushes are accepted
+
+<Flow
+  id="fig-accept"
+  title="A push is accepted whole, or refused whole with the reason"
+  label="Every ref of a push must be a branch or a tag, none under cobranch/, and every old SHA must still be current when the push’s transaction locks the repository; one ref failing refuses the whole push, naming the reason"
+  nodes={[
+      { id: 'p', kind: 'pill', x: 250, y: 12, w: 160, h: 30, title: 'A push' },
+      { id: 'd1', kind: 'decision', x: 140, y: 70, w: 380, h: 80, title: 'Is every ref under', lines: ['`refs/heads/` or `refs/tags/`?'] },
+      { id: 'r1', x: 560, y: 84, w: 184, h: 52, title: 'Refused', lines: ['branches and tags only'], tone: 'danger' },
+      { id: 'd2', kind: 'decision', x: 140, y: 180, w: 380, h: 80, title: 'Is any under', lines: ['`cobranch/`?'] },
+      { id: 'r2', x: 560, y: 194, w: 184, h: 52, title: 'Refused', lines: ['only Cobranch writes there'], tone: 'danger' },
+      { id: 'd3', kind: 'decision', x: 120, y: 290, w: 420, h: 88, title: 'Under the repository’s lock,', lines: ['is every old SHA still current?'] },
+      { id: 'r3', x: 560, y: 308, w: 184, h: 52, title: 'Refused', lines: ['fetch first'], tone: 'danger' },
+      { id: 'ok', x: 230, y: 410, w: 200, h: 52, title: 'Accepted', lines: ['every ref moves, at once'], tone: 'success' },
+    ]}
+  edges={[
+      { from: 'p', to: 'd1' },
+      { from: 'd1', to: 'r1', label: 'no' },
+      { from: 'd1', to: 'd2', label: 'yes' },
+      { from: 'd2', to: 'r2', label: 'yes' },
+      { from: 'd2', to: 'd3', label: 'no' },
+      { from: 'd3', to: 'r3', label: 'no' },
+      { from: 'd3', to: 'ok', label: 'yes' },
+    ]}
+  texts={[
+      { x: 16, y: 488, text: 'The first two the Git server checks in the hook, before it uploads the pack; the last in the push’s transaction.', cls: 't-note' },
+    ]}
+>
+  A push into a branch with merge requirements meets their checks too, in the same transaction ([branch status](./branch-status.mdx#by-a-push)); path rules join with settings.
+</Flow>
+
+- **Branches and tags only.** A push may update `refs/heads/*` and `refs/tags/*` and nothing else, and none under `cobranch/`, which [only Cobranch writes](./architecture.mdx#which-pushes-are-accepted).
+- **Atomic.** One hook decides for the whole push, so every ref moves or none does, as `git push --atomic` would.
+- **Merge requirements** of a branch that `main`'s `/cobranch.yaml` names let a push into it bring only Ready branches' commits, unless the pusher holds `repo.bypass` ([branch status](./branch-status.mdx#by-a-push)). Path rules come with settings.
+- **No secrets into a public repository.** A push to a public repository is scanned for what looks like a secret before its pack is stored, and refused whole when it would publish one ([push scanning](./push-scanning.mdx)).
+
+| The client sees                                                                                                                  | When                                                                                                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `refs/heads/main moved since you fetched: fetch, merge or rebase, then push again`                                               | Another push moved a ref first                                                                                                                              |
+| `Cobranch writes refs under cobranch/ itself`                                                                                    | A ref under `refs/heads/cobranch/` or `refs/tags/cobranch/`                                                                                                 |
+| `Cobranch keeps branches and tags only: refs/notes/commits refused`                                                              | Any other ref                                                                                                                                               |
+| `main is the branch every other merges into: it is never deleted`                                                                | A push that deletes `main` ([archived branches](./branch-archiving.mdx#live-archived-gone))                                                                 |
+| `refs/heads/main moved while Cobranch took your push; nothing changed, so push again`                                            | Another push moved a branch while this one was recorded                                                                                                     |
+| `main requires feature/login to be Ready: ci/test failed on 9f3c2e1`                                                             | A push into a branch with merge requirements brings a branch that isn't Ready, or commits no branch brings ([branch status](./branch-status.mdx#by-a-push)) |
+| `Cobranch refused this push: the repository is public, and the push would publish what looks like a secret:`, then where each is | A push to a public repository adds what looks like a secret, or names a branch or tag with one ([push scanning](./push-scanning.mdx))                       |
+| `Cobranch could not scan the push for secrets; nothing changed, so try again`                                                    | The scan of a push to a public repository failed                                                                                                            |
+| `Cobranch could not record the push; nothing changed, so try again`                                                              | The object store or the database failed                                                                                                                     |
+
+## Principals behind a push
+
+<Flow
+  id="fig-mapping"
+  title="Every author and committer becomes a principal, a login-less user when nobody holds the email"
+  label="The push worker lowercases a commit’s author or committer email; a user who holds it verified is the principal; otherwise a login-less user who holds it; otherwise a new login-less user is created, named after the commit, holding the email unverified. Later, a new identity whose verified email a login-less user holds signs in as that user"
+  nodes={[
+      { id: 'in', kind: 'pill', x: 200, y: 16, w: 360, h: 36, title: 'A new commit’s author or committer' },
+      { id: 'low', x: 230, y: 76, w: 300, h: 40, title: 'Its email, lowercased' },
+      { id: 'd1', kind: 'decision', x: 200, y: 144, w: 360, h: 80, title: 'Does a user hold it,', lines: ['verified?'] },
+      { id: 'user', x: 596, y: 158, w: 148, h: 52, title: 'That user', tone: 'success' },
+      { id: 'd2', kind: 'decision', x: 200, y: 252, w: 360, h: 80, title: 'Does a login-less user', lines: ['hold it?'] },
+      { id: 'll', x: 596, y: 266, w: 148, h: 52, title: 'That user', lines: ['still login-less'], tone: 'muted' },
+      { id: 'new', x: 220, y: 364, w: 320, h: 68, title: 'A new login-less user', lines: ['named after the commit, holding', 'the email unverified, no grants'], tone: 'accent' },
+      { id: 'adopt', x: 16, y: 470, w: 728, h: 52, title: 'Later: a new identity with that email, verified, signs in as the login-less user', lines: ['the email turns verified; its commits are theirs, nothing rewritten'], dashed: true },
+    ]}
+  edges={[
+      { from: 'in', to: 'low' },
+      { from: 'low', to: 'd1' },
+      { from: 'd1', to: 'user', label: 'yes' },
+      { from: 'd1', to: 'd2', label: 'no' },
+      { from: 'd2', to: 'll', label: 'yes' },
+      { from: 'd2', to: 'new', label: 'no' },
+      { points: [[380, 432], [380, 470]], dashed: true },
+    ]}
+>
+  The commit keeps the name and email as written beside its principals. The pusher is never inferred: it is whoever authenticated.
+</Flow>
+
+- **The pusher** is whoever authenticated: a user through their personal token, or an API key. Every push row names it.
+- **Authors and committers by email.** The push worker resolves each commit's author and committer by lowercased email, after the push: a user who holds it, verified, or else the login-less user who holds it, or else a new **login-less user**, named after the commit, holding the email unverified ([emails](./principals-and-permissions.mdx#emails-and-login-less-users)). A login-less user is a user with no identity: it can't sign in and holds no grants. Commits keep the names and emails as written too.
+- **Sign-up adopts a login-less user.** **Proposed:** a new identity whose verified email a login-less user holds signs in as that user, the email now verified, so their commits are theirs at once and nothing is rewritten. A user who already exists and later verifies such an email claims it through the background task the principals design describes, once users hold more than one email.
+- **Signatures are kept, not checked yet.** A commit's signature is stored as written; Verified comes with signing keys.
+
+## The Console
+
+<Flow
+  id="fig-console"
+  title="The Console gains a repository’s pages under its organization, and the viewer’s personal tokens"
+  label="An organization’s home lists its repositories and offers a new one; a repository’s page shows its clone URL, branches and history, with Access and Settings pages beside it; a commit’s page shows its details and the push that brought it; the viewer’s settings hold personal tokens"
+  nodes={[
+      { id: 'home', x: 16, y: 24, w: 220, h: 68, title: 'Organization home', lines: ['its repositories; a new one', 'with `repos.create`'], tone: 'accent' },
+      { id: 'repo', x: 270, y: 24, w: 220, h: 68, title: '`/<org>/<repo>`', lines: ['clone URL, branches,', 'first-parent history'], tone: 'accent' },
+      { id: 'commit', x: 524, y: 24, w: 220, h: 68, title: '`…/commits/<sha>`', lines: ['message, people, parents,', 'the push and its pusher'], tone: 'accent' },
+      { id: 'access', x: 270, y: 132, w: 220, h: 52, title: '`…/access`', lines: ['grants, with `org.grants.manage`'], tone: 'accent' },
+      { id: 'settings', x: 270, y: 210, w: 220, h: 52, title: '`…/settings`', lines: ['name, slug, with `repo.manage`'], tone: 'accent' },
+      { id: 'tokens', x: 524, y: 172, w: 220, h: 52, title: 'Personal tokens', lines: ['the viewer’s settings'], tone: 'accent' },
+      { id: 'branch', x: 16, y: 172, w: 220, h: 52, title: 'A branch’s history', lines: ['from the branch list'] },
+    ]}
+  edges={[
+      { from: 'home', to: 'repo' },
+      { from: 'repo', to: 'commit' },
+      { from: 'repo', to: 'access' },
+      { points: [[380, 184], [380, 210]] },
+      { points: [[300, 92], [300, 112], [126, 112], [126, 172]] },
+    ]}
+>
+  An organization’s own pages (issues, members, roles, API keys, settings) keep their paths, which no repository’s slug may take.
+</Flow>
+
+- **An organization's home** lists the repositories the viewer reaches, and offers a new one to members with `repos.create`.
+- **A repository's page** shows its clone URL with how to make a personal token, its branches, and the default branch's history: first-parent, from PostgreSQL, a page at a time, until [code browsing](./code-browsing.mdx#history) follows every parent. Its **Settings** page renames it (General), lists every role that reaches it, granted on it or at the organization, and changes its grants (Access), and keeps its secrets (Secrets).
+- **A commit's page** shows its message, author and committer with the principals behind them, its parents, and the push that first brought it, with its pusher and the branch it brought the commit to, live or archived.
+- **As soon as the push returns.** The push's transaction committed before Git returned, so the next page load shows it; its commits' principals follow once the push worker has processed it. Live updates of an open page come with the web app's build-out, over the NOTIFY the architecture describes.
+- **Personal tokens** have a page under the viewer's own settings: make, list and revoke.
+
+## Storage and clean-up
+
+<Flow
+  id="fig-packs"
+  title="A pack is written once; compaction supersedes many with one, and maintenance deletes what nobody lists"
+  label="The Git server uploads a pack unlisted; the push’s transaction makes it active; compaction lists one repacked pack and marks the packs it replaced superseded; maintenance deletes a superseded pack a day after it was superseded, and an unlisted file a day after it was written"
+  nodes={[
+      { id: 's', kind: 'start', x: 16, y: 51 },
+      { id: 'unl', kind: 'state', x: 150, y: 43, w: 104, title: 'Unlisted' },
+      { id: 'act', kind: 'state', x: 360, y: 43, w: 104, title: 'Active', tone: 'success' },
+      { id: 'sup', kind: 'state', x: 580, y: 43, w: 120, title: 'Superseded' },
+      { id: 'del', kind: 'state', x: 580, y: 183, w: 120, title: 'Deleted' },
+      { id: 'e', kind: 'end', x: 728, y: 191 },
+    ]}
+  edges={[
+      { from: 's', to: 'unl', label: ['the Git server', 'uploads it'], label_at: [92, 30] },
+      { from: 'unl', to: 'act', label: ['the push’s', 'transaction lists it'], label_at: [307, 30] },
+      { from: 'act', to: 'sup', label: ['compaction at', '8 active packs'], label_at: [522, 30] },
+      { from: 'sup', to: 'del', label: ['a day later', 'by maintenance'], label_at: [630, 122], label_anchor: 'end' },
+      { points: [[202, 77], [202, 200], [580, 200]], label: 'a day after its push failed', label_at: [391, 192] },
+      { from: 'del', to: 'e' },
+    ]}
+>
+  Compaction builds its pack from one snapshot and supersedes only that snapshot’s packs, so packs pushed meanwhile stay active and every listed ref keeps its objects.
+</Flow>
+
+- **Compaction.** The hourly maintenance job repacks a repository whose active packs reach a threshold (8 by default): it fetches them into a throwaway repository with the snapshot's refs, runs `git repack -a -d --keep-unreachable`, uploads the new pack, and in one transaction that locks the repository lists it and marks the snapshot's packs superseded. Packs pushed meanwhile stay active, untouched. The new pack keeps every object, reachable or not: a push that began before the snapshot may build on a branch deleted since. A compaction that finds one of its packs superseded already, by another, changes nothing, and its upload goes unlisted.
+- **An upload of its own.** Each upload of a pack's files has an ID, in its keys: `git/<repo-id>/<upload>/<pack>.pack` and its `.idx`. A pack's name is its content's hash, so a push that brings back objects the repository holds, a deleted branch pushed again, brings a pack it lists already: the listed pack keeps its upload while active, and one compaction superseded turns active again with the new upload, so no file a row lists is ever one maintenance deletes.
+- **Deletion a day later.** Maintenance deletes a superseded pack's files a day after it was superseded, then its row, and uploads under `git/<repo-id>/` that no row lists a day after they were written: the packs of failed pushes, and of pushes that brought a listed pack again.
+- **The cache** keeps up to `gitServer.cache.size` of packs, evicting the least recently used repositories' first, in the pod's `emptyDir` of `gitServer.storage.sizeLimit`, beside the throwaway repositories of the requests in flight. It drops a repository's packs that a snapshot read after it took them no longer lists, which compaction superseded; a request with an older snapshot downloads one again.
+- **One store for the Git server and maintenance.** **Changed** (2026-11-01, [Git object storage](./git-object-storage.mdx)): packs live in the object store, by default PostgreSQL's large objects, so nothing more is configured and a backup of the database holds every repository; `blob.url` names a cloud's bucket or a directory instead, and `blob.moveFromURL` moves an installation from one to another. Compaction reads and writes the store the Git server does, with its ServiceAccount; a `file://` directory on an `emptyDir` is each pod's own, so maintenance leaves its packs alone, as `maintenance.compaction.minPacks` null does.
+
+## SSH
+
+<Flow
+  id="fig-ssh"
+  title="SSH reaches the same pipeline: a key names its user, and the operator exposes the port"
+  label="A Git client connects over SSH with a key, as any user name; the Git server finds the key’s user by its hash, parses git-upload-pack or git-receive-pack with the repository’s path, checks the same permissions and runs the same snapshot, throwaway repository, hook and transaction as over HTTPS. The operator exposes the SSH Service; the host key comes from a Secret"
+  nodes={[
+      { id: 'c', x: 16, y: 24, w: 200, h: 52, title: 'Git client', lines: ['`git@<host>:<org>/<repo>.git`'] },
+      { id: 'op', x: 16, y: 120, w: 200, h: 52, title: 'The operator’s exposure', lines: ['load balancer, node port'], dashed: true },
+      { id: 'ssh', x: 252, y: 72, w: 200, h: 68, title: 'Git server, SSH', lines: ['the key’s hash names', 'its user; the host key’s Secret'], tone: 'accent' },
+      { id: 'same', x: 560, y: 72, w: 184, h: 68, title: 'The same pipeline', lines: ['checks, snapshot, hook,', 'one transaction'], tone: 'success' },
+    ]}
+  edges={[
+      { points: [[116, 76], [116, 120]] },
+      { points: [[216, 146], [234, 146], [234, 106], [252, 106]] },
+      { from: 'ssh', to: 'same', label: ['upload-pack,', 'receive-pack'], label_at: [506, 82] },
+    ]}
+>
+  A user adds SSH keys in the Console; a key acts as its user, as a session would.
+</Flow>
+
+- **The same pipeline.** The Git server also listens for SSH, with any user name as over HTTPS (its URLs say `git`), and runs `git-upload-pack` and `git-receive-pack` for `<org>/<repo>.git` through the same snapshot, throwaway repository, hook and transaction; `GIT_PROTOCOL` passes through, so fetches speak protocol v2, and a visitor's v0, as over HTTPS. A shell gets a greeting and ends.
+- **Keys are a user's.** Users add and delete SSH public keys in the Console, from a session only, so no token narrowed to reading takes its user's SSH access away: Ed25519, ECDSA, or RSA of 2048 bits or more, named by their comment unless given a name. A key is a credential of kind `ssh_key`, found by the SHA-256 of its wire form, so a key belongs to one user; it acts as its user, unnarrowed, as a session would, and never expires. Deleting one deletes its row, so its user may add it again.
+- **Exposure is the operator's.** With `urls.gitSSH`, the chart gives the Git server a Service of its own for SSH and keeps the host key in a Secret it generates, or the operator's; a load balancer, a node port or a TCP route, and the host name, are the operator's choice.
+
+## Configuration
+
+| Value                                                                       | What it does                                                                                                                                                                                                                                          |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `urls.git`                                                                  | Where Git clients reach the Git server, a host or a path prefix; the Console shows clone URLs under it, and the REST API answers Git credentials with them                                                                                            |
+| `mirrorWorker.*`                                                            | The mirror worker's replicas, cache, disk, push timeout and allowed ranges ([remote mirrors](./remote-mirrors.mdx#api-and-console))                                                                                                                   |
+| `gitServer.replicas`, `pushWorker.replicas`                                 | Two each; `pushWorker.replicas` null leaves the push worker's count to an autoscaler, which may scale it to zero while no push waits                                                                                                                  |
+| `blob.url`, `blob.moveFromURL`, `blob.retired.*`                            | Where packs live: empty for the database, the default, or a cloud's bucket or a directory; the store they are moving from; and a store they moved from, which maintenance deletes from ([Git object storage](./git-object-storage.mdx#configuration)) |
+| `gitServer.cache.size`                                                      | How much of the object store's packs a pod keeps before it evicts the least recently used repositories', 10 GiB by default                                                                                                                            |
+| `gitServer.storage.sizeLimit`                                               | The pod's `emptyDir`, which holds the cache and the throwaway repositories of the requests in flight, 16 GiB by default: above `cache.size` by a few `maxPushSize`                                                                                    |
+| `gitServer.maxPushSize`                                                     | The largest pack a push may send, 2 GiB by default                                                                                                                                                                                                    |
+| `urls.gitSSH`                                                               | Where Git clients reach the Git server over SSH, such as `ssh://git@git.example.com:2222`; with it, the Git server serves SSH, and the Console shows clone URLs under it too                                                                          |
+| `gitServer.ssh.service.type`, `.port`, `.loadBalancerClass`, `.annotations` | The Service SSH clients reach the Git server through: ClusterIP on port 22 by default, LoadBalancer with the cloud's class and annotations to reach it directly                                                                                       |
+| `gitServer.ssh.hostKey.existingSecret`, `.secretKey`                        | The operator's Secret that holds the host key; empty, the chart generates an Ed25519 key and keeps it, which a render without the cluster can't                                                                                                       |
+| `maintenance.compaction.minPacks`                                           | The active packs that make a repository due for compaction, 8 by default; null leaves packs alone                                                                                                                                                     |
+| `maintenance.storage.sizeLimit`                                             | The maintenance pod's `emptyDir`, which holds the packs of the repository it compacts, 16 GiB by default: above twice the largest repository's packs                                                                                                  |
+| `maintenance.activeDeadlineSeconds`                                         | How long a maintenance run may take, 50 minutes by default, so it ends before the next hour's                                                                                                                                                         |
+
+## Previews and tests
+
+- **Seeds** add a repository to the demo organization, its Maintainer a seeded user, so a demo installation shows one at once; pushing into it is the demo's own act, and [code browsing](./code-browsing.mdx#configuration)'s Job pushes a history to it. Seeded users make personal tokens like anyone.
+- **End to end with the real `git`.** Go tests start the Git server and the push worker in process over PostgreSQL, with its packs in the database or a `file://` directory, and drive `git clone`, `fetch` and `push` against them: an empty clone, a first push, a stale push refused, two concurrent pushes into one repository, a lost answer asked again, a refused ref, and fetches across a compaction and the sweep a day later, a deleted branch's commit kept. Over SSH, with this test binary as Git's SSH client: a clone and a push by a key's user, a reader's push refused, a repository its user can't read, a key nobody added, and a shell.
+- **The chart in CI** installs both workloads in kind, as it does the others, and its test pod clones an empty repository, pushes to it, and finds the push in a fresh clone, and reads the SSH Service's banner; it runs again once maintenance compacted the packs its runs pushed, and the upgrade keeps the host key.
+
+## Data model
+
+<Flow
+  id="fig-er"
+  title="This slice’s tables: repositories and their Git data, and personal tokens and SSH keys among credentials"
+  label="New tables repositories, repository_slugs, refs, packs, pushes, commits and branches, each carrying its organization; credentials gains personal tokens with their permissions, and SSH keys with their public keys; principals gains login-less users, with no identity; principal_emails holds their emails unverified; grants gain repository grants"
+  width={840}
+  nodes={[
+      { id: 'repos', kind: 'entity', x: 16, y: 16, w: 220, title: 'repositories', lines: ['id; org_id, slug — unique', 'name, description', 'object_format — sha1'], tone: 'accent' },
+      { id: 'slugs', kind: 'entity', x: 16, y: 150, w: 220, title: 'repository_slugs', lines: ['org_id, slug — key', 'repo_id — old ones redirect'], tone: 'accent' },
+      { id: 'refs', kind: 'entity', x: 16, y: 250, w: 220, title: 'refs', lines: ['repo_id, name — key', 'sha'], tone: 'accent' },
+      { id: 'packs', kind: 'entity', x: 16, y: 336, w: 220, title: 'packs', lines: ['repo_id, name — key', 'upload_id, size, object_count', 'state, superseded_at'], tone: 'accent' },
+      { id: 'pushes', kind: 'entity', x: 310, y: 16, w: 220, title: 'pushes', lines: ['id — the push ID', 'repo_id, pusher_id', 'transport, ref_updates', 'pack, received, committed'], tone: 'accent' },
+      { id: 'commits', kind: 'entity', x: 310, y: 150, w: 220, title: 'commits', lines: ['repo_id, sha — key', 'tree, parents, message', 'author_id, name, email, at', 'committer_id, name, email, at', 'signature, first_push_id'], tone: 'accent' },
+      { id: 'branches', kind: 'entity', x: 310, y: 320, w: 220, title: 'branches', lines: ['id; repo_id, name — live', 'head, created, deleted_at'], tone: 'accent' },
+      { id: 'principals', kind: 'entity', x: 604, y: 16, w: 220, title: 'principals', lines: ['kind user, no identity:', 'a login-less user'] },
+      { id: 'emails', kind: 'entity', x: 604, y: 116, w: 220, title: 'principal_emails', lines: ['a login-less user’s', 'email, unverified'] },
+      { id: 'creds', kind: 'entity', x: 604, y: 216, w: 220, title: 'credentials', lines: ['kind — new: personal_token,', 'ssh_key; name, permissions', 'issuer, subject, public_key'], tone: 'accent' },
+      { id: 'grants', kind: 'entity', x: 604, y: 330, w: 220, title: 'grants', lines: ['scope repository,', 'scope_id the repository'] },
+    ]}
+  edges={[
+      { from: 'repos', to: 'slugs', label: 'named by' },
+      { from: 'pushes', to: 'commits', label: 'first brought' },
+      { from: 'commits', to: 'branches', label: 'heads' },
+      { from: 'principals', to: 'emails', label: 'holds' },
+      { from: 'repos', to: 'pushes', from_side: 'right', to_side: 'left', label: 'receives' },
+      { from: 'principals', to: 'pushes', from_side: 'left', to_side: 'right', label: 'pushed' },
+    ]}
+>
+  Every new table carries `org_id`. Repositories and their slugs carry trigger `audit()`; a push’s rows are their own record, named by the push and its pusher.
+</Flow>
+
+## Rollout
+
+<Flow
+  id="fig-rollout"
+  title="Six pull requests in Cobranch, each one usable on its own"
+  label="Pull request 1: repositories and their grants, with Console pages; 2: personal tokens; 3: the Git server and the push worker over HTTPS, with principals for authors and pushers; 4: the Console’s code pages; 5: compaction and clean-up; 6: SSH, which closes ENG-198. An operator routes urls.git to the Git server from the third, and exposes SSH from the sixth"
+  nodes={[
+      { id: 'p1', x: 16, y: 40, w: 112, h: 68, title: '1. Repositories', lines: ['grants, pages'], tone: 'accent' },
+      { id: 'p2', x: 140, y: 40, w: 112, h: 68, title: '2. Tokens', lines: ['`cbp_`'] },
+      { id: 'p3', x: 264, y: 40, w: 112, h: 68, title: '3. Git, HTTPS', lines: ['Git server,', 'push worker'] },
+      { id: 'p4', x: 388, y: 40, w: 112, h: 68, title: '4. Code pages', lines: ['branches,', 'commits'] },
+      { id: 'p5', x: 512, y: 40, w: 112, h: 68, title: '5. Compaction', lines: ['and clean-up'] },
+      { id: 'p6', x: 636, y: 40, w: 108, h: 68, title: '6. SSH', lines: ['closes', 'ENG-198'] },
+      { id: 'op3', x: 264, y: 168, w: 236, h: 52, title: 'The operator: a route to', lines: ['`urls.git`; an autoscaler, if any'], dashed: true },
+      { id: 'op6', x: 584, y: 168, w: 160, h: 52, title: 'The operator:', lines: ['SSH’s exposure'], dashed: true },
+    ]}
+  edges={[
+      { from: 'p1', to: 'p2' },
+      { from: 'p2', to: 'p3' },
+      { from: 'p3', to: 'p4' },
+      { from: 'p4', to: 'p5' },
+      { from: 'p5', to: 'p6' },
+      { points: [[320, 108], [320, 168]] },
+      { points: [[690, 108], [690, 168]] },
+    ]}
+  texts={[
+      { x: 16, y: 20, text: 'Each pull request is Part of ENG-198, with its tests and its Console pages, and keeps main working.', cls: 't-note' },
+    ]}
+>
+  Nothing of an installation is in the product: an operator routes the Git server and exposes SSH through the chart alone.
+</Flow>
+
+- **Each pull request keeps `main` working,** with its tests and its Console pages, and is Part of [ENG-198](https://linear.app/arikkfir/issue/ENG-198); the last closes it.
+- **An installation is the operator's,** configured through the chart alone: `urls.git` and a route to the Git server from the third pull request, an autoscaler for the push worker if it likes, and the SSH Service's exposure from the sixth.
+
+## Risks
+
+- **A large first push is one transaction.** Importing a long history inserts every commit at once; push limits beyond the pack's size come later, as the architecture deferred them.
+- **The Git server runs `git` on what clients send.** It checks every object, caps the pack, runs as a non-root user with no Kubernetes token, and cleans each throwaway repository when its request ends.
+- **First-parent history** hides a merge's second line in the Console's list until the full graph view arrives, which [code browsing](./code-browsing.mdx#history) brings.
+- **Login-less users accumulate,** one per unknown email; they hold nothing and sign in nowhere, so they cost only rows.
+- **Principals lag a push** while no push worker runs, or while its pushes fail; the commits and branches are there, and each push's error and attempts say why. An operator's autoscaler counts `SELECT count(*) FROM pushes WHERE processed_at IS NULL AND retry_at <= now()`.
+
+## Decisions
+
+| Proposal                                                                                                                                                                                                              | Why                                                                                                                                                  | Decision           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Two workloads join: the Git server, two replicas with a pack cache, and the push worker, which nobody calls                                                                                                           | Only the Git server is exposed, and only it is on a push's path                                                                                      | Agreed             |
+| Every repository's default branch is `main`, and nobody changes it                                                                                                                                                    | One name for the branch whose settings, triggers and reviewer instructions count                                                                     | Agreed             |
+| A repository's permissions are its grants' and the repository permissions of the viewer's organization roles, read in one query                                                                                       | A grant reaches everything inside its scope; Owners reach every repository                                                                           | Agreed             |
+| Repository slugs keep old ones as redirects, in Git's URLs too, and avoid the Console's organization pages                                                                                                            | Renames break no clone; one URL space for the Console                                                                                                | Agreed             |
+| Personal tokens `cbp_` list permissions, expire within a year, and are made only from a session                                                                                                                       | HTTPS needs a password; a token holds no more than it must                                                                                           | Agreed             |
+| Git over HTTPS takes a Git credential for its own repository, an hour at most                                                                                                                                         | Clients connected through the API reach Git without a long-lived secret ([ENG-434](https://linear.app/arikkfir/issue/ENG-434))                       | Decided 2026-12-16 |
+| Git over HTTPS takes a token as a Basic password or a bearer, never the cookie; `401` without a credential, but for a public repository's fetch, `404` without read                                                   | Git asks for credentials; no page pushes for its visitor; nobody learns what exists                                                                  | Changed            |
+| The pre-receive hook posts to its own Git server process on loopback, which builds the manifest and records the push                                                                                                  | One process holds the credentials, the configuration and the trace                                                                                   | Agreed             |
+| Throwaway repositories hard-link the snapshot's packs from the cache instead of using alternates                                                                                                                      | The cache evicts any time without counting readers                                                                                                   | Changed            |
+| Pushes may write `refs/heads/*` and `refs/tags/*` only, none under `cobranch/`, all or nothing                                                                                                                        | Branches and tags are what Cobranch models                                                                                                           | Agreed             |
+| The Git server commits each push in one transaction that locks the repository's row and moves refs by compare-and-swap, recording it once by its ID; the push worker claims it later from PostgreSQL, woken by NOTIFY | The push worker leaves the push's path and may scale to zero; a lost answer is asked again; no message broker                                        | Changed            |
+| Unknown authors become login-less users holding their email unverified; a new identity with that email verified adopts the login-less user                                                                            | Commits have principals at once, and become their author's without rewriting                                                                         | Agreed             |
+| The Console shows first-parent history from PostgreSQL; live updates come with the web app                                                                                                                            | The push is recorded before Git returns; the graph view can wait                                                                                     | Agreed             |
+| Maintenance compacts at 8 active packs and deletes unlisted and superseded files a day later                                                                                                                          | Every push adds a pack; failed pushes leave files                                                                                                    | Agreed             |
+| Compaction keeps unreachable objects, and nothing prunes them yet                                                                                                                                                     | A push that began before the snapshot may build on a branch deleted since; pruning them safely needs a grace of its own, which a later slice can add | Changed            |
+| Each upload of a pack's files has an ID of its own in its keys, and a pack's row names the upload it lists                                                                                                            | A pack's name is its content's hash and comes back with a branch pushed again; maintenance never deletes the files a row lists                       | Changed            |
+| SSH keys act as their user unnarrowed; the operator exposes the SSH Service                                                                                                                                           | A key is a session's equal; exposure differs per cluster                                                                                             | Agreed             |
+| SSH takes any user name, as HTTPS does, rather than only `git`                                                                                                                                                        | The key alone names its user, so a name could only refuse a client the key admits                                                                    | Changed            |
+| Deleting repositories, public repositories, signature checks, merge requirements, path rules and `/cobranch.yaml` come later                                                                                          | Keeps this slice to its issue; [ENG-199](https://linear.app/arikkfir/issue/ENG-199) and settings follow                                              | Agreed             |
+| Deleting a repository is an organization's deletion in small, refused while Terraform roots would stay behind ([ENG-366](https://linear.app/arikkfir/issue/ENG-366))                                                  | One model of Deleting, holds and purge; a teardown can't destroy Terraform roots without the repository it clones                                    | Proposed           |
+
+## Open questions
+
+1. **Personal tokens narrowed to permissions only, for now?** Settled on 2026-11-01: yes, with organization and repository scopes later, since a Git token's common case is `repo.read` and `repo.push` everywhere its user reaches.
+2. **First-parent history in the Console for now?** Settled on 2026-11-01: yes; the full graph needs the Git server to walk history, which belongs with the code browsing that follows.
+3. **Does the push worker stay on the push's path?** Settled on 2026-11-01: no. A synchronous call kept the push worker from scaling to zero and failed every push while it was down, so the Git server commits the push's refs, pack and commits itself, and the push worker claims the push later from PostgreSQL. Only what can wait (authors' principals, then branch status, events and jobs) waits for it.
+
+Cobranch is a Kfirs project, created by Arik Kfir.

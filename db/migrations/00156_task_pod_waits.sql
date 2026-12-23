@@ -2,7 +2,7 @@
 -- A task's newest pod that the cluster took and hasn't started is kept on its pod's row, as a running run's is on the
 -- run (00152): since when it waits, what its members read, the cluster's message, which operators read, when the task's
 -- timeout fails it if it still waits, and when it had waited long enough to be stalled, which event task.stalled then
--- says (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A pod the cluster doesn't
+-- says (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "A pod the cluster doesn't
 -- start").
 ALTER TABLE agent_task_pods ADD COLUMN wait_since timestamptz,
     ADD COLUMN wait_reason text NOT NULL DEFAULT '',

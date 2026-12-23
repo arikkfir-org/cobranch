@@ -29,7 +29,7 @@ const PermRunJobs = "jobs.run"
 const MaxRunsPage = 100
 
 // Run is one run of a repository's job: at a commit and ref, for the event that queued it, of the job's definition as
-// it was then (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A run's life").
+// it was then (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "A run's life").
 type Run struct {
 	ID uuid.UUID
 	// RepoID is its repository's, and OrgID that repository's organization's, in whose job namespace its pod runs.

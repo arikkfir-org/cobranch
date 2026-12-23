@@ -1,7 +1,7 @@
 -- Delivery reconciles an environment as an operator does: it compares what the environment's cluster holds with its
 -- last render every drift interval, applies the render again when they differ, tries a failed delivery again with a
 -- growing delay, and gives up after the installation's retries, in error, until a new commit or a member's Sync now
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "The state
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.mdx, "The state
 -- machine"). An environment keeps what that takes: error beside Synced and Out of sync, how many of its deliveries
 -- failed in a row and why the last did, when the next try is due, when it was last compared, and how often its target
 -- has it compared, as the default branch's /cobranch.yaml says (null leaves it to the installation). A delivery says

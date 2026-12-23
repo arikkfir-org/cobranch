@@ -1,6 +1,6 @@
 -- Git credentials: a short-lived password for one repository's Git over HTTPS, which any caller of the REST API asks for
 -- and which acts as that caller, through the credential that made it, held to Git on that repository
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/principals-and-permissions.md, "Git
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/principals-and-permissions.mdx, "Git
 -- credentials"). It ends within the hour, and at once when the credential that made it ends.
 
 -- +goose Up

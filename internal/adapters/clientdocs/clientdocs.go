@@ -1,7 +1,7 @@
 // Package clientdocs fetches the client documents of apps that sign in with OAuth, from the URLs that are their IDs:
 // over HTTPS, never into the cluster or another private range, checked at each address it dials rather than at the name
 // it resolved, following no redirect, within a few seconds and a few kilobytes
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Signing in with OAuth").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Signing in with OAuth").
 package clientdocs
 
 import (

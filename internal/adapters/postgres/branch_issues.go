@@ -15,7 +15,7 @@ import (
 )
 
 // The branches linked to issues
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "Branches"): a branch's link is a
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "Branches"): a branch's link is a
 // row of branch_issues, made by its name, by the push worker and by the creation of the issue it names, or by hand.
 // Each link moves its issue from Backlog or Todo to In progress, and the merge of a linked branch moves its issue to
 // Done, both for whoever linked or pushed.

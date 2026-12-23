@@ -56,7 +56,7 @@ type Grants interface {
 
 // Authorizer is the service layer's one authorizer: every check of a permission goes through it, and nothing is
 // cached between requests, so a revoked grant fails the very next one
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/principals-and-permissions.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/principals-and-permissions.mdx).
 type Authorizer struct {
 	grants Grants
 }

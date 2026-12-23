@@ -1,5 +1,5 @@
 -- Review comments: a review's comments are threads of the branch's chat, anchored to lines of the reviewed commit or
--- of its diff's base (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md,
+-- of its diff's base (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx,
 -- "Comments").
 -- +goose Up
 

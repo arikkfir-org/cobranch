@@ -1,6 +1,6 @@
 -- A Helm root whose chart isn't the commit's names it by its chart repository's name for it and the repository's
 -- address, or by its oci:// address, and by its version, which may be a range of versions
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Charts from repositories
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Charts from repositories
 -- and registries"). A delivery's Helm root keeps the chart as its claim planned it, and an environment's release keeps
 -- it as the delivery that recorded the release planned it. Every look, the controller reads which version a release's
 -- range admits now and compares it with the version the release was made from.

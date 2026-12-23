@@ -1,7 +1,7 @@
 {{- /* The repositories the operator lets deliver into this installation's cluster, each environment into a namespace
 the controller owns, as a ServiceAccount it makes there: in each such namespace, the controller binds itself to this
 role, which lets it act as the namespace's accounts, and nowhere else
-(https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "This installation's
+(https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "This installation's
 cluster"). */}}
 {{- if ne (include "cobranch.inClusterRepositories" .) "[]" }}
 ---

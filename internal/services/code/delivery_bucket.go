@@ -20,7 +20,7 @@ import (
 // files' paths; and Bucket, which of its environment's buckets it publishes to, by name.
 // It holds neither a bucket's URL nor credentials: a branch declares it, and a branch must not
 // say where files go or which secret goes there. A delivery syncs the files, it builds nothing
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.mdx).
 type BucketRoot struct {
 	Artifact     *jobs.TakenArtifact `json:"artifact"`
 	Bucket       string              `json:"bucket,omitempty"`

@@ -1,5 +1,5 @@
 -- Labels: an organization's labels, which its issues carry
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "Labels").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "Labels").
 -- +goose Up
 
 -- A label of an organization's: its name, unique in it whatever its case; one of five colours, which the Console draws

@@ -1,6 +1,6 @@
 // Package mirrorremote reaches mirrors' remotes with the git CLI, for the mirror worker: it lists a remote's refs and
 // pushes a repository's objects and ref commands to it, from a throwaway repository built from the bucket's packs
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "A sync" and "Network
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx, "A sync" and "Network
 // and safety"). Git is held to what a mirror needs: HTTPS and SSH only, no redirects, no credential helpers, no hooks
 // and no configuration but what each call gives it, and every connection it makes goes through a proxy that checks
 // the address it dials.

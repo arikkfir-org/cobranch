@@ -1,4 +1,4 @@
--- A mirror's lag (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md,
+-- A mirror's lag (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx,
 -- "API, data and events"): how long its remote has lacked what its repository holds, which the mirror worker's metrics
 -- report.
 -- +goose Up

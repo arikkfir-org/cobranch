@@ -4,7 +4,7 @@ import { avatar, icon } from "../lib/icons.js";
 import { go } from "../lib/router.js";
 import { base } from "../lib/state.js";
 
-// A username's address, /@username (docs/cobranch/designs/mentions.md, "A username's address"): a person's page
+// A username's address, /@username (docs/cobranch/designs/mentions.mdx, "A username's address"): a person's page
 // (Figma "Person"), or the way to an agent's, in its organization. Whoever the viewer may not see, and a username nobody
 // holds, read alike (Figma "Person · Not found"), so the address never says that a name is held. The router opens it
 // (lib/router.js), with draw rather than a default export, so it claims no path of its own among the Console's pages.

@@ -1,6 +1,6 @@
 -- A Helm root's pod installs its release through the controller's cluster route, never with a credential of the
 -- cluster's own: its token names its root, and the route serves the token only while that root, a Helm root, runs
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "The cluster route").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "The cluster route").
 -- +goose Up
 ALTER TABLE delivery_roots DROP CONSTRAINT delivery_roots_kind_check,
     ADD CONSTRAINT delivery_roots_kind_check CHECK (kind IN ('terraform', 'kubernetes', 'helm'));

@@ -3,7 +3,7 @@
 // request is served only while the token's root, a Helm root, runs, as the identity a delivery to that environment
 // applies as, and is cut once the root ends or its token expires. A root gets a bounded share of the controller: so
 // many requests and watches at once, and bodies up to a size
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "The cluster route").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "The cluster route").
 package clusterroute
 
 import (

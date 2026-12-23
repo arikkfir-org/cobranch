@@ -1,5 +1,5 @@
 -- Agents and their tasks: an agent is a principal its organization owns, and a task is work a principal assigns it,
--- which does no more than both of them may (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md,
+-- which does no more than both of them may (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx,
 -- "Agents" and "Tasks"). Nothing runs a task yet: tasks wait Queued until the controller runs them.
 -- +goose Up
 

@@ -1,5 +1,5 @@
 -- Reviews: people's and agents' verdicts on commits, which a branch's merge requirements can require
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "Reviews").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "Reviews").
 -- +goose Up
 
 -- A review a principal submitted on a commit: approved, changes requested or neutral, with what they wrote. It belongs

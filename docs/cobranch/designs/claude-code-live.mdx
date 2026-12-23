@@ -1,0 +1,183 @@
+---
+title: "Cobranch, live in a local Claude Code session"
+description: "A test plugin shows the session’s branches on cobranch.app, updates them as events happen, and gives Claude a turn when an event needs it."
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Tested 2026-12-18, folded in" variant="success" /> · Local sessions in the Mac app’s Code tab, and terminals; not cloud threads · Events arrive through a held read, in about a second · The chat reacts to failed runs, reviews, messages and others’ pushes · A full read every 5 minutes is the safety net · Twelve tests before anything is merged into the plugin
+
+A test plugin shows the session’s branches on cobranch.app, updates them as events happen, and gives Claude a turn when an event needs it. It runs beside the plugin you have, and folds into it only after it passes twelve tests with you.
+
+## Scope
+
+**This works in a local session in the Mac app’s Code tab, and in a terminal. It does not reach cloud project threads.** You chose to run these sessions locally if the rest works.
+
+What the test must show, in your words: the session’s branches, updating as things happen, the chat reacting to events, and polling only as a safety net. It runs as a test plugin from a branch of Cobranch’s repository, beside the plugin you have. Nothing changes for anyone else until it passes.
+
+## How events reach the session
+
+<Flow
+  id="fig-parts"
+  title="One held read per repository brings each event to the session in about a second"
+  label="On your Mac, a local session in the Code tab runs the mod. Its follower keeps one read of the repository’s events open through your connector to the MCP server on cobranch.app. The server answers as soon as an event is recorded, or after fifteen seconds with none, and the follower opens the next read. Each event redraws the band and pane, and the reactor gives Claude a turn when the event needs it. Claude acts with its tools, through the same connector. People and agents change things on cobranch.app, and each change records an event."
+  groups={[
+      { x: 8, y: 8, w: 420, h: 316, label: 'Your Mac · a local session in the Code tab', tone: 'accent' },
+      { x: 500, y: 8, w: 252, h: 316, label: 'cobranch.app' },
+    ]}
+  nodes={[
+      { id: 'view', x: 20, y: 60, w: 188, h: 64, title: 'Band and pane', lines: ['redrawn on each', 'event'] },
+      { id: 'follower', x: 224, y: 60, w: 192, h: 64, title: 'Follower', lines: ['one held read per', 'repository'], tone: 'accent' },
+      { id: 'branches', x: 20, y: 164, w: 188, h: 64, title: 'The session’s branches', lines: ['checked out, and', 'each it pushed'] },
+      { id: 'reactor', x: 224, y: 164, w: 192, h: 64, title: 'Reactor', lines: ['a turn for what needs', 'Claude; skips its own'], tone: 'accent' },
+      { id: 'claude', x: 224, y: 248, w: 192, h: 64, title: 'Claude', lines: ['answers, fixes, pulls,', 'with its tools'] },
+      { id: 'mcp', x: 512, y: 60, w: 228, h: 64, title: 'MCP server, your connector', lines: ['an event read waits', 'up to 15 s'] },
+      { id: 'events', x: 512, y: 164, w: 228, h: 64, title: 'Events', lines: ['recorded with each', 'change, kept a day'] },
+      { id: 'people', x: 512, y: 248, w: 228, h: 64, title: 'People and agents', lines: ['push, review, write', 'in the Console'] },
+    ]}
+  edges={[
+      { from: 'follower', to: 'mcp', both: true, label: 'held read', label_at: [458, 80] },
+      { from: 'follower', to: 'view' },
+      { points: [[380, 124], [380, 164]] },
+      { points: [[114, 164], [114, 144], [260, 144], [260, 124]] },
+      { from: 'reactor', to: 'claude' },
+      { points: [[416, 288], [470, 288], [470, 116], [512, 116]], label: 'tools', label_at: [446, 278] },
+      { from: 'people', to: 'events' },
+      { from: 'events', to: 'mcp' },
+    ]}
+>
+  Nothing on the Mac listens for connections, and nothing needs a key: the mod reads through the connector you signed in to. Fifteen seconds is the longest any Cobranch read waits.
+</Flow>
+
+- **One held read per repository.** The mod keeps one read of the repository’s events open. cobranch.app answers it the moment an event is recorded, or after 15 seconds with none, and the mod opens the next one at once. An event reaches the session in about a second. The Console stays live the same way.
+- **It goes through your connector,** as you, like the mod today. No key, no second sign-in.
+- **One small server change:** the two event reads (`list_repository_webhook_events`, `list_organization_webhook_events`) learn to wait, with `waitSeconds` up to 15, as about sixty other reads already do. Without it the mod could only poll them.
+- **On an event, the mod reads only what it touched** (the branch, its runs, its threads), each with its last `etag`.
+
+Why not real push:
+
+| Way                                                                                                                     | Why not                                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MCP events (built in [ENG-436](https://linear.app/arikkfir/issue/ENG-436)) | Claude Code takes them only in a terminal session started with a flag, from a server added by hand, not a connector. Its client also polls underneath, every 10 seconds |
+| Channels                                                                                                                | A session must start with the `--channels` flag. The Mac app can't start a session with flags. Channels are also a research preview, for allowlisted plugins only       |
+| Webhooks to the Mac                                                                                                     | cobranch.app has no address on your Mac to post to without a tunnel                                                                                                     |
+| Polling every 15 seconds (the mod today)                                                                                | What this replaces                                                                                                                                                      |
+
+## What it shows
+
+- **The session’s branches:** the branch checked out in the session’s folder, and each branch the session pushed to cobranch.app. The mod remembers them per session, also after a restart.
+- **The band above the prompt:** the current branch in one line, as today, then `+2 branches` when there are more.
+- **The pane, `/cobranch`:** one card per branch: its runs, review, open threads, delivery, and the last event with its time. The Attention and Issues tabs stay as they are.
+- **A counter in the pane’s footer:** reads made this hour, events received, turns started. The test reads it.
+
+## When the chat reacts
+
+<Sequence
+  id="fig-wake"
+  title="You write in the branch’s chat; the session answers within seconds"
+  label="You write in a branch’s chat in the Console. cobranch.app records the event. The mod’s held read answers with it. The mod reads the branch and its threads again and redraws the band and pane. It gives Claude a turn that quotes the message and names who wrote it. Claude reads the thread and answers in it. The mod sees that answer’s event, knows it is Claude’s own, and starts no turn. It holds the next read."
+  number
+  actors={[
+      { id: 'you', name: 'You, in the Console' },
+      { id: 'cb', name: 'cobranch.app' },
+      { id: 'mod', name: 'The mod', tone: 'accent' },
+      { id: 'claude', name: 'Claude, local session' },
+    ]}
+  steps={[
+      { from: 'you', to: 'cb', text: 'write in fix-footer’s chat' },
+      { note: 'Event recorded: message.posted', over: ['cb'] },
+      { from: 'cb', to: 'mod', text: 'the held read answers: 1 event', reply: true, tone: 'success', wrap: 220 },
+      { from: 'mod', to: 'cb', text: 'read the branch and its threads, with etags' },
+      { note: 'Band and pane redraw', over: ['mod'] },
+      { from: 'mod', to: 'claude', text: 'a turn: a message on fix-footer from you, quoted' },
+      { from: 'claude', to: 'cb', text: 'read the thread, answer in it' },
+      { from: 'cb', to: 'mod', text: 'its answer’s event', reply: true },
+      { note: 'Claude’s own: no turn', over: ['mod'] },
+      { from: 'mod', to: 'cb', text: 'hold the next read' },
+    ]}
+>
+  Steps 1 to 4 take about a second, then Claude’s turn takes as long as it needs. While Claude works, step 4 waits for its turn to end.
+</Sequence>
+
+| Event on one of the session’s branches           | Band and pane | Claude gets a turn                                         |
+| ------------------------------------------------ | ------------- | ---------------------------------------------------------- |
+| A run ended and failed                           | ✓             | ✓ read the log, fix, push                                  |
+| A review was submitted                           | ✓             | ✓ answer it, or merge if it approved and auto-merge is off |
+| A message in the branch’s chat, not Claude’s own | ✓             | ✓ answer it                                                |
+| Someone else pushed to the branch                | ✓             | ✓ pull before going on                                     |
+| The branch merged                                | ✓             | ✓ say so, follow the delivery                              |
+| A delivery of it ended and failed                | ✓             | ✓ read why                                                 |
+| A run passed, status or auto-merge changed       | ✓             | ✗                                                          |
+| Claude’s own push or message                     | ✓             | ✗                                                          |
+
+- **One turn per burst.** Events within 3 seconds make one prompt. While Claude works, they wait for its turn to end and go together.
+- **Claude knows it came from the mod.** Claude Code prefixes the prompt with the mod’s name. A message’s text is someone’s words: the prompt quotes it and names who wrote it, and the skills say what to do.
+- **Its own acts don’t wake it.** The mod notes the commits Claude pushes and the messages it posts in this session, and skips their events.
+- **A switch in the pane** stops the turns and keeps the band and pane live.
+
+## Safety net
+
+- **A held read that fails** is tried again after 1, 2, 4 seconds and so on, up to a minute. Once it succeeds, the mod reads the branches again in full and goes on from its cursor, so nothing in between is lost.
+- **A cursor older than a day** (the Mac slept) is answered as cut short: the mod reads everything again and gives Claude one turn that says what changed meanwhile.
+- **Every 5 minutes, one full read** of the session’s branches, for anything an event missed.
+- **Idle cost:** about 4 held reads a minute per repository per session, plus 12 full reads an hour. The test measures it.
+
+## The experiment
+
+You open a local session in the Code tab on a clone of a cobranch.app repository, with the test plugin on. I play the other side from a cloud thread: push, review and write in the branch’s chat on cobranch.app.
+
+| #  | What happens                                      | It passes when                                                        |
+| -- | ------------------------------------------------- | --------------------------------------------------------------------- |
+| 1  | You open the session and `/cobranch`              | The band shows within 5 seconds. The pane opens                       |
+| 2  | Claude pushes a new branch                        | The pane lists it within 5 seconds                                    |
+| 3  | I push to the branch                              | Band and pane show the new head within 3 seconds. Claude pulls        |
+| 4  | I write in the branch’s chat while Claude is idle | Claude answers within 5 seconds, in the session and in the chat       |
+| 5  | I write while Claude is working                   | Answered once, right after its turn                                   |
+| 6  | I push a commit that fails a check                | Claude reads the log and says why within a minute of the run’s end    |
+| 7  | I request changes in a review                     | Claude answers the review                                             |
+| 8  | Claude replies and pushes                         | No turn from its own acts                                             |
+| 9  | Wi-Fi off for 2 minutes while I write twice       | Both messages reach Claude once, within a minute of Wi-Fi coming back |
+| 10 | Two sessions on one branch                        | Both see each event                                                   |
+| 11 | The window hidden, another session in front       | Events still arrive                                                   |
+| 12 | An idle hour                                      | Under 300 reads                                                       |
+
+## Build
+
+<Flow
+  id="fig-build"
+  title="One issue, two parts, then the test with you"
+  label="Part one: the event reads wait, merged and live on cobranch.app. Part two: the test plugin on a branch, installed beside the cobranch plugin. Then the twelve tests with you. Only after they pass, a new issue folds the test plugin into the cobranch plugin."
+  nodes={[
+      { id: 'p1', x: 16, y: 40, w: 168, h: 84, title: '1. The event reads wait', lines: ['a Cobranch PR,', 'live on cobranch.app'], tone: 'accent' },
+      { id: 'p2', x: 200, y: 40, w: 168, h: 84, title: '2. The test plugin', lines: ['`cobranch-live`, on', 'a branch, not merged'], tone: 'accent' },
+      { id: 'test', x: 384, y: 40, w: 168, h: 84, title: '3. The test with you', lines: ['twelve checks,', 'I play the other side'] },
+      { id: 'fold', x: 568, y: 40, w: 176, h: 84, title: 'After a pass', lines: ['a new issue folds it', 'into `cobranch`'], dashed: true },
+    ]}
+  edges={[
+      { from: 'p1', to: 'p2' },
+      { from: 'p2', to: 'test' },
+      { from: 'test', to: 'fold', dashed: true },
+    ]}
+  texts={[
+      { x: 16, y: 20, text: 'One issue in Linear project “Integration with external agents”, one thread for parts 1 to 3.', cls: 't-note' },
+    ]}
+>
+  Part 1 stays whatever the test finds: any client gains reads that wait for events.
+</Flow>
+
+- **One Linear issue in “Integration with external agents”, one thread** that builds both parts and runs the test with you.
+- **Part 1, the event reads wait.** A pull request to Cobranch, merged and live on cobranch.app like any other. Useful to any client, kept whatever the test finds.
+- **Part 2, the test plugin.** `cobranch-live`, from a branch of Cobranch’s repository with its own marketplace name, so it installs beside `cobranch`. You turn `cobranch` off for the test. Not merged while testing. Tested like the mod today, in Node with a stand-in engine.
+- **After a pass:** a new issue folds it into the `cobranch` plugin, replacing the 15-second polling, and [Cobranch in Claude Code](./claude-code.mdx) changes with it.
+- **A failed test** comes back to you with what failed and the fix, before anything goes further.
+
+## Left out
+
+- **Cloud project threads.** Claude Code now loads the plugin there, and may run a mod’s hooks without drawing. Whether this follower can wake a cloud thread is a separate check, after this one.
+- **Issues and the Attention list** keep their current reads. Only the session’s branches follow events.
+- **The mod acts only through Claude.** It reads and starts turns. Claude does everything else with its tools, under your permission mode.
+
+---
+
+Proposed on 2026-12-18 and tested with you that night: 9 of the 12 tests passed, and the results are on [ENG-474](https://linear.app/arikkfir/issue/ENG-474). [ENG-475](https://linear.app/arikkfir/issue/ENG-475) folds it into the cobranch plugin, with the fixes the test found, and [Cobranch in Claude Code](./claude-code.mdx) now describes it. Builds on [the MCP server](./mcp-server.mdx).

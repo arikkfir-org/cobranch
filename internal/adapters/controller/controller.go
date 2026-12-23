@@ -2,9 +2,9 @@
 // on each poll it starts every queued one it can claim, then follows those that work to their end; every minute it
 // queues the schedules' runs, and every sweep it cleans up after what ended otherwise. Any number of replicas may run
 // it: each claims under a lease, and ending one twice ends it once
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A run's life",
-// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "The agent's pod", and
-// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "A delivery's life").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "A run's life",
+// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "The agent's pod", and
+// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "A delivery's life").
 package controller
 
 import (

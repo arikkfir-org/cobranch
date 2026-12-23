@@ -17,7 +17,7 @@ import (
 )
 
 // queueRefusal is what a push that moves the default branch gets, unless the queue lands a candidate or the pusher
-// may bypass it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md, "Only the
+// may bypass it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.mdx, "Only the
 // queue moves main").
 const queueRefusal = git.DefaultBranch + " merges through its merge queue: add your branch to the queue instead"
 

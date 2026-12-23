@@ -19,7 +19,7 @@ const maxUsernameTries = 1000
 
 // freeUsername is the first of base, base-2, base-3 and on (auth.NumberedUsername) that nobody holds and that isn't
 // reserved, for a new principal to take in q's transaction
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.md, "A username").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.mdx, "A username").
 func freeUsername(ctx context.Context, q *queries.Queries, base string) (string, error) {
 	for n := 1; n <= maxUsernameTries; n++ {
 		candidate := base

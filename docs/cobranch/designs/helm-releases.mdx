@@ -1,0 +1,234 @@
+---
+title: Helm releases
+description: A Helm root becomes a real Helm release.
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Agreed 2026-12-15" variant="success" /> · Changes the `helm` roots of [delivery](./delivery.mdx) and [delivery reconciliation](./delivery-reconciliation.mdx#cobranchyaml) · Three slices: [ENG-428](https://linear.app/arikkfir/issue/ENG-428), [ENG-429](https://linear.app/arikkfir/issue/ENG-429), [ENG-430](https://linear.app/arikkfir/issue/ENG-430)
+
+A Helm root becomes a real Helm release: Cobranch runs Helm’s own install and upgrade, from a chart of the repository, a chart repository or a registry, so the cluster holds what a person running Helm by hand would have left there. Cobranch adds what Helm lacks: it runs on every push, sees drift, and removes the release with its branch.
+
+## What changes
+
+<Flow
+  id="fig-compare"
+  title="Today Cobranch renders a chart and applies the result; in this design Helm installs it"
+  label="Today a Helm root is rendered in a pod as helm template would, and the controller applies the rendered objects itself: the cluster holds objects and no release. In this design the root’s pod runs Helm’s own upgrade and install through Cobranch, and the cluster holds a Helm release with its revisions, its hooks run, beside its objects."
+  groups={[
+      { x: 8, y: 8, w: 744, h: 124, label: 'Today: a render', tone: 'muted' },
+      { x: 8, y: 148, w: 744, h: 124, label: 'This design: a release', tone: 'success' },
+    ]}
+  nodes={[
+      { id: 'c1', x: 24, y: 48, w: 150, h: 56, title: 'Chart', lines: ['a directory of the commit'] },
+      { id: 'p1', x: 214, y: 48, w: 170, h: 56, title: 'Pod renders', lines: ['as `helm template`'] },
+      { id: 'k1', x: 424, y: 48, w: 140, h: 56, title: 'Controller', lines: ['applies the objects'] },
+      { id: 'o1', kind: 'store', x: 604, y: 48, w: 132, h: 56, title: 'Objects', lines: ['no release'], tone: 'muted' },
+      { id: 'c2', x: 24, y: 188, w: 150, h: 56, title: 'Chart', lines: ['commit, repository', 'or registry'] },
+      { id: 'p2', x: 214, y: 188, w: 170, h: 56, title: 'Pod runs Helm', lines: ['`upgrade --install`'], tone: 'accent' },
+      { id: 'k2', x: 424, y: 188, w: 140, h: 56, title: 'Cobranch’s route', lines: ['as the delivery identity'] },
+      { id: 'o2', kind: 'store', x: 604, y: 188, w: 132, h: 56, title: 'A release', lines: ['revisions, hooks'], tone: 'success' },
+    ]}
+  edges={[
+      { from: 'c1', to: 'p1' },
+      { from: 'p1', to: 'k1' },
+      { from: 'k1', to: 'o1' },
+      { from: 'c2', to: 'p2' },
+      { from: 'p2', to: 'k2' },
+      { from: 'k2', to: 'o2' },
+    ]}
+  height={284}
+>
+  After this, `helm list` in the cluster shows what Cobranch delivered, and nobody has to learn how Cobranch’s Helm differs from Helm.
+</Flow>
+
+|                                                  | Today                                                                                | This design                                                                                          |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| What a `helm` root is                            | A render: the chart's templates, as `helm template` writes them, applied by Cobranch | **A Helm release**, installed and upgraded by Helm's own `upgrade --install`                         |
+| Charts                                           | Only a directory of the repository                                                   | A directory, **a chart repository or an OCI registry**, at a pinned version or the newest in a range |
+| Hooks, `NOTES.txt`, `lookup`                     | Left out                                                                             | **All work**, as Helm runs them                                                                      |
+| `helm list`, `history`, `get values`, `rollback` | Show nothing                                                                         | **Show the release**, since it is one                                                                |
+| Namespace                                        | The environment's                                                                    | The environment's, or **the root's own**                                                             |
+| Drift, dry mode, health, teardown                | Cobranch's                                                                           | Cobranch's still, **on top of the release**                                                          |
+
+A person who knows Helm knows what a Helm root does: what `helm upgrade --install` would do with the same chart, version and values. Cobranch adds when it runs (every push, and on drift), where (each environment), and as whom (the environment's delivery identity).
+
+## `/cobranch.yaml`
+
+```
+# /cobranch.yaml
+delivery:
+  roots:
+    helm:
+      ingress:                               # a chart from a chart repository
+        chart: traefik
+        repository: https://traefik.github.io/charts
+        version: 42.0.0                      # required: an exact version or a range
+        namespace: traefik                   # the release's; the environment's by default
+        createNamespace: true
+        valuesFiles: [deploy/traefik/values.yaml]
+        adopt: true                          # the first install may take objects that exist
+      metrics:                               # a chart from an OCI registry
+        chart: oci://registry.example.com/charts/metrics
+        version: ^1.4                          # a range: the newest 1.x, 1.4.0 or later
+        dependsOn: [ingress]
+      api:                                   # a chart in this repository
+        path: deploy/chart
+        release: api                         # the chart directory's name by default
+        valuesFiles: [values.yaml, values-${environment}.yaml]
+        values:
+          image:
+            tag: ${commit}
+        timeout: 10m                         # Helm's own; 5m by default
+```
+
+- **One of `path` or `chart`.** `path` is a chart directory of the delivered commit. `chart` with `repository` is a chart of a chart repository; `chart: oci://…` is a chart of a registry. Both need `version`: an exact version, or a range as Helm reads one, such as `^1.4` or `>=1.2.0 <2.0.0`. A range installs the newest version it admits. It admits prereleases only when it names one: `>=0.0.0-0` admits `0.0.0-main.1860.gee5666a`, and `>=0.0.0` does not.
+- **`release`** is the release's name: by default the chart directory's name for a chart of the repository, as before releases, so a root that rendered keeps its name; the root's name for a chart of a repository or a registry. **`namespace`** is the release's namespace, the environment's `kubernetes.namespace` by default, and takes the variables.
+- **`createNamespace`** is Helm's `--create-namespace`.
+- **`valuesFiles` then `values`,** in that order, as `-f` then `--set` would be. Files are paths in the commit: relative to `path` for a chart of the repository, to the repository's root otherwise. Both take Cobranch's `${…}` variables, as today; a chart's templates never do.
+- **`adopt: true`** is Helm's `--take-ownership`, on the first install only ([Adoption](#adoption)).
+- **`timeout`** is Helm's `--timeout`: how long Helm waits for the release's objects and hooks.
+- **`dependsOn`** orders the root among the others, as for every kind ([delivery reconciliation](./delivery-reconciliation.mdx#roots-as-a-graph)).
+- **Nothing else of Helm's is a key yet.** Each further flag is added when someone needs it.
+
+## A delivery of a Helm root
+
+<Sequence
+  id="fig-deliver"
+  title="A Helm root’s pod runs Helm; every request to the cluster goes through Cobranch"
+  label="The controller starts the root’s pod with the root’s run token. The pod fetches the chart from the commit, a chart repository or a registry. Its Helm client reads the release through Cobranch’s route for this root, which forwards each request to the cluster as the environment’s delivery identity. Helm renders with the cluster’s capabilities, applies the objects, runs the hooks, waits, and writes the new revision, all through the route. The pod reports the revision, status, notes and objects to Cobranch, and the controller closes the route."
+  number
+  width={760}
+  actors={[
+      { id: 'c', name: 'Controller' },
+      { id: 'p', name: 'Root’s pod (Helm)', tone: 'accent' },
+      { id: 'r', name: 'Cobranch’s route' },
+      { id: 'k', name: 'Cluster' },
+    ]}
+  steps={[
+      { from: 'c', to: 'p', text: 'start, with the root’s run token', wrap: 170 },
+      { from: 'p', to: 'p', text: 'fetch the chart, merge the values' },
+      { from: 'p', to: 'r', text: 'read the release', wrap: 150 },
+      { from: 'r', to: 'k', text: 'as the delivery identity', wrap: 150 },
+      { note: 'Nothing differs: the root ends in sync, with no new revision.', over: ['p', 'r'] },
+      { from: 'p', to: 'r', text: 'apply, hooks, wait, new revision', wrap: 150 },
+      { from: 'r', to: 'k', text: 'each request, forwarded', wrap: 150 },
+      { from: 'p', to: 'c', text: 'revision, status, notes, objects', wrap: 170 },
+      { note: 'The route closes when the root ends.', over: ['c', 'r'] },
+    ]}
+>
+  The pod holds no kubeconfig and no cluster token. What the chart may read or change is what the cluster’s RBAC gives the environment’s delivery identity.
+</Sequence>
+
+- **Helm runs in the root's pod,** the pod every root of a delivery already gets, in the job namespace. The pod runs Cobranch's own binary with Helm's library inside; no `helm` command of the repository's choosing, no plugins, no post-renderers.
+- **The pod fetches the chart:** from the commit, the chart repository or the registry. For a range, it first picks the newest version the range admits, with Helm's own code, and logs which. A chart of the repository with a `Chart.lock` gets its dependencies built from it first.
+- **The pod reaches the cluster only through Cobranch.** Its Helm client talks to a route of this delivery's root, which forwards each Kubernetes request to the environment's cluster as the environment's delivery identity, and only while the root runs. No kubeconfig and no cluster token enters the pod ([Decisions](#decisions), H1).
+- **Helm then does what it does:** reads the release, renders with the cluster's real capabilities and `lookup`, applies server-side, runs hooks, waits, writes the new revision.
+- **The pod reports the outcome:** the release's revision, status and notes, and the objects of its manifest, which Cobranch watches for health as it does any root's.
+- **A failed upgrade** leaves the release `failed`, as Helm does, and fails the root. The environment backs off and retries, then is in error, as for every kind. The next try upgrades again; nothing is rolled back unless the root says so later.
+
+## Observing: sync and drift
+
+Helm has no notion of drift. Cobranch adds it, with the rules every kind follows: observe, compare, apply.
+
+<Flow
+  id="fig-observe"
+  title="A Helm root is in sync when the release is the commit’s and the cluster is the release’s"
+  label="On every push, timer and Sync now, the root is observed. If the chart and values the commit asks for differ from the deployed revision’s, it is drift. Otherwise, if the release’s status is not deployed, it is drift. Otherwise, if the release’s manifest differs from the live objects, it is drift. Otherwise the root is in sync and nothing is changed. Drift is corrected by a Helm upgrade, which makes a new revision."
+  nodes={[
+      { id: 's', kind: 'pill', x: 250, y: 12, w: 260, h: 30, title: 'Push, timer or Sync now' },
+      { id: 'd1', kind: 'decision', x: 200, y: 62, w: 360, h: 80, title: 'Chart and values the same', lines: ['as the deployed revision’s?'] },
+      { id: 'd2', kind: 'decision', x: 200, y: 168, w: 360, h: 80, title: 'Release `deployed`, and its', lines: ['manifest matches the live objects?'] },
+      { id: 'ok', x: 250, y: 280, w: 260, h: 52, title: 'sync', lines: ['nothing changes, no revision'], tone: 'success' },
+      { id: 'dr', x: 600, y: 120, w: 150, h: 72, title: 'drift', lines: ['shown, then', 'Helm upgrades'], tone: 'warning' },
+    ]}
+  edges={[
+      { from: 's', to: 'd1' },
+      { from: 'd1', to: 'd2', label: 'yes' },
+      { from: 'd2', to: 'ok', label: 'yes' },
+      { points: [[560, 102], [675, 102], [675, 120]], label: 'no', label_at: [600, 94] },
+      { points: [[560, 208], [675, 208], [675, 192]], label: 'no', label_at: [600, 226] },
+    ]}
+  height={344}
+>
+  The same observe, compare, apply every kind of root follows. In dry mode the upgrade is Helm’s server dry run, and its report is the result.
+</Flow>
+
+- **Nothing differs, nothing happens.** A push that changes neither the chart nor the values makes no new revision, so `helm history` lists real changes only.
+- **Three things are compared:** the chart and values the commit asks for against those of the deployed revision; the release's status, which must be `deployed`; and the release's manifest against the live objects, by a server-side dry run, as Kubernetes roots are observed today.
+- **Any difference is drift,** shown with what differs, then corrected by an upgrade.
+- **A person's `helm upgrade` or `helm rollback` by hand is drift too:** the next look puts the commit's release back. Git stays the source of truth.
+- **The commit's version wins in both directions.** A commit with a lower version than the deployed one downgrades the release, within Helm's own limits: CRDs in `crds/` are not downgraded, and a chart that can't run on newer data fails as it would by hand.
+- **Hook objects are not observed,** since Helm keeps them out of the release's manifest.
+- **A range is read again on every look.** For a root whose `version` is a range, the controller reads the repository's `index.yaml` or the registry's tags, and downloads no chart. When the newest version the range admits differs from the release's, that is drift, as `chart metrics 1.5.0 is the newest in its range, the release has 1.4.2`. A source that fails at the look is no drift; the next look reads it again. A commit that pins an exact version stops it.
+- **Dry mode** runs Helm's server dry run and reports what would change. Hooks don't run.
+
+## Adoption
+
+| The first install finds                 | Without `adopt`                  | With `adopt: true`                                                                 |
+| --------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------- |
+| No object of the chart                  | Installs                         | Installs                                                                           |
+| Objects that exist and are no release's | Fails, as Helm does, naming them | **Takes them**, as `--take-ownership` does, then upgrades them to the chart        |
+| Objects of another release              | Fails                            | Takes them too: Helm doesn't tell these apart, so the root's author answers for it |
+
+- **Install hooks run on that first install,** since to Helm it is one.
+- **An object whose immutable field differs** from the chart's (a Deployment's selector) fails the install, as it would by hand.
+- **After the first revision `adopt` does nothing.**
+
+## Removal
+
+- **Deleting the branch, or dropping the root from the file, uninstalls the release** with Helm's `uninstall`, hooks included, in the graph's reverse order.
+- **What Helm leaves, Cobranch leaves:** CRDs from a chart's `crds/` directory, objects annotated `helm.sh/resource-policy: keep`, and a namespace `createNamespace` made.
+- **`main`'s environments are never torn down,** as today.
+
+## What stays Helm's own
+
+These are Helm's rules, not Cobranch's, and a Helm root keeps each of them:
+
+| Helm's rule                                                      | So in Cobranch                                                            |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Release state is Secrets in the release's namespace              | The environment's delivery identity needs to read and write Secrets there |
+| CRDs in `crds/` are installed once and never upgraded or deleted | The same. A chart that templates its CRDs upgrades them                   |
+| Field manager `helm`, server-side apply                          | The same, so a later `helm` by hand conflicts with nothing                |
+| Ten revisions of history kept                                    | The same                                                                  |
+| Tests (`helm test`) run on request                               | Not run by Cobranch                                                       |
+
+## Decisions
+
+|    | Decision                                                                                                                                                                                                                                                          | Rejected                                                                                                                                                                                                                                                                                              |
+| -- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H1 | Helm runs in the root's pod, and reaches the cluster through a route of Cobranch that acts as the environment's delivery identity                                                                                                                                 | **Helm inside the controller:** a chart's templates are repository content, and a heavy one would starve the controller every organization shares. **A kubeconfig in the pod:** the cluster credential would sit beside repository content, and this installation's own cluster has none to hand over |
+| H2 | One kind of Helm root. Today's render-only roots become releases on their next delivery, taking the objects they already applied                                                                                                                                  | Two kinds, `helm` and a render-only one: the "Cobranch does it differently" this design removes                                                                                                                                                                                                       |
+| H3 | An upgrade only when something differs                                                                                                                                                                                                                            | An upgrade on every push, as a script would: every push a revision, and hooks on every push                                                                                                                                                                                                           |
+| H4 | `version` is exact or a range. A range installs the newest version it admits, and the periodic look delivers again when that version changes. The owner chose this on 2026-12-18 ([ENG-457](https://linear.app/arikkfir/issue/ENG-457)); it reverses "exact only" | Exact only: a chart published on every push would need a commit for each version. The cost, accepted: the same commit can install different charts on different days                                                                                                                                  |
+| H5 | A hand `helm upgrade` or `rollback` is drift, and put back                                                                                                                                                                                                        | Leaving it: the cluster would no longer be what the commit says                                                                                                                                                                                                                                       |
+| H6 | Only public charts in slice 2; a private repository's or registry's credentials come when asked for                                                                                                                                                               | Designing credentials before anyone needs them                                                                                                                                                                                                                                                        |
+
+## Security and failure modes
+
+| What could go wrong                                                                                    | What holds it                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A chart's templates read the cluster through `lookup`                                                  | They read only what the environment's delivery identity may read: the route acts as it, and the cluster's RBAC decides                                                                                                                                                                                                                                                                                                                                 |
+| A pod uses the route for another environment, or after its root ended                                  | The route takes the root's own run token, serves that root's environment only, and closes when the root ends                                                                                                                                                                                                                                                                                                                                           |
+| A chart's hook runs something harmful                                                                  | A hook is an object the delivery identity may create, as any object of the chart is. Whoever may push to a delivered branch may already apply objects                                                                                                                                                                                                                                                                                                  |
+| A heavy or endless template                                                                            | It runs in the pod, under the pod's limits and the root's timeout, never in the controller                                                                                                                                                                                                                                                                                                                                                             |
+| A chart repository is down or serves another chart for the version                                     | The root fails and retries; the deployed release stays. An archive is checked against its index's digest and must hold the chart and version asked for. The chart's digest is recorded with each revision, so content that changed at its source under the same version is seen at the next delivery, which upgrades and says so; the periodic look downloads no chart and doesn't see it                                                              |
+| A range's source is down at the periodic look                                                          | No difference. The controller logs it and reads the source again at the next look                                                                                                                                                                                                                                                                                                                                                                      |
+| A repository's index sends the controller to an internal address                                       | The controller reads a source as the pod does: https only, every redirect too, no credentials, the same limits. It also refuses every address in `jobs.egress.except`, checked on the address it connects to                                                                                                                                                                                                                                           |
+| A root's Helm stops mid-upgrade: the route's process restarts, or a newer delivery replaces the root's | The release is left `failed` or `pending`. The controller tells the next root of the release when every earlier one last reached the cluster (when it, or its delivery, ended, past the 14 seconds within which the route cuts its requests; a request whose root the route can't check is cut too); the pod waits for that time, marks a revision pending since before it failed, and upgrades ([ENG-432](https://linear.app/arikkfir/issue/ENG-432)) |
+| A chart's notes print a secret its values hold                                                         | Notes are kept as Helm rendered them and shown to whoever may read the environment's deliveries, members only, never visitors, as `helm status` shows them to whoever may read the release. A chart that prints a secret in its notes shows it to them                                                                                                                                                                                                 |
+
+## Slices
+
+| Slice                                                                                              | What it delivers                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 · Helm roots are releases · [ENG-428](https://linear.app/arikkfir/issue/ENG-428)                 | The cluster route, Helm's `upgrade --install` in the root's pod for charts of the repository, `release`, `namespace`, `createNamespace`, `adopt`, `timeout`, observing and drift, dry mode, uninstall; today's render-only roots move over; the delivery design and its snapshot corrected                                                                                                     |
+| 2 · Charts from repositories and registries · [ENG-429](https://linear.app/arikkfir/issue/ENG-429) | `chart`, `repository`, `version`, public charts over https only; the fetched archive's address and digest logged, and the chart's digest recorded; a version whose content changed at its source seen at the next delivery, not by the periodic look; a chart of the commit's dependencies built from its `Chart.lock`, as `helm dependency build` would; environments' renders name the chart |
+| 3 · The release in the Console · [ENG-430](https://linear.app/arikkfir/issue/ENG-430)              | A Helm root on the delivery and environment pages shows its release, revision, chart version and notes (Figma first)                                                                                                                                                                                                                                                                           |
+| 4 · A version range · [ENG-457](https://linear.app/arikkfir/issue/ENG-457)                         | `version` takes a range as Helm reads one; the pod installs the newest version it admits and logs it; the periodic look reads the index or the tags, downloads no chart, and delivers when the newest version differs from the release's                                                                                                                                                       |
+
+## Open questions
+
+None. The owner agreed the three that were open on 2026-12-15: Helm runs in the root's pod, through Cobranch's route (H1); there is one kind of Helm root (H2); and a hand `helm rollback` is put back (H5).
+

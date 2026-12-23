@@ -1,6 +1,6 @@
 -- Webhooks that watch some branches and issues: a webhook may list branch names and issue numbers, and then it gets
 -- only the events that concern one of them, so a receiver that follows a few branches isn't posted every event of its
--- organization (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Events").
+-- organization (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Events").
 -- A webhook with neither list gets every event of its kinds, as before.
 -- +goose Up
 

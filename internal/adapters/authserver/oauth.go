@@ -15,7 +15,7 @@ import (
 )
 
 // oauthRoutes adds OAuth's endpoints to mux, for an Auth server that authorizes apps
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Signing in with OAuth"):
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Signing in with OAuth"):
 //
 //   - GET /.well-known/oauth-authorization-server: the authorization server's metadata (RFC 8414).
 //   - GET /authorize: an app's authorization request, which sends the browser to the Console's consent page,

@@ -1,5 +1,5 @@
 -- A Helm root is a Helm release, which Helm installs, upgrades and uninstalls in the root's pod through the cluster
--- route (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Helm releases"). A
+-- route (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Helm releases"). A
 -- delivery's Helm root keeps its release, as its claim planned it, and what its pod reported of it; an environment
 -- keeps each release its deliveries installed, which the controller compares with the cluster and a teardown
 -- uninstalls.

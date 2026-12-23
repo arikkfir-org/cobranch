@@ -2,7 +2,7 @@
 // before the first is applied, then server-side applied as Cobranch's field manager with its environment's label, CRDs
 // first and the rest in Helm's install order; what the previous inventory held and the new one doesn't is pruned; and
 // each object's health follows the kstatus rules
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Applying"). The controller
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Applying"). The controller
 // uses it with a client of the target: impersonating a listed repository's account in the installation's own cluster,
 // or through a target's kubeconfig in another. Either way the cluster's RBAC for that identity bounds what applies.
 package cluster

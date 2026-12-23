@@ -1,5 +1,5 @@
 # The webhooks of an organization and of its repositories: where Cobranch posts their events, signed, and how each post
-# went (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Events").
+# went (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Events").
 
 extend type Organization {
   "The organization's own webhooks, which get its repositories' events too, never with their headers' values or signing secrets; takes webhooks.manage at the organization."

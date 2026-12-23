@@ -1,6 +1,6 @@
 -- Live organization settings: the rows Settings' Agents, Members, Roles and API keys show notify channel
 -- cobranch_changes (00066) with their organization as their transaction commits, so the servers that follow those
--- pages read them again (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Live
+-- pages read them again (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Live
 -- settings"). A grant names its organization through its scope, and a repository grant its repository too; an API
 -- key's secret names its key's organization.
 

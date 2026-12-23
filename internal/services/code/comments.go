@@ -18,7 +18,7 @@ import (
 
 // Anchor points at lines StartLine to EndLine, from 1, of the file at Path of commit SHA: a chat thread's, which stays
 // there when the branch moves on, and so a review comment's
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "Comments").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "Comments").
 type Anchor struct {
 	SHA       string
 	Path      string

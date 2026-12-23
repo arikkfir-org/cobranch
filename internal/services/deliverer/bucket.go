@@ -15,7 +15,7 @@ import (
 
 // Buckets are the bucket roots a delivery's pods publish, as its claim planned them: the commit whose roots these
 // are, and the roots, in order
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.mdx).
 type Buckets struct {
 	Commit string                `json:"commit"`
 	Roots  []delivery.BucketRoot `json:"roots"`

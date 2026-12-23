@@ -1,5 +1,5 @@
 -- Automatic archiving: Cobranch archives a repository's branches by the policy its default branch's /cobranch.yaml
--- sets (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "The policy"), so
+-- sets (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "The policy"), so
 -- a branch may be archived for being merged or for being left idle, and by Cobranch itself.
 -- +goose Up
 

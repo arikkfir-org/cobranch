@@ -1,5 +1,5 @@
 -- A delivery's page says what a Kubernetes or Helm root's apply did to each object
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "What an apply did"): the
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "What an apply did"): the
 -- environment's inventory holds what it holds now, and nothing of an object a delivery pruned.
 
 -- +goose Up

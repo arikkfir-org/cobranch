@@ -37,8 +37,8 @@ const remoteDialTimeout = 30 * time.Second
 
 // runMirrorWorker syncs the mirrors that are due to their remotes, scans the publication checks that are due, and
 // serves the health endpoints, until ctx ends
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "A sync";
-// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md, "The scan").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx, "A sync";
+// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx, "The scan").
 func runMirrorWorker(ctx context.Context, logs io.Writer) error {
 	flush, err := telemetry.Setup(ctx, logs, "mirror-worker", buildinfo.Version())
 	if err != nil {

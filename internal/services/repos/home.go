@@ -46,7 +46,7 @@ type HomeGroup struct {
 
 // Home is the installation's home as a viewer sees it: the repositories they read through a grant of their own, then
 // the public ones that were pushed to and those leave out, each newest push first
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/homepage.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/homepage.mdx).
 type Home struct {
 	Yours  HomeGroup
 	Public HomeGroup

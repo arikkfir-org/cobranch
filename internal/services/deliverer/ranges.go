@@ -30,7 +30,7 @@ type chartBackoff struct {
 // release was made from another version than the newest its root's range admits now (newerCharts). The controller runs it every
 // VersionRangeInterval, apart from the drift look, so that a chart pushed into a range starts delivering within that
 // interval. A chart whose read failed, or outlasted the interval, is left alone until its backoff ends
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "A version range").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "A version range").
 func (s *Service) FollowRanges(ctx context.Context) (err error) {
 	ctx, span := tracer.Start(ctx, "deliverer.Service.FollowRanges")
 	defer span.End()

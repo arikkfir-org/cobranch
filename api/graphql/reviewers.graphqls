@@ -1,6 +1,6 @@
 # The reviewers of an organization and of its repositories: agents that review pushes, each picking them by repository,
 # branch and path patterns and anti-patterns, with instructions of its own
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.md).
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.mdx).
 
 extend type Organization {
   "The organization's reviewers, oldest first; takes org.read of the viewer's own."

@@ -1,5 +1,5 @@
 # Usage: what users and organizations take of what the installation's limits cap
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.md, "The Console", "An organization's figures").
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.mdx, "The Console", "An organization's figures").
 
 "An integer that may pass GraphQL's 32-bit Int, such as a number of bytes: a JSON number."
 scalar Int64

@@ -1,7 +1,7 @@
 // Package orgs is the domain of organizations: creating one, its settings, its members, and the invitations and join
 // requests that make members. It knows nothing of HTTP or PostgreSQL: adapters bring those through its port, Store,
 // and every permission check goes through sign-in's authorizer
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md, "Organizations").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx, "Organizations").
 package orgs
 
 import (

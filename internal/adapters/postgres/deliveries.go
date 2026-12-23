@@ -22,7 +22,7 @@ import (
 
 // queueDeliveries queues, in the transaction of the push that moved e's branch, a delivery of e's commit to each of
 // the branch's environments: one per target of the default branch's /cobranch.yaml whose patterns match the branch,
-// made on its first delivery (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md,
+// made on its first delivery (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx,
 // "Targets and environments"). Its roots come from the file at e's commit, which must still be the branch's head. Each
 // delivery sets its target's annotation, delivery/<target>, on the commit, whose branches then get their status worked
 // out again. A push into the default branch also follows its targets to the other branches (retarget). Its caller

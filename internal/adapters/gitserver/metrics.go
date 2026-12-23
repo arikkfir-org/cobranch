@@ -38,7 +38,7 @@ const (
 )
 
 // metrics are the Git server's instruments: what each throwaway repository costs, and how the pack cache does
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/monitoring.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/monitoring.mdx).
 type metrics struct {
 	workspaceDuration metric.Float64Histogram
 	workspaceSize     metric.Int64Histogram

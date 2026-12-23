@@ -1,5 +1,5 @@
 # Cobranch's Admin API, which the Back-office calls, written first: internal/adapters/adminapi generates its server from
-# it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.md). Every operation checks
+# it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.mdx). Every operation checks
 # ordinary permissions at the installation, as the other APIs check theirs.
 openapi: 3.1.0
 info:

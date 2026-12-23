@@ -1,6 +1,6 @@
 -- Live repository pages: the tables a repository's code and CI pages show name the repository as well as the
 -- organization when a row changes, so that a repository's followers wake for its own changes alone
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/console.md, "Live pages"). 00069's
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/console.mdx, "Live pages"). 00069's
 -- triggers on them named only the organization, which its pages follow.
 
 -- +goose Up

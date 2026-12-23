@@ -22,7 +22,7 @@ const IconsPerPass = 100
 const MaxIconREADME = 16 << 10
 
 // IconStore keeps the repositories' icons, which their organizations' default models pick from their READMEs
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repository-icons.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repository-icons.mdx).
 type IconStore interface {
 	// IconsDue lists at most limit repositories whose icon is due to be picked again: main moved past the commit it was
 	// last picked at, or it never was, or its README was read but its organization's default model is no longer the

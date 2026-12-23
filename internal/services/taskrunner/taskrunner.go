@@ -3,7 +3,7 @@
 // token while the task runs; starts a pod that died again, at most three times; stops the pod of a task that waited
 // too long for an answer, and starts its next once one comes; and fails a task whose pods keep dying or that outlives
 // its timeout. It reaches the tasks, the cluster and the secrets only through its ports
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "The agent's pod").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "The agent's pod").
 package taskrunner
 
 import (

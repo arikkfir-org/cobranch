@@ -1,7 +1,7 @@
 // Package delivery is the domain of Cobranch's built-in GitOps: which targets a branch's environments deliver to, and
 // what a delivery renders for one of them, from the delivery key of /cobranch.yaml. It knows nothing of Helm,
 // Kustomize or Kubernetes: adapters render and apply what it plans
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx).
 package delivery
 
 import (

@@ -6,7 +6,7 @@ import (
 )
 
 // How the controller tries a failed start again, and when it says so
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A start that fails").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "A start that fails").
 const (
 	// firstStartRetry is how long after a start first failed it is tried again; each failure after it waits twice as
 	// long as the one before, up to maxStartRetry, for as long as it stays queued.

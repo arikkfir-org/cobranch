@@ -15,7 +15,7 @@ type MergeQueues interface {
 // RunMergeQueues runs the merge queues, which make the merges that branches' auto-merges wait for, until ctx ends: it
 // settles each candidate that is due and builds the next one, then again on each wake, and every sweep, after queueing
 // again the merges of the Ready branches that have none queued, in case a notification was lost
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md). A candidate's timeout
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.mdx). A candidate's timeout
 // needs no wake: the sweep finds it due. Every replica of the Git server runs it; each claims a branch or a candidate
 // before it acts on it.
 func RunMergeQueues(ctx context.Context, queues MergeQueues, wake <-chan struct{}, sweep time.Duration) {

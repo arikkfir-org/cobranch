@@ -1,5 +1,5 @@
 -- The AI reviewer's approval as a merge requirement: main's /cobranch.yaml may require it of an incoming head, under
--- reviews (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "Required reviews").
+-- reviews (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "Required reviews").
 -- A branch that requires it requires reviews, so its approvals are never NULL.
 -- +goose Up
 ALTER TABLE merge_requirements ADD COLUMN ai boolean NOT NULL DEFAULT false,

@@ -1,6 +1,6 @@
 -- Live organization lists: each change to a row that shapes the organizations someone belongs to, or what they may do
 -- there, notifies channel cobranch_organizations as its transaction commits, so the servers that follow those lists
--- read them again (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md,
+-- read them again (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx,
 -- "Live organization lists"). A membership or a grant names its principal; an organization or one of its custom roles
 -- names the organization, which its members' followers watch.
 

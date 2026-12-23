@@ -1,6 +1,6 @@
 -- Webhooks for events: an organization's or a repository's receivers, which Cobranch posts each event they name to, so
 -- that a change in Cobranch starts an outside system, such as an agent, rather than that system asking again and again
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Events"). The transaction
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Events"). The transaction
 -- that records an event queues a delivery to each webhook that wants it, with the event as it was then, and the
 -- controller posts the deliveries, signed, and tries each again for a day. webhooks.manage adds, changes and deletes
 -- them.

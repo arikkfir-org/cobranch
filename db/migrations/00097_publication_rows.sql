@@ -1,5 +1,5 @@
 -- The publication check reads everything a repository would publish, not its Git history alone
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md, "What a check reads"):
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx, "What a check reads"):
 -- what the repository says of itself, its annotations, its runs and the logs kept of them, its issues with their labels
 -- and comments, its reviews and branch chats, and its deliveries and environments. A finding in one of those names the
 -- row that holds it and the field, never the value.

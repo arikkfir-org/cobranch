@@ -1,7 +1,7 @@
 // Package jobs is the domain of a repository's jobs: what /cobranch.yaml declares under jobs, the events that trigger
 // them, and the runs they queue. It holds the types every part of Cobranch reads jobs and runs through, and the pure
 // rules that match a job to an event; parsing the file is package code's, keeping runs is a store's
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx).
 package jobs
 
 import (
@@ -282,7 +282,7 @@ type Event struct {
 // Candidate is a merge queue's candidate, as a run on it reads it in event.json: its number, the queued branch and the
 // head it was queued at, and the default branch's tip that the candidate merges it into. A job's triggers match the
 // queued branch's name, so a candidate runs what a push of its branch runs
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md, "What runs on a
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.mdx, "What runs on a
 // candidate").
 type Candidate struct {
 	Number int64  `json:"number"`

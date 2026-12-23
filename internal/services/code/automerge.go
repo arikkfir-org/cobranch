@@ -16,7 +16,7 @@ import (
 )
 
 // AutoMerge is a branch's auto-merge while it is on: someone who may merge the branch asked Cobranch to merge it for
-// them the moment it is Ready (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/auto-merge.md).
+// them the moment it is Ready (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/auto-merge.mdx).
 type AutoMerge struct {
 	// Holder is who turned it on, whose merge it makes.
 	Holder Principal
@@ -53,7 +53,7 @@ type QueuedCandidate struct {
 type AutoMergeReason string
 
 // The reasons an auto-merge goes off
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/auto-merge.md, "What turns it off").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/auto-merge.mdx, "What turns it off").
 const (
 	// AutoMergeMerged is auto-merge merging the branch, for its holder.
 	AutoMergeMerged AutoMergeReason = "merged"

@@ -92,7 +92,7 @@ const (
 )
 
 // Merge merges one of the repository's branches into its base, main, for v, and answers once the Git server recorded
-// it as a push of main (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By
+// it as a push of main (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "By
 // asking Cobranch"). It takes repo.merge, and repo.bypass for a branch that isn't Ready, which it also passes the
 // requirements of main's /cobranch.yaml. Every other merge goes through the merge queue, so only in's SkipQueue merges,
 // for v holding repo.bypass; without it, the merge is a *MergeError of MergeQueueRequired. A head the branch has moved from, or a

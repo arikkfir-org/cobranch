@@ -1,7 +1,7 @@
 // Package cloudaccess signs a run's containers in to the clouds its job names, from inside its pod, as `cobranch
 // cloud` does: it writes each cloud's own credential file, which holds no secret, and beside it one of the run's ID
 // tokens, which it replaces before it expires. The cloud's tools then sign in by themselves, for as long as the run
-// takes (https://docs.dev.kfirs.com/cobranch/designs/job-cloud-access.md).
+// takes (https://docs.dev.kfirs.com/cobranch/designs/job-cloud-access.mdx).
 package cloudaccess
 
 import (

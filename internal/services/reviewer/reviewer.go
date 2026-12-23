@@ -1,5 +1,5 @@
 // Package reviewer fits the agent harness to review tasks, those of the agents that reviewers name
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.md, "A review"). Before the
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.mdx, "A review"). Before the
 // model is asked, it reads the reviewers of the repository's pushes that name the task's agent and take its branch, and
 // the branch's diff, through Cobranch's API, as the task's own token; it reviews a change it may not read itself, with a
 // neutral review that says why, and otherwise gives the model Cobranch's review instructions before the agent's own,

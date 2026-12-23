@@ -17,7 +17,7 @@ import (
 )
 
 // The review tasks of the agents that review a branch's head: one per agent that a reviewer whose patterns take the
-// head names (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.md, "A review").
+// head names (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.mdx, "A review").
 var (
 	// ErrNoReviewAgent is a request for a review by a name that no agent of the repository's or its organization's has.
 	ErrNoReviewAgent = errors.New("no agent of the repository's or its organization's has that name")

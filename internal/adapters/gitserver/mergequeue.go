@@ -19,7 +19,7 @@ import (
 
 // BuildCandidate builds the candidate of f's branch, the first in its repository's merge queue: the merge commit of the
 // branch's head into main's tip, which Merge would make, recorded on its hidden branch as a push by the branch's
-// auto-merge's holder (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md,
+// auto-merge's holder (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.mdx,
 // "The candidate"). The holder must still see the repository and hold repo.merge (code.CandidateGit).
 func (s *Server) BuildCandidate(ctx context.Context, f code.QueueFront) error {
 	m := f.Merge

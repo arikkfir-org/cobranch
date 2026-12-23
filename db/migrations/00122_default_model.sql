@@ -1,6 +1,6 @@
 -- Organizations on the installation's model catalog: an organization's agents run on the catalog's models of the
 -- providers it connected, at the catalog's prices, so its own models and their prices go
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.md, "What organizations get").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.mdx, "What organizations get").
 -- What stays the organization's own is its default model, which a new agent starts on: it moves from models to the
 -- organization. Nothing reads models any more; the release after this one drops it, once no pod of the release before
 -- this one, which still reads it, runs.

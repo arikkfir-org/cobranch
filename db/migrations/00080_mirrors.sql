@@ -1,5 +1,5 @@
 -- Remote mirrors: the exact, read-only copies a repository keeps of itself on other Git hosts, which Cobranch alone
--- pushes to (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md). A mirror is
+-- pushes to (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx). A mirror is
 -- data of its repository, a principal of its organization that holds Secret reader on its credential and nothing
 -- else, and repo.mirrors.manage is what adds, changes and deletes one.
 -- +goose Up

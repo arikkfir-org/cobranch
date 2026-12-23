@@ -19,7 +19,7 @@ import (
 )
 
 // ReviewState is a review's verdict on a commit
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "Reviews").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "Reviews").
 type ReviewState string
 
 // The three states of a review.

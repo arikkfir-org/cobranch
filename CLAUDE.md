@@ -24,12 +24,12 @@
 - Kubernetes-native and cloud-agnostic: blob storage only through Go Cloud (`gocloud.dev/blob`), PostgreSQL deployed by
   the chart or supplied externally, and the domain, ingress and autoscaling left to the operator.
 - The designs are cross-linked pages, diagram-first: sequence, flow, component and boundary diagrams carry each design,
-  and prose keeps what a picture can't say (why, rejected options, risks). The [product
-  design](https://claude.ai/artifact/BsCFv8jQ7XunQP2T64Sjoy) links every one: the technical architecture, principals and
-  permissions, this repository, the Helm chart and the design system. They are the source of truth while Cobranch's
-  shape settles; `docs/cobranch/designs/` holds snapshots of them, synced again once it does. A new design is drafted as
-  a page beside them and linked from the product design. A change keeps the design pages it touches true, and corrects a
-  snapshot it contradicts in the same pull request.
+  and prose keeps what a picture can't say (why, rejected options, risks). They live in `docs/cobranch/designs/` as MDX
+  pages, and nowhere else: that directory is their one source of truth. Never make a copy of a design as a Claude
+  artifact. The [product design](docs/cobranch/designs/product.mdx) links every one: the technical architecture,
+  principals and permissions, this repository, the Helm chart, the design system and the rest. A new design is a new
+  `.mdx` file there, with its line in `sidebar.js` and its link in the product design. A change keeps the designs it
+  touches true, in the same pull request.
 
 ## Work
 
@@ -62,7 +62,7 @@
   store converts between the generated rows and the domain's types and writes no SQL of its own; the one exception is
   the schema version's read of goose's table, whose name sqlc doesn't know.
 - A store reaches the database only through a scope of `DB` (`internal/adapters/postgres/db.go`,
-  `docs/cobranch/designs/tenant-isolation.md`): `In(orgID)` or `Of(table, id)` for work in one organization,
+  `docs/cobranch/designs/tenant-isolation.mdx`): `In(orgID)` or `Of(table, id)` for work in one organization,
   `Deferred()` for a transaction that only joins other stores' work, and `Everywhere(why)` for work that spans
   organizations, with its reason. A scope's queries and its `Transact` pin the organization for their transaction. No
   store keeps a pool or calls `queries.New`, and a test fails one that does; the pin's own statements in `db.go` are
@@ -74,7 +74,7 @@
   filters, which stay.
 - A visitor (a caller who holds nothing of their own in the organization, `auth.AsVisitor`) reads as role
   `cobranch_public`, which may only `SELECT`, only from the tables open to visitors, and only their public rows
-  (`db/migrations/00096_visitors.sql`, `docs/cobranch/designs/public-access.md`). Every table says whether visitors
+  (`db/migrations/00096_visitors.sql`, `docs/cobranch/designs/public-access.mdx`). Every table says whether visitors
   read it: a migration that creates one ends with `SELECT open_to_visitors('<table>');` (the rows of public
   repositories, or a condition of its own) or `SELECT close_to_visitors('<table>');`, and a test fails one that does
   neither. Spend, settings, members, credentials, secrets and agents' work stay closed.
@@ -114,7 +114,7 @@
 ## Docs
 
 - The design system is the Figma file `ZJVoycorwQStSjh89hnSrK`, the source of truth for how the Console looks, and code
-  follows it, never leads (`docs/cobranch/designs/design-system.md`, "Design to code"). A visual change (a colour,
+  follows it, never leads (`docs/cobranch/designs/design-system.mdx`, "Design to code"). A visual change (a colour,
   size, radius, text style, shadow, component or screen) is made in Figma first; a value that isn't a token is a Figma
   change, never a CSS one. `web/console/public/assets/tokens.css` is generated from the file's export
   (`web/console/tools/`): never edit it by hand, and a pull request that changes it names the Figma change it carries.
@@ -125,10 +125,11 @@
   (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Images at full size"). When
   the code needs what the file lacks (a state, an empty or error screen), the file gets it first; a forced divergence
   is said in the pull request and corrected in the file in the same unit of work.
-- Cobranch's pages are in `docs/cobranch/`, published to the docs site under `cobranch/`: snapshots of the designs in
-  `designs/`, and walk-throughs of the codebase in `walkthroughs/` (HTML pages that share `walkthrough.css` and
+- Cobranch's pages are in `docs/cobranch/`, and nothing publishes them for now: read them here. The designs are in
+  `designs/`, MDX pages (`<name>.mdx`) whose components are in `designs/components/` (`index.js` lists
+  them; `Flow` and `Sequence` draw a diagram from its data, which `diagrams.js` describes), and walk-throughs of the codebase in `walkthroughs/` (HTML pages that share `walkthrough.css` and
   `walkthrough.js`, which draws their diagrams). A change keeps those it touches true, in the same pull request.
-- Pages at `https://docs.dev.kfirs.com/<path>` (every repository's `docs/`) are behind the hub's sign-in. Read one with
+- Pages at `https://docs.dev.kfirs.com/<path>` (other repositories' `docs/`) are behind the hub's sign-in. Read one with
   `curl -fsS https://storage.googleapis.com/arikkfir-docs/.layers/<repository>/<path>`, where `<repository>` is the
-  path's first segment when it names a repository (`cobranch/designs/repository.md` is `cobranch`'s) and `docs`
+  path's first segment when it names a repository (`tooling/designs/pr-reviewer.md` is `tooling`'s) and `docs`
   otherwise (`CONTRIBUTING.md`). Don't clone a repository to read its docs.

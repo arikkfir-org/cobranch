@@ -1,7 +1,7 @@
 // The publication check in the Console: Settings · Publication of a repository, or of an organization's own content,
 // which shows the newest check and its findings, and the part of a Make public dialog that says whether that check
 // lets the dialog publish (the publication check design,
-// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md).
+// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx).
 
 import { api, apiPage } from "./api.js";
 import { artifactHref } from "./artifacts.js";

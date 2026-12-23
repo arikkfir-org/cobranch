@@ -1,5 +1,5 @@
 -- The installation's settings that the Back-office changes: who may sign up and whether new users create organizations
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.md, "Installation settings").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.mdx, "Installation settings").
 -- One row. A NULL setting is unset and takes its default; a setting the chart's values give wins over this row's. Every
 -- change bumps version, which a change names to refuse one made meanwhile, and is audited.
 -- +goose Up

@@ -1,5 +1,5 @@
 -- Jobs: what /cobranch.yaml declares at each branch tip, the principal of each job, and the runs that events queue
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md). The Git server records the file
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx). The Git server records the file
 -- at every tip a push moves; the push worker matches its jobs against the push and queues their runs.
 -- +goose Up
 

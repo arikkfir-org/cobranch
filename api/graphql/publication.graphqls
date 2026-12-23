@@ -1,6 +1,6 @@
 # A repository's publication checks, and an organization's of its own content: what Cobranch found that looks like a
 # secret in what the repository or the organization would publish, and what people decided of each finding
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md).
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx).
 
 extend type Organization {
   "A page of the organization's checks of its own content, what it says of itself, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.manage. Its repositories' checks are theirs. first is 1 to 100."

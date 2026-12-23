@@ -232,7 +232,7 @@ func insertAgent(ctx context.Context, q *queries.Queries, actor uuid.UUID, a age
 
 // agentUsername is the username the new agent a takes: the one it names, or else its name shaped to fit, or that
 // name after its organization's slug when taken, numbered when that is taken too
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.md, "A username").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.mdx, "A username").
 func agentUsername(ctx context.Context, q *queries.Queries, a agents.Agent) (string, error) {
 	if a.Username != "" {
 		return a.Username, nil

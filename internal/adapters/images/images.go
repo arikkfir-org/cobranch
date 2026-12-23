@@ -1,7 +1,7 @@
 // Package images copies container images between registries for a delivery's image roots: `cobranch image` runs it in
 // the root's pod, where it reads the source, copies it to each destination that lacks it and reports where the root
 // stands. It builds nothing, and runs no code of the image's
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.mdx).
 package images
 
 import (

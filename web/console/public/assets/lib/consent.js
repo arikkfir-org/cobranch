@@ -1,7 +1,7 @@
 // What the consent page (pages/authorize.js) says about an app that asks to act as the viewer: where it comes from,
 // where it sends them back to, and why Cobranch can't ask them, by the Auth server's codes. An app names itself by
 // the address of its Client ID Metadata Document, its client ID, and lists the addresses it may send people back to
-// there (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Signing in with
+// there (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Signing in with
 // OAuth").
 
 // mappedLoopback is an IPv6 address that maps an IPv4 one in 127.0.0.0/8, as URL writes it: ::ffff:7fxx:xxxx.

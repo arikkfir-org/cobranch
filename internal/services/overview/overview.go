@@ -1,7 +1,7 @@
 // Package overview is the domain of an organization's figures: how its work stands and what its people, agents and
 // jobs did over a span of days, as its Overview shows them. It knows nothing of HTTP or PostgreSQL: adapters bring
 // those through its port, Store, and every permission check goes through sign-in's authorizer
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.md, "An organization's figures").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.mdx, "An organization's figures").
 package overview
 
 import (

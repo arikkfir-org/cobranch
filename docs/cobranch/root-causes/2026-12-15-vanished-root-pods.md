@@ -21,7 +21,7 @@ sequenceDiagram
   B->>DB: HoldRoots, the lease is free again
 ```
 
-Every few seconds each replica's Follow steps every rendering delivery: it holds the delivery for a lease, settles the roots whose pods ended (applying a Kubernetes root's render at once), starts the roots whose dependencies all succeeded, and lets go. The lease is meant to keep a delivery to one controller at a time ([roots as a graph](../designs/delivery-reconciliation.md)).
+Every few seconds each replica's Follow steps every rendering delivery: it holds the delivery for a lease, settles the roots whose pods ended (applying a Kubernetes root's render at once), starts the roots whose dependencies all succeeded, and lets go. The lease is meant to keep a delivery to one controller at a time ([roots as a graph](../designs/delivery-reconciliation.mdx)).
 
 ## 💥 Root cause
 
@@ -55,7 +55,7 @@ Every installation that runs more than one controller replica, as cobranch.app d
 - a step keeps its lease, renewing it every quarter of the lease, and stops once another controller holds the delivery; it lets go only of its own lease, and the delivery's own apply keeps its lease the same way;
 - a root is marked running before its pod starts, only while it waits and its delivery renders, so a late step leaves it; a pod the quota refuses, or that fails to start, puts it back to waiting;
 - a pod already there for a root is kept, with its Secret made only when it is missing;
-- a Helm root's pod is told when the release's earlier roots last reached the cluster, and takes over a revision they left pending once that time, past the cluster route's check interval, has passed; the route cuts a request whose root it can't check, as it does one whose root ended ([Helm releases](../designs/delivery.md#helm-releases)).
+- a Helm root's pod is told when the release's earlier roots last reached the cluster, and takes over a revision they left pending once that time, past the cluster route's check interval, has passed; the route cuts a request whose root it can't check, as it does one whose root ended ([Helm releases](../designs/delivery.mdx#helm-releases)).
 
 ## 📊 Confidence
 

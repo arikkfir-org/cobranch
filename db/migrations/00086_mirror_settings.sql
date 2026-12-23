@@ -1,5 +1,5 @@
 -- What the installation allows of mirrors, and its GitHub App
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "Connecting GitHub"),
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx, "Connecting GitHub"),
 -- beside its other settings, versioned and audited with them. Mirrors are allowed unless an administrator forbids
 -- them; mirror_hosts, when it lists any, are the only hosts a mirror's remote may be on; mirrors_per_repository is the
 -- most mirrors a repository keeps, NULL for the built-in default. The GitHub App is the one people install on the

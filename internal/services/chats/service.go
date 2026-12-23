@@ -297,7 +297,7 @@ func (s *Service) Branch(ctx context.Context, v Viewer, repoID uuid.UUID, name s
 
 // ArchivedBranch finds the chat of one of the repository's archived branches by its ID, which names it whatever
 // branches took its name since, and which stays open: people post to it as to a live branch's
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Live, archived,
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Live, archived,
 // gone"); it takes repo.read. An ID no archived branch of the repository has is repos.ErrNotFound.
 func (s *Service) ArchivedBranch(ctx context.Context, v Viewer, repoID, branchID uuid.UUID) (Subject, error) {
 	ctx, span := tracer.Start(ctx, "chats.Service.ArchivedBranch")

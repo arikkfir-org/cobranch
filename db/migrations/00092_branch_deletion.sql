@@ -1,5 +1,5 @@
 -- Deleting an archived branch for good deletes its row, and with it its conversation, its issue link and the Viewed
--- marks on it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Deleting
+-- marks on it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Deleting
 -- for good"). Its agents' tasks are the organization's record of what its agents did and spent, so they stay, naming
 -- no branch any more, rather than going with it and taking their spend out of the organization's usage. A review
 -- task names its branch while it works; one that ended may outlive it.

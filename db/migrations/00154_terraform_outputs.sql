@@ -1,5 +1,5 @@
 -- A delivery's page lists a Terraform root's outputs
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "How an
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.mdx, "How an
 -- apply ended"). How the apply ended for each resource is kept with the resource, in resources.
 
 -- +goose Up

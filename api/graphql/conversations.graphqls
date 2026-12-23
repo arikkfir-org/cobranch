@@ -1,6 +1,6 @@
 # Each person's own conversations: one about each organization they read, about each of its repositories and with
 # each of its agents, which only they read; their threads point at no file
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/conversations.md).
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/conversations.mdx).
 
 extend type Organization {
   "A page of the viewer's own conversation about the organization, which only they read: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes org.read. first is 1 to 100."

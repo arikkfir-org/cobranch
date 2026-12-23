@@ -1,5 +1,5 @@
 -- Mirrors on GitHub, reached through the installation's GitHub App
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "Connecting GitHub").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx, "Connecting GitHub").
 -- The App's OAuth client joins its settings, its secret sealed as its private key is and kept out of the audit log:
 -- GitHub sends whoever installs or authorizes the App back with a code that only the client turns into who they are.
 -- An installation of the App on a GitHub account is the organization's that linked it, and a GitHub repository the

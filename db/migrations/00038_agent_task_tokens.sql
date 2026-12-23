@@ -1,5 +1,5 @@
 -- Task tokens and transcripts: the token a task's pod acts with, as its agent capped by its assigner, and the steps its
--- harness records as it works (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md,
+-- harness records as it works (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx,
 -- "The agent's pod" and "The transcript").
 -- +goose Up
 
