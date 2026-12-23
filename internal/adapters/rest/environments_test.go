@@ -27,9 +27,9 @@ func withEnvironments(viewer func(*orgFixture) *auth.Authentication) func(*orgFi
 		at := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		f.codeStore.Now = at
 		f.codeStore.AddEnvironment(f.website.ID, code.Environment{ID: productionID, Target: code.Principal{ID: uuid.New(), DisplayName: "production"},
-			Branch: "main", Namespace: "shop", Revision: shaOf("b"), SyncedAt: &at, Sync: code.OutOfSync, Health: code.Healthy, CreatedAt: at})
+			Branch: "main", Namespace: "shop", Revision: shaOf("b"), SyncedAt: &at, Sync: code.OutOfSync, State: code.Drift, Health: code.Healthy, CreatedAt: at})
 		f.codeStore.AddEnvironment(f.website.ID, code.Environment{ID: previewID, Target: code.Principal{ID: uuid.New(), DisplayName: "previews"},
-			Branch: "feature/login", Namespace: "shop-feature-login", Sync: code.OutOfSync, Health: code.Unknown, CreatedAt: at})
+			Branch: "feature/login", Namespace: "shop-feature-login", Sync: code.OutOfSync, State: code.Drift, Health: code.Unknown, CreatedAt: at})
 		for _, d := range []code.Delivery{
 			{EnvironmentID: productionID, SHA: shaOf("b"), State: code.DeliverySucceeded, EndedAt: &at},
 			{EnvironmentID: productionID, SHA: shaOf("c"), State: code.DeliveryQueued, Reason: jobs.CouldNotPrepareNamespace,

@@ -13135,7 +13135,7 @@ components:
           description: The branch of the environment it delivered to; absent for a delivery of a tag.
         tag:
           type: string
-          description: The tag it delivered, for an environment that delivers tags; absent otherwise.
+          description: The tag it delivered, for an environment that delivers tags; absent otherwise. A delivery has exactly one of environmentBranch and tag.
         state:
           $ref: "#/components/schemas/DeliveryState"
     ActivityMirror:
@@ -15127,7 +15127,7 @@ components:
           description: The branch's short name; absent for an environment that delivers tags, which has no branch.
         tag:
           type: string
-          description: The tag an environment that delivers tags was last given, which its next delivery runs; absent for a branch's environment, and before its first tag.
+          description: The tag an environment that delivers tags was last given, which its next delivery runs; absent for a branch's environment. An environment has exactly one of branch and tag.
         clusterSecretID:
           type: string
           format: uuid
@@ -15670,7 +15670,7 @@ components:
           description: Its environment's branch; absent for a delivery of a tag.
         tag:
           type: string
-          description: The tag it delivers, for an environment that delivers tags; absent for a branch's delivery. A delivery has a branch or a tag, never both; a teardown of an environment no tag reached has neither.
+          description: The tag it delivers, for an environment that delivers tags; absent for a branch's delivery. A delivery has exactly one of branch and tag.
         kind:
           $ref: "#/components/schemas/DeliveryKind"
         sha:
@@ -17687,7 +17687,7 @@ components:
               type: string
             tag:
               type: string
-              description: The tag it delivers, for an environment that delivers tags, which names no branch; absent otherwise.
+              description: The tag it delivers, for an environment that delivers tags, which names no branch; absent otherwise. A delivery has exactly one of tag and its environment's branch.
             dryRun:
               type: boolean
               description: Present and true when the delivery ran dry, so it applied nothing.
