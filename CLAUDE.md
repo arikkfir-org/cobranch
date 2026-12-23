@@ -39,11 +39,9 @@
   run as Linear projects (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Projects"): suggest one to your person and create
   it once they agree; one issue per slice, however many pull requests it takes; slices preferably self-contained and
   deployable on their own; keep the project's status current, with an update at each milestone or significant change.
-- Tekton files stay short and composed (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Continuous integration"): a
-  PipelineRun references its Pipeline (`pipelineRef`), or its inline `pipelineSpec` its Tasks (`taskRef`), by name,
-  each in a file beside it (`<name>.pipeline.yaml`, `<name>.task.yaml`), steps that Tasks share are StepActions
-  (`<name>.step.yaml`), and a step names its command or runs a script file of this repository rather than an inline
-  script of more than a few lines. A change to a long, inlined file splits what it touches.
+- The repository lives on cobranch.app, as `kfirs/cobranch`; GitHub's `arikkfir-org/cobranch` is a read-only mirror:
+  never push to it. `/cobranch.yaml` declares its jobs and delivery, and a job's container names its command or runs
+  a script file of `ci/` rather than an inline script of more than a few lines.
 
 ## Code
 
