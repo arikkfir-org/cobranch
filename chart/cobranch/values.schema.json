@@ -791,14 +791,34 @@
                     "type": "array",
                     "minItems": 1,
                     "items": {
-                      "type": "object"
+                      "type": "object",
+                      "anyOf": [
+                        {
+                          "required": [
+                            "podSelector"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "namespaceSelector"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "ipBlock"
+                          ]
+                        }
+                      ]
                     }
                   },
                   "ports": {
                     "type": "array",
                     "minItems": 1,
                     "items": {
-                      "type": "object"
+                      "type": "object",
+                      "required": [
+                        "port"
+                      ]
                     }
                   }
                 }

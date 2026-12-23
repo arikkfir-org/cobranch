@@ -275,11 +275,17 @@ func TestPrepareGateway(t *testing.T) {
 			{To: []networkingv1.NetworkPolicyPeer{internal}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &https}}}}},
 		{name: "a rule without peers", gateway: []networkingv1.NetworkPolicyEgressRule{
 			{Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}}},
-			wantErr: "jobs' gateway rule 1 names no peer or no port"},
+			wantErr: "jobs' gateway rule 1 names no peer"},
+		{name: "a peer that names nothing", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{To: []networkingv1.NetworkPolicyPeer{traefik, {}}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}}},
+			wantErr: "jobs' gateway rule 1 names no peer"},
 		{name: "a later rule without ports", gateway: []networkingv1.NetworkPolicyEgressRule{
 			{To: []networkingv1.NetworkPolicyPeer{traefik}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}},
 			{To: []networkingv1.NetworkPolicyPeer{internal}}},
-			wantErr: "jobs' gateway rule 2 names no peer or no port"},
+			wantErr: "jobs' gateway rule 2 names no port"},
+		{name: "a port without its number", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{To: []networkingv1.NetworkPolicyPeer{traefik}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}, {Protocol: &tcp}}}},
+			wantErr: "jobs' gateway rule 1 names no port"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -182,12 +182,20 @@ func (c *Cluster) egress(ns string) (*networkingv1ac.NetworkPolicyApplyConfigura
 }
 
 // gatewayEgress lets a namespace's pods reach the operator's ingress or gateway, as its rules say. A rule must name its
-// peers and its ports: one without either would admit every address or every port.
+// peers, each by a selector or an address range, and its ports, each by its number or name: without them it would
+// admit every address, or every port of its peers.
 func gatewayEgress(rules []networkingv1.NetworkPolicyEgressRule) ([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration, error) {
+	unnamedPeer := func(p networkingv1.NetworkPolicyPeer) bool {
+		return p.PodSelector == nil && p.NamespaceSelector == nil && p.IPBlock == nil
+	}
+	unnamedPort := func(p networkingv1.NetworkPolicyPort) bool { return p.Port == nil }
 	out := make([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration, 0, len(rules))
 	for i, rule := range rules {
-		if len(rule.To) == 0 || len(rule.Ports) == 0 {
-			return nil, fmt.Errorf("jobs' gateway rule %d names no peer or no port, and would admit every address or every port", i+1)
+		if len(rule.To) == 0 || slices.ContainsFunc(rule.To, unnamedPeer) {
+			return nil, fmt.Errorf("jobs' gateway rule %d names no peer, or a peer with no selector or address range", i+1)
+		}
+		if len(rule.Ports) == 0 || slices.ContainsFunc(rule.Ports, unnamedPort) {
+			return nil, fmt.Errorf("jobs' gateway rule %d names no port, or a port with no number or name, which would admit every port of its peers", i+1)
 		}
 		ruleConfig, err := applyConfigurationOf[networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration](rule)
 		if err != nil {
