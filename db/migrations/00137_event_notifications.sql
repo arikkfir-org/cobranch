@@ -1,6 +1,6 @@
 -- Reads of events that wait: recording an event notifies channel cobranch_changes with its organization and its
 -- repository, so a read that waits for an event after its cursor reads again as soon as one is recorded
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Events"). Most events
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Events"). Most events
 -- already came with such a notification from the row that made them, which PostgreSQL sends once per transaction;
 -- a message in a chat came with none.
 -- +goose Up

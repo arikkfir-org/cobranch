@@ -27,7 +27,7 @@ export function principalKind(shown, orgName) {
 
 // principalPath is the Console path, under its root, of a shown principal's page: an agent's in the organization
 // whose agent it is (org, when the Console knows it), or else the address of its username, @username, which is a
-// person's page and leads to an agent's (docs/cobranch/designs/mentions.md); null for a machine, or for one with
+// person's page and leads to an agent's (docs/cobranch/designs/mentions.mdx); null for a machine, or for one with
 // neither.
 export function principalPath(shown, org) {
   if (shown.kind === "machine") return null;

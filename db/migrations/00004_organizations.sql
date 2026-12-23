@@ -1,6 +1,6 @@
 -- Organizations: the organizations users belong to, their slugs (the current one and the old ones a rename keeps as
 -- redirects), their memberships, the invitations and join requests that make members, and the organization an event
--- belongs to (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md,
+-- belongs to (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx,
 -- "Organizations"). Every row an organization owns carries its org_id.
 -- +goose Up
 

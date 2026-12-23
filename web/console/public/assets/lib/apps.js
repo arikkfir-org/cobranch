@@ -1,6 +1,6 @@
 // What the Console says about an app a person let act as them, a connected app, in their account and in an
 // organization's settings: where it is from, what it may do and where
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Signing in with OAuth").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Signing in with OAuth").
 import { appHost, onThisComputer } from "./consent.js";
 
 // accessWords are what an app may do, as its access names it.

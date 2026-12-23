@@ -1,5 +1,5 @@
 -- Branch chats: every branch carries a chat of threads of Markdown messages, a thread perhaps anchored to lines of a
--- file at a commit (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Branch
+-- file at a commit (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Branch
 -- chats"). Each change to a chat appends an event whose subject is its branch, which orders the chat's live updates.
 -- +goose Up
 

@@ -1,5 +1,5 @@
 -- Git hosting: a repository's refs, its packs in the bucket, the pushes that brought them, their commits and the
--- branches they move (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "A
+-- branches they move (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "A
 -- push"). The Git server writes them, a push in one transaction, so a ref never names an object no listed pack holds;
 -- the push worker then processes each push and fills in what follows from it. Every row carries its repository's
 -- org_id. A push's rows are their own record, named by the push and its

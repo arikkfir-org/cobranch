@@ -26,7 +26,7 @@ sequenceDiagram
   S->>DB: differences found: queue a resync, which turns the environment out of sync
 ```
 
-Every minute, the controller's schedule finds the environments that are due a look. It writes `observedAt` for each, and then looks at them one after another. A look reads every object of the environment's last render, and compares it with a dry-run apply. An object it cannot find is "missing". When anything differs, the look queues a resync, which applies the render again ([drift and resync](../designs/delivery.md)).
+Every minute, the controller's schedule finds the environments that are due a look. It writes `observedAt` for each, and then looks at them one after another. A look reads every object of the environment's last render, and compares it with a dry-run apply. An object it cannot find is "missing". When anything differs, the look queues a resync, which applies the render again ([drift and resync](../designs/delivery.mdx)).
 
 ## 💥 Root cause
 

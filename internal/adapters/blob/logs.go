@@ -19,7 +19,7 @@ import (
 
 // Logs keeps ended runs' logs in the object store, one object per container under logs/<repository>/<run>/:
 // runner.Archive, code.ArchivedLogs for the REST and GraphQL servers
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Pods and scripts"), and
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Pods and scripts"), and
 // publication.Logs for the mirror worker's publication checks.
 type Logs struct {
 	Bucket *blob.Bucket

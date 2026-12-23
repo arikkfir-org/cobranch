@@ -1,5 +1,5 @@
 -- A preview as a visitor: whoever may turn an organization or a repository public reads it as a visitor will once it
--- is, before anyone else can (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md,
+-- is, before anyone else can (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx,
 -- "Preview as a visitor"). Their transaction is a visitor's, pinned by pin_visitor to cobranch_public, which only reads,
 -- and pin_preview names the one scope it reads as public besides what is: the organization, or one repository of a
 -- public organization. The policies that admit what is public admit what turning that scope public would make public

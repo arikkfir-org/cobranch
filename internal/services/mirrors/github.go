@@ -11,7 +11,7 @@ import (
 
 // HostGitHub is a repository on github.com, reached as the installation's GitHub App: pushed to with its installation's
 // tokens, its pull requests' refs left to GitHub
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "Connecting GitHub").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx, "Connecting GitHub").
 const HostGitHub Host = "github"
 
 // GitHubWebURL is where GitHub serves its repositories, and the App's install and authorization pages.
@@ -129,7 +129,7 @@ type GitHub interface {
 }
 
 // GitHubProtection is what the GitHub adapter sets a mirror's repository to, besides the rulesets that let the App alone
-// write it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "Read-only
+// write it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx, "Read-only
 // and access"): the rest of what GitHub would let others do there turned off.
 type GitHubProtection struct {
 	// DefaultBranch is the branch GitHub shows first; empty leaves it, for a repository that holds no main.

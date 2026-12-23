@@ -4,7 +4,7 @@
 // its packs hard-linked from the pod's cache of the bucket. A push's pre-receive hook calls back into the server that
 // started it, which uploads the push's pack, builds its manifest and records the push, in one transaction, before Git
 // returns; the push worker does the rest later
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Git over HTTPS").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "Git over HTTPS").
 package gitserver
 
 import (

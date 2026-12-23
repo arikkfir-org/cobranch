@@ -1,6 +1,6 @@
 # The Console's design tokens
 
-The Figma file of Cobranch's design system ([design](../../../docs/cobranch/designs/design-system.md)) is the source of every colour, size, radius, text style and shadow the Console draws with. They reach the Console in one direction, by export:
+The Figma file of Cobranch's design system ([design](../../../docs/cobranch/designs/design-system.mdx)) is the source of every colour, size, radius, text style and shadow the Console draws with. They reach the Console in one direction, by export:
 
 ```mermaid
 flowchart LR

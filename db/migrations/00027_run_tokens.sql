@@ -1,5 +1,5 @@
 -- Run tokens: the credential each run of a job acts with, as its job, while it runs
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Who a run is"). The controller
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Who a run is"). The controller
 -- makes one as it starts the run, and deletes it as the run ends.
 -- +goose Up
 

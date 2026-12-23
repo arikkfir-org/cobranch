@@ -30,8 +30,8 @@ func (j *JSON[T]) Decode(value string) error {
 }
 
 // Controller configures controller, which runs the jobs' runs in the cluster it runs in
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Where a run executes"), and
-// delivers into it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "The chart").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Where a run executes"), and
+// delivers into it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "The chart").
 type Controller struct {
 	HTTPAddr        string        `envconfig:"HTTP_ADDR" default:":8080"`
 	DatabaseURL     string        `envconfig:"DATABASE_URL"`

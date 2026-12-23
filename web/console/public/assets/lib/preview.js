@@ -1,6 +1,6 @@
 // A preview as a visitor: someone who may make an organization or a repository public reads it, in a tab of its own, as
 // a visitor will once it is, before anyone else can (the publication check design,
-// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md, "Preview as a
+// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx, "Preview as a
 // visitor"). Preview as a visitor opens the scope's page with ?preview naming it; the tab keeps it while its pages stay
 // in the scope, shows the signed-out shell a visitor sees, and asks every read for the preview (header
 // Cobranch-Preview), which the API answers as a visitor's with the scope read as public. A page outside the scope, or

@@ -10,7 +10,7 @@ import (
 
 // ArchivePolicy is the archive key of a SettingsFile, read from the default branch's only: when Cobranch archives the
 // repository's branches by itself
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "The policy"). The
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "The policy"). The
 // store finds the branches it names from the JSON it keeps of it, in whole seconds.
 type ArchivePolicy struct {
 	// MergedAfterSeconds is how long after its merge a branch merged at its head is archived; nil never.

@@ -6,7 +6,7 @@
 --
 -- A server of the release before this one names the old columns, so its queries on them fail from this migration
 -- until that server is replaced: the one exception to the rule that a release's migrations suit the release before it
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/architecture.md).
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/architecture.mdx).
 
 -- +goose Up
 

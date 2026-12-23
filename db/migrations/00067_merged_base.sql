@@ -1,6 +1,6 @@
 -- A merged branch's change: the default branch's tip the merge was made onto, so a branch's Files changed still shows
 -- what it merged once its base holds it
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Branch status").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Branch status").
 -- +goose Up
 
 -- The default branch's tip before the push that made the last merge recorded; NULL while none was, and for a merge

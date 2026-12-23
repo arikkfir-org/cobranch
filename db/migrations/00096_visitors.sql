@@ -1,6 +1,6 @@
 -- The role a visitor's work runs as: a caller who holds nothing of their own in the organization they read, signed in
 -- or not, reads through Anonymous what is public there, and PostgreSQL holds it to that under the services' checks
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md). A transaction pinned
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.mdx). A transaction pinned
 -- for a visitor (pin_visitor) works as cobranch_public, which may only SELECT, only from the tables visitors read, and
 -- only, through policy public on each of them, rows of the pinned organization while it is public and of its public
 -- repositories. Every other table it has no privilege on, so a query that reaches for one fails rather than leaks.

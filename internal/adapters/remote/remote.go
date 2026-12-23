@@ -3,7 +3,7 @@
 // and auth providers, which it would run, and files on its own disk, which it would read. It connects to the cluster's
 // API server only outside the ranges runs may not reach, unless the operator allowed them, and through no proxy. The
 // other cluster's RBAC is the boundary: the controller applies, prunes, reads and deletes as the kubeconfig's identity
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Other clusters").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Other clusters").
 package remote
 
 import (

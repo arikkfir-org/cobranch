@@ -1,6 +1,6 @@
 -- Artifacts: documents, diagrams, reports and pages that agents write when asked, owned by a repository, kept in
 -- versions, and reached through grants on the artifact, its repository and its organization
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/artifacts.md). An artifact is a scope of
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/artifacts.mdx). An artifact is a scope of
 -- its own, for grants of artifact permissions only, as a secret is.
 -- +goose Up
 

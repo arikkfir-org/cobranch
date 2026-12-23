@@ -1,6 +1,6 @@
 // Package agents holds an organization's agents and their tasks: an agent is a principal its organization owns, which
 // members create and assign tasks to, and a task does no more than both its agent and its assigner may
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Agents" and "Tasks").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Agents" and "Tasks").
 package agents
 
 import (

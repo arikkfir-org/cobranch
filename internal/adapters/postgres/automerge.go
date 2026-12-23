@@ -211,7 +211,7 @@ func autoMergeWentOff(ctx context.Context, q *queries.Queries, orgID, repoID, br
 }
 
 // endAutoMerges ends the auto-merges the push ends, before it moves its refs
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/auto-merge.md, "What turns it off"): of each
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/auto-merge.mdx, "What turns it off"): of each
 // branch it merges at the head the branch stands at once it applies, or deletes, as merged, by auto-merge when it is
 // the auto-merge's own merge and by hand otherwise; and of each branch it moves on, when its pusher may not merge, as
 // pushed. after are the repository's branches once the push applies. A branch it archives otherwise ends its
@@ -302,7 +302,7 @@ func checkAutoMergeWaits(ctx context.Context, q *queries.Queries, push git.Push)
 // notifies the Git servers when any has its auto-merge on: a branch queued already may be the first of a merge queue
 // again, once it stands Ready again at the same head. The others no longer stand Ready where their merges were queued,
 // so those drop, and their auto-merges wait for the next change
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/auto-merge.md, "When it merges").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/auto-merge.mdx, "When it merges").
 func queueAutoMerges(ctx context.Context, q *queries.Queries, readyIDs []uuid.UUID, readyHeads []string, otherIDs []uuid.UUID) error {
 	if len(otherIDs) > 0 {
 		if err := q.UnqueueAutoMerges(ctx, otherIDs); err != nil {

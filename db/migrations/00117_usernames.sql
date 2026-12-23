@@ -1,6 +1,6 @@
 -- Usernames: every person who signs in and every agent holds a username, from one namespace for the installation, which
 -- names them shortly and without doubt; this gives one to everyone who exists
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.md).
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.mdx).
 -- +goose Up
 
 -- A principal's username: 1 to 39 lower-case letters, digits and single hyphens, starting and ending with a letter or

@@ -1,5 +1,5 @@
 -- A delivery publishes the files a job kept as a run artifact to its environment's bucket, each bucket root in a pod
--- of its own (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.md). A
+-- of its own (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.mdx). A
 -- delivery keeps what its pods publish: the commit, and each root's artifact, bucket, rules and credentials, as its
 -- claim planned them.
 

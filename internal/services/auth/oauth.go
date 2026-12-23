@@ -12,7 +12,7 @@ import (
 )
 
 // Lifetimes of OAuth's requests, codes and tokens
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Signing in with OAuth").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Signing in with OAuth").
 const (
 	// OAuthAccessLifetime is how long an app's access token acts.
 	OAuthAccessLifetime = time.Hour

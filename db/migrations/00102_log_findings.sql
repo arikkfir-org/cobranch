@@ -1,4 +1,4 @@
--- Push scanning's run logs (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/push-scanning.md,
+-- Push scanning's run logs (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/push-scanning.mdx,
 -- "Run logs"): as the controller archives the log of a run of a public repository, it searches it for what looks like
 -- a secret, the publication check's rules and the organization's stored secrets, and keeps what it finds for the people
 -- who manage the repository to decide.

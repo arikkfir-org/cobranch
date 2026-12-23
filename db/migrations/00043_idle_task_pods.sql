@@ -1,5 +1,5 @@
 -- Idle agent pods: the controller stops the pod of a task that has waited agents.idle for an answer, and starts its
--- next once someone answers (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "The
+-- next once someone answers (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "The
 -- agent's pod"). stopped_at is when it stopped the task's pod, while it waits; stops how many times it did, which
 -- aren't deaths, so they don't count towards the task's most pods.
 -- +goose Up

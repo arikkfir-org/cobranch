@@ -2,7 +2,7 @@
 // `helm pull <chart> --repo <repository> --version <version>` does, and a chart of an OCI registry, as
 // `helm pull oci://… --version <version>` does, public ones only and over TLS alone, at an exact version or the
 // newest a range admits, which Helm's own code picks
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Helm releases"). Helm root
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Helm releases"). Helm root
 // pods use it, through `cobranch release`, and it reaches only what their egress lets them. The controller uses it to
 // read which version a range admits now, through a client that checks each address it dials (NewLook).
 package charts

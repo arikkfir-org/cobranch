@@ -10,7 +10,7 @@ import { go } from "../lib/router.js";
 import { base, me, orgs } from "../lib/state.js";
 
 // The Console's home, at its root, for everyone (the homepage design,
-// https://claude.ai/artifact/11fgTCHwdwRzHZi1zungTm): the repositories the viewer reads through a grant of their own,
+// docs/cobranch/designs/homepage.mdx): the repositories the viewer reads through a grant of their own,
 // then the public ones, each group with the latest push on top, as the API orders and pages them. Signed out, a line
 // on what Cobranch is stands over the public ones; signed in and in no organization, the way to create or join one
 // does. Where the installation doesn't allow public access, a signed-out browser moves to the sign-in page and a

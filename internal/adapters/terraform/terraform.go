@@ -2,7 +2,7 @@
 // workspace and applies the plans that hold changes, or destroys the roots for a teardown, and reports where each
 // root stands as it goes. It knows nothing of what the roots manage: it runs the command the repository's image
 // holds, in the directories /cobranch.yaml names
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "Terraform
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.mdx, "Terraform
 // roots").
 package terraform
 

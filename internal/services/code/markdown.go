@@ -21,7 +21,7 @@ import (
 // organization's, its relative links resolve beside that page, and it has no relative images. MentionOrgID is the
 // organization whose members and agents a text someone wrote in Cobranch (a message, a review, a description) names
 // by its @usernames; uuid.Nil for a file of a repository, or an artifact, which mention nobody
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mentions.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mentions.mdx).
 type Document struct {
 	Org          string
 	Repo         string

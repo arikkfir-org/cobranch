@@ -1,6 +1,6 @@
 # The chats on branches: every branch carries a chat of threads of Markdown messages, a thread perhaps anchored to
 # lines of a file at a commit, which its viewers follow live
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Branch chats").
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Branch chats").
 
 extend type Repository {
   "A page of the chat of one of the repository's branches: by branch, its name without refs/heads/, the live one, or else the one of that name archived last; or by archivedBranchID, an archived branch's ID, which names it whatever took its name since. Name it one way (BAD_USER_INPUT, branch.invalid otherwise). An archived branch's chat stays open. Its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; null unless such a branch is or was there; takes repo.read. first is 1 to 100."
@@ -196,7 +196,7 @@ type Subscription {
 }
 
 # An issue's comments are a chat of its own, whose threads point at no file
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "Comments").
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "Comments").
 extend type Issue {
   "A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. first is 1 to 100."
   chat(first: Int! = 30, after: String): ChatPage! @visitor

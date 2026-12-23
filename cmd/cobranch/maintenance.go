@@ -85,7 +85,7 @@ func purgeRepositories(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 // archiveBranches archives the branches the repositories' policies name, a few of each repository a run
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "The policy").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "The policy").
 func archiveBranches(ctx context.Context, pool *pgxpool.Pool) error {
 	store := postgres.NewGitStore(pool)
 	archiveResult, err := git.NewService(store).WithArchiving(store).Archive(ctx)

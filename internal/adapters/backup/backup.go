@@ -2,7 +2,7 @@
 // objects and so every repository included, and every object of the installation's object store when that is a bucket or
 // a directory rather than the database. Each backup is a folder of its own, named for when it started, and a backup is
 // complete only once its manifest, written last, is there
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.mdx).
 package backup
 
 import (

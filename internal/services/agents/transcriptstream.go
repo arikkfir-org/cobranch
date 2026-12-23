@@ -17,7 +17,7 @@ import (
 )
 
 // TranscriptEventKind names what one event of a task's transcript stream holds
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/live-logs.md, "Agents' runs").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/live-logs.mdx, "Agents' runs").
 type TranscriptEventKind string
 
 // The kinds of event a transcript stream sends.

@@ -6,7 +6,7 @@
 // namespace, with all it holds, as the environment goes. It refuses a namespace that it didn't make for the
 // environment until an operator hands it over by labelling it, and the operator may grant an account more, such as
 // cluster-wide rights, with bindings of their own
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "This installation's
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "This installation's
 // cluster").
 package incluster
 

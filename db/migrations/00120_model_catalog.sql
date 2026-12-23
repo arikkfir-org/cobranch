@@ -1,6 +1,6 @@
 -- The installation's model catalog: every chat model of the providers Cobranch has adapters for, with what its tokens
 -- cost, read from LiteLLM's catalog file
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.md). Each release carries a
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.mdx). Each release carries a
 -- snapshot of it, which cobranch migrate seeds; maintenance syncs it from the chart's models.catalog.url every hour, and
 -- the Back-office's Sync at once. It belongs to no organization, and Cobranch alone writes it, so it isn't audited.
 

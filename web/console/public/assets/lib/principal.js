@@ -5,10 +5,10 @@ import { agents, agentsOrg, base } from "./state.js";
 
 // A person or an agent wherever the Console names one (Figma's Principal): its avatar (a person's or a bot's glyph
 // until people have pictures and agents images) and its name, the whole a link to its page, and the Principal card
-// that hovering or focusing it opens (docs/cobranch/designs/usernames.md). An agent is told apart and described by the
+// that hovering or focusing it opens (docs/cobranch/designs/usernames.mdx). An agent is told apart and described by the
 // agents of the organization shown, which load before its page draws, or by the record and org the caller names; its
 // page is in that organization. A person's page is the address of their username, /@username, as is an agent's whose
-// organization the Console doesn't know, which leads to it (docs/cobranch/designs/mentions.md). A machine (an API key,
+// organization the Console doesn't know, which leads to it (docs/cobranch/designs/mentions.mdx). A machine (an API key,
 // a job) shows its avatar and name alone.
 
 // hoverDelay and leaveDelay are how long, in milliseconds, the pointer rests on a principal before its card opens, and

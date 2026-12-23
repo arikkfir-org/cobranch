@@ -1,6 +1,6 @@
 -- Conversations: beside the branches' and the issues' chats, which their subjects' readers share, each person has a
 -- conversation of their own about their organization, about each of its repositories and with each of its agents,
--- which only they read (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/conversations.md).
+-- which only they read (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/conversations.mdx).
 -- Its threads are chat threads, as a branch's are; each change to it appends an event whose subject is the
 -- conversation, which orders its live updates.
 -- +goose Up

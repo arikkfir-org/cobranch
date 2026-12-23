@@ -2,7 +2,7 @@
 -- beside its own, so the namespace meets its cluster's conventions (its pod security level, the labels its gateway
 -- admits routes by). Each environment keeps its target's labels as of the last push that queued it a delivery, read
 -- from the default branch's /cobranch.yaml as its namespace is
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "/cobranch.yaml").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "/cobranch.yaml").
 
 -- +goose Up
 

@@ -18,7 +18,7 @@ type Icons interface {
 
 // RunIcons works out the icons of the repositories whose main moved, until ctx ends: at once, then on each wake, a
 // push's notification, and every sweep, in case a notification was lost or a pass left some for the next
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repository-icons.md). Every replica of the
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repository-icons.mdx). Every replica of the
 // Git server runs it. Two replicas may work out the same repository's icon at once, and both record the same answer.
 func RunIcons(ctx context.Context, icons Icons, wake <-chan struct{}, sweep time.Duration) {
 	ticker := time.NewTicker(sweep)

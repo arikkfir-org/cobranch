@@ -1,6 +1,6 @@
 -- Spend and caps: the models an organization's agents run on, each with what the organization pays for it; the most a
 -- task of an agent may spend; and what each task spent, call by call, which the model proxy of the task's pod reports
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Spend and caps"). Amounts are
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Spend and caps"). Amounts are
 -- millionths of a US dollar: 1000000 is $1.
 -- +goose Up
 

@@ -1,0 +1,741 @@
+---
+title: Principals and permissions
+description: "Every actor in Cobranch is a principal, and a principal can do something only because a grant says so."
+---
+
+import { Aside, Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Agreed 2026-10-27" variant="success" /> · [ENG-196](https://linear.app/arikkfir/issue/ENG-196) · [ENG-203](https://linear.app/arikkfir/issue/ENG-203) · Revised after review, 2026-10-27 · Fills in the [architecture](./architecture.mdx#authentication) · Built by [ENG-197](https://linear.app/arikkfir/issue/ENG-197)
+
+Every actor in Cobranch is a principal, and a principal can do something only because a grant says so: a role given at the installation, an organization, a repository, one secret, one artifact or a person’s artifacts. Nothing is ambient, not even for jobs, agents or administrators.
+
+## Scope
+
+The identity and access design ([ENG-196](https://linear.app/arikkfir/issue/ENG-196)): the kinds of principal, how each signs in or gets a token, the built-in permissions and roles, and how grants are scoped and checked. It builds on the [product design](./product.mdx) and fills in the [architecture](./architecture.mdx)'s [credentials](./architecture.mdx#authentication) and [tables](./architecture.mdx#data-model). Sign-in, sign-up and organizations are built in [ENG-197](https://linear.app/arikkfir/issue/ENG-197).
+
+Choices the product design did not make are marked **Agreed**, or **Proposed** while still open, and collected under [Decisions](#decisions).
+
+## Principal kinds
+
+Eight kinds of principal cover every actor, and two more are built in: Anonymous and Cobranch.
+
+<Flow
+  id="fig-kinds"
+  title="Users live at the installation; every other principal lives inside one organization"
+  label="Users, login-less users and the built-in Anonymous principal live at the installation; groups, agents, API keys, OAuth apps and workload identities live in one organization; jobs live in one repository"
+  groups={[
+      { x: 8, y: 8, w: 744, h: 316, label: 'Installation' },
+      { x: 240, y: 40, w: 496, h: 228, label: 'One organization', tone: 'surface' },
+      { x: 564, y: 156, w: 156, h: 96, label: 'One repository' },
+    ]}
+  nodes={[
+      { id: 'user', x: 24, y: 48, w: 150, h: 68, title: 'User', lines: ['an identity provider', 'signs them in'], tone: 'accent' },
+      { id: 'loginless', x: 24, y: 148, w: 150, h: 68, title: 'Login-less user', lines: ['an unknown author,', 'until claimed'], dashed: true },
+      { id: 'builtin', x: 24, y: 240, w: 150, h: 68, title: 'Anonymous', lines: ['every caller,', 'built in'], tone: 'muted' },
+      { id: 'group', x: 256, y: 76, w: 140, h: 68, title: 'Group', lines: ['its grants reach', 'every member'] },
+      { id: 'agent', x: 408, y: 76, w: 144, h: 68, title: 'Agent', lines: ['made by a user,', 'owned here'], tone: 'ai' },
+      { id: 'apikey', x: 564, y: 76, w: 156, h: 68, title: 'API key', lines: ['its secret is its', 'bearer token'] },
+      { id: 'oauth', x: 256, y: 172, w: 140, h: 68, title: 'OAuth app', lines: ['as itself or for', 'a member; later'], dashed: true },
+      { id: 'wid', x: 408, y: 172, w: 144, h: 68, title: 'Workload identity', lines: ['trusts an outside', 'platform’s token'] },
+      { id: 'job', x: 580, y: 190, w: 124, h: 48, title: 'Job', lines: ['one per job name'] },
+    ]}
+  edges={[
+      { points: [[174, 82], [240, 82]], label: 'member of', label_at: [207, 74] },
+      { from: 'loginless', to: 'user', dashed: true, label: 'claimed' },
+    ]}
+>
+  One person can work in several organizations because users belong to the installation. Nothing granted inside an organization reaches outside it.
+</Flow>
+
+| Kind              | Created by                                                                                                                                                                                           | Authenticates with                                                                                                                                           |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| User              | Themselves, at sign-up; or the push worker, login-less, for an unknown commit author                                                                                                                 | An identity provider (a session), SSH keys, personal tokens                                                                                                  |
+| Group             | A member manager of the organization                                                                                                                                                                 | Nothing: it only receives grants                                                                                                                             |
+| Agent             | A user, inside one of their organizations, which owns it                                                                                                                                             | A short-lived token for each task                                                                                                                            |
+| Job               | A job in a repository's `/cobranch.yaml`, one principal per job name                                                                                                                                 | A short-lived token for each run                                                                                                                             |
+| API key           | A principal manager of the organization                                                                                                                                                              | Its secret, as a bearer token                                                                                                                                |
+| OAuth app         | A person's consent, for an app that acts as them ([connected apps](./mcp-server.mdx#with-oauth-as-a-person)); a principal manager of the organization, for an app that acts as itself, still to come | A member's consent; client credentials, still to come                                                                                                        |
+| Workload identity | A principal manager of the organization                                                                                                                                                              | An outside platform's OpenID Connect token, exchanged                                                                                                        |
+| Mirror            | Whoever adds a [mirror](./remote-mirrors.mdx) to a repository, one principal per mirror                                                                                                              | Nothing: Cobranch syncs as it, and it only receives its secret                                                                                               |
+| Anonymous         | Built in: one row, made by the first migration                                                                                                                                                       | Nothing: every caller, with a credential or without, holds its grants                                                                                        |
+| Cobranch          | Built in: one row, kind `installation`                                                                                                                                                               | Nothing: nobody acts as it, and it holds no grant; it names what Cobranch does by itself, such as [archiving by a policy](./branch-archiving.mdx#the-policy) |
+
+<Aside>
+  **Agreed:** credentials are not principals. A session, an SSH key or a personal token proves who a user is and acts as that user. An API key is a principal of its own, with its own grants, so a script never borrows a person's access.
+</Aside>
+
+## Users
+
+A user signs in only through an identity provider the installation trusts; Cobranch stores no passwords. A user's email ties them to their commits, but never decides who they are.
+
+### Sign-in and sign-up
+
+<Sequence
+  id="fig-sign-in"
+  title="Sign-in goes through an identity provider; the identity, never the email, names the user"
+  label="The browser signs in at the Auth server, which sends it to the identity provider, exchanges the code, finds or creates the user by provider and subject, and sets a session cookie"
+  number
+  actors={[
+      { id: 'b', name: 'Browser' },
+      { id: 'api', name: 'Auth server', tone: 'accent' },
+      { id: 'idp', name: 'Identity provider' },
+      { id: 'pg', name: 'PostgreSQL' },
+    ]}
+  steps={[
+      { from: 'b', to: 'api', text: 'sign in' },
+      { from: 'api', to: 'b', text: 'redirect to an allowed provider', reply: true },
+      { from: 'b', to: 'idp', text: 'authenticate' },
+      { from: 'idp', to: 'b', text: 'redirect back with a code', reply: true },
+      { from: 'b', to: 'api', text: 'the code' },
+      { from: 'api', to: 'idp', text: 'exchange it for an ID token' },
+      { from: 'api', to: 'pg', text: 'find the identity: provider and subject' },
+      { frame: 'opt', label: 'an unknown identity, and the sign-up policy allows it' },
+      { from: 'api', to: 'pg', text: 'create the user; record the identity and the email, if verified' },
+      { note: 'A verified email the chart’s values name as a first administrator gets Installation admin.', over: ['api', 'pg'] },
+      { end: true, over: ['b', 'pg'] },
+      { from: 'api', to: 'pg', text: 'a session row: its identity, idle and absolute expiry' },
+      { from: 'api', to: 'b', text: 'session cookie, HttpOnly and Secure', reply: true, wrap: 320 },
+    ]}
+>
+  The sign-up policy is anyone (the default), listed email domains, or invited emails only. A user can link more identities and sign in with any of them; Cobranch never merges users because their emails match.
+</Sequence>
+
+- **Identity providers.** Any OpenID Connect provider from the first slice, with Google as a preset; GitHub's OAuth, which is not OpenID Connect, later ([sign-in and organizations](./sign-in-and-organizations.mdx#identity-providers)).
+- **Organizations' providers.** Decided on 2026-10-27: each organization lists which of the installation's providers its members may use, all of them until it narrows the list. A member's grants there count only while they are signed in through one of them; a personal token counts as the identity of the session that created it.
+- **The first administrators.** **Agreed:** the chart's values name them by email. Nobody becomes an administrator by being first.
+- **Sessions** are rows the user, or an installation admin, can revoke; their lifetimes are under [Lifetimes](#lifetimes).
+
+### Organizations first
+
+<Flow
+  id="fig-onboarding"
+  title="A new user belongs nowhere until they create or join an organization"
+  label="A new user with no organization creates one and becomes its Owner, asks to join one and waits for approval, or accepts an invitation and becomes a member"
+  nodes={[
+      { id: 's', kind: 'start', x: 16, y: 118 },
+      { id: 'none', kind: 'state', x: 76, y: 110, w: 150, title: 'No organization' },
+      { id: 'owner', kind: 'state', x: 340, y: 30, w: 150, title: 'Owner', tone: 'success' },
+      { id: 'req', kind: 'state', x: 340, y: 110, w: 150, title: 'Join requested' },
+      { id: 'member', kind: 'state', x: 594, y: 110, w: 150, title: 'Member', tone: 'success' },
+    ]}
+  edges={[
+      { from: 's', to: 'none' },
+      { points: [[151, 110], [151, 47], [340, 47]], label: 'creates one', label_at: [246, 39] },
+      { from: 'none', to: 'req', label: 'asks to join' },
+      { from: 'req', to: 'member', label: ['a member manager', 'approves'], label_at: [542, 98] },
+      { points: [[415, 144], [415, 172], [196, 172], [196, 144]], label: 'declined', label_at: [306, 166] },
+      { points: [[106, 144], [106, 214], [669, 214], [669, 144]], label: 'accepts an invitation by email', label_at: [388, 208] },
+    ]}
+  texts={[
+      { x: 500, y: 52, text: 'an organization always keeps one' },
+    ]}
+>
+  Every member holds one membership role. A user’s last membership cannot be left; deleting the account is the way out. When an organization is deleted, its members who belong nowhere else return to No organization.
+</Flow>
+
+### Emails and login-less users
+
+Each email belongs to exactly one principal, verified by its identity provider or by a Cobranch mail. The push worker resolves every commit's author and committer by email, and an email nobody holds gets a new **login-less user**.
+
+<Flow
+  id="fig-claim"
+  title="A login-less user stands in for an unknown author until someone proves the email"
+  label="A push by an unknown email creates a login-less user; a user who verifies the email claims it; a background task then moves its commits and references to that user"
+  nodes={[
+      { id: 's', kind: 'start', x: 16, y: 76 },
+      { id: 'll', kind: 'state', x: 130, y: 68, w: 112, title: 'Login-less', tone: 'muted' },
+      { id: 'cl', kind: 'state', x: 360, y: 68, w: 112, title: 'Claimed', tone: 'accent' },
+      { id: 'rw', kind: 'state', x: 590, y: 68, w: 112, title: 'Rewritten', tone: 'success' },
+      { id: 'e', kind: 'end', x: 728, y: 76 },
+    ]}
+  edges={[
+      { from: 's', to: 'll', label: ['a commit by an', 'unknown email'], label_at: [73, 40] },
+      { from: 'll', to: 'cl', label: ['a user verifies', 'the email'], label_at: [301, 40] },
+      { from: 'cl', to: 'rw', label: ['a background task', 'moves its references'], label_at: [531, 40] },
+      { from: 'rw', to: 'e' },
+    ]}
+  texts={[
+      { x: 186, y: 126, text: 'cannot sign in, holds no grants', anchor: 'middle' },
+      { x: 416, y: 126, text: 'reads show the user at once', anchor: 'middle' },
+      { x: 646, y: 126, text: 'never claimed again', anchor: 'middle' },
+    ]}
+>
+  Authorship is a label: anyone can write any email into a commit. What Cobranch trusts is the pusher, who authenticated, and a signature, below.
+</Flow>
+
+**Agreed:** users register signing keys, GPG keys or SSH keys marked for signing, and the push worker checks every new commit's signature.
+
+<Flow
+  id="fig-verified"
+  title="A commit is Verified only when a key of its committer signed it"
+  label="An unsigned commit is Unsigned; a signature that fails, an unknown key, or a key whose owner does not hold the committer’s verified email gives Unverified; otherwise Verified"
+  nodes={[
+      { id: 'start', kind: 'pill', x: 270, y: 16, w: 220, h: 36, title: 'A new commit, in a push' },
+      { id: 'd1', kind: 'decision', x: 300, y: 76, w: 160, h: 64, title: 'Signed?' },
+      { id: 'unsigned', x: 580, y: 84, w: 150, h: 48, title: 'Unsigned', tone: 'muted' },
+      { id: 'd2', kind: 'decision', x: 250, y: 168, w: 260, h: 76, title: 'Is the signature valid,', lines: ['by a registered GPG or SSH key?'] },
+      { id: 'unverified', x: 580, y: 236, w: 150, h: 52, title: 'Unverified', lines: ['shown as such'], tone: 'warning' },
+      { id: 'd3', kind: 'decision', x: 230, y: 272, w: 300, h: 84, title: 'Does the key’s owner hold', lines: ['the committer’s email, verified?'] },
+      { id: 'verified', x: 290, y: 384, w: 180, h: 48, title: 'Verified', tone: 'success' },
+    ]}
+  edges={[
+      { from: 'start', to: 'd1' },
+      { from: 'd1', to: 'unsigned', label: 'no' },
+      { from: 'd1', to: 'd2', label: 'yes' },
+      { from: 'd2', to: 'unverified', from_side: 'right', to_side: 'top', label: 'no', label_at: [540, 198] },
+      { from: 'd3', to: 'unverified', from_side: 'right', to_side: 'bottom', label: 'no', label_at: [560, 306] },
+      { from: 'd2', to: 'd3', label: 'yes' },
+      { from: 'd3', to: 'verified', label: 'yes' },
+    ]}
+>
+  The push worker checks each signature in the push’s transaction and keeps the result, so removing a key later never changes history. A branch can require Verified commits in `/cobranch.yaml`; commits Cobranch writes itself are signed with the installation’s key.
+</Flow>
+
+## Organizations and groups
+
+Membership says that a user belongs to an organization; grants say what they may do there. Joining gives one grant, the membership role, and nothing else.
+
+- **Membership role.** Member by default. **Changed** (review, 2026-10-27): Member no longer reads every repository, so a new one stays [private](#visibility); an organization that wants every member to read everything makes a custom role with Reader its membership role. Guest is the narrower default.
+- **Owners.** The creator is the first Owner, and the last Owner cannot leave, be removed or be demoted.
+- **People from elsewhere** join the organization, usually as Guests, and get grants on the repositories they need. Grants never cross organizations.
+- **Groups** hold the organization's users and agents. **Agreed:** groups do not nest, so a check never walks a tree.
+- **Leaving** drops every grant held in the organization, directly or through its groups. Agents the user created stay, since the organization owns them; tasks they assigned stop.
+
+## Machine principals
+
+Agents, jobs, API keys, OAuth apps and workload identities hold grants the way users do, each capped by whoever stands behind it.
+
+<Flow
+  id="fig-caps"
+  title="Every principal is capped by whoever stands behind it"
+  label="A user has its grants and its groups’; an agent on a task is capped by its assigner; a job by the job ceiling; an OAuth app for a user by the consent and the user; any token by the permissions it lists"
+  nodes={[
+      { id: 'u', x: 16, y: 40, w: 190, h: 44, title: 'User', tone: 'accent' },
+      { id: 'ug', x: 236, y: 40, w: 220, h: 44, lines: ['its grants and its groups’'] },
+      { id: 'uc', x: 500, y: 40, w: 244, h: 44, lines: ['nothing: they are its own'], tone: 'muted', dashed: true },
+      { id: 'a', x: 16, y: 96, w: 190, h: 44, title: 'Agent, on a task', tone: 'ai' },
+      { id: 'ag', x: 236, y: 96, w: 220, h: 44, lines: ['the agent’s grants'] },
+      { id: 'ac', x: 500, y: 96, w: 244, h: 44, lines: ['what its assigner can do, now'] },
+      { id: 'j', x: 16, y: 152, w: 190, h: 44, title: 'Job run' },
+      { id: 'jg', x: 236, y: 152, w: 220, h: 44, lines: ['the permissions it declares'] },
+      { id: 'jc', x: 500, y: 152, w: 244, h: 44, lines: ['the repository’s job ceiling'] },
+      { id: 'o', x: 16, y: 208, w: 190, h: 44, title: 'OAuth app, for a user' },
+      { id: 'og', x: 236, y: 208, w: 220, h: 44, lines: ['the scopes the user consented to'] },
+      { id: 'oc', x: 500, y: 208, w: 244, h: 44, lines: ['what that user can do'] },
+      { id: 'k', x: 16, y: 264, w: 190, h: 44, title: 'API key, workload identity' },
+      { id: 'kg', x: 236, y: 264, w: 220, h: 44, lines: ['its grants'] },
+      { id: 'kc', x: 500, y: 264, w: 244, h: 44, lines: ['nothing: they are its own'], tone: 'muted', dashed: true },
+      { id: 't', x: 16, y: 320, w: 190, h: 44, title: 'Any token' },
+      { id: 'tg', x: 236, y: 320, w: 220, h: 44, lines: ['whatever the rows above allow'] },
+      { id: 'tc', x: 500, y: 320, w: 244, h: 44, lines: ['the permissions and scopes it lists'] },
+    ]}
+  edges={[
+      { from: 'u', to: 'ug' },
+      { from: 'a', to: 'ag' },
+      { from: 'j', to: 'jg' },
+      { from: 'o', to: 'og' },
+      { from: 'k', to: 'kg' },
+      { from: 't', to: 'tg' },
+    ]}
+  texts={[
+      { x: 16, y: 24, text: 'Principal', cls: 't-group' },
+      { x: 236, y: 24, text: 'Starts from', cls: 't-group' },
+      { x: 500, y: 24, text: 'Intersected with', cls: 't-group' },
+      { x: 478, y: 68, text: '∩', anchor: 'middle', cls: 't-op' },
+      { x: 478, y: 124, text: '∩', anchor: 'middle', cls: 't-op' },
+      { x: 478, y: 180, text: '∩', anchor: 'middle', cls: 't-op' },
+      { x: 478, y: 236, text: '∩', anchor: 'middle', cls: 't-op' },
+      { x: 478, y: 292, text: '∩', anchor: 'middle', cls: 't-op' },
+      { x: 478, y: 348, text: '∩', anchor: 'middle', cls: 't-op' },
+    ]}
+>
+  A token always names the principal it acts as. When it acts for another, as an OAuth app does for a user, every event it causes records both.
+</Flow>
+
+### Agents
+
+**Decided:** a user with `agents.create` creates an agent and grants it roles within their own permissions; the organization owns it, and `org.principals.manage` manages it. Cobranch ships no agent of its own: an organization defines the agents that review ([review agents](./review-agents.mdx)). Its outside credentials are [secrets](#secrets) it may read; its tools belong to the agents design.
+
+<Sequence
+  id="fig-agent-task"
+  title="A task runs as the agent, and never beyond what its assigner can do"
+  label="A user assigns a task; the controller starts the agent pod with a task token; every call the pod makes is allowed only within both the agent’s grants and the assigner’s current permissions"
+  number
+  actors={[
+      { id: 'u', name: 'Assigner' },
+      { id: 'api', name: 'GraphQL, REST', tone: 'accent' },
+      { id: 'ctl', name: 'Controller' },
+      { id: 'pod', name: 'Agent pod', tone: 'ai' },
+    ]}
+  steps={[
+      { from: 'u', to: 'api', text: 'assign a task to the agent, with `agents.assign`' },
+      { from: 'api', to: 'ctl', text: 'a task row' },
+      { from: 'ctl', to: 'pod', text: 'start it with a task token: 1 hour, renewed while it runs' },
+      { frame: 'loop', label: 'each call the agent makes' },
+      { from: 'pod', to: 'api', text: 'call with the task token', tone: 'ai' },
+      { from: 'api', to: 'api', text: 'allow only what both the agent’s grants and the assigner’s permissions, now, allow', wrap: 260 },
+      { end: true, over: ['u', 'pod'] },
+      { note: 'If the assigner leaves the organization, their tasks stop. Tasks Cobranch starts itself, such as a review on every push, have no assigner and run on the agent’s grants alone.', over: ['u', 'pod'] },
+    ]}
+/>
+
+### Jobs
+
+Each job name in a repository is one principal, kept across runs, so audit reads "job `ci` of this repository". **Agreed:** the job ceiling, a setting in the default branch's `/cobranch.yaml`, caps what any job declares, and defaults to Automation. A branch's own `/cobranch.yaml` counts only once it merges.
+
+### Mirrors
+
+Each mirror of a repository on another Git host is one principal, kind `mirror`, made with the mirror and deleted with it ([remote mirrors](./remote-mirrors.mdx#credentials)). It never signs in and holds one thing: Secret reader on the secret that holds its credential, granted when the mirror is added by someone who could grant it, `org.grants.manage` and `secrets.read` on the secret, or later by someone who can. It takes no other role. A change of where its credential goes, by someone who couldn't grant it, takes the grant away.
+
+<Sequence
+  id="fig-job-tokens"
+  title="A job run reaches Cobranch with its run token, and other clouds with an ID token"
+  label="The controller gives a job pod a run token bound to the run; the job calls the REST server with it, and can ask the Auth server for an OpenID Connect ID token that a cloud exchanges for a short-lived credential"
+  number
+  actors={[
+      { id: 'ctl', name: 'Controller' },
+      { id: 'pod', name: 'Job pod' },
+      { id: 'rest', name: 'REST server', tone: 'accent' },
+      { id: 'auth', name: 'Auth server', tone: 'accent' },
+      { id: 'sts', name: 'A cloud’s token service' },
+    ]}
+  steps={[
+      { from: 'ctl', to: 'pod', text: 'a run token, bound to the run, its commit and branch', wrap: 220 },
+      { from: 'pod', to: 'rest', text: 'call with the run token' },
+      { from: 'rest', to: 'rest', text: 'allow what the job declares, within the job ceiling', wrap: 180 },
+      { from: 'pod', to: 'auth', text: 'ask for an OpenID Connect ID token', wrap: 280 },
+      { from: 'auth', to: 'pod', text: 'an ID token signed by Cobranch, valid 10 minutes, naming the organization, repository, branch, commit, job and event', reply: true, wrap: 300 },
+      { from: 'pod', to: 'sts', text: 'exchange it, through the cloud’s workload identity federation' },
+      { from: 'sts', to: 'pod', text: 'a short-lived cloud credential', reply: true },
+    ]}
+>
+  The run token lasts as long as the run, at most 24 hours. Neither Cobranch nor the cloud stores a secret.
+</Sequence>
+
+### API keys and personal tokens
+
+An API key's secret is shown once, stored hashed, may expire, and rotates with two secrets valid during the overlap. Its roles at the organization change after it is made, by a person who could make a key holding them, so a script that needs more is granted it without a new secret. A personal token is a user's credential for Git over HTTPS and the command line: it lists the permissions and scopes it may use, a subset of the user's, and must expire. Every Cobranch secret carries a fixed prefix so scanners spot a leaked one.
+
+### Git credentials
+
+A Git credential, `cbg_…`, is a password for one repository's Git over HTTPS that lasts an hour at most. Any caller of the REST API asks for one, `POST /v1/orgs/{org}/repos/{repo}/git-credentials`, with whatever they called with: a session, a personal token, an API key, an app's access token, or a run's, a task's or a delivery's token; clients connected to the [MCP server](./mcp-server.mdx#git-for-git) ask through its tool. It is built for clients whose answers a model reads and keeps, which is why it is short, one repository's and Git's alone ([ENG-434](https://linear.app/arikkfir/issue/ENG-434)).
+
+- **It acts as its caller, through the credential that made it.** A push with it is the caller's push in events, the audit log, authorship and approvals, and every use checks again that the credential that made it acts: once that session signs out, that token or key is revoked or expires, or that app is disconnected, the Git credential stops too. An app's credential follows its grant, whose access tokens come and go while it lasts.
+- **Read or write.** Read takes `repo.read` on the repository, and clones and fetches. Write takes `repo.push`, and pushes as the caller would: it also carries `repo.merge` and `repo.bypass` as far as the caller holds them, since a push by someone without `repo.merge` turns a branch's auto-merge off. Both are held of the caller's own, never as a visitor, and as far as their credential lets them use them: an app that only reads gets read alone.
+- **One repository, Git alone.** The Git server refuses it at any other repository, public ones included; the REST API, GraphQL, the Admin API and the MCP server refuse it everywhere. It makes no other credential.
+- **An hour, never renewed:** it ends an hour after it was made, or when the credential that made it does if sooner; a client asks for another. One caller holds at most 20 that haven't ended for a repository, and gets `429` past them.
+- **Kept like the others:** shown once, stored as its hash, audited without it, closed to visitors, and deleted by the hourly maintenance job once it has ended. It is not a personal token: it isn't listed among the caller's tokens and has none of their limits.
+
+### OAuth apps
+
+Cobranch is an OAuth authorization server. Decided on 2026-10-27: an app belongs to the organization that registers it and acts only there, as itself with client credentials, or for a consenting member through the authorization code flow with PKCE.
+
+The authorization code half came first, with the MCP server ([signing in with OAuth](./mcp-server.mdx#with-oauth-as-a-person)): any app that names itself by its client document asks a person's consent, with no registration, and then acts as that person, read only, read and write, or, an administrator, running the installation too, in all their organizations or, but for running the installation, those they pick, never beyond what they may do and never managing their tokens, sessions, keys or grants. The person lists and ends those apps in their account, under Connected apps, and those holding `org.principals.manage` list the apps that act in their organization. Apps an organization registers, acting as themselves with client credentials, are still to come.
+
+### Workload identities
+
+A workload identity is a principal plus the rules for trusting an outside token: issuer, audience, and conditions on the claims, such as a CI system's repository and branch or a cluster's ServiceAccount.
+
+<Sequence
+  id="fig-workload"
+  title="An outside workload trades its platform’s token for a short-lived Cobranch token"
+  label="The platform gives the workload an OpenID Connect token; the workload exchanges it at the Auth server’s token endpoint, which matches a workload identity and returns a one-hour token for that principal, which then calls the REST server"
+  number
+  actors={[
+      { id: 'p', name: 'Its platform' },
+      { id: 'w', name: 'Outside workload' },
+      { id: 'auth', name: 'Auth server, token endpoint', tone: 'accent' },
+      { id: 'rest', name: 'REST server' },
+    ]}
+  steps={[
+      { from: 'p', to: 'w', text: 'an OpenID Connect token' },
+      { from: 'w', to: 'auth', text: 'OAuth token exchange, with that token' },
+      { from: 'auth', to: 'auth', text: 'match a workload identity: its issuer, audience and conditions on the claims', wrap: 180 },
+      { from: 'auth', to: 'w', text: 'a Cobranch token for that principal, 1 hour', reply: true },
+      { from: 'w', to: 'rest', text: 'call with it; its grants decide' },
+    ]}
+/>
+
+## Scopes and grants
+
+A grant is one principal, one role and one scope, and it applies at its scope and everything inside it.
+
+<Flow
+  id="fig-scopes"
+  title="A grant reaches its scope and everything inside it"
+  label="Nested scopes: the installation, where only users receive grants; an organization, whose grants cover every repository, secret and attached artifact in it; a repository; and one secret, for secret permissions only, or one artifact, or a person’s artifacts, for artifact permissions only. Anonymous holding Public reader on a repository makes it Public"
+  groups={[
+      { x: 8, y: 8, w: 744, h: 364, label: 'Installation: Installation admin and Installation user, to users only' },
+      { x: 236, y: 40, w: 500, h: 276, label: 'Organization: a role here covers every repository, secret and attached artifact in it', tone: 'surface' },
+      { x: 252, y: 148, w: 226, h: 152, label: 'Repository' },
+      { x: 494, y: 148, w: 226, h: 152, label: 'Repository' },
+    ]}
+  nodes={[
+      { id: 'users', x: 24, y: 52, w: 160, h: 68, title: 'Users', lines: ['live here and join', 'organizations'], tone: 'accent' },
+      { id: 'builtin', x: 24, y: 144, w: 160, h: 68, title: 'Anonymous', lines: ['built in: every', 'caller, signed in or not'], tone: 'muted' },
+      { id: 'orgp', x: 252, y: 76, w: 468, h: 52, title: 'Its members and its own principals', lines: ['groups, agents, API keys, OAuth apps, workload identities'] },
+      { id: 'jobs', x: 268, y: 182, w: 194, h: 68, title: 'Its jobs', lines: ['what they declare, and', '`secrets.read` grants'] },
+      { id: 'rg', x: 510, y: 182, w: 194, h: 52, title: 'Grants here', lines: ['reach this repository'] },
+      { id: 'sec', x: 510, y: 246, w: 92, h: 38, title: 'A secret', dashed: true },
+      { id: 'art', x: 612, y: 246, w: 92, h: 38, title: 'An artifact', dashed: true },
+    ]}
+  edges={[
+      { points: [[184, 86], [236, 86]], label: 'join', label_at: [210, 78] },
+      { points: [[104, 212], [104, 344], [607, 344], [607, 300]], dashed: true, label: 'Public reader here, with Visitor at the organization, makes it Public', label_at: [356, 336] },
+    ]}
+>
+  There is no branch scope: merge requirements and `repo.bypass` decide who changes a branch. A secret, in an organization or a repository, is a scope for `secrets.manage` and `secrets.read` only; an artifact, attached to a repository or to none, for its artifact permissions only; and a person for `artifacts.list` and `artifacts.read` on the artifacts they own ([artifacts](./artifacts.mdx#access)).
+</Flow>
+
+- **Who may receive one.** At the installation, users only. At an organization or repository, its members and its own principals, and [Anonymous](#visibility) too. Jobs receive only `secrets.read`; their declarations and the ceiling decide the rest.
+- **Permissions apply where they fit.** A role granted on a repository gives only its repository permissions.
+- **An artifact, and a person, are scopes too.** **Agreed** (2026-11-05, [ENG-259](https://linear.app/arikkfir/issue/ENG-259)): a grant on one artifact gives only its artifact permissions; a grant on a person gives `artifacts.list` or `artifacts.read` on every artifact they own, and everyone holds both on themselves; a grant on a repository or at an organization reaches only the artifacts attached to them. An artifact's audience lets its repository's or organization's readers view or edit it as a whole ([artifacts](./artifacts.mdx#access)).
+- **Additive only.** **Agreed:** no deny rules. To give someone less on one repository, give less at the organization and more where needed.
+- **Nobody grants more than they hold.** Granting a role takes `org.grants.manage` and every permission of the role, at that scope; defining a custom role, the same.
+- **Administrators do not see content.** **Agreed:** an installation admin who must look inside an organization makes themselves its Owner from the Back-office, and that lands in the organization's audit trail.
+- **Administration at any scope.** **Agreed:** the Admin API checks these same permissions wherever they are granted, so a principal can administer one organization without the installation ([API](./architecture.mdx#api-conventions)).
+
+### Visibility
+
+**Agreed** (review, 2026-10-27): visibility is a label Cobranch infers from grants, never a setting of its own.
+
+- **Private** by default. A new repository's creator becomes its Maintainer, with every repository permission, and nobody else but the organization's Owners can reach it. The inference never counts the Owners, who reach everything.
+- **Internal** once another of the organization's users, besides its creator and the Owners, holds a grant that reaches it.
+- **Who reaches it, listed.** A repository's Settings · Access lists every role that reaches it, a row each with when it was granted: the grants on the repository, Direct, then the organization's roles that give any repository permission, through the organization, the Owners' included. Only the direct ones are granted and revoked there; the organization's change on its Members page.
+- **Public** once _Anonymous_, the built-in principal that stands for every caller, holds Public reader on the repository, which it may only while it holds Visitor at the repository's organization, and while the installation allows public access, which is off by default ([public access](./public-access.mdx#how-a-read-is-answered)). Anonymous holds those two roles and no other, and whatever it holds counts only for reading: `org.view`, `repo.read`, `issues.read`, `artifacts.list` and `artifacts.read`. Its grant at an organization never reaches the organization's repositories.
+- **Turned public, never granted.** Anonymous's grants change only through `PUT …/visibility`: `org.manage` turns an organization public or private, and `repo.manage` a repository, which turns public only in a public organization. An organization going private takes its repositories with it, in the same transaction, and a repository going private is Internal again while others still reach it.
+- **Jobs for outside pushes.** A repository setting, off by default, decides whether jobs run for branch tips pushed from outside the organization, by Anonymous or by a user who is not a member. While it is off, such a branch's jobs wait for a member with `jobs.run` to start them.
+
+## Secrets
+
+**Agreed** (review, 2026-10-27): a secret is an outside credential an organization or a repository keeps in its settings, and a grant decides which agents and jobs receive it.
+
+<Flow
+  id="fig-secrets"
+  title="A grant decides which agents and jobs receive a secret"
+  label="An organization holds secrets shared by its repositories, and each repository its own; an agent or a job receives a secret only through secrets.read granted on the organization, the repository or that one secret"
+  groups={[
+      { x: 8, y: 8, w: 520, h: 248, label: 'An organization', tone: 'surface' },
+      { x: 24, y: 124, w: 488, h: 116, label: 'A repository' },
+    ]}
+  nodes={[
+      { id: 'orgsec', x: 24, y: 44, w: 230, h: 52, title: 'Its secrets', lines: ['shared by its repositories'], tone: 'accent' },
+      { id: 'reposec', x: 40, y: 160, w: 214, h: 52, title: 'Its secrets', lines: ['its own'], tone: 'accent' },
+      { id: 'one', x: 282, y: 160, w: 190, h: 52, title: 'One secret', lines: ['a grant can name it alone'], dashed: true },
+      { id: 'agent', x: 576, y: 44, w: 168, h: 52, title: 'An agent', lines: ['mail, Slack, its model'], tone: 'ai' },
+      { id: 'job', x: 576, y: 160, w: 168, h: 52, title: 'A job', lines: ['the IDs it names'] },
+    ]}
+  edges={[
+      { from: 'agent', to: 'orgsec', label: '`secrets.read` on the organization', tone: 'ai' },
+      { from: 'job', to: 'one', label: '`secrets.read`' },
+    ]}
+>
+  A grant on the organization reaches every secret in it, its repositories’ included; on a repository, that repository’s. No API returns a value: only a job run or an agent task receives it.
+</Flow>
+
+- **Where they live.** An organization's settings hold secrets its repositories share; a repository's hold its own. `secrets.manage` adds, replaces and deletes them there. A value is encrypted and never read back ([architecture](./architecture.mdx#settings-secrets-and-models)).
+- **Who receives one.** `secrets.read`, granted on the organization, a repository or one secret. An agent holds the credentials of tools beyond Cobranch this way, such as mail, Slack or its model provider.
+- **Jobs.** **Agreed** (review, 2026-10-27): `secrets.read` is the one grant a job can receive. A run gets the secrets its `/cobranch.yaml` names, if its job holds `secrets.read` on them. Phase 2's pinned job security narrows which secrets a branch's jobs may read.
+- **The assigner cap.** **Agreed** (review, 2026-10-27): an agent's task receives the agent's secrets whoever assigned it, since few people who assign tasks hold `secrets.read` themselves. The risk: an assigner could coax a value out of the agent, so a secret goes only to agents trusted with it.
+
+## Permissions
+
+<Flow
+  id="fig-permissions"
+  title="The core’s permissions, each at one scope"
+  label="Three installation permissions, ten organization permissions, twelve repository permissions, two secret permissions and four artifact permissions"
+  groups={[
+      { x: 8, y: 8, w: 744, h: 80, label: 'Installation' },
+      { x: 8, y: 100, w: 744, h: 174, label: 'Organization' },
+      { x: 8, y: 286, w: 744, h: 174, label: 'Repository' },
+      { x: 8, y: 472, w: 744, h: 74, label: 'Secret, in an organization or a repository' },
+      { x: 8, y: 558, w: 744, h: 108, label: 'Artifact: on one, on a person, or through a repository or the organization' },
+    ]}
+  nodes={[
+      { id: 'installation.manage', x: 24, y: 44, w: 232, h: 26, title: '`installation.manage`' },
+      { id: 'installation.users.manage', x: 264, y: 44, w: 232, h: 26, title: '`installation.users.manage`' },
+      { id: 'orgs.create', x: 504, y: 44, w: 232, h: 26, title: '`orgs.create`' },
+      { id: 'org.view', x: 24, y: 136, w: 232, h: 26, title: '`org.view`' },
+      { id: 'org.read', x: 264, y: 136, w: 232, h: 26, title: '`org.read`' },
+      { id: 'org.manage', x: 504, y: 136, w: 232, h: 26, title: '`org.manage`' },
+      { id: 'org.members.manage', x: 24, y: 170, w: 232, h: 26, title: '`org.members.manage`' },
+      { id: 'org.grants.manage', x: 264, y: 170, w: 232, h: 26, title: '`org.grants.manage`' },
+      { id: 'org.principals.manage', x: 504, y: 170, w: 232, h: 26, title: '`org.principals.manage`' },
+      { id: 'org.audit.read', x: 24, y: 204, w: 232, h: 26, title: '`org.audit.read`' },
+      { id: 'agents.create', x: 264, y: 204, w: 232, h: 26, title: '`agents.create`', tone: 'ai' },
+      { id: 'agents.assign', x: 504, y: 204, w: 232, h: 26, title: '`agents.assign`', tone: 'ai' },
+      { id: 'repos.create', x: 24, y: 238, w: 232, h: 26, title: '`repos.create`' },
+      { id: 'repo.read', x: 24, y: 322, w: 232, h: 26, title: '`repo.read`', tone: 'accent' },
+      { id: 'repo.push', x: 264, y: 322, w: 232, h: 26, title: '`repo.push`' },
+      { id: 'repo.merge', x: 504, y: 322, w: 232, h: 26, title: '`repo.merge`' },
+      { id: 'repo.bypass', x: 24, y: 356, w: 232, h: 26, title: '`repo.bypass`' },
+      { id: 'repo.manage', x: 264, y: 356, w: 232, h: 26, title: '`repo.manage`' },
+      { id: 'annotations.write', x: 504, y: 356, w: 232, h: 26, title: '`annotations.write`' },
+      { id: 'annotations.delete_any', x: 24, y: 390, w: 232, h: 26, title: '`annotations.delete_any`' },
+      { id: 'reviews.submit', x: 264, y: 390, w: 232, h: 26, title: '`reviews.submit`' },
+      { id: 'messages.post', x: 504, y: 390, w: 232, h: 26, title: '`messages.post`' },
+      { id: 'messages.moderate', x: 24, y: 424, w: 232, h: 26, title: '`messages.moderate`' },
+      { id: 'jobs.run', x: 264, y: 424, w: 232, h: 26, title: '`jobs.run`' },
+      { id: 'artifacts.create', x: 504, y: 424, w: 232, h: 26, title: '`artifacts.create`', tone: 'ai' },
+      { id: 'secrets.manage', x: 24, y: 508, w: 232, h: 26, title: '`secrets.manage`' },
+      { id: 'secrets.read', x: 264, y: 508, w: 232, h: 26, title: '`secrets.read`' },
+      { id: 'artifacts.list', x: 24, y: 594, w: 232, h: 26, title: '`artifacts.list`', tone: 'ai' },
+      { id: 'artifacts.read', x: 264, y: 594, w: 232, h: 26, title: '`artifacts.read`', tone: 'ai' },
+      { id: 'artifacts.write', x: 504, y: 594, w: 232, h: 26, title: '`artifacts.write`', tone: 'ai' },
+      { id: 'artifacts.manage', x: 24, y: 628, w: 232, h: 26, title: '`artifacts.manage`', tone: 'ai' },
+    ]}
+>
+  Names are `<object>.<action>`. A release may add permissions but never renames one; later designs add theirs to the catalog, at the organization: issues add `issues.read`, `issues.write` and `issues.manage` ([issues](./issues.mdx#who-may-do-what)), `issues.read` at a repository too, where it reads the issues attached to it ([public access](./public-access.mdx#how-a-read-is-answered)), and delivery and agents theirs in their own designs. Artifacts add `artifacts.create` at the repository and the rest on an artifact, a person, a repository or the organization ([artifacts](./artifacts.mdx#access)). The API lists the permissions a role may hold with a label for people and the area each is about (Organization, Repositories, Reviews, Issues, Agents, Secrets, Webhooks, Artifacts), which the Console's role editor ticks; a test keeps every such permission labelled.
+</Flow>
+
+| Permission                  | Allows                                                                                                                                                                |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `installation.manage`       | Change installation settings and identity providers; use the Admin API and the Back-office                                                                            |
+| `installation.users.manage` | See every user; suspend and restore users; revoke their sessions                                                                                                      |
+| `orgs.create`               | Create organizations                                                                                                                                                  |
+| `org.view`                  | See the organization's name and slug, and list the repositories one reads                                                                                             |
+| `org.read`                  | See the organization, its members, groups and principals; every role holding it holds `org.view` too                                                                  |
+| `org.manage`                | Rename the organization, change its settings, delete it                                                                                                               |
+| `org.members.manage`        | Invite, approve and remove members, and see their emails; manage groups                                                                                               |
+| `org.grants.manage`         | Define custom roles; grant and revoke roles, within the granter's own permissions                                                                                     |
+| `org.principals.manage`     | List, create and delete API keys; create and delete OAuth apps and workload identities; manage agents                                                                 |
+| `org.audit.read`            | Read the organization's audit trail                                                                                                                                   |
+| `agents.create`             | Create agents, which the organization owns                                                                                                                            |
+| `agents.assign`             | Assign tasks to agents, which then do no more than the assigner can                                                                                                   |
+| `repos.create`              | Create repositories                                                                                                                                                   |
+| `repo.read`                 | See and clone the repository; read its branches, commits, annotations, reviews, chats, job runs and logs                                                              |
+| `repo.push`                 | Push branches and tags; create and delete branches                                                                                                                    |
+| `repo.merge`                | Ask Cobranch to merge a Ready branch                                                                                                                                  |
+| `repo.bypass`               | Push into or merge a branch whose merge requirements do not hold                                                                                                      |
+| `repo.manage`               | Change settings from the Console, committed to `cobranch/settings`; rename or delete the repository                                                                   |
+| `repo.mirrors.manage`       | Add, change, pause and delete the repository's mirrors on other Git hosts; a public one takes `repo.manage` too                                                       |
+| `annotations.write`         | Set annotations on commits, and change or delete one's own                                                                                                            |
+| `annotations.delete_any`    | Delete annotations other principals set                                                                                                                               |
+| `reviews.submit`            | Review commits                                                                                                                                                        |
+| `messages.post`             | Post in branch chats, and edit or delete one's own messages                                                                                                           |
+| `messages.moderate`         | Delete others' messages; resolve others' threads                                                                                                                      |
+| `jobs.run`                  | Start manual jobs; re-run and cancel runs                                                                                                                             |
+| `secrets.manage`            | Add, replace and delete secrets in the organization's or a repository's settings                                                                                      |
+| `secrets.read`              | Receive a secret's value in one's job runs and agent tasks; no API returns a value                                                                                    |
+| `webhooks.manage`           | Add, change and delete the organization's or a repository's webhooks, replace their signing secrets and read their deliveries ([MCP server](./mcp-server.mdx#events)) |
+| `artifacts.create`          | Attach new artifacts to a repository ([artifacts](./artifacts.mdx#access))                                                                                            |
+| `artifacts.list`            | See artifacts in lists without opening them; on a person, a repository or an organization                                                                             |
+| `artifacts.read`            | View an artifact, its versions and who reaches it                                                                                                                     |
+| `artifacts.write`           | Add a version to an artifact; change its title and summary                                                                                                            |
+| `artifacts.manage`          | Change an artifact's audience; share, unshare and delete it                                                                                                           |
+
+## Roles
+
+<Flow
+  id="fig-roles"
+  title="Seventeen built-in roles; each repository role includes the one before"
+  label="Organization roles Owner, Member, Guest, Automation and Visitor; repository roles Reader inside Developer inside Maintainer, Automation, Secret reader, Artifact lister, viewer, editor and owner, and Public reader; installation roles Installation admin and Installation user"
+  groups={[
+      { x: 8, y: 8, w: 276, h: 564, label: 'At an organization' },
+      { x: 300, y: 8, w: 452, h: 564, label: 'At an organization or a repository' },
+      { x: 316, y: 40, w: 420, h: 210, label: 'Maintainer', tone: 'surface' },
+      { x: 332, y: 104, w: 388, h: 130, label: 'Developer' },
+      { x: 8, y: 588, w: 744, h: 116, label: 'At the installation' },
+    ]}
+  nodes={[
+      { id: 'owner', x: 24, y: 44, w: 244, h: 68, title: 'Owner', lines: ['every organization, repository,', 'secret and artifact permission'], tone: 'accent' },
+      { id: 'member', x: 24, y: 128, w: 244, h: 68, title: 'Member', lines: ['`org.read`, `org.view`, `agents.create`,', '`agents.assign`, `repos.create`'] },
+      { id: 'guest', x: 24, y: 212, w: 244, h: 52, title: 'Guest', lines: ['`org.read`, `org.view`'] },
+      { id: 'orgauto', x: 24, y: 280, w: 244, h: 84, title: 'Automation', lines: ['`org.read`, `org.view`, and Automation’s', 'permissions in every repository:', 'the AI reviewer’s role'], tone: 'muted' },
+      { id: 'reader', x: 348, y: 170, w: 356, h: 48, title: 'Reader', lines: ['`repo.read`'] },
+      { id: 'auto', x: 316, y: 264, w: 420, h: 80, title: 'Automation', lines: ['`repo.read`, `annotations.write`, `reviews.submit`, `messages.post`', 'the default job ceiling'], tone: 'muted' },
+      { id: 'secrets', x: 316, y: 356, w: 420, h: 56, title: 'Secret reader', lines: ['`secrets.read` alone, also on one secret: a job’s one grant'], tone: 'muted' },
+      { id: 'artifacts', x: 316, y: 424, w: 420, h: 68, title: 'Artifact lister, viewer, editor and owner', lines: ['`artifacts.list`; `artifacts.read`, + `.write`, + `.manage`;', 'also on one artifact, or on a person: lister and viewer'], tone: 'ai' },
+      { id: 'visitor', x: 24, y: 380, w: 244, h: 52, title: 'Visitor', lines: ['`org.view`; Anonymous alone holds it'], dashed: true },
+      { id: 'public', x: 316, y: 504, w: 420, h: 52, title: 'Public reader', lines: ['`repo.read`, `issues.read`; Anonymous alone holds it'], dashed: true },
+      { id: 'iadmin', x: 24, y: 620, w: 376, h: 68, title: 'Installation admin', lines: ['`installation.manage`, `installation.users.manage`,', '`orgs.create`'] },
+      { id: 'iuser', x: 416, y: 620, w: 320, h: 68, title: 'Installation user', lines: ['`orgs.create`, granted to every user', 'unless self-serve organizations are off'] },
+    ]}
+  texts={[
+      { x: 332, y: 78, text: '+ `repo.manage`, `repo.bypass`, `messages.moderate`,' },
+      { x: 332, y: 93, text: '`annotations.delete_any`, the artifact permissions' },
+      { x: 348, y: 142, text: '+ `repo.push`, `repo.merge`, `annotations.write`, `reviews.submit`,' },
+      { x: 348, y: 157, text: '`messages.post`, `jobs.run`, `artifacts.create`' },
+    ]}
+>
+  Whoever creates a repository becomes its Maintainer, with every repository permission; nobody else but the organization’s Owners can reach it until someone grants more. Built-in roles are fixed; an organization defines custom roles from the same permissions.
+</Flow>
+
+- **Custom roles** have a name, a description and any permissions their definer holds, and are granted at an organization or on a repository like built-in ones. Editing one changes every grant of it on the next check; one that is still granted cannot be deleted.
+- **Built-in roles are fixed**, and the installation has no custom roles.
+- **Jobs add Secret reader,** a repository role holding `secrets.read` alone, granted to a job on its repository or on one secret ([jobs](./jobs.mdx#secrets)).
+- **Artifacts add Artifact lister, viewer, editor and owner,** repository roles granted on a repository, on one artifact (all but lister) or on a person (lister and viewer); an artifact's owner, who asked for it, holds Artifact owner on it ([artifacts](./artifacts.mdx#access)).
+- **Public access adds Visitor and Public reader,** which Anonymous alone holds: Visitor, an organization role holding `org.view`; Public reader, a repository role holding `repo.read` and `issues.read`. Nobody grants either to anyone else, and neither is listed among the roles to grant ([public access](./public-access.mdx#how-a-read-is-answered)).
+- **Automation at an organization,** an organization role holding `org.read` and the repositories' Automation, which reaches every repository of the organization: the role an admin grants an agent that reviews them all, since a role has one scope ([review agents](./review-agents.mdx)).
+
+## How a check runs
+
+<Flow
+  id="fig-check"
+  title="One authorizer answers every check, the same way for every surface"
+  label="A check resolves the credential to a principal, the object to its scopes, loads the grants, applies the cap of the principal’s kind, and passes if the permission is left; otherwise 404 or 403"
+  nodes={[
+      { id: 'in', kind: 'pill', x: 250, y: 16, w: 260, h: 36, title: 'A request, a Git command or a worker' },
+      { id: 'cred', x: 250, y: 76, w: 260, h: 52, title: 'Resolve the credential', lines: ['to a principal; none is Anonymous'] },
+      { id: 'd0', kind: 'decision', x: 250, y: 152, w: 260, h: 68, title: 'Expired, revoked', lines: ['or suspended?'] },
+      { id: '401', x: 590, y: 162, w: 120, h: 48, title: '`401`', tone: 'danger' },
+      { id: 'scope', x: 250, y: 244, w: 260, h: 52, title: 'Resolve the object’s scopes', lines: ['repository, organization, installation'] },
+      { id: 'grants', x: 210, y: 320, w: 340, h: 84, title: 'Load the grants at those scopes', lines: ['its own, its groups’ and Anonymous’s;', 'a user’s count only with a provider', 'the organization allows'] },
+      { id: 'cap', x: 250, y: 428, w: 260, h: 52, title: 'Apply the cap of its kind', lines: ['assigner, ceiling, consent, token'] },
+      { id: '403', x: 590, y: 432, w: 120, h: 44, title: '`403`', tone: 'danger' },
+      { id: 'd1', kind: 'decision', x: 270, y: 504, w: 220, h: 68, title: 'Is the permission', lines: ['left?'] },
+      { id: 'd2', kind: 'decision', x: 560, y: 504, w: 180, h: 68, title: 'Can it see', lines: ['the object?'] },
+      { id: 'ok', x: 300, y: 600, w: 160, h: 44, title: 'Allowed', tone: 'success' },
+      { id: '404', x: 590, y: 600, w: 120, h: 44, title: '`404`', tone: 'danger' },
+    ]}
+  edges={[
+      { from: 'in', to: 'cred' },
+      { from: 'cred', to: 'd0' },
+      { from: 'd0', to: '401', label: 'yes' },
+      { from: 'd0', to: 'scope', label: 'no' },
+      { from: 'scope', to: 'grants' },
+      { from: 'grants', to: 'cap' },
+      { from: 'cap', to: 'd1' },
+      { from: 'd1', to: 'ok', label: 'yes' },
+      { from: 'd1', to: 'd2', label: 'no' },
+      { from: 'd2', to: '404', label: 'no' },
+      { from: 'd2', to: '403', label: 'yes' },
+    ]}
+>
+  A caller that cannot see an object gets `404`, never `403`, so it never learns the object exists.
+</Flow>
+
+<Flow
+  id="fig-where"
+  title="REST, GraphQL, Git and the workers all ask the same authorizer"
+  label="REST and Admin handlers, GraphQL resolvers, the Git server, the push worker and run tokens all go through one authorizer in the service layer, which reads grants from PostgreSQL on each request and filters lists in SQL"
+  nodes={[
+      { id: 'rest', x: 16, y: 16, w: 250, h: 52, title: 'REST and Admin handlers', lines: ['through the service layer'] },
+      { id: 'gql', x: 16, y: 84, w: 250, h: 52, title: 'GraphQL resolvers', lines: ['every object they return'] },
+      { id: 'git', x: 16, y: 152, w: 250, h: 68, title: 'Git server', lines: ['`repo.read` before a fetch, `repo.push`', 'before it reads a pushed pack'] },
+      { id: 'pw', x: 16, y: 236, w: 250, h: 68, title: 'Push worker', lines: ['merge requirements and `repo.bypass`,', 'in the push’s transaction'] },
+      { id: 'runs', x: 16, y: 320, w: 250, h: 52, title: 'Job and agent runs', lines: ['their run tokens, like anyone’s'] },
+      { id: 'authz', x: 330, y: 150, w: 190, h: 84, title: 'The authorizer', lines: ['in the service layer; grants', 'read once per request,', 'never cached across them'], tone: 'accent' },
+      { id: 'pg', kind: 'store', x: 584, y: 96, w: 160, h: 80, title: 'PostgreSQL', lines: ['grants, roles,', 'group members'] },
+      { id: 'list', x: 584, y: 216, w: 160, h: 84, title: 'List queries', lines: ['filtered in SQL by the', 'scopes where the', 'permission holds'] },
+    ]}
+  edges={[
+      { from: 'rest', to: 'authz', from_side: 'right', to_side: 'left', mid: 298 },
+      { from: 'gql', to: 'authz', from_side: 'right', to_side: 'left', mid: 298 },
+      { from: 'git', to: 'authz', from_side: 'right', to_side: 'left', mid: 298 },
+      { from: 'pw', to: 'authz', from_side: 'right', to_side: 'left', mid: 298 },
+      { from: 'runs', to: 'authz', from_side: 'right', to_side: 'left', mid: 298 },
+      { from: 'authz', to: 'pg', from_side: 'right', to_side: 'left', from_offset: -20, mid: 552, label: 'reads', label_at: [536, 128], label_anchor: 'end' },
+      { from: 'authz', to: 'list', from_side: 'right', to_side: 'left', from_offset: 20, mid: 552, label: 'scopes', label_at: [536, 254], label_anchor: 'end' },
+    ]}
+>
+  A revoked grant stops working on the very next request. A page of a list never comes back short and never leaks.
+</Flow>
+
+Every change to grants, roles, memberships, principals or credentials, every claim, every bypassed requirement and every Back-office entry into an organization is an event in the [architecture](./architecture.mdx#events-and-background-work)'s `events` table, naming the actor and whom it acted for. `org.audit.read` reads them as the organization's audit trail.
+
+## Lifetimes
+
+Decided on 2026-10-27: sensible defaults, each an installation setting. The hourly maintenance job drops what expired.
+
+| Credential                                      | Lifetime                                                                    |
+| ----------------------------------------------- | --------------------------------------------------------------------------- |
+| Job's OpenID Connect token, for outside systems | 10 minutes                                                                  |
+| Agent task token                                | 1 hour, renewed by the controller while the task runs                       |
+| Exchanged workload identity token               | 1 hour                                                                      |
+| Job run token                                   | As long as the run, at most 24 hours                                        |
+| Invitation, join request                        | 7 days                                                                      |
+| Session                                         | 7 days without use, 30 days in all                                          |
+| Personal token                                  | 30 days by default, at most 1 year                                          |
+| API key secret                                  | 1 year by default, or none                                                  |
+| SSH key, signing key                            | None; its user removes it                                                   |
+| Git credential                                  | 1 hour, or less when the credential that made it ends sooner; never renewed |
+
+## Data model
+
+These tables fill in the [architecture's data model](./architecture.mdx#data-model). The job ceiling, like every repository setting, comes from the default branch's `/cobranch.yaml`.
+
+<Flow
+  id="fig-er"
+  title="The identity tables: who a principal is, how it proves it, and what it is granted"
+  label="Tables principals, identities, sessions, credentials, ssh_keys, signing_keys, principal_emails, memberships, join_requests and invitations, grants, roles, group_members and workload_trusts"
+  width={840}
+  nodes={[
+      { id: 'identities', kind: 'entity', x: 16, y: 16, w: 220, title: 'identities', lines: ['provider, subject — key', 'user_id', 'email — and if verified', 'last_sign_in'] },
+      { id: 'sessions', kind: 'entity', x: 16, y: 150, w: 220, title: 'sessions', lines: ['id', 'user_id, identity', 'last_seen, expires', 'revoked'] },
+      { id: 'credentials', kind: 'entity', x: 16, y: 274, w: 220, title: 'credentials', lines: ['id; hash — unique', 'principal_id, kind', 'permissions, scopes — limits', 'identity — a personal token’s', 'expires, last_used, revoked'] },
+      { id: 'ssh', kind: 'entity', x: 16, y: 414, w: 220, title: 'ssh_keys', lines: ['fingerprint — key', 'principal_id, public_key', 'last_used'] },
+      { id: 'signing', kind: 'entity', x: 16, y: 524, w: 220, title: 'signing_keys', lines: ['fingerprint — key', 'principal_id', 'kind — GPG or SSH', 'public_key, revoked'] },
+      { id: 'principals', kind: 'entity', x: 310, y: 16, w: 220, title: 'principals', lines: ['id — UUIDv7', 'kind, display_name', 'state — active, suspended, …', 'org_id — none for users', 'repo_id, job — for jobs', 'created_by — for agents', 'claimed_by — login-less'], tone: 'accent' },
+      { id: 'emails', kind: 'entity', x: 310, y: 196, w: 220, title: 'principal_emails', lines: ['email — key', 'principal_id', 'verified_at'] },
+      { id: 'members', kind: 'entity', x: 310, y: 314, w: 220, title: 'memberships', lines: ['org_id, user_id — key', 'joined_at — role: a grant'] },
+      { id: 'invites', kind: 'entity', x: 310, y: 418, w: 220, title: 'join_requests, invitations', lines: ['id', 'who, role, state', 'decided_by, expires'] },
+      { id: 'grants', kind: 'entity', x: 604, y: 16, w: 220, title: 'grants', lines: ['id', 'principal_id, role_id', 'scope_kind, scope_id', 'granted_by, granted_at'], tone: 'accent' },
+      { id: 'roles', kind: 'entity', x: 604, y: 150, w: 220, title: 'roles', lines: ['id; org_id, name — unique', 'org_id — none if built in', 'description, permissions'] },
+      { id: 'gm', kind: 'entity', x: 604, y: 270, w: 220, title: 'group_members', lines: ['group_id, member_id — key'] },
+      { id: 'wt', kind: 'entity', x: 604, y: 360, w: 220, title: 'workload_trusts', lines: ['id; principal_id', 'issuer, audience', 'conditions — on the claims'] },
+    ]}
+  edges={[
+      { from: 'identities', to: 'principals', label: 'signs in as' },
+      { from: 'sessions', to: 'identities', label: 'signed in with' },
+      { from: 'credentials', to: 'principals', from_side: 'right', to_side: 'left', to_offset: 50, mid: 273 },
+      { from: 'ssh', to: 'principals', from_side: 'right', to_side: 'left', to_offset: 50, mid: 273 },
+      { from: 'signing', to: 'principals', from_side: 'right', to_side: 'left', to_offset: 50, mid: 273 },
+      { from: 'emails', to: 'principals', label: 'held by' },
+      { from: 'invites', to: 'members', label: 'become' },
+      { from: 'grants', to: 'principals', label: 'given to' },
+      { from: 'grants', to: 'roles', label: 'of a role' },
+      { from: 'members', to: 'principals', from_side: 'right', to_side: 'right', to_offset: 50, mid: 567 },
+      { from: 'gm', to: 'principals', from_side: 'left', to_side: 'right', to_offset: 50, mid: 567 },
+      { from: 'wt', to: 'principals', from_side: 'left', to_side: 'right', to_offset: 50, mid: 567 },
+    ]}
+  texts={[
+      { x: 279, y: 184, text: 'held by', cls: 't-label' },
+    ]}
+>
+  Every row an organization owns carries its `org_id`. A grant’s principal, role and scope are unique together. OAuth apps and their consents add tables in their own slice.
+</Flow>
+
+## Decisions
+
+| Proposal                                                                                                                                                                                                                                       | Why                                                                                                                                                                                                                   | Decision                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Credentials are not principals; an API key is a principal of its own                                                                                                                                                                           | Scripts never borrow a person's access                                                                                                                                                                                | Agreed                                                                                                     |
+| Agents are created by users and owned by the organization                                                                                                                                                                                      | Decided on 2026-10-27; an agent outlives its creator's membership                                                                                                                                                     | Changed                                                                                                    |
+| An agent's task never does more than its assigner can; assigning takes `agents.assign`                                                                                                                                                         | Otherwise assigning a task to a stronger agent escalates access                                                                                                                                                       | Agreed                                                                                                     |
+| One principal per job name, capped by a job ceiling in the default branch's `/cobranch.yaml`                                                                                                                                                   | Settings live in `/cobranch.yaml`; a branch's own copy counts once merged                                                                                                                                             | Changed                                                                                                    |
+| Job runs can get Cobranch-signed OpenID Connect tokens                                                                                                                                                                                         | Jobs reach clouds without stored secrets                                                                                                                                                                              | Agreed                                                                                                     |
+| Grants only add; there are no deny rules                                                                                                                                                                                                       | One rule to reason about; checks never conflict                                                                                                                                                                       | Agreed                                                                                                     |
+| Three scopes and no branch scope; a secret is a scope for secret permissions only                                                                                                                                                              | Merge requirements already govern branches; a grant can name one secret                                                                                                                                               | Changed                                                                                                    |
+| An artifact and a person are scopes for artifact permissions only, with a repository and an organization audience                                                                                                                              | [ENG-259](https://linear.app/arikkfir/issue/ENG-259), the owner's answer 22 (2026-11-05): artifacts are shared with one person, a repository's readers or everyone, and one person's artifacts all at once, as grants | Agreed                                                                                                     |
+| Grants never cross organizations; outside people join as Guests                                                                                                                                                                                | An organization sees everyone who can reach it                                                                                                                                                                        | Agreed                                                                                                     |
+| Groups hold users and agents and do not nest                                                                                                                                                                                                   | A check never walks a tree                                                                                                                                                                                            | Agreed                                                                                                     |
+| Installation admins see no organization content; entering one makes them Owner, audited                                                                                                                                                        | Operators run the installation, not the organizations                                                                                                                                                                 | Agreed                                                                                                     |
+| The chart's values name the first installation admins                                                                                                                                                                                          | Nobody becomes an administrator by being first                                                                                                                                                                        | Agreed                                                                                                     |
+| New members default to Member, which reads only the repositories it is granted                                                                                                                                                                 | Review, 2026-10-27: a new repository is private to its creator                                                                                                                                                        | Changed                                                                                                    |
+| A verified email claims a login-less user; a background task rewrites its references                                                                                                                                                           | The commits become the person's without a long transaction                                                                                                                                                            | Agreed                                                                                                     |
+| ~~The AI reviewer is a built-in agent holding Automation in every organization~~                                                                                                                                                               | It reads, annotates, reviews and posts, and nothing more                                                                                                                                                              | Superseded 2026-12-14: organizations define their own review agents ([review agents](./review-agents.mdx)) |
+| Commits signed by a key of the committer's verified email show as Verified; a branch can require them                                                                                                                                          | Authorship can be proven, not only claimed                                                                                                                                                                            | Agreed                                                                                                     |
+| Visibility is inferred from grants, never counting the Owners: Private, Internal once a user besides its creator can reach a repository, Public once Anonymous can                                                                             | Review, 2026-10-27: one model for access, no setting to drift from it                                                                                                                                                 | Agreed                                                                                                     |
+| Anonymous is the one built-in principal, a row of its own kind, and can hold any repository role at a repository or its organization; Signed-in users is gone                                                                                  | Review, 2026-10-27: Internal means the organization's own users                                                                                                                                                       | Changed                                                                                                    |
+| Anonymous holds Visitor at an organization and Public reader on a repository, and nothing else; what it holds counts only for reading, its organization grant never reaches a repository, and only while the installation allows public access | Public access, 2026-11-29 ([public access](./public-access.mdx#decisions))                                                                                                                                            | Changed                                                                                                    |
+| Listing an organization's API keys takes `org.principals.manage`, not `org.read`: a Guest no longer lists them                                                                                                                                 | Public access, 2026-11-29: the open question from the roles work                                                                                                                                                      | Changed                                                                                                    |
+| Jobs for tips pushed from outside the organization run only where the repository allows it; off by default                                                                                                                                     | Otherwise an anonymous push runs its code with the job's secrets                                                                                                                                                      | Agreed                                                                                                     |
+| Secrets live in organization and repository settings; `secrets.read` on the organization, a repository or one secret decides who receives them                                                                                                 | Review, 2026-10-27: how agents hold outside credentials                                                                                                                                                               | Agreed                                                                                                     |
+| A job can receive `secrets.read`, its one grant                                                                                                                                                                                                | Review, 2026-10-27: jobs need outside credentials; phase 2 narrows which                                                                                                                                              | Agreed                                                                                                     |
+| An agent's task receives the agent's secrets whoever assigned it                                                                                                                                                                               | Review, 2026-10-27: few assigners hold `secrets.read`; the risk is an assigner coaxing a value out                                                                                                                    | Agreed                                                                                                     |
+| Each organization chooses among the installation's identity providers, any OpenID Connect provider                                                                                                                                             | Decided on 2026-10-27; an organization keeps its members on providers it trusts. Widened from Google only on 2026-10-30 ([sign-in and organizations](./sign-in-and-organizations.mdx#identity-providers))             | Agreed                                                                                                     |
+| An OAuth app belongs to the organization that registers it                                                                                                                                                                                     | Decided on 2026-10-27; an organization answers for every app that reaches its data                                                                                                                                    | Agreed                                                                                                     |
+| Credentials' lifetimes default as listed, each an installation setting                                                                                                                                                                         | Decided on 2026-10-27; machines get short tokens, people longer sessions                                                                                                                                              | Agreed                                                                                                     |
+| Any caller gets a Git credential for one repository, for an hour, acting as them through the credential that made it, to write with `repo.merge` and `repo.bypass` as far as they hold them                                                    | 2026-12-16: clients connected through the MCP server use Git without an API key kept by hand; a push with it lands as the caller's own would                                                                          | Decided                                                                                                    |
+| Organizations provision their members from their identity provider (SCIM)                                                                                                                                                                      | Review, 2026-10-27: yes, in phase 2                                                                                                                                                                                   | Planned                                                                                                    |
+| How phase 2's pinned job security meets the job ceiling                                                                                                                                                                                        | Belongs to phase 2's jobs design                                                                                                                                                                                      | Deferred                                                                                                   |
+
+The core's eleven built-in roles and 25 permissions are agreed too; the review added the two secret permissions, and the AI reviewer Automation at an organization. The four artifact roles and five artifact permissions were agreed on 2026-11-05 ([artifacts](./artifacts.mdx#access)), and `org.view` with the roles Visitor and Public reader on 2026-11-29 ([public access](./public-access.mdx#decisions)).
+
+## Open questions
+
+None: the review on 2026-10-27 settled every question and proposal on this page, under [Decisions](#decisions).
+
+Cobranch is a Kfirs project, created by Arik Kfir.

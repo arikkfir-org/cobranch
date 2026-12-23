@@ -1,6 +1,6 @@
 -- Repositories: an organization's Git repositories, their slugs (the current one and the old ones a rename keeps as
 -- redirects), and the grants at their scope
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Repositories"). Their
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "Repositories"). Their
 -- refs, packs and pushes come with the Git server. Every row a repository owns carries its org_id.
 -- +goose Up
 

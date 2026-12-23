@@ -2,7 +2,7 @@
    the same variants and states, drawn from the tokens in tokens.css alone, so both themes follow; the few sizes a
    component keeps as its own in Figma (an avatar's, a textarea's, a dialog's width) are custom properties on it. A page
    composes these classes and styles no component of its own; a component changes in Figma first, then here, and the
-   change reaches every page (docs/cobranch/designs/design-system.md). Each block names its Figma component; the app
+   change reaches every page (docs/cobranch/designs/design-system.mdx). Each block names its Figma component; the app
    shell's own components (App/*, Nav item, Nav/Sub item, Chat message) are the shell's. The page /help/components draws
    every one of these, and each component in the Figma file names its class here and links this file. */
 

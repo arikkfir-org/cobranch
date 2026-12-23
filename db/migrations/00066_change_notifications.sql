@@ -1,6 +1,6 @@
 -- Live pages: each change to a row that a Console page shows notifies channel cobranch_changes, naming what the row
 -- belongs to, as its transaction commits, so the servers that follow those pages read them again
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Live settings"). Settings ·
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Live settings"). Settings ·
 -- Models comes first: the providers, the secrets that hold their keys, the models and the agents on them, each named by
 -- its organization. Other pages add their tables with the columns that name what their followers watch.
 

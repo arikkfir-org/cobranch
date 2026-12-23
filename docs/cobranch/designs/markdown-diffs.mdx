@@ -1,0 +1,169 @@
+---
+title: "Markdown diffs, rendered"
+description: "A diff shows a Markdown file as lines of source, so a reader has to render it in their head to see what the document now says."
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Agreed 2026-12-13" variant="success" /> · [ENG-381](https://linear.app/arikkfir/issue/ENG-381) · [ENG-382](https://linear.app/arikkfir/issue/ENG-382) · [ENG-383](https://linear.app/arikkfir/issue/ENG-383) · Builds on [code browsing](./code-browsing.mdx) · No migration · Three slices
+
+A diff shows a Markdown file as lines of source, so a reader has to render it in their head to see what the document now says. Every Markdown file in a diff gets a Preview: the document rendered, with what was added, removed and changed marked on it.
+
+## The screen
+
+**Preview: the README rendered, with what the commit changed marked on it**
+
+[![Preview: the README rendered, with what the commit changed marked on it](./markdown-diffs/screen.png)](./markdown-diffs/screen.png)
+
+The Figma screen. Click it to read it at full size.
+
+- **Every Markdown file in a diff gets Source and Preview**, in its card's header. Source is the diff of its lines, as today. Preview is the document rendered, with what changed marked on it.
+- **Everywhere a diff shows**: a commit's page, a branch's Files changed and an archived branch's, for members and visitors alike. They share one view, so they get it together.
+- **Source shows first.** Line numbers, threads and review comments live there. The browser remembers the last choice for every Markdown file, as it remembers Unified or Split.
+- **The card keeps what it has**: Collapse, Viewed, the pinned header, Full file and the menu work the same in both views.
+- **A file added or deleted** previews as the plain document, without marks: all of it is the change.
+- **In Figma:** Commit · Markdown preview, its Dark and its Split, on the [design system](./design-system.mdx)'s Screens page. The owner agreed to them on 2026-12-13.
+
+**The same in the dark theme**
+
+[![The same in the dark theme](./markdown-diffs/screen-dark.png)](./markdown-diffs/screen-dark.png)
+
+## What is marked
+
+<Flow
+  id="fig-marks"
+  title="Blocks are paired first; only the blocks that differ are compared word by word"
+  label="The old and the new file are each rendered to blocks: paragraphs, headings, list items, table rows, code blocks. The blocks are paired in order. A block only in the new document is marked added. A block only in the old one is marked removed. A pair that reads the same is unchanged. A pair that differs is compared word by word, and the words are marked removed or added inside the block."
+  nodes={[
+      { id: 'o', x: 16, y: 16, w: 170, h: 56, title: 'Old file, rendered', lines: ['its blocks'] },
+      { id: 'n', x: 16, y: 168, w: 170, h: 56, title: 'New file, rendered', lines: ['its blocks'] },
+      { id: 'p', kind: 'decision', x: 236, y: 88, w: 170, h: 64, title: 'Pair the blocks' },
+      { id: 'a', x: 480, y: 8, w: 264, h: 44, title: 'Only in the new: added', tone: 'success' },
+      { id: 'r', x: 480, y: 68, w: 264, h: 44, title: 'Only in the old: removed', tone: 'danger' },
+      { id: 'c', x: 480, y: 128, w: 264, h: 56, title: 'In both, different: changed', lines: ['its words compared and marked'], tone: 'accent' },
+      { id: 'u', x: 480, y: 200, w: 264, h: 44, title: 'In both, the same: unchanged' },
+    ]}
+  edges={[
+      { points: [[186, 44], [321, 44], [321, 88]] },
+      { points: [[186, 196], [321, 196], [321, 152]] },
+      { points: [[406, 120], [440, 120], [440, 30], [480, 30]] },
+      { points: [[406, 120], [440, 120], [440, 90], [480, 90]] },
+      { points: [[406, 120], [440, 120], [440, 156], [480, 156]] },
+      { points: [[406, 120], [440, 120], [440, 222], [480, 222]] },
+    ]}
+>
+  Lists, tables and quotes are paired item by item, row by row, so one changed cell doesn’t mark the whole table.
+</Flow>
+
+| What changed                                                                 | How Preview shows it                                                                                      |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Words in a paragraph, heading, list item or table cell                       | The block gets a blue bar; removed words are struck through on red, added words sit on green              |
+| A block added: a paragraph, heading, list item, table row, code block, image | The whole block on green, with a green bar                                                                |
+| A block removed                                                              | The whole block struck through on red, with a red bar, where it used to be                                |
+| Lines of a code block                                                        | The changed lines inside the block, red and green, as Source draws lines                                  |
+| A Mermaid diagram's source                                                   | The old diagram marked removed, then the new one marked added: a diagram is one unit, never marked inside |
+| An image replaced                                                            | The old image marked removed, then the new one marked added                                               |
+| A link's target, with the same text                                          | The link marked changed; hovering it names the old target                                                 |
+| Formatting only: bold, italics, a heading's level                            | The text marked changed                                                                                   |
+| A block moved                                                                | Removed where it was and added where it is. Moves are not tracked                                         |
+
+A change that leaves the rendered document the same, such as rewrapped lines, shows nothing in Preview and says so: "No visible changes. See Source."
+
+## Unchanged parts and Split
+
+**Split: the old document beside the new one**
+
+[![Split: the old document beside the new one](./markdown-diffs/split.png)](./markdown-diffs/split.png)
+
+The two sides are two documents, so their blocks don’t line up row by row.
+
+- **Unchanged stretches fold**, as they do in Source: each change shows with one unchanged block before and after it, and a row in between counts what is folded. A click on the row opens it in place.
+- **Full file**, the card's existing button, opens every fold, or folds them again.
+- **Unified** is one document with both the removed and the added marks.
+- **Split** is the old document on the left with what was removed, and the new one on the right with what was added.
+
+## How it is made
+
+<Sequence
+  id="fig-read"
+  title="One read per file: the API renders both sides, compares them and answers one marked document"
+  label="The viewer switches a Markdown file to Preview. The Console asks the REST API for the file's rendered diff between the diff's base and head commits. The API checks repo.read, reads the old and the new file from the Git server, renders each with the Markdown renderer, which sanitizes it, compares the two and marks the changes. It answers one HTML document, which the Console shows in the sandboxed frame."
+  number
+  width={760}
+  actors={[
+      { id: 'c', name: 'Console' },
+      { id: 'a', name: 'REST API', tone: 'accent' },
+      { id: 'g', name: 'Git server' },
+      { id: 'm', name: 'Markdown renderer' },
+    ]}
+  steps={[
+      { from: 'c', to: 'a', text: 'Preview opened: `GET …/markdown-diff?base&head&path`', wrap: 220 },
+      { from: 'a', to: 'g', text: 'the file at base, the file at head', wrap: 220 },
+      { from: 'a', to: 'm', text: 'render each: sanitized HTML', wrap: 200 },
+      { note: 'Compare the two documents and add the marks. Nothing else enters the HTML.', over: ['a'], tone: 'accent' },
+      { from: 'a', to: 'c', text: '`html`, with an `ETag`', reply: true },
+      { note: 'Shown in the frame every rendered document uses: no script, nothing loaded from outside but images.', over: ['c'] },
+    ]}
+>
+  A diff that holds no Markdown file, or whose viewer never opens Preview, costs nothing new.
+</Sequence>
+
+- **The server makes it.** The API renders the old file and the new file with the renderer that [code browsing](./code-browsing.mdx) already uses, compares the two results block by block, then word by word inside the blocks that differ, and answers one HTML document with the marks in it.
+- **One request per file, when its viewer opens Preview**: `GET /v1/orgs/{org}/repos/{repo}/markdown-diff?base=&head=&path=&oldPath=`, with `repo.read`, open to visitors on public repositories. GraphQL gets the same as `markdownDiff`. The answer is the document (`html`), whether it changed (`changed`), the two commits and the two paths; it has an `ETag`, and never changes for the same two commits. A visitor's request counts as a costly read, as a diff's does ([public access](./public-access.mdx)).
+- **The Console shows it in the frame it shows every rendered document in**: no script runs, nothing loads from outside but images. Folds are `<details>` elements, so they open without script.
+- **Limits.** A file the diff calls binary or too large has no Preview. Each side is read up to 1 MiB, as a file's page reads it.
+
+## Comments
+
+Comments stay on Source lines. Preview is for reading: it takes no new comment. When the file's lines carry threads or drafted review comments, Preview says how many and links to Source, so none is missed.
+
+## Decisions
+
+| #  | Decision                                                                                      | Rejected                                                                                                                                                                   |
+| -- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1 | Source and Preview per Markdown file; Source first, the last choice remembered in the browser | Preview first: a review comments on lines, which only Source has                                                                                                           |
+| M2 | One rendered document with the changes marked on it                                           | Old and new rendered side by side with no marks: the reader hunts for the difference                                                                                       |
+| M3 | The server compares the two rendered documents                                                | Comparing in the browser: a second implementation, and the frame runs no script. Marking the Markdown source and rendering that: marks break tables, links and code blocks |
+| M4 | A request of its own per file, on demand                                                      | Sending the HTML inside every diff: each diff would pay to render all its Markdown files, opened or not                                                                    |
+| M5 | Unchanged stretches fold; Full file opens them                                                | Always the whole document: one typo in a long README is hard to find                                                                                                       |
+| M6 | Split shows the old document beside the new one                                               | Preview ignoring the layout switch: one control that sometimes does nothing                                                                                                |
+| M7 | Comments stay on Source lines                                                                 | Commenting on rendered blocks: needs every block mapped back to its lines. It can follow if wanted                                                                         |
+| M8 | No move tracking                                                                              | Detecting moved blocks: more code than it earns for documents                                                                                                              |
+
+## Security and failure modes
+
+| What could go wrong                                  | What holds it                                                                                                                                                     |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A document fakes a change mark                       | Marks are classes the sanitizer strips from every document, added by the server after sanitizing. A document's own `<ins>` and `<del>` render without the colours |
+| The marked HTML runs or loads something              | It is built only from the two sanitized documents, and shows in the same sandboxed frame under the same Content Security Policy                                   |
+| A viewer reads a file they may not                   | The request takes `repo.read` and reads only commits of that repository, as the diff does                                                                         |
+| A huge or hostile document makes the comparison slow | Each side stops at 1 MiB; past a fixed number of blocks the comparison marks whole blocks without looking inside them                                             |
+| The preview can't be made                            | The card says why and stays on Source; the rest of the diff is untouched                                                                                          |
+
+## Slices
+
+<Flow
+  id="fig-slices"
+  title="Three slices, each shipped on its own"
+  label="Slice one adds the API that answers a Markdown file's rendered diff. Slice two adds Source and Preview to the Console's diff cards, in the Unified layout. Slice three folds the unchanged parts, wires Full file and adds the Split layout."
+  nodes={[
+      { id: 's1', x: 16, y: 16, w: 216, h: 72, title: '1 · API', lines: ['the rendered diff of one', 'Markdown file'], tone: 'accent' },
+      { id: 's2', x: 272, y: 16, w: 216, h: 72, title: '2 · Console: Preview', lines: ['Source and Preview on every', 'diff, Unified'], tone: 'accent' },
+      { id: 's3', x: 528, y: 16, w: 216, h: 72, title: '3 · Console: folds and Split', lines: ['unchanged parts fold,', 'old beside new'], tone: 'accent' },
+    ]}
+  edges={[
+      { from: 's1', to: 's2' },
+      { from: 's2', to: 's3' },
+    ]}
+/>
+
+| # | Slice                                                                         | Done when                                                                                                                       |
+| - | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | The API answers a Markdown file's rendered diff, REST and GraphQL             | A request for two commits and a path answers the marked HTML; nothing calls it yet                                              |
+| 2 | The Console shows Source and Preview on Markdown files in every diff, Unified | Preview shows the whole document with its marks on a commit, a branch and an archived branch, light and dark, as Figma draws it |
+| 3 | Unchanged parts fold, Full file opens them, and Split shows old beside new    | A one-word change in a long README shows that paragraph and its neighbours; Split shows two documents                           |
+
+Each slice ships on its own and is reverted by reverting its pull request. No migration, no setting, no manual step. As three slices this is a Linear project of three issues.
+
+Cobranch is a Kfirs project, created by Arik Kfir.

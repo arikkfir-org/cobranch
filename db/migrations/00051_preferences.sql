@@ -1,5 +1,5 @@
 -- Preferences: how Cobranch looks to a person, kept with them so it follows them to every browser
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/design-system.md, "Colour").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/design-system.mdx, "Colour").
 -- +goose Up
 
 -- A principal's preferences: the theme the Console draws in (light, dark, or system, which follows the operating

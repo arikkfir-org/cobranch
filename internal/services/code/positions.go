@@ -28,7 +28,7 @@ const (
 // Position is where an anchor's lines are in its branch's diff now: lines StartLine to EndLine of the file at Path of
 // commit SHA, which is the diff's head, or, for lines the branch removes, its base, as Side says. Changed says that
 // the lines were rewritten since the anchor's commit, and these took their place
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "Where a thread's lines are now").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "Where a thread's lines are now").
 type Position struct {
 	Side      Side
 	SHA       string

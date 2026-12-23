@@ -1,7 +1,7 @@
 -- Live delivery logs: each change to a delivery's root names the delivery's organization and repository on channel
 -- cobranch_changes (00066) as its transaction commits. A delivery's log stream wakes on it. It then reads the roots
 -- again, and starts or stops following each root's pod
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/live-logs.md, "Deliveries"). A root has
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/live-logs.mdx, "Deliveries"). A root has
 -- no repository column, so it names both through its delivery, as an environment's objects do (00074).
 
 -- +goose Up

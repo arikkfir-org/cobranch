@@ -23,7 +23,7 @@ import (
 
 // deleteHandler serves the internal call's branch deletions: each records a push of one ref update, the branch from
 // its head to nothing, for its requester, transport api, through the same transaction and checks as a client's push
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Deleting a branch"). It
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Deleting a branch"). It
 // reads no snapshot: a deletion brings no objects and changes no other branch's facts. Its requester is the viewer
 // whose token the caller sends on, who must hold repo.push, and repo.bypass for a branch with merge requirements. It
 // answers 204 once the push is committed, 403 for a deletion the viewer may not ask for, 404 for a repository they

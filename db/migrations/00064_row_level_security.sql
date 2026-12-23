@@ -1,7 +1,7 @@
 -- Row-level security: PostgreSQL itself keeps organizations apart, under the filters every query already has. Each
 -- table that carries org_id gets policy organization, which shows role cobranch_tenant the rows of the organization its
 -- transaction is pinned to (00063) and refuses it any other's, whatever the query's WHERE says
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/tenant-isolation.md). The role Cobranch
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/tenant-isolation.mdx). The role Cobranch
 -- connects as owns the tables, so the policies leave it alone: that is the work that spans organizations.
 --
 -- A later migration that creates a table with org_id ends with SELECT isolate_organization('<table>'); a test fails

@@ -25,7 +25,7 @@ const reasonRetired = "Cancelled: the agent is retired, since main's /" + git.Se
 // syncAgents brings the repository's agents in line with the /cobranch.yaml the push leaves at the default branch's
 // tip, in the push's transaction, when the push moves that branch: it records each agent the file declares, bringing a
 // retired one back, and retires the others, cancelling their tasks
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.md, "Repository agents"); and
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.mdx, "Repository agents"); and
 // it returns the usernames the agents left or took, whose branches Record works out again once the push commits. It
 // refuses the push, naming the line, with a *git.RefusedError for an agent that lists a permission beyond the ceiling
 // or names a model the organization doesn't have. A file that doesn't parse never reaches the tip: the push is refused
@@ -188,7 +188,7 @@ func refused(line int, message string) error {
 // recordAgent records the agent d, as main's file now declares it: a new principal of kind agent of the repository
 // when it has none of d's name, which the pusher declared, and otherwise the one it has, changed. Its name is its
 // username: an agent the file adds, or brings back once retired, under a username another principal holds refuses the
-// push, naming its line (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.md,
+// push, naming its line (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.mdx,
 // "Reviewers are usernames"). The one it has keeps its record when the file renames it to the username it holds,
 // which the migration that gave usernames shaped from its old name.
 func recordAgent(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, current []queries.RepositoryAgentsRow, d agents.Declared) error {

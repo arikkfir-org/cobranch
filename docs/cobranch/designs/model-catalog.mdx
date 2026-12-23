@@ -1,0 +1,263 @@
+---
+title: Models and prices from LiteLLM
+description: "An organization connects a provider by its key, and that is all."
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Agreed 2026-12-15" variant="success" /> · Replaces the hand-kept models of [providers and models](./agents.mdx#providers-and-models) and the prices of [spend and caps](./agents.mdx#spend-and-caps) · Extends maintenance, the Admin server, the APIs and the Console; no new workload · Built in two slices: [ENG-415](https://linear.app/arikkfir/issue/ENG-415) the catalog, [ENG-416](https://linear.app/arikkfir/issue/ENG-416) organizations on it
+
+An organization connects a provider by its key, and that is all: the provider’s models and what they cost come from LiteLLM’s catalog, which every installation carries bundled, refreshes every hour, and refreshes at once when an administrator presses Sync. Nobody adds a model or types a price, and an agent runs only on a model the catalog holds.
+
+## Scope
+
+Today an organization's admin adds each model by typing its provider's name for it and its prices per million tokens ([providers and models](./agents.mdx#providers-and-models)). A mistyped name fails at the first task, and a price left empty or stale makes [spend and caps](./agents.mdx#spend-and-caps) wrong. LiteLLM keeps one public file of every provider's models and prices, `model_prices_and_context_window.json`; Cobranch reads it instead.
+
+<Flow
+  id="fig-overview"
+  title="The installation holds one catalog; every organization reads it"
+  label="LiteLLM publishes one file of models and prices. Each Cobranch release carries a snapshot of it, which seeds the installation’s catalog in PostgreSQL. Maintenance refreshes the catalog from LiteLLM’s file every hour, and the Back-office’s Sync button refreshes it at once. An organization connects a provider by its key, as today; the provider’s models and their prices then come from the catalog, for the Console’s pickers, the APIs and the price of every call."
+  nodes={[
+      { id: 'll', x: 16, y: 16, w: 216, h: 64, title: 'LiteLLM’s file', lines: ['models and prices,', 'on GitHub'] },
+      { id: 'snap', x: 16, y: 136, w: 216, h: 64, title: 'Snapshot in the release', lines: ['bundled in the image,', 'pinned to a LiteLLM commit'] },
+      { id: 'cat', kind: 'store', x: 296, y: 66, w: 200, h: 84, title: 'The catalog', lines: ['provider, model, prices', 'one per installation'], tone: 'accent' },
+      { id: 'org', x: 540, y: 16, w: 208, h: 64, title: 'An organization', lines: ['connects a provider', 'by its key, as today'] },
+      { id: 'use', x: 540, y: 136, w: 208, h: 64, title: 'Its models and prices', lines: ['pickers, APIs,', 'the price of every call'], tone: 'success' },
+    ]}
+  edges={[
+      { points: [[232, 48], [264, 48], [264, 92], [296, 92]], label: 'hourly, and on Sync', label_at: [240, 36], label_anchor: 'start' },
+      { points: [[232, 168], [264, 168], [264, 124], [296, 124]], label: 'seeds on install and upgrade', label_at: [240, 190], label_anchor: 'start' },
+      { points: [[644, 80], [644, 136]] },
+      { points: [[496, 108], [518, 108], [518, 168], [540, 168]] },
+    ]}
+>
+  Nobody types a model’s name or price again: connecting a provider is the whole setup.
+</Flow>
+
+- **LiteLLM here is its catalog, not its proxy.** Model calls still go from each task's own [model proxy](./agents.mdx#the-agents-pod) straight to the provider, through Cobranch's adapters, and the provider's key stays in that pod alone. See [Decisions](#decisions) for the proxy.
+- **Out of scope:** providers beyond the five Cobranch has adapters for; an organization's own prices, such as a negotiated discount, which no provider's answer reports; LiteLLM's prices for ways of calling that agents don't use (batch, flex and priority tiers, audio, images, search).
+
+## The catalog
+
+| Cobranch's provider | LiteLLM's `litellm_provider` | Chat models in the file today |
+| ------------------- | ---------------------------- | ----------------------------- |
+| `anthropic`         | `anthropic`                  | 24                            |
+| `openai`            | `openai`                     | about 120                     |
+| `google`            | `gemini`                     | about 55                      |
+| `xai`               | `xai`                        | about 50                      |
+| `deepseek`          | `deepseek`                   | about 10                      |
+
+- **A catalog row is a provider's model:** its name as the provider's API takes it, what a million tokens of each kind cost ([pricing a call](#pricing-a-call)), its token limits and the date its provider retires it.
+- **What is read from the file:** entries of those five providers whose `mode` is `chat` and that carry `input_cost_per_token` and `output_cost_per_token`. LiteLLM's own prefix (`gemini/`, `xai/`, `deepseek/`) is dropped, a model listed with and without it counts once, and fine-tunes (`ft:`) are left out.
+- **Prices convert exactly:** LiteLLM's dollars per token times a million, in Cobranch's millionths of a dollar. `3e-06` is `$3.00` per million.
+- **Nothing else of the file is kept.** It is read as data: names and numbers within bounds (a name of 200 characters, a price of $10,000 per million at most), from a file of 32 MB at most.
+
+## Pricing a call
+
+A provider's answer says how many tokens of each kind the call used, never what it cost. Cobranch prices each kind at its own price, where today cached input is charged as fresh input and overstates the cost.
+
+<Flow
+  id="fig-pricing"
+  title="A call’s cost is each kind of token at its own price"
+  label="A provider’s answer carries its usage: tokens of fresh input, input read from the cache, input written to the cache, and output. The task’s model proxy reports that breakdown. The REST server multiplies each kind by its price in the catalog and adds them up: the call’s cost, in millionths of a dollar, added to the task’s spend and held against its cap."
+  nodes={[
+      { id: 'ans', x: 16, y: 34, w: 200, h: 92, title: 'The provider’s answer', lines: ['usage: fresh input,', 'cache read, cache write,', 'output'] },
+      { id: 'px', x: 264, y: 48, w: 176, h: 64, title: 'The model proxy', lines: ['reports the breakdown', 'for the task'] },
+      { id: 'cat', kind: 'store', x: 488, y: 150, w: 180, h: 70, title: 'The catalog', lines: ['a price per kind'], tone: 'accent' },
+      { id: 'rest', x: 488, y: 34, w: 260, h: 92, title: 'The REST server', lines: ['each kind × its price, summed:', 'the call’s cost, on the task’s', 'spend and against its cap'], tone: 'success' },
+    ]}
+  edges={[
+      { points: [[216, 80], [264, 80]] },
+      { points: [[440, 80], [488, 80]] },
+      { points: [[578, 150], [578, 126]] },
+    ]}
+>
+  Tokens travel, never dollars, as today; only the breakdown is new.
+</Flow>
+
+| Kind of token              | LiteLLM's price                                                                                        | Without that price             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------ |
+| Fresh input                | `input_cost_per_token`                                                                                 | The model isn't in the catalog |
+| Input read from the cache  | `cache_read_input_token_cost`                                                                          | Priced as fresh input          |
+| Input written to the cache | `cache_creation_input_token_cost`, and `…_above_1hr` for an hour's cache                               | Priced as fresh input          |
+| Output, thinking included  | `output_cost_per_token`                                                                                | The model isn't in the catalog |
+| Any of them in a long call | The same prices `…_above_200k_tokens` or `…_above_272k_tokens`, once the call's input passes that many | The plain price                |
+
+- **Written in Go, in Cobranch.** LiteLLM's own calculator, `completion_cost`, is Python, and no Go library does this; running it would put a Python process beside every model proxy. The sum is small: tokens of each kind times that kind's price.
+- **Checked against LiteLLM.** The tests hold sample answers of each of the five providers with the cost LiteLLM's calculator gives for each, and Cobranch's must equal it to the millionth of a dollar.
+- **The model proxy reports the breakdown,** as it reports tokens today ([spend and caps](./agents.mdx#spend-and-caps)): each adapter reads its provider's own usage fields, and the REST server prices the report at the catalog's prices then. A provider's answer that does carry a cost is used as it is.
+- **A task's spend shows the breakdown:** tokens read fresh, read from the cache, written to it and written out.
+
+## Bundled, then synced
+
+<Sequence
+  id="fig-sync"
+  title="A sync replaces the catalog whole, or leaves it as it was"
+  label="Every hour maintenance asks LiteLLM’s file from its URL with the ETag of the last sync. Unchanged, GitHub answers 304 and nothing happens. Changed, maintenance reads the file, keeps the chat models of the providers Cobranch has adapters for, and replaces the catalog in one transaction; models that left the file go, except those an agent runs on, which stay, marked unlisted. A file that fails to arrive or parse leaves the catalog as it was and records why. An administrator pressing Sync in the Back-office has the Admin server do the same at once."
+  number
+  actors={[
+      { id: 'adm', name: 'Administrator' },
+      { id: 'as', name: 'Admin server' },
+      { id: 'mnt', name: 'Maintenance', tone: 'accent' },
+      { id: 'gh', name: 'LiteLLM’s file' },
+      { id: 'pg', name: 'PostgreSQL', tone: 'accent' },
+    ]}
+  steps={[
+      { from: 'mnt', to: 'gh', text: 'every hour: `GET`, `If-None-Match`', wrap: 200 },
+      { frame: 'alt', label: 'changed' },
+      { from: 'gh', to: 'mnt', text: '200: the file', reply: true },
+      { from: 'mnt', to: 'pg', text: 'one transaction: replace the catalog; keep what agents run on, unlisted', tone: 'success', wrap: 240 },
+      { else: 'unchanged' },
+      { from: 'gh', to: 'mnt', text: '304', reply: true },
+      { else: 'unreachable, or not a catalog' },
+      { from: 'mnt', to: 'pg', text: 'catalog as it was; record why', tone: 'danger', wrap: 220 },
+      { end: true },
+      { from: 'adm', to: 'as', text: 'Sync: `POST /model-catalog/sync`', wrap: 160 },
+      { from: 'as', to: 'gh', text: 'the same fetch, now', wrap: 200 },
+      { from: 'as', to: 'pg', text: 'the same replacement', wrap: 200 },
+      { from: 'as', to: 'adm', text: 'when it synced, how many models', reply: true, wrap: 160 },
+    ]}
+>
+  One piece of code syncs, whoever asks: maintenance on its hour, the Admin server on the button.
+</Sequence>
+
+- **Bundled:** the repository holds a snapshot of the catalog, already trimmed to Cobranch's rows and pinned to the LiteLLM commit it was read from, built into the binary. `cobranch migrate` seeds the catalog from it on install, and on upgrade when the snapshot is newer than the last sync. An installation that never reaches GitHub runs on the snapshot of its release.
+- **Automatic:** maintenance, which already runs every hour, syncs from `models.catalog.url`, by default LiteLLM's file on GitHub's `main`. It sends the last ETag, so an unchanged file costs one request. An empty URL turns syncing off.
+- **On demand:** the Back-office's Models page shows when the catalog last synced, from where, how many models it holds for each provider and the last failure, with **Sync**. It takes `installation.manage`.
+- **Whole or not at all:** a sync replaces the catalog in one transaction. A file that doesn't arrive, doesn't parse, or yields no model for a provider that had some, changes nothing and is recorded as the last failure, which the Back-office shows and maintenance logs.
+
+<Flow
+  id="fig-life"
+  title="A model an agent runs on never vanishes under it"
+  label="A model enters the catalog when LiteLLM’s file lists it, and anyone may pick it. When the file stops listing it, it leaves the catalog, unless an agent runs on it: then it stays, marked unlisted, at its last price, and nobody can newly pick it. Once no agent runs on it, the next sync removes it. If the file lists it again, it is listed again."
+  nodes={[
+      { id: 's', kind: 'start', x: 16, y: 61 },
+      { id: 'l', kind: 'state', x: 76, y: 44, w: 190, title: 'Listed', lines: ['anyone may pick it'], tone: 'success' },
+      { id: 'u', kind: 'state', x: 380, y: 44, w: 216, title: 'Unlisted', lines: ['kept at its last price'], tone: 'warning' },
+      { id: 'g', kind: 'state', x: 664, y: 52, w: 80, title: 'Gone' },
+    ]}
+  edges={[
+      { from: 's', to: 'l' },
+      { points: [[266, 58], [380, 58]], label: 'an agent runs on it', label_at: [323, 50] },
+      { points: [[596, 69], [664, 69]], label: 'no agent', label_at: [630, 61] },
+      { points: [[380, 84], [266, 84]], dashed: true, label: 'listed again', label_at: [323, 100] },
+      { points: [[171, 102], [171, 150], [704, 150], [704, 86]], dashed: true },
+    ]}
+  texts={[
+      { x: 323, y: 36, text: 'left the file,', anchor: 'middle' },
+      { x: 630, y: 86, text: 'runs on it', anchor: 'middle' },
+      { x: 450, y: 170, text: 'left the file, and no agent runs on it', anchor: 'middle' },
+    ]}
+>
+  LiteLLM dropping a model stops new picks at once, and running agents only when their admin moves them.
+</Flow>
+
+- **A model LiteLLM drops** leaves the catalog, so nobody newly picks it. One an agent runs on stays, marked unlisted, at its last price, until no agent does.
+
+## What organizations get
+
+- **Connecting a provider is the whole setup.** Its models appear at once, with their prices. Settings · Models lists them, read-only, with the unlisted and soon-retired ones marked; Add model, a model's prices and Remove are gone.
+- **The default model stays** the organization's choice: one of its connected providers' listed models, which new agents start on. A sync that drops or unlists it leaves the organization with no default until an admin picks one, even once the catalog lists it again.
+- **An agent runs only on a catalog model** of a provider its organization connected. The APIs refuse any other, 400 `agent.model_unknown`, and so does an [agent a repository declares](./repo-agents.mdx#scope) on one. An agent already on a model the catalog no longer lists may stay on it.
+- **A call is priced at the catalog's prices when it is made,** each kind of token at its own ([pricing a call](#pricing-a-call)). A price LiteLLM changes applies to the next call; what a task already spent stays as recorded.
+- **A model LiteLLM doesn't list yet can't be used** until it does and the catalog syncs. This reverses "a new model works the day it ships" ([agents, decisions](./agents.mdx#decisions)).
+
+## Moving over
+
+| What an organization has today                 | After                                                                                                                                                                   |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A model the catalog holds, whatever its price  | The catalog's model, at the catalog's price                                                                                                                             |
+| A model the catalog lacks, with no agent on it | Gone                                                                                                                                                                    |
+| A model the catalog lacks, with agents on it   | Gone. Those agents keep naming it, marked in Settings · Agents, and their tasks fail with "its model isn't in this installation's catalog" until an admin picks another |
+| A default model the catalog lacks              | No default until an admin picks one                                                                                                                                     |
+
+## APIs
+
+| REST                                              | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/orgs/{org}/models`                       | Answers the catalog's models of the organization's providers: `inputPrice`, `outputPrice`, `cacheReadPrice`, `cacheWritePrice`, limits, `deprecationDate`, `listed`, `default`; `createdBy` and `createdAt`, deprecated, stay in v1                                                                                                                                                                                                                                  |
+| A task's spend, and `GET /v1/orgs/{org}/spend`    | Gain `cacheReadTokens` and `cacheWriteTokens` beside the input and output tokens                                                                                                                                                                                                                                                                                                                                                                                     |
+| `PUT /v1/orgs/{org}/models/{provider}/{model}`    | Sets `default` only; a price in its body other than the catalog's is refused, so a client written before the catalog, which sends the prices it read, still sets the default. On a model the catalog lacks: 404. Adding a model and setting its prices are deprecated: an add (`If-None-Match: *`) answers 409 `model.catalog_kept` (412 for a model the organization has), and a price of its own 400 `model.price_read_only`, each with `Deprecation` and `Sunset` |
+| `DELETE /v1/orgs/{org}/models/{provider}/{model}` | Deprecated: answers 409 `model.catalog_kept`, with `Deprecation` and `Sunset`                                                                                                                                                                                                                                                                                                                                                                                        |
+| `PUT /v1/orgs/{org}/agents/{agent}/model`         | Refuses a model the catalog lacks or lists no more, unless the agent already runs on it                                                                                                                                                                                                                                                                                                                                                                              |
+| Admin `GET /model-catalog`                        | New: the sync's state and the count of models per provider                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Admin `POST /model-catalog/sync`                  | New: syncs now, and answers the state                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+- **GraphQL and the MCP tools** change with REST: the same fields, `removeModel` deprecated and refused (`model.catalog_kept`), and `remove_model` gone, as an MCP client lists the tools anew each session.
+- **v1 stays additive.** Its fields stay, `createdBy` and `createdAt` deprecated; a client that set a model's prices can no longer, as the catalog sets them, and is refused only when the prices it sends aren't the catalog's.
+
+## The chart
+
+- **One value:** `models.catalog.url`, LiteLLM's file by default, empty to stay on the bundled snapshot.
+- **Maintenance and the Admin server reach that URL.** Both already reach the internet's HTTPS where the cluster lets them; an installation with its own egress rules admits the URL's host or empties the value.
+
+## Data model
+
+<Flow
+  id="fig-data"
+  title="One table for the catalog, one row for its sync; organizations’ own models go"
+  label="model_catalog holds a row per provider and model: its prices per million tokens of each kind, its token limits, the date its provider retires it, and whether LiteLLM still lists it. model_catalog_sync is one row: the URL’s ETag, when the catalog last synced and from where, and the last failure. An agent’s provider and model name a catalog row. An organization’s default model names one too. task_spend gains the tokens read from and written to the cache. Table models, each organization’s hand-kept models and prices, is dropped."
+  nodes={[
+      { id: 'mc', kind: 'entity', x: 16, y: 16, w: 250, title: 'model_catalog', lines: ['provider, model  PK', 'input_price, output_price', 'cache and long-call prices', 'max_input_tokens, max_output_tokens', 'deprecation_date', 'listed'], tone: 'accent' },
+      { id: 'ms', kind: 'entity', x: 16, y: 184, w: 250, title: 'model_catalog_sync', lines: ['source, etag, synced_at', 'failed_at, failure'], tone: 'accent' },
+      { id: 'ag', kind: 'entity', x: 350, y: 16, w: 190, title: 'agents', lines: ['provider, model', 'cap'] },
+      { id: 'ts', kind: 'entity', x: 350, y: 224, w: 190, title: 'task_spend', lines: ['gains cache_read_tokens,', 'cache_write_tokens'] },
+      { id: 'og', kind: 'entity', x: 350, y: 112, w: 190, title: 'organizations', lines: ['default_provider', 'default_model', '(new agents start on it)'] },
+      { id: 'md', kind: 'entity', x: 572, y: 16, w: 176, title: 'models', lines: ['dropped: each', 'organization’s own', 'models and prices'], tone: 'danger' },
+    ]}
+  edges={[
+      { points: [[350, 48], [266, 48]], label: 'runs on', label_at: [308, 40] },
+      { points: [[350, 144], [308, 144], [308, 80], [266, 80]] },
+    ]}
+>
+  The catalog has no organization: it is the installation’s, and every organization reads the same prices.
+</Flow>
+
+- **`model_catalog` is the installation's:** no `org_id`, so no row-level policy; closed to visitors; Cobranch alone writes it, so it isn't audited.
+- **`models` went in two steps,** since old and new pods run side by side through an upgrade: first nothing read it, then a later migration dropped it ([ENG-417](https://linear.app/arikkfir/issue/ENG-417)).
+
+## Slices
+
+<Flow
+  id="fig-rollout"
+  title="Two slices: the catalog, then organizations on it"
+  label="Slice 1 adds the catalog: its tables, the bundled snapshot, the sync in maintenance and in the Admin server, the chart’s value, and the Back-office’s page with Sync. It changes nothing for organizations. Slice 2 moves organizations onto it: models and prices read from the catalog, each call priced per kind of token, agents restricted to it, the hand-kept models removed, through the APIs first and then the Console, after its frames are drawn in Figma."
+  nodes={[
+      { id: 'p1', x: 16, y: 40, w: 352, h: 110, title: '1. The catalog', lines: ['tables, bundled snapshot, hourly sync;', 'chart value `models.catalog.url`;', 'Back-office: Models, with Sync'], tone: 'accent' },
+      { id: 'p2', x: 392, y: 40, w: 356, h: 110, title: '2. Organizations on the catalog', lines: ['APIs read it; calls priced per kind of token;', 'hand-kept models removed;', 'Console: Settings · Models and the pickers'] },
+    ]}
+  edges={[
+      { from: 'p1', to: 'p2' },
+    ]}
+  texts={[
+      { x: 16, y: 20, text: 'Each slice ships by itself and keeps main working.', cls: 't-note' },
+    ]}
+>
+  After slice 1 the catalog fills and syncs, unused; slice 2 switches every organization to it at once.
+</Flow>
+
+- **Figma first** for both screens, the Back-office's Models page and the Console's Settings · Models and model pickers ([design to code](./design-system.mdx#screens)).
+
+## Risks
+
+- **LiteLLM's file is community-kept.** A wrong price there makes spend and caps wrong here, for every organization at once. Each catalog row links nothing and trusts nothing but its numbers, and the Back-office shows what the catalog holds.
+- **A new model waits for LiteLLM,** usually a day or less, then at most an hour, or a press of Sync.
+- **GitHub unreachable:** the catalog stays as it was; nothing stops.
+- **Discounted keys** are priced at list price: spend then overstates, and caps trip early rather than late.
+- **A kind of token Cobranch doesn't know yet,** such as one a provider adds, is priced as fresh input or output until the calculation learns it, so it is never free.
+
+## Decisions
+
+| Proposal                                                             | Why                                                                                                                                                                                                                         | Decision |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Use LiteLLM’s catalog file, not its proxy                            | Models and prices are that one file. The proxy is a Python workload with its own database and upgrades, and as the gateway it would hold every organization's keys in one shared pod, where today each task's pod holds one | Agreed   |
+| The catalog is the installation's, one for all organizations         | The ask: "the installation's LiteLLM", with one Sync                                                                                                                                                                        | Agreed   |
+| Sync hourly in maintenance, conditional on the ETag                  | No new workload or schedule; an unchanged file costs one request                                                                                                                                                            | Agreed   |
+| Follow LiteLLM's `main`, not a pinned commit                         | The point is to get new models and prices without a release; the bundled snapshot is the pinned one                                                                                                                         | Agreed   |
+| Price each kind of token in Go, checked against LiteLLM's calculator | Closest to the real cost without a Python process; the owner's ask, 2026-12-15                                                                                                                                              | Agreed   |
+| No prices of an organization's own                                   | The ask removes hand-kept models; an override is the same upkeep under another name                                                                                                                                         | Agreed   |
+| A model an agent runs on survives LiteLLM dropping it, unlisted      | Agents shouldn't stop overnight because a community file changed                                                                                                                                                            | Agreed   |
+| An agent on a model the catalog never held stops until moved         | The ask: restrict to the catalog's models; Cobranch can't price the model                                                                                                                                                   | Agreed   |
+
+Cobranch is a Kfirs project, created by Arik Kfir.

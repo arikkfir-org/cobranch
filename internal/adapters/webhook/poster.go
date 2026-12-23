@@ -1,7 +1,7 @@
 // Package webhook posts webhook runs, and webhooks' deliveries of events, to their receivers over HTTPS, never into
 // the cluster: it connects only to addresses outside the ranges runs may not reach, unless the operator allowed them,
 // checked at each address it dials rather than at the name it resolved, and it follows no redirect
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Webhooks").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Webhooks").
 package webhook
 
 import (

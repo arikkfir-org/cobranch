@@ -1,5 +1,5 @@
 -- A delivery copies the images its image roots name to its environment's registry, each root in a pod of its own
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md). A delivery keeps what
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.mdx). A delivery keeps what
 -- its pods copy: the commit, and each root's source, destinations and credentials, as its claim planned them.
 
 -- +goose Up

@@ -3,7 +3,7 @@
 // its logs and ends it with its pod's outcome; it posts webhook runs to their receivers, signed, with a token to
 // report with; and it assigns the runs of jobs that name agents to those agents as tasks, and ends each as its task
 // ends. It reaches the runs, the cluster, the secrets, the object store and the receivers only through its
-// ports (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Where a run
+// ports (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Where a run
 // executes").
 package runner
 

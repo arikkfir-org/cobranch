@@ -1,6 +1,6 @@
 // Package reviewers holds the reviewers an organization and its repositories define: each an agent of theirs, the
 // pushes it reviews, picked by repository, branch and path patterns and anti-patterns, and instructions of its own for
-// those reviews (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.md, "Defining
+// those reviews (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.mdx, "Defining
 // reviewers"). Cobranch ships no reviewer: an organization keeps its own in its settings, and a repository declares its
 // own under reviewers in main's /cobranch.yaml.
 package reviewers

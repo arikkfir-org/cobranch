@@ -12,7 +12,7 @@ import (
 
 // Git credentials: a short-lived password for one repository's Git over HTTPS, which any caller asks for and which acts
 // as that caller, through the credential they asked with
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/principals-and-permissions.md, "Git
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/principals-and-permissions.mdx, "Git
 // credentials").
 const (
 	// GitCredentialLifetime is the longest a Git credential acts: a client that needs Git longer asks for another.

@@ -17,7 +17,7 @@ import (
 // Release is a Helm release: its name and namespace, the root that delivers it, and, for one an environment holds,
 // the revision a delivery last made or found deployed, Helm's status of it, the name and version of its chart and the
 // notes Helm rendered from it, the digests of the chart and the merged values it was made with, and how long Helm
-// waits for it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Helm releases").
+// waits for it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Helm releases").
 // Source is the chart as the root names it, when it isn't the commit's.
 type Release struct {
 	Root                       string

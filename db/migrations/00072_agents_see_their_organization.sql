@@ -2,7 +2,7 @@
 -- conversations it is asked in, so asking it was refused (ask.unreadable). New agents get Guest when made; this gives
 -- it to those made before, and trigger agent_sees_its_organization to those any writer makes from now on, an older
 -- release's still rolling out included
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "The agent principal").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "The agent principal").
 -- +goose Up
 INSERT INTO grants (principal_id, role_id, scope, scope_id, source)
 SELECT a.principal_id, '00000000-0000-7000-8000-000000000203', 'organization', a.org_id, 'grant'

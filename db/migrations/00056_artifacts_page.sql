@@ -1,5 +1,5 @@
 -- The Console's Artifacts page takes the slug artifacts under an organization
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/artifacts.md, "The Console").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/artifacts.mdx, "The Console").
 -- +goose Up
 
 -- A repository that had the slug moves to artifacts-repository, or the first of artifacts-repository-2, -3 and on that

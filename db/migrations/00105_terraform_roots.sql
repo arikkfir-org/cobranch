@@ -1,5 +1,5 @@
 -- Delivery plans and applies Terraform roots before it renders an environment's Kubernetes ones
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "Terraform
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.mdx, "Terraform
 -- roots"). A delivery keeps what its pod runs: the image, the command, the workspace, the commit and its Terraform
 -- roots, in order, as its claim planned them. An environment keeps the same of the last delivery that may have applied
 -- there, which its drift looks plan again and its teardown destroys, with how often it is planned for drift, as the

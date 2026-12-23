@@ -3,7 +3,7 @@
 // missing or differs, deletes the objects under the root's prefix that the artifact lacks, where the root says so,
 // and reports where the root stands. It reaches the bucket through Go Cloud, signed in as the root's credentials
 // alone
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.mdx).
 package buckets
 
 import (

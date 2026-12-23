@@ -23,7 +23,7 @@
 {{- end }}
 # Writes a backup of the whole installation into backup.url on backup.schedule: the database's dump, large objects and
 # so every repository included, and the object store's objects when it isn't the database
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.md). One run at a time.
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.mdx). One run at a time.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

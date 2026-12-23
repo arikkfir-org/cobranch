@@ -17,7 +17,7 @@ import (
 
 // queueTagDeliveries queues, in the transaction of the push that created or moved e's tag, a delivery of the commit
 // the tag names to the one environment of each target of the default branch's /cobranch.yaml whose tags match it
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Tags"). Its roots come from
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Tags"). Its roots come from
 // the file at that commit, settingsBlob, empty without one. Each delivery sets its target's annotation on the commit,
 // as a branch's does. Its caller holds the repository's delivery queue.
 func queueTagDeliveries(ctx context.Context, q *queries.Queries, e jobs.Event, settingsBlob string) error {

@@ -1,5 +1,5 @@
 -- Reviews by the agents that organizations and repositories name, with no built-in reviewer
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.md, "The built-in reviewer
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.mdx, "The built-in reviewer
 -- goes"). Each organization's former reviewer stays an ordinary agent of its own, keeping its name, model, grants and
 -- history, and reviews only where a reviewer names it; no reviewer is defined here, so no agent reviews by itself until
 -- an organization or a repository defines one, while people review as before. agents.purpose, merge_requirements.requires_ai_review and review_settings

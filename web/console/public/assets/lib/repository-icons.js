@@ -1,5 +1,5 @@
 // repositoryIconPaths are the icons a repository may have: the one its organization's default model picks from its
-// README (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repository-icons.md), drawn as
+// README (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repository-icons.mdx), drawn as
 // lib/icons.js draws its own. They are Lucide's (ISC licence), at lucide-static 1.94.0. The Go list of their names,
 // code.RepositoryIcons, must name the same icons, and a test holds them to it.
 export const repositoryIconPaths = {

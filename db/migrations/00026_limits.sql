@@ -1,5 +1,5 @@
 -- Quotas: how many organizations a user may create, how many repositories an organization may hold and how many bytes
--- of Git data it may store (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.md). A
+-- of Git data it may store (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.mdx). A
 -- limit is a number of 0 or more, 0 capping nothing; NULL takes the next source: an organization's own limit, else the
 -- installation's, else the built-in default. Usage is counted when asked, from the rows themselves.
 -- +goose Up

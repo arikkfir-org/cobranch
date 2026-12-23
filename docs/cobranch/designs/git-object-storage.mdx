@@ -1,0 +1,362 @@
+---
+title: Git object storage
+description: Cobranch keeps Git’s packs through one abstraction with three built-in adapters.
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Proposed 2026-11-01" variant="caution" /> · [ENG-237](https://linear.app/arikkfir/issue/ENG-237) · Changes the [architecture’s Git storage](./architecture.mdx#storage) and [Git hosting’s storage](./git-hosting.mdx#storage-and-clean-up) · Makes the [Helm chart’s](./helm-chart.mdx) `blob.url` optional · Built by [ENG-237](https://linear.app/arikkfir/issue/ENG-237), in two pull requests
+
+Cobranch keeps Git’s packs through one abstraction with three built-in adapters: by default every pack is a large object in the PostgreSQL database the installation runs anyway, so one store holds every repository whole and a backup of the database restores them; a cloud’s bucket takes over for packs that outgrow the database, and a directory serves someone trying Cobranch out. An operator moves from one adapter to another while the installation keeps serving, without losing an object.
+
+## Scope
+
+Where Cobranch keeps Git's packs ([ENG-237](https://linear.app/arikkfir/issue/ENG-237)). [Git hosting](./git-hosting.mdx#storage-and-clean-up) put them in a bucket that every installation had to configure, as the [architecture](./architecture.mdx#storage) planned; this design keeps that abstraction and gives it three built-in adapters, with the installation's own PostgreSQL as the default, so an installation configures no store at all and its database holds every repository whole.
+
+<Flow
+  id="fig-adapters"
+  title="One abstraction, Go Cloud’s bucket; three adapters behind it, the database by default"
+  label="The Git server and the maintenance job keep packs through one abstraction, a bucket of Go Cloud’s blob package. blob.url picks its adapter: empty, the default, keeps every object as a large object in the installation’s own PostgreSQL; s3, gs or azblob URLs keep them in a cloud’s bucket; a file URL keeps them in a directory on a volume. PostgreSQL holds the refs and the pack list in every case, and each Git server pod keeps a cache of packs that is never authoritative"
+  groups={[
+      { x: 8, y: 8, w: 744, h: 100, label: 'Cobranch workloads that keep packs' },
+      { x: 8, y: 212, w: 744, h: 176, label: 'Adapters, one per installation, chosen by `blob.url`' },
+    ]}
+  nodes={[
+      { id: 'gs', x: 24, y: 44, w: 340, h: 48, title: 'Git server', lines: ['writes each push’s pack; reads into its cache'], tone: 'accent' },
+      { id: 'mnt', x: 396, y: 44, w: 340, h: 48, title: 'Maintenance', lines: ['repacks; deletes what nobody lists'] },
+      { id: 'api', x: 208, y: 136, w: 344, h: 48, title: 'Go Cloud `blob.Bucket`', lines: ['write once, read, list, delete by key'], tone: 'accent' },
+      { id: 'pg', kind: 'store', x: 24, y: 248, w: 224, h: 120, title: 'PostgreSQL', lines: ['large objects in table `blobs`,', 'the installation’s database', 'Default: `blob.url` empty'], tone: 'success' },
+      { id: 'bucket', kind: 'store', x: 268, y: 248, w: 224, h: 120, title: 'A cloud’s bucket', lines: ['`s3://`, `gs://`, `azblob://`', 'for packs that outgrow', 'the database'] },
+      { id: 'files', kind: 'store', x: 512, y: 248, w: 224, h: 120, title: 'Local files', lines: ['`file://` on `blob.volume`', 'for trying Cobranch out,', 'on a volume that lasts'] },
+    ]}
+  edges={[
+      { points: [[194, 92], [194, 114], [330, 114], [330, 136]] },
+      { points: [[566, 92], [566, 114], [430, 114], [430, 136]] },
+      { points: [[290, 184], [290, 200], [136, 200], [136, 248]], label: 'or', label_at: [214, 194], tone: 'success' },
+      { points: [[380, 184], [380, 248]], label: 'or', label_at: [392, 222], label_anchor: 'start' },
+      { points: [[470, 184], [470, 200], [624, 200], [624, 248]], label: 'or', label_at: [546, 194] },
+    ]}
+>
+  Refs, the pack list and every other fact stay in PostgreSQL whichever adapter holds the packs; the Git server’s cache sits in front of each the same way.
+</Flow>
+
+- **One abstraction stays.** The Git server and maintenance keep packs through a bucket of Go Cloud's blob package, as they do today: write an object once, read it whole or by range, list by prefix, delete. Nothing above it knows which adapter runs.
+- **Three adapters, built in.** PostgreSQL's large objects, the default; a cloud's bucket, `s3://`, `gs://` or `azblob://`; and a directory, `file://`, for trying Cobranch out. Each is a Go Cloud driver, so each passes Go Cloud's own conformance tests.
+- **The facts stay where they are.** Refs, the pack list, pushes and commits stay in PostgreSQL whichever adapter holds the packs, and each Git server pod keeps its cache of packs in front of the store as before.
+- **Only the Git server and maintenance open the store.** The API servers never read a pack: code browsing asks the Git server. They stop taking the store's URL.
+
+Choices beyond the agreed designs are collected under [Decisions](#decisions).
+
+## Choosing an adapter
+
+<Flow
+  id="fig-choose"
+  title="Which adapter: the database unless its size or its backups argue for a bucket"
+  label="An installation keeps its packs in the database by default. One whose packs would outgrow the database, or whose backups would grow too slow with them, sets a cloud bucket’s URL. Someone trying Cobranch out on one node may use a directory on a volume that lasts; a directory on an emptyDir loses the packs with the pod"
+  nodes={[
+      { id: 's', kind: 'start', x: 16, y: 31 },
+      { id: 'd1', kind: 'decision', x: 72, y: 8, w: 236, h: 64, title: 'Trying Cobranch out, on one node?' },
+      { id: 'd2', kind: 'decision', x: 72, y: 120, w: 236, h: 64, title: 'Will packs outgrow the database?' },
+      { id: 'files', x: 400, y: 14, w: 344, h: 52, title: 'Local files: `file://` on `blob.volume`', lines: ['a volume that lasts; one node’s, or ReadWriteMany'] },
+      { id: 'bucket', x: 400, y: 126, w: 344, h: 52, title: 'A cloud’s bucket: `s3://`, `gs://`, `azblob://`', lines: ['its credentials from workload identity or a Secret'] },
+      { id: 'pg', x: 400, y: 222, w: 344, h: 52, title: 'PostgreSQL, the default: `blob.url` empty', lines: ['one store to run, back up and restore'], tone: 'success' },
+    ]}
+  edges={[
+      { from: 's', to: 'd1' },
+      { from: 'd1', to: 'files', label: 'yes', label_at: [354, 32] },
+      { from: 'd1', to: 'd2', label: 'no', label_at: [200, 104], label_anchor: 'start' },
+      { from: 'd2', to: 'bucket', label: 'yes', label_at: [354, 144] },
+      { points: [[190, 184], [190, 248], [400, 248]], label: 'no', label_at: [200, 220], label_anchor: 'start' },
+    ]}
+>
+  Either way the choice can change later: the move between adapters copies every object over while the installation keeps serving.
+</Flow>
+
+| Adapter          | `blob.url`                           | Fits                                                                | Backup                                                                                     |
+| ---------------- | ------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| PostgreSQL       | empty, the default, or `postgres://` | Every installation, until its packs outgrow its database            | The database's, which holds every repository whole                                         |
+| A cloud's bucket | `s3://…`, `gs://…`, `azblob://…`     | Packs that would outgrow the database, or make its backups too slow | The bucket's versioning or replication, beside the database's, restored to the same moment |
+| Local files      | `file:///…` on `blob.volume`         | Someone trying Cobranch out, on a volume that lasts                 | The volume's snapshots, beside the database's                                              |
+
+- **The default needs nothing.** The database is there anyway, with its credentials, its backups and its high availability; the packs share them. The chart's own PostgreSQL holds them in `postgresql.storage.size`, and an external database in whatever the operator gave it.
+- **A bucket takes its credentials as before,** from the cloud's workload identity through `serviceAccount.annotations`, or from a Secret's variables through `blob.envFromSecret`.
+- **A directory must reach every Git server and maintenance,** so it lives on a volume that lasts: one node's, or a ReadWriteMany claim. On an `emptyDir` each pod holds its own packs and loses them with the pod, and maintenance leaves the packs alone.
+
+## PostgreSQL's adapter
+
+<Flow
+  id="fig-tables"
+  title="In PostgreSQL, an object is a row of `blobs` and a large object that holds its bytes"
+  label="Table packs lists a repository’s packs by name and upload; the object store keeps each upload’s files under git, repository, upload, file keys. In PostgreSQL the store is table blobs, keyed by those bytes, whose content column names a large object in pg_largeobject. A trigger on blobs unlinks the large object when its row is deleted or points elsewhere"
+  nodes={[
+      { id: 'packs', kind: 'entity', x: 16, y: 16, w: 232, title: 'packs', lines: ['repo_id, name — key', 'upload — in its files’ keys', 'state — active, superseded', 'size, objects'] },
+      { id: 'blobs', kind: 'entity', x: 300, y: 16, w: 232, title: 'blobs', lines: ['key — bytea, primary', 'content — oid', 'size, md5', 'content_type, metadata', 'written_at'] },
+      { id: 'lo', kind: 'entity', x: 584, y: 16, w: 160, title: 'pg_largeobject', lines: ['loid — the oid', 'pageno, data'] },
+      { id: 'trig', x: 300, y: 196, w: 232, h: 52, title: 'Trigger `blobs_unlink`', lines: ['`lo_unlink` on delete or overwrite'], tone: 'accent' },
+    ]}
+  edges={[
+      { from: 'packs', to: 'blobs', label: 'names', label_at: [274, 62] },
+      { from: 'blobs', to: 'lo', label: 'content', label_at: [558, 62] },
+      { from: 'blobs', to: 'trig', dashed: true },
+      { points: [[532, 222], [664, 222], [664, 114]], dashed: true, label: 'unlinks', label_at: [600, 214] },
+    ]}
+>
+  A pack’s files are `git/<repo>/<upload>/<pack>.pack` and `.idx`, the keys a bucket would name them by; the database adapter keeps keys as bytes, so any key Go Cloud accepts fits.
+</Flow>
+
+- **A table and large objects.** Table `blobs` names each object by its key, as bytes, with its size, MD5, content headers, metadata and when it was written; column `content_oid` names the large object that holds its bytes. A large object reaches 4 TB and reads by range, where a `bytea` value tops out at 1 GB and reads whole.
+- **Keys as bytes.** The key is the string a bucket names the object by, `git/<repo>/<upload>/<pack>.pack`, kept as `bytea` so any key Go Cloud accepts fits, NUL included; listing walks them in byte order, by prefix and an optional delimiter, a page of 1000 at a time.
+- **A write is one transaction.** The adapter creates the large object with the first MiB (`lo_from_bytea`), appends each further MiB (`lo_put`), and names it in `blobs` before it commits, so a write that fails or is canceled midway leaves nothing behind. A write that may only add, which Go Cloud's `IfNotExist` asks, refuses an existing key.
+- **A read takes a MiB at a time,** with `lo_get` at an offset, outside any transaction: objects are written once, under keys that never come back. A read of an object deleted under it fails rather than returning part of it.
+- **No large object outlives its row.** A trigger on `blobs` calls `lo_unlink` when a row is deleted, or when an overwrite points it at another large object, in the same transaction.
+- **SQL in `.sql` files,** generated by sqlc like every other query; the migration adds the table and its trigger.
+- **What Go Cloud asks and the database can't give:** signed URLs. Nothing in Cobranch uses them, so the adapter answers that they aren't supported.
+
+## A push and the sweep
+
+<Sequence
+  id="fig-push"
+  title="A push writes its pack in a transaction of its own, then commits the push that lists it"
+  label="After receive-pack quarantines the pack, the pre-receive hook asks the Git server to record the push. The Git server writes the pack’s index and pack, each in a transaction of its own in which it creates a large object, appends it a chunk at a time and names it in blobs; then it commits the push’s transaction, which locks the repository, moves the refs and lists the pack. A push that fails after its pack was written leaves objects no pack lists, which maintenance deletes a day later"
+  number
+  actors={[
+      { id: 'c', name: 'Git client' },
+      { id: 'g', name: 'Git server', tone: 'accent' },
+      { id: 'pg', name: 'PostgreSQL' },
+    ]}
+  steps={[
+      { from: 'c', to: 'g', text: 'the pack and the ref updates' },
+      { from: 'g', to: 'g', text: '`receive-pack` quarantines the pack; the hook builds the manifest', wrap: 240 },
+      { frame: 'loop', label: 'the pack’s `.idx`, then its `.pack`' },
+      { from: 'g', to: 'pg', text: '`BEGIN`; `lo_from_bytea` with the first chunk', wrap: 260 },
+      { from: 'g', to: 'pg', text: '`lo_put` each further chunk of 1 MiB', wrap: 260 },
+      { from: 'g', to: 'pg', text: 'name it in `blobs`; `COMMIT`', wrap: 260 },
+      { end: true },
+      { from: 'g', to: 'pg', text: 'the push’s transaction: lock the repository, move the refs, list the pack', wrap: 260 },
+      { from: 'pg', to: 'g', text: 'committed', reply: true },
+      { from: 'g', to: 'c', text: 'push accepted', reply: true },
+    ]}
+>
+  The same steps run for every adapter; only where steps 3 to 5 write differs. The repository’s lock is held only while the push’s own transaction runs, not while its pack is written.
+</Sequence>
+
+- **The pack is written before the push's transaction,** in transactions of its own, as it is to a bucket: the repository's lock is held only while the push commits, not while its pack uploads.
+- **A failed push leaves objects no pack lists,** as it does in a bucket, and maintenance deletes them a day later.
+
+<Flow
+  id="fig-delete"
+  title="Deleting an object deletes its large object in the same transaction"
+  label="Maintenance deletes a superseded pack’s files a day after compaction replaced it, and files no pack lists a day after they were written. In PostgreSQL each deletion deletes a row of blobs, whose trigger unlinks the large object in the same transaction; vacuum then frees the large object’s pages for the next writes"
+  nodes={[
+      { id: 'sweep', x: 16, y: 16, w: 220, h: 64, title: 'Maintenance’s sweep', lines: ['superseded or unlisted,', 'a day later'] },
+      { id: 'del', x: 270, y: 16, w: 220, h: 64, title: '`DELETE FROM blobs`', lines: ['by key, one transaction'], tone: 'accent' },
+      { id: 'unlink', x: 524, y: 16, w: 220, h: 64, title: '`lo_unlink`', lines: ['the trigger, same', 'transaction'], tone: 'accent' },
+      { id: 'vac', x: 524, y: 120, w: 220, h: 64, title: 'Vacuum', lines: ['frees the pages for', 'the next writes'] },
+      { id: 'row', x: 16, y: 120, w: 474, h: 64, title: 'Then the pack’s row', lines: ['deleted after its files: a row left behind is swept again,', 'a file left behind would never be'] },
+    ]}
+  edges={[
+      { from: 'sweep', to: 'del' },
+      { from: 'del', to: 'unlink' },
+      { from: 'unlink', to: 'vac', dashed: true, label: 'autovacuum', label_at: [642, 104], label_anchor: 'start' },
+      { from: 'sweep', to: 'row', dashed: true },
+    ]}
+>
+  Vacuum reuses the freed pages rather than handing them back to the disk; a database that shrank for good needs a `VACUUM FULL` of `pg_largeobject` to give the space back.
+</Flow>
+
+- **Deleting frees space for the next writes.** Vacuum makes a deleted large object's pages reusable; the database's files don't shrink by themselves. Maintenance gives the disk back after it deletes the database as an old store ([Deleting the old store](#deleting-the-old-store)); an installation that deleted a great deal for good otherwise runs `VACUUM FULL pg_largeobject` in a quiet hour.
+
+## Backup and restore
+
+<Flow
+  id="fig-backup"
+  title="A backup of the database is a backup of every repository"
+  label="With the default adapter the database holds the refs, the pack list and the packs themselves, so a pg_dump of the whole database, which includes large objects, or a physical backup or snapshot of the server, restores every repository whole. A Git server that starts over the restored database fills its empty cache from it. With a bucket or a directory, the operator backs up the store beside the database and restores both to the same moment"
+  groups={[
+      { x: 8, y: 8, w: 224, h: 172, label: 'The database' },
+    ]}
+  nodes={[
+      { id: 'facts', kind: 'store', x: 24, y: 44, w: 192, h: 56, title: 'Refs, packs, pushes', lines: ['every fact'] },
+      { id: 'objects', kind: 'store', x: 24, y: 112, w: 192, h: 56, title: 'Large objects', lines: ['every pack’s bytes'], tone: 'success' },
+      { id: 'dump', x: 280, y: 28, w: 216, h: 64, title: '`pg_dump` of the database', lines: ['large objects included unless', 'it names schemas or tables'] },
+      { id: 'snap', x: 280, y: 112, w: 216, h: 56, title: 'A physical backup', lines: ['base backup, volume snapshot'] },
+      { id: 'restore', x: 544, y: 60, w: 200, h: 64, title: 'Restore', lines: ['as the role Cobranch', 'connects as'], tone: 'accent' },
+      { id: 'gs', x: 544, y: 160, w: 200, h: 56, title: 'Git servers', lines: ['empty caches fill from it'] },
+    ]}
+  edges={[
+      { points: [[232, 60], [280, 60]] },
+      { points: [[232, 140], [280, 140]] },
+      { points: [[496, 60], [520, 60], [520, 92], [544, 92]] },
+      { points: [[496, 140], [520, 140], [520, 92], [544, 92]] },
+      { from: 'restore', to: 'gs' },
+    ]}
+>
+  Large objects belong to the role that wrote them, and only it may delete them: a restore under another role needs `ALTER LARGE OBJECT … OWNER TO` before maintenance can sweep.
+</Flow>
+
+- **The database is the whole installation.** With the default adapter, a `pg_dump` of the database, or a physical backup or snapshot of its server, restores every repository: refs, packs and the facts about them, from the same moment. Git servers that start over a restored database fill their empty caches from it.
+- **`pg_dump` includes large objects** when it dumps a whole database; one that names schemas or tables needs `--large-objects` as well.
+- **Restore as the role Cobranch connects as.** Large objects belong to the role that wrote them, and only it may delete them; a restore as another role needs `ALTER LARGE OBJECT … OWNER TO` that role before maintenance can sweep.
+- **With a bucket or a directory,** the store and the database are backed up apart, and a restore brings both back to the same moment: a pack the database lists and the store lacks fails every fetch that needs it.
+- **Cobranch's own backups** take both, one after the other, on a schedule ([backups](./backups.mdx)).
+
+## Moving between adapters
+
+<Sequence
+  id="fig-move"
+  title="Moving to another adapter: reads fall back to the old store while maintenance copies it over"
+  label="The operator sets blob.url to the new store and blob.moveFromURL to the old one, and rolls out. The Git server then writes only to the new store and reads from it first, falling back to the old one; deletions reach both. Each maintenance run copies every object the old store holds and the new one lacks, checks its size and MD5, and logs how many are left. Once a run logs none, the operator removes blob.moveFromURL and names the old store in blob.retired.url, for maintenance to delete it"
+  number
+  actors={[
+      { id: 'op', name: 'Operator' },
+      { id: 'g', name: 'Git server', tone: 'accent' },
+      { id: 'm', name: 'Maintenance', tone: 'accent' },
+      { id: 'new', name: 'New store' },
+      { id: 'old', name: 'Old store' },
+    ]}
+  steps={[
+      { from: 'op', to: 'g', text: '`blob.url`: the new store; `blob.moveFromURL`: the old one; roll out', wrap: 230 },
+      { from: 'g', to: 'new', text: 'every new pack' },
+      { frame: 'alt', label: 'a read' },
+      { from: 'g', to: 'new', text: 'read' },
+      { else: 'not there yet' },
+      { from: 'g', to: 'old', text: 'read' },
+      { end: true },
+      { frame: 'loop', label: 'each run, hourly' },
+      { from: 'm', to: 'old', text: 'list every object' },
+      { from: 'm', to: 'new', text: 'copy each it lacks; check size and MD5', wrap: 200 },
+      { from: 'm', to: 'm', text: 'log what is left to move', wrap: 150 },
+      { end: true },
+      { from: 'op', to: 'g', text: 'once none is left: drop `blob.moveFromURL`; roll out', wrap: 255 },
+      { from: 'op', to: 'old', text: 'name it in `blob.retired.url`: maintenance deletes it', wrap: 300 },
+    ]}
+>
+  Nothing is deleted from the old store by the move: until maintenance deletes it, going back is setting the two values the other way round.
+</Sequence>
+
+- **`blob.moveFromURL` names the old store,** `postgres://` for the database, while `blob.url` names the new one. The Git server writes only to the new store, reads from it first and falls back to the old one, and deletes from both; listings merge the two.
+- **Maintenance copies the old store over,** each run, hourly: every object the old store holds and the new one lacks, its size and MD5 checked, and logs how many are left. Maintenance compacts and sweeps through the same fallback, so it may run meanwhile.
+- **The operator finishes the move** once a run logs that none are left: they remove `blob.moveFromURL`, roll out, and name the old store in `blob.retired.url` for maintenance to delete it ([Deleting the old store](#deleting-the-old-store)).
+- **Going back** is the same move the other way round, until the old store is deleted.
+- **Both stores last and differ.** A `file://` directory on an emptyDir is each pod's own, which maintenance never sees, so the chart refuses a move into or out of one; and a store can't move to itself, however its two URLs write it.
+
+## Deleting the old store
+
+**Maintenance deletes from the old store what the new one holds, and, if asked, what nothing needs**
+
+```mermaid
+flowchart TD
+  L[Each object the old store lists] --> H{Does the new store<br/>hold its key?}
+  H -->|yes| S{Same size and MD5?}
+  S -->|yes| I[identical]
+  S -->|no| D[different: kept, warned about]
+  H -->|no| N{What do the rows say?<br/>packs, job_runs, run_artifacts}
+  N -->|a row needs it| K[needed: kept, warned about]
+  N -->|nothing needs it| U[unreferenced]
+  N -->|a key Cobranch doesn't write| X[unknown: kept]
+  I -->|deletes: identical or unreferenced| Del[(deleted)]
+  U -->|deletes: unreferenced| Del
+  Del -->|the old store is the database| V[VACUUM FULL pg_largeobject:<br/>the disk comes back]
+```
+
+Each run logs how many objects it deleted and how many are left, by kind; a run that logs a `leftCount` of 0 says the old store is empty. A run that stops before it lists the whole store logs no `leftCount`.
+
+- **`blob.retired.url` names the old store,** as `blob.moveFromURL` named it, once the move is over. Every hour maintenance lists it and sorts each object as the diagram does, comparing as the move compares: the size first, then the MD5 each store keeps, or of the bytes where a store keeps none. `blob.retired.deletes` says what goes: `identical` (the default), `unreferenced` (those and what nothing needs), or `none`, a dry run that only logs.
+- **What "nothing needs" means** is what maintenance deletes by anyway: a pack whose upload no `packs` row names, a log of a run that's gone or past `jobs.logs.retention` (by the old store's write time), an artifact without its `run_artifacts` row, and the move's own probes. The stores don't record what the move copied, so Cobranch doesn't tell an object deleted since the move from one never moved; it tells needed from not needed. One that a row still needs and the new store lacks is kept and warned about: the new store lost it, and the remedy is to move again (`blob.moveFromURL` set to the old store, `blob.retired.url` removed). A key of no shape Cobranch writes is never deleted.
+- **It can't delete from the store objects are in.** Before it deletes, maintenance writes a probe to the new store and looks for it in the old one, as the move does; it refuses a store that holds the probe, however its URL is written. The chart refuses `blob.retired.url` beside `blob.moveFromURL`, and a `file://` directory on an emptyDir.
+- **Idempotent and resumable.** A run deletes object by object, so one stopped halfway leaves the rest for the next run, which finds what is left; a run with nothing left deletes nothing. Kept objects stay until a later run finds them unneeded, as logs and artifacts expire.
+- **From the database, the disk comes back.** A deleted large object's pages are unlinked at once, so the next `pg_dump`, and its backup, is smaller straight away; the database's files shrink only by `VACUUM FULL pg_largeobject, pg_largeobject_metadata`, which maintenance runs after a run that deleted any, even if it failed to delete others, and while `pg_largeobject` takes more than the objects left could (a row per quarter block of each, three full rows to a block). A transaction open anywhere on the server since before the deletes, such as a backup's `pg_dump`, keeps their pages through it, so a later run vacuums again; the log says which happened.
+
+**What `VACUUM FULL` of `pg_largeobject` needs and holds**
+
+|           |                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Privilege | A superuser (the chart's bundled PostgreSQL makes Cobranch's role one), the database's owner or a member of its owning role, or `MAINTAIN` on `pg_largeobject` and `pg_largeobject_metadata`, which `pg_maintain` holds (PostgreSQL 17 and later). Without one, PostgreSQL skips the table with a warning: maintenance sees its file unchanged, logs that the database's owner should run it, and carries on. |
+| Lock      | `ACCESS EXCLUSIVE` on the two tables while it runs. Once the objects moved, nothing of Cobranch's reads them; a backup's `pg_dump` waits for it, or it for the dump.                                                                                                                                                                                                                                          |
+| Duration  | As long as copying the large objects left takes: 1.3 seconds for 336 MB on a laptop's disk; under a second once all of them are gone.                                                                                                                                                                                                                                                                         |
+| Disk      | Room for a copy of the large objects left, until it commits.                                                                                                                                                                                                                                                                                                                                                  |
+
+Measured on PostgreSQL 18 with 600 objects of half a MiB, 300 MB, moved to a directory, then 100 of them deleted from it:
+
+| Step                                | Large objects | Database | `pg_dump` |
+| ----------------------------------- | ------------- | -------- | --------- |
+| Before                              | 404 MB        | 418 MB   | 301 MB    |
+| `none`                              | 404 MB        | 418 MB   | 301 MB    |
+| `identical`: 500 deleted, 100 left  | 67 MB         | 82 MB    | 51 MB     |
+| `unreferenced`: 100 deleted, 0 left | 16 kB         | 15 MB    | 1 MB      |
+
+## Configuration
+
+| Value                                      | What it does                                                                                                                              |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `blob.url`                                 | Where packs live: empty (the default) or `postgres://` for the database, a Go Cloud URL for a cloud's bucket, `file:///…` for a directory |
+| `blob.moveFromURL`                         | The store packs are moving from, as `blob.url` names one; empty when nothing moves                                                        |
+| `blob.retired.url`, `blob.retired.deletes` | A store packs moved from, which maintenance deletes from: `identical`, `unreferenced` or `none`                                           |
+| `blob.envFromSecret`                       | A Secret whose variables give a bucket's driver its credentials, for the Git server and maintenance                                       |
+| `blob.volume`, `blob.mountPath`            | The volume a `file://` URL's directory is on, and where it is mounted                                                                     |
+| `serviceAccount.annotations`               | The Git server's and maintenance's ServiceAccount, bound to a cloud's workload identity for a bucket                                      |
+| `postgresql.storage.size`                  | The chart's own database, which holds the packs too with the default adapter                                                              |
+
+## Tests
+
+- **Go Cloud's conformance tests** run against the PostgreSQL adapter, as Go Cloud runs them against its own drivers: reads, ranges, writes, attributes, listing with every delimiter, copies, deletes and the odd keys. Its own tests add large-object counts across overwrites, deletes and canceled writes, and ranges across chunks.
+- **End to end with the real `git`,** over both the database and files: clones, fetches and pushes, compaction and the sweep a day later with every large object accounted for, and a copy of the database served by a fresh Git server.
+- **The chart in CI** installs in kind with its defaults, so the database adapter runs under the same clone, push and compaction checks as before.
+- **The move** gets its own end to end: packs pushed into one store, read through the fallback, copied over by maintenance, then served with the old store gone.
+- **Deleting the old store** is tested on memory, file and database stores: each kind of object sorted and kept or deleted by `blob.retired.deletes`, a run stopped halfway and the next one finishing, a store that is the current one refused, the rows' answers, and the database's disk coming back, or the warning where the role may not.
+
+## Rollout
+
+<Flow
+  id="fig-rollout"
+  title="Two pull requests: the database by default, then the move between adapters"
+  label="The first pull request adds the PostgreSQL adapter and makes it the default: blob.url becomes optional, and only the Git server and maintenance open the store. The second adds blob.moveFromURL: reads that fall back to the old store and maintenance’s copy. An installation upgraded without changing its values keeps its bucket"
+  nodes={[
+      { id: 'p1', x: 16, y: 40, w: 340, h: 68, title: '1. The database by default', lines: ['the adapter, table `blobs`, `blob.url` optional;', 'only the Git server and maintenance open it'], tone: 'accent' },
+      { id: 'p2', x: 404, y: 40, w: 340, h: 68, title: '2. The move between adapters', lines: ['`blob.moveFromURL`: reads fall back,', 'maintenance copies the old store over'] },
+    ]}
+  edges={[
+      { from: 'p1', to: 'p2' },
+    ]}
+  texts={[
+      { x: 16, y: 20, text: 'Each pull request is Part of ENG-237, with its tests and docs, and keeps main working.', cls: 't-note' },
+    ]}
+>
+  An installation that sets `blob.url` keeps its bucket or directory across the upgrade; one that never set it can’t exist, since the value was required until now.
+</Flow>
+
+- **An upgraded installation keeps its store.** `blob.url` was required until now, so every installation names one, and keeps it until its operator moves.
+- **An installation moves on its own schedule,** by setting `blob.url` empty and `blob.moveFromURL` to its bucket once the second pull request is out, and its packs then copy into the database over the next maintenance runs.
+
+## Risks
+
+- **The database grows with the packs,** and its backups with it. The cache keeps reads off it; an installation whose packs outgrow it moves to a bucket, without losing an object.
+- **Every pack is written to the WAL,** so replicas and point-in-time recovery carry it too; a busy installation sizes its WAL and its replicas' network for its pushes.
+- **A write holds a connection while it uploads.** The pack is on the pod's disk by then, so the upload runs at the database's speed; the pool's size bounds how many push at once.
+- **During a move's first rollout,** a Git server that hasn't rolled out yet can't read a pack a rolled-out one wrote to the new store, and that fetch fails until the rollout ends: move in a quiet moment.
+- **A restore under another role** leaves large objects maintenance can't delete, until the operator gives them to Cobranch's role.
+- **Deleting the old store deletes data.** Only objects the new store holds byte for byte, or that nothing needs, go; `none` shows the counts first. A bucket with versioning or soft delete keeps what was deleted until its own rules drop it, and a database old store's backups keep it until they expire.
+
+## Decisions
+
+| Proposal                                                                                                                                  | Why                                                                                                                             | Decision |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Keep Go Cloud's bucket as the one abstraction, with three built-in adapters: PostgreSQL's large objects, a cloud's bucket and local files | The owner's decision; every caller stays as it is                                                                               | Agreed   |
+| PostgreSQL by default: `blob.url` empty keeps packs in the installation's database                                                        | One store to run, back up and restore; nothing to configure                                                                     | Agreed   |
+| Large objects, not `bytea` rows                                                                                                           | Up to 4 TB, read by range, and `pg_dump` keeps them; a `bytea` value tops out at 1 GB and reads whole                           | Agreed   |
+| Keys as `bytea`, listed in byte order                                                                                                     | Any key Go Cloud accepts fits, and listing matches a bucket's                                                                   | Proposed |
+| A write in one transaction of its own, the pack written before the push's                                                                 | Nothing half-written survives a failure, and the repository's lock isn't held during the upload                                 | Proposed |
+| A trigger unlinks the large object of a deleted or overwritten row                                                                        | No large object outlives its row, whatever deletes it                                                                           | Proposed |
+| Only the Git server and maintenance take the store's URL                                                                                  | Nothing else reads packs                                                                                                        | Proposed |
+| `blob.moveFromURL`: reads fall back to the old store while maintenance copies it over                                                     | An installation moves without stopping or losing an object, and can go back until it deletes the old store                      | Proposed |
+| `blob.retired.url`: maintenance deletes from the old store, `identical` by default, `unreferenced` and `none` on request                  | The operator deletes nothing by hand, and nothing the new store lacks goes unless nothing needs it                              | Proposed |
+| Tell needed from not needed by the rows, not "deleted since the move" from "never moved"                                                  | The stores don't record what the move copied; the rows say what maintenance would delete anyway                                 | Proposed |
+| Maintenance runs `VACUUM FULL pg_largeobject` after deleting from the database, and warns where its role may not                          | The disk comes back without a step of the operator's wherever Cobranch's role may; where it may not, the warning names the step | Proposed |
+| Signed URLs aren't supported by the database adapter                                                                                      | Nothing in Cobranch uses them                                                                                                   | Proposed |
+
+## Open questions
+
+1. **Copy the old store in maintenance, or in a command the operator runs?** Proposed: maintenance, hourly, so a move needs no access to the cluster beyond the chart's values, and logs its progress where the operator already looks. Deleting the old store runs there too, for the same reasons.
+
+Cobranch is a Kfirs project, created by Arik Kfir.

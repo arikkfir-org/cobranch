@@ -2,7 +2,7 @@
 // read a repository's trees, files and history with it, since only the Git server holds Git's objects. It holds the
 // call's paths, its answers as JSON and the codes of the answers that find nothing, which the Git server writes, and
 // the client that reads them, code.Objects
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/code-browsing.md, "The internal call").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/code-browsing.mdx, "The internal call").
 package gitinternal
 
 import (

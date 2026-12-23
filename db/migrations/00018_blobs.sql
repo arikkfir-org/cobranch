@@ -1,6 +1,6 @@
 -- The object store in PostgreSQL, its default adapter: every object Cobranch keeps under a key, such as a Git pack, is
 -- a large object here, so the database alone holds every repository whole, and its backups with it
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-object-storage.md). An installation
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-object-storage.mdx). An installation
 -- whose blob.url names a bucket or a directory leaves this table empty.
 -- +goose Up
 

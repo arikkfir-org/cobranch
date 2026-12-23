@@ -2,7 +2,7 @@
 // bring and the principals behind those, and which pushes Cobranch accepts. It knows nothing of Git's protocol, the
 // git CLI, HTTP or PostgreSQL: the Git server reads snapshots and records push manifests, and the push worker
 // processes them, through its port, Store
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "A push").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "A push").
 package git
 
 import (
@@ -173,7 +173,7 @@ type Push struct {
 }
 
 // QueueStep is what a push of the merge queue's does with a candidate
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.mdx).
 type QueueStep string
 
 // The steps of a merge queue's push.
@@ -277,7 +277,7 @@ func (p Push) Merges() []Head {
 
 // CommitBranches maps each commit the push brings to the branch it brings it to, by name, which the commit's record
 // keeps as the branch that brought it, so a line of code leads to the conversation behind it
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Finding archived
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Finding archived
 // work"). A move of a branch to a commit brings it the push's commits that it reaches through their parents. A commit
 // several moves reach came with the default branch, when that is one of them, since a branch moved with it can't
 // change it any more; otherwise with the first of them the push makes. A commit only a tag or a hidden branch reaches
@@ -333,7 +333,7 @@ func (p Push) MovesDefault() bool {
 }
 
 // SettingsFile is the path of a repository's settings in its default branch, whose branches key names its branches'
-// merge requirements (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md,
+// merge requirements (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx,
 // "Merge requirements").
 const SettingsFile = "cobranch.yaml"
 
@@ -356,7 +356,7 @@ type Requirements struct {
 
 // MergeQueue is the default branch's merge queue: branches merge into it only through the queue, which tests each
 // with the branch's newest tip merged in, one at a time
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md). Timeout is how long a
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.mdx). Timeout is how long a
 // candidate may take.
 type MergeQueue struct {
 	Timeout time.Duration
@@ -416,7 +416,7 @@ type Head struct {
 // whose heads it brings in (Heads), and how many of the commits it adds, merges aside, none of them nor the default
 // branch holds (Orphans). A move adds the commits its new tip has and its old one lacked; creating a branch adds those
 // the default branch lacks, or, for the default branch itself, all its commits
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By a push").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "By a push").
 type Brought struct {
 	Branch  string
 	Heads   []Head

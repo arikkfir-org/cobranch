@@ -21,7 +21,7 @@ import (
 const remainingShown = 5
 
 // startTeardown marks a claimed teardown deleting and deletes for it at once; Follow looks at it again until what its
-// environment held is gone (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md,
+// environment held is gone (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx,
 // "Teardown").
 func (s *Service) startTeardown(ctx context.Context, d Delivery) error {
 	marked, err := s.store.MarkDeleting(ctx, d.ID)
@@ -35,7 +35,7 @@ func (s *Service) startTeardown(ctx context.Context, d Delivery) error {
 // apart one at a time, in the reverse of the order they deliver in: a Kubernetes root by deleting the objects it
 // applied, a Helm root in a pod that uninstalls its release, and a Terraform root in a pod that destroys what it
 // manages
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "Roots as a
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.mdx, "Roots as a
 // graph"). The environment's namespace, if Cobranch made it, goes with the last of its Kubernetes roots. It ends
 // Succeeded once every root is gone, Failed at a root that failed, and Failed once a root's objects outlived TeardownTimeout, when the
 // environment's cluster can't be opened, or when a pod fails; until then the controller looks again after

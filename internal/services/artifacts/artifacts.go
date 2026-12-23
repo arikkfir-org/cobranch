@@ -1,7 +1,7 @@
 // Package artifacts keeps the documents, diagrams, reports and pages that agents write when asked: each the person's
 // who asked for it, attached to a repository or to none, kept in versions that never change, and reached through grants
 // on it, on its owner, on its repository and at its organization, and through its two audiences
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/artifacts.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/artifacts.mdx).
 // An artifact's body is untrusted: nothing here runs it, and the adapters serve it only as something that runs nothing.
 package artifacts
 

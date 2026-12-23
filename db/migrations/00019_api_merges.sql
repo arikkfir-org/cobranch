@@ -1,5 +1,5 @@
 -- Merges asked of Cobranch: the Git server builds them and records each as a push of the default branch, over
--- transport api (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By asking
+-- transport api (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "By asking
 -- Cobranch").
 -- +goose Up
 ALTER TABLE pushes DROP CONSTRAINT pushes_transport_check;

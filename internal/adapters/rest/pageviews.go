@@ -53,7 +53,7 @@ func WithMeterProvider(mp metric.MeterProvider) Option {
 
 // pageMetrics are the instruments of the Console's page views, which the Console reports to the REST API since only
 // the browser knows when a page has shown
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/monitoring.md, "A page view").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/monitoring.mdx, "A page view").
 type pageMetrics struct {
 	duration metric.Float64Histogram
 	reads    metric.Int64Histogram

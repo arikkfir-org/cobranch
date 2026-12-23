@@ -1,6 +1,6 @@
 -- Model providers, and each agent's model and secrets: an organization adds a provider by the organization secret that
 -- holds its API key, and an admin puts each agent on a model of one of them and names the secrets its tasks receive
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Providers and models").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Providers and models").
 -- +goose Up
 
 -- A provider an organization added: the provider's name, as the installation knows it, and the organization secret

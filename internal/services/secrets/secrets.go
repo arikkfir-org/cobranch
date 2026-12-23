@@ -1,6 +1,6 @@
 // Package secrets keeps the outside credentials an organization's settings hold for its repositories, and a
 // repository's for its own, and hands their values to the job runs and agent tasks whose grants allow
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Secrets"). Each value is sealed
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Secrets"). Each value is sealed
 // with the installation's secrets key for its own row, and nothing reads one back but Receive, and Values for the
 // publication check, which searches for them.
 package secrets
@@ -120,7 +120,7 @@ var labelled = regexp.MustCompile(`([Tt]he organization's|[Rr]epository [a-z0-9]
 // Unnamed is text without the secrets a Label names in it: each label reads "one of the organization's secrets" or
 // "one of a repository's secrets", and the repository a grant may be made on "its repository". A visitor reads the
 // failures Cobranch writes so, since secrets, even their names, and private repositories stay closed to visitors
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md); a secret named by its
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.mdx); a secret named by its
 // ID alone, as /cobranch.yaml names it, stays as it is.
 func Unnamed(text string) string {
 	return labelled.ReplaceAllStringFunc(text, func(label string) string {

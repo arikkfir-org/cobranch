@@ -28,7 +28,7 @@ const (
 )
 
 // Prices are what each kind of token of a model costs, as LiteLLM's catalog of models prices it
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Spend and caps"): its
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Spend and caps"): its
 // prices by their names, each in dollars per token and exact, and the prices its provider charges in its off-peak
 // hours, with those hours. A price of a long call, one whose input passes a number of tokens, is named after the
 // plain one: input_cost_per_token_above_200k_tokens. The zero Prices price every token at nothing.

@@ -1,7 +1,7 @@
 -- +goose Up
 -- A branch that joins the merge queue, or leaves it with its auto-merge still on, says so: event auto_merge.changed
 -- gets actions queued and unqueued, so whoever follows the branch hears it without asking
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md, "APIs").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.mdx, "APIs").
 
 -- +goose StatementBegin
 -- record_queue_changes records event auto_merge.changed, by Cobranch, when an auto-merge's merge is queued at a head

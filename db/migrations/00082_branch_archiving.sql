@@ -1,12 +1,12 @@
 -- Archived branches: a branch whose ref is removed is archived, never deleted, so its row says when it was archived, who
 -- archived it and why, and where the default branch stood then
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Data model"). The
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Data model"). The
 -- row already outlived its ref, as a deleted branch; only its columns' names said otherwise. PostgreSQL carries the new
 -- names into the indexes' conditions by itself.
 --
 -- A server of the release before this one names the old columns, so its queries on them fail from this migration
 -- until that server is replaced, as with 00079's renames
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/architecture.md).
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/architecture.mdx).
 
 -- +goose Up
 

@@ -1,5 +1,5 @@
 -- Re-runs and schedules: a member re-runs an ended run as the next attempt of its definition at its commit, and the
--- controller queues each schedule slot once (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md,
+-- controller queues each schedule slot once (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx,
 -- "Triggers" and "A run's life").
 -- +goose Up
 

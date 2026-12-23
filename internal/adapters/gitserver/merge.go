@@ -33,7 +33,7 @@ const mergeConflicts = 5
 
 // mergeHandler serves the internal call's merges: each builds the merge it asks for in a throwaway repository of one
 // snapshot and records it as a push of its base for its requester, transport api, through the same transaction and
-// checks as a client's push (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md,
+// checks as a client's push (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx,
 // "By asking Cobranch"). Its requester is the viewer whose token the caller sends on, who must hold repo.merge, and
 // repo.bypass for a merge past main's requirements or of a branch that isn't Ready. It answers 200 once the push is
 // committed, 403 for a merge the viewer may not ask for, 404 for a repository they can't see, and 409 for a merge

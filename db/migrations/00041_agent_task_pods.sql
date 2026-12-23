@@ -1,5 +1,5 @@
 -- Agent tasks' pods: what the controller keeps of each task it takes, which it runs in a pod of its organization's job
--- namespace (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "The agent's pod").
+-- namespace (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "The agent's pod").
 -- +goose Up
 
 -- How long a controller's claim of a queued task holds, or until when a task the quota refused waits; how many pods the

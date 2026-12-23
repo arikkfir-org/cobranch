@@ -4,7 +4,7 @@ import { codeSpans } from "./codespans.js";
 
 // mentionAt is the mention being typed in value before caret: where its @ is (start) and what follows it, in lower
 // case (query), or null when the caret isn't in one. A mention starts a word, as the API finds them
-// (docs/cobranch/designs/mentions.md): at the start, or after a character that no username, email or path runs on
+// (docs/cobranch/designs/mentions.mdx): at the start, or after a character that no username, email or path runs on
 // through, and runs on through a username's letters, digits and hyphens; and, as the API skips code, never in code.
 export function mentionAt(value, caret) {
   if (inCode(value, caret)) return null;

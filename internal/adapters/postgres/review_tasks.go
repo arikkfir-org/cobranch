@@ -21,7 +21,7 @@ import (
 
 // The review tasks of the agents that reviewers name: one for each agent reviewing each branch head a push brings, in
 // the push worker's transaction, and another whenever a member asks one of them
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.md, "A review").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.mdx, "A review").
 
 // outsideReason is why the review of a head pushed from outside the organization waits.
 const outsideReason = "Pushed from outside the organization: a member starts its review."

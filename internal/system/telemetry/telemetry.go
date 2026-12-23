@@ -3,7 +3,7 @@
 // Cobranch's workloads with W3C Trace Context, and go over OTLP wherever the operator points OpenTelemetry's own OTEL_
 // variables, or nowhere. Either way, every log record written inside a request names its trace and span. Metrics go
 // where those variables say too: pushed over OTLP, served for a Prometheus scraper, or nowhere
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/monitoring.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/monitoring.mdx).
 package telemetry
 
 import (

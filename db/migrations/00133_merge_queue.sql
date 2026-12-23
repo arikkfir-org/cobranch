@@ -1,5 +1,5 @@
 -- The merge queue: while main requires it, branches merge into main only through it
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md). Turning a branch's
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.mdx). Turning a branch's
 -- auto-merge on adds the branch to the queue. A Git server tests the first branch in the queue as a candidate: main's
 -- tip and the branch merged in one merge commit, on a hidden branch cobranch/queue/<number>. The candidate lands, and
 -- main moves to it, once every annotation main requires is Successful on it. Otherwise it is ejected, and the branch's
