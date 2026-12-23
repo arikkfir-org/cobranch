@@ -1,14 +1,11 @@
 package mcpserver
 
 import (
-	"context"
 	"slices"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"cobranch.dev/internal/services/auth"
 )
 
 func TestOrganizationToolsTakeTheirOperationsArguments(t *testing.T) {
@@ -86,11 +83,7 @@ var organizationListings = []listedTool{
 // checkListedTools fails t unless the server lists each of tools as listings say, and listings say how it lists each.
 func checkListedTools(t *testing.T, tools []Tool, listings []listedTool) {
 	t.Helper()
-	_, endpoint := serve(t, "")
-	listed, err := connect(t, endpoint, auth.NewSecret(auth.PrefixAPIKey)).ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatalf("ListTools() = %v", err)
-	}
+	listed := listTools(t)
 	for _, tool := range tools {
 		if !slices.ContainsFunc(listings, func(listing listedTool) bool { return listing.tool == tool.Name }) {
 			t.Errorf("tool %s has no listing to check", tool.Name)
