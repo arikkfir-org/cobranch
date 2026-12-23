@@ -391,8 +391,8 @@ type Store interface {
 	ReleaseRoutesClosed(ctx context.Context, environmentID uuid.UUID, release Release, rootID uuid.UUID) (time.Time, bool, error)
 	// EndRoot ends a root that hasn't ended, in state with reason.
 	EndRoot(ctx context.Context, rootID uuid.UUID, state RootState, reason string) error
-	// KeepRootObjects keeps, with a root, the objects it acted on, each with what it did to it, in place of those it
-	// kept before: a teardown's Kubernetes root's, those it deleted.
+	// KeepRootObjects adds, to the objects a root acted on, those of objects it doesn't hold yet, each with what it did
+	// to it: a teardown's Kubernetes root's, those it deleted.
 	KeepRootObjects(ctx context.Context, rootID uuid.UUID, objects []Object) error
 	// TakeRootApply marks a running root whose render is in, or one whose apply a controller left, applying until
 	// leaseUntil, and answers what its apply needs; false when it is neither, or its delivery no longer renders.

@@ -331,22 +331,28 @@ func TestDeliveryStoreTearsDownRoots(t *testing.T) {
 	}
 }
 
-// checkTeardownKeeps has teardown d's root app, td's first, keep the object it deleted, pruned, as each look of the
-// teardown does, and checks that d's roots answer it under app alone, once however many looks kept it.
+// checkTeardownKeeps has teardown d's root app, td's first, keep what each look of the teardown finds gone, pruned,
+// and checks that d's roots answer, under app alone, every object a look found, once, though a later look can't read
+// it.
 func (f *deliveryFixture) checkTeardownKeeps(t *testing.T, d deliverer.Delivery, td deliverer.Teardown) {
 	t.Helper()
-	var deleted []deliverer.Object
-	for _, o := range td.Inventory {
-		if o.Root == "app" {
-			o.Action = code.ActionPruned
-			deleted = append(deleted, o)
+	for _, look := range []struct {
+		name       string
+		gone, want []string
+	}{
+		{name: "the first look", gone: []string{"of-app"}, want: []string{"of-app pruned"}},
+		{name: "a later look, which finds it gone again, and another", gone: []string{"of-app", "other"},
+			want: []string{"of-app pruned", "other pruned"}},
+		{name: "a look that can't read the first", gone: []string{"other"}, want: []string{"of-app pruned", "other pruned"}},
+	} {
+		deleted := inventory(code.Healthy, look.gone...)
+		for i := range deleted {
+			deleted[i].Root, deleted[i].Action = "app", code.ActionPruned
 		}
-	}
-	for _, look := range []string{"the first look", "a later look, which finds it gone again"} {
 		if err := f.d.KeepRootObjects(context.Background(), td.Roots[0].ID, deleted); err != nil {
-			t.Fatalf("KeepRootObjects(app) in %s = %v", look, err)
+			t.Fatalf("KeepRootObjects(app) in %s = %v", look.name, err)
 		}
-		f.checkTouched(t, d, map[string][]string{"app": {"of-app pruned"}, "extra": nil})
+		f.checkTouched(t, d, map[string][]string{"app": look.want, "extra": nil})
 	}
 }
 

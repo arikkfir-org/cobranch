@@ -383,9 +383,10 @@ flowchart LR
   `crds/`, an object with a resource policy and one the release doesn't own. That covers the release of a root the
   commit dropped and a teardown's Helm roots.
 - **A teardown's Kubernetes root lists the objects it deleted,** pruned: those of its inventory the cluster no longer
-  holds. Each look reads all of them again, and what it finds gone replaces what the look before kept, so a teardown
-  that fails still lists what it deleted. What it leaves isn't listed: CRDs, and an object someone relabelled or
-  recreated. Nor is the namespace, which is the environment's, not a root's.
+  holds. Each look adds those it finds gone to what the looks before found, so a teardown that fails still lists what
+  it deleted, and an object stays listed once deleted, though a later look can't read it or someone recreates it. What
+  it leaves isn't listed: CRDs, and an object someone relabelled or recreated before it could delete it. Nor is the
+  namespace, which is the environment's, not a root's.
 - **A look and a dry delivery record nothing:** neither applies.
 
 `GET /deliveries/{n}/roots` and `Repository.deliveryRoots` answer them as each root's `objects`, and the Console's root

@@ -128,8 +128,8 @@ func (s *Service) deleteRoot(ctx context.Context, t Teardown, root *Root) (bool,
 		root.State, root.StartedAt = RootRunning, s.now()
 	}
 	gone, remaining, err := target.Teardown(ctx, t.Environment, objects)
-	// Every look reads all of the root's objects, so those gone replace what an earlier look kept; a look that found
-	// none gone, as it could read none, keeps that.
+	// Each look adds those it finds gone to what the looks before found: one deleted stays listed, though a later look
+	// can't read it or someone recreated it since.
 	if len(gone) > 0 {
 		if keepErr := s.store.KeepRootObjects(ctx, root.ID, prunedOf(objects, gone)); keepErr != nil {
 			return false, fmt.Errorf("keeping what teardown %s's root %s deleted: %w", t.ID, root.Name, keepErr)
