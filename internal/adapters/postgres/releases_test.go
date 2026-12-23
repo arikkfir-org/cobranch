@@ -383,3 +383,57 @@ func TestDeliveryStoreKeepsChartSources(t *testing.T) {
 		t.Errorf("Releases() = %+v, %v, want release site with its chart's range", releases, err)
 	}
 }
+
+// TestDeliveryStoreListsRangeReleases has the look at version ranges read production while it is in sync, with only
+// its releases of a registry's chart whose root names a range, and not while it is paused, out of sync, waiting for a
+// try, being deleted or delivered.
+func TestDeliveryStoreListsRangeReleases(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	production, _ := f.pushTwoDeliveries(t)
+	f.deliverOnce(t, code.DeliverySucceeded)
+	for name, source := range map[string][3]string{
+		"registry-range":   {"oci://registry.example.com/charts/shop", "", ">=0.0.0-0 <0.0.0"},
+		"registry-exact":   {"oci://registry.example.com/charts/shop", "", "1.2.0"},
+		"repository-range": {"shop", "https://charts.example.com", "^1.2"},
+		"commit":           {"", "", ""},
+	} {
+		exec(ctx, t, f.pool, `INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest,
+			timeout_seconds, chart, chart_version, source_chart, source_repository, source_version)
+			SELECT id, org_id, 'shop', $2, $2, 1, 'chart-1', 'values-1', 120, 'shop', '0.0.0-main.1.gaaaaaaa', $3, $4, $5 FROM environments WHERE id = $1`,
+			production.ID, name, source[0], source[1], source[2])
+	}
+	observations, err := f.d.RangeObservations(ctx)
+	if err != nil || len(observations) != 1 {
+		t.Fatalf("RangeObservations() = %+v, %v, want production's", observations, err)
+	}
+	o := observations[0]
+	wantRelease := deliverer.Release{Root: "registry-range", Name: "registry-range", Namespace: "shop", Revision: 1, Chart: "shop",
+		ChartVersion: "0.0.0-main.1.gaaaaaaa", ChartDigest: "chart-1", ValuesDigest: "values-1", Timeout: 2 * time.Minute,
+		Source: deliverer.ChartSource{Chart: "oci://registry.example.com/charts/shop", Version: ">=0.0.0-0 <0.0.0"}}
+	if o.Environment.ID != production.ID || o.Environment.RepoID != f.website.ID || o.Revision != shaA || o.Manifests != nil ||
+		!slices.Equal(o.Releases, []deliverer.Release{wantRelease}) {
+		t.Fatalf("RangeObservations() = %+v, want production at %s with release registry-range alone", o, shaA)
+	}
+	for _, tt := range []struct{ name, change, undo string }{
+		{name: "paused", change: "UPDATE environments SET paused = true WHERE id = $1", undo: "UPDATE environments SET paused = false WHERE id = $1"},
+		{name: "out of sync", change: "UPDATE environments SET sync_status = 'out_of_sync' WHERE id = $1",
+			undo: "UPDATE environments SET sync_status = 'synced' WHERE id = $1"},
+		{name: "waiting for a try", change: "UPDATE environments SET retry_at = now() WHERE id = $1", undo: "UPDATE environments SET retry_at = NULL WHERE id = $1"},
+		{name: "its repository being deleted", change: "UPDATE repositories SET deleting_at = now() WHERE id = (SELECT repo_id FROM environments WHERE id = $1)",
+			undo: "UPDATE repositories SET deleting_at = NULL WHERE id = (SELECT repo_id FROM environments WHERE id = $1)"},
+	} {
+		exec(ctx, t, f.pool, tt.change, production.ID)
+		if observations, err := f.d.RangeObservations(ctx); err != nil || len(observations) != 0 {
+			t.Errorf("RangeObservations() of production %s = %+v, %v, want none", tt.name, observations, err)
+		}
+		exec(ctx, t, f.pool, tt.undo, production.ID)
+	}
+	if drifted, err := f.d.Drifted(ctx, o, "drift: release registry-range: chart shop 0.0.0-main.2.gbbbbbbb is the newest in its range", true); !drifted || err != nil {
+		t.Fatalf("Drifted() = %t, %v", drifted, err)
+	}
+	if observations, err := f.d.RangeObservations(ctx); err != nil || len(observations) != 0 {
+		t.Errorf("RangeObservations() of production with a delivery queued = %+v, %v, want none", observations, err)
+	}
+}

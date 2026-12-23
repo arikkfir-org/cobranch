@@ -239,7 +239,8 @@ before its apply starts, which changed nothing.
 
 - **Three triggers:** a push to the branch (or into `main`, for environments), each kind's `driftInterval`, and Sync
   now. An environment observes all its roots on a push or Sync now; on a timer, only the roots whose kind's interval has
-  come.
+  come. A Helm root that names a registry's chart by a range also has a timer of its own, every
+  `delivery.versionRangeInterval`, which reads only the range ([a version range](delivery.md#a-version-range)).
 - **Backoff for Kubernetes roots:** 30 seconds, then 1, 2, 4 and 8 minutes, observing again before each try, so a fix
   pushed meanwhile ends it. Once the fifth retry fails too, error. The installation sets the schedule
   (`delivery.backoff.initial`, `delivery.backoff.retries`). A delivery that fails as it is queued, its commit's

@@ -157,12 +157,41 @@ func releasesOf(ctx context.Context, q *queries.Queries, environmentID uuid.UUID
 	}
 	out := make([]deliverer.Release, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, deliverer.Release{Root: r.Root, Name: r.Name, Namespace: r.Namespace, Revision: int(r.Revision), Status: r.Status,
-			Chart: r.Chart, ChartVersion: r.ChartVersion, Notes: r.Notes, ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest,
-			Timeout: time.Duration(r.TimeoutSeconds) * time.Second,
-			Source:  deliverer.ChartSource{Chart: r.SourceChart, Repository: r.SourceRepository, Version: r.SourceVersion}})
+		out = append(out, heldRelease(r))
 	}
 	return out, nil
+}
+
+// heldRelease is a Helm release an environment holds, as its row keeps it.
+func heldRelease(r queries.EnvironmentRelease) deliverer.Release {
+	return deliverer.Release{Root: r.Root, Name: r.Name, Namespace: r.Namespace, Revision: int(r.Revision), Status: r.Status,
+		Chart: r.Chart, ChartVersion: r.ChartVersion, Notes: r.Notes, ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest,
+		Timeout: time.Duration(r.TimeoutSeconds) * time.Second,
+		Source:  deliverer.ChartSource{Chart: r.SourceChart, Repository: r.SourceRepository, Version: r.SourceVersion}}
+}
+
+// RangeObservations lists the environments in sync, with no delivery working or waiting, neither paused nor being
+// deleted, that hold a Helm release of a registry's chart whose root names a range of versions, each with those
+// releases alone and without its render (deliverer.Store).
+func (s *DeliveryStore) RangeObservations(ctx context.Context) ([]deliverer.Observation, error) {
+	rows, err := s.db.Everywhere(controllerQueues).RegistryChartReleases(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing the releases of registries' charts: %w", err)
+	}
+	var observations []deliverer.Observation
+	for _, row := range rows {
+		r := row.EnvironmentRelease
+		if !code.IsVersionRange(r.SourceVersion) {
+			continue
+		}
+		if n := len(observations); n == 0 || observations[n-1].Environment.ID != r.EnvironmentID {
+			observations = append(observations, deliverer.Observation{Environment: deliverer.Environment{ID: r.EnvironmentID, OrgID: r.OrgID,
+				RepoID: row.RepoID, TargetID: row.TargetID, Namespace: row.EnvironmentNamespace}, Revision: derefString(row.Revision), DryRun: row.DryRun})
+		}
+		o := &observations[len(observations)-1]
+		o.Releases = append(o.Releases, heldRelease(r))
+	}
+	return observations, nil
 }
 
 // Releases lists the Helm releases an environment holds (deliverer.Store).

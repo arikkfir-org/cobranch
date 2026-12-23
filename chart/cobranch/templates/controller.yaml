@@ -58,6 +58,7 @@ controller's defaults stand in for what is unset. */}}
   "HEALTH_INTERVAL" $delivery.healthInterval
   "RENDERS_MAX_KEPT" ($delivery.renders | default dict).maxKept
   "DRIFT_INTERVAL" $delivery.driftInterval
+  "VERSION_RANGE_INTERVAL" $delivery.versionRangeInterval
   "BACKOFF_INITIAL" ($delivery.backoff | default dict).initial
   "BACKOFF_RETRIES" ($delivery.backoff | default dict).retries
   "TEARDOWN_TIMEOUT" $delivery.teardownTimeout

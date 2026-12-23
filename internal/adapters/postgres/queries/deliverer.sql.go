@@ -1533,6 +1533,75 @@ func (q *Queries) RecordedImageDigests(ctx context.Context, deliveryID uuid.UUID
 	return items, nil
 }
 
+const registryChartReleases = `-- name: RegistryChartReleases :many
+SELECT er.environment_id, er.org_id, er.namespace, er.name, er.root, er.revision, er.chart_digest, er.values_digest, er.timeout_seconds, er.delivery_id, er.status, er.chart, er.chart_version, er.notes, er.source_chart, er.source_repository, er.source_version, e.repo_id, e.target_id, e.namespace AS environment_namespace, e.revision, e.dry_run
+FROM environment_releases er
+    JOIN environments e ON e.id = er.environment_id
+    JOIN organizations o ON o.id = e.org_id
+    JOIN repositories r ON r.id = e.repo_id
+WHERE starts_with(er.source_chart, 'oci://')
+  AND e.deleted_at IS NULL AND NOT e.paused AND e.sync_status = 'synced' AND e.retry_at IS NULL
+  AND e.revision IS NOT NULL AND e.namespace <> '' AND o.deleting_at IS NULL AND r.deleting_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
+      AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting'))
+ORDER BY e.id, er.namespace, er.name
+`
+
+type RegistryChartReleasesRow struct {
+	EnvironmentRelease   EnvironmentRelease
+	RepoID               uuid.UUID
+	TargetID             uuid.UUID
+	EnvironmentNamespace string
+	Revision             *string
+	DryRun               bool
+}
+
+// RegistryChartReleases lists the Helm releases of a registry's chart that environments hold while they are in sync,
+// with no delivery working or waiting, neither paused nor being deleted, by environment, each with its environment's
+// place and revision: those the look at version ranges reads.
+func (q *Queries) RegistryChartReleases(ctx context.Context) ([]RegistryChartReleasesRow, error) {
+	rows, err := q.db.Query(ctx, registryChartReleases)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RegistryChartReleasesRow
+	for rows.Next() {
+		var i RegistryChartReleasesRow
+		if err := rows.Scan(
+			&i.EnvironmentRelease.EnvironmentID,
+			&i.EnvironmentRelease.OrgID,
+			&i.EnvironmentRelease.Namespace,
+			&i.EnvironmentRelease.Name,
+			&i.EnvironmentRelease.Root,
+			&i.EnvironmentRelease.Revision,
+			&i.EnvironmentRelease.ChartDigest,
+			&i.EnvironmentRelease.ValuesDigest,
+			&i.EnvironmentRelease.TimeoutSeconds,
+			&i.EnvironmentRelease.DeliveryID,
+			&i.EnvironmentRelease.Status,
+			&i.EnvironmentRelease.Chart,
+			&i.EnvironmentRelease.ChartVersion,
+			&i.EnvironmentRelease.Notes,
+			&i.EnvironmentRelease.SourceChart,
+			&i.EnvironmentRelease.SourceRepository,
+			&i.EnvironmentRelease.SourceVersion,
+			&i.RepoID,
+			&i.TargetID,
+			&i.EnvironmentNamespace,
+			&i.Revision,
+			&i.DryRun,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseDeliveryRoots = `-- name: ReleaseDeliveryRoots :exec
 UPDATE deliveries SET lease_until = NULL WHERE id = $1 AND state = 'rendering' AND lease_until = $2::timestamptz
 `

@@ -111,3 +111,22 @@ func TestRunWithoutSchedules(t *testing.T) {
 			r.scheduled)
 	}
 }
+
+// TestRunFollower runs a Follower every poll of its loop, and nothing else of it.
+func TestRunFollower(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	var mu sync.Mutex
+	followed := 0
+	controller.Run(ctx, "version ranges", controller.Follower(func(context.Context) error {
+		mu.Lock()
+		defer mu.Unlock()
+		followed++
+		return nil
+	}), 10*time.Millisecond, time.Hour)
+	mu.Lock()
+	defer mu.Unlock()
+	if followed < 5 {
+		t.Errorf("in 100ms, followed %d times, want every 10ms", followed)
+	}
+}

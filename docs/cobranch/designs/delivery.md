@@ -501,7 +501,7 @@ delivery:
   revision, its status, its digests, and its manifest, by a server-side dry run of each object as Helm would apply it.
   A difference queues a delivery of the environment's commit, whose pod upgrades. Hook objects, which Helm keeps out
   of the manifest, aren't compared. For a root whose version is a range, the look also reads which version the range
-  admits now ([a version range](#a-version-range)).
+  admits now, and a registry's chart is read more often, by a look of its own ([a version range](#a-version-range)).
 - **A dry delivery** runs Helm's server dry run of the install or upgrade and reports what would change, `would be
   upgraded from revision 3, as its values differ`; hooks don't run and nothing is written. Helm's dry run renders the
   chart against the cluster, its `lookup` and capabilities, and checks that the objects are the release's to take, but
@@ -584,9 +584,9 @@ flowchart LR
   manifest's for a registry's. For a range, the log first says which version the range gave, `Resolved chart metrics
   ^1.21 to 1.24.0.`, and the release records that version. The release's chart digest is of the chart's files, as for
   a chart of the commit, so a version whose content changed at its source is seen by the next delivery, which upgrades,
-  `as its chart proxy 4.2.0 changed without a new version`. The controller's look every `driftInterval` downloads no
-  chart: it compares the cluster with the release the last delivery recorded, so such a change waits for the next
-  delivery, of a new commit or Sync now.
+  `as its chart proxy 4.2.0 changed without a new version`. The controller's looks download no chart: they compare the
+  cluster with the release the last delivery recorded, so such a change waits for the next delivery, of a new commit or
+  Sync now.
 - **A source that fails** fails the root, which retries as any root does; the deployed release stays as it is.
 - **A chart of the commit with a `Chart.lock`** gets the dependencies its `charts/` directory lacks as `helm dependency
   build` would: each at the version the lock holds, never from Chart.yaml's ranges, from its `https://` repository or
@@ -600,42 +600,46 @@ flowchart LR
 
 ### A version range
 
-**A Helm root whose version is a range follows it: Cobranch installs the newest version the range admits, and looks
-again every `driftInterval`** ([ENG-457](https://linear.app/arikkfir/issue/ENG-457))
+**A Helm root whose version is a range follows it: Cobranch installs the newest version the range admits, reads a registry's tags again every `delivery.versionRangeInterval`, and a chart repository's index every `driftInterval`** ([ENG-457](https://linear.app/arikkfir/issue/ENG-457), [ENG-583](https://linear.app/arikkfir/issue/ENG-583))
 
 ```mermaid
 flowchart LR
-  T["Every driftInterval"] --> R["The controller reads the source's<br/>versions: index.yaml, or the<br/>registry's tags. No chart."]
+  T["Every versionRangeInterval,<br/>30s by default"] --> E["Environments in sync whose<br/>roots name a registry's<br/>chart by a range"]
+  E --> B{"Is the chart backing off<br/>after failed reads?"}
+  B -- yes --> S["Not read this look"]
+  B -- no --> R["Reads the registry's tags,<br/>once a look for each chart,<br/>however many name it. No chart."]
   R --> F{"Did the read fail?"}
-  F -- yes --> W["Logs it. No difference.<br/>The next look reads again."]
+  F -- yes --> W["Logs it. Backs off:<br/>2, 4, 8… intervals,<br/>at most driftInterval"]
   F -- no --> D{"Does the newest version in<br/>the range differ from the<br/>release's version?"}
   D -- no --> N["Nothing"]
   D -- yes --> Q["Queues a delivery of the<br/>environment's commit"]
   Q --> P["The root's pod resolves the<br/>range again and installs<br/>that version"]
 ```
 
-- **The look reads versions only.** Every `driftInterval`, the controller reads the source of each Helm root whose
-  version is a range. For a chart repository it reads `index.yaml`. For a registry it reads the list of tags. It
-  downloads no chart. A root with an exact version, and a chart of the commit, are not read.
-- **A different version is a difference.** The newest version the range admits may differ from the version the
-  release has. Then the release differs, as `release metrics: chart metrics 1.24.0 is the newest in its range, the
-  release has 1.23.1`, and the controller queues a delivery of the environment's commit. Its pod resolves the range
-  again and installs that version. The rule is "differs", not "newer". When a source withdraws the newest version,
-  the next look sees the version before it, and the delivery goes back to it.
-- **The controller reads a source as the pod does.** Every request and every redirect is `https://`. It sends no
-  credentials. The index's size limit and the two-minute limit are the same. The controller also refuses every
-  address in the chart's `jobs.egress.except` ranges. It checks the address it actually connects to, after DNS. So a
-  repository's file can never make the controller call an address on the installation's own network.
-- **A source that fails at the look is no difference.** The controller logs the failure and reads the source again at
-  the next look. It never fails the environment and never queues a delivery for it.
-- **A dry delivery resolves the range the same way.** Its log names the version it would install, and its report says
-  what would change, as `would be upgraded from revision 3, as its chart metrics changed from version 1.23.1 to
-  1.24.0`.
-- **A commit stops it.** A commit that pins an exact version installs that version and stops following the range. To
-  go back to an earlier version, pin that version.
-- **What stays as it was.** A `Chart.lock` still locks the dependencies of a chart of the commit. A version whose
-  content changed at its source is still seen only by the next delivery. A broken newest version fails the root, as a
-  broken exact version does, and the deployed release stays as it is.
+```mermaid
+sequenceDiagram
+  participant CI as A publisher's pipeline
+  participant Reg as Registry
+  participant L as Controller: look at version ranges
+  participant Q as Delivery queue
+  CI->>Reg: pushes chart 0.0.0-main.1901.gabc1234
+  Note over L: at most versionRangeInterval later
+  L->>Reg: lists the chart's tags, anonymously
+  Reg-->>L: …, 0.0.0-main.1901.gabc1234
+  L->>Q: delivers production's commit again: the range's newest differs from the release's
+```
+
+- **Two looks.** A registry's chart is read by a look of its own, every `delivery.versionRangeInterval` (30 seconds by default), in a loop of the controller's apart from the drift look and from following deliveries: a registry lists a chart's tags in one small answer, so a version pushed into the range starts delivering within the interval, and a slow registry holds up no delivery. A chart repository's index, which may hold tens of MiB, is read at the drift look alone, every `driftInterval` ([ENG-596](https://linear.app/arikkfir/issue/ENG-596)). The drift look still reads every range, a registry's too.
+- **The look reads versions only.** For a registry it lists the chart's tags; for a chart repository it reads `index.yaml`. It downloads no chart. A root with an exact version, and a chart of the commit, are not read. Each chart is read once a look, however many environments and roots name it.
+- **Environments in sync.** The look at version ranges reads for environments in sync, with no delivery working or waiting, neither paused nor being deleted. One a delivery works on is looked at again once it ends; one out of sync, waiting for a try or in error is left to the drift look and its retries.
+- **A different version is a difference.** The newest version the range admits may differ from the version the release has. Then the release differs, as `release metrics: chart metrics 1.24.0 is the newest in its range, the release has 1.23.1`, and the controller queues a delivery of the environment's commit, found by drift. Its pod resolves the range again and installs that version. The rule is "differs", not "newer". When a source withdraws the newest version, the next look sees the version before it, and the delivery goes back to it.
+- **The controller reads a source as the pod does.** Every request and every redirect is `https://`. It sends no credentials. The index's size limit and the two-minute limit are the same. The controller also refuses every address in the chart's `jobs.egress.except` ranges. It checks the address it actually connects to, after DNS. So a repository's file can never make the controller call an address on the installation's own network.
+- **A source that fails at the look is no difference.** The controller logs the failure, never fails the environment and never queues a delivery for it. The drift look reads it again at its next look. The look at version ranges leaves a registry whose reads failed n times in a row for the interval doubled n times, at most `driftInterval`: 1, 2, 4 and 8 minutes, then 10, by default. A read that succeeds ends the backoff.
+- **Every controller replica looks, and keeps its backoff in memory.** Two replicas read each chart twice an interval, at their own moments; the queue takes the environment's delivery in a transaction, so they never queue two.
+- **What it costs a registry.** A look reads each chart once: a tag list, which anonymously is three requests, the registry's token among them. At 30 seconds and two replicas, that is about twelve requests a minute for each chart, whatever the number of environments; Artifact Registry's default quota is 60,000 a minute for a project and region. A longer `delivery.versionRangeInterval` lowers it.
+- **A dry delivery resolves the range the same way.** Its log names the version it would install, and its report says what would change, as `would be upgraded from revision 3, as its chart metrics changed from version 1.23.1 to 1.24.0`.
+- **A commit stops it.** A commit that pins an exact version installs that version and stops following the range. To go back to an earlier version, pin that version.
+- **What stays as it was.** A `Chart.lock` still locks the dependencies of a chart of the commit. A version whose content changed at its source is still seen only by the next delivery. A broken newest version fails the root, as a broken exact version does, and the deployed release stays as it is.
 
 ## A delivery's life
 
@@ -1011,6 +1015,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `delivery.render.timeout`, `resources` | 10m; requests 100m, 256Mi, memory limit 1Gi | Render pods, and Helm roots' pods, which run as long again as their release's `timeout` |
 | `delivery.healthInterval` | 15s | How often a Progressing environment's health is read again |
 | `delivery.driftInterval` | 10m | How often each environment no delivery works on is compared with its cluster, and re-applied when it drifted, or torn down once its branch or target is gone |
+| `delivery.versionRangeInterval` | 30s | How often the tags of each registry's chart a Helm root names by a range are read, delivering each environment in sync whose release has another version than the newest the range admits ([a version range](#a-version-range)) |
 | `delivery.backoff.initial` | 30s | How long after a delivery fails it is tried again; twice as long after each failure in a row |
 | `delivery.backoff.retries` | 5 | How many such tries fail before the environment is in error |
 | `delivery.terraform.timeout` | 1h | How long one Terraform root may run, in its pod, before it fails, and its delivery with it |
@@ -1094,8 +1099,7 @@ owns.
 - **A new version in a range delivers the whole environment.** The delivery it queues runs every root of the
   environment's commit, not only the Helm root whose range moved. A source that publishes often, such as a chart built
   on every push, then costs a full delivery each time.
-- **A range reads its source every `driftInterval`,** once for each environment and each root whose version is a range.
-  A large index, read often, costs the controller time and the source requests.
+- **A range reads its source often:** a registry's tags every `versionRangeInterval` and a chart repository's index every `driftInterval`, once a look for each chart, in each controller replica. A large index, read often, costs the controller time and the source requests; a registry is read whether or not anything was pushed.
 - **A range installs what its source publishes.** A new version's templates run as the environment's identity without
   a commit to review. Name a range only for a source you trust as much as the commit.
 - **Whoever may push may push a tag that delivers,** with `repo.push`, as a push to a branch an environment matches
@@ -1135,6 +1139,7 @@ owns.
 | A Helm root is a Helm release, installed and upgraded by Helm's own library in the root's pod, which reaches the cluster only through the controller's route, as the environment's identity; render-only Helm roots are gone, and those that rendered become releases on their next delivery, taking what they applied | People who know Helm know what a Helm root does: hooks, `NOTES.txt`, `lookup`, `helm list` and `helm history` work; rejected: Helm in the controller (a chart's templates are repository code), a kubeconfig in the pod (the credential beside repository code), and a render-only kind beside releases | Agreed ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)) |
 | A Helm root's release is named after its chart's directory by default | Roots that rendered before keep their objects' release name when they become releases | Agreed ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)) |
 | A Helm root's `version` takes a range as Helm reads one, and Cobranch installs the newest version it admits, reading the source again every `driftInterval` and delivering when that version differs from the release's (2026-12-18, chosen by the owner; it reverses "the exact version, never a range" of [ENG-429](https://linear.app/arikkfir/issue/ENG-429)) | A chart published on every push reaches its environments without a commit for each version. Helm's own syntax and code, so a person who knows `helm install --version` knows what it installs. The cost, accepted: a delivery no longer follows from its commit alone | Agreed ([ENG-457](https://linear.app/arikkfir/issue/ENG-457)) |
+| A registry's chart named by a range is read by a look of its own, every `delivery.versionRangeInterval` (30 seconds), once a look for each chart, in every controller replica, a failing registry backing off up to `driftInterval`; a chart repository's index stays on the drift look | A chart published on every push waited for the next drift look, 5 minutes on average and 10 at most, before it started delivering ([ENG-583](https://linear.app/arikkfir/issue/ENG-583)); a tag list is one small read, so a look every 30 seconds keeps that wait under a minute for any registry and installation, with nothing to set up outside Cobranch. Rejected: the publisher telling Cobranch of a new version, by an API call or a webhook from its pipeline (a credential in every publisher's CI, a step each must add, and nothing for a chart someone else publishes); a registry's own notifications (each registry has its own, or none); a shorter `driftInterval` (every environment compared with its cluster as often); the look's state in the database, so replicas share one read (a table and a claim to save a few requests a minute); a limit per registry (each chart is read once a look and a failing registry backs off, so a limit would only delay charts); chart repositories' indexes as often (an index may hold tens of MiB; conditional requests could make it cheap, [ENG-596](https://linear.app/arikkfir/issue/ENG-596)) | Built ([ENG-583](https://linear.app/arikkfir/issue/ENG-583)) |
 | An environment names `tags` in `branches`' place, never both; a target of tags has one environment, with no branch, which each tag's delivery moves, the last pushed winning | A version is delivered as a branch's head is, to the place it runs, and an environment's ID, its namespace and a cloud's grant stay across versions; rejected: an environment per tag (a namespace and a grant for each version), and ordering versions (no rule fits every scheme) | Agreed ([ENG-556](https://linear.app/arikkfir/issue/ENG-556)) |
 | `reachableFrom` names one branch; a tag it doesn't reach fails a delivery that says so | A version is what its branch's requirements let through, and the refusal shows where the tag's deliveries are listed; rejected: several branches, and ignoring the tag in silence | Agreed ([ENG-556](https://linear.app/arikkfir/issue/ENG-556)) |
 | An environment of tags runs its Terraform roots in workspace `default`, as `main`'s do | It has no branch whose slug names one, and a target's name could be a branch's slug, sharing that branch's workspace; its roots keep apart from `main`'s environments by `${environment}`, as `main`'s own do | Built ([ENG-556](https://linear.app/arikkfir/issue/ENG-556)) |
