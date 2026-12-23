@@ -228,6 +228,15 @@ template:
         securityContext:
           {{- include "cobranch.containerSecurityContext" . | nindent 10 }}
 {{- end -}}
+
+{{/* How long an upgrade's workloads may wait for its images and its migration, as the Deployments'
+progressDeadlineSeconds and the seed Job's activeDeadlineSeconds: as long as the migrate Job may run, and never less
+than Kubernetes' own 600 seconds. Their new pods wait for the release's images with the Job, and the servers, and so the
+seed Job that waits for them, until the Job is done. */}}
+{{- define "cobranch.upgradeDeadlineSeconds" -}}
+{{- max 600 .Values.migrate.activeDeadlineSeconds }}
+{{- end -}}
+
 {{/* The workloads' public URLs, which every server reads: where the Console's pages find each API, and together the
 hosts the session cookie is set for. */}}
 {{- define "cobranch.urlsEnv" -}}
