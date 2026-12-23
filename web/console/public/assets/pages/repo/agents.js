@@ -3,7 +3,7 @@ import { api } from "../../lib/api.js";
 import { h } from "../../lib/dom.js";
 import { ago } from "../../lib/format.js";
 import { avatar, icon } from "../../lib/icons.js";
-import { drawAgain, followLists, readTagged } from "../../lib/live.js";
+import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
 import { opensCard } from "../../lib/principal.js";
 import { go } from "../../lib/router.js";
@@ -19,31 +19,26 @@ export const crumbs = ({ root }) => [{ label: "Agents", href: root + "/agents" }
 export const count = ({ org, repo }) => api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents.filter((a) => a.repositoryID === repo.id && !a.retiredAt).length);
 
 // The repository's agents (Figma "Repository · Agents"), which main's /cobranch.yaml declares.
-export default async ({ org, repo }) => {
-  const box = h("div", { class: "repo-agents-page" });
-  await showAgents(org, repo, box);
-  return [box];
-};
+export default async ({ org, repo, follow }) => [h("div", { class: "repo-agents-page" }, await showAgents(org, repo, follow))];
 
 // fileOf is the path of main's /cobranch.yaml among the repository's files, under the Console's root.
 const fileOf = (org, repo) => org.slug + "/" + repo.slug + "/blob/main/cobranch.yaml";
 
-// showAgents draws the repository's agents into box: the model each runs on, its image, the secrets its tasks receive,
+// showAgents is the repository's agents: the model each runs on, its image, the secrets its tasks receive,
 // the permissions it declares and its tasks this month, each with a menu, then those main's file no longer declares,
 // retired. Nothing here changes one: a push to main does, and Open /cobranch.yaml opens the file. It follows the
-// organization's agents while they show, and draws itself again once they change.
-async function showAgents(org, repo, box) {
+// organization's agents with follow(path, tag).
+async function showAgents(org, repo, follow) {
   const path = "/orgs/" + org.slug + "/agents";
   const [list, report] = await Promise.all([readTagged(path), spendReport(org).catch(() => null)]);
   const repoAgents = list.data.agents.filter((a) => a.repositoryID === repo.id)
     .sort((x, y) => (x.retiredAt ? 1 : 0) - (y.retiredAt ? 1 : 0) || x.name.localeCompare(y.name));
   const open = h("a", { class: "btn btn-sm", href: base + fileOf(org, repo), "data-nav": "" }, icon("file"), "Open /cobranch.yaml");
-  box.replaceChildren(...(repoAgents.length ? [h("div", { class: "filters" }, h("p", { class: "repo-agents-note" },
+  follow(path, list.tag);
+  return repoAgents.length ? [h("div", { class: "filters" }, h("p", { class: "repo-agents-note" },
     "Declared in main's /cobranch.yaml, and changed only by a push to main. Each works in this repository alone, within its jobs' ceiling."), open),
   table(org, repoAgents, report)]
-    : [h("div", { class: "card" }, emptyState("bot", "No agents yet", "Declare one under agents: in main's /cobranch.yaml, and it shows here once main has it.", open))]));
-  const still = () => box.isConnected;
-  followLists([[path, list.tag]], still, () => drawAgain(() => showAgents(org, repo, box), still));
+    : [h("div", { class: "card" }, emptyState("bot", "No agents yet", "Declare one under agents: in main's /cobranch.yaml, and it shows here once main has it.", open))];
 }
 
 // table lists agents: what each is for, or when it was retired, the model it runs on, its image, the secrets its tasks
