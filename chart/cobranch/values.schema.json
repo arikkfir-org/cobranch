@@ -148,6 +148,22 @@
           "pattern": "^$|^postgres://$|^(s3|gs|azblob|file)://.+",
           "description": "The store packs move from, as url names one, while they move into url's; empty when nothing moves."
         },
+        "retired": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "url": {
+              "type": "string",
+              "pattern": "^$|^postgres://$|^(s3|gs|azblob|file)://.+",
+              "description": "A store objects moved from into url's, as url named it, once the move is over: maintenance deletes from it what deletes names; empty deletes from none."
+            },
+            "deletes": {
+              "type": "string",
+              "enum": ["identical", "unreferenced", "none"],
+              "description": "What maintenance deletes from retired.url's store: identical, each object url's store holds with the same size and MD5; unreferenced, those and each url's store lacks that nothing needs; none, nothing, logging what the others would."
+            }
+          }
+        },
         "envFromSecret": {
           "type": "string"
         },

@@ -131,6 +131,18 @@ func (q *Queries) RegisterRunArtifact(ctx context.Context, arg RegisterRunArtifa
 	return result.RowsAffected(), nil
 }
 
+const runArtifactListed = `-- name: RunArtifactListed :one
+SELECT EXISTS (SELECT 1 FROM run_artifacts WHERE run_id = $1 AND name = $2)
+`
+
+// RunArtifactListed reports whether a run's artifact of a name has its row, kept or not yet.
+func (q *Queries) RunArtifactListed(ctx context.Context, runID uuid.UUID, name string) (bool, error) {
+	row := q.db.QueryRow(ctx, runArtifactListed, runID, name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const runArtifacts = `-- name: RunArtifacts :many
 SELECT a.run_id, a.name, a.size_bytes, a.save_on_failures, a.kept, a.created_at, a.retention_seconds, run_artifact_held(a.run_id, a.name) AS held FROM run_artifacts a WHERE a.run_id = $1 AND a.kept = $2 ORDER BY a.name
 `
