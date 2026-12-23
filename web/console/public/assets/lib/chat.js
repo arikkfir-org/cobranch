@@ -143,7 +143,8 @@ export const agentSubject = (org, agent, can) => ({
 // failed); o.attach(v, older) puts a new thread's element (v.el) where it shows, and o.drawn(v) hears of each thread
 // drawn. o.atBottom and o.keepDown keep a list that scrolls at its newest messages. With o.inline, a diff's, a thread
 // has no head, since it shows where its lines are, its row says how it starts, o.folded(t) folds one that isn't
-// resolved, and o.actions(v) adds to its actions.
+// resolved, and o.actions(v) adds to its actions. With o.draftReply, a thread's reply box also offers Add to review,
+// which hands o.draftReply(v, body) what was written, to send with the viewer's review, rather than posting it.
 export function threadBoard(s, o) {
   const chat = s.chat, { post, moderate, signal } = o;
   const fail = (err, v) => o.fail(err, v);
@@ -440,11 +441,13 @@ export function threadBoard(s, o) {
       may ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: toggle }, t.resolvedAt ? "Reopen" : "Resolve") : null, more);
   };
   // replying opens a thread's reply under its actions: a box like the composer, where Enter sends and Escape closes it,
-  // with Ask for a viewer who may ask an agent, or a Reply button.
+  // with Ask for a viewer who may ask an agent, or a Reply button, and Add to review with o.draftReply.
   const replying = (v) => {
     if (v.reply) return v.reply.querySelector("textarea").focus();
     const close = () => { v.reply.remove(); v.reply = null; };
-    v.reply = composerBox("Reply in Markdown", "Reply", { ask: s.ask, button: "Reply", cancel: close }, (text, picker, done) => {
+    const drafts = o.draftReply && ((text) => h("button", { class: "btn btn-sm", type: "button", title: "Send it with your review, its comments and verdict",
+      onclick: () => { if (text.value.trim()) { o.draftReply(v, text.value); close(); } } }, "Add to review"));
+    v.reply = composerBox("Reply in Markdown", "Reply", { ask: s.ask, button: "Reply", cancel: close, extra: drafts }, (text, picker, done) => {
       const was = atBottom();
       return api("POST", chat + "/threads/" + v.t.id + "/messages", { body: text.value, ...asking(picker) }).then((m) => {
         close();
@@ -459,9 +462,10 @@ export function threadBoard(s, o) {
     v.reply.querySelector("textarea").focus();
   };
   // composerBox is a form that sends one message: its text, which grows with what is written, Enter sending it and
-  // Shift+Enter starting a new line, Escape calling o.cancel when given; at its end Ask, when o.ask, or else the
-  // button o.button names, if any. submit(text, picker, done) sends it, calling done once it is through.
-  const composerBox = (placeholder, label, { ask, button, cancel }, submit, failed = fail) => {
+  // Shift+Enter starting a new line, Escape calling o.cancel when given; at its end what o.extra(text) answers, if
+  // anything, then Ask, when o.ask, or else the button o.button names, if any. submit(text, picker, done) sends it,
+  // calling done once it is through.
+  const composerBox = (placeholder, label, { ask, button, cancel, extra }, submit, failed = fail) => {
     const text = h("textarea", { name: "body", required: true, maxlength: 20000, rows: 1, placeholder, "aria-label": label });
     const grow = () => { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 200) + "px"; };
     const form = h("form", { class: "app-pane-composer" });
@@ -481,7 +485,7 @@ export function threadBoard(s, o) {
       if (send) send.disabled = true;
       submit(text, picker, () => { busy = false; if (send) send.disabled = false; }).then(() => { text.value = ""; grow(); if (picker) picker.clear(); }, failed);
     });
-    form.append(...[picker && picker.tag, markCode(text), picker ? picker.ask : send].filter(Boolean));
+    form.append(...[picker && picker.tag, markCode(text), extra && extra(text), picker ? picker.ask : send].filter(Boolean));
     return form;
   };
   // place draws a thread, or draws it again as it is now, with the messages it comes with: one of an older page at the

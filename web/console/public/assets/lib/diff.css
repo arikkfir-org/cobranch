@@ -4,7 +4,7 @@
 .diff-parts { display: contents; }
 .diff-stats .checkbox { flex: none; }
 .diff-stats { display: flex; align-items: center; gap: var(--space-8); min-height: 30px; color: var(--color-fg-default); font: var(--text-body-medium); }
-.diff-stats .spacer, .diff-card-header .spacer, .draft-comment-header .spacer, .diff-files-row .spacer { flex: 1; }
+.diff-stats .spacer, .diff-card-header .spacer, .diff-files-row .spacer { flex: 1; }
 .diff-layout { flex: none; width: 240px; }
 .diff-added { color: var(--color-status-success-fg); font-variant-numeric: tabular-nums; }
 .diff-removed { color: var(--color-status-danger-fg); font-variant-numeric: tabular-nums; }
@@ -152,10 +152,8 @@
 .diff-comment .icon svg { width: var(--space-12); height: var(--space-12); }
 :is(.diff-line, .diff-half):hover > .diff-comment, .diff-comment:focus-visible { opacity: 1; }
 .diff-draft { padding: var(--space-8) var(--space-16); border-block: 1px solid var(--color-border-subtle); background: var(--color-bg-surface); font: var(--text-body-medium); }
-.draft-comment { display: grid; gap: var(--space-8); max-width: 72ch; }
-.draft-comment-header { display: flex; align-items: center; gap: var(--space-8); font: var(--text-body-small); }
-.draft-comment-text { margin: 0; color: var(--color-fg-default); white-space: pre-wrap; overflow-wrap: anywhere; }
-.draft-comment-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
+.draft-form { display: grid; gap: var(--space-8); max-width: 72ch; }
+.draft-form-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
 
 /* A thread under its line (Comment): a 560px box on bg/sunken that holds the conversation's thread (lib/chat.js), its
    messages with 24px avatars, then its actions; folded, one row. Those on no line the diff shows head their file. */
@@ -170,3 +168,6 @@
 .diff-thread-comment .app-thread-resolved { padding-left: 0; }
 .diff-thread-comment .app-thread-status:empty { display: none; }
 .diff-thread > .alert { margin-top: var(--space-8); }
+/* Replies drafted to a thread (Draft comment), under its messages, as wide as they are, until the review sends them. */
+.diff-thread-drafts { display: grid; gap: var(--space-8); }
+.diff-thread-drafts :is(.draft-comment, .draft-form) { max-width: none; }
