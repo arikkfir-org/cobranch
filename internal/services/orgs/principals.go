@@ -19,7 +19,7 @@ type Profile struct {
 }
 
 // Principal finds who holds username, for v's look at its address, /@username
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mentions.md, "A username's address"):
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mentions.mdx, "A username's address"):
 // v themselves, or a person or an agent of an organization where v holds org.read, with the organizations it belongs
 // to that v reads. A username nobody holds, one that isn't a username's shape, and one whose holder shares no
 // organization with v are ErrNotFound alike, so nobody learns of a person or an agent outside their organizations.

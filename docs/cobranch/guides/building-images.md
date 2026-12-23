@@ -1,6 +1,6 @@
 # Building a container image in a job
 
-A job can build the repository's Dockerfile, to check that it builds, keep the image as a run artifact, and push it to a registry for later use. This guide shows each with [kaniko](https://github.com/GoogleContainerTools/kaniko), which builds inside its own container without a Docker daemon. The [jobs design](../designs/jobs.md) says what a job's pod may hold.
+A job can build the repository's Dockerfile, to check that it builds, keep the image as a run artifact, and push it to a registry for later use. This guide shows each with [kaniko](https://github.com/GoogleContainerTools/kaniko), which builds inside its own container without a Docker daemon. The [jobs design](../designs/jobs.mdx) says what a job's pod may hold.
 
 ```mermaid
 flowchart LR
@@ -55,7 +55,7 @@ jobs:
 
 ## Pushing the image
 
-kaniko reads a registry's credentials from `/kaniko/.docker/config.json`. Its image has no shell, so an init container writes that file from a [secret](../designs/jobs.md) into a volume both share:
+kaniko reads a registry's credentials from `/kaniko/.docker/config.json`. Its image has no shell, so an init container writes that file from a [secret](../designs/jobs.mdx) into a volume both share:
 
 ```yaml
 jobs:
@@ -153,7 +153,7 @@ jobs:
 
 ## Delivering the image from the artifact
 
-An [image root](../designs/image-delivery.md#an-image-a-job-kept) publishes an image a job kept, without a registry in between and without credentials in the job. kaniko's `--oci-layout-path` places the built image's OCI image layout in a directory, and `--no-push` sends nothing to a registry; the job keeps that directory, and the root names the artifact as its source.
+An [image root](../designs/image-delivery.mdx#an-image-a-job-kept) publishes an image a job kept, without a registry in between and without credentials in the job. kaniko's `--oci-layout-path` places the built image's OCI image layout in a directory, and `--no-push` sends nothing to a registry; the job keeps that directory, and the root names the artifact as its source.
 
 ```yaml
 # /cobranch.yaml
@@ -205,7 +205,7 @@ delivery:
 ```
 
 - **The root waits for the job.** A delivery takes the artifact of `ci/image`'s latest run at the commit it delivers, waits while that run runs, and fails, saying why, when it failed or kept none.
-- **`main` gets the image the merge queue tested.** Every merge goes through the [merge queue](../designs/merge-queue.md), which merges `main` and the branch into a candidate and runs the branch's jobs on it, `ci/image` among them. `main` then moves to that same commit, so `prod` publishes the image built for the candidate, with no second build.
+- **`main` gets the image the merge queue tested.** Every merge goes through the [merge queue](../designs/merge-queue.mdx), which merges `main` and the branch into a candidate and runs the branch's jobs on it, `ci/image` among them. `main` then moves to that same commit, so `prod` publishes the image built for the candidate, with no second build.
 - **So `ci/image` doesn't run on `main`.** Run there too, it would build the commit again, and `prod` would wait for that build and publish it instead of the one that was tested.
 - **A push past the queue builds nothing.** The push that creates `main`, and one by someone holding `repo.bypass`, bring a commit no candidate ran, and `prod`'s delivery fails, saying `ci/image` has no run of it. Run the job for that commit by hand.
 - **Every job of the commit must have succeeded.** A delivery fails when a job's latest run at its commit failed or was cancelled. The queue lets no such commit into `main`: any failed job or delivery on a candidate takes its branch out.
@@ -215,7 +215,7 @@ delivery:
 
 ## Publishing a version without a rebuild
 
-A version is a tag pushed on a commit `main` already delivered. An [environment of tags](../designs/delivery.md#tags) copies the image `main`'s environment published for that commit under the tag's name, so the version is the image that was tested, and nothing builds again:
+A version is a tag pushed on a commit `main` already delivered. An [environment of tags](../designs/delivery.mdx#tags) copies the image `main`'s environment published for that commit under the tag's name, so the version is the image that was tested, and nothing builds again:
 
 ```yaml
 # /cobranch.yaml, beside the job and the roots above

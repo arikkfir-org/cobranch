@@ -1,5 +1,5 @@
 # A repository's runs of the jobs its /cobranch.yaml declares, each at a commit for the event that queued it, and what
-# a member does to them (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A run's
+# a member does to them (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "A run's
 # life").
 
 "A JSON object, such as a Kubernetes pod spec."

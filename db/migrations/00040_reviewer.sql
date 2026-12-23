@@ -1,6 +1,6 @@
 -- The built-in AI reviewer: an agent of every organization that reviews every push of a branch, holding Automation
 -- there, and the review tasks Cobranch starts for it, each at the head it reviews
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "The AI reviewer"). Nothing
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "The AI reviewer"). Nothing
 -- starts review tasks yet: the push worker will queue them.
 -- +goose Up
 

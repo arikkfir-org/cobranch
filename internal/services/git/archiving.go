@@ -28,7 +28,7 @@ type DueBranch struct {
 // ArchiveStore finds the branches that the repositories' archive policies name: postgres.GitStore. A repository's
 // policy is the archive key of its default branch's SettingsFile, or the default without one: merged branches at once,
 // the others never
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "The policy").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "The policy").
 type ArchiveStore interface {
 	// DueBranches lists at most perRepository of the live branches of each repository of a live organization that its
 	// policy names at now, those due longest first: a branch merged at its head, the policy's time for merged branches
@@ -61,7 +61,7 @@ type ArchiveResult struct {
 // Archive archives the branches the repositories' policies name now, at most ArchivePerRun of each repository, each
 // recorded as a push for Cobranch (auth.CobranchID), transport api, that removes its ref, with the policy's cause, so
 // that its environments' teardown, its mirrors and its events follow as they follow a person's archiving
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "The policy").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "The policy").
 // Maintenance runs it hourly. It goes on past a branch it fails, returning every failure joined.
 func (s *Service) Archive(ctx context.Context) (ArchiveResult, error) {
 	ctx, span := tracer.Start(ctx, "git.Service.Archive")

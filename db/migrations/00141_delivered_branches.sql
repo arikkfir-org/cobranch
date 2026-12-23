@@ -1,6 +1,6 @@
 -- The branches a delivery of main carries: a delivery's event names the branches whose merges it delivers, so whoever
 -- follows a branch learns when its merge is delivered, and how the delivery ended, without knowing which commit of
--- main carries it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Events").
+-- main carries it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Events").
 -- A delivery that ran dry says so too, since it applied nothing.
 -- +goose Up
 

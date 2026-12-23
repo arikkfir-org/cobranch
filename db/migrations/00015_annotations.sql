@@ -1,5 +1,5 @@
 -- Annotations: principals' verdicts on commits, such as ci/build passing, which a branch's merge requirements name
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Annotations").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Annotations").
 -- +goose Up
 
 -- An annotation on a commit: at most one of each name there, set and changed only by its principal (created_by), in

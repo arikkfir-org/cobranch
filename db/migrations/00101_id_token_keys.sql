@@ -1,5 +1,5 @@
 -- The installation's keys for signing job runs' ID tokens
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.md, "Signing keys"). A key
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.mdx, "Signing keys"). A key
 -- is published in every organization's issuer's key set from the moment its row exists; the newest whose signs_from
 -- has passed signs. The controller makes and rotates them; a key that stopped signing is deleted once its last tokens
 -- expired. They belong to no organization.

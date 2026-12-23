@@ -22,7 +22,7 @@ import (
 
 // LogFinding is what looks like a secret in the log kept of one of a public repository's runs, and where: never the
 // value. The controller finds it as it keeps the log, once the run ended
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/push-scanning.md, "Run logs"); a visitor
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/push-scanning.mdx, "Run logs"); a visitor
 // may have read the log by then, so it is reported to the people who manage the repository, who decide it.
 type LogFinding struct {
 	ID     uuid.UUID

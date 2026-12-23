@@ -1,5 +1,5 @@
 -- A merge waits for the incoming branch's review comments to be resolved, unless /cobranch.yaml says otherwise
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Merge requirements").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Merge requirements").
 
 -- +goose Up
 -- resolved_threads is whether a merge into the branch needs every review comment of the incoming branch resolved.

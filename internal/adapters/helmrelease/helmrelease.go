@@ -1,7 +1,7 @@
 // Package helmrelease is a Helm root's Helm: it installs, upgrades and uninstalls the root's release with Helm's own
 // library, as `helm upgrade --install` and `helm uninstall` do, in the environment's cluster, which a Helm root's pod
 // reaches only through Cobranch's cluster route, as the environment's delivery identity
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Helm releases"). It upgrades
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Helm releases"). It upgrades
 // only when something differs: the chart, the values, the release's revision or status, or the cluster from the
 // release's manifest. `cobranch release` uses it.
 package helmrelease

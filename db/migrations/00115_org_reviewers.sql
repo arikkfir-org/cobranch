@@ -1,6 +1,6 @@
 -- An organization's reviewers: any number of them, each one of its own agents, the pushes it reviews, picked by
 -- repository, branch and path patterns and anti-patterns, and instructions of its own for those reviews
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.md, "In the organization").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.mdx, "In the organization").
 -- org.manage adds, changes and removes them. A repository's own reviewers live in its main /cobranch.yaml.
 -- +goose Up
 

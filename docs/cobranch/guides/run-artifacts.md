@@ -1,6 +1,6 @@
 # Keeping a run's files as artifacts
 
-A job names the directories its run keeps. Cobranch keeps each as a run artifact for a day, or for as long as the job says, for [another job of the same commit to take](#taking-another-jobs-artifact), and to download from the run's page or the API. The [run artifacts design](../designs/run-artifacts.md) says how.
+A job names the directories its run keeps. Cobranch keeps each as a run artifact for a day, or for as long as the job says, for [another job of the same commit to take](#taking-another-jobs-artifact), and to download from the run's page or the API. The [run artifacts design](../designs/run-artifacts.mdx) says how.
 
 ```yaml
 # /cobranch.yaml

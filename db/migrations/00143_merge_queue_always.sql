@@ -1,5 +1,5 @@
 -- Every merge into main goes through its merge queue, and a candidate lands once every run and delivery on it has
--- ended (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md).
+-- ended (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.mdx).
 -- merge_requirements.merge_queue_timeout_seconds now only sets how long a candidate may take: NULL is the default.
 -- +goose Up
 

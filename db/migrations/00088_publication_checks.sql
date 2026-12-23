@@ -1,4 +1,4 @@
--- The publication check (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md):
+-- The publication check (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx):
 -- before something private is published, such as a repository through a mirror on a public remote, Cobranch scans
 -- what would become public for what looks like a secret, and a person fixes or dismisses each finding.
 -- +goose Up

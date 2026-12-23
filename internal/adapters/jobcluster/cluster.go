@@ -2,7 +2,7 @@
 // and deliverer.Pods on client-go. Each organization's runs and renders execute in a namespace of their own, which the controller creates with the organization's first run, with no
 // ingress, egress only to DNS, the internet and the installation's own servers, the operator's defaults and quota, and
 // a RoleBinding that lets the controller run pods there
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Job namespaces").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Job namespaces").
 package jobcluster
 
 import (

@@ -31,7 +31,7 @@ const answerLimit = 1 << 20
 // delivery's ID token, at IDTokenURL with the delivery's Token, and exchanges it for an access token at the endpoint
 // the registry's credentials name, as an OAuth 2.0 token exchange (RFC 8693). Cobranch then stores no password for
 // that registry: whoever runs the endpoint decides what the delivery's environment may do. `cobranch image` signs in
-// with it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md#id-tokens).
+// with it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.mdx#id-tokens).
 type Exchanger struct {
 	// IDTokenURL is the delivery's ID token route, and Token the delivery's token, which it takes.
 	IDTokenURL, Token string

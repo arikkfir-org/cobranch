@@ -2,7 +2,7 @@
 
 The line above the prompt, the pane and the turns that Cobranch's events give Claude work only in sessions on your own computer, in the Mac app's Code tab or a terminal. They don't work in cloud sessions or a project's threads. A project's threads get Cobranch's events another way: see [Waking a Claude project's threads](#waking-a-claude-projects-threads).
 
-Cobranch's plugin for Claude Code brings three things in one install: the connection to Cobranch's [MCP server](mcp-server.md) at `https://cobranch.app/mcp`; skills that teach Claude how work goes in Cobranch, so it pushes a branch, follows its runs and reviews, and merges it without being told how; and, in a session on your computer, a line above the prompt and a pane that show the session's branches, kept current by Cobranch's events, which also give Claude a turn when they need it ([the band, the pane and live events](#the-band-the-pane-and-live-events)). Cobranch's own repository is the plugin's marketplace, and the plugin updates from it once you turn updates on. The [design](../designs/claude-code.md) says why it is built this way.
+Cobranch's plugin for Claude Code brings three things in one install: the connection to Cobranch's [MCP server](mcp-server.md) at `https://cobranch.app/mcp`; skills that teach Claude how work goes in Cobranch, so it pushes a branch, follows its runs and reviews, and merges it without being told how; and, in a session on your computer, a line above the prompt and a pane that show the session's branches, kept current by Cobranch's events, which also give Claude a turn when they need it ([the band, the pane and live events](#the-band-the-pane-and-live-events)). Cobranch's own repository is the plugin's marketplace, and the plugin updates from it once you turn updates on. The [design](../designs/claude-code.mdx) says why it is built this way.
 
 ```mermaid
 flowchart LR
@@ -174,7 +174,7 @@ sequenceDiagram
 - **The webhook sends only what threads watch.** Its branches and issues are those of the note, so other events never start the task.
 - **It takes about 15 seconds** from the event to the thread, measured on cobranch.app.
 
-The [design](../designs/claude-code-cloud-events.md) says why it takes the coordinator.
+The [design](../designs/claude-code-cloud-events.mdx) says why it takes the coordinator.
 
 ### Setting it up
 

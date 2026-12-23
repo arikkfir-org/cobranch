@@ -1,5 +1,5 @@
 -- An environment in dry mode observes its roots and applies nothing
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "Dry mode").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.mdx, "Dry mode").
 -- Whether a delivery is dry is settled as it is claimed, from what the default branch's /cobranch.yaml says of its
 -- environment then, and holds until it ends; the environment keeps whether its last delivery was, which a teardown
 -- reads to destroy nothing of one that never applied, and what its looks last found of each side: whether its

@@ -1,6 +1,6 @@
 # Signing in to a registry with an ID token
 
-An image root copies an image to an environment's registry. A registry that takes short-lived tokens needs no password stored in Cobranch: the root's pod asks Cobranch for an ID token that says which environment delivers, and trades it at a token endpoint for the registry's password. This guide sets that up for Google Artifact Registry; the [design](../designs/image-delivery.md#id-tokens) says why it is built this way.
+An image root copies an image to an environment's registry. A registry that takes short-lived tokens needs no password stored in Cobranch: the root's pod asks Cobranch for an ID token that says which environment delivers, and trades it at a token endpoint for the registry's password. This guide sets that up for Google Artifact Registry; the [design](../designs/image-delivery.mdx#id-tokens) says why it is built this way.
 
 ```mermaid
 sequenceDiagram
@@ -101,11 +101,11 @@ A branch can't change any of it: a delivery reads these keys from `main` alone.
 
 4. Deliver. The root's log says `Signing in to the destinations' registry with an ID token for …`, and a refusal carries the endpoint's own words, such as `invalid_grant` when the provider's condition turns the token away.
 
-**Not run end to end.** These steps follow Google's documentation of workload identity federation, the Security Token Service and Artifact Registry's `oauth2accesstoken` sign-in; nobody has yet delivered an image to Artifact Registry with them. The step most likely to need a change is the last: the exchange answers a *federated* token, and whether Artifact Registry's Docker sign-in takes it without a service account in between is confirmed only by third-party write-ups. If it refuses, the registry needs a token made by impersonating a service account, which the pod doesn't do ([open question](../designs/image-delivery.md#open-questions)).
+**Not run end to end.** These steps follow Google's documentation of workload identity federation, the Security Token Service and Artifact Registry's `oauth2accesstoken` sign-in; nobody has yet delivered an image to Artifact Registry with them. The step most likely to need a change is the last: the exchange answers a *federated* token, and whether Artifact Registry's Docker sign-in takes it without a service account in between is confirmed only by third-party write-ups. If it refuses, the registry needs a token made by impersonating a service account, which the pod doesn't do ([open question](../designs/image-delivery.mdx#open-questions)).
 
 ### An environment of tags
 
-An [environment of tags](../designs/delivery.md#tags), which publishes each version's image, is made with the first tag that reaches it, whose delivery needs the grant already. Grant it by the repository, its name and `ref_type` instead of `environment_id`, as [a delivery of a tag](run-id-tokens.md#from-a-delivery-of-a-tag) shows for Artifact Registry: only `main`'s file names environments, so that grant holds to the tags the environment takes.
+An [environment of tags](../designs/delivery.mdx#tags), which publishes each version's image, is made with the first tag that reaches it, whose delivery needs the grant already. Grant it by the repository, its name and `ref_type` instead of `environment_id`, as [a delivery of a tag](run-id-tokens.md#from-a-delivery-of-a-tag) shows for Artifact Registry: only `main`'s file names environments, so that grant holds to the tags the environment takes.
 
 ## Other registries
 

@@ -17,7 +17,7 @@ import (
 // Artifacts keeps runs' artifacts in the object store, one archive each at
 // run-artifacts/<repository>/<run>/<name>.tar: code.ArtifactStore for the REST and GraphQL servers and
 // runner.ArtifactArchive for the controller
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.mdx).
 type Artifacts struct {
 	Bucket *blob.Bucket
 }

@@ -1,5 +1,5 @@
 // Package mirrormetrics records what the mirror worker does and how the installation's mirrors stand as metrics
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/monitoring.md): the syncs by how they
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/monitoring.mdx): the syncs by how they
 // ended, the drift they found, the mirrors by where they stand and by their remotes' protection, and the lag of the one
 // furthest behind. An operator alerts on them; nothing here names a mirror, whose history says the rest.
 package mirrormetrics

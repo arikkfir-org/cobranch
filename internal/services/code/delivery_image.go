@@ -17,7 +17,7 @@ import (
 // goes within the environment's registry; and Tags, the tags it takes there. Each may name Variables but the
 // artifact. It names no credentials: a branch declares it, and a branch must not say which secret goes to which
 // host. A delivery copies the image, it builds nothing
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.mdx).
 type ImageRoot struct {
 	Source     string              `json:"source,omitempty"`
 	Artifact   *jobs.TakenArtifact `json:"artifact,omitempty"`
@@ -37,7 +37,7 @@ type RegistryCredentials struct {
 // RegistryIDToken is how an image root's pod gets a registry's password without Cobranch storing one: it asks
 // Cobranch for the delivery's ID token for Audience, as a delivery's Terraform roots do, and exchanges it at Exchange
 // for an access token, which is the password
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md#id-tokens).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.mdx#id-tokens).
 type RegistryIDToken struct {
 	Audience string        `json:"audience"`
 	Exchange TokenExchange `json:"exchange"`

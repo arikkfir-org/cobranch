@@ -1,6 +1,6 @@
 -- Delivery: each target a repository's /cobranch.yaml names is a principal of its own, an environment per target and
 -- live branch, and the deliveries that pushes and members queue for each
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md). The push worker queues them;
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx). The push worker queues them;
 -- the controller delivers them.
 -- +goose Up
 

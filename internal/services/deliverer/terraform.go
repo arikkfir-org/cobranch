@@ -19,7 +19,7 @@ import (
 // Terraform is what a delivery's pod runs of Terraform, as its claim planned it: the image and the command, the
 // workspace it selects, the commit whose roots these are, and the roots, in order. An environment keeps the same of
 // the last delivery that may have applied there, which a look plans again and a teardown destroys
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "Terraform
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.mdx, "Terraform
 // roots").
 type Terraform struct {
 	Image     string                   `json:"image"`

@@ -1,6 +1,6 @@
 // Package webhooks keeps an organization's and its repositories' webhooks, the receivers Cobranch posts the events
 // they name to, so that a change in Cobranch starts an outside system, such as an agent, instead of that system asking
-// again and again (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Events").
+// again and again (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Events").
 // The transaction that records an event queues a delivery to each webhook that wants it; the controller posts each,
 // signed with the webhook's signing secret, with the headers its manager set, whose values are sealed like secrets, and
 // tries it again for a day.

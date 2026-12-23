@@ -61,7 +61,7 @@ urls:
   # cookie, so it needn't share the others' parent domain.
   mcp: ""
 
-# Sign-in (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md). Without a provider, the Console
+# Sign-in (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx). Without a provider, the Console
 # says that sign-in isn't set up yet.
 auth:
   # The identity providers, any OpenID Connect provider each: its id (lowercase letters, digits and dashes; it names
@@ -100,7 +100,7 @@ organizations:
   # values', which the Back-office only shows; null, the Back-office's (on until an administrator changes it).
   selfServe: null
 
-# Quotas (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.md): what a creation or a push
+# Quotas (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.mdx): what a creation or a push
 # that would cross one is refused with. Set, each is the values', for every organization without a limit of its own,
 # which the Back-office only shows; null, the Back-office's (the built-in default until an administrator changes it).
 # 0 caps nothing.
@@ -113,13 +113,13 @@ limits:
   # The Git data an organization stores, its repositories' packs, such as 5Gi; 1Gi by default.
   gitDataPerOrganization: null
   # The run artifacts an organization keeps at once, its runs' archives until they expire, such as 20Gi; uncapped by
-  # default (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.md).
+  # default (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.mdx).
   runArtifactsPerOrganization: null
   # The run artifacts the organizations keep together, such as 200Gi: the room the object store gives them; uncapped
   # by default. No organization has one of its own.
   runArtifactsTotal: null
 
-# Visitors (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md): how much a
+# Visitors (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.mdx): how much a
 # caller who holds nothing of their own where they read a public organization or repository may ask of each REST and
 # GraphQL server replica a minute from one address, a minute's worth at once and then at that rate, and how the servers
 # read that address. Members are never limited. 0 limits none.
@@ -134,7 +134,7 @@ visitors:
   trustedProxyCount: 0
 
 # The object store, where the Git server and maintenance keep Git's packs
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-object-storage.md).
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-object-storage.mdx).
 blob:
   # Empty keeps every object in the database, as a large object: one store to run, and a backup of the database holds
   # every repository whole (postgresql.storage.size then holds the packs too). Or a Go Cloud URL: a cloud's bucket,
@@ -262,7 +262,7 @@ adminServer:
   podAnnotations: {}
 
 # The MCP server, with urls.mcp: Cobranch's tools for Model Context Protocol clients
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md). It calls the REST API for
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx). It calls the REST API for
 # every tool call, or with urls.admin the Admin API for the Back-office's, and keeps nothing between requests, so any
 # replica answers any request.
 mcpServer:
@@ -365,7 +365,7 @@ pushWorker:
   podAnnotations: {}
 
 # The mirror worker, with urls.git: it pushes each repository to the remotes it mirrors to, whenever one falls behind
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md). It claims the mirrors
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx). It claims the mirrors
 # that are due from the database, so nobody calls it and its replicas never sync one mirror at once. It reads packs from
 # the object store, as the Git server does, and each mirror's credential with the installation's secrets key.
 mirrorWorker:
@@ -398,7 +398,7 @@ mirrorWorker:
 
 # The controller (cobranch controller), which runs the jobs repositories declare in /cobranch.yaml, each
 # organization's in a namespace of its own that it creates
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "The chart"). It is the only
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "The chart"). It is the only
 # workload that calls the Kubernetes API, through a ServiceAccount of its own: cluster-wide, it creates and deletes its
 # job namespaces and binds itself there, and in each it runs pods. With jobs.podsEnabled false it still runs, under the
 # servers' ServiceAccount with no token, and the chart renders neither its ServiceAccount nor its cluster-wide RBAC. It
@@ -531,7 +531,7 @@ agents:
   providerURLs: {}
 
 # The models agents may run on, with what their tokens cost: the installation's model catalog, read from LiteLLM's
-# catalog file (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.md). Each release
+# catalog file (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.mdx). Each release
 # carries a snapshot of the file, which the migrate Job seeds the catalog from when it is newer than the last sync.
 models:
   catalog:
@@ -541,7 +541,7 @@ models:
     url: https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json
 
 # Deliveries of branches to their targets' environments
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "The chart"). Each renders in a
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "The chart"). Each renders in a
 # pod of its organization's job namespace, under jobs' egress, defaults and quota, which then uploads the render for the
 # controller to apply.
 delivery:
@@ -652,7 +652,7 @@ maintenance:
   affinity: {}
   podAnnotations: {}
 
-# Backups (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.md): a CronJob that writes
+# Backups (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.mdx): a CronJob that writes
 # the whole installation into a folder of its own in url's store, named for when it started: the database's dump,
 # large objects and so every repository included, and, when the object store isn't the database, its objects. The
 # folder's backup.json, written last, marks a backup complete. Cobranch deletes no backup: give the store a lifecycle

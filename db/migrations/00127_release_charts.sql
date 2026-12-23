@@ -1,7 +1,7 @@
 -- An environment's Helm release keeps, beside its revision, Helm's status of that revision, the name and version of
 -- the chart it was made from and the notes Helm rendered from the chart's NOTES.txt, as its delivery's pod reported
 -- them, which the environment's page shows
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Helm releases").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Helm releases").
 
 -- +goose Up
 

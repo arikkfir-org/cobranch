@@ -1,6 +1,6 @@
 // Package idtokens is the domain of the ID tokens job runs prove themselves to other systems with: the installation's
 // signing keys, their rotation, and what each organization's issuer publishes for whoever verifies a token
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.mdx).
 package idtokens
 
 import (

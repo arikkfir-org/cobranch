@@ -6,7 +6,7 @@ import { agents, agentsOrg } from "./state.js";
 
 // The @ menu (Figma "Branch · Chat · Mentions"): typing @ at the start of a word in a Markdown text box opens, above
 // it, the agents and the people of the organization shown whom what follows may name, narrowed as it is typed, and
-// picking one writes @username and a space (docs/cobranch/designs/mentions.md, "Writing one"). The text box keeps the
+// picking one writes @username and a space (docs/cobranch/designs/mentions.mdx, "Writing one"). The text box keeps the
 // focus throughout: Up and Down move through the choices, Enter or Tab picks one, Escape closes it until the next @.
 
 // peopleRead are the members of each organization a menu read, by its slug: { at, request, people }, where request

@@ -1,6 +1,6 @@
 -- The last day's events: every event webhooks send, kept for a day whether or not a webhook wants it, so that a client
 -- reads what happened after a cursor, as the MCP server's events do
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Events"). The triggers
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Events"). The triggers
 -- that queued webhooks' deliveries now record each event first, with record_event, and queue its deliveries after.
 -- +goose Up
 

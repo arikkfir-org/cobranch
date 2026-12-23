@@ -19,7 +19,7 @@ import (
 // Images are the image roots a delivery's pods copy, as its claim planned them: the commit whose roots these are,
 // and the roots, in order. A look at what an environment published has the same, each root with the digest the
 // delivery that published it recorded
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.mdx).
 type Images struct {
 	Commit string               `json:"commit"`
 	Roots  []delivery.ImageRoot `json:"roots"`

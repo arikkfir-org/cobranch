@@ -1,5 +1,5 @@
 # Repositories: an organization's Git repositories, their settings and the grants that reach them
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Repositories").
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "Repositories").
 
 "Who reaches a repository, as its grants say: setRepositoryVisibility turns it public or private, and its grants make a private one internal."
 enum RepositoryVisibility {

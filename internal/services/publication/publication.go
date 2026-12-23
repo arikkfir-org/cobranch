@@ -1,5 +1,5 @@
 // Package publication checks what something private would publish before anyone publishes it: the publication check
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md). A check scans what
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx). A check scans what
 // would become public for what looks like a secret, known credential patterns and the exact values of the
 // organization's stored secrets, and records where it found each, never the value; a person fixes or dismisses every
 // finding, and only a clean check lets the publication go ahead. A mirror on a public remote waits for one, and making

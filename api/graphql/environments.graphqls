@@ -1,6 +1,6 @@
 # A repository's environments: a target of main's /cobranch.yaml and a live branch it delivers, with the deliveries that
 # pushes and members queue for each, and what a member does to them
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "The Console and APIs").
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "The Console and APIs").
 
 extend type Repository {
   "The repository's environments, by target and then branch, each with its newest delivery; takes repo.read."

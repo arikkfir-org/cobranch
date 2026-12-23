@@ -34,10 +34,10 @@ func (e *ConflictError) Unwrap() error { return e.Err }
 // security needs it: PostgreSQL keeps organizations apart only for a
 // transaction that says which one it works in, so no store holds the pool or a bare *queries.Queries. In pins one
 // organization, Of the organization that owns a row, and Everywhere none, for the work that spans organizations, which
-// says why where it runs (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/tenant-isolation.md).
+// says why where it runs (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/tenant-isolation.mdx).
 // A request that reads as a visitor (auth.AsVisitor) works in an organization as a visitor whatever scope names it,
 // reading its public rows alone and writing nothing
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md); one that previews a scope
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.mdx); one that previews a scope
 // as a visitor (auth.Previewing) reads that scope as public too, and so do the authorizer's reads for it.
 type DB struct {
 	pool *pgxpool.Pool

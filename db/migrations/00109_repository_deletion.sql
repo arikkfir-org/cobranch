@@ -1,6 +1,6 @@
 -- Deleting a repository: someone who manages it marks it Deleting, which frees its slugs and ends everything of it at
 -- once, and maintenance purges its rows once its environments' teardowns end, as an organization's are
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Deleting a repository").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "Deleting a repository").
 -- +goose Up
 
 -- When it became Deleting, and who made it so; NULL for a live repository. deleted_by stays NULL once they are gone.

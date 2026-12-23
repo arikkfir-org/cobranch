@@ -1,6 +1,6 @@
 -- An organization's own models go: its agents run on the installation's catalog, and its default model is its own
 -- (00122_default_model.sql), so nothing has read models since
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.md, "Data model").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.mdx, "Data model").
 -- +goose Up
 DROP TABLE models;
 

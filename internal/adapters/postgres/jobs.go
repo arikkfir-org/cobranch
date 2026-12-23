@@ -19,7 +19,7 @@ import (
 
 // recordSettings stores, in the push's transaction, the /cobranch.yaml at each branch tip the push moves and at each
 // tag's commit, and names a tip's on its branch, which the jobs of that tip then read
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "/cobranch.yaml").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "/cobranch.yaml").
 func recordSettings(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
 	var files []queries.InsertSettingsFileParams
 	branches := make([]queries.SetBranchSettingsParams, 0, len(push.Settings))
@@ -327,7 +327,7 @@ func headPushedFromOutside(ctx context.Context, q *queries.Queries, repoID uuid.
 // waitsForMember reports whether work that follows a push by pusherID into the repository waits for a member to
 // start it: when the default branch's /cobranch.yaml leaves repository.outsidePushes at wait, and the pusher is
 // outside the organization, as pushedFromOutside tells
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "The outside-push gate").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "The outside-push gate").
 func waitsForMember(ctx context.Context, q *queries.Queries, repoID, pusherID uuid.UUID) (bool, error) {
 	main, err := mainSettings(ctx, q, repoID)
 	if err != nil || main.Repository.OutsidePushes == jobs.OutsideRun {

@@ -16,7 +16,7 @@ import (
 // DeliverySettings are the delivery key of a SettingsFile: the targets that map branch patterns to a cluster and a namespace,
 // which count only at the default branch's tip, and the roots each branch renders for its environments, which count
 // at the tip being delivered
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "/cobranch.yaml"). The file
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "/cobranch.yaml"). The file
 // declares them as environments, each a target that delivers every root, with the options they share, or
 // as targets and a list of roots, the shape it had before (parseEnvironmentsShape, parseTargetsShape). Its JSON form
 // is how a push records it.

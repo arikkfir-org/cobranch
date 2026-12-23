@@ -1,4 +1,4 @@
-// Mermaid diagrams in rendered Markdown (docs/cobranch/designs/mermaid-diagrams.md): a fenced mermaid block, which the
+// Mermaid diagrams in rendered Markdown (docs/cobranch/designs/mermaid-diagrams.mdx): a fenced mermaid block, which the
 // API answers as code, draws as its diagram where the block was. Mermaid runs in a frame of its own, the renderer
 // frame, which may run script and nothing else: it has no origin, so it holds no session, cookie or storage, and its
 // Content Security Policy lets it load only the Console's own files and call nowhere. The Console sends it a diagram's

@@ -1,5 +1,5 @@
 -- A pushed tag delivers to the environments that name it
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Tags").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Tags").
 
 -- +goose Up
 -- An environment is a target and, when the target delivers branches, one of them. A target that delivers tags has one

@@ -21,7 +21,7 @@ import (
 const MergeQueueRequired = "merge.queue_required"
 
 // Candidate is a commit that a repository's merge queue tests
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md): main's tip, Base, and
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.mdx): main's tip, Base, and
 // the head of the first branch in the queue, merged in one merge commit, Commit, on the hidden branch
 // git.CandidateBranch(Number).
 type Candidate struct {

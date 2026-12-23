@@ -45,7 +45,7 @@ func parseAgents(node *yaml.Node) ([]agents.Declared, error) {
 }
 
 // agentNameRule is what an agent's name under agents must be: its username, from the namespace people and every other
-// agent share (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.md).
+// agent share (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.mdx).
 const agentNameRule = "an agent's name is its username: 1 to 39 lowercase letters, digits and single hyphens, starting and ending with a letter or digit"
 
 // agentName refuses a name under agents that isn't a username as written, in lower case, nor one that is reserved.

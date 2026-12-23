@@ -622,7 +622,7 @@ func moveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push g
 // archiveBranch archives the live branch of name, whose ref the push removed: its row stays, at the head it was at,
 // naming the pusher, the push's cause or else the one its transport tells, and defaultTip, the default branch's tip,
 // and event branch.archived says so
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Archiving a branch"). A ref
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Archiving a branch"). A ref
 // no branch's row stood for archives nothing.
 func archiveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name string, at time.Time, defaultTip string) error {
 	cause := cmp.Or(push.ArchiveCause, git.ArchiveCauseOf(push.Transport))
@@ -648,7 +648,7 @@ func archiveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pus
 
 // restoreBranch brings the archived branch the push restores back as the live branch of name, at head, the head it
 // was archived at, and event branch.restored says so, with the name it was archived under
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Restoring"). A branch
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Restoring"). A branch
 // that isn't archived at head any more refuses the push.
 func restoreBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name, head string, at time.Time) error {
 	archivedName, err := q.RestoreBranch(ctx, queries.RestoreBranchParams{Name: name, At: at, ID: push.RestoredBranchID, RepoID: push.RepoID, Head: head})

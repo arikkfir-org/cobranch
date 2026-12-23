@@ -61,7 +61,7 @@ func (u USD) String() string {
 }
 
 // Model is a model of the installation's catalog of a provider the organization connected, which its agents may run on
-// while the catalog lists it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.md,
+// while the catalog lists it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.mdx,
 // "What organizations get"): what each kind of its tokens costs, from which Cobranch prices each call of it, and its
 // limits. What a task may spend is its agent's to cap.
 type Model struct {

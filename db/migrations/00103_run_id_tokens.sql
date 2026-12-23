@@ -1,5 +1,5 @@
 -- ID tokens for runs: how many a run was issued
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.md, "Data model").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.mdx, "Data model").
 -- +goose Up
 
 -- A run counts the ID tokens it was issued, which its page shows; each is an event too, run.id_token_issued, about

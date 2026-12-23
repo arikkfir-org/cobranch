@@ -18,7 +18,7 @@ import (
 
 // Guard scans what a push to a public repository adds before Cobranch records it, and refuses a push that would
 // publish what looks like a secret: the publication check's search, in the path of every push
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/push-scanning.md). A repository's check
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/push-scanning.mdx). A repository's check
 // vouched for what it held when it turned public; a push to it publishes what it adds the moment it lands. The Git
 // server asks it of every push, and of every restoring of an archived branch, whose code no live ref reached.
 type Guard struct {

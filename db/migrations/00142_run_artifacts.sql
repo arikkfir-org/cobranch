@@ -1,5 +1,5 @@
 -- Run artifacts: the directories a job keeps of its run, each as one archive in the object store
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.md).
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.mdx).
 -- +goose Up
 
 -- An artifact of a run, by name. The run registers it before it uploads the archive; the controller keeps it as it ends

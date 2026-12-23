@@ -1,6 +1,6 @@
 -- OAuth sign-in: apps such as Claude act as a person who allowed them, held to what the person allowed: reading only or
 -- reading and writing, in every organization of theirs or only those they picked
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Signing in with OAuth").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Signing in with OAuth").
 -- +goose Up
 
 -- An authorization an app asked for: a request waiting for the person's answer on the consent page, for ten minutes,

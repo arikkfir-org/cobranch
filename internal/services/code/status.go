@@ -10,7 +10,7 @@ import (
 )
 
 // BranchStatus is where a branch stands as a request to merge into its base
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Branch status").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Branch status").
 type BranchStatus string
 
 // The five statuses of a branch, in the order Evaluate tries them.

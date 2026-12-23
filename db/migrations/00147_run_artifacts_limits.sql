@@ -1,5 +1,5 @@
 -- Run artifacts count against limits: an organization's, and the installation's
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.md, "Limits").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.mdx, "Limits").
 -- +goose Up
 
 -- The installation's limits, in bytes: what each organization may keep, and what all of them may together. NULL takes

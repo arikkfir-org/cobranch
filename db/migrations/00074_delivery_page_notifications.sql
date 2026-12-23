@@ -1,7 +1,7 @@
 -- Live delivery pages: an environment, and each object it holds, names its organization and its repository on
 -- channel cobranch_changes (00066) as its transaction commits, so that the Delivery page, an environment's page and a
 -- branch's Environment tab read them again as a rollout progresses
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/console.md, "Live pages"). Its deliveries
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/console.mdx, "Live pages"). Its deliveries
 -- name them since 00071. An object's health changes without its environment's while a rollout runs (2/3 ready, then
 -- 3/3), so the objects notify too, through their environment, since they carry neither.
 

@@ -1,5 +1,5 @@
 -- A job says how long each artifact it keeps is kept
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.md, "Retention").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.mdx, "Retention").
 -- +goose Up
 
 -- The retention its job's file named when the run registered it; without one, the installation's, as it stands.

@@ -1,7 +1,7 @@
 -- An environment's published images are looked at again between deliveries: every tag its last delivery of a commit
 -- published is compared with the digest that delivery recorded for it, and one that is missing or holds another
 -- digest is copied again
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md, "Drift").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.mdx, "Drift").
 
 -- +goose Up
 -- images_delivery_id is the delivery of a commit whose image roots the environment holds, the last to succeed with

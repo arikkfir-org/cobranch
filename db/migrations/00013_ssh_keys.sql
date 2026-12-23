@@ -1,5 +1,5 @@
 -- SSH keys: credentials a user adds from a session, which act as the user over SSH, unnarrowed, as their session would
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "SSH").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "SSH").
 -- +goose Up
 
 -- An SSH key is a credential of kind ssh_key on a user: a name and its public key, found by the SHA-256 of the key's

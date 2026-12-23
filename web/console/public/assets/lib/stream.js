@@ -1,5 +1,5 @@
 // stream.js reads a stream of server-sent events that the REST API answers, such as a running job's log (the live logs
-// design, https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/live-logs.md). It reads with fetch,
+// design, https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/live-logs.mdx). It reads with fetch,
 // not EventSource. fetch sends the tab's preview header and the page's own Last-Event-ID, and stops with the page's
 // abort signal.
 

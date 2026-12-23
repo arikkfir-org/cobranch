@@ -4,7 +4,7 @@
 // holding, and follows the environment's health. On a schedule it compares each environment with its cluster and
 // applies its last render again where they differ, tries failed deliveries again, and tears environments down,
 // deleting what they hold. It reaches the deliveries, the pods, the clusters, the secrets and
-// the logs only through its ports (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md,
+// the logs only through its ports (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx,
 // "A delivery's life").
 package deliverer
 

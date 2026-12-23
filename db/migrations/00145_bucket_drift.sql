@@ -1,7 +1,7 @@
 -- The files an environment published to its bucket are looked at again between deliveries: every object its last
 -- delivery of a commit published is compared with its file in the artifact that delivery took, and one that is
 -- missing or changed is written again
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.md, "Drift").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.mdx, "Drift").
 
 -- +goose Up
 -- buckets_delivery_id is the delivery of a commit whose bucket roots the environment holds, the last to succeed with

@@ -47,7 +47,7 @@ func (e *TasksAtWorkError) nameFor(reader uuid.UUID) {
 const DeleteTasksAtWork = "branch.tasks_at_work"
 
 // DeleteArchivedBranch deletes one of the repository's archived branches for good for v, at head, the head they saw, or
-// at whatever head it has for "" (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md,
+// at whatever head it has for "" (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx,
 // "Deleting for good"). Its record goes: its row, its conversation, its issue link and the Viewed marks on it; event
 // branch.deleted keeps its name, its head, who deleted it and when. What hangs from its commits stays with them, its
 // reviews, annotations and runs, and so do its deliveries and its agents' tasks, which name no branch any more; its

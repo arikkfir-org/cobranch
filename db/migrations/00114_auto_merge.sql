@@ -1,6 +1,6 @@
 -- Auto-merge: someone who may merge a branch asks Cobranch ahead to merge it for them the moment it is Ready, and the
 -- Git server merges it then, as their own Merge would
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/auto-merge.md). The transaction that makes
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/auto-merge.mdx). The transaction that makes
 -- a branch Ready queues its merge at that head and notifies; a Git server claims it, checks again that its holder may
 -- merge and that the branch is still Ready there, and builds the merge.
 -- +goose Up

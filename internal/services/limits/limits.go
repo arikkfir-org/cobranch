@@ -3,7 +3,7 @@
 // artifacts the installation may, which limit applies to whom, and the refusal of
 // whatever would cross one. The services that create organizations and repositories and record pushes check them in
 // the transactions that would cross them
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.mdx).
 package limits
 
 import (

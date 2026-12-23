@@ -1,5 +1,5 @@
 -- The tokens of internal calls between Cobranch's own workloads: the REST and GraphQL servers' calls to the Git server
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/code-browsing.md, "The internal call").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/code-browsing.mdx, "The internal call").
 -- +goose Up
 
 -- An internal token is a secret both ends of an internal call read from here, so that a render of the chart without

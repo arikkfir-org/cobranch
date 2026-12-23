@@ -1,6 +1,6 @@
 # Publishing files to a bucket
 
-A job builds files and keeps them as a [run artifact](run-artifacts.md); a **bucket root** syncs them to a prefix of an environment's bucket when the commit is delivered: it writes what is missing or changed and deletes what the artifact doesn't hold, unless the root says not to. The job holds no credentials for the bucket. The [design](../designs/bucket-delivery.md) says why and how.
+A job builds files and keeps them as a [run artifact](run-artifacts.md); a **bucket root** syncs them to a prefix of an environment's bucket when the commit is delivered: it writes what is missing or changed and deletes what the artifact doesn't hold, unless the root says not to. The job holds no credentials for the bucket. The [design](../designs/bucket-delivery.mdx) says why and how.
 
 ```mermaid
 flowchart LR
@@ -104,7 +104,7 @@ Both roots wait for their job's run of the delivered commit, on `main` the merge
 
 ## Types and bytes
 
-- **An object's `Content-Type` is its file's extension's,** from a fixed table: `.html`, `.css`, `.js`, `.json`, `.svg` (`image/svg+xml`), `.md` (`text/markdown`), `.sh` (`text/x-shellscript`), `.txt`, `.xml`, `.pdf`, `.wasm`, images, fonts and archives ([the whole table](../designs/bucket-delivery.md#cobranchyaml)). A pattern's `Content-Type` replaces it, and a file with any other extension gets what the store reads from its first bytes.
+- **An object's `Content-Type` is its file's extension's,** from a fixed table: `.html`, `.css`, `.js`, `.json`, `.svg` (`image/svg+xml`), `.md` (`text/markdown`), `.sh` (`text/x-shellscript`), `.txt`, `.xml`, `.pdf`, `.wasm`, images, fonts and archives ([the whole table](../designs/bucket-delivery.mdx#cobranchyaml)). A pattern's `Content-Type` replaces it, and a file with any other extension gets what the store reads from its first bytes.
 - **Files are stored byte for byte.** Nothing is compressed and no `Content-Encoding` is set unless a pattern sets one: a `.tar.gz` is `application/gzip`, and its checksum holds after a plain download.
 
 ## Signing in to Google Cloud Storage with an ID token
@@ -159,7 +159,7 @@ delivery:
 - **A bucket's name** is 1 to 40 lowercase letters, digits and `-`. It has its own `url` and `credentials`; `options.bucket` gives each what it leaves out.
 - **Every bucket root names one,** with `bucket: <name>`, also where the environment names a single bucket. A name an environment that delivers the root lacks is refused at the push.
 - **One identity signs in to them all.** Grant the environment's principal on each bucket, as [above](#signing-in-to-google-cloud-storage-with-an-id-token).
-- **An environment's own `bucket` key is refused.** It once named one bucket for every root; write `buckets: {<name>: {…}}` in its place, and `bucket: <name>` on each bucket root ([the design](../designs/bucket-delivery.md#the-one-bucket-an-environment-once-named)).
+- **An environment's own `bucket` key is refused.** It once named one bucket for every root; write `buckets: {<name>: {…}}` in its place, and `bucket: <name>` on each bucket root ([the design](../designs/bucket-delivery.mdx#the-one-bucket-an-environment-once-named)).
 
 ## Between deliveries
 

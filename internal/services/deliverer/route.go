@@ -34,7 +34,7 @@ type routedTarget struct {
 }
 
 // Route is the cluster route of the Helm root whose pod holds the token with hash tokenHash, while the root runs
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "The cluster route"): its
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "The cluster route"): its
 // environment's cluster, reached as a delivery to it applies, through a cluster secret's kubeconfig or as the account
 // the operator listed. ErrNoRoute for any other token. It answers why it can't when the environment's cluster can't be
 // reached, as a delivery would fail for it.

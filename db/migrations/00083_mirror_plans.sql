@@ -1,5 +1,5 @@
 -- A mirror's first sync onto a remote that already holds history waits for a person
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "Rollout"): the mirror
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx, "Rollout"): the mirror
 -- worker leaves the mirror waiting, with the plan it would carry out, and syncs only once someone confirms that plan.
 -- +goose Up
 

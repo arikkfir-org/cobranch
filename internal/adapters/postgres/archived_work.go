@@ -16,7 +16,7 @@ import (
 )
 
 // endArchivedWork ends, in the push worker's transaction, the work on each branch the claimed push archived
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Jobs, environments
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Jobs, environments
 // and tasks"): its runs that haven't ended, and its agent tasks, but those of whoever archived it, each cancelled for
 // them, saying the branch was archived. A push whose pusher is gone archived for nobody known: Cobranch cancels.
 // followPush runs it once the repository's run queue is locked, before the push's runs, so that a job the branch ran at

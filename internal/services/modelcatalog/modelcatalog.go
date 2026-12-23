@@ -1,7 +1,7 @@
 // Package modelcatalog is the domain of the installation's model catalog: every model of the providers Cobranch has
 // adapters for, with what its tokens cost, read from LiteLLM's catalog file. Each release carries a snapshot of it,
 // which seeds the catalog; a sync replaces it from the file's URL, every hour from maintenance and at once from the
-// Back-office (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.md).
+// Back-office (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.mdx).
 package modelcatalog
 
 import (

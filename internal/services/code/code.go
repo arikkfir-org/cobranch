@@ -3,8 +3,8 @@
 // annotations principals set on its commits, and each branch's status as a request to merge. It knows nothing of
 // HTTP, Git's protocol or PostgreSQL: adapters bring those through its port, Store, and every permission check goes
 // through sign-in's authorizer
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "The Console", and
-// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Annotations" and "Branch
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "The Console", and
+// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Annotations" and "Branch
 // status").
 package code
 
@@ -59,7 +59,7 @@ type Commit struct {
 
 // CommitBranch is the branch that brought a commit: the one the push that first brought the commit brought it to, by
 // its ID, which outlives its name, with the name it has or had and whether it is archived
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Finding archived
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Finding archived
 // work"). A live one is read by its name, an archived one by its ID.
 type CommitBranch struct {
 	ID       uuid.UUID

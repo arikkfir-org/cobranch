@@ -25,7 +25,7 @@ var (
 	// everyone holds on their own.
 	PersonPermissions = []string{"artifacts.list", "artifacts.read"}
 	// VisitorPermissions are the permissions anyone holds through Anonymous's grants, whatever Anonymous is granted:
-	// reading alone (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md, "The
+	// reading alone (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.mdx, "The
 	// clamp").
 	VisitorPermissions = []string{"org.view", "repo.read", "issues.read", "artifacts.list", "artifacts.read"}
 )

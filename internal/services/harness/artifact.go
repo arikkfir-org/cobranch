@@ -12,7 +12,7 @@ import (
 
 // The artifact tools, which the harness runs itself through Cobranch's API: an artifact is a document, a diagram, a
 // report or a page that the agent writes when asked, which belongs to whoever asked for it and stays private to them
-// until they share it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/artifacts.md).
+// until they share it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/artifacts.mdx).
 var (
 	createArtifactSpec = Spec{
 		Name: "create_artifact",

@@ -1,6 +1,6 @@
 -- Repository icons from the README's text: a repository's icon is one of the Console's icons, which its organization's
 -- default model picks from what main's README says
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repository-icons.md). It replaces the
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repository-icons.mdx). It replaces the
 -- first image the README showed (00135_repository_icons.sql). The Git servers work every icon out again, so the old
 -- rows go.
 -- +goose Up

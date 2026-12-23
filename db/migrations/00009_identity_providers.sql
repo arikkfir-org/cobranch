@@ -1,5 +1,5 @@
 -- The identity providers the Back-office adds beside the chart's values' ones
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.md, "Identity providers").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.mdx, "Identity providers").
 -- A provider names an issuer or a preset, never both. Its client secret is sealed with the installation's secrets key
 -- (AES-256-GCM, bound to the provider's ID) and never read back to the Back-office, nor written to the audit log.
 -- Its version, which is its ETag and keys the Auth server's built provider, comes from one sequence for every row, on

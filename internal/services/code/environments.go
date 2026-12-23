@@ -44,7 +44,7 @@ const (
 )
 
 // State is where an environment's reconciliation stands
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "The state
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.mdx, "The state
 // machine").
 type State string
 
@@ -73,7 +73,7 @@ func StateOf(sync Sync, paused bool) State {
 }
 
 // Health is an environment's health: the worst of its objects', by the kstatus rules
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Health and revision").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Health and revision").
 // Unknown until a delivery reads it.
 type Health string
 

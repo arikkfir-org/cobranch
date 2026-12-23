@@ -1,5 +1,5 @@
 -- Jobs that name an agent: each run of such a job is one task of the agent, of kind job, at the run's commit, which the
--- run follows to its end (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.md,
+-- run follows to its end (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.mdx,
 -- "Jobs that name an agent").
 -- +goose Up
 INSERT INTO task_kinds (kind) VALUES ('job') ON CONFLICT DO NOTHING;

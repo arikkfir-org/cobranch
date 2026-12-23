@@ -18,7 +18,7 @@ import (
 // ended, applying a Kubernetes root's render as it comes in, skips the roots that depend on one that didn't succeed,
 // and starts the pod of each root whose dependencies all succeeded. Once every root ended, it ends the delivery:
 // failed, naming the roots that failed and those it skipped, or, when all succeeded, applied as one whole
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "Roots as a
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.mdx, "Roots as a
 // graph"). pods are the organization's pods, by their keys. It keeps its hold on the delivery while it works, and
 // stops once another controller holds it.
 func (s *Service) runRoots(ctx context.Context, w Working, pods map[uuid.UUID]runner.Pod) error {

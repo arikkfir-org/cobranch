@@ -1,7 +1,7 @@
 // Package markdown renders a repository's Markdown as GitHub-flavoured Markdown, into HTML that runs nothing and loads
 // nothing from outside the installation but images from other hosts, which the viewer's browser loads: code.Renderer,
 // which the code service renders Markdown files and READMEs with
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/code-browsing.md, "Markdown").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/code-browsing.mdx, "Markdown").
 package markdown
 
 import (

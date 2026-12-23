@@ -1,7 +1,7 @@
 // Package repos is the domain of repositories: an organization's Git repositories, their slugs and settings, and the
 // grants that reach them. It knows nothing of HTTP, Git's protocol or PostgreSQL: adapters bring those through its
 // port, Store, and every permission check goes through sign-in's authorizer
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Repositories").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "Repositories").
 package repos
 
 import (

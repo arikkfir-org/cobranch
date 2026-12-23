@@ -1,6 +1,6 @@
 -- API keys: a principal of an organization, with the secrets that act as it. A key's secret is shown once; the row
 -- keeps its hash and its last four characters. A key holds at most two live secrets, so a rotation overlaps them
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md, "API keys").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx, "API keys").
 
 -- +goose Up
 

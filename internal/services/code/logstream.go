@@ -13,7 +13,7 @@ import (
 
 // LogEventKind names what one event of a log stream holds. A page that shows a running job opens one stream, which
 // sends everything the page needs while the job runs
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/live-logs.md, "Events").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/live-logs.mdx, "Events").
 type LogEventKind string
 
 // The kinds of event a log stream sends.

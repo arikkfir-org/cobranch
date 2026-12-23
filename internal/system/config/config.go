@@ -422,7 +422,7 @@ func LoadMaintenance() (Maintenance, error) {
 }
 
 // Backup configures the backup CronJob, which writes the whole installation to an object store
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.mdx).
 type Backup struct {
 	// DatabaseURL is PostgreSQL's connection URL, as the servers'; empty leaves pg_dump to read libpq's variables.
 	DatabaseURL string `envconfig:"DATABASE_URL"`

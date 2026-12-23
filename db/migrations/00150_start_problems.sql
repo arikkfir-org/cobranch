@@ -3,7 +3,7 @@
 -- waiting root of a delivery, rather than only logged: when it first failed, how often since, the error itself, which
 -- operators read, and when it had failed long enough to be stalled, which events run.stalled and delivery.stalled then
 -- say, once, and say again as resumed once it starts. Members read its reason, which names the step in Cobranch's
--- words (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A start that fails").
+-- words (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "A start that fails").
 ALTER TABLE job_runs ADD COLUMN start_failed_at timestamptz,
     ADD COLUMN start_attempt_count integer NOT NULL DEFAULT 0,
     ADD COLUMN start_error text NOT NULL DEFAULT '',

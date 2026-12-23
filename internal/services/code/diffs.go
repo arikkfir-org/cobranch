@@ -10,7 +10,7 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// The limits of a diff (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "Diffs"):
+// The limits of a diff (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "Diffs"):
 // past them, a diff says what it left out rather than grow without end.
 const (
 	// MaxDiffFiles is the most files a diff lists; it counts the others in FilesLeftOut.

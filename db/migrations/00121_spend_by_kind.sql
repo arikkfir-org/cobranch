@@ -1,6 +1,6 @@
 -- What a task's calls read, by kind: of the tokens a call read, those its provider read from its cache and those it
 -- wrote there, which cost less, and more, than fresh input
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Spend and caps"). A call
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Spend and caps"). A call
 -- recorded before has none of either.
 -- +goose Up
 ALTER TABLE task_spend

@@ -2,7 +2,7 @@
 // listing the installation's organizations and users, creating an organization for a user, and entering one. It
 // knows nothing of HTTP or PostgreSQL: adapters bring those through its port, Store, and every permission check goes
 // through sign-in's authorizer, at the installation
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.mdx).
 package admin
 
 import (
@@ -115,7 +115,7 @@ func validateReason(reason string) error {
 
 // StartProblem is a start the controller tried and failed and tries again, as an operator reads it: what couldn't
 // start, what its organization's members read of it, and the error itself, which may name what only the installation
-// knows (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A start that fails").
+// knows (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "A start that fails").
 type StartProblem struct {
 	// ID is the run's, the delivery's, the root's or the task's.
 	ID uuid.UUID

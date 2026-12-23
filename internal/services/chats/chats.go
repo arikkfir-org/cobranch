@@ -1,10 +1,10 @@
 // Package chats holds the chats on branches and issues: every branch carries a chat of threads of Markdown messages, a
 // thread perhaps anchored to lines of a file at a commit, which its viewers follow live
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Branch chats"), and an
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Branch chats"), and an
 // issue's comments are a chat of its own, whose threads point at no file
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "Comments"). Beside them, each
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "Comments"). Beside them, each
 // person has a private conversation, a chat only they read, about their organization, each of its repositories and
-// each of its agents (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/conversations.md).
+// each of its agents (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/conversations.mdx).
 package chats
 
 import (

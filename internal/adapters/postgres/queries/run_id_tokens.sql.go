@@ -155,7 +155,7 @@ type RunIdentityRow struct {
 	RepoSlug   string
 }
 
-// ID tokens for runs and deliveries (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.md).
+// ID tokens for runs and deliveries (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.mdx).
 // RunIdentity finds what a run's ID token says of it, by the run's number, and locks the run until the transaction
 // ends, so that its tokens are counted one at a time.
 func (q *Queries) RunIdentity(ctx context.Context, repoID uuid.UUID, number int64) (RunIdentityRow, error) {

@@ -158,7 +158,7 @@ type Conversation struct {
 // Branch is the branch the task's work goes to: the branch the task names, or, for a task in a repository that names
 // none, a branch of the task's own, so that its work lands on no other. An issue's task's names the issue, such as
 // acme-42-task-7, so that its first push links it to the issue
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "By name"); any other's is
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "By name"); any other's is
 // tasks/7, which names no issue. Empty for a task without a repository.
 func (w Work) Branch() string {
 	t := w.Task

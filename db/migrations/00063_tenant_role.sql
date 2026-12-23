@@ -2,7 +2,7 @@
 -- cobranch_tenant for its length (pin_organization: SET LOCAL ROLE, with the organization in session variable
 -- cobranch.org_id), so the tables' row-level security policies bind it; work that spans organizations stays the role
 -- Cobranch connects as, which owns the tables and so is bound by none
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/tenant-isolation.md). The role can't log
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/tenant-isolation.mdx). The role can't log
 -- in and holds nothing but the tables' rows: the connecting role lends it its place for a transaction at a time.
 --
 -- Roles belong to the server, not the database, so another Cobranch database there may have made it already; and the

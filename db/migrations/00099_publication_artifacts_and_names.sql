@@ -1,5 +1,5 @@
 -- A check of a repository reads the artifacts its owners marked public, which a visitor of the public repository reads
--- with every one of their versions (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md,
+-- with every one of their versions (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx,
 -- "What a check reads"), counts them, and names a finding in one by the artifact. A change to what it reads of them
 -- makes the repository's check stale; one to an artifact nobody marked public changes nothing a visitor would read.
 -- It reads names too: each ref's, whose findings name the object the ref points at, and each archived branch's, which

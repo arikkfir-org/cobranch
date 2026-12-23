@@ -17,7 +17,7 @@ type Incoming struct {
 }
 
 // Violations lists what a push's move of target breaks of target's merge requirements, as the client sees each
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By a push"): commits
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "By a push"): commits
 // that no branch it brings holds, merge commits with changes of their own, any merge commit where target requires
 // linear history, and each branch it brings that isn't Ready at the head it brings. Deleting target, brought nil,
 // breaks them whole. live holds the branches it brings, by name, as they stand.

@@ -34,7 +34,7 @@ type pushFacts struct {
 // branchFacts works out what the push's transaction stores of the repository's branches once the push applies: the
 // merge requirements of /cobranch.yaml at the default branch's new tip when the push moves that branch, and, when it
 // moves any branch, every other live branch's facts against the default branch, with the tips they were counted from
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Graph facts"), what
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Graph facts"), what
 // each move brings into its branch and the paths it changes; the /cobranch.yaml at each branch tip it moves and at each
 // tag's commit; and the commit each tag it moves names. A /cobranch.yaml that doesn't parse at the default branch's
 // new tip, or that states
@@ -261,7 +261,7 @@ func (s *Server) bringing(ctx context.Context, refs, dir string, env []string, t
 
 // mergesAdded counts the merge commits git rev-list lists for added, the commits a move adds, and lists those of
 // them that none of heads holds whose tree isn't what Git merges their parents into
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By a push"). A Ready
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "By a push"). A Ready
 // branch's own merge commits count towards linear history, but its status already stands for their trees.
 func (s *Server) mergesAdded(ctx context.Context, dir string, env []string, addedRevs []string, heads []git.Head) (int, []string, error) {
 	all, err := s.mergeCommits(ctx, dir, env, addedRevs)

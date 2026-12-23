@@ -1,6 +1,6 @@
 # An organization's agents, principals it owns that its members create and assign tasks to, and their tasks, each of
 # which does no more than both its agent and its assigner may
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Agents" and "Tasks").
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Agents" and "Tasks").
 
 extend type Organization {
   "The organization's agents by name, each with its grants; takes org.read."

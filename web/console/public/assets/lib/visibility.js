@@ -1,6 +1,6 @@
 // The switches that make an organization or a repository public and private again, in their Settings · General: a row
 // that says who reads it, with the action that changes that, and the dialogs the actions open (the public access
-// design, https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9, "Making something public").
+// design, docs/cobranch/designs/public-access.mdx, "Making something public").
 
 import { api } from "./api.js";
 import { openDialog } from "./dialog.js";

@@ -1,6 +1,6 @@
 -- The controller's deliveries into this installation's cluster: the token each render pod checks out and uploads with,
 -- the render it uploads, and what each environment holds
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Roots and rendering" and
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Roots and rendering" and
 -- "Applying"). The controller makes and deletes the tokens and records the inventories; the REST server keeps the
 -- renders.
 -- +goose Up

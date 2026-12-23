@@ -1,0 +1,703 @@
+---
+title: Cobranch
+description: "An all-in-one, opinionated development platform for individuals and teams, with AI central to the development process from every angle."
+---
+
+import { Badge, CardGrid } from '@astrojs/starlight/components';
+import { DesignCard, Flow } from './components/index.js';
+
+<Badge text="Decided 2026-10-27" variant="success" /> · Revised after review, 2026-10-27 · No questions open at this level · Source: [discussion #5](https://github.com/orgs/arikkfir-org/discussions/5)
+
+An all-in-one, opinionated development platform for individuals and teams, with AI central to the development process from every angle. It hosts the code, runs the jobs, delivers the result and holds the conversation around each change, so a team needs nothing else to ship software.
+
+## Purpose
+
+Cobranch is a product, not an installation: anyone installs it on their own Kubernetes cluster with a Helm chart and gets a working hub, with sign-in, organizations, Git hosting, CI, GitOps delivery, APIs and SDKs. It is a Kfirs project, created by Arik Kfir.
+
+The Kfirs hub (`kfirs/infra`, `octomaton`, `tooling`) is not Cobranch. It is one hub assembled by hand, the precursor that showed which capabilities a hub needs; Cobranch packages those lessons as one product, and the Kfirs hub is later recreated on it ([below](#relation-to-the-kfirs-hub)).
+
+### Two faces
+
+<Flow
+  id="fig-faces"
+  title="Two faces: the open-source product, and our own installation of it, sold as a service"
+  label="cobranch.dev is the open-source product: one Helm chart that anyone installs on their own cluster. cobranch.app is our installation of the same chart, sold as a paid self-serve service, the way github.com and gitlab.com are"
+  groups={[
+      { x: 8, y: 8, w: 368, h: 216, label: 'cobranch.dev: the open-source product' },
+      { x: 392, y: 8, w: 360, h: 216, label: 'cobranch.app: our hosted service', tone: 'accent' },
+    ]}
+  nodes={[
+      { id: 'chart', x: 24, y: 40, w: 336, h: 52, title: 'One Helm chart, one version', lines: ['the code, images and chart, MIT-licensed'], tone: 'ink' },
+      { id: 'yours', x: 24, y: 148, w: 160, h: 60, title: 'Your installation', lines: ['your cluster, your domain'] },
+      { id: 'hub', x: 200, y: 148, w: 160, h: 60, title: 'The Kfirs hub', lines: ['later, migrated onto it'] },
+      { id: 'app', x: 408, y: 40, w: 328, h: 52, title: 'Our installation', lines: ['the same chart, at a released version'], tone: 'accent' },
+      { id: 'plans', x: 408, y: 148, w: 328, h: 60, title: 'Paid, self-serve', lines: ['sign up, pick a plan, pay; a later slice'] },
+    ]}
+  edges={[
+      { from: 'chart', to: 'yours', from_side: 'bottom', to_side: 'top' },
+      { from: 'chart', to: 'hub', from_side: 'bottom', to_side: 'top' },
+      { from: 'chart', to: 'app', from_side: 'right', to_side: 'left' },
+      { from: 'app', to: 'plans', from_side: 'bottom', to_side: 'top' },
+    ]}
+>
+  Nothing in the product assumes cobranch.app, as nothing assumes the hub: it is one more installation, run by us.
+</Flow>
+
+Cobranch has two faces. **cobranch.dev** is the open-source product this design describes: anyone downloads it and runs it as their own installation. **cobranch.app** is our own installation of it, sold as a paid self-serve service, the way github.com and gitlab.com are. Running cobranch.app (plans, billing, its installation) is work of its own, after the product's foundations; the product never assumes it. Cobranch was called DevHub until [ENG-221](https://linear.app/arikkfir/issue/ENG-221) renamed it.
+
+## The designs
+
+Each domain has a design of its own, a page beside this one and linked from it.
+
+<CardGrid>
+  <DesignCard title="Architecture" href="./architecture.mdx" status="Agreed" variant="success">
+    Workloads, stores, the push path, events, the API and the stack.
+  </DesignCard>
+
+  <DesignCard title="Principals and permissions" href="./principals-and-permissions.mdx" status="Agreed" variant="success">
+    Who acts, how each signs in, and what grants let them do.
+  </DesignCard>
+
+  <DesignCard title="Sign-in and organizations" href="./sign-in-and-organizations.mdx" status="Agreed" variant="success">
+    Sign-in, sign-up, organizations, their members and API keys.
+  </DesignCard>
+
+  <DesignCard title="Back-office" href="./back-office.mdx" status="Agreed" variant="success">
+    The Admin server and the Back-office: organizations, users, settings and providers.
+  </DesignCard>
+
+  <DesignCard title="Git hosting" href="./git-hosting.mdx" status="Agreed" variant="success">
+    Repositories, the Git server and the push worker, personal tokens and login-less authors.
+  </DesignCard>
+
+  <DesignCard title="Branch status" href="./branch-status.mdx" status="Proposed" variant="caution">
+    Commit annotations, merge requirements, how a branch’s status is computed, and merges.
+  </DesignCard>
+
+  <DesignCard title="Code browsing" href="./code-browsing.mdx" status="Proposed" variant="caution">
+    Files, trees and history in the Console, with Markdown and READMEs rendered.
+  </DesignCard>
+
+  <DesignCard title="Git object storage" href="./git-object-storage.mdx" status="Proposed" variant="caution">
+    Where Git objects live: PostgreSQL by default, a bucket or local files by choice, and moving between them.
+  </DesignCard>
+
+  <DesignCard title="Jobs" href="./jobs.mdx" status="Proposed" variant="caution">
+    Jobs from /cobranch.yaml: triggers, runs in per-organization job namespaces, annotations, secrets.
+  </DesignCard>
+
+  <DesignCard title="Job queues" href="./job-queues.mdx" status="Proposed" variant="caution">
+    Named queues whose runs wait their turn instead of cancelling the run before them, shared by jobs of a repository.
+  </DesignCard>
+
+  <DesignCard title="ID tokens for runs" href="./run-id-tokens.mdx" status="Proposed" variant="caution">
+    A run proves who it is to a cloud with a short-lived ID token Cobranch signs, and holds no stored secret.
+  </DesignCard>
+
+  <DesignCard title="Cloud access for jobs" href="./job-cloud-access.mdx" status="Agreed" variant="success">
+    A job names a cloud identity, and its run's containers find themselves signed in: no script and no key.
+  </DesignCard>
+
+  <DesignCard title="Delivery" href="./delivery.mdx" status="Proposed" variant="caution">
+    The built-in GitOps controller: delivery roots in /cobranch.yaml, an environment per branch, apply, prune and health.
+  </DesignCard>
+
+  <DesignCard title="Image delivery" href="./image-delivery.mdx" status="Agreed" variant="success">
+    Image roots copy the image a job built, digest for digest, to each environment’s registry, and repair tags that drift.
+  </DesignCard>
+
+  <DesignCard title="Monitoring" href="./monitoring.mdx" status="Proposed" variant="caution">
+    Metrics for page-view times, code reads and the pack cache, exported over OpenTelemetry.
+  </DesignCard>
+
+  <DesignCard title="Agents" href="./agents.mdx" status="Proposed" variant="caution">
+    Agents as principals, tasks, the agent pod and its harness, and branch chats.
+  </DesignCard>
+
+  <DesignCard title="Reviews" href="./reviews.mdx" status="Proposed" variant="caution">
+    Reviews on commits and required approvals; the agents that review are [review agents](./review-agents.mdx)'.
+  </DesignCard>
+
+  <DesignCard title="Quotas" href="./quotas.mdx" status="Proposed" variant="caution">
+    Limits on organizations, repositories and Git data, set in the Back-office and checked on push.
+  </DesignCard>
+
+  <DesignCard title="Issues" href="./issues.mdx" status="Proposed" variant="caution">
+    Issues, their links to branches, and agents taking them as tasks.
+  </DesignCard>
+
+  <DesignCard title="Console" href="./console.mdx" status="Proposed" variant="caution">
+    The Console as static ES modules: a shell, shared modules and a module per page, with no build step.
+  </DesignCard>
+
+  <DesignCard title="Conversations" href="./conversations.mdx" status="Proposed" variant="caution">
+    A conversation on every page: private ones about an organization, a repository or an agent, shared ones on branches and issues.
+  </DesignCard>
+
+  <DesignCard title="Artifacts" href="./artifacts.mdx" status="Proposed" variant="caution">
+    Documents, diagrams, reports and pages agents generate for a repository: versions, grants, and where they render.
+  </DesignCard>
+
+  <DesignCard title="Push scanning" href="./push-scanning.mdx" status="Proposed" variant="caution">
+    Pushes to public repositories scanned for secrets before they land, and run logs as they are archived.
+  </DesignCard>
+
+  <DesignCard title="Markdown diffs" href="./markdown-diffs.mdx" status="Agreed" variant="success">
+    A Preview on every Markdown file in a diff: the document rendered, with what was added, removed and changed marked on it.
+  </DesignCard>
+
+  <DesignCard title="Mermaid diagrams" href="./mermaid-diagrams.mdx" status="Agreed" variant="success">
+    Mermaid diagrams drawn in every Markdown view, in the Console’s own look, without letting a document run anything.
+  </DesignCard>
+
+  <DesignCard title="MCP server" href="./mcp-server.mdx" status="Agreed" variant="success">
+    Cobranch’s tools over the Model Context Protocol, so Claude works in an installation as a person or as an API key, with webhooks that start it.
+  </DesignCard>
+
+  <DesignCard title="Helm chart" href="./helm-chart.mdx" status="Decided" variant="success">
+    How one chart installs and upgrades Cobranch on any cluster.
+  </DesignCard>
+
+  <DesignCard title="Repository" href="./repository.mdx" status="Decided" variant="success">
+    The monorepo, its continuous integration and its docs.
+  </DesignCard>
+
+  <DesignCard title="Design system" href="./design-system.mdx" status="Approved" variant="success">
+    Tokens, type, components and the core screens.
+  </DesignCard>
+</CardGrid>
+
+## Principles
+
+Cobranch is opinionated: it picks one way to do each thing and makes that way complete.
+
+<CardGrid>
+  <DesignCard title="AI-first">
+    AI reviews every push; agents work on tasks and talk in branch chats, through the APIs people use.
+  </DesignCard>
+
+  <DesignCard title="All-in-one">
+    Identity, Git, CI, delivery, review, issues and conversation: one product, one model, one API.
+  </DesignCard>
+
+  <DesignCard title="Organizations own everything">
+    Repositories and agents belong to organizations; a user belongs to one or more.
+  </DesignCard>
+
+  <DesignCard title="Branches are the unit of work">
+    No pull requests: a branch is the request to merge, with its status, chat and reviews.
+  </DesignCard>
+
+  <DesignCard title="Everything is a principal">
+    Users, groups, agents, keys, apps, workload identities and jobs, granted the same permissions.
+  </DesignCard>
+
+  <DesignCard title="An agent is just another actor">
+    No feature treats agents and people differently: whatever a person can do, hold, review or be required for, an agent can, and the reverse.
+  </DesignCard>
+
+  <DesignCard title="Merging is explicit">
+    A branch never merges itself; whoever moves the base is the merging principal.
+  </DesignCard>
+
+  <DesignCard title="Pushes are immediate">
+    A push returns only once Cobranch recorded it, so the Console already shows it.
+  </DesignCard>
+
+  <DesignCard title="Kubernetes-native, cloud-agnostic">
+    Any cluster, one Helm chart; the operator brings the domain, ingress and scaling.
+  </DesignCard>
+
+  <DesignCard title="The default branch is the boundary">
+    Phase 1 lets a branch add or override jobs; phase 2 lets the default branch limit that.
+  </DesignCard>
+</CardGrid>
+
+## Capabilities
+
+<Flow
+  id="fig-map"
+  title="Ten services over one model, one permission model and one API"
+  label="Identity and access, code to production, AI, and work and integrations, served through the APIs, the SDKs and the Console, all on one model"
+  groups={[
+      { x: 8, y: 8, w: 177, h: 260, label: 'Identity and access' },
+      { x: 197, y: 8, w: 177, h: 260, label: 'Code to production' },
+      { x: 386, y: 8, w: 177, h: 260, label: 'AI', tone: 'ai' },
+      { x: 575, y: 8, w: 177, h: 260, label: 'Work' },
+    ]}
+  nodes={[
+      { id: 'authn', x: 20, y: 40, w: 153, h: 48, title: 'Authentication', lines: ['third-party sign-in'] },
+      { id: 'authz', x: 20, y: 96, w: 153, h: 48, title: 'Authorization', lines: ['built-in permissions'] },
+      { id: 'signup', x: 20, y: 152, w: 153, h: 48, title: 'Sign-up', lines: ['self-serve'] },
+      { id: 'orgs', x: 20, y: 208, w: 153, h: 48, title: 'Organizations', lines: ['members and roles'] },
+      { id: 'git', x: 209, y: 40, w: 153, h: 48, title: 'Git', lines: ['HTTPS and SSH'] },
+      { id: 'ci', x: 209, y: 96, w: 153, h: 48, title: 'CI', lines: ['jobs in /cobranch.yaml'] },
+      { id: 'delivery', x: 209, y: 152, w: 153, h: 48, title: 'Delivery', lines: ['GitOps, per branch'] },
+      { id: 'review', x: 398, y: 40, w: 153, h: 48, title: 'AI review', lines: ['on every push'] },
+      { id: 'agents', x: 398, y: 96, w: 153, h: 48, title: 'Agents', lines: ['autonomous tasks'] },
+      { id: 'issues', x: 587, y: 40, w: 153, h: 48, title: 'Issues', lines: ['Linear-like, linked'] },
+      { id: 'integrations', x: 587, y: 96, w: 153, h: 48, title: 'Integrations', lines: ['identity; Slack next'] },
+      { id: 'apis', x: 8, y: 284, w: 240, h: 52, title: 'REST and GraphQL APIs', lines: ['for authenticated principals'] },
+      { id: 'sdks', x: 260, y: 284, w: 240, h: 52, title: 'SDKs', lines: ['Go, Python and TypeScript'] },
+      { id: 'console', x: 512, y: 284, w: 240, h: 52, title: 'Console and Back-office', lines: ['for users and for operators'] },
+      { id: 'base', x: 8, y: 352, w: 744, h: 40, title: 'One model, one permission model, one API', tone: 'ink' },
+    ]}
+/>
+
+## Model
+
+Eleven kinds of object make up an installation, and every actor among them is a principal.
+
+<Flow
+  id="fig-model"
+  title="Organizations own repositories and issues; everything else hangs off a branch or a commit"
+  label="Principals join organizations; organizations own repositories, issues and agents; repositories have branches and declare jobs; branches point at commits and carry chats; commits carry annotations and receive reviews"
+  nodes={[
+      { id: 'principal', x: 16, y: 16, w: 170, h: 52, title: 'Principal', lines: ['anyone who acts'], tone: 'accent' },
+      { id: 'org', x: 300, y: 16, w: 170, h: 52, title: 'Organization', lines: ['settings in the database'] },
+      { id: 'issue', x: 584, y: 16, w: 160, h: 52, title: 'Issue', lines: ['Linear-like'] },
+      { id: 'agent', x: 16, y: 120, w: 170, h: 52, title: 'Agent', lines: ['a principal it owns'], tone: 'ai' },
+      { id: 'repo', x: 300, y: 120, w: 170, h: 52, title: 'Repository', lines: ['settings in `/cobranch.yaml`'] },
+      { id: 'job', x: 16, y: 224, w: 170, h: 52, title: 'Job', lines: ['a principal per job name'] },
+      { id: 'branch', x: 300, y: 224, w: 170, h: 52, title: 'Branch', lines: ['a request to merge'], tone: 'accent' },
+      { id: 'chat', x: 584, y: 224, w: 160, h: 52, title: 'Chat', lines: ['threaded, real-time'] },
+      { id: 'annotation', x: 16, y: 328, w: 170, h: 52, title: 'Annotation', lines: ['pending, in progress, …'] },
+      { id: 'commit', x: 300, y: 328, w: 170, h: 52, title: 'Commit', lines: ['its author and pusher'] },
+      { id: 'review', x: 584, y: 328, w: 160, h: 52, title: 'Review', lines: ['approved, changes, neutral'] },
+    ]}
+  edges={[
+      { from: 'principal', to: 'org', label: 'member of' },
+      { from: 'org', to: 'issue', label: 'owns' },
+      { from: 'org', to: 'repo', label: 'owns' },
+      { points: [[300, 52], [228, 52], [228, 146], [186, 146]], label: 'owns', label_at: [234, 104], label_anchor: 'start' },
+      { points: [[300, 156], [258, 156], [258, 250], [186, 250]], label: 'declares', label_at: [192, 242], label_anchor: 'start' },
+      { from: 'repo', to: 'branch', label: 'has' },
+      { from: 'branch', to: 'commit', label: 'points at' },
+      { from: 'branch', to: 'chat', label: 'has a' },
+      { from: 'commit', to: 'annotation', label: 'carries' },
+      { from: 'commit', to: 'review', label: 'receives' },
+      { from: 'job', to: 'annotation', label: 'sets' },
+      { from: 'review', to: 'chat', label: ['its change requests', 'point at messages'], label_at: [654, 298], label_anchor: 'end' },
+      { points: [[664, 68], [664, 196], [430, 196], [430, 224]], label: ['linked by branch name,', 'or by hand'], label_at: [656, 112], label_anchor: 'end' },
+    ]}
+>
+  The [architecture’s data model](./architecture.mdx#data-model) turns these objects into tables.
+</Flow>
+
+### Settings
+
+<Flow
+  id="fig-settings-flow"
+  title="Repository settings are code and take effect on merge; organization settings are data"
+  label="A Console change to repository settings becomes a commit on cobranch/settings, and like any commit to /cobranch.yaml takes effect when it merges into the default branch; organization settings are saved in the database and take effect at once"
+  groups={[
+      { x: 8, y: 8, w: 744, h: 160, label: 'Repository and branch settings, in `/cobranch.yaml`' },
+      { x: 8, y: 184, w: 744, h: 88, label: 'Organization settings' },
+    ]}
+  nodes={[
+      { id: 'c1', x: 24, y: 44, w: 170, h: 52, title: 'A change', lines: ['in the Console'] },
+      { id: 'sb', x: 222, y: 44, w: 206, h: 52, title: 'A commit on `cobranch/settings`', lines: ['for whoever made the change'] },
+      { id: 'direct', x: 222, y: 104, w: 206, h: 52, title: 'A commit to `/cobranch.yaml`', lines: ['on any branch'] },
+      { id: 'merge', x: 464, y: 66, w: 156, h: 68, title: 'Merged', lines: ['into the default branch,', 'its requirements met'] },
+      { id: 'e1', x: 640, y: 74, w: 96, h: 52, title: 'In effect', tone: 'success' },
+      { id: 'c2', x: 24, y: 216, w: 170, h: 40, title: 'A change in the Console' },
+      { id: 'db', x: 222, y: 216, w: 206, h: 40, title: 'Saved in the database' },
+      { id: 'e2', x: 640, y: 216, w: 96, h: 40, title: 'In effect', tone: 'success' },
+    ]}
+  edges={[
+      { from: 'c1', to: 'sb' },
+      { from: 'sb', to: 'merge', from_side: 'right', to_side: 'left', mid: 446 },
+      { from: 'direct', to: 'merge', from_side: 'right', to_side: 'left', mid: 446 },
+      { from: 'merge', to: 'e1' },
+      { from: 'c2', to: 'db' },
+      { from: 'db', to: 'e2', label: 'at once' },
+    ]}
+>
+  Clients cannot push under the reserved `cobranch/` prefix; only Cobranch writes there.
+</Flow>
+
+The Console shows the settings in effect and every pending change: each branch whose `/cobranch.yaml` differs from the default branch's, with its diff ([architecture](./architecture.mdx#settings-secrets-and-models)). Organization and repository settings also hold secrets, which `/cobranch.yaml` names by ID and grants hand to the agents and jobs that use them ([secrets](./principals-and-permissions.mdx#secrets)).
+
+### Jobs
+
+Jobs are inspired by Octomaton's `.octomaton.yaml`. How they are declared, triggered, run and report, with their secrets, is in [Jobs](./jobs.mdx).
+
+<Flow
+  id="fig-jobs"
+  title="A job runs when an event fires, as a principal with the permissions it declares"
+  label="Branch events and external events trigger jobs defined in the branch’s /cobranch.yaml; a job runs a pod spec in Cobranch’s cluster, a bash script or a webhook, and reports annotations on the commit, which feed the branch’s status"
+  groups={[
+      { x: 8, y: 8, w: 236, h: 208, label: 'Events' },
+      { x: 508, y: 8, w: 244, h: 208, label: 'Actions' },
+    ]}
+  nodes={[
+      { id: 'be', x: 24, y: 44, w: 204, h: 84, title: 'Branch events', lines: ['create, push, merge, delete,', 'tag, review submitted,', 'annotated'] },
+      { id: 'ee', x: 24, y: 144, w: 204, h: 52, title: 'External events', lines: ['cron, manual, more later'] },
+      { id: 'job', x: 278, y: 70, w: 196, h: 84, title: 'A job', lines: ['in the branch’s `/cobranch.yaml`;', 'a principal with the', 'permissions it declares'], tone: 'accent' },
+      { id: 'pod', x: 524, y: 44, w: 212, h: 52, title: 'A pod spec', lines: ['in Cobranch’s own cluster'] },
+      { id: 'bash', x: 524, y: 104, w: 212, h: 40, title: 'A bash script' },
+      { id: 'hook', x: 524, y: 152, w: 212, h: 52, title: 'A webhook', lines: ['for work anywhere else'] },
+      { id: 'ann', x: 278, y: 244, w: 196, h: 52, title: 'Annotations', lines: ['on the commit'] },
+      { id: 'status', x: 524, y: 244, w: 212, h: 52, title: 'The branch’s status', lines: ['and its merge requirements'] },
+    ]}
+  edges={[
+      { from: 'be', to: 'job', from_side: 'right', to_side: 'left', mid: 261 },
+      { from: 'ee', to: 'job', from_side: 'right', to_side: 'left', mid: 261 },
+      { from: 'job', to: 'pod', from_side: 'right', to_side: 'left', mid: 491 },
+      { from: 'job', to: 'bash', from_side: 'right', to_side: 'left', mid: 491 },
+      { from: 'job', to: 'hook', from_side: 'right', to_side: 'left', mid: 491 },
+      { from: 'job', to: 'ann', label: 'reports' },
+      { from: 'ann', to: 'status', label: 'decide' },
+    ]}
+>
+  Phase 1 lets any branch add jobs or override the default branch’s. Phase 2 pins job security: the default branch limits what may be overridden, as Octomaton trusts only the default branch’s definitions.
+</Flow>
+
+### Branches
+
+A branch is the request to merge into its base: there is no separate pull request. Each branch carries a real-time, threaded chat whose messages can point at a file and line range, which is how review comments point at code. Annotations, merge requirements, how a branch's status is computed and how a merge is recorded are in [Branch status and merges](./branch-status.mdx). People delete a merged branch from the Console or the APIs ([ENG-241](https://linear.app/arikkfir/issue/ENG-241), [design](./branch-status.mdx#deleting-a-branch)).
+
+<Flow
+  id="fig-branch-status"
+  title="A branch’s status is computed; the first rule that matches wins"
+  label="Processing while jobs run on the tip; Blocked when anything blocks the merge; Empty when the head equals the base; Merged when the base contains the head; otherwise Ready"
+  nodes={[
+      { id: 'in', kind: 'pill', x: 230, y: 16, w: 220, h: 36, title: 'A branch, after any change' },
+      { id: 'd1', kind: 'decision', x: 220, y: 76, w: 240, h: 64, title: 'Jobs still running', lines: ['on the tip commit?'] },
+      { id: 'proc', x: 540, y: 86, w: 204, h: 44, title: 'Processing', tone: 'accent' },
+      { id: 'd2', kind: 'decision', x: 220, y: 168, w: 240, h: 64, title: 'Anything blocking', lines: ['the merge?'] },
+      { id: 'blocked', x: 520, y: 158, w: 224, h: 84, title: 'Blocked', lines: ['a requirement unmet, no approval,', 'changes or a change request open,', 'or the base’s tip not in it'], tone: 'danger' },
+      { id: 'd3', kind: 'decision', x: 220, y: 260, w: 240, h: 64, title: 'Head equals', lines: ['the base?'] },
+      { id: 'empty', x: 540, y: 270, w: 204, h: 44, title: 'Empty', tone: 'muted' },
+      { id: 'd4', kind: 'decision', x: 220, y: 352, w: 240, h: 64, title: 'Head contained', lines: ['in the base?'] },
+      { id: 'merged', x: 540, y: 362, w: 204, h: 44, title: 'Merged' },
+      { id: 'ready', x: 260, y: 444, w: 160, h: 44, title: 'Ready', tone: 'success' },
+    ]}
+  edges={[
+      { from: 'in', to: 'd1' },
+      { from: 'd1', to: 'proc', label: 'yes' },
+      { from: 'd1', to: 'd2', label: 'no' },
+      { from: 'd2', to: 'blocked', label: 'yes' },
+      { from: 'd2', to: 'd3', label: 'no' },
+      { from: 'd3', to: 'empty', label: 'yes' },
+      { from: 'd3', to: 'd4', label: 'no' },
+      { from: 'd4', to: 'merged', label: 'yes' },
+      { from: 'd4', to: 'ready', label: 'no' },
+    ]}
+>
+  Merge requirements are a policy of the branch: the commit annotations it requires, optionally linear history, which is off by default, and [path rules](./architecture.mdx#settings-secrets-and-models), which apply only to branches that change their paths.
+</Flow>
+
+<Flow
+  id="fig-merge"
+  title="Merging is explicit: whoever moves the base is the merging principal"
+  label="Once a branch is Ready, a principal pushes the head’s commits into the base or asks Cobranch to merge; either way the base moves and the branch becomes Merged"
+  nodes={[
+      { id: 'ready', kind: 'state', x: 16, y: 63, w: 100, title: 'Ready', tone: 'success' },
+      { id: 'push', x: 170, y: 16, w: 260, h: 52, title: 'A principal pushes', lines: ['the head’s commits into the base'] },
+      { id: 'ask', x: 170, y: 92, w: 260, h: 68, title: 'A principal asks Cobranch to merge', lines: ['a merge or a fast-forward; a rebase', 'when linear history is required'] },
+      { id: 'base', x: 484, y: 54, w: 140, h: 52, title: 'The base moves', lines: ['by the Git server'] },
+      { id: 'merged', kind: 'state', x: 660, y: 63, w: 88, title: 'Merged' },
+    ]}
+  edges={[
+      { from: 'ready', to: 'push', from_side: 'right', to_side: 'left', mid: 143 },
+      { from: 'ready', to: 'ask', from_side: 'right', to_side: 'left', mid: 143 },
+      { from: 'push', to: 'base', from_side: 'right', to_side: 'left', mid: 457 },
+      { from: 'ask', to: 'base', from_side: 'right', to_side: 'left', mid: 457 },
+      { from: 'base', to: 'merged' },
+    ]}
+>
+  A branch never merges itself. Every ref change, however it starts, goes through the [Git server’s push transaction](./architecture.mdx#merges-and-settings-take-the-same-road).
+</Flow>
+
+### Agents and AI review
+
+**AI review runs on every push; agents work on the tasks users give them**
+
+<Flow
+  id="fig-agents"
+  title="The agents that reviewers name review pushes; agents work on the tasks users give them"
+  label="A push triggers the agents that the organization’s or repository’s reviewers name, which post reviews and branch messages; a user assigns a task to an agent, which works in its pod with Cobranch’s APIs, a sandbox, the web, mail and Slack"
+  groups={[
+      { x: 226, y: 212, w: 518, h: 104, label: 'Their toolset, in a long-running agent pod', tone: 'ai' },
+    ]}
+  nodes={[
+      { id: 'push', x: 16, y: 24, w: 170, h: 52, title: 'A push', lines: ['to any branch'] },
+      { id: 'reviewer', x: 226, y: 16, w: 200, h: 68, title: 'Reviewing agents', lines: ['those the organization’s or', 'repository’s reviewers name'], tone: 'ai' },
+      { id: 'out1', x: 470, y: 24, w: 274, h: 52, title: 'A review', lines: ['and messages in the branch chat'] },
+      { id: 'assign', x: 16, y: 124, w: 170, h: 52, title: 'A user assigns', lines: ['a task to an agent'] },
+      { id: 'agent', x: 226, y: 116, w: 200, h: 68, title: 'An agent', lines: ['made by a user, owned by', 'the organization'], tone: 'ai' },
+      { id: 'out2', x: 470, y: 124, w: 274, h: 52, title: 'Code, branches and issues', lines: ['and its say in branch chats'] },
+      { id: 'apis', x: 242, y: 244, w: 160, h: 56, title: 'Cobranch’s APIs', lines: ['like any principal'] },
+      { id: 'sandbox', x: 412, y: 244, w: 160, h: 56, title: 'A sandbox, the web', lines: ['to work and research'] },
+      { id: 'comms', x: 582, y: 244, w: 146, h: 56, title: 'Mail, Slack', lines: ['to talk to people'] },
+    ]}
+  edges={[
+      { from: 'push', to: 'reviewer' },
+      { from: 'reviewer', to: 'out1' },
+      { from: 'assign', to: 'agent' },
+      { from: 'agent', to: 'out2' },
+      { points: [[326, 184], [326, 212]], label: 'uses', label_at: [334, 202], label_anchor: 'start' },
+    ]}
+>
+  Tasks are such as “implement issue X”, “review branch Y” or “research change Z into an issue”. The agent’s harness saves its transcript as it goes, so a restarted pod resumes where it stopped.
+</Flow>
+
+An admin picks each agent's model from the providers the organization holds credentials for: Anthropic's Claude, Google's Gemini, xAI's Grok, OpenAI's GPT and DeepSeek. One organization can run its reviewer on one model, a refactoring agent on another and an agent for small tasks on a third ([models](./architecture.mdx#settings-secrets-and-models)). Agents, their tasks, pods and branch chats are in [Agents](./agents.mdx); reviews and required approvals in [Reviews and AI review](./reviews.mdx), and the agents organizations define to review in [Review agents](./review-agents.mdx).
+
+### Delivery
+
+An Argo CD-like GitOps controller, built in. Delivery roots, environments per branch, apply, prune and health are in [Delivery](./delivery.mdx).
+
+<Flow
+  id="fig-delivery"
+  title="Every branch becomes an environment"
+  label="A push to a branch makes the delivery controller render the repository’s GitOps roots for that branch and apply them on the cluster its branch pattern targets; deleting the branch deletes what it created"
+  groups={[
+      { x: 8, y: 180, w: 744, h: 92, label: 'The GitOps roots a repository declares' },
+    ]}
+  nodes={[
+      { id: 'push', x: 16, y: 24, w: 168, h: 52, title: 'A push to a branch', lines: ['reconciles its environment'] },
+      { id: 'del', x: 16, y: 104, w: 168, h: 52, title: 'A branch deleted', lines: ['as after a merge'] },
+      { id: 'ctl', x: 224, y: 48, w: 190, h: 84, title: 'Delivery controller', lines: ['renders each root with', 'the branch’s templating;', 'skips a paused branch'], tone: 'accent' },
+      { id: 'env', x: 456, y: 24, w: 288, h: 52, title: 'The branch’s environment', lines: ['on the cluster its branch pattern targets'] },
+      { id: 'gone', x: 456, y: 104, w: 288, h: 52, title: 'Its resources deleted', lines: ['Cobranch tracks what each root created'] },
+      { id: 'helm', x: 24, y: 208, w: 228, h: 52, title: 'Helm chart', lines: ['with a templated `values.yaml`'] },
+      { id: 'kust', x: 266, y: 208, w: 228, h: 52, title: 'Kustomize', lines: ['built, then applied'] },
+      { id: 'plain', x: 508, y: 208, w: 228, h: 52, title: 'Plain manifests', lines: ['optionally templated'] },
+    ]}
+  edges={[
+      { from: 'push', to: 'ctl', from_side: 'right', to_side: 'left', mid: 204 },
+      { from: 'del', to: 'ctl', from_side: 'right', to_side: 'left', mid: 204 },
+      { from: 'ctl', to: 'env', from_side: 'right', to_side: 'left', mid: 435 },
+      { from: 'ctl', to: 'gone', from_side: 'right', to_side: 'left', mid: 435 },
+      { points: [[319, 132], [319, 180]], label: 'reads', label_at: [327, 160], label_anchor: 'start' },
+    ]}
+>
+  `/cobranch.yaml` maps branch patterns to target clusters; `main` is one environment like any other.
+</Flow>
+
+### Issues and integrations
+
+Issues are Linear-like and belong to an organization. A branch is linked to an issue by its name, or by hand, so an issue shows the branches that work on it and a branch shows its issue; agents take issues as tasks. The details are in [Issues](./issues.mdx). Identity providers are the first integration, Slack comes in phase 2 with several use cases still to design, and more follow.
+
+## Architecture
+
+<Flow
+  id="fig-deploy"
+  title="One Helm chart installs Cobranch; the operator brings the cluster around it"
+  label="The operator brings the cluster, the domain, ingress, SSH exposure and autoscaling; the chart installs the Console, the Back-office, the Auth, GraphQL, REST and Admin servers, the Git server, the push worker, the controller and the maintenance CronJob; the controller creates job and agent pods; state lives in PostgreSQL, Git objects included by default, or with Git objects in a bucket or local files if the operator chooses"
+  groups={[
+      { x: 8, y: 8, w: 744, h: 348, label: 'The operator brings the cluster, the domain and ingress, SSH exposure and autoscaling' },
+      { x: 24, y: 40, w: 712, h: 208, label: 'The Cobranch chart installs', tone: 'surface' },
+    ]}
+  nodes={[
+      { id: 'console', x: 40, y: 72, w: 160, h: 40, title: 'Console' },
+      { id: 'bo', x: 212, y: 72, w: 160, h: 40, title: 'Back-office' },
+      { id: 'auth', x: 384, y: 72, w: 160, h: 40, title: 'Auth server', tone: 'accent' },
+      { id: 'git', x: 556, y: 72, w: 164, h: 40, title: 'Git server' },
+      { id: 'ctl', x: 40, y: 128, w: 160, h: 40, title: 'Controller' },
+      { id: 'gql', x: 212, y: 128, w: 160, h: 40, title: 'GraphQL server', tone: 'accent' },
+      { id: 'rest', x: 384, y: 128, w: 160, h: 40, title: 'REST server', tone: 'accent' },
+      { id: 'pw', x: 556, y: 128, w: 164, h: 40, title: 'Push worker' },
+      { id: 'adm', x: 212, y: 184, w: 160, h: 40, title: 'Admin server', tone: 'accent' },
+      { id: 'mnt', x: 384, y: 184, w: 336, h: 40, title: 'Maintenance CronJob' },
+      { id: 'jobs', x: 40, y: 276, w: 160, h: 52, title: 'Job pods', dashed: true, lines: ['made at run time'] },
+      { id: 'agents', x: 212, y: 276, w: 160, h: 52, title: 'Agent pods', dashed: true, lines: ['made at run time'], tone: 'ai' },
+      { id: 'pg', kind: 'store', x: 384, y: 264, w: 160, h: 76, title: 'PostgreSQL', lines: ['the chart’s, or yours;', 'Git objects by default'] },
+      { id: 'blob', kind: 'store', x: 556, y: 264, w: 164, h: 76, title: 'Bucket or files', dashed: true, lines: ['Git objects, if chosen'] },
+    ]}
+  edges={[
+      { from: 'git', to: 'pw', label: 'queues for', dashed: true },
+      { points: [[120, 168], [120, 276]], label: 'creates', label_at: [128, 240], label_anchor: 'start' },
+    ]}
+>
+  The [architecture](./architecture.mdx#components) details each workload, the [Helm chart](./helm-chart.mdx) how the chart installs and upgrades them, and [Git object storage](./git-object-storage.mdx) where Git objects live.
+</Flow>
+
+A push returns once the Git server has recorded it in one PostgreSQL transaction (its refs, pack, commits and branches), so a fetch and the Console already show it. The push worker, which nobody calls and which may scale to zero, picks the push up a moment later and derives the rest: its authors' principals, and later branch status, merges and jobs ([Git hosting](./git-hosting.mdx#a-push)).
+
+Only the Git server reads Git objects: the Console's files, trees, history and rendered Markdown come from it through the API servers ([Code browsing](./code-browsing.mdx)).
+
+## Relation to the Kfirs hub
+
+<Flow
+  id="fig-hub"
+  title="Each hand-assembled part of the Kfirs hub becomes a built-in part of Cobranch"
+  label="Keycloak, GitHub, the review bot, Linear, Octomaton, Argo CD, GKE with Terraform, and GCP IAM with RBAC and GitHub teams map to Cobranch’s built-in sign-in, Git, AI review, issues, jobs, delivery, Helm chart and permission model"
+  nodes={[
+      { id: 'h0', x: 16, y: 36, w: 296, h: 38, lines: ['Keycloak, Google sign-in, Terraform-managed users'], tone: 'muted' },
+      { id: 'd0', x: 448, y: 36, w: 296, h: 38, lines: ['Built-in sign-in through outside identity providers'] },
+      { id: 'h1', x: 16, y: 84, w: 296, h: 38, lines: ['GitHub repositories and pull requests'], tone: 'muted' },
+      { id: 'd1', x: 448, y: 84, w: 296, h: 38, lines: ['Built-in Git; branches instead of pull requests'] },
+      { id: 'h2', x: 16, y: 132, w: 296, h: 38, lines: ['A review bot'], tone: 'muted' },
+      { id: 'd2', x: 448, y: 132, w: 296, h: 38, lines: ['Continuous AI review and branch chats'] },
+      { id: 'h3', x: 16, y: 180, w: 296, h: 38, lines: ['Linear'], tone: 'muted' },
+      { id: 'd3', x: 448, y: 180, w: 296, h: 38, lines: ['Built-in, Linear-like issues, linked to branches'] },
+      { id: 'h4', x: 16, y: 228, w: 296, h: 38, lines: ['Octomaton on Tekton, `.octomaton.yaml`'], tone: 'muted' },
+      { id: 'd4', x: 448, y: 228, w: 296, h: 38, lines: ['Built-in jobs, `/cobranch.yaml`'] },
+      { id: 'h5', x: 16, y: 276, w: 296, h: 38, lines: ['Argo CD applications in `delivery`'], tone: 'muted' },
+      { id: 'd5', x: 448, y: 276, w: 296, h: 38, lines: ['Built-in GitOps, an environment per branch'] },
+      { id: 'h6', x: 16, y: 324, w: 296, h: 38, lines: ['GKE provisioned by Terraform in `infra`'], tone: 'muted' },
+      { id: 'd6', x: 448, y: 324, w: 296, h: 38, lines: ['Any Kubernetes cluster, one Helm chart'] },
+      { id: 'h7', x: 16, y: 372, w: 296, h: 38, lines: ['GCP IAM, Kubernetes RBAC, GitHub teams'], tone: 'muted' },
+      { id: 'd7', x: 448, y: 372, w: 296, h: 38, lines: ['One permission model over every principal'] },
+    ]}
+  edges={[
+      { from: 'h0', to: 'd0', label: 'Sign-in' },
+      { from: 'h1', to: 'd1', label: 'Git hosting' },
+      { from: 'h2', to: 'd2', label: 'Review' },
+      { from: 'h3', to: 'd3', label: 'Issues' },
+      { from: 'h4', to: 'd4', label: 'CI' },
+      { from: 'h5', to: 'd5', label: 'Delivery' },
+      { from: 'h6', to: 'd6', label: 'Infrastructure' },
+      { from: 'h7', to: 'd7', label: 'Permissions' },
+    ]}
+  texts={[
+      { x: 16, y: 22, text: 'The Kfirs hub today', cls: 't-group' },
+      { x: 448, y: 22, text: 'Cobranch', cls: 't-group' },
+    ]}
+>
+  Recreating the Kfirs hub on Cobranch is the first real installation, not the product itself. Octomaton’s run definitions, its default-branch trust boundary and its organization pipelines are the model for Cobranch jobs.
+</Flow>
+
+## Decisions
+
+| Question               | Decision                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agents                 | Principals created by users and owned by the organization, working on assigned tasks with a toolset in Cobranch and beyond                                                                                                                                                                                             |
+| Agent runtime          | A long-running pod per agent, from Cobranch's agent image, whose harness saves the transcript as it goes; simple first                                                                                                                                                                                                 |
+| AI review              | No built-in reviewer: organizations and repositories name the agents that review which pushes ([review agents](./review-agents.mdx); a built-in agent configured by `/cobranch-review.yaml` until 2026-12-14)                                                                                                          |
+| Settings               | Repository and branch settings in `/cobranch.yaml`, Console edits through `cobranch/settings`, in effect on merge; organization settings in the database; the Console shows the settings in effect and every pending change                                                                                            |
+| Secrets                | Kept encrypted in organization and repository settings, named by ID in `/cobranch.yaml`, and received only by agents and jobs granted `secrets.read` ([secrets](./principals-and-permissions.mdx#secrets))                                                                                                             |
+| Models                 | Each agent runs on the provider and model its admin picks: Anthropic, Google, xAI, OpenAI or DeepSeek                                                                                                                                                                                                                  |
+| Repository visibility  | Inferred from grants, never counting the Owners: private to its creator by default, Internal once another member can reach it, Public once Anonymous can                                                                                                                                                               |
+| Job override policy    | Phase 1 allows adding or overriding any job; phase 2 pins job security                                                                                                                                                                                                                                                 |
+| Branch events          | Create, push, merge, delete, tag, review submitted, annotated                                                                                                                                                                                                                                                          |
+| Where jobs run         | Pod specs in Cobranch's own cluster; webhooks for anything elsewhere                                                                                                                                                                                                                                                   |
+| APIs                   | Auth, GraphQL, REST and Admin servers, each a workload the operator routes                                                                                                                                                                                                                                             |
+| Git serving            | A workload of its own beside the APIs; exposing SSH is the operator's                                                                                                                                                                                                                                                  |
+| Delivery               | GitOps roots, an environment per branch, target clusters by branch pattern in `/cobranch.yaml`                                                                                                                                                                                                                         |
+| Issues                 | Linked to branches by branch name, or by hand                                                                                                                                                                                                                                                                          |
+| Organizations          | Repositories belong to organizations; one installation serves many, and a user may belong to several                                                                                                                                                                                                                   |
+| Operator surface       | The Back-office starts small and evolves                                                                                                                                                                                                                                                                               |
+| Infrastructure as code | A Terraform provider for Cobranch's resources, a client of the REST API like any other, in [phase 2](#phase-2), once the roadmap's slices have landed                                                                                                                                                                  |
+| Phase 2                | [The phase 2 list](#phase-2): pinned job security, search with semantic search, Git LFS, Slack, members provisioned from an identity provider, the Terraform provider, Continuous Intelligence, repository hooks, an MCP server with a Claude Code integration, continuous documentation, an AI side panel, and quotas |
+| Credit                 | The Kfirs entity and Arik Kfir, anywhere it fits                                                                                                                                                                                                                                                                       |
+
+No questions remain open at this level; the permission list, the agent harness and the delivery controller's reconciliation are worked out in the subsystem designs.
+
+## Next steps
+
+Each domain gets its own design, a page beside this one, linked under [The designs](#the-designs). The work is tracked in Linear's [Cobranch project](https://linear.app/arikkfir/project/cobranch-56ee907dd1af), in seven milestones of one issue per slice, each slice after the ones it waits for. Where it stands:
+
+- **Done:** milestones 1, 2, 3, 5 and 6, and all of milestone 4 but its operators' metrics: the design, the installable foundations, identity and organizations (sign-in, organizations and the Back-office), Git hosting, branch status and merges ([ENG-199](https://linear.app/arikkfir/issue/ENG-199)), browsing code and rendering Markdown in the Console ([ENG-228](https://linear.app/arikkfir/issue/ENG-228), [design](./code-browsing.mdx)), Git objects in PostgreSQL by default ([ENG-237](https://linear.app/arikkfir/issue/ENG-237), [design](./git-object-storage.mdx)), deleting a merged branch from the Console and the APIs ([ENG-241](https://linear.app/arikkfir/issue/ENG-241), [design](./branch-status.mdx#deleting-a-branch)), jobs from `/cobranch.yaml`, run by the built-in controller in a namespace per organization ([ENG-214](https://linear.app/arikkfir/issue/ENG-214), [design](./jobs.mdx)), agents that take tasks in pods of their own and talk in branch chats ([ENG-215](https://linear.app/arikkfir/issue/ENG-215), [design](./agents.mdx)), reviews and the review agents organizations define, which review pushes and can be required to merge ([ENG-216](https://linear.app/arikkfir/issue/ENG-216), [ENG-250](https://linear.app/arikkfir/issue/ENG-250), [ENG-251](https://linear.app/arikkfir/issue/ENG-251), [design](./reviews.mdx)), issues linked to branches and taken by agents ([ENG-217](https://linear.app/arikkfir/issue/ENG-217), [design](./issues.mdx)), delivery of every branch to an environment of its own through the built-in GitOps controller ([ENG-218](https://linear.app/arikkfir/issue/ENG-218), [design](./delivery.mdx)), the Console split into a module per page, so slices that each add a page no longer conflict, with every file of the first page asked for at once ([ENG-246](https://linear.app/arikkfir/issue/ENG-246), [ENG-252](https://linear.app/arikkfir/issue/ENG-252), [design](./console.mdx)), and storage and push quotas ([ENG-238](https://linear.app/arikkfir/issue/ENG-238), [design](./quotas.mdx)), brought forward from phase 2 because an installation open to sign-up needs them.
+- **In progress:** operators' metrics for page views, code reads and caches ([ENG-235](https://linear.app/arikkfir/issue/ENG-235), [design](./monitoring.mdx)), whose metrics are live and whose alerts come last; and milestone 7, the Console on the design system the owner approved on 2026-11-04 ([design](./design-system.mdx)): its tokens, marks and the rule that Figma leads ([ENG-253](https://linear.app/arikkfir/issue/ENG-253)), its components ([ENG-254](https://linear.app/arikkfir/issue/ENG-254)), the app shell with its sidebar, breadcrumbs and conversation pane ([ENG-255](https://linear.app/arikkfir/issue/ENG-255)), the organization's and a repository's pages redrawn ([ENG-256](https://linear.app/arikkfir/issue/ENG-256), [ENG-258](https://linear.app/arikkfir/issue/ENG-258)), tasks on their agent's page with what each spent under a cap ([ENG-257](https://linear.app/arikkfir/issue/ENG-257)), a conversation on every page, private or shared by its subject ([ENG-234](https://linear.app/arikkfir/issue/ENG-234)), and artifacts that agents generate for repositories and people share by grants ([ENG-259](https://linear.app/arikkfir/issue/ENG-259)).
+- **Next:** the rest of [phase 2](#phase-2).
+
+<Flow
+  id="fig-roadmap"
+  title="The roadmap by milestone, as of 2026-11-04"
+  label="Milestones 1, Design, 2, Installable foundations, and 3, Identity and organizations, are done: ENG-193 architecture, ENG-194 the design system, ENG-196 principals and permissions, ENG-200 the core screens, ENG-202 diagram-first designs, ENG-203 the design review and ENG-220 the roadmap; ENG-192 the monorepo, ENG-195 the skeleton with its Helm chart, ENG-207 releases, ENG-208 pull request previews, ENG-209 a demo of main, ENG-221 the Cobranch name and ENG-222 the domains in Terraform. In milestone 3: ENG-223 sqlc, ENG-224 the audit log, ENG-197 sign-in and organizations, and ENG-219 the Back-office, which followed ENG-197. Milestone 4, Code and CI: ENG-198 Git hosting, after ENG-197 and ENG-223, is done, and so is ENG-199 branch status and merges, after it; ENG-228, browsing code in the Console with its Markdown rendered, is done; ENG-214 jobs, which followed ENG-199, is done; ENG-235, in progress, adds metrics for page-view times, the cost of code reads and cache hit rates; ENG-237, done, keeps Git objects in PostgreSQL by default, with a bucket or local files as options; ENG-241, deleting a branch from the Console once it has merged, is done. Milestone 5, AI agents and review, is done: ENG-215 agents, ENG-216 AI review, and after it ENG-250, which shows a required AI review as running once the reviewer starts, and ENG-251, which keeps the reviewer's findings in its review. Milestone 6, Issues and delivery, is done: ENG-217 issues and ENG-218 delivery. Milestone 7, the Console on the design system, has started: ENG-253 tokens, the marks and the Figma rule, then ENG-254 components and ENG-255 the app shell; after them ENG-256 the organization's pages and ENG-258 a repository's; ENG-257 tasks on their agent's page with spend and caps, ENG-234 a conversation on every page, and ENG-259 artifacts that agents generate, each building its backend first. After the MVP: ENG-225, a Terraform provider; ENG-229, Continuous Intelligence, and ENG-230, repository hooks, which both need discussion; ENG-231, an MCP server with Claude Code skills and mods; ENG-233, continuous documentation in virtual READMEs; and ENG-238, storage and push quotas per user and organization, done ahead of the rest; with the rest of phase 2"
+  groups={[
+      { x: 8, y: 28, w: 744, h: 88, label: '1 · Design, done' },
+      { x: 8, y: 128, w: 744, h: 88, label: '2 · Installable foundations, done' },
+      { x: 8, y: 240, w: 744, h: 68, label: '3 · Identity and orgs, done' },
+      { x: 8, y: 332, w: 744, h: 116, label: '4 · Code and CI' },
+      { x: 8, y: 472, w: 744, h: 68, label: '5 · AI agents and review, done' },
+      { x: 8, y: 564, w: 744, h: 68, label: '6 · Issues and delivery, done' },
+      { x: 8, y: 656, w: 744, h: 140, label: '7 · The Console on the design system' },
+      { x: 8, y: 820, w: 744, h: 116, label: 'After the MVP: phase 2', dashed: true },
+    ]}
+  nodes={[
+      { id: 'a0', x: 16, y: 60, w: 98, h: 44, title: 'ENG-193', lines: ['architecture'], tone: 'success' },
+      { id: 'a1', x: 120, y: 60, w: 98, h: 44, title: 'ENG-194', lines: ['design system'], tone: 'success' },
+      { id: 'a2', x: 224, y: 60, w: 98, h: 44, title: 'ENG-196', lines: ['principals'], tone: 'success' },
+      { id: 'a3', x: 328, y: 60, w: 98, h: 44, title: 'ENG-200', lines: ['core screens'], tone: 'success' },
+      { id: 'a4', x: 432, y: 60, w: 98, h: 44, title: 'ENG-202', lines: ['diagram-first'], tone: 'success' },
+      { id: 'a5', x: 536, y: 60, w: 98, h: 44, title: 'ENG-203', lines: ['design review'], tone: 'success' },
+      { id: 'a6', x: 640, y: 60, w: 98, h: 44, title: 'ENG-220', lines: ['the roadmap'], tone: 'success' },
+      { id: 'b0', x: 16, y: 160, w: 98, h: 44, title: 'ENG-192', lines: ['the monorepo'], tone: 'success' },
+      { id: 'b1', x: 120, y: 160, w: 98, h: 44, title: 'ENG-195', lines: ['skeleton, chart'], tone: 'success' },
+      { id: 'b2', x: 224, y: 160, w: 98, h: 44, title: 'ENG-207', lines: ['releases'], tone: 'success' },
+      { id: 'b3', x: 328, y: 160, w: 98, h: 44, title: 'ENG-208', lines: ['previews'], tone: 'success' },
+      { id: 'b4', x: 432, y: 160, w: 98, h: 44, title: 'ENG-209', lines: ['demo of main'], tone: 'success' },
+      { id: 'b5', x: 536, y: 160, w: 98, h: 44, title: 'ENG-221', lines: ['Cobranch name'], tone: 'success' },
+      { id: 'b6', x: 640, y: 160, w: 98, h: 44, title: 'ENG-222', lines: ['domains'], tone: 'success' },
+      { id: 'm30', x: 216, y: 252, w: 120, h: 44, title: 'ENG-223', lines: ['sqlc'], tone: 'success' },
+      { id: 'm31', x: 348, y: 252, w: 120, h: 44, title: 'ENG-224', lines: ['audit log'], tone: 'success' },
+      { id: 'm32', x: 480, y: 252, w: 120, h: 44, title: 'ENG-197', lines: ['sign-in, orgs'], tone: 'success' },
+      { id: 'm33', x: 612, y: 252, w: 120, h: 44, title: 'ENG-219', lines: ['Back-office'], tone: 'success' },
+      { id: 'm40', x: 216, y: 344, w: 120, h: 44, title: 'ENG-198', lines: ['Git hosting'], tone: 'success' },
+      { id: 'm41', x: 348, y: 344, w: 120, h: 44, title: 'ENG-199', lines: ['branch status'], tone: 'success' },
+      { id: 'm42', x: 480, y: 344, w: 120, h: 44, title: 'ENG-214', lines: ['jobs'], tone: 'success' },
+      { id: 'm4b', x: 348, y: 396, w: 120, h: 44, title: 'ENG-228', lines: ['code, Markdown'], tone: 'success' },
+      { id: 'm4c', x: 612, y: 396, w: 120, h: 44, title: 'ENG-235', lines: ['metrics'], tone: 'accent' },
+      { id: 'm4d', x: 612, y: 344, w: 120, h: 44, title: 'ENG-237', lines: ['Git objects in PG'], tone: 'success' },
+      { id: 'm4e', x: 480, y: 396, w: 120, h: 44, title: 'ENG-241', lines: ['delete branches'], tone: 'success' },
+      { id: 'm50', x: 216, y: 484, w: 120, h: 44, title: 'ENG-215', lines: ['agents'], tone: 'success' },
+      { id: 'm51', x: 348, y: 484, w: 120, h: 44, title: 'ENG-216', lines: ['AI review'], tone: 'success' },
+      { id: 'm52', x: 480, y: 484, w: 120, h: 44, title: 'ENG-250', lines: ['review running'], tone: 'success' },
+      { id: 'm53', x: 612, y: 484, w: 120, h: 44, title: 'ENG-251', lines: ['findings in review'], tone: 'success' },
+      { id: 'm60', x: 216, y: 576, w: 120, h: 44, title: 'ENG-217', lines: ['issues'], tone: 'success' },
+      { id: 'm61', x: 348, y: 576, w: 120, h: 44, title: 'ENG-218', lines: ['delivery'], tone: 'success' },
+      { id: 'm70', x: 16, y: 688, w: 98, h: 44, title: 'ENG-253', lines: ['tokens, marks'], tone: 'accent' },
+      { id: 'm71', x: 120, y: 688, w: 98, h: 44, title: 'ENG-254', lines: ['components'], tone: 'accent' },
+      { id: 'm72', x: 224, y: 688, w: 98, h: 44, title: 'ENG-256', lines: ['org pages'] },
+      { id: 'm73', x: 120, y: 740, w: 98, h: 44, title: 'ENG-255', lines: ['app shell'], tone: 'accent' },
+      { id: 'm74', x: 224, y: 740, w: 98, h: 44, title: 'ENG-258', lines: ['repo pages'] },
+      { id: 'm75', x: 328, y: 740, w: 98, h: 44, title: 'ENG-257', lines: ['agent page, caps'], tone: 'accent' },
+      { id: 'm76', x: 432, y: 740, w: 98, h: 44, title: 'ENG-234', lines: ['conversations'], tone: 'accent' },
+      { id: 'm77', x: 536, y: 740, w: 98, h: 44, title: 'ENG-259', lines: ['artifacts'], tone: 'accent' },
+      { id: 'e225', x: 216, y: 832, w: 120, h: 44, title: 'ENG-225', lines: ['Terraform provider'], dashed: true },
+      { id: 'e229', x: 344, y: 832, w: 150, h: 44, title: 'ENG-229', lines: ['Continuous Intelligence'], dashed: true },
+      { id: 'e230', x: 502, y: 832, w: 112, h: 44, title: 'ENG-230', lines: ['repository hooks'], dashed: true },
+      { id: 'e231', x: 622, y: 832, w: 122, h: 44, title: 'ENG-231', lines: ['MCP, Claude Code'], dashed: true },
+      { id: 'e233', x: 216, y: 884, w: 120, h: 44, title: 'ENG-233', lines: ['continuous docs'], dashed: true },
+      { id: 'e238', x: 344, y: 884, w: 120, h: 44, title: 'ENG-238', lines: ['quotas'], tone: 'success' },
+    ]}
+  edges={[
+      { points: [[540, 216], [540, 252]] },
+      { points: [[276, 296], [276, 344]] },
+      { points: [[540, 296], [540, 320], [276, 320]], none: true },
+      { points: [[600, 274], [612, 274]] },
+      { points: [[336, 366], [348, 366]] },
+      { points: [[468, 366], [480, 366]] },
+      { points: [[276, 388], [276, 418], [348, 418]] },
+      { points: [[600, 380], [606, 380], [606, 460], [276, 460], [276, 484]] },
+      { points: [[336, 506], [348, 506]] },
+      { points: [[468, 506], [480, 506]] },
+      { points: [[600, 506], [612, 506]] },
+      { points: [[408, 528], [408, 552], [276, 552], [276, 576]] },
+      { points: [[336, 598], [348, 598]] },
+      { points: [[114, 710], [120, 710]] },
+      { points: [[218, 710], [224, 710]] },
+      { points: [[218, 762], [224, 762]] },
+      { points: [[65, 732], [65, 762], [120, 762]] },
+    ]}
+  texts={[
+      { x: 16, y: 18, text: 'Green: done. Blue: in progress. White: not started. Arrows: what a slice waits for. Dashed: after the MVP.', cls: 't-note' },
+      { x: 332, y: 706, text: 'The pages wait for the components and the shell;', cls: 't-note' },
+      { x: 332, y: 722, text: 'ENG-257, ENG-234 and ENG-259 build their backends first.', cls: 't-note' },
+      { x: 22, y: 862, text: 'with the rest of phase 2, below', cls: 't-note' },
+    ]}
+/>
+
+### Phase 2
+
+Planned after the foundations, each with a design of its own when its turn comes:
+
+- **Pinned job security.** The default branch limits what a branch's jobs may override and which secrets they may read ([jobs](#jobs)).
+- **Search,** full-text and semantic: embeddings of code, issues, branches and chats kept in PostgreSQL with pgvector, so people and agents find related work by meaning, with no search cluster to run.
+- **Git LFS.**
+- **Slack,** with several use cases still to design.
+- **Members provisioned from an identity provider** (SCIM), so an organization imports and removes its people there.
+- **A Terraform provider,** so an operator or an organization declares its Cobranch resources in code and applies them: organizations, their settings, members and roles, repositories, API keys and agents (identity providers stay in the chart's values), as teams provision their code host's repositories and teams with Terraform today. The provider is a client of the REST API with no privileges of its own, authenticating as an API key or a personal token, so it can do exactly what its principal may; a new resource kind reaches it once the API serves it. It waits for the roadmap's slices to land: the API's shape has to settle before a provider pins it.
+- **Continuous Intelligence:** AI built into CI/CD that scans code continuously, beyond what each push changes, and offers insights, suggestions and ready-made fixes, as part of the AI-first agenda. Its scope needs discussion first ([ENG-229](https://linear.app/arikkfir/issue/ENG-229)).
+- **Repository hooks:** a repository declares hooks that run on every push and refuse commits that fail them, like local commit hooks and ideally sharing their code, so a team shares and enforces its house rules and tests in the repository. They run inside the push, before it is recorded, with the isolation jobs have. Their scope needs discussion first ([ENG-230](https://linear.app/arikkfir/issue/ENG-230)).
+- **An MCP server and a Claude Code integration:** Cobranch serves its tools over MCP, so AI clients such as Claude Code work with an installation directly, and a Claude Code integration adds that connection with skills for Cobranch's workflows and mods that bring Cobranch into its interface. Like the Terraform provider, the MCP server is a client of the APIs with no privileges of its own ([the design](./mcp-server.mdx), [ENG-231](https://linear.app/arikkfir/issue/ENG-231)).
+- **Continuous documentation:** AI keeps scanning a repository's code and documents it in virtual READMEs, one for the repository and one for every directory, covering its contents, the product or system it builds, its design and its architecture, which the Console shows where it shows a README. The repository's settings give it context, guidelines and instructions. A push regenerates only the docs it affects, one package's or several levels' when a change underpins a rewrite, and the rest come from cache ([ENG-233](https://linear.app/arikkfir/issue/ENG-233)).
+- **An AI side panel:** whoever views a repository in the Console asks it questions about the repository and has it act on it, with the viewer's own permissions and never more; it builds on [agents](#agents-and-ai-review). Brought into milestone 7 as the conversation pane, on every page ([ENG-234](https://linear.app/arikkfir/issue/ENG-234)).
+- **Quotas:** administrators cap what each user and organization may store and push, so an installation open to anyone's sign-up keeps its storage in check; built ahead of the rest ([ENG-238](https://linear.app/arikkfir/issue/ENG-238), [design](./quotas.mdx)).
+
+Cobranch is a Kfirs project, created by Arik Kfir.

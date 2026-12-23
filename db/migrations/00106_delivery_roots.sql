@@ -1,5 +1,5 @@
 -- A delivery runs each of its roots in a pod of its own, the controller starting a root once the roots it depends on
--- succeeded (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md,
+-- succeeded (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.mdx,
 -- "Roots as a graph"). A delivery keeps its roots as its claim planned them, each with what it depends on and where
 -- it stands; a Kubernetes root keeps the render its pod uploaded, which the controller applies as that root's turn
 -- comes. Several pods of one delivery run at once, so a delivery holds a token a pod.

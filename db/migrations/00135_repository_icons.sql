@@ -1,5 +1,5 @@
 -- Repository icons: a repository's icon is the first image its root README on main shows from the repository itself
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repository-icons.md). The Git servers
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repository-icons.mdx). The Git servers
 -- work it out again whenever main's head moves past the commit they last looked at.
 -- +goose Up
 

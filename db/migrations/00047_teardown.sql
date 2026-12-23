@@ -1,6 +1,6 @@
 -- Teardown and resync: a teardown deletes what its environment holds, Deleting until its objects are gone, and the
 -- controller queues, on its own schedule, each environment's resync and the teardowns it retries
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Teardown" and "Applying").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Teardown" and "Applying").
 -- +goose Up
 ALTER TABLE deliveries DROP CONSTRAINT deliveries_state_check;
 ALTER TABLE deliveries ADD CONSTRAINT deliveries_state_check

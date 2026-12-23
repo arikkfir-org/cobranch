@@ -1,6 +1,6 @@
 // Package githistory reads everything a repository's refs reach, its files, commit messages and annotated tags, from
 // the throwaway repositories gitserver.Workspaces builds, with the git CLI: publication.History, which the publication
-// check scans (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md).
+// check scans (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx).
 package githistory
 
 import (

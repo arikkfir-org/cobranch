@@ -1,6 +1,6 @@
 -- Agents posting and pushing: the task a message came from, and each agent's own email, with which its harness commits
 -- so that the push worker maps the agent's commits to the agent
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Agents act as principals").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Agents act as principals").
 -- +goose Up
 
 -- The task whose agent posted a message, which the Console links; null for a person's message, and once the task is

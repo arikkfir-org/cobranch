@@ -54,7 +54,7 @@ func mergedJSON(ctx context.Context, q *queries.Queries, push git.Push) ([]byte,
 }
 
 // checkMerges checks each branch the push moves against its merge requirements, as they are before the push applies
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By a push"), and
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "By a push"), and
 // returns what the push breaks of them, by branch: a *git.RefusedError for the first break, unless the pusher may
 // bypass them.
 func checkMerges(ctx context.Context, q *queries.Queries, push git.Push) (map[string][]string, error) {

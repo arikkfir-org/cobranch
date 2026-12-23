@@ -3,7 +3,7 @@
 // they are. A Helm root renders nothing: its pod installs its chart as a release, which LoadChart loads. It runs in a
 // delivery's pods, which `cobranch render` and `cobranch release` start, and on a developer's checkout, never in a
 // workload that holds a cluster's credentials
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Roots and rendering").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Roots and rendering").
 package render
 
 import (

@@ -1,6 +1,6 @@
 -- Branch descriptions: what a branch changes and why, in Markdown, as a pull request's description says it, which
 -- people who may push to the repository and its agents write and everyone who reads the branch reads
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Description").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Description").
 -- +goose Up
 
 -- A branch's description, '' for none, and its version, which a change names to replace the description it read and

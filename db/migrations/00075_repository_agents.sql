@@ -1,6 +1,6 @@
 -- Repository agents: an agent that its repository's main /cobranch.yaml declares, a principal of the repository that
 -- does there what the file lists within main's ceiling, and is retired once the file no longer declares it
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.md, "Repository agents").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.mdx, "Repository agents").
 -- +goose Up
 
 -- The repository whose main file declares the agent, null for an organization's; the repository permissions it

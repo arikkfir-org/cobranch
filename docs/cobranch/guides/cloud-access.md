@@ -1,6 +1,6 @@
 # Signing a job in to Google Cloud
 
-A job names a Google Cloud workload identity provider, and its run is signed in before its first command: `gcloud`, Terraform and Google's client libraries work in a stock image, with no sign-in script and no stored key. The [design](../designs/job-cloud-access.md) says how it works and why.
+A job names a Google Cloud workload identity provider, and its run is signed in before its first command: `gcloud`, Terraform and Google's client libraries work in a stock image, with no sign-in script and no stored key. The [design](../designs/job-cloud-access.mdx) says how it works and why.
 
 ```mermaid
 flowchart LR
