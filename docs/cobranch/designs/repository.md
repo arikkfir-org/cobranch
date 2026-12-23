@@ -65,7 +65,8 @@ generators (`generate`), the static binaries (`build`), the tests with the race 
 cache of its own, and `restore` streams only those its task's steps use, side by side, each unpacking on a core of its
 own: `build` restores `mod`, `generate` and `build`, `test` `mod` and `race`, and `lint` `mod`, `lint` and `golangci`,
 about 2.7GB each, where one archive of them all held 7.6GB. It dates their entries two hours back; without its archive,
-a cache starts cold. zstd compresses the archives, since gunzip was `restore`'s limit: on a CI node on 2026-12-23,
+a cache starts from the older `main/go/<cache>.tar.gz`, or cold without that too. zstd
+compresses the archives, since gunzip was `restore`'s limit: on a CI node on 2026-12-23,
 `race` downloaded in 3 seconds and took gunzip 36 on its one core, where zstd took 5. Unpacked, it took 46 seconds from
 gzip and 22 from zstd, which the node's disk now limits. `go vet` runs in golangci-lint's image, whose Go compiled the packages golangci-lint loaded, so it
 reuses those compiles. Pipeline `warm` saves the archives: on a push to `main`, task `warm` restores them all, compiles
