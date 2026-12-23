@@ -8,8 +8,13 @@ import { showCard } from "./lib/layout.js";
 import { followOrganizations, readOrganizations } from "./lib/orgs.js";
 import { startPreview } from "./lib/preview.js";
 import { show } from "./lib/router.js";
+import { hintSend, sendForm } from "./lib/shortcuts.js";
 import { setBase, setConfig, setMe, setPermissions } from "./lib/state.js";
 import { followPreferences } from "./lib/theme.js";
+
+// ⌘Enter (Ctrl+Enter elsewhere) in any text area sends its form, and the button it presses says so.
+addEventListener("keydown", (e) => sendForm(e));
+addEventListener("focusin", (e) => hintSend(e));
 
 // unavailable says the Console couldn't load its pages.
 const unavailable = () => showCard(h("span", { class: "status" }, "Console unavailable"), h("p", {}, "The Console couldn't load its pages. Try again in a moment."));
