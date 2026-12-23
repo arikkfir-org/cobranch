@@ -1,0 +1,474 @@
+# Cobranch's branch checks and deliveries on cobranch.app, where its source lives
+# (docs/cobranch/designs/repository.mdx). GitHub's arikkfir-org/cobranch is a read-only mirror of this repository.
+#
+# What a merge into main needs: the nine jobs passing on the branch's head, and one approval of it by a person or an
+# agent other than whoever pushed or authored it.
+branches:
+  main:
+    requires:
+      annotations: [build, lint, test-database, test-servers, test-others, chart-lint, images, links, pages]
+      reviews:
+        approvals: 1
+# The Go jobs restore main's Go caches first, which job warm saves on main (ci/go-cache-restore.sh), as the run's
+# Google identity: Google trusts each job by its name to read the caches, from any branch. Their containers run as
+# root, as the images expect, with the capabilities a root that writes others' files needs. Resources were measured on
+# the repository's Tekton runs, up to 2026-12-23; size them again from real runs here.
+jobs:
+  # Checks the generated code, builds the Go module and runs the binary it built.
+  build:
+    on:
+      # Not main, here and below: the merge queue already checked the commit main moves to.
+      push:
+        branches: ["**", "!main"]
+    cloud: &google
+      google:
+        provider: projects/8909046976/locations/global/workloadIdentityPools/cobranch-kfirs/providers/cobranch-jobs
+    pod:
+      volumes: &go-cache-volume
+        - name: go-cache
+          emptyDir: {}
+      initContainers:
+        - name: restore
+          image: docker.io/curlimages/curl:8.22.0
+          command: [sh, ci/go-cache-restore.sh, mod generate build]
+          securityContext: &root
+            runAsUser: 0
+            runAsNonRoot: false
+            capabilities:
+              add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+          volumeMounts: &go-cache-mount
+            - {name: go-cache, mountPath: /go-cache}
+          resources: &build-resources
+            requests: {cpu: "2", memory: 2Gi}
+            limits: {memory: 3Gi}
+        - name: generated
+          image: docker.io/library/golang:1.27.1
+          command: [sh, ci/generated.sh]
+          env:
+            - {name: GOCACHE, value: /go-cache/generate}
+            - &gomodcache {name: GOMODCACHE, value: /go-cache/mod}
+            - &gotoolchain {name: GOTOOLCHAIN, value: local}
+            - &goflags {name: GOFLAGS, value: -mod=readonly}
+            # Compiles run this many at once, whatever the node's CPUs: their memory grows with it.
+            - &gomaxprocs {name: GOMAXPROCS, value: "4"}
+            # Another user owns the checkout, which Git refuses to read unless safe.directory allows it.
+            - &git-count {name: GIT_CONFIG_COUNT, value: "1"}
+            - &git-key {name: GIT_CONFIG_KEY_0, value: safe.directory}
+            - &git-value {name: GIT_CONFIG_VALUE_0, value: /workspace}
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources: *build-resources
+      containers:
+        - name: build
+          image: docker.io/library/golang:1.27.1
+          command: [sh, -ec, "go build -trimpath -o /tmp/bin/ ./cmd/... && /tmp/bin/cobranch version"]
+          env:
+            - {name: GOCACHE, value: /go-cache/build}
+            - {name: CGO_ENABLED, value: "0"}
+            - *gomodcache
+            - *gotoolchain
+            - *goflags
+            - *gomaxprocs
+            - *git-count
+            - *git-key
+            - *git-value
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources: *build-resources
+    timeout: 30m
+  # Lints and vets the Go module, in golangci-lint's image, whose Go compiles the packages as golangci-lint's did, and
+  # tests the Console's scripts and the Claude Code plugin's mod with Node.
+  lint:
+    on:
+      push:
+        branches: ["**", "!main"]
+    cloud: *google
+    pod:
+      volumes: *go-cache-volume
+      initContainers:
+        - name: restore
+          image: docker.io/curlimages/curl:8.22.0
+          command: [sh, ci/go-cache-restore.sh, mod lint golangci]
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources: &lint-resources
+            requests: {cpu: "2", memory: 2Gi}
+            limits: {memory: 6Gi}
+        - name: lint
+          image: docker.io/golangci/golangci-lint:v2.15.0
+          command: [golangci-lint, run, ./...]
+          env: &lint-env
+            - {name: GOCACHE, value: /go-cache/lint}
+            - {name: GOLANGCI_LINT_CACHE, value: /go-cache/golangci}
+            - *gomodcache
+            - *gotoolchain
+            - *goflags
+            - *gomaxprocs
+            - *git-count
+            - *git-key
+            - *git-value
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources: *lint-resources
+        - name: vet
+          image: docker.io/golangci/golangci-lint:v2.15.0
+          command: [go, vet, ./...]
+          env: *lint-env
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources: *lint-resources
+      containers:
+        - name: scripts
+          image: docker.io/library/node:24.24.0-alpine
+          command: [sh, -ec, "node --test web/console/tests/*.test.js claude/tests/*.test.js"]
+          resources: *lint-resources
+    timeout: 30m
+  # Each test job tests one group of the module's packages with the race detector (ci/test.sh) against a PostgreSQL
+  # server of its own, a sidecar that never writes to the disk before it must and holds its data in memory.
+  test-database:
+    on:
+      push:
+        branches: ["**", "!main"]
+    cloud: *google
+    pod:
+      volumes: &test-volumes
+        - name: go-cache
+          emptyDir: {}
+        - name: postgres-data
+          emptyDir: {medium: Memory, sizeLimit: 1Gi}
+      initContainers:
+        - &postgres
+          name: postgres
+          image: docker.io/library/postgres:18.6-alpine
+          restartPolicy: Always
+          args: [-c, fsync=off, -c, synchronous_commit=off, -c, full_page_writes=off, -c, max_connections=500]
+          env:
+            - {name: POSTGRES_HOST_AUTH_METHOD, value: trust}
+          # The image's own user, postgres.
+          securityContext:
+            runAsUser: 70
+            runAsGroup: 70
+          volumeMounts:
+            - {name: postgres-data, mountPath: /var/lib/postgresql}
+          startupProbe:
+            exec:
+              command: [pg_isready, --host=127.0.0.1, --username=postgres]
+            periodSeconds: 2
+            failureThreshold: 60
+          resources:
+            requests: {cpu: "3", memory: 1Gi}
+            limits: {memory: 2Gi}
+        - &test-restore
+          name: restore
+          image: docker.io/curlimages/curl:8.22.0
+          command: [sh, ci/go-cache-restore.sh, mod race]
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources:
+            requests: {cpu: "1", memory: 1Gi}
+            limits: {memory: 3Gi}
+      containers:
+        - name: test
+          image: docker.io/library/golang:1.27.1
+          command: [sh, ci/test.sh, database]
+          env: &test-env
+            - {name: GOCACHE, value: /go-cache/race}
+            - {name: COBRANCH_TEST_DATABASE_URL, value: "postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable"}
+            - {name: COBRANCH_TEST_KUBE_ASSETS, value: /workspace/.ci/kube}
+            # A test that needs the database fails without it, rather than skip.
+            - {name: CI, value: "true"}
+            - *gomodcache
+            - *gotoolchain
+            - *goflags
+            - *git-count
+            - *git-key
+            - *git-value
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources:
+            requests: {cpu: "1", memory: 1Gi}
+            limits: {memory: 3Gi}
+    timeout: 30m
+  test-servers:
+    on:
+      push:
+        branches: ["**", "!main"]
+    cloud: *google
+    pod:
+      volumes: *test-volumes
+      initContainers:
+        - *postgres
+        - *test-restore
+      containers:
+        - name: test
+          image: docker.io/library/golang:1.27.1
+          command: [sh, ci/test.sh, servers]
+          env: *test-env
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources:
+            requests: {cpu: "3", memory: 1536Mi}
+            limits: {memory: 3Gi}
+    timeout: 30m
+  test-others:
+    on:
+      push:
+        branches: ["**", "!main"]
+    cloud: *google
+    pod:
+      volumes: *test-volumes
+      initContainers:
+        - *postgres
+        - *test-restore
+      containers:
+        - name: test
+          image: docker.io/library/golang:1.27.1
+          command: [sh, ci/test.sh, others]
+          env: *test-env
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources:
+            requests: {cpu: "3", memory: 2Gi}
+            limits: {memory: 4Gi}
+    timeout: 30m
+  # Lints the chart and validates what it renders (ci/chart-lint.sh). Nothing installs it on a cluster before
+  # cobranch.app does: a job's container can't be privileged, which a throwaway cluster needs (ENG-620).
+  chart-lint:
+    on:
+      push:
+        branches: ["**", "!main"]
+    pod:
+      containers:
+        - name: lint
+          image: docker.io/alpine/k8s:1.37.1@sha256:712dc5385d1c1a3f83b747fa9e40f64d433a97f72ff42f9755ff7dd1f62846e4
+          command: [sh, ci/chart-lint.sh]
+          env:
+            - {name: HOME, value: /tmp}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {memory: 512Mi}
+    timeout: 10m
+  # Builds the three images with kaniko, side by side, and keeps each as an artifact, an OCI image layout. Pushes
+  # nothing. Image cobranch reports the commit's short SHA as its version, and compiles on main's Go caches, mounted
+  # where its Dockerfile's build keeps Go's.
+  images:
+    on:
+      push:
+        branches: ["**", "!main"]
+    cloud: *google
+    artifacts:
+      - source: /images/cobranch
+      - source: /images/cobranch-console
+      - source: /images/cobranch-back-office
+    pod:
+      volumes: *go-cache-volume
+      initContainers:
+        - name: restore
+          image: docker.io/curlimages/curl:8.22.0
+          command: [sh, ci/go-cache-restore.sh, mod build]
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources:
+            requests: {cpu: "2", memory: 2Gi}
+            limits: {memory: 3Gi}
+      containers:
+        - name: cobranch
+          image: gcr.io/kaniko-project/executor:v1.23.2-debug
+          command:
+            - /busybox/sh
+            - -ec
+            - >-
+              exec /kaniko/executor --context=dir:///workspace --dockerfile=Dockerfile
+              --build-arg=VERSION="$(echo "$COBRANCH_SHA" | cut -c1-7)" --no-push --oci-layout-path=/images/cobranch
+          securityContext: &kaniko
+            runAsUser: 0
+            runAsNonRoot: false
+            capabilities:
+              add: [CHOWN, DAC_OVERRIDE, FOWNER, SETFCAP, SETGID, SETUID]
+          volumeMounts:
+            - {name: go-cache, mountPath: /go/pkg/mod, subPath: mod}
+            - {name: go-cache, mountPath: /root/.cache/go-build, subPath: build}
+          resources:
+            requests: {cpu: "2", memory: 3Gi}
+            limits: {memory: 6Gi}
+        - name: console
+          image: gcr.io/kaniko-project/executor:v1.23.2-debug
+          args:
+            - --context=dir:///workspace/web/console
+            - --dockerfile=/workspace/web/console/Dockerfile
+            - --no-push
+            - --oci-layout-path=/images/cobranch-console
+          securityContext: *kaniko
+          resources: &site-resources
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {memory: 2Gi}
+        - name: back-office
+          image: gcr.io/kaniko-project/executor:v1.23.2-debug
+          args:
+            - --context=dir:///workspace/web
+            - --dockerfile=/workspace/web/back-office/Dockerfile
+            - --no-push
+            - --oci-layout-path=/images/cobranch-back-office
+          securityContext: *kaniko
+          resources: *site-resources
+    timeout: 30m
+  # Checks the links of the pages under docs/ against the site as it would be with them: the checkout's pages and every
+  # other repository's published ones. The docs-site image's entry point is the check. Google trusts the job of this
+  # name, from this repository, to list the docs bucket's names.
+  links:
+    on:
+      push:
+        branches: ["**", "!main"]
+    cloud: *google
+    pod:
+      containers:
+        - name: check
+          # Tag main of kfirs/docs's image.
+          image: me-west1-docker.pkg.dev/arikkfir/docs-site/docs-site@sha256:097b54bbcbfd100bd2ce27ea9a6e5fcf408992ef2d6955c76c071b746173cdd6
+          workingDir: /workspace
+          resources:
+            requests: {cpu: 250m, memory: 128Mi}
+            limits: {memory: 512Mi}
+    timeout: 10m
+  # Keeps the pages under docs/ as an artifact: every file but the hidden ones. Holds no credential.
+  pages:
+    on:
+      push:
+        branches: ["**", "!main"]
+    artifacts:
+      - source: /pages
+    pod:
+      containers:
+        - name: copy
+          image: docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+          workingDir: /workspace/docs
+          command: [sh, -euc, "set -o pipefail; find . -type f -not -path '*/.*' | cpio -pdm /pages"]
+          resources:
+            requests: {cpu: 100m, memory: 32Mi}
+            limits: {memory: 128Mi}
+    timeout: 5m
+  # Saves main's Go caches, compiled at main's newest commit: what the jobs above compile, as they compile it, each
+  # step in the cache its job restores. A step that fails costs later runs time, never main anything: each continues.
+  # Google trusts this job to write the caches from main alone. One that finds no caches compiles everything, longer
+  # than 30 minutes.
+  warm:
+    on:
+      push:
+        branches: [main]
+    cloud: *google
+    pod:
+      volumes: *go-cache-volume
+      initContainers:
+        - name: restore
+          image: docker.io/curlimages/curl:8.22.0
+          command: [sh, ci/go-cache-restore.sh, mod generate build race lint golangci]
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources: &warm-resources
+            requests: {cpu: "4", memory: 4Gi}
+            limits: {memory: 8Gi}
+        - name: compile
+          image: docker.io/library/golang:1.27.1
+          command:
+            - sh
+            - -c
+            - |
+              GOCACHE=/go-cache/generate go generate ./...
+              GOCACHE=/go-cache/build CGO_ENABLED=0 go build -trimpath -o /tmp/bin/ ./cmd/...
+              GOCACHE=/go-cache/race go test -race -count=1 -run '^$' -exec /bin/true ./...
+              true
+          env:
+            - *gomodcache
+            - *gotoolchain
+            - *goflags
+            - *gomaxprocs
+            - *git-count
+            - *git-key
+            - *git-value
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources: *warm-resources
+        - name: lint
+          image: docker.io/golangci/golangci-lint:v2.15.0
+          command: [sh, -c, "golangci-lint run ./...; go vet ./...; true"]
+          env: *lint-env
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources: *warm-resources
+      containers:
+        - name: save
+          image: docker.io/curlimages/curl:8.22.0
+          command: [sh, ci/go-cache-save.sh]
+          securityContext: *root
+          volumeMounts: *go-cache-mount
+          resources: *warm-resources
+    timeout: 60m
+  # Pushes main's chart, at a version that sorts after the commit's before it (ci/chart-push.sh), for an installation
+  # that follows main, as cobranch.app does. Google trusts this job to write the registry from main alone. A delivery
+  # will publish the chart once it can (ENG-621).
+  chart:
+    on:
+      push:
+        branches: [main]
+    cloud: *google
+    pod:
+      containers:
+        - name: push
+          image: docker.io/alpine/k8s:1.37.1@sha256:712dc5385d1c1a3f83b747fa9e40f64d433a97f72ff42f9755ff7dd1f62846e4
+          command: [sh, ci/chart-push.sh]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: REGISTRY, value: me-west1-docker.pkg.dev/arikkfir/cobranch}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {memory: 512Mi}
+    timeout: 10m
+delivery:
+  roots:
+    # The images of a commit of main, tagged with its short SHA, its first seven characters, which is also the version
+    # the binary reports and the app version of the chart job chart pushes. They are the ones job images built in the
+    # merge queue: delivery builds nothing. The queue moves main to the very commit the job built.
+    image:
+      cobranch:
+        source: {artifact: cobranch}
+        repository: cobranch
+        tags: ["${commit.short}"]
+        environments: [production]
+      cobranch-console:
+        source: {artifact: cobranch-console}
+        repository: cobranch-console
+        tags: ["${commit.short}"]
+        environments: [production]
+      cobranch-back-office:
+        source: {artifact: cobranch-back-office}
+        repository: cobranch-back-office
+        tags: ["${commit.short}"]
+        environments: [production]
+    bucket:
+      # This repository's layer of the docs site: a page a commit removed is deleted from it. Only main publishes it.
+      pages:
+        source: {artifact: pages}
+        bucket: docs-site
+        prefix: .layers/cobranch/
+        environments: [production]
+  environments:
+    production:
+      branches: [main]
+      image:
+        registry: me-west1-docker.pkg.dev/arikkfir/cobranch
+        credentials:
+          username: oauth2accesstoken
+          idToken:
+            audience: //iam.googleapis.com/projects/8909046976/locations/global/workloadIdentityPools/cobranch-kfirs/providers/cobranch
+            exchange:
+              url: https://sts.googleapis.com/v1/token
+              scope: https://www.googleapis.com/auth/cloud-platform
+      buckets:
+        docs-site:
+          url: gs://arikkfir-docs
+          credentials:
+            idToken:
+              audience: //iam.googleapis.com/projects/8909046976/locations/global/workloadIdentityPools/cobranch-kfirs/providers/cobranch
+              exchange:
+                url: https://sts.googleapis.com/v1/token
+                scope: https://www.googleapis.com/auth/devstorage.read_write

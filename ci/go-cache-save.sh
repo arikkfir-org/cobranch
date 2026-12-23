@@ -4,11 +4,9 @@
 # trims them to what Cobranch builds with: the entries this run used (go-cache-restore.sh dated the rest two hours
 # back), and the modules go.sum names, unpacked, without their zips, which Go doesn't read once a module is unpacked, or
 # their test data. The caches archive side by side. A cache it can't trim or save costs later runs time, never this run
-# its result. Runs in curlimages/curl, as the step's Workload Identity, in the checkout.
+# its result. Runs in curlimages/curl, as the run's Google identity (google-token.sh), in the checkout.
 set -eu
-token="$(curl -fsS -H 'Metadata-Flavor: Google' \
-  http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token |
-  sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')"
+token="$(sh ci/google-token.sh)"
 # go.sum's modules as the module cache spells them, a capital as ! and its lower case.
 sed -n 's|^\([^ ]*\) \([^ /]*\) .*|\1@\2|p' go.sum | sed 's/[A-Z]/!&/g' | tr '[:upper:]' '[:lower:]' >/tmp/modules
 cd /go-cache
