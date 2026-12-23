@@ -1,7 +1,10 @@
 // Tests of opening a message's link (#message-<id>), in the conversation pane (lib/chat.js conversation) and on the lines
 // of a branch's diff (lib/diff.js, lib/diffthreads.js): the thread that holds the message opens, resolved or outdated
 // too, the message comes into view, unfolded from a file Hide viewed hides, and is marked; a message the conversation
-// doesn't hold says so. And Copy link, which copies the link the API answers. Run with `node --test web/console/tests/`.
+// doesn't hold says so. A link the address names after the pane drew moves the mark, a Markdown file's thread shows
+// its lines without changing the viewer's view, and a link to a branch only archived opens it, on the tab and at the
+// message the link names (pages/repo/branches.js noLiveBranch). And Copy link, which copies the link the API answers.
+// Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -71,14 +74,17 @@ const textOf = (el) => typeof el !== "object" || !el ? String(el ?? "") : el.hid
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const scrolled = []; // the elements brought into view, in order
 const copied = []; // what went on the clipboard
+const moved = []; // the addresses the Console moved to
 
 const stored = new Map(); // what this browser keeps, by key
-globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), createTextNode: (text) => text, addEventListener() {}, documentElement: {} };
+globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), createTextNode: (text) => text, addEventListener() {},
+  documentElement: {}, body: new Element("body") };
 globalThis.getComputedStyle = () => ({ getPropertyValue: () => "", colorScheme: "light", display: "block" });
 globalThis.ResizeObserver = class { observe() {} };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)) };
-globalThis.location = { href: "http://console.test/", hash: "" };
+globalThis.location = { href: "http://console.test/", pathname: "/acme/web/branches/x", search: "", hash: "" };
+globalThis.history = { state: null, replaceState: (state, title, url) => moved.push(url), pushState: (state, title, url) => moved.push("pushed " + url) };
 globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds, and a diff asks every five whether it still shows: the timers
@@ -103,11 +109,13 @@ const thread = (id, extra = {}, m2 = {}) => {
   return { id, version: 1, createdAt: "2026-12-18T09:00:00Z", anchor, position: { side: "head", ...anchor }, messages: [message(id + "m1"), message(id + "m2", m2)], ...extra };
 };
 const hunk = { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [{ kind: "context", text: "x", oldLine: 1, newLine: 1 }] };
-const files = [{ path: "a.go", status: "modified", additions: 1, deletions: 1, object: "a1", hunks: [hunk] },
+const codeFiles = [{ path: "a.go", status: "modified", additions: 1, deletions: 1, object: "a1", hunks: [hunk] },
   { path: "b.go", status: "modified", additions: 1, deletions: 1, object: "b1", hunks: [hunk] }];
 
+let files = codeFiles; // the diff's files
 let pages = []; // the chat's pages of threads, newest first, as the API answers them
 let viewed = {}; // the viewer's Viewed marks
+let archivedBranches = []; // the repository's archived branches
 const answer = (body, link) => Promise.resolve({ status: 200, ok: true, headers: { get: (k) => k === "Link" ? link : null }, json: async () => body });
 globalThis.fetch = (url) => {
   const u = new URL(url, "http://console.test");
@@ -117,14 +125,18 @@ globalThis.fetch = (url) => {
   }
   if (u.pathname.endsWith("/diff")) return answer({ base: "b0", head: "h1", additions: 2, deletions: 2, filesLeftOut: 0, files });
   if (u.pathname.endsWith("/viewed")) return answer({ files: viewed });
-  return new Promise(() => {}); // the chat's updates, which never come
+  if (u.pathname.endsWith("/archived-branches")) return answer({ branches: archivedBranches });
+  return new Promise(() => {}); // the chat's updates, a Markdown file's preview and a page drawn after a redirect, which never come
 };
 const { conversation } = await import("../public/assets/lib/chat.js");
 const { diffView } = await import("../public/assets/lib/diff.js");
+const { noLiveBranch } = await import("../public/assets/pages/repo/branches.js");
 
-// opening sets the page's address to the link of message id, a new address each time.
+// addressing sets the page's address to one with anchor hash, a new address each time; opening, to the link of message
+// id.
 let opened = 0;
-const opening = (id) => Object.assign(globalThis.location, { hash: "#message-" + id, href: "http://console.test/acme/web/branches/x?n=" + ++opened + "#message-" + id });
+const addressing = (hash) => Object.assign(globalThis.location, { hash, href: "http://console.test/acme/web/branches/x?n=" + ++opened + hash });
+const opening = (id) => addressing("#message-" + id);
 
 // shown is what a link shows: how many messages are marked, whether the thread of the one marked is open, what the
 // message brought into view last says ("Deleted" for one deleted), and whether the pane says the message isn't there.
@@ -188,6 +200,68 @@ test("opening a message's link on a branch's changes", async (t) => {
       assert.deepEqual({ marked, open, inView, folded: find(parts, hasClass("diff-card")).classList.contains("diff-card-viewed") }, c.want);
     });
   }
+});
+
+test("a link the address names after the pane drew moves the mark", async (t) => {
+  const cases = [
+    { name: "another message's link marks it, and only it", from: "#message-t1m1", to: "#message-t1m2", want: ["About t1m2."] },
+    { name: "a thread's link marks no message", from: "#message-t1m1", to: "#thread-t1", want: [] },
+    { name: "a message's link marks it in a conversation drawn without one", from: "", to: "#message-t1m2", want: ["About t1m2."] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      pages = [[thread("t1")]];
+      addressing(c.from);
+      const el = await conversation(subject, new AbortController().signal);
+      for (let i = 0; i < 5; i++) await tick();
+      addressing(c.to);
+      await el.reveal();
+      assert.deepEqual(all(el, hasClass("chat-message-linked")).map((m) => textOf(find(m, (p) => p.tagName === "p"))), c.want);
+    });
+  }
+});
+
+test("opening a message's link on a Markdown file's lines", async (t) => {
+  const anchor = { sha: "h1", path: "a.md", startLine: 1, endLine: 1 };
+  const cases = [
+    { name: "a viewer who reads Preview sees the lines, and keeps Preview", view: "preview", want: { inView: "About t1m2.", source: true, kept: "preview" } },
+    { name: "a viewer who reads Source sees the lines", view: "source", want: { inView: "About t1m2.", source: true, kept: "source" } },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      files = [{ path: "a.md", status: "modified", additions: 1, deletions: 1, object: "m1", hunks: [hunk] }];
+      pages = [[thread("t1", { anchor, position: { side: "head", ...anchor } })]];
+      viewed = {};
+      stored.set("cobranch.diff.markdown", c.view);
+      scrolled.length = 0;
+      opening("t1m2");
+      const [parts] = await diffView(branch + "/diff", at, null, subject, branch + "/viewed", null, null);
+      for (let i = 0; i < 3; i++) await tick();
+      assert.deepEqual({ inView: shown(parts).inView, source: !find(parts, hasClass("diff-source")).hidden, kept: stored.get("cobranch.diff.markdown") }, c.want);
+    });
+  }
+  files = codeFiles;
+});
+
+test("a link to a branch only archived opens it, on the tab and at the message it names", async (t) => {
+  const ctx = { path: "/orgs/acme/repos/web", root: "/acme/web/branches", at: { archived: (id, tab) => "/acme/web/archived/" + id + (tab ? "?tab=" + tab : "") } };
+  const archived = [{ id: "a1", name: "x" }];
+  const cases = [
+    { name: "a message's link on Files changed", search: "?tab=changes", hash: "#message-t1m2", archived, want: ["/acme/web/archived/a1?tab=changes#message-t1m2"] },
+    { name: "a message's link on the overview", search: "", hash: "#message-t1m2", archived, want: ["/acme/web/archived/a1#message-t1m2"] },
+    { name: "a tab's link without a message", search: "?tab=jobs", hash: "", archived, want: ["/acme/web/archived/a1?tab=jobs"] },
+    { name: "a name no branch has had stays", search: "", hash: "#message-t1m2", archived: [], want: [] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      archivedBranches = c.archived;
+      moved.length = 0;
+      Object.assign(globalThis.location, { search: c.search, hash: c.hash });
+      await noLiveBranch(ctx, "x");
+      assert.deepEqual(moved, c.want);
+    });
+  }
+  Object.assign(globalThis.location, { search: "", hash: "" });
 });
 
 test("Copy link copies the link the API answers", async (t) => {

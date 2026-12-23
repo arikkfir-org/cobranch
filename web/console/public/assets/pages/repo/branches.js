@@ -452,7 +452,7 @@ async function recentCommits({ path, at }, b) {
 // noLiveBranch is what a name no live branch has shows: the page of the branch archived last under it, which it opens
 // in its place, on the tab the address names and with its anchor, such as a message's link, or that the repository has
 // had none.
-async function noLiveBranch({ path, at, root }, name) {
+export async function noLiveBranch({ path, at, root }, name) {
   const archived = await archivedNamed(path, name);
   if (archived) {
     go(at.archived(archived.id, tabShown()).slice(base.length - 1) + location.hash, true);

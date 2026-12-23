@@ -153,7 +153,7 @@ function revealLinked(threads, frames = 120) {
     revealedAt = location.href;
     const card = el.closest(".diff-card");
     card.classList.remove("diff-card-viewed");
-    if (card.querySelector(".diff-source")?.hidden) card.querySelector('.diff-view button[value="source"]').click();
+    if (card.querySelector(".diff-source")?.hidden) card.querySelector(".diff-view").show("source");
     el.scrollIntoView({ block: "center" });
   });
 }
@@ -474,6 +474,8 @@ function viewSwitch(f, d, preview, card, source, comments, layout) {
     }
   };
   show(preview.view.get());
+  // A thread a link names shows its lines (revealLinked), leaving the viewer's choice as it is.
+  switcher.show = show;
   return [switcher, fullButton];
 }
 

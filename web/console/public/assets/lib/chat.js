@@ -570,6 +570,8 @@ export async function conversation(s, signal) {
   missing.hidden = true;
   const reveal = async () => {
     const threadID = location.hash.startsWith("#thread-") ? location.hash.slice("#thread-".length) : "", messageID = linkedMessage();
+    // The address may name another message than when the conversation was drawn: only the one it names now is marked.
+    for (const v of threadViews.values()) for (const [id, w] of v.messages) w.el.classList.toggle("chat-message-linked", id === messageID);
     if (!threadID && !messageID) return;
     const shown = () => messageID ? [...threadViews.values()].find((v) => v.messages.has(messageID)) : threadViews.get(threadID);
     while (!shown() && next) {
