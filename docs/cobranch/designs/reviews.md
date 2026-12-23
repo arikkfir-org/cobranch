@@ -444,6 +444,9 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   unviewed again. Beside the counts, Viewed X / Y shows how many files the viewer has marked. Hide viewed hides the
   marked files: their cards, and their rows in the Files card. The browser keeps that choice for every branch. When
   every file is marked and hidden, a line says so ([ENG-449](https://linear.app/arikkfir/issue/ENG-449)).
+  A file hidden as it is marked leaves its place to the next, and the page doesn't move, as far as its end allows: the
+  browser's scroll anchoring, which would hold the next file still and scroll the page up by the hidden file's height,
+  is off for that change ([ENG-573](https://linear.app/arikkfir/issue/ENG-573)).
   For a signed-in viewer, the row of counts stays pinned under the top bar as the page scrolls, with Hide viewed,
   Hide whitespace and the layout at its end. A green bar along its bottom fills as files are marked
   ([ENG-469](https://linear.app/arikkfir/issue/ENG-469)).

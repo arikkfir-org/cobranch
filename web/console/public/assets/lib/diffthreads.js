@@ -10,7 +10,7 @@
 // (Add to review), which shows under its messages until their review sends it.
 
 import { apiPage } from "./api.js";
-import { followChat, threadBoard } from "./chat.js";
+import { followChat, linkedMessage, threadBoard } from "./chat.js";
 import { h } from "./dom.js";
 import { draftCard } from "./drafts.js";
 import { shortSHA } from "./format.js";
@@ -49,7 +49,9 @@ export const changedLabel = (t) => t.position?.changed
 //     listen(key, fn) calls fn after each change of a thread; key names what fn paints, so the same part drawn again
 //     replaces its fn;
 //   - follow(el) applies the chat's updates as they come, until el, which shows the diff, has left the page, or
-//     never joined it.
+//     never joined it;
+//   - linked() is the element of the message the page's address names (#message-), whose thread opens as it
+//     draws, or null when no thread here holds it.
 // With drafting, a viewer reviewing the branch's head drafts replies to the threads into drafting's.
 export async function lineThreads(c, drafting) {
   const stop = new AbortController();
@@ -135,5 +137,6 @@ export async function lineThreads(c, drafting) {
         clearInterval(timer);
       }, 5000);
     },
+    linked: () => [...held.values()].map((w) => w.v.messages.get(linkedMessage())).find(Boolean)?.el || null,
   };
 }

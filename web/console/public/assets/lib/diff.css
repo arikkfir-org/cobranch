@@ -162,6 +162,7 @@
 .diff-thread-comment { width: 560px; max-width: 100%; padding: var(--space-12); border-radius: var(--radius-lg); background: var(--color-bg-sunken); }
 .diff-thread-comment :is(.app-thread, .app-thread-messages) { display: flex; flex-direction: column; gap: var(--space-8); }
 .diff-thread-comment .chat-message { gap: var(--space-8); padding: 0; }
+.diff-thread-comment .chat-message-linked { padding: var(--space-4) var(--space-8); }
 .diff-thread-comment .chat-message-text-column { gap: var(--space-2); }
 .diff-thread-comment .chat-message-actions { top: calc(-1 * var(--space-4)); right: 0; }
 .diff-thread-comment :is(.app-thread-foot, .app-pane-form) { padding-inline: 0; }

@@ -179,7 +179,9 @@ a.app-thread-lines:hover code { text-decoration: underline; }
 .chat-message-actions { position: absolute; top: var(--space-2); right: var(--space-12); display: flex; gap: var(--space-2); padding: var(--space-2); visibility: hidden;
   border: 1px solid var(--color-border-default); border-radius: var(--radius-md); background: var(--color-bg-surface); box-shadow: var(--shadow-elevation-1); }
 .chat-message:hover .chat-message-actions, .chat-message:focus-within .chat-message-actions { visibility: visible; }
-.chat-message:has(.chat-message-actions):is(:hover, :focus-within) { border-radius: var(--radius-md); background: var(--color-bg-sunken); }
+.chat-message:has(.chat-message-actions):not(.chat-message-linked):is(:hover, :focus-within) { border-radius: var(--radius-md); background: var(--color-bg-sunken); }
+/* The message a link names stays marked (Chat message, State=Linked), pointed at or not. */
+.chat-message-linked { border-radius: var(--radius-md); background: var(--color-status-info-bg); }
 @media (hover: none) { .chat-message-actions { visibility: visible; } }
 .chat-message-body { color: var(--color-fg-default); font: var(--text-body-small); overflow-wrap: anywhere; }
 /* Under a message that asked an agent: the agent, and the task it asked for. */
