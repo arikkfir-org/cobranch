@@ -6,6 +6,7 @@
 // file's card shows its lines (Source) or the document rendered, with what changed marked on it (Preview).
 
 import { api } from "./api.js";
+import { linkedMessage } from "./chat.js";
 import { keptChoice } from "./choice.js";
 import { copyIcon } from "./code.js";
 import { markCode } from "./codemarks.js";
@@ -127,10 +128,34 @@ async function diffParts(url, at, drafting, chat, viewed, missing, folds, whites
     progress ? progress.count : null, h("span", { class: "spacer" }), progress ? progress.box : null,
     d.files.length || whitespace.ignored ? whitespaceBox(whitespace) : null, d.files.length ? switcher : null, progress ? progress.meter : null);
   draw();
+  if (threads) revealLinked(threads);
   // With room, the Files card sits left of the cards and scrolls on its own (diff.css); without, it stands above them.
   const body = list ? h("div", { class: "diff-body" }, list, cards) : d.files.length ? cards : null;
   return [stats, unread, unmarked, problem, progress ? progress.note : null, body,
     d.filesLeftOut ? h("p", { class: "diff-left-out" }, plural(d.filesLeftOut, "more file") + " changed past the 3,000 a diff shows.") : null];
+}
+
+// revealedAt is the address whose message a diff last brought into view: the page drawn again leaves the viewer where
+// they scrolled since.
+let revealedAt = "";
+
+// revealLinked brings the message the page's address names into view, when threads (lib/diffthreads.js) hold it, once
+// the page shows the diff: it unfolds the file's card, which Viewed folds and Hide viewed hides, and shows a Markdown
+// file's lines in place of its Preview. Until then each frame looks again, for up to two seconds.
+function revealLinked(threads, frames = 120) {
+  if (!linkedMessage() || revealedAt === location.href || !threads.linked()) return;
+  requestAnimationFrame(() => {
+    const el = threads.linked();
+    if (!el || !el.isConnected) {
+      if (frames) revealLinked(threads, frames - 1);
+      return;
+    }
+    revealedAt = location.href;
+    const card = el.closest(".diff-card");
+    card.classList.remove("diff-card-viewed");
+    if (card.querySelector(".diff-source")?.hidden) card.querySelector('.diff-view button[value="source"]').click();
+    el.scrollIntoView({ block: "center" });
+  });
 }
 
 // whitespaceBox is Hide whitespace, checked while whitespace.ignored: checking it, or clearing it, reads the diff again

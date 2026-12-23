@@ -43,7 +43,7 @@ globalThis.getComputedStyle = () => ({ getPropertyValue: () => "", colorScheme: 
 globalThis.ResizeObserver = class { observe() {} };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)) };
-globalThis.location = { href: "http://console.test/" };
+globalThis.location = { href: "http://console.test/", hash: "" };
 globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.

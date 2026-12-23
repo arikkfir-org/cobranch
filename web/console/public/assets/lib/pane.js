@@ -72,7 +72,7 @@ function absent() {
 
 // converse gives the pane the page's subject, or a promise of it, and whether the viewer may ask the organization's
 // agents on the page (ask): it shows it, unless it is pinned to another, and a link to one of the subject's threads
-// opens it. A page with no subject (null, or a promise of null) has no pane.
+// or messages opens it there. A page with no subject (null, or a promise of null) has no pane.
 export function converse(subject, ask) {
   const n = ++given;
   if (!subject) return absent();
@@ -85,7 +85,7 @@ export function converse(subject, ask) {
     }
     page = s;
     if (!pinned || !shownSubject) shownSubject = s;
-    if (pane.hidden && shownSubject.chat && location.hash.startsWith("#thread-")) return setOpen(true);
+    if (s.chat && /^#(thread|message)-/.test(location.hash)) return openLinked();
     if (!pane.hidden) draw();
   });
 }
@@ -146,10 +146,15 @@ export function compose(text, pick) {
 }
 
 // openThread opens the pane at one of the page's conversation's threads, as a page's "Open in conversation" does: the
-// address names it, the pane leaves a subject it is pinned to for the page's, and the conversation reads older pages
-// until it shows the thread.
+// address names it, and the pane opens it (openLinked).
 export function openThread(id) {
   history.replaceState(history.state, "", location.pathname + location.search + "#thread-" + id);
+  openLinked();
+}
+
+// openLinked opens the pane at the thread or the message the address names: the pane leaves a subject it is pinned to
+// for the page's, and the conversation reads older pages until it shows it.
+function openLinked() {
   if (page && shownSubject !== page) {
     pinned = false;
     shownSubject = page;
@@ -158,8 +163,8 @@ export function openThread(id) {
   }
   if (pane.hidden) return setOpen(true);
   const open = drawn && shownSubject && drawn.key === shownSubject.key ? pane.querySelector(".app-pane-conversation") : null;
-  // A conversation still loading, or drawn anew, opens the thread the address names itself.
-  if (open) open.reveal(id);
+  // A conversation still loading, or drawn anew, opens what the address names itself.
+  if (open) open.reveal();
   else draw();
 }
 

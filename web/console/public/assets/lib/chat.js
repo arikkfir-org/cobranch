@@ -5,6 +5,7 @@ import { ask } from "./dialog.js";
 import { diagramSource } from "./diagrams.js";
 import { h } from "./dom.js";
 import { ago, separated, shortSHA, whenExactly } from "./format.js";
+import { banner } from "./forms.js";
 import { avatar, icon, machineAvatar } from "./icons.js";
 import { renderedFrame } from "./markdown.js";
 import { popover } from "./menu.js";
@@ -16,6 +17,8 @@ import { agents, base, me } from "./state.js";
 export const lineLabel = (a) => a.path + ":" + a.startLine + (a.endLine > a.startLine ? "–" + a.endLine : "");
 // linesAnchor is the anchor of a file's page that marks lines: #L3, or #L3-L5.
 export const linesAnchor = (start, end) => "#L" + start + (end > start ? "-L" + end : "");
+// linkedMessage is the ID of the message the page's address names (#message-<id>), as a message's link does, or "".
+export const linkedMessage = () => location.hash.startsWith("#message-") ? location.hash.slice("#message-".length) : "";
 
 // The elements a chat message's HTML keeps, of those the API's sanitizer lets through: messageBody copies these
 // alone, with the few attributes Markdown writes, into the page's own elements, so a message draws as written and
@@ -355,17 +358,19 @@ export function threadBoard(s, o) {
       "It shows as deleted to everyone in the conversation. This can't be undone.", "Delete",
       () => api("DELETE", target, undefined, { "If-Match": `"${m.version}"` }).then(() => api("GET", target)).then((gone) => message(v, gone)));
     const act = (glyph, label, onclick) => h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": label, title: label, onclick }, icon(glyph));
-    // Copy puts the message's Markdown on the clipboard, and says so for a moment.
-    const copy = (e) => {
+    // copy(text, glyph, label) puts text on the clipboard, and its button says so for a moment: Copy the message's
+    // Markdown, Copy link the link that opens it (its url).
+    const copy = (text, glyph, label) => (e) => {
       const button = e.currentTarget;
-      navigator.clipboard.writeText(m.body).then(() => {
+      navigator.clipboard.writeText(text).then(() => {
         button.replaceChildren(icon("check"));
         button.title = "Copied";
-        setTimeout(() => { button.replaceChildren(icon("copy")); button.title = "Copy"; }, 1500);
+        setTimeout(() => { button.replaceChildren(icon(glyph)); button.title = label; }, 1500);
       }, (err) => fail(err, v));
     };
-    const actions = m.deletedAt ? [] : [act("copy", "Copy", copy), mine && post ? act("pencil", "Edit", edit) : null,
-      (mine && post) || moderate ? act("x", "Delete", remove) : null].filter(Boolean);
+    const actions = m.deletedAt ? [] : [act("copy", "Copy", copy(m.body, "copy", "Copy")),
+      m.url ? act("link", "Copy link", copy(new URL(m.url, location.href).href, "link", "Copy link")) : null,
+      mine && post ? act("pencil", "Edit", edit) : null, (mine && post) || moderate ? act("x", "Delete", remove) : null].filter(Boolean);
     const who = m.author ? principalParts(m.author, { agent, size: avatarSize }) : { avatar: avatar("Someone since gone", agent, avatarSize), name: h("strong", {}, "Someone since gone") };
     const tag = !agent ? null : m.taskNumber ? h("a", { class: "tag tone-ai", href: taskAt(m.author, m.taskNumber), "data-nav": "",
       title: "An agent posted it, working task #" + m.taskNumber + "." }, icon("sparkles"), "Agent") : h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent");
@@ -379,7 +384,8 @@ export function threadBoard(s, o) {
       e.badges.add(state);
       if (e.task) taskState(state, e.task);
     }
-    return h("div", { class: "chat-message", id: idOf("message-" + m.id) }, who.avatar,
+    // The message a link names is marked, wherever it shows.
+    return h("div", { class: m.id === linkedMessage() ? "chat-message chat-message-linked" : "chat-message", id: idOf("message-" + m.id) }, who.avatar,
       h("div", { class: "chat-message-text-column" },
         h("div", { class: "chat-message-header" }, who.name, tag,
           h("time", { datetime: m.createdAt, title: whenExactly(m.createdAt) }, ago(m.createdAt)),
@@ -506,7 +512,7 @@ export function threadBoard(s, o) {
       v.foot = after;
     }
     (t.messages || []).forEach((m) => message(v, m));
-    if (location.hash === "#thread-" + t.id) v.open = true;
+    if (location.hash === "#thread-" + t.id || v.messages.has(linkedMessage())) v.open = true;
     fold(v);
     if (o.drawn) o.drawn(v);
   };
@@ -556,10 +562,17 @@ export async function conversation(s, signal) {
     more.hidden = !next;
     more.onclick = () => { more.disabled = true; apiPage(next).then(show).catch(fail).finally(() => { more.disabled = false; }); };
   };
-  // reveal opens thread id and scrolls to it, reading older pages until it shows, as a link to it from a page does
-  // (lib/pane.js openThread); a thread the conversation doesn't have leaves it where it was.
-  const reveal = async (id) => {
-    while (!threadViews.has(id) && next) {
+  // reveal opens the thread the page's address names, by its ID (#thread-) or one of its messages' (#message-), and
+  // scrolls to it, or to the message, reading older pages until it shows, as a link to it does (lib/pane.js
+  // openLinked); a thread the conversation doesn't have leaves it where it was, and a message it doesn't have, which
+  // may be one the viewer can't see, says so.
+  const missing = banner("info", null, "This message isn't in this conversation, or you can't see it.");
+  missing.hidden = true;
+  const reveal = async () => {
+    const threadID = location.hash.startsWith("#thread-") ? location.hash.slice("#thread-".length) : "", messageID = linkedMessage();
+    if (!threadID && !messageID) return;
+    const shown = () => messageID ? [...threadViews.values()].find((v) => v.messages.has(messageID)) : threadViews.get(threadID);
+    while (!shown() && next) {
       more.disabled = true;
       try {
         show(await apiPage(next));
@@ -570,11 +583,13 @@ export async function conversation(s, signal) {
         more.disabled = false;
       }
     }
-    const v = threadViews.get(id);
+    const v = shown();
+    missing.hidden = !!v || !messageID;
     if (!v) return;
     v.open = true;
     fold(v);
-    v.el.scrollIntoView({ block: "start" });
+    if (messageID) v.messages.get(messageID).el.scrollIntoView({ block: "center" });
+    else v.el.scrollIntoView({ block: "start" });
   };
   show(page);
   empty.hidden = threadViews.size > 0;
@@ -590,13 +605,13 @@ export async function conversation(s, signal) {
   }
   // A visitor reads the conversation and writes nothing: where the composer would be, the pane says who writes (s.note).
   if (!composer && s.note) composer = h("div", { class: "app-pane-note" }, h("p", {}, icon("lock"), s.note));
-  const el = h("div", { class: "app-pane-conversation" }, error, gone && threadViews.size ? goneBanner(s) : null, gone ? null : live, messages, composer);
+  const el = h("div", { class: "app-pane-conversation" }, error, missing, gone && threadViews.size ? goneBanner(s) : null, gone ? null : live, messages, composer);
   el.reveal = reveal;
   if (!gone) followChat(chat, page.data.updatesCursor, apply, live, signal);
-  // The newest messages show first, or the thread a link names.
+  // The newest messages show first, or the thread or message a link names.
   setTimeout(() => {
     messages.scrollTop = messages.scrollHeight;
-    if (location.hash.startsWith("#thread-")) reveal(location.hash.slice("#thread-".length));
+    reveal();
   }, 0);
   return el;
 }
