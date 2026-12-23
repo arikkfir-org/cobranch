@@ -2,7 +2,7 @@ import { api } from "../../../lib/api.js";
 import { confirmByName, dangerCard } from "../../../lib/danger.js";
 import { h } from "../../../lib/dom.js";
 import { banner, failure, field, input, textarea } from "../../../lib/forms.js";
-import { drawAgain, followLists, readTagged } from "../../../lib/live.js";
+import { readTagged } from "../../../lib/live.js";
 import { visibilityTag } from "../../../lib/organization.js";
 import { publicAccessAllowed } from "../../../lib/publication.js";
 import { go, render } from "../../../lib/router.js";
@@ -14,16 +14,14 @@ export const tab = { label: "General", order: 0 };
 // (renamed, described anew) the whole route draws again, its heading with it, unless the viewer is changing it here.
 // Public access draws once the API can make something public, which it says by sending the organization's visibility:
 // a repository's visibility (private or internal) came long before.
-export default async ({ org, path, can }) => {
+export default async ({ org, path, can, follow }) => {
   const publishable = !!org.visibility;
   const [{ data: repo, tag }, allowed] = await Promise.all([readTagged(path), publishable ? publicAccessAllowed() : true]);
   const paused = repo.visibility === "public" && !allowed;
-  const sections = [...showGeneral(org, repo, path, can("repo.manage"), paused, publishable),
+  follow(path, tag);
+  return [...showGeneral(org, repo, path, can("repo.manage"), paused, publishable),
     ...(publishable ? publicAccess(org, repo, path, tag, can("repo.manage"), allowed) : []),
     ...(can("repo.manage") ? dangerZone(org, repo, path, tag) : [])];
-  const still = () => sections[0].isConnected;
-  followLists([[path, tag]], still, () => drawAgain(render, still), { gone: true });
-  return sections;
 };
 
 // sectionHeader is a section's title over the line on what it holds.
