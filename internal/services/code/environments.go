@@ -114,7 +114,7 @@ const (
 )
 
 // DeliveryState is where a delivery stands (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/
-// delivery.md, "A delivery's life").
+// delivery.mdx, "A delivery's life").
 type DeliveryState string
 
 // The states of a delivery. A superseded one is Cancelled, saying by which; a teardown is Deleting while it waits for

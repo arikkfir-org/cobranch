@@ -62,6 +62,26 @@ Each domain has a design of its own, a page beside this one and linked from it.
     Sign-in, sign-up, organizations, their members and API keys.
   </DesignCard>
 
+  <DesignCard title="Usernames" href="./usernames.mdx" status="Agreed" variant="success">
+    One namespace of names for people and agents, unique in the installation.
+  </DesignCard>
+
+  <DesignCard title="Mentions" href="./mentions.mdx" status="Agreed" variant="success">
+    `@username` in a message, a comment, a review or a description names a person or an agent.
+  </DesignCard>
+
+  <DesignCard title="Tenant isolation" href="./tenant-isolation.mdx" status="Agreed" variant="success">
+    PostgreSQL itself keeps organizations apart.
+  </DesignCard>
+
+  <DesignCard title="Public access" href="./public-access.mdx" status="Agreed" variant="success">
+    An organization can turn public, and then each of its repositories on its own.
+  </DesignCard>
+
+  <DesignCard title="Publication check" href="./publication-check.mdx" status="Being built" variant="note">
+    What Cobranch scans for secrets before something private becomes public.
+  </DesignCard>
+
   <DesignCard title="Back-office" href="./back-office.mdx" status="Agreed" variant="success">
     The Admin server and the Back-office: organizations, users, settings and providers.
   </DesignCard>
@@ -74,6 +94,18 @@ Each domain has a design of its own, a page beside this one and linked from it.
     Commit annotations, merge requirements, how a branch’s status is computed, and merges.
   </DesignCard>
 
+  <DesignCard title="Auto-merge" href="./auto-merge.mdx" status="Agreed" variant="success">
+    Cobranch merges a branch the moment it is Ready.
+  </DesignCard>
+
+  <DesignCard title="Merge queue" href="./merge-queue.mdx" status="Agreed" variant="success">
+    Branches reach `main` one at a time, each tested with `main` merged in.
+  </DesignCard>
+
+  <DesignCard title="Archiving branches" href="./branch-archiving.mdx" status="Agreed" variant="success">
+    What becomes of a branch once it merged or nobody needs it.
+  </DesignCard>
+
   <DesignCard title="Code browsing" href="./code-browsing.mdx" status="Proposed" variant="caution">
     Files, trees and history in the Console, with Markdown and READMEs rendered.
   </DesignCard>
@@ -82,8 +114,24 @@ Each domain has a design of its own, a page beside this one and linked from it.
     Where Git objects live: PostgreSQL by default, a bucket or local files by choice, and moving between them.
   </DesignCard>
 
+  <DesignCard title="Remote mirrors" href="./remote-mirrors.mdx" status="Agreed" variant="success">
+    Exact copies of a repository on GitHub or any other Git host.
+  </DesignCard>
+
+  <DesignCard title="Repository icons" href="./repository-icons.mdx" status="Asked" variant="note">
+    An icon that says what a repository is.
+  </DesignCard>
+
   <DesignCard title="Jobs" href="./jobs.mdx" status="Proposed" variant="caution">
     Jobs from /cobranch.yaml: triggers, runs in per-organization job namespaces, annotations, secrets.
+  </DesignCard>
+
+  <DesignCard title="Live logs" href="./live-logs.mdx" status="Agreed" variant="success">
+    A running job’s log, line by line as it is written.
+  </DesignCard>
+
+  <DesignCard title="Run artifacts" href="./run-artifacts.mdx" status="Agreed" variant="success">
+    The directories a job keeps, for a delivery or a download.
   </DesignCard>
 
   <DesignCard title="Job queues" href="./job-queues.mdx" status="Proposed" variant="caution">
@@ -106,6 +154,18 @@ Each domain has a design of its own, a page beside this one and linked from it.
     Image roots copy the image a job built, digest for digest, to each environment’s registry, and repair tags that drift.
   </DesignCard>
 
+  <DesignCard title="Bucket delivery" href="./bucket-delivery.mdx">
+    Files synced to one bucket or several.
+  </DesignCard>
+
+  <DesignCard title="Helm releases" href="./helm-releases.mdx" status="Agreed" variant="success">
+    A Helm root as a real Helm release.
+  </DesignCard>
+
+  <DesignCard title="Delivery reconciliation" href="./delivery-reconciliation.mdx" status="Agreed" variant="success">
+    The roots an environment runs, their order, and what puts drift right.
+  </DesignCard>
+
   <DesignCard title="Monitoring" href="./monitoring.mdx" status="Proposed" variant="caution">
     Metrics for page-view times, code reads and the pack cache, exported over OpenTelemetry.
   </DesignCard>
@@ -114,8 +174,20 @@ Each domain has a design of its own, a page beside this one and linked from it.
     Agents as principals, tasks, the agent pod and its harness, and branch chats.
   </DesignCard>
 
+  <DesignCard title="Repository agents" href="./repo-agents.mdx" status="Agreed" variant="success">
+    The two kinds of agents, and what a repository declares of its own.
+  </DesignCard>
+
+  <DesignCard title="Model catalog" href="./model-catalog.mdx" status="Agreed" variant="success">
+    Providers connected by their key, with their models and prices.
+  </DesignCard>
+
   <DesignCard title="Reviews" href="./reviews.mdx" status="Proposed" variant="caution">
     Reviews on commits and required approvals; the agents that review are [review agents](./review-agents.mdx)'.
+  </DesignCard>
+
+  <DesignCard title="Review agents" href="./review-agents.mdx" status="Agreed" variant="success">
+    The agents an organization names to review each push.
   </DesignCard>
 
   <DesignCard title="Quotas" href="./quotas.mdx" status="Proposed" variant="caution">
@@ -128,6 +200,10 @@ Each domain has a design of its own, a page beside this one and linked from it.
 
   <DesignCard title="Console" href="./console.mdx" status="Proposed" variant="caution">
     The Console as static ES modules: a shell, shared modules and a module per page, with no build step.
+  </DesignCard>
+
+  <DesignCard title="Homepage" href="./homepage.mdx" status="Agreed" variant="success">
+    The page at the root of an installation, for everyone.
   </DesignCard>
 
   <DesignCard title="Conversations" href="./conversations.mdx" status="Proposed" variant="caution">
@@ -154,8 +230,24 @@ Each domain has a design of its own, a page beside this one and linked from it.
     Cobranch’s tools over the Model Context Protocol, so Claude works in an installation as a person or as an API key, with webhooks that start it.
   </DesignCard>
 
+  <DesignCard title="Claude Code" href="./claude-code.mdx" status="Agreed" variant="success">
+    The plugin that connects a person’s Claude Code to their installation.
+  </DesignCard>
+
+  <DesignCard title="Live in Claude Code" href="./claude-code-live.mdx" status="Tested" variant="success">
+    A session that follows its branches as events happen.
+  </DesignCard>
+
+  <DesignCard title="Events in cloud threads" href="./claude-code-cloud-events.mdx" status="Route chosen" variant="note">
+    How an event reaches a cloud thread of a Claude project.
+  </DesignCard>
+
   <DesignCard title="Helm chart" href="./helm-chart.mdx" status="Decided" variant="success">
     How one chart installs and upgrades Cobranch on any cluster.
+  </DesignCard>
+
+  <DesignCard title="Backups" href="./backups.mdx" status="Agreed" variant="success">
+    A whole installation backed up on a schedule into an object store.
   </DesignCard>
 
   <DesignCard title="Repository" href="./repository.mdx" status="Decided" variant="success">
