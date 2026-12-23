@@ -1142,7 +1142,7 @@ type ActivityDelivery {
   kind: DeliveryKind!
   "The branch of the environment it delivered to; null for a delivery of a tag."
   environmentBranch: String
-  "The tag it delivered, for an environment that delivers tags; null otherwise."
+  "The tag it delivered, for an environment that delivers tags; null otherwise. A delivery has exactly one of environmentBranch and tag."
   tag: String
   state: DeliveryState!
 }

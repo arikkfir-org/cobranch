@@ -142,7 +142,8 @@ type Environment struct {
 	// Target is the target's principal, named as the target.
 	Target Principal
 	Branch string
-	// Tag is the tag an environment that delivers tags, which has no Branch, was last given; empty before its first.
+	// Tag is the tag an environment that delivers tags, which has no Branch, was last given; the push that makes it gives
+	// its first.
 	Tag string
 	// Candidate is the merge queue's candidate whose hidden branch Branch is; nil for any other branch, and for a
 	// visitor.

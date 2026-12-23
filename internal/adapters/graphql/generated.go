@@ -14466,7 +14466,7 @@ type ActivityDelivery {
   kind: DeliveryKind!
   "The branch of the environment it delivered to; null for a delivery of a tag."
   environmentBranch: String
-  "The tag it delivered, for an environment that delivers tags; null otherwise."
+  "The tag it delivered, for an environment that delivers tags; null otherwise. A delivery has exactly one of environmentBranch and tag."
   tag: String
   state: DeliveryState!
 }
@@ -14561,7 +14561,7 @@ type Environment {
   target: PrincipalRef!
   "The branch's short name; null for an environment that delivers tags, which has no branch."
   branch: String
-  "The tag an environment that delivers tags was last given, which its next delivery runs; null for a branch's environment, and before its first tag."
+  "The tag an environment that delivers tags was last given, which its next delivery runs; null for a branch's environment. An environment has exactly one of branch and tag."
   tag: String
   "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private."
   clusterSecretID: ID
@@ -14743,7 +14743,7 @@ type Delivery {
   target: String!
   "Its environment's branch; null for a delivery of a tag."
   branch: String
-  "The tag it delivers, for an environment that delivers tags; null for a branch's delivery. A delivery has a branch or a tag, never both; a teardown of an environment no tag reached has neither."
+  "The tag it delivers, for an environment that delivers tags; null for a branch's delivery. A delivery has exactly one of branch and tag."
   tag: String
   kind: DeliveryKind!
   "The commit it delivers; null for a teardown."
