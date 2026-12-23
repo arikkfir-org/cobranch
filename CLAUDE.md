@@ -125,7 +125,7 @@
   (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Images at full size"). When
   the code needs what the file lacks (a state, an empty or error screen), the file gets it first; a forced divergence
   is said in the pull request and corrected in the file in the same unit of work.
-- Cobranch's pages are in `docs/cobranch/`, and nothing publishes them for now: read them here. The designs are in
+- Cobranch's pages are in `docs/cobranch/`, and every merge into `main` publishes them to the docs site. The designs are in
   `designs/`, MDX pages (`<name>.mdx`) whose components are in `designs/components/` (`index.js` lists
   them; `Flow` and `Sequence` draw a diagram from its data, which `diagrams.js` describes), and walk-throughs of the codebase in `walkthroughs/` (HTML pages that share `walkthrough.css` and
   `walkthrough.js`, which draws their diagrams). A change keeps those it touches true, in the same pull request.

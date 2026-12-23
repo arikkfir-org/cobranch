@@ -35,6 +35,7 @@ jobs:
             runAsUser: 0
             runAsNonRoot: false
             capabilities:
+              drop: [ALL]
               add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
           volumeMounts: &go-cache-mount
             - {name: go-cache, mountPath: /go-cache}
@@ -279,11 +280,12 @@ jobs:
             - -ec
             - >-
               exec /kaniko/executor --context=dir:///workspace --dockerfile=Dockerfile
-              --build-arg=VERSION="$(echo "$COBRANCH_SHA" | cut -c1-7)" --no-push --oci-layout-path=/images/cobranch
+              --build-arg=VERSION="$(echo "$COBRANCH_SHA" | cut -c1-7)" --no-push --registry-mirror=mirror.gcr.io --oci-layout-path=/images/cobranch
           securityContext: &kaniko
             runAsUser: 0
             runAsNonRoot: false
             capabilities:
+              drop: [ALL]
               add: [CHOWN, DAC_OVERRIDE, FOWNER, SETFCAP, SETGID, SETUID]
           volumeMounts:
             - {name: go-cache, mountPath: /go/pkg/mod, subPath: mod}
@@ -297,6 +299,7 @@ jobs:
             - --context=dir:///workspace/web/console
             - --dockerfile=/workspace/web/console/Dockerfile
             - --no-push
+            - --registry-mirror=mirror.gcr.io
             - --oci-layout-path=/images/cobranch-console
           securityContext: *kaniko
           resources: &site-resources
@@ -308,6 +311,7 @@ jobs:
             - --context=dir:///workspace/web
             - --dockerfile=/workspace/web/back-office/Dockerfile
             - --no-push
+            - --registry-mirror=mirror.gcr.io
             - --oci-layout-path=/images/cobranch-back-office
           securityContext: *kaniko
           resources: *site-resources
@@ -369,14 +373,7 @@ jobs:
             limits: {memory: 8Gi}
         - name: compile
           image: docker.io/library/golang:1.27.1
-          command:
-            - sh
-            - -c
-            - |
-              GOCACHE=/go-cache/generate go generate ./...
-              GOCACHE=/go-cache/build CGO_ENABLED=0 go build -trimpath -o /tmp/bin/ ./cmd/...
-              GOCACHE=/go-cache/race go test -race -count=1 -run '^$' -exec /bin/true ./...
-              true
+          command: [sh, ci/go-cache-warm.sh]
           env:
             - *gomodcache
             - *gotoolchain

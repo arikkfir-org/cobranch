@@ -7,12 +7,12 @@ source: <https://github.com/arikkfir-org/cobranch>.
 
 ## Install
 
-Every version is published to `oci://me-west1-docker.pkg.dev/arikkfir/cobranch/charts/cobranch`, readable by anyone,
-beside its images; the chart's version, its app version and its images' tag are one, such as `1.2.3`
-([releases](https://github.com/arikkfir-org/cobranch/releases)).
+The chart is published to `oci://me-west1-docker.pkg.dev/arikkfir/cobranch/charts/cobranch`, readable by anyone,
+beside its images; the chart's version, its app version and its images' tag are one. `0.0.1` is the one version
+published, and nothing publishes another for now.
 
 ```bash
-helm install cobranch oci://me-west1-docker.pkg.dev/arikkfir/cobranch/charts/cobranch --version 1.2.3 \
+helm install cobranch oci://me-west1-docker.pkg.dev/arikkfir/cobranch/charts/cobranch --version 0.0.1 \
   --namespace cobranch --create-namespace
 helm test cobranch --namespace cobranch
 ```

@@ -41,7 +41,7 @@ One repository holds every part of Cobranch, laid out as the [technical architec
 ## Development
 
 Go 1.27, [golangci-lint](https://golangci-lint.run) 2.15 and a PostgreSQL 18 server for the tests that need one (each
-makes its own database there; without `COBRANCH_TEST_DATABASE_URL` they are skipped). The cluster adapter's tests also start a throwaway API server, from the `kube-apiserver` and `etcd` binaries in the directory `COBRANCH_TEST_KUBE_ASSETS` names, which `.tekton/scripts/kube-assets.sh` downloads into `.ci/kube` on Linux, at the versions CI pins; without it they are skipped:
+makes its own database there; without `COBRANCH_TEST_DATABASE_URL` they are skipped). The cluster adapter's tests also start a throwaway API server, from the `kube-apiserver` and `etcd` binaries in the directory `COBRANCH_TEST_KUBE_ASSETS` names, which `ci/kube-assets.sh` downloads into `.ci/kube` on Linux, at the versions CI pins; without it they are skipped:
 
 ```bash
 docker run -d --name cobranch-postgres -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18.6-alpine
@@ -109,16 +109,16 @@ The repository lives on [cobranch.app](https://cobranch.app/kfirs/cobranch), and
 
 ## Installing
 
-Install a version of the chart, which is published beside its images; its guide,
+Install the chart, which is published beside its images; its guide,
 [`chart/cobranch/README.md`](chart/cobranch/README.md), covers the values and upgrades:
 
 ```bash
-helm install cobranch oci://me-west1-docker.pkg.dev/arikkfir/cobranch/charts/cobranch --version 1.2.3 \
+helm install cobranch oci://me-west1-docker.pkg.dev/arikkfir/cobranch/charts/cobranch --version 0.0.1 \
   --namespace cobranch --create-namespace
 helm test cobranch --namespace cobranch
 ```
 
-Nothing publishes a version, `1.2.3`, for now ([Releases](docs/cobranch/designs/repository.mdx#releases)). Every merge into `main` publishes images `cobranch`,
+`0.0.1` is the one version published, and nothing publishes another for now ([Releases](docs/cobranch/designs/repository.mdx#releases)). Every merge into `main` publishes images `cobranch`,
 `cobranch-console` and `cobranch-back-office` of every commit of `main` to `me-west1-docker.pkg.dev/arikkfir/cobranch`, tagged with the commit's
 first seven characters. To follow `main`, install the chart from a checkout with its commit's images:
 
