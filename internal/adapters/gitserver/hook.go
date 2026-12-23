@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"gocloud.dev/blob"
 
+	objectstore "cobranch.dev/internal/adapters/blob"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/publication"
 	"cobranch.dev/internal/services/repos"
@@ -372,7 +373,7 @@ func putPack(ctx context.Context, bucket *blob.Bucket, repoID uuid.UUID, name st
 	pack := git.Pack{Name: name, UploadID: uuid.Must(uuid.NewV7()), Objects: objects}
 	var storedBytes int64
 	for _, suffix := range packFiles {
-		n, err := upload(ctx, bucket, packKey(repoID, pack.UploadID, name+suffix), at(name+suffix))
+		n, err := upload(ctx, bucket, objectstore.PackKey(repoID, pack.UploadID, name+suffix), at(name+suffix))
 		if err != nil {
 			return git.Pack{}, 0, err
 		}

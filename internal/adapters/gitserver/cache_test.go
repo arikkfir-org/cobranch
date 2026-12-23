@@ -34,7 +34,7 @@ func newTestCache(t *testing.T, limit int64, packs map[uuid.UUID][]string) (*cac
 	for repo, names := range packs {
 		for _, name := range names {
 			for suffix, content := range map[string]string{".idx": "index", ".pack": "packs"} {
-				if err := bucket.WriteAll(t.Context(), packKey(repo, testUpload, name+suffix), []byte(content), nil); err != nil {
+				if err := bucket.WriteAll(t.Context(), blob.PackKey(repo, testUpload, name+suffix), []byte(content), nil); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -67,7 +67,7 @@ func TestCacheLink(t *testing.T) {
 	linkInto(t, c, a, "pack-1")
 	// Once cached, a pack no longer needs the bucket.
 	for _, suffix := range packFiles {
-		if err := bucket.Delete(t.Context(), packKey(a, testUpload, "pack-1"+suffix)); err != nil {
+		if err := bucket.Delete(t.Context(), blob.PackKey(a, testUpload, "pack-1"+suffix)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -147,32 +147,6 @@ func TestCacheAtOnce(t *testing.T) {
 	wg.Wait()
 	if c.size != 10 {
 		t.Errorf("the cache counts %d bytes after eight links at once, want the pack's 10", c.size)
-	}
-}
-
-func TestParsePackKey(t *testing.T) {
-	repo, upload := uuid.New(), uuid.New()
-	tests := []struct {
-		name   string
-		key    string
-		wantOK bool
-	}{
-		{name: "a pack's index", key: packKey(repo, upload, "pack-1.idx"), wantOK: true},
-		{name: "a pack", key: packKey(repo, upload, "pack-1.pack"), wantOK: true},
-		{name: "an upload without a file", key: packKey(repo, upload, "")},
-		{name: "a file deeper down", key: packKey(repo, upload, "x/pack-1.pack")},
-		{name: "a repository's directory", key: "git/" + repo.String() + "/pack-1.pack"},
-		{name: "an upload that isn't one", key: "git/" + repo.String() + "/upload/pack-1.pack"},
-		{name: "a repository that isn't one", key: "git/website/" + upload.String() + "/pack-1.pack"},
-		{name: "another prefix", key: "blobs/" + repo.String() + "/" + upload.String() + "/pack-1.pack"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gotRepo, gotUpload, ok := parsePackKey(tt.key)
-			if ok != tt.wantOK || (ok && (gotRepo != repo || gotUpload != upload)) {
-				t.Errorf("parsePackKey(%q) = %s, %s, %t, want %s, %s, %t", tt.key, gotRepo, gotUpload, ok, repo, upload, tt.wantOK)
-			}
-		})
 	}
 }
 
