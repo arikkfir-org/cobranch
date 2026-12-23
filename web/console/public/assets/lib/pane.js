@@ -87,6 +87,8 @@ export function converse(subject, ask) {
     if (!pinned || !shownSubject) shownSubject = s;
     if (s.chat && /^#(thread|message)-/.test(location.hash)) return openLinked();
     if (!pane.hidden) draw();
+    // A conversation drawn already forgets the message a link named, once the address names none.
+    pane.querySelector(".app-pane-conversation")?.reveal();
   });
 }
 

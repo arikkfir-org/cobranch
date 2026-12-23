@@ -1,10 +1,10 @@
 // Tests of opening a message's link (#message-<id>), in the conversation pane (lib/chat.js conversation) and on the lines
 // of a branch's diff (lib/diff.js, lib/diffthreads.js): the thread that holds the message opens, resolved or outdated
 // too, the message comes into view, unfolded from a file Hide viewed hides, and is marked; a message the conversation
-// doesn't hold says so. A link the address names after the pane drew moves the mark, a Markdown file's thread shows
-// its lines without changing the viewer's view, and a link to a branch only archived opens it, on the tab and at the
-// message the link names (pages/repo/branches.js noLiveBranch). And Copy link, which copies the link the API answers.
-// Run with `node --test web/console/tests/`.
+// doesn't hold says so. A link the address names after the pane drew moves the mark, or clears it and the banner once it
+// names none, a Markdown file's thread shows its lines without changing the viewer's view, and a link to a branch only
+// archived opens it, on the tab and at the message the link names (pages/repo/branches.js noLiveBranch). And Copy link,
+// which copies the link the API answers. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -131,6 +131,7 @@ globalThis.fetch = (url) => {
 const { conversation } = await import("../public/assets/lib/chat.js");
 const { diffView } = await import("../public/assets/lib/diff.js");
 const { noLiveBranch } = await import("../public/assets/pages/repo/branches.js");
+const { converse, paneElement, setOpen } = await import("../public/assets/lib/pane.js");
 
 // addressing sets the page's address to one with anchor hash, a new address each time; opening, to the link of message
 // id.
@@ -202,11 +203,19 @@ test("opening a message's link on a branch's changes", async (t) => {
   }
 });
 
+// linkShown is what the messages marked say, and whether the pane says the message a link names isn't there.
+const linkShown = (el) => ({ marked: all(el, hasClass("chat-message-linked")).map((m) => textOf(find(m, (p) => p.tagName === "p"))),
+  missing: !!find(el, (b) => hasClass("banner-info")(b) && !b.hidden) });
+
 test("a link the address names after the pane drew moves the mark", async (t) => {
   const cases = [
-    { name: "another message's link marks it, and only it", from: "#message-t1m1", to: "#message-t1m2", want: ["About t1m2."] },
-    { name: "a thread's link marks no message", from: "#message-t1m1", to: "#thread-t1", want: [] },
-    { name: "a message's link marks it in a conversation drawn without one", from: "", to: "#message-t1m2", want: ["About t1m2."] },
+    { name: "another message's link marks it, and only it", from: "#message-t1m1", to: "#message-t1m2", want: { marked: ["About t1m2."], missing: false } },
+    { name: "a thread's link marks no message", from: "#message-t1m1", to: "#thread-t1", want: { marked: [], missing: false } },
+    { name: "a message's link marks it in a conversation drawn without one", from: "", to: "#message-t1m2", want: { marked: ["About t1m2."], missing: false } },
+    { name: "a message's link after one the conversation doesn't hold hides the banner", from: "#message-gone", to: "#message-t1m2",
+      want: { marked: ["About t1m2."], missing: false } },
+    { name: "an address without a link marks nothing", from: "#message-t1m1", to: "", want: { marked: [], missing: false } },
+    { name: "an address without a link hides the banner", from: "#message-gone", to: "", want: { marked: [], missing: false } },
   ];
   for (const c of cases) {
     await t.test(c.name, async () => {
@@ -216,7 +225,29 @@ test("a link the address names after the pane drew moves the mark", async (t) =>
       for (let i = 0; i < 5; i++) await tick();
       addressing(c.to);
       await el.reveal();
-      assert.deepEqual(all(el, hasClass("chat-message-linked")).map((m) => textOf(find(m, (p) => p.tagName === "p"))), c.want);
+      assert.deepEqual(linkShown(el), c.want);
+    });
+  }
+});
+
+test("the pane forgets the message a link named once the page's address names none", async (t) => {
+  const cases = [
+    { name: "the message marked", from: "#message-t1m1", want: { marked: [], missing: false } },
+    { name: "the banner a message the conversation doesn't hold showed", from: "#message-gone", want: { marked: [], missing: false } },
+  ];
+  setOpen(true);
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      pages = [[thread("t1")]];
+      // Each case's own conversation, which the pane draws anew.
+      const page = { ...subject, key: subject.key + c.from };
+      addressing(c.from);
+      converse(page);
+      for (let i = 0; i < 8; i++) await tick();
+      addressing("");
+      converse(page);
+      for (let i = 0; i < 3; i++) await tick();
+      assert.deepEqual(linkShown(paneElement()), c.want);
     });
   }
 });
