@@ -160,7 +160,7 @@ first, under Helm and Argo CD alike.
 ![A migration Job runs before the new pods; old pods keep working](architecture/upgrades.svg)
 
 - **Pods wait for their schema.** A pod starts once the schema has every migration it has, and stays unready until then.
-- **Rollouts wait as long as the migration.** Under Helm the new pods wait for the release's images with the Job, so each Deployment's progress deadline is the Job's (`migrate.activeDeadlineSeconds`), never less than Kubernetes' 600 seconds, and raising one raises both. Rejected: a deadline of the Deployments' own, which an operator who raised only the migration's would leave at 600 seconds, failing each rollout and Helm's wait with it while the images were still on their way.
+- **Rollouts wait as long as the migration.** Under Helm the new pods wait for the release's images with the Job, so each Deployment's progress deadline is the Job's (`migrate.activeDeadlineSeconds`), never less than Kubernetes' 600 seconds, and raising one raises both; the seed Job, which waits for the servers, runs as long. Rejected: a deadline of the Deployments' own, which an operator who raised only the migration's would leave at 600 seconds, failing each rollout and Helm's wait with it while the images were still on their way.
 - **Removals wait a release.** A release adds columns and tables first, and stops reading old ones; a later release
   drops what neither it nor the release before it reads. So a rollback goes back one release at most.
 - **Long backfills are tasks.** A data migration too long for the Job runs afterwards as a controller task, in batches

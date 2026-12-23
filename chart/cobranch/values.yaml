@@ -616,10 +616,10 @@ delivery:
 # The Job that migrates the database before the servers of a new version roll out.
 migrate:
   # How long it may wait for the database and migrate, after which it fails. Every Deployment may take as long to roll
-  # out, never less than Kubernetes' 600 seconds (its progressDeadlineSeconds): a new pod waits for the release's
-  # images with this Job, and a server's stays unready until the Job is done. Raise this alone to let an upgrade wait
-  # for images that land late: a deadline of the rollouts' own would have to be raised with it, or fail them at 600
-  # seconds.
+  # out, never less than Kubernetes' 600 seconds (its progressDeadlineSeconds), and the seed Job as long to run: a new
+  # pod waits for the release's images with this Job, and a server's stays unready until the Job is done. Raise this
+  # alone to let an upgrade wait for images that land late: a deadline of the rollouts' own would have to be raised
+  # with it, or fail them at 600 seconds.
   activeDeadlineSeconds: 600
   resources:
     requests:
