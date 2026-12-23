@@ -31,27 +31,38 @@ func TestContracts(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reading the contract: %v", err)
 			}
-			var operations []string
-			for _, item := range spec.Paths.Map() {
-				for _, operation := range item.Operations() {
-					// The server names each handler after its operation's ID, with a capital.
-					operations = append(operations, strings.ToUpper(operation.OperationID[:1])+operation.OperationID[1:])
-				}
+			operations, handlers := handlerNames(spec), methodNames(test.server)
+			for _, name := range missing(operations, handlers) {
+				t.Errorf("operation %s has no handler", name)
 			}
-			var handlers []string
-			for i := range test.server.NumMethod() {
-				handlers = append(handlers, test.server.Method(i).Name)
-			}
-			for _, operation := range operations {
-				if !slices.Contains(handlers, operation) {
-					t.Errorf("operation %s has no handler", operation)
-				}
-			}
-			for _, handler := range handlers {
-				if !slices.Contains(operations, handler) {
-					t.Errorf("handler %s has no operation", handler)
-				}
+			for _, name := range missing(handlers, operations) {
+				t.Errorf("handler %s has no operation", name)
 			}
 		})
 	}
+}
+
+// handlerNames are the names the server gives the handlers of spec's operations: each operation's ID, with a capital.
+func handlerNames(spec *openapi3.T) []string {
+	var names []string
+	for _, item := range spec.Paths.Map() {
+		for _, operation := range item.Operations() {
+			names = append(names, strings.ToUpper(operation.OperationID[:1])+operation.OperationID[1:])
+		}
+	}
+	return names
+}
+
+// methodNames are the names of server's methods.
+func methodNames(server reflect.Type) []string {
+	names := make([]string, 0, server.NumMethod())
+	for i := range server.NumMethod() {
+		names = append(names, server.Method(i).Name)
+	}
+	return names
+}
+
+// missing are the names in names that others lacks.
+func missing(names, others []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return slices.Contains(others, name) })
 }
