@@ -314,8 +314,8 @@ makes every page live, a group of pages a slice. The organization switcher was f
   the shell asks past a change for which `same(data)` answers true, counting the tabs again and drawing nothing
   else: a branch's files follow the repository's branches, and draw again only once their own branch moves
   (`lib/listchange.js`), so a push to another branch, and each change of its status after, leaves the page as it is
-  ([ENG-545](https://linear.app/arikkfir/issue/ENG-545)). Settings · General follows the repository itself, which the shell read for the route, and
-  shows the route anew once it changes, its heading with it.
+  ([ENG-545](https://linear.app/arikkfir/issue/ENG-545)). Settings · General follows the repository itself, and the shell
+  shows the route anew once anything that page follows changes, its heading with it.
 
 | Page | Follows | Woken by changes to |
 | --- | --- | --- |
@@ -332,7 +332,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
 | Overview | Its figures over the period | `memberships`, `repositories`, `agents`, `branches`, `pushes`, `issues`, `agent_tasks`, `task_spend`, `icon_spend`, `job_runs` |
 | Activity | Branches that need the viewer, repositories, agents and their tasks at work, what happened | `branches`, `annotations`, `reviews`, `pushes`, `repositories`, `agents`, `agent_tasks`, `deliveries`, `mirrors` (a mirror that drifted or began to fail) |
 | Repositories, and the sidebar's | Repositories, each with its branches, main's status, last push and whether a job run or delivery of its runs (its dot pulses), and its icon | `repositories`, `branches`, `annotations`, `pushes`, `grants`, `job_runs`, `deliveries`, `repository_icons` |
-| Agents, an agent's page, Agents · Activity, and the sidebar's agents | Agents, and their tasks | `agents`, `agent_tasks`, `task_spend`, `grants` |
+| Agents, a repository's Agents, an agent's page, Agents · Activity, and the sidebar's agents | Agents, and their tasks | `agents`, `agent_tasks`, `task_spend`, `grants` |
 | Artifacts, and the sidebar's | Artifacts the viewer may list or read | `artifacts`, `grants` |
 | Issues, a repository's Issues, and the sidebar's | The first page of issues the filters match, with the tabs' counts | `issues` (a label renamed touches its issues), `agent_tasks`, `branches`, `branch_issues` |
 | An issue's page | The issue, its activity and its linked branches; its comments follow in the conversation pane | `issues`, `branch_issues` (a branch linked or unlinked), `agent_tasks` (a task's progress), `branches` |

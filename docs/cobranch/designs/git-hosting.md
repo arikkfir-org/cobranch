@@ -77,13 +77,14 @@ A rename, in either state, keeps the old slug as a redirect until another reposi
   names `refs/heads/main` from the start, whatever the first push creates.
 - **SHA-1 for now.** The schema keeps SHAs as `bytea` and each repository's object format, so SHA-256 repositories
   arrive without a migration of the data.
-- **Deleting one** takes `repo.manage` there, through the API alone ([below](#deleting-one)).
+- **Deleting one** takes `repo.manage` there ([below](#deleting-one)).
 
 ### Deleting one
 
-**Proposed** ([ENG-366](https://linear.app/arikkfir/issue/ENG-366)): whoever manages a repository deletes it through the
-API, as an Owner [deletes an organization](sign-in-and-organizations.md#deleting-one). It is gone for everyone at once;
-its rows go once what it runs elsewhere is torn down. The Console has no button for it yet.
+**Proposed** ([ENG-366](https://linear.app/arikkfir/issue/ENG-366), [ENG-600](https://linear.app/arikkfir/issue/ENG-600)):
+whoever manages a repository deletes it from its Settings · General's Danger zone or through the API, as an Owner
+[deletes an organization](sign-in-and-organizations.md#deleting-one). It is gone for everyone at once; its rows go once
+what it runs elsewhere is torn down.
 
 **Deleting a repository takes it from everyone at once, and its rows once its environments are torn down**
 
@@ -120,6 +121,10 @@ There is no undo, and a Deleting repository's slug is free at once: a new reposi
 - **Who.** `repo.manage` on the repository: its Maintainers and the organization's Owners. REST's
   `DELETE /v1/orgs/{org}/repos/{repo}` takes its ETag in `If-Match` (`*` for any; `428` without one, `412` once it
   changed) and answers `204`; GraphQL's `deleteRepository(id)` answers `true`. Whoever may not read it gets `404`.
+- **In the Console** the Danger zone shows only to them. Its dialog says what goes and what stays, waits for the
+  repository's URL name to be typed, and deletes the version the page read, then opens the organization's page. A
+  refusal, for Terraform roots or a change meanwhile, shows there in the API's words and deletes nothing; the page then
+  reads the repository again by itself, so a second try is at its new version.
 - **At once, in one transaction** that locks its organization's row first, then its own, the repository becomes
   Deleting: its slug and old slugs are free, every grant on it goes, its waiting, queued and running runs and tasks are
   cancelled, and its deliveries that haven't started applying. From here on nothing reaches it: every check of a

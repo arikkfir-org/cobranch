@@ -93,7 +93,8 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   }
   const still = () => main.isConnected;
   // draw draws the page's sections, then follows the lists they read; a page drawn again counts its tabs again too, and
-  // one whose repository is gone meanwhile shows the route anew, which says so. A list the page follows once drawn (its
+  // one whose repository is gone meanwhile shows the route anew, which says so, as one that follows the repository itself
+  // always does, since its heading shows it too. A list the page follows once drawn (its
   // filter typed, which reads its first page anew) takes the place of the one it followed at that path, whatever its
   // query, and the page follows them anew; one a page drawn since follows is no longer its own, and is dropped.
   let drawing = 0;
@@ -102,7 +103,7 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
     const lists = new Map();
     let drawn = false;
     const followAll = () => followLists([...lists.values()], still,
-      () => drawAgain(() => draw(true).catch((err) => { if (err.status !== 404) throw err; render(); }), still), { gone: true });
+      () => drawAgain(() => lists.has(path) ? render() : draw(true).catch((err) => { if (err.status !== 404) throw err; render(); }), still), { gone: true });
     const follow = (path, tag, same) => {
       const at = path.split("?")[0];
       if (!tag || generation !== drawing || (lists.get(at)?.[0] === path && lists.get(at)[1] === tag)) return;
