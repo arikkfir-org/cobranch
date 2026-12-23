@@ -91,20 +91,44 @@ func (q *Queries) BranchArchived(ctx context.Context, id uuid.UUID) (bool, error
 	return archived, err
 }
 
-const branchHead = `-- name: BranchHead :one
-SELECT head, (archived_at IS NOT NULL)::boolean AS archived FROM branches WHERE id = $1
+const branchChatSubject = `-- name: BranchChatSubject :one
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug,
+    c.author_id AS head_author_id, p.pusher_id AS head_pusher_id
+FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+LEFT JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head LEFT JOIN pushes p ON p.id = c.first_push_id
+WHERE b.id = $1
 `
 
-type BranchHeadRow struct {
-	Head     string
-	Archived bool
+type BranchChatSubjectRow struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	Name         string
+	Head         string
+	Archived     bool
+	RepoSlug     string
+	OrgSlug      string
+	HeadAuthorID *uuid.UUID
+	HeadPusherID *uuid.UUID
 }
 
-// BranchHead finds the object a branch is at, and whether it is archived.
-func (q *Queries) BranchHead(ctx context.Context, id uuid.UUID) (BranchHeadRow, error) {
-	row := q.db.QueryRow(ctx, branchHead, id)
-	var i BranchHeadRow
-	err := row.Scan(&i.Head, &i.Archived)
+// BranchChatSubject finds a branch by its ID, live or archived, as the subject of its chat, as ChatSubject finds one by
+// name.
+func (q *Queries) BranchChatSubject(ctx context.Context, id uuid.UUID) (BranchChatSubjectRow, error) {
+	row := q.db.QueryRow(ctx, branchChatSubject, id)
+	var i BranchChatSubjectRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.Name,
+		&i.Head,
+		&i.Archived,
+		&i.RepoSlug,
+		&i.OrgSlug,
+		&i.HeadAuthorID,
+		&i.HeadPusherID,
+	)
 	return i, err
 }
 

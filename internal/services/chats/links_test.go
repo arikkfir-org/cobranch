@@ -84,32 +84,44 @@ func TestMessageURLs(t *testing.T) {
 	}
 }
 
-// TestUpdateURLs checks that an update names its message by its branch as it is now: by its ID once it is archived,
-// though the viewer follows the chat they read while it was live.
+// TestUpdateURLs checks that an update names its message by its branch as it is now, though the viewer follows the
+// chat they read before: by its ID once it is archived, and by its name and its repository's slug now.
 func TestUpdateURLs(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name     string
-		archived bool
+		name string
+		// change changes the branch after the viewer read its chat, and answers the page its messages are on then.
+		change func(f *fixture) string
 	}{
-		{name: "a live branch"},
-		{name: "a branch archived meanwhile", archived: true},
+		{name: "a live branch", change: func(*fixture) string { return "acme/website/branches/feature" }},
+		{name: "a branch archived meanwhile", change: func(f *fixture) string {
+			f.store.Archive(f.feature.BranchID)
+			return "acme/website/archived/" + f.feature.BranchID.String()
+		}},
+		{name: "a branch restored under another name", change: func(f *fixture) string {
+			restored := f.feature
+			restored.Branch = "feature-2"
+			f.store.SetBranch(restored)
+			return "acme/website/branches/feature-2"
+		}},
+		{name: "a repository whose slug changed", change: func(f *fixture) string {
+			moved := f.feature
+			moved.RepoSlug = "site"
+			f.store.SetBranch(moved)
+			return "acme/site/branches/feature"
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
 			f.start(t, f.dev, "Hi")
-			page := "branches/feature"
-			if tt.archived {
-				f.store.Archive(f.feature.BranchID)
-				page = "archived/" + f.feature.BranchID.String()
-			}
+			page := tt.change(f)
 			list, err := f.service.Updates(context.Background(), f.rae, f.feature, 0, 0)
 			if err != nil || len(list) != 1 || list[0].Message == nil {
 				t.Fatalf("Updates() = %+v, %v; want the thread started", list, err)
 			}
-			if want := "/acme/website/" + page + "#message-" + list[0].Message.ID.String(); list[0].Message.URL != want {
+			if want := "/" + page + "#message-" + list[0].Message.ID.String(); list[0].Message.URL != want {
 				t.Errorf("URL = %q, want %q", list[0].Message.URL, want)
 			}
 		})

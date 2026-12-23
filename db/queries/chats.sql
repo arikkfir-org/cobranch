@@ -182,9 +182,14 @@ RETURNING *;
 -- name: TouchChatThread :exec
 UPDATE chat_threads SET version = version + 1 WHERE id = @id;
 
--- BranchHead finds the object a branch is at, and whether it is archived.
--- name: BranchHead :one
-SELECT head, (archived_at IS NOT NULL)::boolean AS archived FROM branches WHERE id = $1;
+-- BranchChatSubject finds a branch by its ID, live or archived, as the subject of its chat, as ChatSubject finds one by
+-- name.
+-- name: BranchChatSubject :one
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug,
+    c.author_id AS head_author_id, p.pusher_id AS head_pusher_id
+FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+LEFT JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head LEFT JOIN pushes p ON p.id = c.first_push_id
+WHERE b.id = $1;
 
 -- BranchArchived reports whether a branch is archived.
 -- name: BranchArchived :one

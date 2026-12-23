@@ -57,17 +57,44 @@ func TestChatStoreSubject(t *testing.T) {
 	if _, err := f.s.Subject(ctx, f.website.ID, "nothing"); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("Subject(nothing) = %v, want %v", err, repos.ErrNotFound)
 	}
-	if head, archived, err := f.s.Head(ctx, f.feature.BranchID); err != nil || head != shaC || archived {
-		t.Errorf("Head() = %q, %v, %v; want %s, live", head, archived, err, shaC)
-	}
-	if head, archived, err := f.s.Head(ctx, old.BranchID); err != nil || head != shaA || !archived {
-		t.Errorf("Head(old) = %q, %v, %v; want %s, archived", head, archived, err, shaA)
-	}
 	if held, err := f.s.HasCommit(ctx, f.website.ID, shaB); err != nil || !held {
 		t.Errorf("HasCommit(b) = %v, %v", held, err)
 	}
 	if held, err := f.s.HasCommit(ctx, f.secret.ID, shaB); err != nil || held {
 		t.Errorf("HasCommit(another repository's) = %v, %v", held, err)
+	}
+}
+
+func TestChatStoreBranch(t *testing.T) {
+	t.Parallel()
+	f := newChatFixture(t)
+	ctx := context.Background()
+	old, err := f.s.Subject(ctx, f.website.ID, "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A branch's ID finds it, live or archived, as its name does.
+	tests := []struct {
+		name    string
+		id      uuid.UUID
+		want    chats.Subject
+		wantErr error
+	}{
+		{name: "a live branch", id: f.feature.BranchID, want: f.feature},
+		{name: "an archived branch", id: old.BranchID, want: old},
+		{name: "a branch never pushed", id: v7(), wantErr: repos.ErrNotFound},
+	}
+	for _, tt := range tests {
+		if got, err := f.s.Branch(ctx, tt.id); !errors.Is(err, tt.wantErr) || got != tt.want {
+			t.Errorf("%s: Branch() = %+v, %v; want %+v, %v", tt.name, got, err, tt.want, tt.wantErr)
+		}
+	}
+	// It finds the branch under the name it has now, as one restored under another name has.
+	if _, err := f.pool.Exec(ctx, "UPDATE branches SET name = 'renamed' WHERE id = $1", f.feature.BranchID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.s.Branch(ctx, f.feature.BranchID); err != nil || got.Branch != "renamed" {
+		t.Errorf("Branch(renamed) = %+v, %v; want it named renamed", got, err)
 	}
 }
 

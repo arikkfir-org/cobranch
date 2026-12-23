@@ -70,7 +70,7 @@ func NewStore() *Store {
 }
 
 // SetBranch makes subj's branch live at its head in its repository, and the repository hold the head, and answers
-// subj with a branch ID when it had none.
+// subj with a branch ID when it had none. A branch it holds already under another name is renamed.
 func (s *Store) SetBranch(subj chats.Subject) chats.Subject {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -80,6 +80,7 @@ func (s *Store) SetBranch(subj chats.Subject) chats.Subject {
 	if s.branches[subj.RepoID] == nil {
 		s.branches[subj.RepoID] = map[string]chats.Subject{}
 	}
+	maps.DeleteFunc(s.branches[subj.RepoID], func(_ string, b chats.Subject) bool { return b.BranchID == subj.BranchID })
 	s.branches[subj.RepoID][subj.Branch] = subj
 	s.heads[subj.BranchID] = subj.Head
 	s.addCommit(subj.RepoID, subj.Head)
@@ -265,15 +266,19 @@ func (s *Store) Conversation(_ context.Context, owner, orgID, repoID, agentID uu
 	return subj, nil
 }
 
-// Head finds the object a branch is at now, and whether it is archived, or repos.ErrNotFound.
-func (s *Store) Head(_ context.Context, branchID uuid.UUID) (string, bool, error) {
+// Branch finds a branch by its ID, live or archived, as a chat's subject as it is now, or repos.ErrNotFound.
+func (s *Store) Branch(_ context.Context, branchID uuid.UUID) (chats.Subject, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	head, ok := s.heads[branchID]
-	if !ok {
-		return "", false, repos.ErrNotFound
+	for _, named := range s.branches {
+		for _, subj := range named {
+			if subj.BranchID == branchID {
+				subj.Head, subj.Archived = s.heads[branchID], s.archived[branchID]
+				return subj, nil
+			}
+		}
 	}
-	return head, s.archived[branchID], nil
+	return chats.Subject{}, repos.ErrNotFound
 }
 
 // HasCommit reports whether the repository holds a commit.

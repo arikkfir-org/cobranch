@@ -335,8 +335,9 @@ for the app shell and its pane ([ENG-255](https://linear.app/arikkfir/issue/ENG-
   back deletes the tasks asked in chats, then the columns and the kinds.
 - **The second pull request** changes how tasks are listed and who reads them, after telling the agents' slice; the
   third waits for the app shell.
-- **Links to messages** come in two pull requests: the API's `url` first, which nothing reads yet, then the Console's
-  Copy link and opening a link. Every server already reads the chart's `urls.console`; nothing to configure.
+- **Links to messages** come in two pull requests: the Console's Copy link and opening a link first, which shows Copy
+  link only on a message the API gives a `url`, then the API's `url`. Every server already reads the chart's
+  `urls.console`; nothing to configure.
 
 ## Open questions
 
