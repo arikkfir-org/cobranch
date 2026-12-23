@@ -20,6 +20,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "2"
 spec:
   replicas: {{ $values.replicas }}
+  progressDeadlineSeconds: {{ include "cobranch.progressDeadlineSeconds" $root }}
   selector:
     matchLabels:
       {{- include "cobranch.selectorLabels" $component | nindent 6 }}

@@ -28,6 +28,7 @@ spec:
   {{- if hasKey $values "replicas" }}
   replicas: {{ $values.replicas }}
   {{- end }}
+  progressDeadlineSeconds: {{ include "cobranch.progressDeadlineSeconds" $root }}
   selector:
     matchLabels:
       {{- include "cobranch.selectorLabels" $component | nindent 6 }}

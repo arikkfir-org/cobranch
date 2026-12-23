@@ -228,6 +228,14 @@ template:
         securityContext:
           {{- include "cobranch.containerSecurityContext" . | nindent 10 }}
 {{- end -}}
+
+{{/* How long a Deployment's rollout may go without progress before Kubernetes calls it failed: as long as the migrate
+Job may run, and never less than Kubernetes' own 600 seconds. A new pod waits for the release's images with the Job,
+and a server's stays unready until the Job is done, so a rollout may take as long as the migration may. */}}
+{{- define "cobranch.progressDeadlineSeconds" -}}
+{{- max 600 .Values.migrate.activeDeadlineSeconds }}
+{{- end -}}
+
 {{/* The workloads' public URLs, which every server reads: where the Console's pages find each API, and together the
 hosts the session cookie is set for. */}}
 {{- define "cobranch.urlsEnv" -}}
