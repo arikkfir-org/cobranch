@@ -64,7 +64,7 @@ func chatThread(t chats.Thread) ChatThread {
 }
 
 func chatMessage(m chats.Message) ChatMessage {
-	out := ChatMessage{Id: m.ID, ThreadID: m.ThreadID, Body: m.Body, Html: m.HTML, Author: principal(m.Author), CreatedAt: m.CreatedAt.UTC(),
+	out := ChatMessage{Id: m.ID, ThreadID: m.ThreadID, Url: m.URL, Body: m.Body, Html: m.HTML, Author: principal(m.Author), CreatedAt: m.CreatedAt.UTC(),
 		DeletedBy: principal(m.DeletedBy), Version: m.Version}
 	if m.EditedAt != nil {
 		at := m.EditedAt.UTC()

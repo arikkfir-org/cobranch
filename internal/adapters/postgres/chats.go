@@ -133,16 +133,17 @@ func (s *ChatStore) Conversation(ctx context.Context, owner, orgID, repoID, agen
 	return subj, nil
 }
 
-// Head finds the object a branch is at now, deleted or not, or repos.ErrNotFound (chats.Store).
-func (s *ChatStore) Head(ctx context.Context, branchID uuid.UUID) (string, error) {
-	head, err := s.db.Of(Branches, branchID).BranchHead(ctx, branchID)
+// Branch finds a branch by its ID, live or archived, as a chat's subject as it is now, or repos.ErrNotFound
+// (chats.Store).
+func (s *ChatStore) Branch(ctx context.Context, branchID uuid.UUID) (chats.Subject, error) {
+	row, err := s.db.Of(Branches, branchID).BranchChatSubject(ctx, branchID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", repos.ErrNotFound
+		return chats.Subject{}, repos.ErrNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("finding branch %s: %w", branchID, err)
+		return chats.Subject{}, fmt.Errorf("finding branch %s: %w", branchID, err)
 	}
-	return head, nil
+	return chatSubjectOf(queries.ChatSubjectRow(row)), nil
 }
 
 // HasCommit reports whether the repository holds a commit (chats.Store).
@@ -240,7 +241,7 @@ func withMessages(ctx context.Context, q *queries.Queries, threads []chats.Threa
 	}
 	for _, r := range rows {
 		i := at[r.ChatMessage.ThreadID]
-		threads[i].Messages = append(threads[i].Messages, chatMessageOf(queries.ChatMessagesByIDRow(r), tasks))
+		threads[i].Messages = append(threads[i].Messages, chatMessageOf(queries.ChatMessagesByIDRow(r), tasks, threads[i].Anchor != nil))
 	}
 	return nil
 }
@@ -312,8 +313,8 @@ func chatMessages(ctx context.Context, q *queries.Queries, subj chats.Subject, i
 	}
 	out := make(map[uuid.UUID]chats.Message, len(rows))
 	for _, r := range rows {
-		if _, ours := threads[r.ChatMessage.ThreadID]; ours {
-			out[r.ChatMessage.ID] = chatMessageOf(r, tasks)
+		if t, ours := threads[r.ChatMessage.ThreadID]; ours {
+			out[r.ChatMessage.ID] = chatMessageOf(r, tasks, t.Anchor != nil)
 		}
 	}
 	return out, nil
@@ -646,10 +647,10 @@ func chatThreadOf(t queries.ChatThread, starter, starterUsername, resolver, reso
 
 // chatMessageOf is the domain's view of a chat_messages row, with the display names of its author and deleter, the
 // artifact it names, and of tasks, the tasks of its messages by ID, the number of the task it came from and the number
-// and agent of the task it asked for.
-func chatMessageOf(r queries.ChatMessagesByIDRow, tasks map[uuid.UUID]queries.ChatTasksRow) chats.Message {
+// and agent of the task it asked for; threadAnchored says whether its thread is on lines of a file.
+func chatMessageOf(r queries.ChatMessagesByIDRow, tasks map[uuid.UUID]queries.ChatTasksRow, threadAnchored bool) chats.Message {
 	m := r.ChatMessage
-	out := chats.Message{ID: m.ID, ThreadID: m.ThreadID, Body: m.Body, Author: principalOf(m.AuthorID, r.AuthorName, r.AuthorUsername), CreatedAt: m.CreatedAt,
+	out := chats.Message{ID: m.ID, ThreadID: m.ThreadID, ThreadAnchored: threadAnchored, Body: m.Body, Author: principalOf(m.AuthorID, r.AuthorName, r.AuthorUsername), CreatedAt: m.CreatedAt,
 		EditedAt: m.EditedAt, DeletedAt: m.DeletedAt, DeletedBy: principalOf(m.DeletedBy, r.DeleterName, r.DeleterUsername),
 		Artifact: cardOf(m, r.ArtifactTitle, r.ArtifactKind), ReviewID: m.ReviewID, Version: m.Version}
 	if m.TaskID != nil {

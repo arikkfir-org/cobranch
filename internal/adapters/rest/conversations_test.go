@@ -26,12 +26,14 @@ func TestConversations(t *testing.T) {
 		// outsider is who may not see the subject, and the refusal's code.
 		outsider func(f *orgFixture) *auth.Authentication
 		gone     string
+		// page is the Console's page that opens the conversation.
+		page func(f *orgFixture) string
 	}{
-		{name: "organization", path: fixed("/v1/orgs/acme/conversation"), max: maxim, outsider: nia, gone: "organization.not_found"},
+		{name: "organization", path: fixed("/v1/orgs/acme/conversation"), max: maxim, outsider: nia, gone: "organization.not_found", page: fixed("acme")},
 		{name: "repository", path: fixed("/v1/orgs/acme/repos/website/conversation"), max: maxAs(auth.RoleReader), outsider: niaGuest,
-			gone: "repository.not_found"},
+			gone: "repository.not_found", page: fixed("acme/website")},
 		{name: "agent", path: func(f *orgFixture) string { return "/v1/orgs/acme/agents/" + f.scout.ID.String() + "/conversation" }, max: maxim,
-			outsider: nia, gone: "organization.not_found"},
+			outsider: nia, gone: "organization.not_found", page: func(f *orgFixture) string { return "acme/agents/" + f.scout.ID.String() }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -47,7 +49,7 @@ func TestConversations(t *testing.T) {
 				{name: "a conversation's thread points at no file", viewer: tt.max, method: "POST", path: "/threads", body: `{"body":"Here",` + anchor + `}`,
 					wantStatus: 400, wantCode: "anchor.not_allowed"},
 				{name: "Max follows up", viewer: tt.max, method: "POST", path: "/threads/{thread}/messages", body: `{"body":"In cmd/cobranch?"}`,
-					wantStatus: 201, want: []string{`"author":{"displayName":"Max"`}, wantTag: `"1-`,
+					wantStatus: 201, want: []string{`"author":{"displayName":"Max"`, `"url":"https://cobranch.test/` + tt.page(f) + `#message-{message}"`}, wantTag: `"1-`,
 					wantHeader: map[string]string{"Location": chat + "/threads/{thread}/messages/{message}"}},
 				{name: "Max reads his conversation", viewer: tt.max, method: "GET", path: "", wantStatus: 200,
 					want: []string{`"updatesCursor":"2"`, `"id":"{thread}"`, `"body":"In cmd/cobranch?"`}},

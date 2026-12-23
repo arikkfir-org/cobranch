@@ -79,6 +79,8 @@ type ChatAnchor {
 type ChatMessage {
   id: ID!
   threadID: ID!
+  "Where the Console opens it, to link it: the page of its chat, a branch's on Files changed for a comment on lines, then #message- and its ID. Under the installation's Console URL, or a path from the root of the Console's host when it names none."
+  url: String!
   "Its Markdown; empty once it is deleted."
   body: String!
   "Its body rendered as GitHub-flavoured Markdown, sanitized as a README is, its relative links leading to the branch's files; empty once it is deleted, or where the installation renders no Markdown."

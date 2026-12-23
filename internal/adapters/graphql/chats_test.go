@@ -71,8 +71,9 @@ func TestChats(t *testing.T) {
 		{name: "a Reader may not post", viewer: maxAs(auth.RoleReader),
 			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "Hi"}) { id } }`, wantCode: forbidden},
 		{name: "a Developer replies", viewer: maxAs(auth.RoleDeveloper),
-			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "Because"}) { id threadID body author { displayName } version } }`,
-			want:     []string{`"threadID":"{thread}","body":"Because","author":{"displayName":"Max"},"version":1`}},
+			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "Because"}) { id threadID url body author { displayName } version } }`,
+			want: []string{`"threadID":"{thread}","url":"https://cobranch.test/acme/website/branches/feature/login?tab=changes#message-{message}","body":"Because",` +
+				`"author":{"displayName":"Max"},"version":1`}},
 		{name: "another's ID", viewer: olivia,
 			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {id: "{message}", body: "Mine"}) { id } }`,
 			wantCode: conflict, wantReason: "chat.id_taken"},
