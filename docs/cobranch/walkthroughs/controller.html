@@ -66,7 +66,7 @@
   <span class="eyebrow">Isolation</span>
   <h2>Where the pods run</h2>
   <ul class="know">
-    <li><b>A namespace per organization,</b> made with its first run or task (<code>jobcluster.Prepare</code>). Its NetworkPolicies admit no ingress, and egress only to DNS, the internet, and the installation's REST, GraphQL and Git servers.</li>
+    <li><b>A namespace per organization,</b> made with its first run or task (<code>jobcluster.Prepare</code>). Its NetworkPolicies admit no ingress, and egress only to DNS, the internet, the installation's REST, GraphQL and Git servers, and the operator's gateway on the ports <code>jobs.egress.gateway</code> names.</li>
     <li><b>Delivery targets are bounded by their cluster's RBAC.</b> In the installation's own cluster, <code>incluster</code> delivers for listed repositories alone: it makes each environment's namespace and a ServiceAccount there, bound to <code>admin</code> in that namespace, and applies as that account. In another cluster, <code>remote</code> opens the kubeconfig an organization secret holds, from addresses the chart's values admit.</li>
     <li><b>Outbound calls are filtered.</b> <code>egress</code> refuses webhook receivers and cluster addresses inside ranges the operator excludes.</li>
   </ul>

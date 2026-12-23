@@ -276,7 +276,8 @@ needs no namespace.
 - **Rendered in a pod, never in the controller.** A chart's templates and a kustomization are the repository's code:
   they can loop for ever, read files, or fetch remote bases. The controller holds the cluster's credentials, so a
   delivery renders in a pod in the organization's [job namespace](jobs.md#job-namespaces), which has no ingress and
-  reaches only DNS and the internet, under its LimitRange, as a run does.
+  reaches only DNS, the internet, the installation's servers and the gateway `jobs.egress.gateway` names, under its
+  LimitRange, as a run does.
 - **The render pod** is Cobranch's own image running `cobranch render`, after the [checkout](jobs.md#pods-and-scripts)
   init container fetches the commit. Like every pod of a delivery, it says [what it runs for](jobs.md#what-a-pod-says-it-runs-for): the delivery, its environment and its root. It reads the roots from the commit's `/cobranch.yaml` and the target from the
   controller, its name and the environment's namespace, which `main`'s grants (`--target`, `--namespace`), since the
@@ -287,7 +288,8 @@ needs no namespace.
 - **Helm** renders nothing: a Helm root is a Helm release, which its pod installs or upgrades with Helm's own library
   ([Helm releases](#helm-releases)).
 - **Kustomize** builds the kustomization at `path`, with no plugins and no Helm inflation. Remote bases work, since the
-  pod reaches the internet as a job does.
+  pod reaches the internet as a job does, and so do the installation's own public repositories once
+  `jobs.egress.gateway` names its gateway ([jobs](jobs.md#public-urls-of-the-installation)).
 - **Plain manifests** are every `.yaml`, `.yml` and `.json` under `path`, in path order, each file one or more
   documents.
 - **Nothing outside the commit.** A root, a values file, or a link anywhere under a root that leads outside the checkout
