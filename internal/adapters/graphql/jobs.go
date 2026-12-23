@@ -113,7 +113,8 @@ func eventInput(name string, branch *string, data any) (code.EventInput, error) 
 // job is j as the API shows it: its triggers, pod spec and secrets as JSON objects.
 func job(j jobs.Job) (*Job, error) {
 	out := &Job{Name: j.Name, Kind: string(j.Kind()), Permissions: j.Permissions, Checkout: j.Checkout,
-		Script: nonEmpty(j.Script), Image: nonEmpty(j.Image), Artifacts: []*JobArtifact{}, Takes: []*JobTakenArtifact{}}
+		Script: nonEmpty(j.Script), Image: nonEmpty(j.Image), Queue: nonEmpty(j.Queue),
+		Artifacts: []*JobArtifact{}, Takes: []*JobTakenArtifact{}}
 	for _, a := range j.Artifacts {
 		artifact := &JobArtifact{Name: a.Name, Source: a.Source, SaveOnFailures: a.SaveOnFailures, Required: a.Required}
 		if a.Size != 0 {

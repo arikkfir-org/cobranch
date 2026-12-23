@@ -453,6 +453,7 @@ type JobRun struct {
 	StartAttemptCount int32
 	StartError        string
 	StartStalledAt    *time.Time
+	Queue             *string
 }
 
 type JobRunStep struct {

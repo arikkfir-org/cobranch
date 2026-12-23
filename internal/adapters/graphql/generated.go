@@ -905,6 +905,7 @@ type ComplexityRoot struct {
 		On                func(childComplexity int) int
 		Permissions       func(childComplexity int) int
 		Pod               func(childComplexity int) int
+		Queue             func(childComplexity int) int
 		Script            func(childComplexity int) int
 		Secrets           func(childComplexity int) int
 		Takes             func(childComplexity int) int
@@ -6015,6 +6016,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Job.Pod(childComplexity), true
+	case "Job.queue":
+		if e.ComplexityRoot.Job.Queue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Job.Queue(childComplexity), true
 	case "Job.script":
 		if e.ComplexityRoot.Job.Script == nil {
 			break
@@ -15569,6 +15576,8 @@ type Job {
   takes: [JobTakenArtifact!]!
   "The clouds a run finds itself signed in to, for a pod or a script; null for none."
   cloud: JobCloud
+  "The queue of the repository its runs wait their turn in, one run of the queue at a time; null for a job whose newer run supersedes its older."
+  queue: String
 }
 
 "The clouds a job's runs find themselves signed in to: Cobranch keeps one of the run's ID tokens fresh in its pod, with the cloud's own credential file."
@@ -19003,6 +19012,8 @@ func (ec *executionContext) childFields_Job(ctx context.Context, field graphql.C
 		return ec.fieldContext_Job_takes(ctx, field)
 	case "cloud":
 		return ec.fieldContext_Job_cloud(ctx, field)
+	case "queue":
+		return ec.fieldContext_Job_queue(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Job", field.Name)
 }
@@ -41379,6 +41390,29 @@ func (ec *executionContext) fieldContext_Job_cloud(_ context.Context, field grap
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Job_queue(ctx context.Context, field graphql.CollectedField, obj *Job) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Job_queue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Queue, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Job_queue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Job", field, false, false, "String")
 }
 
 func (ec *executionContext) _JobArtifact_name(ctx context.Context, field graphql.CollectedField, obj *JobArtifact) (ret graphql.Marshaler) {
@@ -75811,6 +75845,11 @@ func (ec *executionContext) _Job(ctx context.Context, sel ast.SelectionSet, obj 
 			}
 		case "cloud":
 			out.Values[i] = ec._Job_cloud(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "queue":
+			out.Values[i] = ec._Job_queue(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
