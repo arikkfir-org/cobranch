@@ -5,10 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 )
+
+// maxConcurrentReads is how many charts the look at version ranges reads at once, so that a slow chart holds up no
+// other, while an installation with many charts doesn't call its registries all at once.
+const maxConcurrentReads = 8
 
 // maxBackoffDoublings bounds how often a chart's backoff doubles, far past DriftInterval, so that it never overflows.
 const maxBackoffDoublings = 10
@@ -21,11 +26,10 @@ type chartBackoff struct {
 }
 
 // FollowRanges is the look at version ranges: it reads the tags of each registry's chart a Helm root names by a range,
-// once for each range however many environments name it, and queues a delivery of each environment in sync whose release was made
-// from another version than the newest its root's range admits now (newerCharts). The controller runs it every
+// once for each range however many environments name it, and queues a delivery of each environment in sync whose
+// release was made from another version than the newest its root's range admits now (newerCharts). The controller runs it every
 // VersionRangeInterval, apart from the drift look, so that a chart pushed into a range starts delivering within that
-// interval. Each environment's reads have one interval, so that a slow registry holds up the look by that at most: a
-// read that outlasts it fails, and a chart whose read failed is left alone until its backoff ends
+// interval. A chart whose read failed, or outlasted the interval, is left alone until its backoff ends
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "A version range").
 func (s *Service) FollowRanges(ctx context.Context) (err error) {
 	ctx, span := tracer.Start(ctx, "deliverer.Service.FollowRanges")
@@ -36,14 +40,20 @@ func (s *Service) FollowRanges(ctx context.Context) (err error) {
 		return fmt.Errorf("listing the environments that follow a range of a registry's chart: %w", err)
 	}
 	waiting := s.backingOff(observations)
-	reads := map[ChartSource]chartRead{}
+	sources := map[ChartSource]bool{}
+	for _, o := range observations {
+		for _, r := range o.Releases {
+			if !waiting[r.Source] {
+				sources[r.Source] = true
+			}
+		}
+	}
+	reads := s.readCharts(ctx, sources)
 	var errs []error
 	driftedCount := 0
 	for _, o := range observations {
 		o.Releases = slices.DeleteFunc(slices.Clone(o.Releases), func(r Release) bool { return waiting[r.Source] })
-		readCtx, cancel := context.WithTimeout(ctx, s.settings.VersionRangeInterval)
-		differences := s.newerCharts(readCtx, o, reads)
-		cancel()
+		differences := s.newerCharts(ctx, o, reads)
 		if len(differences) == 0 {
 			continue
 		}
@@ -57,6 +67,33 @@ func (s *Service) FollowRanges(ctx context.Context) (err error) {
 	span.SetAttributes(attribute.Int("cobranch.environments.observed", len(observations)), attribute.Int("cobranch.charts.read", len(reads)),
 		attribute.Int("cobranch.environments.drifted", driftedCount))
 	return errors.Join(errs...)
+}
+
+// readCharts reads the newest version of each source, maxConcurrentReads at a time, each read having one
+// VersionRangeInterval: a read that outlasts it fails, so that a slow registry holds up the look by about one interval
+// and fails no other chart.
+func (s *Service) readCharts(ctx context.Context, sources map[ChartSource]bool) map[ChartSource]chartRead {
+	reads := make(map[ChartSource]chartRead, len(sources))
+	if s.charts == nil {
+		return reads
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, maxConcurrentReads)
+	for source := range sources {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			readCtx, cancel := context.WithTimeout(ctx, s.settings.VersionRangeInterval)
+			defer cancel()
+			read := s.readChart(readCtx, source)
+			mu.Lock()
+			defer mu.Unlock()
+			reads[source] = read
+		})
+	}
+	wg.Wait()
+	return reads
 }
 
 // backingOff answers the charts whose backoff hasn't ended, which this look doesn't read, and forgets the ended

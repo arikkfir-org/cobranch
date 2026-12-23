@@ -13,11 +13,14 @@ import (
 	"cobranch.dev/internal/services/deliverer"
 )
 
-// shop is the registry's chart the environments of TestFollowRanges follow, by range ^1.2.
-const shop = "oci://registry.example.com/charts/shop"
+// shop and cart are the registry's charts the environments of TestFollowRanges follow, by range ^1.2.
+const (
+	shop = "oci://registry.example.com/charts/shop"
+	cart = "oci://registry.example.com/charts/cart"
+)
 
 // rangeLook is one look at version ranges: when it runs, past the first, what the registry answers then, or whether
-// it hangs, and the events it adds.
+// its reads of shop hang, and the events it adds, in any order.
 type rangeLook struct {
 	at     time.Duration
 	newest string
@@ -26,11 +29,12 @@ type rangeLook struct {
 	want   []string
 }
 
-// rangeCase is environments in namespaces, each holding release web of chart shop 1.2.0, through looks every
-// interval, 30 seconds unless it says.
+// rangeCase is environments in namespaces, each holding release web of chart shop 1.2.0, and release cart of chart
+// cart 1.2.0 if it says, through looks every interval, 30 seconds unless it says.
 type rangeCase struct {
 	name         string
 	interval     time.Duration
+	cart         bool
 	environments []string
 	looks        []rangeLook
 }
@@ -41,20 +45,25 @@ func (tt rangeCase) check(t *testing.T) {
 	w, s := newWorld(), settings
 	s.VersionRangeInterval = cmp.Or(tt.interval, 30*time.Second)
 	for _, namespace := range tt.environments {
+		releases := []deliverer.Release{{Root: "web", Name: "web", Namespace: namespace, Revision: 2, Chart: "shop", ChartVersion: "1.2.0",
+			Source: deliverer.ChartSource{Chart: shop, Version: "^1.2"}}}
+		if tt.cart {
+			releases = append(releases, deliverer.Release{Root: "cart", Name: "cart", Namespace: namespace, Revision: 2, Chart: "cart",
+				ChartVersion: "1.2.0", Source: deliverer.ChartSource{Chart: cart, Version: "^1.2"}})
+		}
 		w.rangeObservations = append(w.rangeObservations, deliverer.Observation{
-			Environment: deliverer.Environment{ID: uuid.New(), OrgID: uuid.New(), Namespace: namespace}, Revision: "abc",
-			Releases: []deliverer.Release{{Root: "web", Name: "web", Namespace: namespace, Revision: 2, Chart: "shop", ChartVersion: "1.2.0",
-				Source: deliverer.ChartSource{Chart: shop, Version: "^1.2"}}}})
+			Environment: deliverer.Environment{ID: uuid.New(), OrgID: uuid.New(), Namespace: namespace}, Revision: "abc", Releases: releases})
 	}
 	svc := service(w, s, false)
 	for _, look := range tt.looks {
 		svc.SetClock(func() time.Time { return now.Add(look.at) })
-		w.events, w.newestCharts, w.chartsErr, w.chartsHang = nil, map[string]string{shop: look.newest}, look.err, look.hang
+		w.events, w.chartsErr = nil, look.err
+		w.newestCharts, w.hangingCharts = map[string]string{shop: look.newest, cart: look.newest}, map[string]bool{shop: look.hang}
 		if err := svc.FollowRanges(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(w.events, look.want) {
-			t.Errorf("look at %s: events = %q, want %q", look.at, w.events, look.want)
+		if got, want := slices.Sorted(slices.Values(w.events)), slices.Sorted(slices.Values(look.want)); !slices.Equal(got, want) {
+			t.Errorf("look at %s: events = %q, want %q", look.at, got, want)
 		}
 	}
 }
@@ -69,6 +78,8 @@ func TestFollowRanges(t *testing.T) {
 	queued := func(namespace string) string {
 		return namespace + " at abc drifted: drift: release web: chart shop 1.3.0 is the newest in its range, the release has 1.2.0 (a release drifted)"
 	}
+	readCart := "read the versions of " + cart + " in range ^1.2"
+	cartQueued := "website-x at abc drifted: drift: release cart: chart cart 1.3.0 is the newest in its range, the release has 1.2.0 (a release drifted)"
 	unavailable := errors.New("registry.example.com answered 503")
 	tests := []rangeCase{
 		{name: "a version pushed into the range delivers at the next look", environments: []string{"website-x"}, looks: []rangeLook{
@@ -91,11 +102,11 @@ func TestFollowRanges(t *testing.T) {
 			{at: 180 * time.Second, newest: "1.3.0", want: []string{read, queued("website-x")}},
 			{at: 210 * time.Second, newest: "1.2.0", want: []string{read}},
 		}},
-		{name: "a registry that hangs fails once the interval ends", interval: 20 * time.Millisecond, environments: []string{"website-x"},
-			looks: []rangeLook{
-				{hang: true, want: []string{read}},
-				{at: 20 * time.Millisecond, newest: "1.3.0"},
-				{at: 40 * time.Millisecond, newest: "1.3.0", want: []string{read, queued("website-x")}},
+		{name: "a chart whose reads hang fails once the interval ends, and no other with it", interval: 20 * time.Millisecond, cart: true,
+			environments: []string{"website-x"}, looks: []rangeLook{
+				{hang: true, newest: "1.3.0", want: []string{read, readCart, cartQueued}},
+				{at: 20 * time.Millisecond, newest: "1.2.0", want: []string{readCart}},
+				{at: 40 * time.Millisecond, newest: "1.2.0", want: []string{read, readCart}},
 			}},
 		{name: "a registry that keeps failing is read every drift interval at most", environments: []string{"website-x"}, looks: []rangeLook{
 			{err: unavailable, want: []string{read}},

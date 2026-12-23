@@ -319,6 +319,18 @@ type chartRead struct {
 	err    error
 }
 
+// readChart reads the newest version source's range admits, for a look. A read that fails is logged, for the look
+// to read it again later.
+func (s *Service) readChart(ctx context.Context, source ChartSource) chartRead {
+	var read chartRead
+	read.newest, read.err = s.charts.Newest(ctx, source)
+	if read.err != nil {
+		slog.WarnContext(ctx, "Reading the versions of a chart failed: a later look reads them again",
+			"chart", source.Chart, "range", source.Version, "error", read.err)
+	}
+	return read
+}
+
 // newerCharts lists the releases o's environment holds whose root names its chart's version as a range that admits
 // another version now than the one the release was made from, each difference naming its release. "Another", not
 // "newer": the commit's range wins both ways, as it does for any release. Each chart and range is read once a look,
@@ -335,12 +347,8 @@ func (s *Service) newerCharts(ctx context.Context, o Observation, reads map[Char
 		}
 		read, ok := reads[r.Source]
 		if !ok {
-			read.newest, read.err = s.charts.Newest(ctx, r.Source)
+			read = s.readChart(ctx, r.Source)
 			reads[r.Source] = read
-			if read.err != nil {
-				slog.WarnContext(ctx, "Reading the versions of a chart failed: a later look reads them again",
-					"chart", r.Source.Chart, "range", r.Source.Version, "environment", o.Environment.ID, "error", read.err)
-			}
 		}
 		if read.err == nil && read.newest != r.ChartVersion {
 			differences = append(differences, fmt.Sprintf("release %s: chart %s %s is the newest in its range, the release has %s",
