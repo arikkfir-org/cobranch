@@ -194,7 +194,7 @@ var conversationTools = []Tool{
 		Description: "A page of the reviews of a commit, in the order they were submitted; each reviewer's latest is the one that counts. A branch's head is its commit under review."},
 	{Name: "get_review", Operation: "getReview", Description: "One of a repository's reviews by its ID, as a thread's reviewID names it."},
 	{Name: "submit_review", Operation: "submitReview",
-		Description: "Submits the caller's review of a commit: approved, changes_requested or neutral, with comments on lines of files that open threads in the chat of the branch named."},
+		Description: "Submits the caller's review of a commit: approved, changes_requested or neutral, with comments on lines of files that open threads in the chat of the branch named, and replies to threads already open there, each a threadID and a body, posted with the review so that they arrive with its verdict."},
 	{Name: "request_review", Operation: "requestReview", Description: "Asks one of the agents reviewing a branch's head, by its username, or without one the only one, for another review of it; it cancels that agent's open review task of the branch and queues a new one."},
 	{Name: "get_viewed_files", Operation: "getViewedFiles", Description: "The files of a branch the caller marked Viewed, by path, each with the object it was marked at."},
 	{Name: "update_viewed_files", Operation: "updateViewedFiles",

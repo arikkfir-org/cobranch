@@ -9,17 +9,16 @@ import { api } from "./api.js";
 import { linkedMessage } from "./chat.js";
 import { keptChoice } from "./choice.js";
 import { copyIcon } from "./code.js";
-import { markCode } from "./codemarks.js";
 import { fileGaps, fileLines, gapControls, hiddenLines, rowShows, showLines, shownLines, sizeEnd, step } from "./context.js";
 import { lineThreads } from "./diffthreads.js";
 import { h } from "./dom.js";
+import { draftCard, draftForm } from "./drafts.js";
 import { lineChanges } from "./inlinechanges.js";
 import { plural } from "./format.js";
 import { banner, checkbox } from "./forms.js";
 import { icon } from "./icons.js";
 import { renderedFrame } from "./markdown.js";
 import { chosenView, commentsNote, draftsOn, hasFolds, markStyle, previewable, previewURL, sidesOf, sideStyle, splitSides } from "./mdview.js";
-import { mentionMenu } from "./mentionmenu.js";
 import { popover } from "./menu.js";
 import { foldReadingOn } from "./readon.js";
 import { chosenWhitespace, whitespaceURL } from "./whitespace.js";
@@ -70,7 +69,7 @@ async function diffParts(url, at, drafting, chat, viewed, missing, folds, whites
   let d, threads, marks;
   try {
     // Threads or marks that can't be read leave the diff without them, and say so.
-    [d, threads, marks] = await Promise.all([api("GET", url), chat ? lineThreads(chat).catch((err) => ({ failed: err })) : null,
+    [d, threads, marks] = await Promise.all([api("GET", url), chat ? lineThreads(chat, drafting).catch((err) => ({ failed: err })) : null,
       viewed ? viewedMarks(viewed).catch((err) => ({ failed: err })) : null]);
   } catch (err) {
     if (missing && err.status === 404) return missing();
@@ -523,15 +522,16 @@ function foldsOf(frames, painted) {
   };
 }
 
-// previewContent is what a Markdown file's Preview shows of file f of diff d's change: how many threads and drafted
-// comments its lines carry, with a way to Source (toSource), which shows them; then documents, the change as the API
+// previewContent is what a Markdown file's Preview shows of file f of diff d's change: how many threads, drafted
+// comments and drafted replies its lines carry, with a way to Source (toSource), which shows them; then documents, the change as the API
 // rendered it, in its frames, or, for a change that leaves the document as it was (none), a line that says so.
 function previewContent(f, d, documents, comments, toSource) {
   const sides = sidesOf(d, f);
   const threadCount = comments.threads ? sides.reduce((n, [sha, path]) => n + comments.threads.countAt(sha, path), 0) : 0;
   const draftCount = comments.drafting ? draftsOn(comments.drafting.comments, sides) : 0;
+  const replyCount = comments.threads ? sides.reduce((n, [sha, path]) => n + comments.threads.draftsAt(sha, path), 0) : 0;
   const sourceLink = () => h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: toSource }, "Show Source");
-  const note = commentsNote(threadCount, draftCount);
+  const note = commentsNote(threadCount, draftCount, replyCount);
   return [...(note ? [h("p", { class: "diff-note" }, h("span", {}, note), sourceLink())] : []),
     documents ? documents.element : h("p", { class: "diff-note" }, h("span", {}, "No visible changes. See Source."))];
 }
@@ -780,31 +780,19 @@ const anchorOf = (f, d, l) => l.kind === "removed" ? { sha: d.base, path: f.oldP
 function lineDrafter(f, d, drafting) {
   const same = (a, b) => a.sha === b.sha && a.path === b.path && a.startLine === b.startLine && a.endLine === b.endLine;
   const drafted = (c) => {
-    const remove = () => {
-      drafting.comments.splice(drafting.comments.indexOf(c), 1);
-      row.remove();
-      drafting.changed();
-    };
-    const row = h("div", { class: "diff-draft" }, h("div", { class: "draft-comment" },
-      h("div", { class: "draft-comment-header" }, h("span", { class: "tag tone-info" }, "Draft"), h("span", { class: "muted" }, "Sent with your review"),
-        h("span", { class: "spacer" }), h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: remove }, "Remove")),
-      h("p", { class: "draft-comment-text" }, c.body)));
+    const row = h("div", { class: "diff-draft" }, draftCard(drafting.comments, c, () => drafting.changed(), () => row.remove()));
     return row;
   };
   const open = (line, anchor) => {
-    const text = h("textarea", { class: "textarea", required: true, maxlength: 20000, placeholder: "What about this line? In Markdown.", "aria-label": "Comment" });
-    const add = (e) => {
-      e.preventDefault();
-      const c = { anchor, body: text.value };
+    const add = (body) => {
+      const c = { anchor, body };
       drafting.comments.push(c);
       row.replaceWith(drafted(c));
       drafting.changed();
     };
-    const row = h("div", { class: "diff-draft" }, h("form", { class: "draft-comment", onsubmit: add }, markCode(mentionMenu(text)),
-      h("div", { class: "draft-comment-actions" }, h("button", { class: "btn btn-sm", type: "button", onclick: () => row.remove() }, "Cancel"),
-        h("button", { class: "btn btn-sm btn-primary", type: "submit" }, "Add comment"))));
+    const row = h("div", { class: "diff-draft" }, draftForm("", "What about this line? In Markdown.", "Add comment", add, () => row.remove()));
     line.after(row);
-    text.focus();
+    row.querySelector("textarea").focus();
   };
   return {
     button: (l) => {

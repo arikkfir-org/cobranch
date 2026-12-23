@@ -1365,6 +1365,9 @@ type ChatMessage struct {
 	Html string             `json:"html"`
 	Id   openapi_types.UUID `json:"id"`
 
+	// ReviewID The review that sent it as its reply to the thread; absent for a message posted on its own, for a review's comment, whose thread carries the review instead, and once the review is gone.
+	ReviewID *openapi_types.UUID `json:"reviewID,omitempty"`
+
 	// TaskID The task of the agent that posted it; absent for a person's message, once the task is deleted, and for a visitor, who reads no agent's work.
 	TaskID *openapi_types.UUID `json:"taskID,omitempty"`
 
@@ -2038,17 +2041,29 @@ type ReviewComment struct {
 
 // ReviewInput The review a principal submits.
 type ReviewInput struct {
-	// Body What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments, may leave blank.
+	// Body What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments or replies, may leave blank.
 	Body *string `json:"body,omitempty"`
 
-	// Branch The live branch in whose chat the comments open their threads, without refs/heads/; a review without comments needs none.
+	// Branch The live branch in whose chat the comments open their threads and the replies are posted, without refs/heads/; a review without either needs none.
 	Branch *string `json:"branch,omitempty"`
 
 	// Comments The review's comments on lines of files, each a thread of the branch's chat that the review's transaction opens, anchored there, its first message the comment.
 	Comments *[]ReviewComment `json:"comments,omitempty"`
 
+	// Replies The review's replies to threads already open in the branch's chat, each a message the review's transaction posts to its thread, naming the review as its reviewID, so that the answers arrive with the verdict.
+	Replies *[]ReviewReply `json:"replies,omitempty"`
+
 	// State A review's verdict: approved; changes_requested, which holds back a branch whose base requires reviews until its reviewer submits another; or neutral, a comment that takes back its reviewer's earlier verdict.
 	State ReviewState `json:"state"`
+}
+
+// ReviewReply A review's reply to a thread of the branch's chat, which the review's transaction posts to the thread.
+type ReviewReply struct {
+	// Body The reply's Markdown, at most 20,000 characters, not blank.
+	Body string `json:"body"`
+
+	// ThreadID The thread it answers, of the chat of the branch the review names.
+	ThreadID openapi_types.UUID `json:"threadID"`
 }
 
 // ReviewRequirements The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each person or agent whose username reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
@@ -3245,14 +3260,14 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/commits/{sha}/reviews (the `ListReviews` operationId).
 	ListReviews(ctx context.Context, org Org, repo Repo, sha SHA, params *ListReviewsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SubmitReviewWithBody Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+	// SubmitReviewWithBody Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /orgs/{org}/repos/{repo}/commits/{sha}/reviews (the `SubmitReview` operationId).
 	SubmitReviewWithBody(ctx context.Context, org Org, repo Repo, sha SHA, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+	// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4316,7 +4331,7 @@ func (c *Client) ListReviews(ctx context.Context, org Org, repo Repo, sha SHA, p
 	return c.Client.Do(req)
 }
 
-// SubmitReviewWithBody Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+// SubmitReviewWithBody Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 //
 // Takes any type of body and a specified content type.
 //
@@ -4333,7 +4348,7 @@ func (c *Client) SubmitReviewWithBody(ctx context.Context, org Org, repo Repo, s
 	return c.Client.Do(req)
 }
 
-// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9142,14 +9157,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/commits/{sha}/reviews (the `ListReviews` operationId).
 	ListReviewsWithResponse(ctx context.Context, org Org, repo Repo, sha SHA, params *ListReviewsParams, reqEditors ...RequestEditorFn) (*ListReviewsResponse, error)
 
-	// SubmitReviewWithBodyWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+	// SubmitReviewWithBodyWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /orgs/{org}/repos/{repo}/commits/{sha}/reviews (the `SubmitReview` operationId).
 	SubmitReviewWithBodyWithResponse(ctx context.Context, org Org, repo Repo, sha SHA, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitReviewResponse, error)
 
-	// SubmitReviewWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+	// SubmitReviewWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -14968,7 +14983,7 @@ func (c *ClientWithResponses) ListReviewsWithResponse(ctx context.Context, org O
 	return ParseListReviewsResponse(rsp)
 }
 
-// SubmitReviewWithBodyWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+// SubmitReviewWithBodyWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -14981,7 +14996,7 @@ func (c *ClientWithResponses) SubmitReviewWithBodyWithResponse(ctx context.Conte
 	return ParseSubmitReviewResponse(rsp)
 }
 
-// SubmitReviewWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+// SubmitReviewWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

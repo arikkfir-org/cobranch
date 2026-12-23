@@ -654,3 +654,13 @@ a.row-branch:hover { text-decoration: underline; }
 .activity-item { display: flex; align-items: flex-start; gap: var(--space-8); min-width: 0; }
 .activity-item > :not(.avatar, .principal-avatar, time) { flex: 1; min-width: 0; color: var(--color-fg-default); font: var(--text-body-small); overflow-wrap: anywhere; }
 .activity-item > time { flex: none; color: var(--color-fg-subtle); font: var(--text-caption); white-space: nowrap; }
+/* Draft comment: a draft of the viewer's review on a branch's diff, a comment on a line or a reply to a thread, until
+   the review sends it (lib/drafts.js): Tag Draft (Info), "Sent with your review" muted, Edit and Remove small ghost
+   buttons, then its text in Body/Small, padded 8/12 on bg/surface inside border/subtle. */
+.draft-comment {
+  display: grid; gap: var(--space-8); max-width: 72ch; padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-bg-surface);
+}
+.draft-comment-header { display: flex; align-items: center; gap: var(--space-8); font: var(--text-body-small); }
+.draft-comment-header .spacer { flex: 1; }
+.draft-comment-text { margin: 0; color: var(--color-fg-default); font: var(--text-body-small); white-space: pre-wrap; overflow-wrap: anywhere; }

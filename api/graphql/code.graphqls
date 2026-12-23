@@ -352,7 +352,7 @@ extend type Mutation {
   deleteArchivedBranch(repositoryID: ID!, id: ID!, expectedHead: String!): Boolean!
   "Archives one of the repository's branches, as archiveBranch does, and answers true."
   deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
-  "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
+  "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction, and answers it; takes reviews.submit, and messages.post with comments or replies. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived), and so is a reply's thread the branch's chat doesn't have (BAD_USER_INPUT, thread.unknown), each with nothing submitted. A resolved thread takes a reply and stays resolved."
   submitReview(repositoryID: ID!, sha: String!, input: ReviewInput!): Review!
   "Asks one of the agents reviewing the branch's head, by its username in any case, for another review of it, and answers its task; takes repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a head pushed from outside the organization; without agent, it asks the only one reviewing the head. A username no agent of the repository's or its organization's holds is refused (NOT_FOUND, agent.not_found), an agent none of whose reviewers takes the head, or a request without agent for a head no agent reviews, too (CONFLICT, review.off), and a request without agent for a head that more than one agent reviews (BAD_USER_INPUT, review.agent_required). main's pushes are never reviewed."
   requestReview(repositoryID: ID!, branch: String!, agent: String): ReviewTask!
@@ -516,12 +516,22 @@ extend type ArchivedBranch {
 "The review a principal submits."
 input ReviewInput {
   state: ReviewState!
-  "What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments, may leave blank."
+  "What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments or replies, may leave blank."
   body: String! = ""
-  "The live branch in whose chat the comments open their threads, without refs/heads/; a review without comments needs none."
+  "The live branch in whose chat the comments open their threads and the replies are posted, without refs/heads/; a review without either needs none."
   branch: String
   "The review's comments on lines of files, at most 100, each a thread of the branch's chat that the review's transaction opens, anchored there, its first message the comment."
   comments: [ReviewCommentInput!]! = []
+  "The review's replies to threads already open in the branch's chat, at most 100, each a message the review's transaction posts to its thread, naming the review as its reviewID, so that the answers arrive with the verdict."
+  replies: [ReviewReplyInput!]! = []
+}
+
+"A review's reply to a thread of the branch's chat, which the review's transaction posts to the thread."
+input ReviewReplyInput {
+  "The thread it answers, of the chat of the branch the review names."
+  threadID: ID!
+  "The reply's Markdown, at most 20,000 characters, not blank."
+  body: String!
 }
 
 "A review's comment on lines of a file at a commit the repository holds: the reviewed commit's side of its diff, or its base's."

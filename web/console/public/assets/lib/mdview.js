@@ -75,13 +75,14 @@ export function draftsOn(drafts, sides) {
   return drafts.filter((c) => sides.some(([sha, path]) => c.anchor.sha === sha && c.anchor.path === path)).length;
 }
 
-// commentsNote says how many threads and drafted comments a file's lines carry, which only Source shows; empty when
-// they carry none.
-export function commentsNote(threadCount, draftCount) {
+// commentsNote says how many threads, drafted comments and drafted replies to the threads a file's lines carry, which
+// only Source shows; empty when they carry none.
+export function commentsNote(threadCount, draftCount, replyCount = 0) {
   const parts = [];
   if (threadCount) parts.push(threadCount === 1 ? "1 thread" : threadCount + " threads");
   if (draftCount) parts.push(draftCount === 1 ? "1 drafted comment" : draftCount + " drafted comments");
-  return parts.length ? parts.join(" and ") + " on this file's lines." : "";
+  if (replyCount) parts.push(replyCount === 1 ? "1 drafted reply" : replyCount + " drafted replies");
+  return parts.length ? parts.slice(0, -1).join(", ") + (parts.length > 1 ? " and " : "") + parts.at(-1) + " on this file's lines." : "";
 }
 
 // row draws what kind marks as a row across the frame: a 3px bar of colour bar at the frame's left edge, over fill.

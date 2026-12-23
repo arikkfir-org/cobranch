@@ -173,7 +173,7 @@ func (q *Queries) ChatEvents(ctx context.Context, subjectID *uuid.UUID, after in
 }
 
 const chatMessagesByID = `-- name: ChatMessagesByID :many
-SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
+SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, m.review_id, a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
     d.username AS deleter_username, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
@@ -215,6 +215,7 @@ func (q *Queries) ChatMessagesByID(ctx context.Context, ids []uuid.UUID) ([]Chat
 			&i.ChatMessage.TaskID,
 			&i.ChatMessage.ArtifactID,
 			&i.ChatMessage.AskedTaskID,
+			&i.ChatMessage.ReviewID,
 			&i.AuthorName,
 			&i.AuthorUsername,
 			&i.DeleterName,
@@ -233,7 +234,7 @@ func (q *Queries) ChatMessagesByID(ctx context.Context, ids []uuid.UUID) ([]Chat
 }
 
 const chatMessagesOf = `-- name: ChatMessagesOf :many
-SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
+SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, m.review_id, a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
     d.username AS deleter_username, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
@@ -277,6 +278,7 @@ func (q *Queries) ChatMessagesOf(ctx context.Context, threadIds []uuid.UUID) ([]
 			&i.ChatMessage.TaskID,
 			&i.ChatMessage.ArtifactID,
 			&i.ChatMessage.AskedTaskID,
+			&i.ChatMessage.ReviewID,
 			&i.AuthorName,
 			&i.AuthorUsername,
 			&i.DeleterName,
@@ -519,7 +521,7 @@ func (q *Queries) ChatThreadsByID(ctx context.Context, orgID uuid.UUID, subjectI
 const deleteChatMessage = `-- name: DeleteChatMessage :one
 UPDATE chat_messages SET body = '', deleted_at = now(), deleted_by = $1
 WHERE id = $2 AND deleted_at IS NULL AND ($3::bigint < 0 OR version = $3::bigint)
-RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id
+RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id, review_id
 `
 
 // DeleteChatMessage empties a live message and marks who deleted it, when it is at version, or at any version when
@@ -541,6 +543,7 @@ func (q *Queries) DeleteChatMessage(ctx context.Context, deletedBy *uuid.UUID, i
 		&i.TaskID,
 		&i.ArtifactID,
 		&i.AskedTaskID,
+		&i.ReviewID,
 	)
 	return i, err
 }
@@ -548,7 +551,7 @@ func (q *Queries) DeleteChatMessage(ctx context.Context, deletedBy *uuid.UUID, i
 const editChatMessage = `-- name: EditChatMessage :one
 UPDATE chat_messages SET body = $1, edited_at = now()
 WHERE id = $2 AND deleted_at IS NULL AND ($3::bigint < 0 OR version = $3::bigint)
-RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id
+RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id, review_id
 `
 
 // EditChatMessage changes a live message's body, when it is at version, or at any version when version is negative:
@@ -570,6 +573,7 @@ func (q *Queries) EditChatMessage(ctx context.Context, body string, iD uuid.UUID
 		&i.TaskID,
 		&i.ArtifactID,
 		&i.AskedTaskID,
+		&i.ReviewID,
 	)
 	return i, err
 }
@@ -639,10 +643,10 @@ func (q *Queries) HoldIssue(ctx context.Context, id uuid.UUID) (uuid.UUID, error
 }
 
 const insertChatMessage = `-- name: InsertChatMessage :one
-INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id, review_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (id) DO NOTHING
-RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id
+RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id, review_id
 `
 
 type InsertChatMessageParams struct {
@@ -654,10 +658,11 @@ type InsertChatMessageParams struct {
 	TaskID      *uuid.UUID
 	AskedTaskID *uuid.UUID
 	ArtifactID  *uuid.UUID
+	ReviewID    *uuid.UUID
 }
 
 // InsertChatMessage posts a message, perhaps from an agent's task, perhaps asking an agent for a task, perhaps naming
-// an artifact: none when one of its ID is there already.
+// an artifact, perhaps a reply a review sends: none when one of its ID is there already.
 func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessageParams) (ChatMessage, error) {
 	row := q.db.QueryRow(ctx, insertChatMessage,
 		arg.ID,
@@ -668,6 +673,7 @@ func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessagePa
 		arg.TaskID,
 		arg.AskedTaskID,
 		arg.ArtifactID,
+		arg.ReviewID,
 	)
 	var i ChatMessage
 	err := row.Scan(
@@ -684,6 +690,7 @@ func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessagePa
 		&i.TaskID,
 		&i.ArtifactID,
 		&i.AskedTaskID,
+		&i.ReviewID,
 	)
 	return i, err
 }
