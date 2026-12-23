@@ -1,5 +1,5 @@
 #!/bin/sh
-# Restores main's Go caches that its arguments name, each archive main/go/<name>.tar.gz of bucket
+# Restores main's Go caches that its arguments name, each archive main/go/<name>.tar.zst of bucket
 # arikkfir-cobranch-ci-cache, which main's warm task saves (go-cache-save.sh), into GO_CACHE/<name> (/go-cache by
 # default), which the steps name as GOMODCACHE, GOCACHE or GOLANGCI_LINT_CACHE: mod, the modules; generate, build, race
 # and lint, Go's build caches of the generators, the static binaries, the tests with the race detector and the linters;
@@ -18,20 +18,20 @@ else
     sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')"
 fi
 entry_mtime="$(($(date +%s) - 7200))"
-# restore NAME streams main/go/NAME.tar.gz into the cache NAME and dates its entries, or empties it.
+# restore NAME streams main/go/NAME.tar.zst into the cache NAME and dates its entries, or empties it.
 restore() {
-  cache="${dir}/$1" archive="main/go/$1.tar.gz"
+  cache="${dir}/$1" archive="main/go/$1.tar.zst"
   mkdir -p "${cache}"
   # shellcheck disable=SC3040 # busybox's sh, curlimages/curl's, has pipefail
   if (set -o pipefail; curl -sf -w '%{stderr}%{http_code}' -H "Authorization: Bearer ${token}" \
-    "https://storage.googleapis.com/storage/v1/b/arikkfir-cobranch-ci-cache/o/main%2Fgo%2F$1.tar.gz?alt=media" \
-    2>"/tmp/$1.status" | tar -xzf - -C "${cache}" 2>"/tmp/$1.tar"); then
+    "https://storage.googleapis.com/storage/v1/b/arikkfir-cobranch-ci-cache/o/main%2Fgo%2F$1.tar.zst?alt=media" \
+    2>"/tmp/$1.status" | zstd -dcq 2>"/tmp/$1.zstd" | tar -xf - -C "${cache}" 2>"/tmp/$1.tar"); then
     echo "Restored ${archive}"
   else
     find "${cache}" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
     case "$(cat "/tmp/$1.status")" in
       404) echo "No ${archive} yet" ;;
-      200) echo "${archive} didn't unpack: $(cat "/tmp/$1.tar")" ;;
+      200) echo "${archive} didn't unpack: $(cat "/tmp/$1.zstd" "/tmp/$1.tar")" ;;
       *) echo "${archive} unreadable (HTTP $(cat "/tmp/$1.status"))" ;;
     esac
   fi
