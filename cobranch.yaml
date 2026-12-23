@@ -358,7 +358,8 @@ jobs:
   warm:
     on:
       # Nightly, at main's tip, and by hand, not on main's push: a commit's jobs gate its delivery, and an hour of
-      # compiling must not hold it. A delivery's annotation triggers no job yet (ENG-624).
+      # compiling must not hold every one. It still holds one in flight at that tip when it starts: start it by hand
+      # only once main is delivered. A delivery's annotation triggers no job yet (ENG-624).
       schedule:
         - cron: "0 2 * * *"
       manual: {}
