@@ -49,7 +49,9 @@ pipelines:
     params:
       repo-url: "{{ .Repository.CloneURL }}"
       revision: "{{ .Revision }}"
-    timeout: 30m
+    # A warm-up that finds no caches compiles everything, longer than 30 minutes. Cut short, it saves nothing, and the
+    # next one finds none either.
+    timeout: 60m
     # Only the newest commit's caches matter: one run at a time, so no two save at once, and a push that a newer one
     # overtakes while it waits saves nothing.
     concurrency:
