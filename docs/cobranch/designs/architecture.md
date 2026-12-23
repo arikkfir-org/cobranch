@@ -128,7 +128,9 @@ domain, which the session cookie names.
 **Changed** (jobs, 2026-11-01; agreed in review on 2026-10-27 without the servers): each organization's jobs, and for
 now its agents' pods, run in a namespace of their own. Its NetworkPolicies admit no ingress at all, and allow egress to
 cluster DNS, to the internet and to the installation's REST, GraphQL and Git servers on their port, never to any other
-pod or Service: runs reach Cobranch at its Services, whatever its public URLs resolve to inside the cluster.
+pod or Service: runs reach Cobranch at its Services, whatever its public URLs resolve to inside the cluster. The one
+other pod a job may reach is the operator's gateway, on the public ports `jobs.egress.gateway` names, so that a job's
+own fetch of a public URL of the installation works as it does outside ([jobs](jobs.md#public-urls-of-the-installation)).
 
 **A job or agent reaches the internet and Cobranch’s servers, and nothing else in the cluster**
 
@@ -590,7 +592,7 @@ design, and settled the open questions.
 | The Auth, GraphQL, REST and Admin servers are workloads of their own, routed by the operator under one parent domain | The operator routes, scales and exposes each surface on its own | Changed |
 | A `cobranch migrate` Job runs SQL and Go migrations compatible with the previous release, before the servers roll out; pods never migrate | No race to migrate at startup, and the old release keeps working; migration 00079, which renames columns in place, is the one exception | Changed |
 | REST is the SDKs' surface, GraphQL the Console's, a separate Admin API the Back-office's | Each where its tooling is strongest; admin permissions at any scope | Changed |
-| Each organization's jobs and, for now, agent pods run in a namespace of their own: no ingress, egress to the internet, DNS and the installation's servers only | A job or agent reaches nothing in the cluster that another organization uses | Changed |
+| Each organization's jobs and, for now, agent pods run in a namespace of their own: no ingress, egress to the internet, DNS, the installation's servers and the operator's gateway only | A job or agent reaches nothing in the cluster that another organization uses | Changed |
 | Cron triggers come from the default branch's `/cobranch.yaml` only | A branch cannot schedule work | Agreed |
 | Secrets are encrypted rows in organization or repository settings; `secrets.read` grants decide who receives them; `/cobranch.yaml` names them by ID | The chart already holds keys; no secret store to add; agents hold outside credentials the same way | Agreed |
 | An admin picks each agent's provider and model: Anthropic, Google, xAI, OpenAI or DeepSeek | Agents of one organization can each run on the model that suits them | Agreed |

@@ -407,15 +407,55 @@ namespace names the installation’s controller ClusterRole as its owner, so uni
   (`cobranch.dev/installation`, the release's namespace and name) and the organization, enforcing the chart's Pod
   Security level (`baseline` by default), and in it: the two NetworkPolicies (deny all ingress; allow egress to DNS on
   port 53, at the peers `jobs.egress.dns` names or any address, to the installation's REST, GraphQL and Git servers, to
-  the controller's [cluster route](delivery.md#the-cluster-route) on its port alone, and to every address outside
+  the controller's [cluster route](delivery.md#the-cluster-route) on its port alone, to every address outside
   `jobs.egress.except`, which lists the private, link-local and shared ranges, cloud metadata
-  servers included), a LimitRange whose defaults are `jobs.resources`, an optional ResourceQuota from `jobs.quota`, and
+  servers included, and to the operator's gateway at the pods and ports `jobs.egress.gateway` names, [below](#public-urls-of-the-installation)), a LimitRange whose defaults are `jobs.resources`, an optional ResourceQuota from `jobs.quota`, and
   RoleBindings to the chart's ClusterRoles: one lets the controller run pods there, the other lets the REST and GraphQL
   servers read their pods, logs and Secrets. Copies of the installation's `imagePullSecrets` sit beside them, for
   [agents' pods](agents.md#the-agents-pod) alone: a job's pod may not name them.
 - **It goes with the organization,** whose deletion deletes it, **and with the installation:** it names the
   installation's controller ClusterRole as its owner, so uninstalling the chart, which deletes that role, has
   Kubernetes's garbage collector delete the namespace and every run in it, with no controller left to clean up.
+
+### Public URLs of the installation
+
+**A job reaches the installation's public URLs through the operator's gateway, at its pods and public ports alone**
+
+```mermaid
+flowchart LR
+  J["Job pod<br/>git clone https://git.example.com/…"] -->|"to the load balancer's address, port 443"| R["The cluster's Service routing<br/>rewrites it to a gateway pod,<br/>at its cluster address and container port"]
+  R --> P{"cobranch-egress"}
+  P -->|"the internet rule: except holds that address,<br/>and an ipBlock may never match a pod"| X["Dropped: the fetch times out"]
+  P -->|"jobs.egress.gateway: the gateway's pods,<br/>on its public entry points' ports"| G["Gateway pod"]
+  G -->|"by host"| S["Git server, Console, …"]
+  P -. "the gateway's other ports stay closed" .-> Q["Its private, admin and metrics entry points"]
+```
+
+A job that fetches from the installation it runs on, a `git clone` of a public repository, a kustomize remote base,
+`go get` of an import path the installation serves or a raw file's URL, connects where the public name resolves: the
+load balancer in front of the operator's ingress or gateway. It works outside the cluster, and from a job only once
+`jobs.egress.gateway` names that gateway ([ENG-601](https://linear.app/arikkfir/issue/ENG-601)).
+
+- **Why the internet rule doesn't admit it.** Most clusters send a pod's connection to a load balancer of their own
+  straight to its backend pods: kube-proxy, Cilium and GKE Dataplane V2 rewrite the address before NetworkPolicy sees
+  it. The job namespace's policy then sees a gateway pod's cluster address and container port, which
+  `jobs.egress.except` holds, and on Cilium and Dataplane V2 an `ipBlock` never matches a pod at all. The connection is
+  dropped, and the fetch times out. Only a cluster that sends it out through the load balancer and back (a cloud's
+  layer-7 load balancer, a load balancer of `ipMode: Proxy`) lets it through without the rule.
+- **`jobs.egress.gateway`** holds NetworkPolicy egress rules, each with its peers (`to`) and its ports, which the
+  controller adds to every job namespace's `cobranch-egress` after its own. The operator names the gateway's pods, by
+  namespace and pod selector, and the container ports of its public entry points alone: those its public load
+  balancer's ports target, such as `9443` behind `443`. An `ipBlock` serves a gateway whose address the cluster doesn't
+  rewrite. Every public URL then works in a job as it does outside, the Git host's and the web host's alike, with no
+  change to the job.
+- **A rule names both.** A rule without peers would admit every address, one without ports every port of the
+  gateway's pods: the chart's values schema refuses either, and so does the controller, which then prepares no job
+  namespace, so each run waits as [a start that fails](#a-start-that-fails), its error naming the rule.
+- **Empty by default.** Nothing in a cluster says which pods serve the installation's URLs: the chart's HTTPRoutes name
+  a Gateway, whose pods no standard label names, and an Ingress controller's pods carry labels of its own.
+- **Within what the internet reaches.** The gateway serves the job what it serves anyone, and the job reaches nothing
+  of Cobranch's beyond its public URLs; its checkout and its token keep using the servers' Services
+  (`COBRANCH_GIT_URL`, `COBRANCH_URL`).
 
 ### Pods and scripts
 
@@ -583,6 +623,7 @@ pods and scripts don’t run.
 | `jobs.podSecurity` | `baseline` | The Pod Security level job namespaces enforce |
 | `jobs.egress.except` | Private, link-local and shared ranges | Where jobs and webhooks may not connect |
 | `jobs.egress.dns` | Any address, on port 53 | What the DNS policy admits |
+| `jobs.egress.gateway` | None | Egress rules to the operator's ingress or gateway, its pods and public ports, through which jobs reach the installation's public URLs |
 | `jobs.resources` | Requests 250m, 512Mi; memory limit 2Gi | The LimitRange's defaults |
 | `jobs.quota` | None | A ResourceQuota per job namespace |
 | `jobs.nodeSelector`, `tolerations`, `affinity` | None | Where job pods run |
@@ -661,6 +702,11 @@ Upgrading to the fourth needs Kubernetes 1.30 for the admission policy, or `jobs
 
 - **A branch can rewrite a job and keep its secrets,** until phase 2 pins job security; the outside-push gate keeps
   strangers out, members are trusted.
+- **The gateway serves jobs from a cluster address.** With `jobs.egress.gateway`, a job reaches every route the
+  admitted ports serve, as the internet does, but the gateway sees the job's cluster address, and no cloud firewall or
+  load balancer source range stands in the way: a route that trusts cluster addresses (an allowlist of private ranges)
+  trusts jobs too, and a private, admin or metrics entry point on an admitted port is open to them. The operator admits
+  only the gateway's public entry points.
 - **Isolation needs a cluster that enforces NetworkPolicies.** On one that doesn't, a job reaches the cluster's
   Services; the chart can't detect it, so its notes say so.
 - **A webhook that never reports** holds its run, and a required annotation, until the timeout; the run's page shows it
@@ -701,6 +747,7 @@ Upgrading to the fourth needs Kubernetes 1.30 for the admission policy, or `jobs
 | The controller polls, every 5 seconds for runs and pods and every 5 minutes for what ended without it, rather than watching | One query and one list per pass; any replica may follow any run; a missed event can't strand a run | Changed |
 | Scripts run in Cobranch's own image by default, which carries Bash and Git | One image the installation already pulls, pinned to its version | Changed |
 | Runs reach the installation's REST, GraphQL and Git servers in the cluster, through an egress rule for those pods alone | Inside a cluster, its public URL may not resolve or may route through a gateway runs can't reach | Changed |
+| A job's own fetches of the installation's public URLs go through the operator's gateway, which `jobs.egress.gateway` admits as NetworkPolicy egress rules, its pods and public ports, empty by default | Every public URL works in a job as outside, the Git host's and the web host's, for any ingress controller or gateway and any network plugin that enforces NetworkPolicies, and admits no more than the internet reaches. Rejected: rewriting public Git URLs to the Git server's Service (`url.<service>.insteadOf`), which covers Git alone and changes the job's own Git configuration; trimming `jobs.egress.except` or admitting the pods' range by `ipBlock`, which Cilium and GKE Dataplane V2 never match against a pod and which would admit every pod; finding the gateway from the load balancer the URLs resolve to, which needs cluster-wide reads of Services and guesses wrong behind split DNS or a load balancer outside the cluster | Proposed ([ENG-601](https://linear.app/arikkfir/issue/ENG-601), 2026-12-23) |
 | The LimitRange sets containers' defaults only; the quota bounds an organization | A maximum would refuse a job that declares more; the quota already caps the whole | Changed |
 | The controller binds itself per job namespace, held there by an admission policy the chart ships; `jobs.podsEnabled: false` turns pods off | The narrowest RBAC Kubernetes can express for namespaces made at run time | Proposed |
 | Job namespaces enforce Pod Security `baseline` by default | A job builds its image, which takes root; the operator may raise it to `restricted` (the owner, 2026-12-20; `restricted` before) | Changed |

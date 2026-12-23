@@ -287,7 +287,8 @@ needs no namespace.
 - **Helm** renders nothing: a Helm root is a Helm release, which its pod installs or upgrades with Helm's own library
   ([Helm releases](#helm-releases)).
 - **Kustomize** builds the kustomization at `path`, with no plugins and no Helm inflation. Remote bases work, since the
-  pod reaches the internet as a job does.
+  pod reaches the internet as a job does, and so do the installation's own public repositories once
+  `jobs.egress.gateway` names its gateway ([jobs](jobs.md#public-urls-of-the-installation)).
 - **Plain manifests** are every `.yaml`, `.yml` and `.json` under `path`, in path order, each file one or more
   documents.
 - **Nothing outside the commit.** A root, a values file, or a link anywhere under a root that leads outside the checkout

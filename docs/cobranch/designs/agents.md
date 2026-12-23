@@ -593,7 +593,7 @@ land.
   within a turn, and `agents.maxTurns`, the timeout and [ENG-238](https://linear.app/arikkfir/issue/ENG-238)'s quotas
   bound the rest. A model the catalog prices at nothing records tokens and costs nothing, so its cap never trips.
 - **A shell in the pod runs what the model asks.** The pod's bounds are the namespace's: no ingress, egress to DNS, the
-  internet and the installation's REST, GraphQL and Git servers, a pod that runs as Pod Security `restricted` asks, no Kubernetes token, and a
+  internet, the installation's REST, GraphQL and Git servers and the gateway `jobs.egress.gateway` names, a pod that runs as Pod Security `restricted` asks, no Kubernetes token, and a
   token capped by the assigner.
 - **The shell runs as the harness does,** so a command can read what the harness reads: the task token and the agent's
   secrets, which are the agent's to use anyway, capped by its assigner. The provider's key isn't among them: it lives in
