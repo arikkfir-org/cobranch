@@ -82,7 +82,7 @@ type boundTool struct {
 func bind(spec *openapi3.T, t Tool) (boundTool, error) {
 	for path, item := range spec.Paths.Map() {
 		for method, operation := range item.Operations() {
-			if operationID(operation) != t.Operation {
+			if operation.OperationID != t.Operation {
 				continue
 			}
 			bound := boundTool{tool: t, method: method, path: path}
@@ -138,15 +138,6 @@ func parameterArguments(spec *openapi3.T, operation *openapi3.Operation, paramet
 		arguments = append(arguments, a)
 	}
 	return arguments, restWaitSeconds, nil
-}
-
-// operationID is operation's ID as the contract's source writes it, starting in lower case: the copy the REST
-// adapter embeds starts each with a capital, as the names generated from it do.
-func operationID(operation *openapi3.Operation) string {
-	if operation.OperationID == "" {
-		return ""
-	}
-	return strings.ToLower(operation.OperationID[:1]) + operation.OperationID[1:]
 }
 
 // textMedia is the media type of an answer that is text, such as a log, which a tool answers as the text property of

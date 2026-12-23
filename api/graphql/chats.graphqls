@@ -104,6 +104,8 @@ type ChatMessage {
   askedAgent: PrincipalRef
   "The artifact it names, which the conversation draws as a card that opens it; null for none, and once the artifact is deleted."
   artifact: ChatArtifact
+  "The review that sent it as its reply to the thread; null for a message posted on its own, for a review's comment, whose thread carries the review instead, and once the review is gone."
+  reviewID: ID
   "Counts its changes from 1: an edit or a deletion names it as expectedVersion to refuse one made meanwhile."
   version: Int!
 }

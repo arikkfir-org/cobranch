@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	contract "cobranch.dev/api"
 	"cobranch.dev/internal/services/auth"
 )
 
@@ -44,7 +45,7 @@ var adminListings = []listedTool{
 
 func TestAdminToolsDescribeEveryArgument(t *testing.T) {
 	t.Parallel()
-	checkArgumentsDescribedIn(t, adminContract, adminTools)
+	checkArgumentsDescribedIn(t, contract.Admin, adminTools)
 }
 
 func TestAdminToolsCallTheAdminAPI(t *testing.T) {
@@ -94,9 +95,9 @@ var adminCalls = []toolCall{
 
 func TestEveryAdminOperationIsATools(t *testing.T) {
 	t.Parallel()
-	spec, err := adminContract()
+	spec, err := contract.Admin()
 	if err != nil {
-		t.Fatalf("adminContract() = %v", err)
+		t.Fatalf("contract.Admin() = %v", err)
 	}
 	performed := map[string]string{}
 	restTools := map[string]bool{}
@@ -115,9 +116,9 @@ func TestEveryAdminOperationIsATools(t *testing.T) {
 	operations := map[string]bool{}
 	for _, item := range spec.Paths.Map() {
 		for _, operation := range item.Operations() {
-			operations[operationID(operation)] = true
-			if performed[operationID(operation)] == "" {
-				t.Errorf("the Admin API's operation %s has no tool", operationID(operation))
+			operations[operation.OperationID] = true
+			if performed[operation.OperationID] == "" {
+				t.Errorf("the Admin API's operation %s has no tool", operation.OperationID)
 			}
 		}
 	}

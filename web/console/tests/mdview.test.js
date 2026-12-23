@@ -71,9 +71,12 @@ test("chosenView", async (t) => {
 });
 
 test("commentsNote", async (t) => {
-  const cases = [[0, 0, ""], [1, 0, "1 thread on this file's lines."], [2, 0, "2 threads on this file's lines."], [0, 1, "1 drafted comment on this file's lines."],
-    [3, 2, "3 threads and 2 drafted comments on this file's lines."]];
-  for (const [threadCount, draftCount, want] of cases) await t.test(threadCount + " and " + draftCount, () => assert.equal(commentsNote(threadCount, draftCount), want));
+  const cases = [[0, 0, 0, ""], [1, 0, 0, "1 thread on this file's lines."], [2, 0, 0, "2 threads on this file's lines."], [0, 1, 0, "1 drafted comment on this file's lines."],
+    [3, 2, 0, "3 threads and 2 drafted comments on this file's lines."], [1, 0, 1, "1 thread and 1 drafted reply on this file's lines."],
+    [2, 1, 3, "2 threads, 1 drafted comment and 3 drafted replies on this file's lines."]];
+  for (const [threadCount, draftCount, replyCount, want] of cases) {
+    await t.test(threadCount + ", " + draftCount + " and " + replyCount, () => assert.equal(commentsNote(threadCount, draftCount, replyCount), want));
+  }
 });
 
 test("markStyle draws every mark the API writes, with tokens alone", () => {

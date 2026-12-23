@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -16,30 +15,12 @@ import (
 	"gocloud.dev/blob"
 	"golang.org/x/sync/singleflight"
 
+	objectstore "cobranch.dev/internal/adapters/blob"
 	"cobranch.dev/internal/services/git"
 )
 
 // packFiles are the files of a pack, each named <pack><suffix>.
 var packFiles = []string{".idx", ".pack"}
-
-// packsPrefix is where the bucket keeps every repository's packs.
-const packsPrefix = "git/"
-
-// packKey is where the bucket keeps a file of one upload of a repository's pack.
-func packKey(repoID, upload uuid.UUID, file string) string {
-	return packsPrefix + repoID.String() + "/" + upload.String() + "/" + file
-}
-
-// parsePackKey reads the repository and the upload from a key packKey made, and reports whether it is one.
-func parsePackKey(key string) (repoID, upload uuid.UUID, ok bool) {
-	parts := strings.Split(strings.TrimPrefix(key, packsPrefix), "/")
-	if !strings.HasPrefix(key, packsPrefix) || len(parts) != 3 || parts[2] == "" {
-		return uuid.Nil, uuid.Nil, false
-	}
-	repoID, repoErr := uuid.Parse(parts[0])
-	upload, uploadErr := uuid.Parse(parts[1])
-	return repoID, upload, repoErr == nil && uploadErr == nil
-}
 
 // cache keeps packs from the bucket on the pod's disk, a directory per repository, and evicts the least recently used
 // repositories' packs once they pass its limit. It keeps a pack by its name, whichever upload it came from: a pack's
@@ -151,7 +132,7 @@ func (c *cache) download(ctx context.Context, repoID uuid.UUID, pack git.Pack) e
 	defer func() { _ = os.RemoveAll(incoming) }() // emptied by the move, or left from a failure
 	var size int64
 	for _, suffix := range packFiles {
-		n, err := fetch(ctx, c.bucket, packKey(repoID, pack.UploadID, pack.Name+suffix), filepath.Join(incoming, pack.Name+suffix))
+		n, err := fetch(ctx, c.bucket, objectstore.PackKey(repoID, pack.UploadID, pack.Name+suffix), filepath.Join(incoming, pack.Name+suffix))
 		if err != nil {
 			return err
 		}

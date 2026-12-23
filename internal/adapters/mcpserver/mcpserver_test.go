@@ -19,6 +19,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	contract "cobranch.dev/api"
 	"cobranch.dev/internal/services/auth"
 )
 
@@ -93,13 +94,18 @@ func (f *fakeREST) calls() []seen {
 	return slices.DeleteFunc(slices.Clone(f.requests), func(s seen) bool { return s.target == "/v1/me" && s.method == http.MethodGet })
 }
 
+// testTransport carries the tests' requests, to the MCP server and from it to their fakes. It isn't
+// http.DefaultTransport, whose idle connections every httptest.Server's Close closes: a test that ended then failed
+// a request that a test beside it had just sent on one, with "CloseIdleConnections called".
+var testTransport = http.DefaultTransport.(*http.Transport).Clone()
+
 // withCredential sends every request with a bearer credential.
 type withCredential struct{ credential string }
 
 func (c withCredential) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+c.credential)
-	return http.DefaultTransport.RoundTrip(r) //nolint:wrapcheck // a transport passes its error on as it is
+	return testTransport.RoundTrip(r) //nolint:wrapcheck // a transport passes its error on as it is
 }
 
 // serve runs a fake REST API for t and returns the fake and the URL where t reaches the package's MCP server for
@@ -155,7 +161,7 @@ func (testsREST) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	r = r.Clone(r.Context())
 	r.URL.Host, r.Host = host.(string), ""
-	return http.DefaultTransport.RoundTrip(r) //nolint:wrapcheck // a transport passes its error on as it is
+	return testTransport.RoundTrip(r) //nolint:wrapcheck // a transport passes its error on as it is
 }
 
 // toolList is what the package's MCP server lists of its tools, listed once: the list is 1.6MB of JSON, and each test
@@ -544,9 +550,9 @@ func TestLogToolsReadATailAsData(t *testing.T) {
 
 func TestDefaultsNameQueryParameters(t *testing.T) {
 	t.Parallel()
-	spec, err := contract()
+	spec, err := contract.REST()
 	if err != nil {
-		t.Fatalf("contract() = %v", err)
+		t.Fatalf("contract.REST() = %v", err)
 	}
 	tests := []struct {
 		name     string

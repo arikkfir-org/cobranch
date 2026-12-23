@@ -17,6 +17,10 @@ UPDATE run_artifacts SET kept = true WHERE run_id = @run_id AND name = @name;
 -- name: DeleteRunArtifact :exec
 DELETE FROM run_artifacts WHERE run_id = @run_id AND name = @name;
 
+-- RunArtifactListed reports whether a run's artifact of a name has its row, kept or not yet.
+-- name: RunArtifactListed :one
+SELECT EXISTS (SELECT 1 FROM run_artifacts WHERE run_id = @run_id AND name = @name);
+
 -- ExpiredRunArtifacts lists the artifacts kept past their retention at a time, each with its repository, but those a
 -- delivery holds: the retention its job named, or the installation's, and none without either.
 -- name: ExpiredRunArtifacts :many

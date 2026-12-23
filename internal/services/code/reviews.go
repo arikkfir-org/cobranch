@@ -70,15 +70,19 @@ type Review struct {
 type ReviewInput struct {
 	State ReviewState
 	Body  string
-	// Branch names the branch in whose chat Comments open their threads; a review without comments needs none.
+	// Branch names the branch in whose chat Comments open their threads and Replies are posted; a review without
+	// either needs none.
 	Branch string
 	// Comments are the review's comments on lines of files, each a thread of the branch's chat.
 	Comments []ReviewComment
+	// Replies are the review's replies to threads already open in the branch's chat, each posted to its thread.
+	Replies []ReviewReply
 }
 
 // ValidateReview reports whether in is a review: one of the three states, a body of at most MaxReviewBody
-// characters, which only an approval may leave blank unless comments say what, and at most MaxReviewComments
-// comments, each anchored and saying something, with the branch they open their threads in.
+// characters, which only an approval may leave blank unless comments or replies say what, at most MaxReviewComments
+// comments, each anchored and saying something, and at most MaxReviewReplies replies, each to a thread and saying
+// something, with the branch they are posted in.
 func ValidateReview(in ReviewInput) error {
 	if !slices.Contains(ReviewStates, in.State) {
 		return &orgs.ValidationError{Field: "state", Code: "state.invalid", Message: "approved, changes_requested or neutral"}
@@ -86,10 +90,11 @@ func ValidateReview(in ReviewInput) error {
 	if !utf8.ValidString(in.Body) || utf8.RuneCountInString(in.Body) > MaxReviewBody {
 		return &orgs.ValidationError{Field: "body", Code: "body.invalid", Message: "at most 65,536 characters"}
 	}
-	if in.State != ReviewApproved && strings.TrimSpace(in.Body) == "" && len(in.Comments) == 0 {
-		return &orgs.ValidationError{Field: "body", Code: "body.required", Message: "a review that requests changes or comments says what, in its body or its comments"}
+	if in.State != ReviewApproved && strings.TrimSpace(in.Body) == "" && len(in.Comments) == 0 && len(in.Replies) == 0 {
+		return &orgs.ValidationError{Field: "body", Code: "body.required",
+			Message: "a review that requests changes or comments says what, in its body, its comments or its replies"}
 	}
-	return validateComments(in.Branch, in.Comments)
+	return validateComments(in.Branch, in.Comments, in.Replies)
 }
 
 // Latest is each reviewer's latest review among reviews, which are in the order they were submitted: the ones that
@@ -210,10 +215,12 @@ func (s *Service) Review(ctx context.Context, v Viewer, repoID, id uuid.UUID) (R
 }
 
 // SubmitReview submits v's review of one of the repository's commits, which works out again the status of the branches
-// at it, and opens its comments as threads of the chat of the branch it names; it takes reviews.submit, and
-// messages.post with comments. A commit the repository doesn't hold is repos.ErrNotFound; a branch it doesn't have,
-// or that was deleted, is branch.unknown, and a comment's commit it doesn't hold comments[i].anchor.sha's
-// anchor.commit_not_found.
+// at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads
+// there; it takes reviews.submit, and messages.post with comments or replies. A commit the repository doesn't hold is
+// repos.ErrNotFound; a branch it doesn't have, or that was deleted, is branch.unknown, a comment's commit it doesn't
+// hold comments[i].anchor.sha's anchor.commit_not_found, and a reply's thread the branch's chat doesn't have
+// replies[i].threadID's thread.unknown. A resolved thread takes a reply, as it does one posted on its own, and stays
+// resolved.
 func (s *Service) SubmitReview(ctx context.Context, v Viewer, repoID uuid.UUID, sha string, in ReviewInput) (Review, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.SubmitReview")
 	defer span.End()
@@ -250,9 +257,10 @@ func (s *Service) SubmitReview(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	return r, nil
 }
 
-// permsToReview lists the permissions submitting in takes: reviews.submit, and messages.post when it has comments.
+// permsToReview lists the permissions submitting in takes: reviews.submit, and messages.post when it has comments or
+// replies.
 func permsToReview(in ReviewInput) []string {
-	if len(in.Comments) > 0 {
+	if len(in.Comments) > 0 || len(in.Replies) > 0 {
 		return []string{PermReview, PermPostMessages}
 	}
 	return []string{PermReview}

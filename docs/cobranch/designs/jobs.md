@@ -115,6 +115,7 @@ The Git server parses and records each tip’s file in the push’s transaction;
   ID that isn't a UUID, a pod spec that names what jobs may not use: a push that brings such a file into `main` is
   refused, naming the line, as a broken `branches` key already is. On any other branch the push is accepted, and the
   branch shows the error and runs nothing until it is fixed.
+- **Anchors, aliases and merge keys work, in every key of the file.** An alias (`*registry`) reads as the block its anchor (`&registry`) names, written out, and a merge key (`<<: *base`) as those of that block's keys that the mapping doesn't name itself. A refusal inside an aliased block names the line the key at fault is written on; one of the block as a whole, the alias's. An alias inside the block it names, a merge key of anything but mappings, and aliases that expand to more than 100,000 nodes refuse the file.
 - **The Git server records each tip's file.** Every push stores, in its transaction, the parsed `/cobranch.yaml` at each
   branch tip it moves, by the file's blob, as the [architecture](architecture.md#settings-secrets-and-models) agreed:
   the push worker, the APIs and the controller read definitions from PostgreSQL, never from Git.

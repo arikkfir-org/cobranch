@@ -142,10 +142,10 @@ ON CONFLICT (id) DO NOTHING
 RETURNING *;
 
 -- InsertChatMessage posts a message, perhaps from an agent's task, perhaps asking an agent for a task, perhaps naming
--- an artifact: none when one of its ID is there already.
+-- an artifact, perhaps a reply a review sends: none when one of its ID is there already.
 -- name: InsertChatMessage :one
-INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id)
-VALUES (@id, @thread_id, @org_id, @author_id, @body, sqlc.narg(task_id), sqlc.narg(asked_task_id), sqlc.narg(artifact_id))
+INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id, review_id)
+VALUES (@id, @thread_id, @org_id, @author_id, @body, sqlc.narg(task_id), sqlc.narg(asked_task_id), sqlc.narg(artifact_id), sqlc.narg(review_id))
 ON CONFLICT (id) DO NOTHING
 RETURNING *;
 

@@ -25,11 +25,13 @@ Check the change against the repository's own rules, its `CLAUDE.md` and `/cobra
 
 Put each finding on the lines it is about: a comment in the review's `comments`, each with an anchor of the head's commit, the file's path and its first and last line, and the branch's name as the review's `branch`. Every comment opens a thread in the branch's chat. One point per comment, with what to change and why.
 
+To answer a thread that is already open, put the answer in the review's `replies`, each the thread's ID and a body: the review posts them to their threads with its verdict, in one go, so the thread's people read both together. `post_branch_message` answers a thread at once, outside a review. An installation whose `submit_review` takes no `replies` gets the answers through `post_branch_message`.
+
 To ask something outside a review, `start_branch_thread` opens a thread, on lines with an anchor or on the branch as a whole.
 
 ## 3. Submit the verdict
 
-`submit_review` with the head as the commit, a body that sums up, your comments, and a state:
+`submit_review` with the head as the commit, a body that sums up, your comments and replies, and a state:
 
 | State | When |
 | --- | --- |
@@ -39,6 +41,6 @@ To ask something outside a review, `start_branch_thread` opens a thread, on line
 
 ## 4. Review again after a push
 
-When the branch moves, review the new head: read what changed since your review with `get_branch_diff`, check each of your threads was answered or fixed, and submit a new review. Your latest review is the one that counts.
+When the branch moves, review the new head: read what changed since your review with `get_branch_diff`, check each of your threads was answered or fixed, answer in the new review's `replies` those that need a word, and submit it. Your latest review is the one that counts.
 
 Don't merge a branch you review unless you are asked to.

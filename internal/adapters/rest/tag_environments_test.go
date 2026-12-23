@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 
+	contract "cobranch.dev/api"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 )
@@ -40,18 +40,18 @@ func withRelease(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture
 func TestTagEnvironmentAnswersHoldToTheContract(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "the environments, of branches and of tags", viewer: withRelease(maxReading), method: http.MethodGet, path: fixed(environmentsPath),
-			wantStatus: 200, check: answersRefs("ListEnvironments", 200,
+			wantStatus: 200, check: answersRefs("listEnvironments", 200,
 				"branch feature/login", "branch feature/login", "branch main", "branch main", "tag v1.0.0", "tag v1.0.0")},
 		{name: "the environment of tags", viewer: withRelease(maxReading), method: http.MethodGet, path: fixed(releasePath),
-			wantStatus: 200, check: answersRefs("GetEnvironment", 200, "tag v1.0.0", "tag v1.0.0")},
+			wantStatus: 200, check: answersRefs("getEnvironment", 200, "tag v1.0.0", "tag v1.0.0")},
 		{name: "its deliveries, a teardown among them", viewer: withRelease(maxReading), method: http.MethodGet, path: fixed(releasePath + "/deliveries"),
-			wantStatus: 200, check: answersRefs("ListDeliveries", 200, "tag v1.0.0", "tag v1.0.0")},
+			wantStatus: 200, check: answersRefs("listDeliveries", 200, "tag v1.0.0", "tag v1.0.0")},
 		{name: "a delivery of the tag", viewer: withRelease(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/4"),
-			wantStatus: 200, check: answersRefs("GetDelivery", 200, "tag v1.0.0")},
+			wantStatus: 200, check: answersRefs("getDelivery", 200, "tag v1.0.0")},
 		{name: "a delivery of a branch", viewer: withRelease(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/1"),
-			wantStatus: 200, check: answersRefs("GetDelivery", 200, "branch main")},
+			wantStatus: 200, check: answersRefs("getDelivery", 200, "branch main")},
 		{name: "the environment of tags paused", viewer: withRelease(maxDeveloping), method: http.MethodPost, path: fixed(releasePath + "/pause"),
-			wantStatus: 200, check: answersRefs("PauseEnvironment", 200, "tag v1.0.0", "tag v1.0.0")},
+			wantStatus: 200, check: answersRefs("pauseEnvironment", 200, "tag v1.0.0", "tag v1.0.0")},
 	})
 }
 
@@ -74,16 +74,13 @@ func answersRefs(operation string, status int, want ...string) func(*testing.T, 
 	}
 }
 
-// contract is the REST API's contract, read once.
-var contract = sync.OnceValues(GetSpec)
-
-// answerSchema is the schema of the JSON that operation answers with status, as the contract the adapter embeds gives
-// it, which names each operation as the code generated from it does, such as ListEnvironments.
+// answerSchema is the schema of the JSON that operation answers with status, as the REST API's contract gives it,
+// by the operation's ID, such as listEnvironments.
 func answerSchema(t *testing.T, operation string, status int) *openapi3.Schema {
 	t.Helper()
-	spec, err := contract()
+	spec, err := contract.REST()
 	if err != nil {
-		t.Fatalf("GetSpec() = %v", err)
+		t.Fatalf("contract.REST() = %v", err)
 	}
 	for _, item := range spec.Paths.Map() {
 		for _, op := range item.Operations() {

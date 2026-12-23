@@ -1,7 +1,9 @@
 // Tests of a branch's threads on the lines of its diff (lib/diffthreads.js, lib/diff.js threadsBadge, lib/chat.js
 // threadBoard): each file that holds threads counts them open / resolved on its Files row and on its card's header;
 // a thread shows under the line its position names, where its lines are now, folded once resolved, or folded at the
-// top of its file when the diff shows its line nowhere, as outdated once it has no position; and what the chat's updates bring shows without a reload. Run with `node --test web/console/tests/`.
+// top of its file when the diff shows its line nowhere, as outdated once it has no position; and what the chat's updates bring shows without a reload.
+// A reviewer drafts a reply to a thread (lib/drafts.js), which shows under it, counts with the review's drafts and goes
+// with the review (lib/reviews.js). Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -79,6 +81,8 @@ globalThis.getComputedStyle = () => ({ getPropertyValue: () => "", colorScheme: 
 globalThis.ResizeObserver = class { observe() {} };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
+const stored = new Map(); // what the tab's session keeps
+globalThis.sessionStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v), removeItem: (k) => stored.delete(k) };
 globalThis.location = { href: "http://console.test/", hash: "" };
 globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
@@ -114,6 +118,7 @@ let threads = [];
 let shownFiles = files; // the files the diff answers
 let update = null; // answers the chat's updates the diff waits for
 const posted = [];
+const submitted = []; // the reviews submitted
 const answer = (body) => Promise.resolve({ status: 200, ok: true, headers: { get: () => null }, json: async () => body });
 globalThis.fetch = (url, options = {}) => {
   const path = new URL(url, "http://console.test").pathname;
@@ -123,6 +128,10 @@ globalThis.fetch = (url, options = {}) => {
     // The API refuses a change that names another version of the thread than it holds.
     if (options.headers["If-Match"] !== `"${threads.find((t) => t.id === id).version}"`) return Promise.resolve({ status: 412, ok: false, headers: { get: () => null }, json: async () => ({ detail: "The thread changed." }) });
     return answer({ ...threads.find((t) => t.id === id), messages: undefined, resolvedAt: body.resolved ? "2026-12-18T12:00:00Z" : null, version: threads.find((t) => t.id === id).version + 1 });
+  }
+  if (options.method === "POST" && path.endsWith("/reviews")) {
+    submitted.push(JSON.parse(options.body));
+    return answer({ id: "r1", state: "approved" });
   }
   if (options.method === "POST") {
     posted.push(path);
@@ -137,6 +146,8 @@ globalThis.fetch = (url, options = {}) => {
 };
 const { diffView } = await import("../public/assets/lib/diff.js");
 const { lineThreads } = await import("../public/assets/lib/diffthreads.js");
+const { draftedNote, draftsOf } = await import("../public/assets/lib/drafts.js");
+const { commitReviews } = await import("../public/assets/lib/reviews.js");
 
 const branch = "/orgs/acme/repos/web/branches/x";
 const at = { blob: (sha, path) => "/acme/web/blob/" + sha + "/" + path };
@@ -312,4 +323,104 @@ test("replying and resolving under the line", async () => {
   assert.deepEqual(tallied.tally(["a.go"]), { open: 0, resolved: 1 });
   assert.ok(find(view, hasClass("app-thread-messages")).hidden);
   assert.equal(calls, 2); // the thread read again after the reply, then resolved
+});
+
+// drafting is a review's drafts on a branch's head, h1, of its own.
+let heads = 0;
+const drafting = () => draftsOf("/orgs/acme/repos/web", "x", "h" + ++heads);
+// drafts is what a thread view shows of the replies drafted to its thread, each a draft's text, or "editing".
+const drafts = (view) => {
+  const held = find(view, hasClass("diff-thread-drafts"));
+  return !held || held.hidden ? [] : held.children.map((card) => find(card, hasClass("draft-comment-text")) ? textOf(find(card, hasClass("draft-comment-text"))) : "editing");
+};
+
+test("drafting a reply to a thread, for the review", async () => {
+  threads = [thread("t1", "h1", "a.go")];
+  posted.length = 0;
+  const d = drafting();
+  const tallied = await lineThreads({ chat: branch + "/chat", post: true, moderate: true }, d);
+  const [view] = tallied.under(threads[0].position, new Element("div"));
+  button(view, "Reply").dispatch("click");
+  find(view, (el) => el.tagName === "form").querySelector("textarea").value = "Fixed in h1.";
+  button(view, "Add to review").dispatch("click");
+  assert.deepEqual(posted, [], "a drafted reply waits for the review");
+  assert.equal(find(view, (el) => el.tagName === "form"), null, "the reply box closes");
+  assert.deepEqual(d.replies, [{ threadID: "t1", body: "Fixed in h1." }]);
+  assert.deepEqual(drafts(view), ["Fixed in h1."]);
+  assert.equal(tallied.draftsAt("h1", "a.go"), 1);
+  assert.equal(draftedNote(d), "With 1 reply on the changes.");
+  assert.deepEqual(JSON.parse(stored.get("cobranch.review-drafts\n/orgs/acme/repos/web\nx\nh" + heads)), { comments: [], replies: d.replies });
+
+  // It stays in sight as its thread folds.
+  button(view, "Resolve").dispatch("click");
+  await tick();
+  assert.ok(find(view, hasClass("app-thread-messages")).hidden);
+  assert.deepEqual(drafts(view), ["Fixed in h1."]);
+});
+
+test("editing and removing a drafted reply", async () => {
+  threads = [thread("t1", "h1", "a.go")];
+  const d = drafting();
+  d.replies.push({ threadID: "t1", body: "First." }, { threadID: "t9", body: "Another thread's." });
+  const tallied = await lineThreads({ chat: branch + "/chat", post: true, moderate: true }, d);
+  const [view] = tallied.under(threads[0].position, new Element("div"));
+  assert.deepEqual(drafts(view), ["First."], "the drafts the tab kept show under their threads");
+  button(view, "Edit").dispatch("click");
+  assert.deepEqual(drafts(view), ["editing"]);
+  const form = find(view, (el) => el.tagName === "form");
+  assert.equal(form.querySelector("textarea").value, "First.");
+  form.querySelector("textarea").value = "Second.";
+  form.dispatch("submit");
+  assert.deepEqual(drafts(view), ["Second."]);
+  assert.deepEqual(d.replies[0], { threadID: "t1", body: "Second." });
+  button(view, "Remove").dispatch("click");
+  assert.deepEqual(drafts(view), []);
+  assert.deepEqual(d.replies, [{ threadID: "t9", body: "Another thread's." }]);
+  assert.equal(tallied.draftsAt("h1", "a.go"), 0);
+});
+
+test("a reply box offers Add to review only while drafting a review", async () => {
+  threads = [thread("t1", "h1", "a.go")];
+  const tallied = await lineThreads({ chat: branch + "/chat", post: true, moderate: true });
+  const [view] = tallied.under(threads[0].position, new Element("div"));
+  button(view, "Reply").dispatch("click");
+  assert.equal(button(view, "Add to review"), null);
+  assert.ok(button(view, "Reply"));
+});
+
+test("counting what a review sends", async (t) => {
+  const comment = { anchor: { sha: "h1", path: "a.go", startLine: 1, endLine: 1 }, body: "Rename" };
+  const reply = { threadID: "t1", body: "Done" };
+  const cases = [
+    { name: "nothing drafted", comments: [], replies: [], want: "" },
+    { name: "comments alone", comments: [comment, comment], replies: [], want: "With 2 comments on the changes." },
+    { name: "replies alone", comments: [], replies: [reply, reply], want: "With 2 replies on the changes." },
+    { name: "both", comments: [comment], replies: [reply], want: "With 1 comment and 1 reply on the changes." },
+  ];
+  for (const c of cases) await t.test(c.name, () => assert.equal(draftedNote({ comments: c.comments, replies: c.replies }), c.want));
+});
+
+test("a tab of an older Console kept the comments alone", () => {
+  const key = "cobranch.review-drafts\n/orgs/acme/repos/web\nx\nolder";
+  const comment = { anchor: { sha: "h1", path: "a.go", startLine: 1, endLine: 1 }, body: "Rename" };
+  stored.set(key, JSON.stringify([comment]));
+  const d = draftsOf("/orgs/acme/repos/web", "x", "older");
+  assert.deepEqual([d.comments, d.replies], [[comment], []]);
+});
+
+test("submitting a review sends its drafted replies with its comments", async () => {
+  const d = drafting();
+  const comment = { anchor: { sha: "h1", path: "a.go", startLine: 1, endLine: 1 }, body: "Rename" };
+  d.comments.push(comment);
+  d.replies.push({ threadID: "t1", body: "Fixed." }, { threadID: "t2", body: "Agreed." });
+  const card = commitReviews("/orgs/acme/repos/web", { sha: "h1", reviews: [] }, () => true, () => {}, d);
+  const form = find(card, hasClass("review-form"));
+  assert.equal(textOf(find(form, hasClass("field-help"))), "With 1 comment and 2 replies on the changes.");
+  globalThis.FormData = class { get() { return "approved"; } };
+  submitted.length = 0;
+  form.dispatch("submit");
+  await tick();
+  assert.deepEqual(submitted, [{ state: "approved", body: "", branch: "x", comments: [comment], replies: [{ threadID: "t1", body: "Fixed." }, { threadID: "t2", body: "Agreed." }] }]);
+  assert.deepEqual([d.comments, d.replies], [[], []], "a review sent takes its drafts with it");
+  assert.equal(stored.has("cobranch.review-drafts\n/orgs/acme/repos/web\nx\nh" + heads), false);
 });

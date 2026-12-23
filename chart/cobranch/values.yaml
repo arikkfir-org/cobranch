@@ -143,10 +143,23 @@ blob:
   url: ""
   # The store objects move from, named as url names one, while an installation moves its packs into url's: the Git
   # server reads from it what url's store lacks, and maintenance copies it over every hour and logs how many objects
-  # are left. Once a run logs that none are, remove moveFromURL, and delete the old store when you like: nothing deletes
-  # it for you. A file:// store must be on blob.volume, under mountPath, and lasting: on an emptyDir, each pod's own,
+  # are left. Once a run logs that none are, remove moveFromURL, and name the old store in retired.url for maintenance
+  # to delete it. A file:// store must be on blob.volume, under mountPath, and lasting: on an emptyDir, each pod's own,
   # maintenance never sees the Git server's packs, so the chart refuses it.
   moveFromURL: ""
+  # A store objects moved from, once the move is over and moveFromURL is gone (the chart refuses both), named as url
+  # named it: every hour maintenance deletes from it what deletes names, and logs how many objects it deleted and how
+  # many are left, by why. It never deletes an object url's store lacks that a row still needs, nor one of a key
+  # Cobranch doesn't write. From the database, it then gives their disk back with VACUUM FULL of pg_largeobject, which
+  # needs Cobranch's role to be a superuser, as the bundled PostgreSQL's is, or the database's owner, or to hold MAINTAIN
+  # on pg_largeobject; otherwise it logs that the database's owner should run it. A bucket with versioning or soft delete
+  # keeps deleted objects' bytes until its own rules drop them.
+  retired:
+    url: ""
+    # identical: each object url's store holds with the same size and MD5. unreferenced: those, and each object url's
+    # store lacks that nothing needs any more, such as logs and artifacts expired since the move and packs compaction
+    # replaced. none: a dry run, which deletes nothing and logs how many each of the others would.
+    deletes: identical
   # A Secret whose keys become the Git server's and maintenance's environment, for credentials the URL's driver reads
   # (such as AWS_ACCESS_KEY_ID). Prefer the cloud's workload identity: serviceAccount.annotations.
   envFromSecret: ""

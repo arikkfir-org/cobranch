@@ -110,12 +110,13 @@ the push’s own transaction runs, not while its pack is written.
 
 ![Deleting an object deletes its large object in the same transaction](git-object-storage/delete.svg)
 
-Vacuum reuses the freed pages rather than handing them back to the disk; a database that shrank for good needs the
-operator’s `VACUUM FULL` of `pg_largeobject` to give the space back.
+Vacuum reuses the freed pages rather than handing them back to the disk; a database that shrank for good needs a
+`VACUUM FULL` of `pg_largeobject` to give the space back.
 
 - **Deleting frees space for the next writes.** Vacuum makes a deleted large object's pages reusable; the database's
-  files don't shrink by themselves. An installation that deleted a great deal for good runs `VACUUM FULL pg_largeobject`
-  in a quiet hour to give the disk back.
+  files don't shrink by themselves. Maintenance gives the disk back after it deletes the database as an old store
+  ([Deleting the old store](#deleting-the-old-store)); an installation that deleted a great deal for good otherwise
+  runs `VACUUM FULL pg_largeobject` in a quiet hour.
 
 ## Backup and restore
 
@@ -143,7 +144,7 @@ Large objects belong to the role that wrote them, and only it may delete them: a
 
 ![Moving to another adapter: reads fall back to the old store while maintenance copies it over](git-object-storage/move.svg)
 
-Nothing is deleted from the old store by the move: until the operator deletes it, going back is setting the two values
+Nothing is deleted from the old store by the move: until maintenance deletes it, going back is setting the two values
 the other way round.
 
 - **`blob.moveFromURL` names the old store,** `postgres://` for the database, while `blob.url` names the new one. The Git
@@ -153,10 +154,55 @@ the other way round.
   its size and MD5 checked, and logs how many are left. Maintenance compacts and sweeps through the same fallback, so it
   may run meanwhile.
 - **The operator finishes the move** once a run logs that none are left: they remove `blob.moveFromURL`, roll out, and
-  delete the old store when they like. Nothing deletes it for them.
+  name the old store in `blob.retired.url` for maintenance to delete it ([Deleting the old store](#deleting-the-old-store)).
 - **Going back** is the same move the other way round, until the old store is deleted.
 - **Both stores last and differ.** A `file://` directory on an emptyDir is each pod's own, which maintenance never sees,
   so the chart refuses a move into or out of one; and a store can't move to itself, however its two URLs write it.
+
+## Deleting the old store
+
+**Maintenance deletes from the old store what the new one holds, and, if asked, what nothing needs**
+
+```mermaid
+flowchart TD
+  L[Each object the old store lists] --> H{Does the new store<br/>hold its key?}
+  H -->|yes| S{Same size and MD5?}
+  S -->|yes| I[identical]
+  S -->|no| D[different: kept, warned about]
+  H -->|no| N{What do the rows say?<br/>packs, job_runs, run_artifacts}
+  N -->|a row needs it| K[needed: kept, warned about]
+  N -->|nothing needs it| U[unreferenced]
+  N -->|a key Cobranch doesn't write| X[unknown: kept]
+  I -->|deletes: identical or unreferenced| Del[(deleted)]
+  U -->|deletes: unreferenced| Del
+  Del -->|the old store is the database| V[VACUUM FULL pg_largeobject:<br/>the disk comes back]
+```
+
+Each run logs how many objects it deleted and how many are left, by kind; a run that logs a `leftCount` of 0 says the old store is empty. A run that stops before it lists the whole store logs no `leftCount`.
+
+- **`blob.retired.url` names the old store,** as `blob.moveFromURL` named it, once the move is over. Every hour maintenance lists it and sorts each object as the diagram does, comparing as the move compares: the size first, then the MD5 each store keeps, or of the bytes where a store keeps none. `blob.retired.deletes` says what goes: `identical` (the default), `unreferenced` (those and what nothing needs), or `none`, a dry run that only logs.
+- **What "nothing needs" means** is what maintenance deletes by anyway: a pack whose upload no `packs` row names, a log of a run that's gone or past `jobs.logs.retention` (by the old store's write time), an artifact without its `run_artifacts` row, and the move's own probes. The stores don't record what the move copied, so Cobranch doesn't tell an object deleted since the move from one never moved; it tells needed from not needed. One that a row still needs and the new store lacks is kept and warned about: the new store lost it, and the remedy is to move again (`blob.moveFromURL` set to the old store, `blob.retired.url` removed). A key of no shape Cobranch writes is never deleted.
+- **It can't delete from the store objects are in.** Before it deletes, maintenance writes a probe to the new store and looks for it in the old one, as the move does; it refuses a store that holds the probe, however its URL is written. The chart refuses `blob.retired.url` beside `blob.moveFromURL`, and a `file://` directory on an emptyDir.
+- **Idempotent and resumable.** A run deletes object by object, so one stopped halfway leaves the rest for the next run, which finds what is left; a run with nothing left deletes nothing. Kept objects stay until a later run finds them unneeded, as logs and artifacts expire.
+- **From the database, the disk comes back.** A deleted large object's pages are unlinked at once, so the next `pg_dump`, and its backup, is smaller straight away; the database's files shrink only by `VACUUM FULL pg_largeobject, pg_largeobject_metadata`, which maintenance runs after a run that deleted any, even if it failed to delete others, and while `pg_largeobject` takes more than the objects left could (a row per quarter block of each, three full rows to a block). A transaction open anywhere on the server since before the deletes, such as a backup's `pg_dump`, keeps their pages through it, so a later run vacuums again; the log says which happened.
+
+**What `VACUUM FULL` of `pg_largeobject` needs and holds**
+
+| | |
+| --- | --- |
+| Privilege | A superuser (the chart's bundled PostgreSQL makes Cobranch's role one), the database's owner or a member of its owning role, or `MAINTAIN` on `pg_largeobject` and `pg_largeobject_metadata`, which `pg_maintain` holds (PostgreSQL 17 and later). Without one, PostgreSQL skips the table with a warning: maintenance sees its file unchanged, logs that the database's owner should run it, and carries on. |
+| Lock | `ACCESS EXCLUSIVE` on the two tables while it runs. Once the objects moved, nothing of Cobranch's reads them; a backup's `pg_dump` waits for it, or it for the dump. |
+| Duration | As long as copying the large objects left takes: 1.3 seconds for 336 MB on a laptop's disk; under a second once all of them are gone. |
+| Disk | Room for a copy of the large objects left, until it commits. |
+
+Measured on PostgreSQL 18 with 600 objects of half a MiB, 300 MB, moved to a directory, then 100 of them deleted from it:
+
+| Step | Large objects | Database | `pg_dump` |
+| --- | --- | --- | --- |
+| Before | 404 MB | 418 MB | 301 MB |
+| `none` | 404 MB | 418 MB | 301 MB |
+| `identical`: 500 deleted, 100 left | 67 MB | 82 MB | 51 MB |
+| `unreferenced`: 100 deleted, 0 left | 16 kB | 15 MB | 1 MB |
 
 ## Configuration
 
@@ -164,6 +210,7 @@ the other way round.
 | --- | --- |
 | `blob.url` | Where packs live: empty (the default) or `postgres://` for the database, a Go Cloud URL for a cloud's bucket, `file:///…` for a directory |
 | `blob.moveFromURL` | The store packs are moving from, as `blob.url` names one; empty when nothing moves |
+| `blob.retired.url`, `blob.retired.deletes` | A store packs moved from, which maintenance deletes from: `identical`, `unreferenced` or `none` |
 | `blob.envFromSecret` | A Secret whose variables give a bucket's driver its credentials, for the Git server and maintenance |
 | `blob.volume`, `blob.mountPath` | The volume a `file://` URL's directory is on, and where it is mounted |
 | `serviceAccount.annotations` | The Git server's and maintenance's ServiceAccount, bound to a cloud's workload identity for a bucket |
@@ -180,6 +227,7 @@ the other way round.
   compaction checks as before.
 - **The move** gets its own end to end: packs pushed into one store, read through the fallback, copied over by
   maintenance, then served with the old store gone.
+- **Deleting the old store** is tested on memory, file and database stores: each kind of object sorted and kept or deleted by `blob.retired.deletes`, a run stopped halfway and the next one finishing, a store that is the current one refused, the rows' answers, and the database's disk coming back, or the warning where the role may not.
 
 ## Rollout
 
@@ -207,6 +255,7 @@ exist, since the value was required until now.
   the new store, and that fetch fails until the rollout ends: move in a quiet moment.
 - **A restore under another role** leaves large objects maintenance can't delete, until the operator gives them to
   Cobranch's role.
+- **Deleting the old store deletes data.** Only objects the new store holds byte for byte, or that nothing needs, go; `none` shows the counts first. A bucket with versioning or soft delete keeps what was deleted until its own rules drop it, and a database old store's backups keep it until they expire.
 
 ## Decisions
 
@@ -220,11 +269,15 @@ exist, since the value was required until now.
 | A trigger unlinks the large object of a deleted or overwritten row | No large object outlives its row, whatever deletes it | Proposed |
 | Only the Git server and maintenance take the store's URL | Nothing else reads packs | Proposed |
 | `blob.moveFromURL`: reads fall back to the old store while maintenance copies it over | An installation moves without stopping or losing an object, and can go back until it deletes the old store | Proposed |
+| `blob.retired.url`: maintenance deletes from the old store, `identical` by default, `unreferenced` and `none` on request | The operator deletes nothing by hand, and nothing the new store lacks goes unless nothing needs it | Proposed |
+| Tell needed from not needed by the rows, not "deleted since the move" from "never moved" | The stores don't record what the move copied; the rows say what maintenance would delete anyway | Proposed |
+| Maintenance runs `VACUUM FULL pg_largeobject` after deleting from the database, and warns where its role may not | The disk comes back without a step of the operator's wherever Cobranch's role may; where it may not, the warning names the step | Proposed |
 | Signed URLs aren't supported by the database adapter | Nothing in Cobranch uses them | Proposed |
 
 ## Open questions
 
 1. **Copy the old store in maintenance, or in a command the operator runs?** Proposed: maintenance, hourly, so a move
    needs no access to the cluster beyond the chart's values, and logs its progress where the operator already looks.
+   Deleting the old store runs there too, for the same reasons.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

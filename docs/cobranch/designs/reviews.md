@@ -228,7 +228,8 @@ gains the review it belongs to.
   review reviewed, wherever on the diff it is anchored. The anchor never changes; where its lines are in the branch
   now is the thread's position ([Where a thread's lines are now](#where-a-threads-lines-are-now)).
 - **Sent whole.** The Console keeps comments drafted on the diff in the browser tab until the reviewer submits, so a
-  review never shows half its comments; a head that moved on starts afresh.
+  review never shows half its comments; a head that moved on starts afresh. Replies to threads already open wait the
+  same way ([Replies sent with a review](#replies-sent-with-a-review)).
 - **Change requests stay whole for now.** A review that requests changes does so as a whole; resolving its threads one
   by one is the chat's, and doesn't change the review.
 
@@ -302,6 +303,68 @@ flowchart LR
 - **Notified as any resolve is:** the chat's `thread.resolved` and `thread.reopened` updates and the message's
   `message.posted` event, by the agent.
 
+### Replies sent with a review
+
+A reviewer often answers threads that are already open (a reply to the author's question, "fixed, thanks") while they
+draft new comments, and wants those answers to arrive with the verdict, as the comments do
+([ENG-577](https://linear.app/arikkfir/issue/ENG-577)). Before that issue a reply was posted at once, so its thread's
+people read "not yet" hours before the review that said why. A review now carries replies beside its comments, and
+the Console drafts them as it drafts comments; Reply still posts at once.
+
+```mermaid
+sequenceDiagram
+  participant R as Reviewer (Console or API)
+  participant C as Code service
+  participant DB as PostgreSQL (one transaction)
+  participant P as The thread's people
+  R->>R: Reply · Add to review: kept with the drafted comments
+  R->>C: POST …/commits/{sha}/reviews {state, body, branch, comments, replies}
+  C->>C: reviews.submit, and messages.post with comments or replies
+  C->>DB: the review, then the branch's chat held
+  DB->>DB: each comment opens a thread (chat_threads.review_id)
+  DB->>DB: each reply posts to its thread (chat_messages.review_id)
+  alt a reply's thread isn't the branch's chat's
+    DB-->>C: rolled back: 400 thread.unknown, nothing sent
+  else
+    DB-->>P: review.submitted, chat.thread.started and chat.message.posted, together
+  end
+```
+
+- **The API.** `POST …/commits/{sha}/reviews` and GraphQL's `submitReview` take `replies` beside `comments`, at most
+  100, each a `threadID` and a `body` of at most 20,000 characters, and `branch` with them. The review's transaction
+  posts each reply to its thread after the comments, as a message that names the review (`reviewID`), touches the
+  thread and appends `chat.message.posted`; a review of replies alone says something, as one of comments does, so
+  Changes requested and Neutral need no body then. The MCP tool `submit_review` takes them too, as it takes every field
+  of the operation, so an agent reviewing through the API answers its threads in its review.
+- **Who.** A reply is a chat message, so a review with replies takes `messages.post` beside `reviews.submit`, as one with
+  comments does, for a person and an agent alike; a viewer who no longer reads the repository is refused the review
+  whole (`404`), and one who no longer posts there too (`403`).
+- **A thread that changed meanwhile.** A resolved thread takes the reply, as Reply would, and stays resolved: whoever
+  resolved it reads the answer, and reopens it if it calls for that. A thread that isn't the branch chat's (another
+  branch's, a repository's conversation, one gone with its repository, or an ID that names none) is `400
+  thread.unknown` on `replies[i].threadID`, and refuses the review whole, comments and verdict included: a review never
+  arrives with half of what its reviewer sent. A branch's threads go only with the branch, deleted for good, whose page
+  goes with them; so the Console meets this only when a reviewer's tab outlived that.
+- **In the Console,** only in Files changed, while the viewer drafts a review there (they hold `reviews.submit` and
+  `messages.post`): a thread's reply box keeps Reply, its primary action, which Enter sends at once, and gains Add to
+  review beside it. The reply then shows under the thread's messages as the drafted comment card does (Draft, "Sent
+  with your review", Edit, Remove), and stays in sight when the thread folds. It is kept with the drafted comments, in
+  the tab's session, by repository, branch and head, so a head that moved on starts afresh; the review form counts both
+  ("With 2 comments and 1 reply on the changes.") and sends both, and Preview's note counts the drafted replies on a
+  file's threads with its threads and drafted comments. The Files card counts threads only, as it did. Drafted
+  comments gain Edit too, and the frame of Figma's Draft comment, as the card is one.
+
+  [![A thread's reply box with Add to review: Figma beside the Console, light above dark](reviews/draft-replies/reply-open.webp)](reviews/draft-replies/reply-open.webp)
+
+  [![A drafted reply under its thread: Figma beside the Console, light above dark](reviews/draft-replies/draft-reply.webp)](reviews/draft-replies/draft-reply.webp)
+- **Not in the conversation pane.** The pane is the chat of every page of the branch (its commits, runs and Overview),
+  where no review is being drafted; a draft there would be sent by a form it can't see. Drafts are made where the review
+  is, and the pane shows a reply once the review posts it.
+- **Agents.** The plugin's review skill answers open threads in the review's `replies`, and its event hook takes a
+  reply its own review sent as its own, as it takes the review's comments. The built-in review agents keep settling
+  their own threads with `settle_thread`, posted before their verdict
+  ([A reviewer settles its own threads](#a-reviewer-settles-its-own-threads)).
+
 ## Diffs
 
 Reviewing needs the change, which [code browsing](code-browsing.md) left for later; this slice adds it.
@@ -373,8 +436,9 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
 - **Its Files changed tab** (`…/branches/<branch>?tab=changes`: a query, since a branch's name may hold `/`;
   `…/changes/<branch>` sends there), its tab counting the files the diff changes, shows the branch's diff against
   `main`: a card listing its files, then file by
-  file, Unified or Split, with the reviews of its head beneath; a reviewer drafts comments on lines, then submits
-  Approve, Request changes or Comment with a body. Every thread of the branch's chat about a line of a file the diff changes (a review's comments among them) shows in the diff, drawn as the conversation pane draws it and by the same code: its messages oldest first, each with its author and when, then Reply, Resolve or Reopen for a viewer who may, and Open in conversation. A thread sits under the line its position names ([Where a thread's lines are now](#where-a-threads-lines-are-now)), at the diff's head or, for a line the branch removes, at its base, whichever commit it was written at; a resolved one folds to a row of who resolved it, how many messages it holds and how it starts, until Show opens it. A thread whose lines were rewritten since sits under the lines that took their place (its position says `changed`), folded, open or resolved, to a row that says Outdated with the line and commit it was written on. A thread whose lines the branch no longer shows, removed since with nothing in their place, has no position: it heads its file's card, folded to a row that says Outdated with the line and commit it names. A thread whose line is outside the change heads its file's card too, folded to a row naming the line it is on now, and moves under its line once the viewer shows that line. The diff follows the chat's updates itself, so a thread started, a reply, an edit, a deletion, a resolution or a reopening shows without a reload, whether the pane is open or not. A thread on a file the diff no longer changes shows in the conversation pane alone. The positions are those of the branch's head when the page read them: after a push, the page read again places the threads anew. Each file's card has Viewed, which
+  file, Unified or Split, with the reviews of its head beneath; a reviewer drafts comments on lines and replies to
+  threads, then submits Approve, Request changes or Comment with a body ([Replies sent with a
+  review](#replies-sent-with-a-review)). Every thread of the branch's chat about a line of a file the diff changes (a review's comments among them) shows in the diff, drawn as the conversation pane draws it and by the same code: its messages oldest first, each with its author and when, then Reply, Resolve or Reopen for a viewer who may, and Open in conversation. A thread sits under the line its position names ([Where a thread's lines are now](#where-a-threads-lines-are-now)), at the diff's head or, for a line the branch removes, at its base, whichever commit it was written at; a resolved one folds to a row of who resolved it, how many messages it holds and how it starts, until Show opens it. A thread whose lines were rewritten since sits under the lines that took their place (its position says `changed`), folded, open or resolved, to a row that says Outdated with the line and commit it was written on. A thread whose lines the branch no longer shows, removed since with nothing in their place, has no position: it heads its file's card, folded to a row that says Outdated with the line and commit it names. A thread whose line is outside the change heads its file's card too, folded to a row naming the line it is on now, and moves under its line once the viewer shows that line. The diff follows the chat's updates itself, so a thread started, a reply, an edit, a deletion, a resolution or a reopening shows without a reload, whether the pane is open or not. A thread on a file the diff no longer changes shows in the conversation pane alone. The positions are those of the branch's head when the page read them: after a push, the page read again places the threads anew. Each file's card has Viewed, which
   folds it and checks it off in the Files card: a signed-in viewer's own marks, kept on the branch so they follow them to
   every browser, each holding the object of the file's content it was marked at, so a file changed since shows
   unviewed again. Beside the counts, Viewed X / Y shows how many files the viewer has marked. Hide viewed hides the
@@ -456,8 +520,10 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
 | `PATCH /branches/{branch}/viewed` | `updateViewedFiles` | `repo.read`, signed in |
 
 `POST …/reviews` answers 201 with the review and its `Location`; a review is never changed, so it takes no `If-Match`.
-It takes `branch` and `comments` beside `state` and `body`, and with comments `messages.post` too; a branch archived
-meanwhile is `409 branch.archived`. A review answers its Markdown body as written (`body`) and rendered (`html`), as a
+It takes `branch`, `comments` and `replies` beside `state` and `body`, and with comments or replies `messages.post` too;
+a branch archived meanwhile is `409 branch.archived`, and a reply's thread the branch's chat doesn't have `400
+thread.unknown`, each refusing the review whole ([Replies sent with a review](#replies-sent-with-a-review)). A message a
+review sent as its reply carries the review as `reviewID`. A review answers its Markdown body as written (`body`) and rendered (`html`), as a
 chat message does. A thread carries the review it is a comment of as `reviewID`, and an anchored thread of a branch's
 chat where its lines are now as `position` (`side`, `head` or `base`, with that commit's `sha`, the `path` there,
 `startLine` and `endLine`, and `changed`, true when the lines were rewritten since and these took their place), absent or null once the branch shows them no longer
@@ -483,6 +549,9 @@ a branch (`400 viewed.too_many`).
 
 `reviews` carries trigger `audit()`; `review_settings`, like `merge_requirements`, is a parsed copy of a file whose
 history is Git’s. Every new row carries `org_id`.
+
+`chat_messages` gains `review_id` (migration `00157`): the review that sent the message as its reply, null for any
+other message and once its review is gone, when the reply stays in its thread.
 
 `viewed_files` (migration `00059`) keeps a person's Viewed marks: `principal_id`, `branch_id` and `path`, its key, then
 `object` and `viewed_at`, with `org_id`; audited, versioned, and gone with their principal or branch. A mark belongs to the branch's
@@ -542,6 +611,7 @@ through its own `/cobranch.yaml`, and an organization into AI review by giving i
 | A required agent's task for the head, or any agent's while approvals fall short, keeps a branch Processing | It is still running, as a required annotation is, and its approval may be the one that counts | Proposed |
 | The push worker's transaction queues the review task, superseding the branch's open one | The architecture's "the changing transaction queues the reactions"; the jobs' supersession rule | Proposed |
 | Comments are submitted with their review and open anchored chat threads in its transaction | The product's "review comments are chat messages that point at code"; a review arrives whole | Proposed |
+| A review carries replies to open threads, posted in its transaction, and the Console drafts them in Files changed beside Reply, which still posts at once | [ENG-577](https://linear.app/arikkfir/issue/ENG-577): answers arrive with the verdict. A thread the branch's chat lacks refuses the review whole; a resolved one takes the reply and stays resolved. Rejected: drafts kept by the server, which no other part of a review has and which others' tabs would have to hide; replies posted one by one after the review, which half-arrive when one fails; offering it in the conversation pane, far from the form that sends it; marking a reply with a flag rather than its review, which says less to a client that wants to show the review beside it | Proposed |
 | The model is the organization's choice, not the file's | The organization pays; the architecture's models are agents' settings | Proposed |
 | The review task waits on outside pushes as jobs do | A stranger's push must not spend the organization's model | Proposed |
 | Diffs come with this slice, built by the Git server | Reviewing needs the change; only the Git server reads objects | Proposed |

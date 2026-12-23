@@ -1,6 +1,7 @@
 #!/bin/sh
 # Lints chart/cobranch with its defaults, packs in the database included, and validates what it renders: with the
-# bundled database, packs in a Google Cloud Storage bucket, backups to another, a host per workload,
+# bundled database, packs in a Google Cloud Storage bucket, moved there from the database, which maintenance deletes
+# from, backups to another, a host per workload,
 # SSH behind a load balancer, Google,
 # traces and metrics for Prometheus, and with an external database, packs moving from the
 # database into an S3 bucket,
@@ -15,6 +16,7 @@ out=.ci/manifests
 mkdir -p "$out"
 helm lint --strict "$chart"
 helm template cobranch "$chart" --namespace cobranch --set blob.url=gs://cobranch-objects --set backup.url=gs://cobranch-backups \
+  --set blob.retired.url=postgres:// --set blob.retired.deletes=unreferenced \
   --set urls.console=https://cobranch.example.com --set urls.rest=https://api.cobranch.example.com \
   --set urls.graphql=https://graphql.cobranch.example.com --set urls.auth=https://auth.cobranch.example.com \
   --set urls.admin=https://admin-api.cobranch.example.com --set urls.backOffice=https://admin.cobranch.example.com \

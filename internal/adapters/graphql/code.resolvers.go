@@ -164,7 +164,11 @@ func (r *mutationResolver) SubmitReview(ctx context.Context, repositoryID string
 	if err != nil {
 		return nil, err
 	}
-	submitted, err := r.Code.SubmitReview(ctx, v, repoID, sha, reviewInput(input))
+	in, err := reviewInput(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	submitted, err := r.Code.SubmitReview(ctx, v, repoID, sha, in)
 	if err != nil {
 		return nil, fail(ctx, err, "commit", "submitting the review")
 	}

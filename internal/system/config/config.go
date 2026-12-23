@@ -376,6 +376,12 @@ type Maintenance struct {
 	BlobURL string `envconfig:"BLOB_URL"`
 	// BlobMoveFrom names the store objects move from, as the Git server's; maintenance copies it over each run.
 	BlobMoveFromURL string `envconfig:"BLOB_MOVE_FROM_URL"`
+	// BlobRetiredURL names a store objects moved from, as BlobURL names one, once the move is over: each run deletes
+	// from it what BlobRetiredDeletes names.
+	BlobRetiredURL string `envconfig:"BLOB_RETIRED_URL"`
+	// BlobRetiredDeletes is what each run deletes from it: identical, each object BlobURL's store holds with the same
+	// size and MD5; unreferenced, those and each it lacks that nothing needs; none, nothing, counting what they would.
+	BlobRetiredDeletes string `envconfig:"BLOB_RETIRED_DELETES" default:"identical"`
 	// GitDataDir holds the throwaway repositories it compacts in.
 	GitDataDir string `envconfig:"GIT_DATA_DIR" default:"/var/lib/cobranch/git"`
 	// CompactAt is how many active packs make a repository due for compaction, 2 or more; 0, unset, leaves every pack
@@ -402,6 +408,12 @@ func LoadMaintenance() (Maintenance, error) {
 	}
 	if c.LogsRetention < 0 {
 		return Maintenance{}, fmt.Errorf("COBRANCH_JOBS_LOGS_RETENTION is %s: a retention is 0, to keep the logs, or more", c.LogsRetention)
+	}
+	if !slices.Contains([]string{"identical", "unreferenced", "none"}, c.BlobRetiredDeletes) {
+		return Maintenance{}, fmt.Errorf("COBRANCH_BLOB_RETIRED_DELETES is %q: it is identical, unreferenced or none", c.BlobRetiredDeletes)
+	}
+	if c.BlobRetiredURL != "" && c.BlobMoveFromURL != "" {
+		return Maintenance{}, errors.New("COBRANCH_BLOB_RETIRED_URL and COBRANCH_BLOB_MOVE_FROM_URL are both set: finish the move before deleting from a store")
 	}
 	if err := c.check(); err != nil {
 		return Maintenance{}, err

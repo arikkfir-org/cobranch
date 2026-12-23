@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -52,9 +53,10 @@ func (s *CodeStore) Review(ctx context.Context, repoID, id uuid.UUID) (code.Revi
 }
 
 // SubmitReview records actor's review of the repository's commit in one transaction that acts for actor: it opens the
-// review's comments as threads of the chat of the branch it names, appends event review.submitted and works out again
-// the status of the branches at the commit (code.Store). A branch archived since the service found it is
-// chats.ErrBranchArchived.
+// review's comments as threads of the chat of the branch it names, posts its replies to their threads there, appends
+// event review.submitted and works out again the status of the branches at the commit (code.Store). A branch archived
+// since the service found it is chats.ErrBranchArchived, and a reply's thread the branch's chat doesn't have
+// replies[i].threadID's thread.unknown: either refuses the review whole.
 func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, sha string, in code.ReviewInput) (code.Review, error) {
 	var out code.Review
 	err := s.db.Of(Repositories, repoID).Transact(ctx, "submitting the review", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -77,7 +79,7 @@ func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uu
 			State: string(in.State), Body: in.Body}); err != nil {
 			return fmt.Errorf("recording the review: %w", err)
 		}
-		branchID, err := openComments(ctx, q, actor, repoID, id, in)
+		commented, err := postToChat(ctx, q, actor, repoID, id, in)
 		if err != nil {
 			return err
 		}
@@ -90,7 +92,7 @@ func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uu
 		if err := orgEvent(ctx, q, &orgID, actor, "review.submitted", id, details); err != nil {
 			return err
 		}
-		if err := restatusCommented(ctx, q, repoID, branchID, &sha); err != nil || !follows {
+		if err := restatusCommented(ctx, q, repoID, commented, &sha); err != nil || !follows {
 			return err
 		}
 		return queueBranchRuns(ctx, q, jobs.Event{Kind: jobs.EventReview, RepoID: repoID, SHA: sha, State: string(in.State), ActorID: actor})
@@ -98,12 +100,13 @@ func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uu
 	return out, err
 }
 
-// openComments opens the comments of the review reviewID names as threads of the chat of the repository's branch that
-// in names, which it holds for the rest of the transaction, each anchored with its first message, and appends their
-// events, and answers the branch's ID, uuid.Nil without comments. A branch that is gone, or archived, is
-// chats.ErrBranchArchived: an archived branch takes no review.
-func openComments(ctx context.Context, q *queries.Queries, actor, repoID, reviewID uuid.UUID, in code.ReviewInput) (uuid.UUID, error) {
-	if len(in.Comments) == 0 {
+// postToChat posts what the review reviewID names says in the chat of the repository's branch that in names, which it
+// holds for the rest of the transaction: it opens the comments as threads, each anchored with its first message, and
+// posts each reply to its thread, appending their events. It answers the branch's ID when the review comments,
+// uuid.Nil otherwise. A branch that is gone, or archived, is chats.ErrBranchArchived: an archived branch takes no
+// review.
+func postToChat(ctx context.Context, q *queries.Queries, actor, repoID, reviewID uuid.UUID, in code.ReviewInput) (uuid.UUID, error) {
+	if len(in.Comments) == 0 && len(in.Replies) == 0 {
 		return uuid.Nil, nil
 	}
 	row, err := q.ChatSubject(ctx, repoID, in.Branch)
@@ -122,23 +125,75 @@ func openComments(ctx context.Context, q *queries.Queries, actor, repoID, review
 	} else if archived {
 		return uuid.Nil, chats.ErrBranchArchived
 	}
-	for _, c := range in.Comments {
+	if err := openComments(ctx, q, actor, subj, reviewID, in.Comments); err != nil {
+		return uuid.Nil, err
+	}
+	if err := postReplies(ctx, q, actor, subj, reviewID, in.Replies); err != nil {
+		return uuid.Nil, err
+	}
+	if len(in.Comments) == 0 {
+		return uuid.Nil, nil
+	}
+	return subj.BranchID, nil
+}
+
+// openComments opens the comments of the review reviewID names as threads of the subject's chat, each anchored with
+// its first message, and appends their events.
+func openComments(ctx context.Context, q *queries.Queries, actor uuid.UUID, subj chats.Subject, reviewID uuid.UUID, comments []code.ReviewComment) error {
+	for _, c := range comments {
 		id, err := uuid.NewV7()
 		if err != nil {
-			return uuid.Nil, fmt.Errorf("naming the comment's thread: %w", err)
+			return fmt.Errorf("naming the comment's thread: %w", err)
 		}
 		messageID, err := uuid.NewV7()
 		if err != nil {
-			return uuid.Nil, fmt.Errorf("naming the comment's message: %w", err)
+			return fmt.Errorf("naming the comment's message: %w", err)
 		}
 		if _, err := insertThread(ctx, q, chats.Poster{ID: actor}, subj, id, messageID, &c.Anchor, &reviewID, chats.MessageContent{Body: c.Body}); err != nil {
-			return uuid.Nil, err
+			return err
 		}
 		if err := chatChanged(ctx, q, actor, subj, chats.ThreadStarted, chatEvent{Thread: id, Message: &messageID}); err != nil {
-			return uuid.Nil, err
+			return err
 		}
 	}
-	return subj.BranchID, nil
+	return nil
+}
+
+// postReplies posts the replies of the review reviewID names to their threads of the subject's chat, each a message
+// that names the review, and appends their events; a thread the chat doesn't have is replies[i].threadID's
+// thread.unknown. A resolved thread takes its reply, as it takes one posted on its own, and stays resolved.
+func postReplies(ctx context.Context, q *queries.Queries, actor uuid.UUID, subj chats.Subject, reviewID uuid.UUID, replies []code.ReviewReply) error {
+	if len(replies) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(replies))
+	for i, r := range replies {
+		ids[i] = r.ThreadID
+	}
+	threads, err := chatThreads(ctx, q, subj, ids)
+	if err != nil {
+		return err
+	}
+	for i, r := range replies {
+		if _, found := threads[r.ThreadID]; !found {
+			return &orgs.ValidationError{Field: fmt.Sprintf("replies[%d].threadID", i), Code: "thread.unknown", Message: "the branch's chat has no such thread"}
+		}
+		id, err := uuid.NewV7()
+		if err != nil {
+			return fmt.Errorf("naming the reply: %w", err)
+		}
+		if _, err := q.InsertChatMessage(ctx, queries.InsertChatMessageParams{ID: id, ThreadID: r.ThreadID, OrgID: subj.OrgID, AuthorID: &actor, Body: r.Body,
+			ReviewID: &reviewID}); err != nil {
+			return fmt.Errorf("inserting reply %s: %w", id, err)
+		}
+		if err := touchThread(ctx, q, r.ThreadID); err != nil {
+			return err
+		}
+		if err := chatChanged(ctx, q, actor, subj, chats.MessagePosted, chatEvent{Thread: r.ThreadID, Message: &id}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // reviewsAt lists the reviews on those of the repository's commits that shas name, by commit, each commit's in the

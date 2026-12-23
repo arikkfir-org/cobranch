@@ -124,6 +124,10 @@ SELECT id FROM organizations WHERE id = ANY(@ids::uuid[]);
 -- name: RepositoriesLeft :many
 SELECT id FROM repositories WHERE id = ANY(@ids::uuid[]);
 
+-- RunListed reports whether a repository's run is there still.
+-- name: RunListed :one
+SELECT EXISTS (SELECT 1 FROM job_runs WHERE id = @run_id AND repo_id = @repo_id);
+
 -- name: DeleteRunSteps :exec
 DELETE FROM job_run_steps WHERE run_id = $1;
 

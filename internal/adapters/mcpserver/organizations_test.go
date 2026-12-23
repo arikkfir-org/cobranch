@@ -6,6 +6,8 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	contract "cobranch.dev/api"
 )
 
 func TestOrganizationToolsTakeTheirOperationsArguments(t *testing.T) {
@@ -110,7 +112,7 @@ func TestOrganizationToolsDescribeEveryArgument(t *testing.T) {
 // model to guess what to pass: the REST API's contract describes it, and the tool reads it from there.
 func checkArgumentsDescribed(t *testing.T, tools []Tool) {
 	t.Helper()
-	checkArgumentsDescribedIn(t, contract, tools)
+	checkArgumentsDescribedIn(t, contract.REST, tools)
 }
 
 // checkArgumentsDescribedIn is checkArgumentsDescribed for tools of the API whose contract spec reads.
