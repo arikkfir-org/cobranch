@@ -92,7 +92,7 @@ func TestEnvironmentToolsAnswerTagsWithinTheirOutputSchemas(t *testing.T) {
 			if got.IsError || len(fake.calls()) != 1 {
 				t.Fatalf("CallTool(%s) = %+v after %d requests, want the answer of %s", tt.tool, got.Content, len(fake.calls()), tt.at)
 			}
-			checkAgainstOutputSchema(t, session, tt.tool, got)
+			checkAgainstOutputSchema(t, tt.tool, got)
 		})
 	}
 }

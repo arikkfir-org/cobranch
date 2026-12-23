@@ -1,22 +1,15 @@
 package mcpserver
 
 import (
-	"context"
 	"slices"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"cobranch.dev/internal/services/auth"
 )
 
 func TestWebhookToolsTakeTheirOperationsArguments(t *testing.T) {
 	t.Parallel()
-	_, endpoint := serve(t, "")
-	listed, err := connect(t, endpoint, auth.NewSecret(auth.PrefixAPIKey)).ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatalf("ListTools() = %v", err)
-	}
+	listed := listTools(t)
 	tests := []struct {
 		tool            string
 		wantRequired    []string
