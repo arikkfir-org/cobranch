@@ -220,6 +220,7 @@ func TestRunMaintenanceMoves(t *testing.T) {
 	t.Setenv("COBRANCH_BLOB_MOVE_FROM_URL", "")
 	t.Setenv("COBRANCH_BLOB_RETIRED_URL", "file://"+dir)
 	t.Setenv("COBRANCH_BLOB_RETIRED_DELETES", "unreferenced")
+	t.Setenv("COBRANCH_LOG_FORMAT", "text") // inside a pod, as in CI, it would be json
 	var logs bytes.Buffer
 	if err := runMaintenance(ctx, &logs); err != nil {
 		t.Fatalf("runMaintenance() = %v", err)
