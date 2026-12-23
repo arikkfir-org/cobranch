@@ -1,6 +1,6 @@
 # A change to Cobranch takes about 30 minutes from push to cobranch.app
 
-**Status**: 🟡 a new chart starts delivering within 30 seconds since [ENG-583](https://linear.app/arikkfir/issue/ENG-583); the rest still on `main` · **Seen in**: Cobranch's check `Continuous Integration` (Octomaton on the hub), its GitHub merge queue, pipeline `main`, `kfirs/infra`'s delivery to cobranch.app · **Since**: CI has grown back from the five minutes [ENG-242](https://linear.app/arikkfir/issue/ENG-242) reached in November · **Issue**: [ENG-582](https://linear.app/arikkfir/issue/ENG-582), [ENG-583](https://linear.app/arikkfir/issue/ENG-583), [ENG-584](https://linear.app/arikkfir/issue/ENG-584), [ENG-585](https://linear.app/arikkfir/issue/ENG-585), [ENG-586](https://linear.app/arikkfir/issue/ENG-586), [ENG-587](https://linear.app/arikkfir/issue/ENG-587), [ENG-588](https://linear.app/arikkfir/issue/ENG-588)
+**Status**: 🟡 API changes no longer conflict in `rest.gen.go` since [ENG-584](https://linear.app/arikkfir/issue/ENG-584), and a new chart starts delivering within 30 seconds since [ENG-583](https://linear.app/arikkfir/issue/ENG-583); the rest still on `main` · **Seen in**: Cobranch's check `Continuous Integration` (Octomaton on the hub), its GitHub merge queue, pipeline `main`, `kfirs/infra`'s delivery to cobranch.app · **Since**: CI has grown back from the five minutes [ENG-242](https://linear.app/arikkfir/issue/ENG-242) reached in November · **Issue**: [ENG-582](https://linear.app/arikkfir/issue/ENG-582), [ENG-583](https://linear.app/arikkfir/issue/ENG-583), [ENG-584](https://linear.app/arikkfir/issue/ENG-584), [ENG-585](https://linear.app/arikkfir/issue/ENG-585), [ENG-586](https://linear.app/arikkfir/issue/ENG-586), [ENG-587](https://linear.app/arikkfir/issue/ENG-587), [ENG-588](https://linear.app/arikkfir/issue/ENG-588)
 
 ## 🎯 TL;DR
 
@@ -39,7 +39,7 @@ No one stage is broken; the minutes go to waiting and to work done twice, in the
 | Pipeline `main` | 3.5 to 7 minutes (median 4) to the chart, most of it rebuilding the images CI built; up to 14 more waiting behind the previous merge's run | `.tekton/main.yaml`: task `publish` builds again, and task `warm` shares the run that the concurrency group serializes; [ENG-585](https://linear.app/arikkfir/issue/ENG-585) publishes the chart ahead of the images, which name the commit, so its pods wait for them |
 | CI pods | About a minute waiting for a node and pulling images, per run | Node pool `ci` of cluster `hub` scales with the runs, has spot nodes with empty disks, no image streaming |
 | Delivery | 2 minutes of unchanged roots before the upgrade, 2.5 minutes after the pods are ready | A new chart delivers the whole environment; the tail after the rollout is unexplained |
-| Rounds | 8 minutes per extra round; an ejected pull request merges a median 37 minutes after entering the queue, against 8 | `embedded-spec: true` in `internal/adapters/rest/oapi-codegen.yaml` makes `rest.gen.go` hold the API document as one compressed blob, which every API change rewrites; [ENG-584](https://linear.app/arikkfir/issue/ENG-584) takes the compressed API document out of `rest.gen.go` and `adminapi.gen.go` |
+| Rounds | 8 minutes per extra round; an ejected pull request merges a median 37 minutes after entering the queue, against 8 | `embedded-spec: true` in `internal/adapters/rest/oapi-codegen.yaml` makes `rest.gen.go` hold the API document as one compressed blob, which every API change rewrites; since [ENG-584](https://linear.app/arikkfir/issue/ENG-584), the API documents are embedded as written instead |
 
 ## 🔍 Evidence
 
@@ -147,7 +147,7 @@ Every change to Cobranch: 119 pull requests merged in the 8 days to 2026-12-23, 
 
 ## 🩺 Still on `main`?
 
-🟡 Partly. Since [ENG-583](https://linear.app/arikkfir/issue/ENG-583)'s fix, which ships this write-up, a chart pushed into a registry's range starts delivering within `delivery.versionRangeInterval`, 30 seconds. The rest stands as it was at Cobranch's `7cab688`, 2026-12-23.
+🟡 Partly. Since [ENG-584](https://linear.app/arikkfir/issue/ENG-584) (#451), API changes no longer rewrite a compressed blob in `rest.gen.go`. Since [ENG-583](https://linear.app/arikkfir/issue/ENG-583)'s fix, which ships this write-up, a chart pushed into a registry's range starts delivering within `delivery.versionRangeInterval`, 30 seconds. The rest stands as it was at Cobranch's `7cab688`, 2026-12-23.
 
 ## 📊 Confidence
 
@@ -165,6 +165,6 @@ Filed, ranked by the minutes they save on a clean change, with the owner's decis
 | 4 | [ENG-585](https://linear.app/arikkfir/issue/ENG-585): the chart is in the registry within a minute of the merge | ~3 min, up to 14 when merges are close | 🔧 In progress: pipeline `main` publishes the chart ahead of the images; the chart names the commit's images, and its pods wait until they are pushed |
 | 5 | [ENG-586](https://linear.app/arikkfir/issue/ENG-586): a CI run's pods start within 15 seconds | ~1 min a run, ~2 a change | Open |
 | 6 | [ENG-587](https://linear.app/arikkfir/issue/ENG-587): a new chart's delivery takes about a minute | ~2 min to live, ~5 to the delivery's end | Open |
-| ⚠️ | [ENG-584](https://linear.app/arikkfir/issue/ENG-584): API changes stop conflicting in `rest.gen.go` | Nothing on a clean change; 8 min a forced merge, ~28 an ejection, on about one pull request in six | 🔧 In progress, merging ahead of every other change: the compressed API document leaves `rest.gen.go` and `adminapi.gen.go`; the rest of the generated Go stays committed, so a clone compiles as it is |
+| ⚠️ | [ENG-584](https://linear.app/arikkfir/issue/ENG-584): API changes stop conflicting in `rest.gen.go` | Nothing on a clean change; 8 min a forced merge, ~28 an ejection, on about one pull request in six | ✅ On `main` (#451): the API documents are embedded as written, not as a compressed blob in `rest.gen.go` and `adminapi.gen.go`; the rest of the generated Go stays committed, so a clone compiles as it is |
 
-With the others done and the merge queue's second run kept, a clean change would reach cobranch.app in about 18 minutes. This write-up ships with the first of their fixes, [ENG-583](https://linear.app/arikkfir/issue/ENG-583)'s.
+With the others done and the merge queue's second run kept, a clean change would reach cobranch.app in about 18 minutes. This write-up ships with [ENG-583](https://linear.app/arikkfir/issue/ENG-583)'s fix.
