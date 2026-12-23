@@ -211,12 +211,12 @@ No workload elects a leader. Replicas share work by claiming rows in PostgreSQL 
 
 ### Job isolation
 
-**Changed** (jobs, 2026-11-01; agreed in review on 2026-10-27 without the servers): each organization's jobs, and for now its agents' pods, run in a namespace of their own. Its NetworkPolicies admit no ingress at all, and allow egress to cluster DNS, to the internet and to the installation's REST, GraphQL and Git servers on their port, never to any other pod or Service: runs reach Cobranch at its Services, whatever its public URLs resolve to inside the cluster.
+**Changed** (jobs, 2026-11-01; agreed in review on 2026-10-27 without the servers): each organization's jobs, and for now its agents' pods, run in a namespace of their own. Its NetworkPolicies admit no ingress at all, and allow egress to cluster DNS, to the internet and to the installation's REST, GraphQL and Git servers on their port, never to any other pod or Service: runs reach Cobranch at its Services, whatever its public URLs resolve to inside the cluster. The one other pod a job may reach is the operator's gateway, on the public ports `jobs.egress.gateway` names, so that a job's own fetch of a public URL of the installation works as it does outside ([jobs](./jobs.mdx#public-urls-of-the-installation)).
 
 <Flow
   id="fig-isolation"
-  title="A job or agent reaches the internet and Cobranch’s servers, and nothing else in the cluster"
-  label="Each organization’s jobs and agents run in a namespace of their own; its NetworkPolicies admit no ingress, and allow egress to DNS, to addresses outside the cluster and to the installation’s REST, GraphQL and Git servers on their port, and nothing else in the cluster"
+  title="A job or agent reaches the internet, Cobranch’s servers and the operator’s gateway, and nothing else in the cluster"
+  label="Each organization’s jobs and agents run in a namespace of their own; its NetworkPolicies admit no ingress, and allow egress to DNS, to addresses outside the cluster and to the installation’s REST, GraphQL and Git servers on their port and to the operator’s gateway on the ports jobs.egress.gateway names, and nothing else in the cluster"
   groups={[
       { x: 236, y: 64, w: 232, h: 132, label: 'Namespace `<namespace>-jobs-<org>`', tone: 'surface' },
     ]}
@@ -226,14 +226,16 @@ No workload elects a leader. Replicas share work by claiming rows in PostgreSQL 
       { id: 'net', x: 532, y: 8, w: 212, h: 52, title: 'The internet', lines: ['outside the cluster'], tone: 'success' },
       { id: 'dns', x: 532, y: 76, w: 212, h: 52, title: 'Cluster DNS', lines: ['port 53 only'], tone: 'success' },
       { id: 'srv', x: 532, y: 144, w: 212, h: 52, title: 'Cobranch’s servers', lines: ['REST, GraphQL, Git; port 8080'], tone: 'success' },
-      { id: 'svc', x: 532, y: 212, w: 212, h: 52, title: 'Other pods and Services', lines: ['any other workload'], tone: 'danger' },
+      { id: 'gw', x: 532, y: 212, w: 212, h: 52, title: 'The operator’s gateway', lines: ['`jobs.egress.gateway`’s ports'], tone: 'success' },
+      { id: 'svc', x: 532, y: 280, w: 212, h: 52, title: 'Other pods and Services', lines: ['any other workload'], tone: 'danger' },
     ]}
   edges={[
       { from: 'in', to: 'pod', dashed: true, tone: 'danger', label: 'no ingress' },
       { from: 'pod', to: 'net', from_side: 'right', to_side: 'left', mid: 500, tone: 'success' },
       { from: 'pod', to: 'dns', from_side: 'right', to_side: 'left', mid: 500, tone: 'success' },
       { from: 'pod', to: 'srv', from_side: 'right', to_side: 'left', mid: 500, tone: 'success' },
-      { from: 'pod', to: 'svc', from_side: 'right', to_side: 'left', mid: 500, dashed: true, tone: 'danger', label: 'refused', label_at: [466, 250] },
+      { from: 'pod', to: 'gw', from_side: 'right', to_side: 'left', mid: 500, tone: 'success' },
+      { from: 'pod', to: 'svc', from_side: 'right', to_side: 'left', mid: 500, dashed: true, tone: 'danger', label: 'refused', label_at: [466, 318] },
     ]}
 >
   The controller creates the namespace and its policies with the organization’s first job or agent task, and binds the chart’s role that lets the REST and GraphQL servers read its pods’ logs.
@@ -300,6 +302,7 @@ No workload elects a leader. Replicas share work by claiming rows in PostgreSQL 
 />
 
 - **Pods wait for their schema.** A pod starts once the schema has every migration it has, and stays unready until then.
+- **Rollouts wait as long as the migration.** Under Helm the new pods wait for the release's images with the Job, so each Deployment's progress deadline is the Job's (`migrate.activeDeadlineSeconds`), never less than Kubernetes' 600 seconds, and raising one raises both; the seed Job, which waits for the servers, runs as long. Rejected: a deadline of the Deployments' own, which an operator who raised only the migration's would leave at 600 seconds, failing each rollout and Helm's wait with it while the images were still on their way.
 - **Removals wait a release.** A release adds columns and tables first, and stops reading old ones; a later release drops what neither it nor the release before it reads. So a rollback goes back one release at most.
 - **Long backfills are tasks.** A data migration too long for the Job runs afterwards as a controller task, in batches that resume, and the code reads both shapes until it finishes.
 - **One migrator at a time.** The Job takes an advisory lock, so two upgrades started together migrate in turn.
@@ -1121,7 +1124,7 @@ Choices beyond the product design, as of the owner's review on 2026-10-27: it ch
 | The Auth, GraphQL, REST and Admin servers are workloads of their own, routed by the operator under one parent domain                                                                                                                           | The operator routes, scales and exposes each surface on its own                                                                                                                    | Changed  |
 | A `cobranch migrate` Job runs SQL and Go migrations compatible with the previous release, before the servers roll out; pods never migrate                                                                                                      | No race to migrate at startup, and the old release keeps working; migration 00079, which renames columns in place, is the one exception                                            | Changed  |
 | REST is the SDKs' surface, GraphQL the Console's, a separate Admin API the Back-office's                                                                                                                                                       | Each where its tooling is strongest; admin permissions at any scope                                                                                                                | Changed  |
-| Each organization's jobs and, for now, agent pods run in a namespace of their own: no ingress, egress to the internet, DNS and the installation's servers only                                                                                 | A job or agent reaches nothing in the cluster that another organization uses                                                                                                       | Changed  |
+| Each organization's jobs and, for now, agent pods run in a namespace of their own: no ingress, egress to the internet, DNS, the installation's servers and the operator's gateway only                                                         | A job or agent reaches nothing in the cluster that another organization uses                                                                                                       | Changed  |
 | Cron triggers come from the default branch's `/cobranch.yaml` only                                                                                                                                                                             | A branch cannot schedule work                                                                                                                                                      | Agreed   |
 | Secrets are encrypted rows in organization or repository settings; `secrets.read` grants decide who receives them; `/cobranch.yaml` names them by ID                                                                                           | The chart already holds keys; no secret store to add; agents hold outside credentials the same way                                                                                 | Agreed   |
 | An admin picks each agent's provider and model: Anthropic, Google, xAI, OpenAI or DeepSeek                                                                                                                                                     | Agents of one organization can each run on the model that suits them                                                                                                               | Agreed   |

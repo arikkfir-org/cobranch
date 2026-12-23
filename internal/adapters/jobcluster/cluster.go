@@ -1,6 +1,6 @@
 // Package jobcluster runs the job controller's runs, and its deliveries' render pods, in Kubernetes: runner.Cluster
 // and deliverer.Pods on client-go. Each organization's runs and renders execute in a namespace of their own, which the controller creates with the organization's first run, with no
-// ingress, egress only to DNS, the internet and the installation's own servers, the operator's defaults and quota, and
+// ingress, egress only to DNS, the internet, the installation's own servers and the operator's gateway, the operator's defaults and quota, and
 // a RoleBinding that lets the controller run pods there
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Job namespaces").
 package jobcluster
@@ -81,6 +81,9 @@ type Config struct {
 	// DNS are the peers the runs may ask DNS, on port 53; any address on that port without them, which reaches the
 	// cluster's DNS however it is set up.
 	DNS []networkingv1.NetworkPolicyPeer
+	// Gateway are the egress rules to the operator's ingress or gateway, which serves the installation's public URLs:
+	// most clusters send a pod's connection to its public address straight to its pods, which EgressExcept holds.
+	Gateway []networkingv1.NetworkPolicyEgressRule
 	// Resources are a container's defaults, its requests and limits, where it names none.
 	Resources corev1.ResourceRequirements
 	// Quota is the most the runs of one organization take at once; none without it.

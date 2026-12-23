@@ -85,4 +85,8 @@ The controller runs jobs' pods and scripts in a namespace per organization, name
 Their NetworkPolicies isolate runs only where your network plugin enforces NetworkPolicies: on a cluster whose plugin
 doesn't, a run reaches every Service in the cluster. Place job pods apart from your own workloads with
 jobs.nodeSelector and jobs.tolerations, and bound each organization with jobs.quota.
+{{- if not (dig "gateway" list .Values.jobs.egress) }}
+Jobs reach this installation's own public URLs only where jobs.egress.gateway names your ingress or gateway: most
+clusters send a pod's connection to a load balancer of their own straight to its pods, which job namespaces don't admit.
+{{- end }}
 {{- end }}

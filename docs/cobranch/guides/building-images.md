@@ -99,7 +99,7 @@ jobs:
 
 - **The tag** is the commit, so every push publishes an image of its own and a later step can name it exactly.
 - **A cloud's registry** needs no stored password: the job trades its [ID token](run-id-tokens.md) for the cloud's credentials and writes those in place of the secrets.
-- **The registry must be on the internet.** A job reaches DNS, the internet and this installation's own servers, and nothing else of the cluster's network (`jobs.egress.except`).
+- **The registry must be on the internet.** A job reaches DNS, the internet, this installation's own servers and the gateway `jobs.egress.gateway` names, and nothing else of the cluster's network (`jobs.egress.except`).
 
 ## Keeping the image as an artifact
 

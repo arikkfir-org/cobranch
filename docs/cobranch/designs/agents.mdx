@@ -355,7 +355,7 @@ The page used to read both lists once and again only after its own edits, so a p
 <Flow
   id="fig-pod"
   title="An agent pod: the harness in the agent’s image, and the key in a proxy beside it"
-  label="The agent pod, in the organization’s job namespace, runs the harness, cobranch agent, as user 65532 in the agent’s own image or else agents.image, from the cobranch binary an init container copies in; a sidecar in Cobranch’s image, the model proxy, alone mounts the provider’s key and sends the harness’s model calls on to the provider; the task’s Secret holds the token, which the controller renews, the key and the agent’s secrets; the pod reaches Cobranch through its URLs and the provider over the internet, and nothing else in the cluster"
+  label="The agent pod, in the organization’s job namespace, runs the harness, cobranch agent, as user 65532 in the agent’s own image or else agents.image, from the cobranch binary an init container copies in; a sidecar in Cobranch’s image, the model proxy, alone mounts the provider’s key and sends the harness’s model calls on to the provider; the task’s Secret holds the token, which the controller renews, the key and the agent’s secrets; the pod reaches Cobranch through its URLs, the provider over the internet and the operator’s gateway on the ports jobs.egress.gateway names, and nothing else in the cluster"
   groups={[
       { x: 8, y: 8, w: 460, h: 392, label: 'Namespace `<namespace>-jobs-<org ID>`' },
     ]}
@@ -363,7 +363,7 @@ The page used to read both lists once and again only after its own edits, so a p
       { id: 'pod', x: 24, y: 44, w: 260, h: 108, title: '`harness`: `cobranch agent`', lines: ['the agent’s image, or `agents.image`', '`/workspace`, `HOME`: `emptyDir`s', 'the token file, the agent’s secrets'], tone: 'ai' },
       { id: 'proxy', x: 24, y: 200, w: 260, h: 72, title: '`model-proxy`, a sidecar', lines: ['Cobranch’s image; mounts the key', 'listens on `127.0.0.1:8090`'], tone: 'accent' },
       { id: 'sec', x: 24, y: 312, w: 260, h: 72, title: 'Secret, the pod owns it', lines: ['the token, renewed; the key', 'the agent’s secrets'] },
-      { id: 'np', x: 316, y: 44, w: 136, h: 108, title: 'Policies', lines: ['no ingress', 'egress: DNS, the', 'internet, Cobranch'] },
+      { id: 'np', x: 316, y: 44, w: 136, h: 108, title: 'Policies', lines: ['no ingress', 'egress: DNS, the', 'internet, Cobranch,', 'the gateway'] },
       { id: 'ctl', x: 316, y: 312, w: 136, h: 72, title: 'Controller', lines: ['creates both,', 'renews the token'] },
       { id: 'cb', x: 524, y: 44, w: 220, h: 72, title: 'Cobranch’s URLs', lines: ['REST, Git over HTTPS'] },
       { id: 'mp', x: 524, y: 210, w: 220, h: 52, title: 'The model provider', tone: 'ai' },
@@ -662,7 +662,7 @@ Changes take `If-Match` with the version they read, as every change does; a stal
 - **An agent holds its secrets,** and an assigner may coax one out of it: a secret goes only to agents trusted with it, as the principals design agreed.
 - **The model sees what the agent reads.** The code and chats a task reads go to its provider; an organization picks providers it trusts with them.
 - **Model calls cost money,** charged to the organization's own key; each task's cap bounds what one task spends, to within a turn, and `agents.maxTurns`, the timeout and [ENG-238](https://linear.app/arikkfir/issue/ENG-238)'s quotas bound the rest. A model the catalog prices at nothing records tokens and costs nothing, so its cap never trips.
-- **A shell in the pod runs what the model asks.** The pod's bounds are the namespace's: no ingress, egress to DNS, the internet and the installation's REST, GraphQL and Git servers, a pod that runs as Pod Security `restricted` asks, no Kubernetes token, and a token capped by the assigner.
+- **A shell in the pod runs what the model asks.** The pod's bounds are the namespace's: no ingress, egress to DNS, the internet, the installation's REST, GraphQL and Git servers and the gateway `jobs.egress.gateway` names, a pod that runs as Pod Security `restricted` asks, no Kubernetes token, and a token capped by the assigner.
 - **The shell runs as the harness does,** so a command can read what the harness reads: the task token and the agent's secrets, which are the agent's to use anyway, capped by its assigner. The provider's key isn't among them: it lives in the model proxy's container alone.
 - **Prompt injection.** Code, files and messages may carry instructions to the agent; the cap means it can only do what its assigner could, and every push still meets the merge requirements.
 

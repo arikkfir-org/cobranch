@@ -436,7 +436,8 @@ jobs:
   podSecurity: baseline
   egress:
     # The address ranges jobs may not reach: private, loopback, link-local (cloud metadata servers among them) and
-    # shared ones. They reach the rest of the internet, DNS, and this installation's REST, GraphQL and Git servers.
+    # shared ones. They reach the rest of the internet, DNS, this installation's REST, GraphQL and Git servers, and the
+    # pods gateway names.
     except:
       - 10.0.0.0/8
       - 172.16.0.0/12
@@ -450,6 +451,15 @@ jobs:
     # Where jobs may ask DNS, as NetworkPolicy peers, on port 53: empty, any address on that port, which reaches the
     # cluster's DNS however it is set up. Such as [{namespaceSelector: {}, podSelector: {matchLabels: {k8s-app: kube-dns}}}].
     dns: []
+    # Your ingress or gateway, which serves this installation's public URLs, as NetworkPolicy egress rules, each with
+    # its peers (to) and its ports. Most clusters send a pod's connection to a load balancer of their own straight to
+    # its pods, at their cluster address and container port, which except holds and which an ipBlock may not match at
+    # all: without these rules, jobs reach none of the installation's public URLs (git clone, go get, a kustomize remote
+    # base). Name the gateway's pods and the container ports of its public entry points alone, such as
+    # [{to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress}}, podSelector: {matchLabels:
+    # {app.kubernetes.io/name: traefik}}}], ports: [{port: 8443}]}]. Jobs then reach every route those ports serve, as
+    # the internet does, but from a cluster address: a route that trusts cluster addresses trusts jobs too.
+    gateway: []
   # A container's requests and memory limit when its job names none.
   resources:
     requests:
@@ -620,7 +630,11 @@ delivery:
 
 # The Job that migrates the database before the servers of a new version roll out.
 migrate:
-  # How long it may wait for the database and migrate, after which it fails.
+  # How long it may wait for the database and migrate, after which it fails. Every Deployment may take as long to roll
+  # out, never less than Kubernetes' 600 seconds (its progressDeadlineSeconds), and the seed Job as long to run: a new
+  # pod waits for the release's images with this Job, and a server's stays unready until the Job is done. Raise this
+  # alone to let an upgrade wait for images that land late: a deadline of the rollouts' own would have to be raised
+  # with it, or fail them at 600 seconds.
   activeDeadlineSeconds: 600
   resources:
     requests:

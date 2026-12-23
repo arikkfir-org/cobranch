@@ -4,10 +4,10 @@
 # from, backups to another, a host per workload,
 # SSH behind a load balancer, Google,
 # traces and metrics for Prometheus, and with an external database, packs moving from the
-# database into an S3 bucket,
+# database into an S3 bucket, a migration and rollouts that may take 20 minutes,
 # one host with a path per workload, SSH with the operator's host key, another provider, an autoscaled push worker, no
 # traces, its own limits, the demo data with its seed Job, job pods placed, bounded by a quota and held by the
-# cluster's own policies, agents in an image of their own, pulled with a pull secret, and a repository listed to
+# cluster's own policies, reaching the operator's gateway, agents in an image of their own, pulled with a pull secret, and a repository listed to
 # deliver into the cluster, its namespaces enforcing a Pod Security level of the operator's. Writes the bundled
 # PostgreSQL's image to .ci/postgresql-image, for the cluster to load.
 set -eu
@@ -43,10 +43,11 @@ helm template cobranch "$chart" --namespace cobranch --set blob.url=s3://cobranc
   --set 'auth.providers[0].clientSecret.key=secret' --set auth.signUpPolicy=domains --set 'auth.signUpDomains[0]=example.com' \
   --set organizations.selfServe=false --set limits.organizationsPerUser=0 --set limits.repositoriesPerOrganization=500 \
   --set limits.gitDataPerOrganization=20Gi --set limits.runArtifactsPerOrganization=20Gi --set limits.runArtifactsTotal=0 \
-  --set seed.enabled=true \
+  --set seed.enabled=true --set migrate.activeDeadlineSeconds=1200 \
   --set jobs.admissionPoliciesEnabled=false --set jobs.quota.pods=10 --set-string 'jobs.namespaceLabels.example\.com/jobs=true' \
   --set jobs.nodeSelector.pool=jobs --set-json 'jobs.tolerations=[{"key":"pool","value":"jobs","effect":"NoSchedule"}]' \
   --set-json 'jobs.egress.dns=[{"namespaceSelector":{},"podSelector":{"matchLabels":{"k8s-app":"kube-dns"}}}]' \
+  --set-json 'jobs.egress.gateway=[{"to":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"ingress"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"traefik"}}}],"ports":[{"protocol":"TCP","port":8443}]}]' \
   --set agents.image=registry.example.com/agents:1.0 --set-json 'agents.resources={"requests":{"cpu":"1","memory":"2Gi"}}' \
   --set agents.maxTurns=100 --set 'imagePullSecrets[0].name=registry' \
   --set-json 'delivery.inCluster.repositories=[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90"}]' --set delivery.inCluster.podSecurity=baseline \
