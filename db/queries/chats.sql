@@ -182,9 +182,9 @@ RETURNING *;
 -- name: TouchChatThread :exec
 UPDATE chat_threads SET version = version + 1 WHERE id = @id;
 
--- BranchHead finds the object a branch is at, deleted or not.
+-- BranchHead finds the object a branch is at, and whether it is archived.
 -- name: BranchHead :one
-SELECT head FROM branches WHERE id = $1;
+SELECT head, (archived_at IS NOT NULL)::boolean AS archived FROM branches WHERE id = $1;
 
 -- BranchArchived reports whether a branch is archived.
 -- name: BranchArchived :one

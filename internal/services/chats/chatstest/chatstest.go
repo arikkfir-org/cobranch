@@ -265,15 +265,15 @@ func (s *Store) Conversation(_ context.Context, owner, orgID, repoID, agentID uu
 	return subj, nil
 }
 
-// Head finds the object a branch is at now, or repos.ErrNotFound.
-func (s *Store) Head(_ context.Context, branchID uuid.UUID) (string, error) {
+// Head finds the object a branch is at now, and whether it is archived, or repos.ErrNotFound.
+func (s *Store) Head(_ context.Context, branchID uuid.UUID) (string, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	head, ok := s.heads[branchID]
 	if !ok {
-		return "", repos.ErrNotFound
+		return "", false, repos.ErrNotFound
 	}
-	return head, nil
+	return head, s.archived[branchID], nil
 }
 
 // HasCommit reports whether the repository holds a commit.

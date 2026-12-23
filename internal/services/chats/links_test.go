@@ -84,6 +84,38 @@ func TestMessageURLs(t *testing.T) {
 	}
 }
 
+// TestUpdateURLs checks that an update names its message by its branch as it is now: by its ID once it is archived,
+// though the viewer follows the chat they read while it was live.
+func TestUpdateURLs(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		archived bool
+	}{
+		{name: "a live branch"},
+		{name: "a branch archived meanwhile", archived: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.start(t, f.dev, "Hi")
+			page := "branches/feature"
+			if tt.archived {
+				f.store.Archive(f.feature.BranchID)
+				page = "archived/" + f.feature.BranchID.String()
+			}
+			list, err := f.service.Updates(context.Background(), f.rae, f.feature, 0, 0)
+			if err != nil || len(list) != 1 || list[0].Message == nil {
+				t.Fatalf("Updates() = %+v, %v; want the thread started", list, err)
+			}
+			if want := "/acme/website/" + page + "#message-" + list[0].Message.ID.String(); list[0].Message.URL != want {
+				t.Errorf("URL = %q, want %q", list[0].Message.URL, want)
+			}
+		})
+	}
+}
+
 // answers starts a thread on feature, on lines when anchored, replies and edits the reply, and answers each message as
 // each of the service's answers gives it: started, posted, edited, read alone, in its thread, in a page and in an update.
 func (f *fixture) answers(t *testing.T, anchored bool) map[string]chats.Message {

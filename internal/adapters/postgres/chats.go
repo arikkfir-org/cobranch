@@ -133,16 +133,16 @@ func (s *ChatStore) Conversation(ctx context.Context, owner, orgID, repoID, agen
 	return subj, nil
 }
 
-// Head finds the object a branch is at now, deleted or not, or repos.ErrNotFound (chats.Store).
-func (s *ChatStore) Head(ctx context.Context, branchID uuid.UUID) (string, error) {
-	head, err := s.db.Of(Branches, branchID).BranchHead(ctx, branchID)
+// Head finds the object a branch is at now, and whether it is archived, or repos.ErrNotFound (chats.Store).
+func (s *ChatStore) Head(ctx context.Context, branchID uuid.UUID) (string, bool, error) {
+	row, err := s.db.Of(Branches, branchID).BranchHead(ctx, branchID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", repos.ErrNotFound
+		return "", false, repos.ErrNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("finding branch %s: %w", branchID, err)
+		return "", false, fmt.Errorf("finding branch %s: %w", branchID, err)
 	}
-	return head, nil
+	return row.Head, row.Archived, nil
 }
 
 // HasCommit reports whether the repository holds a commit (chats.Store).

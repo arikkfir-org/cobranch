@@ -92,15 +92,20 @@ func (q *Queries) BranchArchived(ctx context.Context, id uuid.UUID) (bool, error
 }
 
 const branchHead = `-- name: BranchHead :one
-SELECT head FROM branches WHERE id = $1
+SELECT head, (archived_at IS NOT NULL)::boolean AS archived FROM branches WHERE id = $1
 `
 
-// BranchHead finds the object a branch is at, deleted or not.
-func (q *Queries) BranchHead(ctx context.Context, id uuid.UUID) (string, error) {
+type BranchHeadRow struct {
+	Head     string
+	Archived bool
+}
+
+// BranchHead finds the object a branch is at, and whether it is archived.
+func (q *Queries) BranchHead(ctx context.Context, id uuid.UUID) (BranchHeadRow, error) {
 	row := q.db.QueryRow(ctx, branchHead, id)
-	var head string
-	err := row.Scan(&head)
-	return head, err
+	var i BranchHeadRow
+	err := row.Scan(&i.Head, &i.Archived)
+	return i, err
 }
 
 const chatArtifact = `-- name: ChatArtifact :one

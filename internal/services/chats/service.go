@@ -40,8 +40,8 @@ type Store interface {
 	// repoID, or with its agent agentID, the other uuid.Nil; repos.ErrNotFound when the organization has no such
 	// repository or agent. A conversation without threads yet has its subject too, which its first thread makes.
 	Conversation(ctx context.Context, owner, orgID, repoID, agentID uuid.UUID) (Subject, error)
-	// Head finds the object a branch is at now, deleted or not, or repos.ErrNotFound.
-	Head(ctx context.Context, branchID uuid.UUID) (string, error)
+	// Head finds the object a branch is at now, and whether it is archived, or repos.ErrNotFound.
+	Head(ctx context.Context, branchID uuid.UUID) (string, bool, error)
 	// HasCommit reports whether the repository holds a commit.
 	HasCommit(ctx context.Context, repoID uuid.UUID, sha string) (bool, error)
 	// Threads lists at most limit of the subject's threads, newest first, from the one before before names, or from
@@ -896,16 +896,17 @@ func (s *Service) updates(ctx context.Context, subj Subject, viewerAccess access
 	}
 }
 
-// current is the subject as it is now: a branch at its head now, an issue by its identifier now and a conversation by its
-// subject's slugs and names now; repos.ErrNotFound once the issue, or what a conversation is about, is gone.
+// current is the subject as it is now: a branch at its head now, archived or not, an issue by its identifier now and a
+// conversation by its subject's slugs and names now; repos.ErrNotFound once the issue, or what a conversation is
+// about, is gone.
 func (s *Service) current(ctx context.Context, subj Subject) (Subject, error) {
 	switch subj.Kind() {
 	case KindBranch:
-		head, err := s.store.Head(ctx, subj.BranchID)
+		head, archived, err := s.store.Head(ctx, subj.BranchID)
 		if err != nil {
 			return Subject{}, fmt.Errorf("reading the branch's head: %w", err)
 		}
-		subj.Head = head
+		subj.Head, subj.Archived = head, archived
 		return subj, nil
 	case KindIssue:
 		issueSubject, err := s.store.Issue(ctx, subj.OrgID, subj.Number)

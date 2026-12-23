@@ -57,8 +57,11 @@ func TestChatStoreSubject(t *testing.T) {
 	if _, err := f.s.Subject(ctx, f.website.ID, "nothing"); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("Subject(nothing) = %v, want %v", err, repos.ErrNotFound)
 	}
-	if head, err := f.s.Head(ctx, f.feature.BranchID); err != nil || head != shaC {
-		t.Errorf("Head() = %q, %v; want %s", head, err, shaC)
+	if head, archived, err := f.s.Head(ctx, f.feature.BranchID); err != nil || head != shaC || archived {
+		t.Errorf("Head() = %q, %v, %v; want %s, live", head, archived, err, shaC)
+	}
+	if head, archived, err := f.s.Head(ctx, old.BranchID); err != nil || head != shaA || !archived {
+		t.Errorf("Head(old) = %q, %v, %v; want %s, archived", head, archived, err, shaA)
 	}
 	if held, err := f.s.HasCommit(ctx, f.website.ID, shaB); err != nil || !held {
 		t.Errorf("HasCommit(b) = %v, %v", held, err)
