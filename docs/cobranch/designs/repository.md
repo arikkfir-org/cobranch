@@ -46,7 +46,9 @@ group of the packages (`.tekton/scripts/test.sh`) with the race detector against
 stores' package, whose tests are the longest; the packages that start whole servers (`cmd/cobranch`, the Git server, the
 REST API); and every other package. In one task the tests took five minutes, waiting for each other's cores; in three,
 on the run of 2026-12-06, the slowest group took two. The sidecar is thrown away with its pod, so it never flushes to
-disk (`fsync`, `synchronous_commit` and `full_page_writes` off). The last group fetches kube-apiserver and etcd, checked
+disk (`fsync`, `synchronous_commit` and `full_page_writes` off), and it keeps its data on a memory-backed volume: each
+test copies a template database and drops the copy, which wrote 13 GiB of copies, WAL and checkpoints a run to the disk
+that every pod of the node shares. The last group fetches kube-apiserver and etcd, checked
 against the sums of their releases, for the cluster adapters' tests, which run against a throwaway API server of those
 binaries, and with `CI` set a test fails rather than skip when it can't reach its database or that server. A test that
 sets up a database
