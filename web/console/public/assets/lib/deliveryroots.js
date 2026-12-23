@@ -179,12 +179,14 @@ function terraformCard(r, terraform) {
 }
 
 // touchedObjects are the objects a root's card lists: those its environment holds of it, held, each with what the
-// delivery's apply did to it where touched says, and then those the apply pruned, which the environment holds no more.
+// delivery's apply did to it where touched says, and then those the apply pruned, which a torn-down environment may
+// still hold.
 export function touchedObjects(held, touched) {
   const key = (o) => [o.group || "", o.kind, o.namespace || "", o.name].join("/");
   const actions = new Map(touched.map((o) => [key(o), o.action]));
   const kept = new Set(held.map(key));
-  return [...held.map((o) => ({ ...o, action: actions.get(key(o)) })), ...touched.filter((o) => o.action === "pruned" && !kept.has(key(o)))];
+  return [...held.map((o) => ({ ...o, action: actions.get(key(o)) })), ...touched.filter((o) => o.action === "pruned" && !kept.has(key(o)))]
+    .sort((a, b) => (a.action === "pruned") - (b.action === "pruned"));
 }
 
 // objectsSentence counts a root's objects by health: 6 applied · 5 healthy · 1 progressing.
