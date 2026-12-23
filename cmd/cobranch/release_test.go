@@ -13,6 +13,7 @@ import (
 
 // TestRunReleaseUsage refuses a command line `cobranch release` doesn't take, with its usage.
 func TestRunReleaseUsage(t *testing.T) {
+	t.Parallel()
 	install := []string{"release", "--target", "production", "--namespace", "shop", "--branch", "main", "--commit", "abc", "--root", "web"}
 	uninstall := []string{"release", "--uninstall", "--root", "web", "--release", "web", "--release-namespace", "shop", "--timeout", "5m"}
 	tests := []struct {
@@ -35,7 +36,7 @@ func TestRunReleaseUsage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			if got := run(context.Background(), tt.args, &stdout, &stderr); got != 2 || stderr.String() != releaseUsage+"\n" {
+			if got := run(context.Background(), variables{}.lookup, tt.args, &stdout, &stderr); got != 2 || stderr.String() != releaseUsage+"\n" {
 				t.Errorf("run(%q) = %d, printing %q, want 2 and the usage", tt.args, got, stderr.String())
 			}
 		})
@@ -45,6 +46,7 @@ func TestRunReleaseUsage(t *testing.T) {
 // TestParseReleaseFlags reads when the release's earlier Helm roots could last have reached the cluster, to the
 // nanosecond the controller writes.
 func TestParseReleaseFlags(t *testing.T) {
+	t.Parallel()
 	args := []string{"--target", "production", "--namespace", "shop", "--branch", "main", "--commit", "abc", "--root", "web",
 		"--revision", "3", "--earlier-stopped-by", "2026-12-15T22:21:19.123456789Z"}
 	f, err := parseReleaseFlags(args)
@@ -55,10 +57,10 @@ func TestParseReleaseFlags(t *testing.T) {
 
 // TestRunReleaseConfiguration fails without the variables a Helm root's pod gets, before it reaches any cluster.
 func TestRunReleaseConfiguration(t *testing.T) {
-	t.Setenv("COBRANCH_CLUSTER_URL", "")
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	args := []string{"release", "--uninstall", "--root", "web", "--release", "web", "--release-namespace", "shop", "--timeout", "5m"}
-	if got := run(context.Background(), args, &stdout, &stderr); got != 1 || !strings.HasPrefix(stderr.String(), "cobranch release: configuring: ") {
+	if got := run(context.Background(), variables{}.lookup, args, &stdout, &stderr); got != 1 || !strings.HasPrefix(stderr.String(), "cobranch release: configuring: ") {
 		t.Errorf("run() = %d, printing %q, want 1 and its configuration's problem", got, stderr.String())
 	}
 }
@@ -67,6 +69,7 @@ func TestRunReleaseConfiguration(t *testing.T) {
 // root of a file that declares targets by its place in the file, whether the environment's target declares it as an
 // environment or not.
 func TestPlanRelease(t *testing.T) {
+	t.Parallel()
 	environments := "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n    helm:\n      web: {path: charts/web, release: shop, namespace: shop-web, timeout: 2m}\n"
 	targets := "delivery:\n  targets:\n    production:\n      branches: [main]\n      namespace: shop\n  roots:\n    - path: deploy\n" +
 		"    - path: charts/web\n      helm: {values: {tag: \"${commit.short}\"}}\n    - path: charts/admin\n      targets: [staging]\n      helm: {}\n"

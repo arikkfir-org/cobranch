@@ -20,6 +20,7 @@ func publishingBuckets(other bool) func(*orgFixture) *auth.Authentication {
 }
 
 func TestReportDeliveryBucketRootAPI(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/bucket-roots"
 	const start = `{"name":"site","state":"published","source":"artifact dist of run #4","bucket":"web","destination":"gs://example-bucket/"`
 	published := start + `,"counts":{"written":1,"deleted":1},"objects":[{"key":"setup.sh","state":"written"},{"key":"bundles/a.tar.gz","state":"deleted"}]}`
@@ -72,6 +73,7 @@ func TestReportDeliveryBucketRootAPI(t *testing.T) {
 }
 
 func TestListDeliveryBucketRootsAPI(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/bucket-roots"
 	reported := func(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 		return withEnvironments(func(f *orgFixture) *auth.Authentication {

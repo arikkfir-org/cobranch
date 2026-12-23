@@ -43,6 +43,7 @@ func withRoots(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) 
 }
 
 func TestDeliveryRootsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Reader reads a delivery's roots, in the order planned", viewer: withRoots(maxReading), method: http.MethodGet,
 			path: fixed(deliveriesPath + "/1/roots"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -79,6 +80,7 @@ func TestDeliveryRootsAPI(t *testing.T) {
 }
 
 func TestDeliveryLogsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Reader reads its roots' logs, the checkout's first, as written", viewer: withRoots(maxReading), method: http.MethodGet,
 			path: fixed(deliveriesPath + "/1/logs"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -135,6 +137,7 @@ func TestDeliveryLogsAPI(t *testing.T) {
 }
 
 func TestDryRunAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a dry delivery says so", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/1"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -164,6 +167,7 @@ func TestDryRunAPI(t *testing.T) {
 }
 
 func TestDeliveryLogStreamAPI(t *testing.T) {
+	t.Parallel()
 	stream := deliveriesPath + "/1/log-stream"
 	runOrgCases(t, []orgCase{
 		{name: "an ended delivery's state, then its end", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(stream), wantStatus: 200,
@@ -190,6 +194,7 @@ func TestDeliveryLogStreamAPI(t *testing.T) {
 }
 
 func TestDeliveryLogEvent(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		event     code.DeliveryLogEvent

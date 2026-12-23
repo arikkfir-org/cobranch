@@ -15,6 +15,7 @@ import (
 
 	"cobranch.dev/internal/adapters/postgres/postgrestest"
 	"cobranch.dev/internal/system/buildinfo"
+	"cobranch.dev/internal/system/config"
 )
 
 // ports holds the next port freeAddr tries, from a random start, so that two runs on one machine rarely meet.
@@ -92,6 +93,16 @@ func get(addr, method, path, body string) (int, string) {
 }
 
 // request is a request to a server, and what it should answer.
+// variables are the environment variables a test's workload reads, and no others, so that tests which configure
+// workloads differently can run at once.
+type variables map[string]string
+
+// lookup is the config.Lookup of v.
+func (v variables) lookup(name string) (string, bool) {
+	value, ok := v[name]
+	return value, ok
+}
+
 type request struct {
 	method, path, body string
 	wantStatus         int
@@ -99,6 +110,7 @@ type request struct {
 }
 
 func TestRunServer(t *testing.T) {
+	t.Parallel()
 	version := buildinfo.Version()
 	health := []request{
 		{method: "GET", path: "/healthz", wantStatus: 200, wantBody: "ok\n"},
@@ -139,16 +151,15 @@ func TestRunServer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			addr := startServer(t, tt.api)
+			t.Parallel()
+			addr, env := startServer(t, tt.api)
 			// A database ping can time out while CI's database server is busy: the server is still unmigrated once the
 			// schema alone fails.
 			schemaAlone := func(status int, body string) bool { return status == 503 && body == "not ready: schema\n" }
 			if status, body := waitReady(t, addr, schemaAlone); !schemaAlone(status, body) {
 				t.Fatalf("/readyz before cobranch migrate = %d %q, want 503 for the schema alone", status, body)
 			}
-			if err := runMigrate(context.Background(), io.Discard); err != nil {
-				t.Fatalf("runMigrate() = %v", err)
-			}
+			migrate(t, env)
 			if status, body := waitReady(t, addr, func(status int, _ string) bool { return status == 200 }); status != 200 {
 				t.Fatalf("/readyz after cobranch migrate = %d %q, want 200", status, body)
 			}
@@ -162,22 +173,24 @@ func TestRunServer(t *testing.T) {
 	}
 }
 
-// startServer runs a's server on a database of its own, never migrated, until the test ends, and returns its address.
-func startServer(t *testing.T, a api) string {
+// startServer runs a's server on a database of its own, never migrated, until the test ends, and returns its address and
+// the variables that configure it.
+func startServer(t *testing.T, a api) (string, variables) {
 	t.Helper()
 	addr := freeAddr(t)
-	t.Setenv("COBRANCH_HTTP_ADDR", addr)
-	t.Setenv("COBRANCH_DATABASE_URL", postgrestest.Database(t))
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- runServer(ctx, io.Discard, a) }()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Errorf("runServer() = %v after it was asked to stop", err)
-		}
+	env := variables{"COBRANCH_HTTP_ADDR": addr, "COBRANCH_DATABASE_URL": postgrestest.Database(t)}
+	start(t, a.workload, env, func(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
+		return runServer(ctx, lookup, logs, a)
 	})
-	return addr
+	return addr, env
+}
+
+// migrate runs cobranch migrate on the database env names.
+func migrate(t *testing.T, env variables) {
+	t.Helper()
+	if err := runMigrate(context.Background(), env.lookup, io.Discard); err != nil {
+		t.Fatalf("runMigrate() = %v", err)
+	}
 }
 
 // waitReady asks the server at addr for /readyz until done accepts its status and body, for up to 30 seconds, and

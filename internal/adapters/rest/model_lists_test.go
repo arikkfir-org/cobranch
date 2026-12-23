@@ -34,6 +34,7 @@ func TestModelListsTagged(t *testing.T) {
 }
 
 func TestModelListsWaitForAChange(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		list string

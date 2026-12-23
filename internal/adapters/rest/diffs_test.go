@@ -35,6 +35,7 @@ func files(base, tip, head string, want []string, raw ...string) func(t *testing
 }
 
 func TestDiffAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a branch's, from its merge base with its base's tip", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/feature/diff"),
 			wantStatus: 200, check: files(shaOf("c"), shaOf("c"), shaOf("d"), []string{"modified:README.md:+1-1", "deleted:docs/deep/notes.txt:+0-1",
@@ -80,6 +81,7 @@ func TestDiffAPI(t *testing.T) {
 // A diff held to paths is another answer than the whole diff, and than one held to other paths, and one that ignores
 // whitespace another than one that shows it: its ETag says so.
 func TestDiffAPITagsItsPaths(t *testing.T) {
+	t.Parallel()
 	diffs := map[string]string{
 		"a branch's":           "/v1/orgs/acme/repos/website/branches/feature/diff",
 		"an archived branch's": archivedPath(1, "/diff"),
@@ -111,6 +113,7 @@ func TestDiffAPITagsItsPaths(t *testing.T) {
 }
 
 func TestDiffCountsAPI(t *testing.T) {
+	t.Parallel()
 	const feature = "/v1/orgs/acme/repos/website/branches/feature/diff-counts"
 	runOrgCases(t, []orgCase{
 		{name: "a branch's files and lines, without them", viewer: olivia, method: "GET", path: fixed(feature), wantStatus: 200,
@@ -140,6 +143,7 @@ func diffCounted(want DiffCounts) func(t *testing.T, f *orgFixture, body []byte)
 }
 
 func TestDiffAPIRevalidates(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ name, path string }{
 		{name: "a branch's", path: "/v1/orgs/acme/repos/website/branches/feature/diff"},
 		{name: "a commit's", path: "/v1/orgs/acme/repos/website/commits/" + shaOf("b") + "/diff"},
@@ -163,6 +167,7 @@ func TestDiffAPIRevalidates(t *testing.T) {
 }
 
 func TestDiffAPIMoves(t *testing.T) {
+	t.Parallel()
 	f := newOrgFixture(t)
 	path := "/v1/orgs/acme/repos/website/branches/feature/diff"
 	tag := f.serve(&f.olivia, httptest.NewRequest("GET", path, nil)).Header().Get("ETag")

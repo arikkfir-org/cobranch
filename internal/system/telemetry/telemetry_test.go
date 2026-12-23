@@ -33,7 +33,7 @@ func TestSetup(t *testing.T) {
 			setEnv(t, "COBRANCH_LOG_LEVEL", tt.level)
 			setEnv(t, "COBRANCH_LOG_FORMAT", "json")
 			var out bytes.Buffer
-			shutdown, err := Setup(context.Background(), &out, "rest-server", "v1.2.3")
+			shutdown, err := Setup(context.Background(), os.LookupEnv, &out, "rest-server", "v1.2.3")
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("Setup() error = %v, want error %t", err, tt.wantErr)
 			}
@@ -73,7 +73,7 @@ func TestLogFormat(t *testing.T) {
 			}
 			setEnv(t, "KUBERNETES_SERVICE_HOST", host)
 			var out bytes.Buffer
-			shutdown, err := Setup(context.Background(), &out, "rest-server", "v1.2.3")
+			shutdown, err := Setup(context.Background(), os.LookupEnv, &out, "rest-server", "v1.2.3")
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("Setup() error = %v, want error %t", err, tt.wantErr)
 			}
@@ -94,7 +94,7 @@ func TestLogsNameTheirTrace(t *testing.T) {
 	setEnv(t, "COBRANCH_LOG_FORMAT", "json")
 	setEnv(t, "OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	var out bytes.Buffer
-	shutdown, err := Setup(context.Background(), &out, "rest-server", "v1.2.3")
+	shutdown, err := Setup(context.Background(), os.LookupEnv, &out, "rest-server", "v1.2.3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestSetupExportsSpans(t *testing.T) {
 	defer collector.Close()
 	setEnv(t, "OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
 	var out bytes.Buffer
-	shutdown, err := Setup(context.Background(), &out, "rest-server", "v1.2.3")
+	shutdown, err := Setup(context.Background(), os.LookupEnv, &out, "rest-server", "v1.2.3")
 	if err != nil {
 		t.Fatal(err)
 	}

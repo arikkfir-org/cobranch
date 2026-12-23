@@ -14,6 +14,7 @@ import (
 )
 
 func TestMyPreferences(t *testing.T) {
+	t.Parallel()
 	dark := func(t *testing.T, service *auth.Service, alice auth.Authentication) {
 		t.Helper()
 		theme := auth.ThemeDark

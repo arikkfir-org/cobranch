@@ -19,14 +19,14 @@ import (
 // runMCPServer serves Cobranch to Model Context Protocol clients until ctx ends, at every path but the health
 // endpoints. It is a client of the REST API and the Admin API, which it calls with each caller's own credential, and
 // holds no database and no secret: it is ready as soon as it listens.
-func runMCPServer(ctx context.Context, logs io.Writer) error {
+func runMCPServer(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
 	version := buildinfo.Version()
-	flush, err := telemetry.Setup(ctx, logs, "mcp-server", version)
+	flush, err := telemetry.Setup(ctx, lookup, logs, "mcp-server", version)
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadMCPServer()
+	cfg, err := config.LoadMCPServer(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

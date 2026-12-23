@@ -67,6 +67,7 @@ func wantArchived(names ...string) func(t *testing.T, f *orgFixture, body []byte
 }
 
 func TestListArchivedBranchesAPI(t *testing.T) {
+	t.Parallel()
 	const list = "/v1/orgs/acme/repos/website/archived-branches"
 	cursor := strconv.FormatInt(now.Add(2*time.Hour).UnixMicro(), 10) + "." + archivedID(2).String()
 	runOrgCases(t, []orgCase{
@@ -106,6 +107,7 @@ func TestListArchivedBranchesAPI(t *testing.T) {
 }
 
 func TestGetArchivedBranchAPI(t *testing.T) {
+	t.Parallel()
 	one := "/v1/orgs/acme/repos/website/archived-branches/" + archivedID(1).String()
 	two := "/v1/orgs/acme/repos/website/archived-branches/" + archivedID(2).String()
 	runOrgCases(t, []orgCase{
@@ -160,6 +162,7 @@ func TestGetArchivedBranchAPI(t *testing.T) {
 }
 
 func TestDeleteArchivedBranchAPI(t *testing.T) {
+	t.Parallel()
 	one := "/v1/orgs/acme/repos/website/archived-branches/" + archivedID(1).String()
 	// tagged is If-Match with the ETag Olivia reads fix/one by.
 	tagged := func(f *orgFixture) http.Header {
@@ -218,6 +221,7 @@ func TestDeleteArchivedBranchAPI(t *testing.T) {
 }
 
 func TestDeletedBranchAPI(t *testing.T) {
+	t.Parallel()
 	const old = "/v1/orgs/acme/repos/website/deleted-branches/fix%2Fone"
 	runOrgCases(t, []orgCase{
 		{name: "who archived it and when, deprecated for the archived branch", viewer: withArchived(olivia), method: "GET", path: fixed(old), wantStatus: 200,
@@ -254,6 +258,7 @@ func restored(n int, branch, head string, bypass bool) func(t *testing.T, f *org
 }
 
 func TestRestoreBranchAPI(t *testing.T) {
+	t.Parallel()
 	one := "/v1/orgs/acme/repos/website/archived-branches/" + archivedID(1).String() + "/restore"
 	// failingFor is Olivia, with website's archived branches, once the Git server fails every restoring with err.
 	failingFor := func(err error) func(f *orgFixture) *auth.Authentication {

@@ -35,8 +35,8 @@ var errUsage = errors.New(renderUsage)
 // render rather than print it, since it may hold Secrets; a developer may leave the namespace to the checkout's
 // targets instead, to see what Cobranch would apply before pushing. It returns run's exit code: 2 on a command line it
 // doesn't take.
-func runRender(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	err := renderCheckout(ctx, args, stdout)
+func runRender(ctx context.Context, lookup config.Lookup, args []string, stdout, stderr io.Writer) int {
+	err := renderCheckout(ctx, lookup, args, stdout)
 	switch {
 	case errors.Is(err, errUsage):
 		_, _ = fmt.Fprintln(stderr, err) // stderr is gone; nothing to tell
@@ -74,12 +74,12 @@ func parseRenderFlags(args []string) (renderFlags, error) {
 }
 
 // renderCheckout renders the checkout args name and writes it to stdout.
-func renderCheckout(ctx context.Context, args []string, stdout io.Writer) error {
+func renderCheckout(ctx context.Context, lookup config.Lookup, args []string, stdout io.Writer) error {
 	f, err := parseRenderFlags(args)
 	if err != nil {
 		return err
 	}
-	renderCfg, err := config.LoadRender()
+	renderCfg, err := config.LoadRender(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

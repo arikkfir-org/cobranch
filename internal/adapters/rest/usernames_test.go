@@ -32,6 +32,7 @@ type usernameCase struct {
 }
 
 func TestUsernames(t *testing.T) {
+	t.Parallel()
 	patch := func(tag string) http.Header {
 		h := http.Header{"Content-Type": {"application/merge-patch+json"}}
 		if tag != "" {

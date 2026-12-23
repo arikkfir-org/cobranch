@@ -45,13 +45,13 @@ const iconSweep = 5 * time.Minute
 // runGitServer serves Git's smart HTTP protocol, SSH given an address, the internal call and the health endpoints
 // until ctx ends, and makes the merges branches' auto-merges queue. Its pushes' hook runs this binary as git-hook. It turns ready once its stores answer and the schema
 // is at this build's version.
-func runGitServer(ctx context.Context, logs io.Writer) error {
-	flush, err := telemetry.Setup(ctx, logs, "git-server", buildinfo.Version())
+func runGitServer(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
+	flush, err := telemetry.Setup(ctx, lookup, logs, "git-server", buildinfo.Version())
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadGitServer()
+	cfg, err := config.LoadGitServer(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}
@@ -176,13 +176,13 @@ func serveTogether(ctx context.Context, servers ...func(context.Context) error) 
 
 // runPushWorker processes the pushes the Git server recorded, archiving the branches each merged that their
 // repository's policy archives at once, and serves the health endpoints, until ctx ends.
-func runPushWorker(ctx context.Context, logs io.Writer) error {
-	flush, err := telemetry.Setup(ctx, logs, "push-worker", buildinfo.Version())
+func runPushWorker(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
+	flush, err := telemetry.Setup(ctx, lookup, logs, "push-worker", buildinfo.Version())
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadPushWorker()
+	cfg, err := config.LoadPushWorker(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}
@@ -242,8 +242,8 @@ func serve(ctx context.Context, addr string, timeout time.Duration, schema *post
 
 // runGitHook is a push's pre-receive hook, which Git runs and which calls the Git server that started the push. Its
 // exit code accepts the push or refuses it.
-func runGitHook(ctx context.Context, stdin io.Reader, stderr io.Writer) int {
-	cfg, err := config.LoadHook()
+func runGitHook(ctx context.Context, lookup config.Lookup, stdin io.Reader, stderr io.Writer) int {
+	cfg, err := config.LoadHook(lookup)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, git.MessageNotRecorded) // stderr is the client's; nothing else to tell
 		return 1

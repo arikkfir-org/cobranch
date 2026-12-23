@@ -59,6 +59,7 @@ func wantProvider(version int64, named bool) func(*testing.T, *orgFixture, []byt
 }
 
 func TestModelProviders(t *testing.T) {
+	t.Parallel()
 	const providers = "/v1/orgs/acme/model-providers"
 	anthropic := fixed(providers + "/anthropic")
 	key := func(f *orgFixture) string { return `{"secretID":"` + f.providerKey.String() + `"}` }
@@ -108,6 +109,7 @@ func TestModelProviders(t *testing.T) {
 }
 
 func TestAgentModel(t *testing.T) {
+	t.Parallel()
 	model := func(f *orgFixture) string { return scoutPath(f) + "/model" }
 	runOrgCases(t, []orgCase{
 		{name: "pick", viewer: olivia, method: "PUT", path: onProvider(t, model), header: matchHeader(`"1"`), body: `{"provider":"anthropic","model":"a-model"}`,
@@ -139,6 +141,7 @@ func TestAgentModel(t *testing.T) {
 }
 
 func TestAgentImage(t *testing.T) {
+	t.Parallel()
 	image := func(f *orgFixture) string { return scoutPath(f) + "/image" }
 	runOrgCases(t, []orgCase{
 		{name: "name", viewer: olivia, method: "PUT", path: image, header: matchHeader(`"1"`), body: `{"image":"ghcr.io/acme/site-tools:1.4"}`,
@@ -163,6 +166,7 @@ func TestAgentImage(t *testing.T) {
 }
 
 func TestAgentSecrets(t *testing.T) {
+	t.Parallel()
 	secretsOf := func(f *orgFixture) string { return scoutPath(f) + "/secrets" }
 	runOrgCases(t, []orgCase{
 		{name: "name", viewer: olivia, method: "PUT", path: secretsOf, header: matchHeader(`"1"`), wantStatus: 200, wantTag: `"2-`,

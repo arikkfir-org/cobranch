@@ -40,6 +40,7 @@ const mirrorsPath = "/v1/orgs/acme/repos/website/mirrors"
 
 // TestMirrorsAPIAdd adds mirrors to a repository.
 func TestMirrorsAPIAdd(t *testing.T) {
+	t.Parallel()
 	newMirror := `{"url":"git@code.example.com:acme/website.git","secretID":"` + mirrorToken.String() + `","sshHostKey":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl code.example.com"}`
 	runOrgCases(t, []orgCase{
 		{name: "add one", viewer: olivia, before: withMirror, method: "POST", path: fixed(mirrorsPath), body: newMirror, wantStatus: 201,
@@ -93,6 +94,7 @@ func TestMirrorsAPIAdd(t *testing.T) {
 
 // TestMirrorsAPIRead lists a repository's mirrors and reads one.
 func TestMirrorsAPIRead(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "list them as a Reader", viewer: maxim, before: withMirror, method: "GET", path: fixed(mirrorsPath), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -120,6 +122,7 @@ func TestMirrorsAPIRead(t *testing.T) {
 
 // TestMirrorsAPIChange changes a mirror and deletes it.
 func TestMirrorsAPIChange(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "pause one", viewer: olivia, before: withMirror, method: "PATCH", path: fixed(originPath), body: `{"state":"paused"}`, header: mergePatchAt(`"3"`),
 			wantStatus: 200, wantHeader: http.Header{"Etag": []string{`"4"`}},
@@ -171,6 +174,7 @@ func withWaitingMirror(f *orgFixture) {
 
 // TestMirrorsAPISync reads a mirror's plan and makes mirrors due, confirming the plans waiting ones wait on.
 func TestMirrorsAPISync(t *testing.T) {
+	t.Parallel()
 	planID := mirrors.PlanID(movesMain)
 	runOrgCases(t, []orgCase{
 		{name: "read the plan a waiting one waits on, as a Reader", viewer: maxim, before: withWaitingMirror, method: "GET", path: fixed(originPath + "/plan"), wantStatus: 200,
@@ -247,6 +251,7 @@ func withHistory(f *orgFixture) {
 
 // TestMirrorsAPIHistory reads a mirror's history.
 func TestMirrorsAPIHistory(t *testing.T) {
+	t.Parallel()
 	second := "?cursor=" + strconv.FormatInt(now.Add(time.Second).UnixMicro(), 10) + ".00000000-0000-7000-8000-00000000bb02&limit=1"
 	runOrgCases(t, []orgCase{
 		{name: "the first page, as a Reader", viewer: maxim, before: withHistory, method: "GET", path: fixed(originPath + "/syncs?limit=1"), wantStatus: 200,

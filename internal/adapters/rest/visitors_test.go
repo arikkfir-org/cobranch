@@ -34,6 +34,7 @@ var visitorsReachEverywhere = []string{"getHome"}
 // path reaches every operation as themselves, and with a preview only those marked for visitors, previewing, and those
 // that take no credential, as themselves; any other answers 403.
 func TestOperationAdmissions(t *testing.T) {
+	t.Parallel()
 	spec, err := contract.REST()
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +73,7 @@ func TestOperationAdmissions(t *testing.T) {
 // her as a visitor, asking to join serves her as herself, and every other answers 404 before its handler runs, the
 // access list, API keys, mirrors, spend and every Settings page's data among them. Elsewhere she is herself.
 func TestSignedInVisitorAdmissions(t *testing.T) {
+	t.Parallel()
 	spec, err := contract.REST()
 	if err != nil {
 		t.Fatal(err)
@@ -264,6 +266,7 @@ func key(keyID uuid.UUID) func(*orgFixture) *auth.Authentication {
 // costly read a minute here: past them an operation answers 429 (rate.limited) with when to ask again, whether its
 // caller has a credential or none; a member, and another address, draw nothing of theirs.
 func TestVisitorRateLimits(t *testing.T) {
+	t.Parallel()
 	f := newOrgFixture(t)
 	publicAcme(f)
 	f.store.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
@@ -307,6 +310,7 @@ func TestVisitorRateLimits(t *testing.T) {
 
 // TestCostlyReads checks that every operation costlyReads names is one of api/openapi.yaml's, marked for visitors.
 func TestCostlyReads(t *testing.T) {
+	t.Parallel()
 	spec, err := contract.REST()
 	if err != nil {
 		t.Fatal(err)

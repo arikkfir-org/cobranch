@@ -15,6 +15,7 @@ func niaGuest(f *orgFixture) *auth.Authentication {
 }
 
 func TestIssueChats(t *testing.T) {
+	t.Parallel()
 	const chat = "/v1/orgs/acme/issues/7/chat"
 	anchor := `"anchor":{"sha":"` + shaOf("c") + `","path":"README.md","startLine":1,"endLine":2}`
 	steps := []chatStep{

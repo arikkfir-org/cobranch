@@ -26,8 +26,8 @@ const (
 // runTerraform runs a delivery's Terraform roots in its pod's checkout, as the controller's run says: it plans each
 // and applies what changed, or destroys them for a teardown, reporting each root to the REST API with the delivery's
 // token. The Terraform command gets the token, to fetch ID tokens with, and never the other roots' environment.
-func runTerraform(ctx context.Context, stdout, stderr io.Writer) error {
-	cfg, err := config.LoadTerraform()
+func runTerraform(ctx context.Context, lookup config.Lookup, stdout, stderr io.Writer) error {
+	cfg, err := config.LoadTerraform(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}
@@ -52,8 +52,8 @@ func runTerraform(ctx context.Context, stdout, stderr io.Writer) error {
 
 // runInstall copies this binary into the tools directory, where the container that runs the repository's image finds
 // it: `cobranch terraform` runs there, beside the Terraform command only that image holds.
-func runInstall(stdout io.Writer) (err error) {
-	cfg, err := config.LoadInstall()
+func runInstall(lookup config.Lookup, stdout io.Writer) (err error) {
+	cfg, err := config.LoadInstall(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

@@ -80,6 +80,7 @@ func repositoryIs(visibility RepositoryVisibility) func(t *testing.T, f *orgFixt
 }
 
 func TestInstallationAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "public access forbidden by default", viewer: nia, method: "GET", path: fixed("/v1/installation"), wantStatus: 200,
 			check: installationIs(InstallationPublicAccessForbidden)},
@@ -137,6 +138,7 @@ func mustParse(t *testing.T, s string) *url.URL {
 }
 
 func TestOrganizationVisibilityAPI(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/orgs/acme/visibility"
 	public := `{"visibility":"public"}`
 	runOrgCases(t, []orgCase{
@@ -177,6 +179,7 @@ func TestOrganizationVisibilityAPI(t *testing.T) {
 }
 
 func TestRepositoryVisibilityAPI(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/orgs/acme/repos/website/visibility"
 	public := `{"visibility":"public"}`
 	runOrgCases(t, []orgCase{

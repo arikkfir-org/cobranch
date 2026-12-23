@@ -44,6 +44,7 @@ func reviewerPath(f *orgFixture) string {
 }
 
 func TestReadReviewersAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "list the organization's", viewer: olivia, method: "GET", path: func(f *orgFixture) string { f.withReviewer(); return "/v1/orgs/acme/reviewers" },
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -79,6 +80,7 @@ func TestReadReviewersAPI(t *testing.T) {
 }
 
 func TestCreateReviewersAPI(t *testing.T) {
+	t.Parallel()
 	security := `{"agent":"Security","required":true,"repositories":["!web-legacy"],"instructions":"Look for secrets."}`
 	runOrgCases(t, []orgCase{
 		{name: "add one", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/reviewers"), body: security, wantStatus: 201,
@@ -105,6 +107,7 @@ func TestCreateReviewersAPI(t *testing.T) {
 }
 
 func TestChangeReviewersAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "change one", viewer: olivia, method: "PATCH", path: reviewerPath, header: mergePatchAt(`"2"`),
 			body: `{"agent":"style","required":false,"repositories":null,"include":null,"maxDiffLines":800}`, wantStatus: 200,

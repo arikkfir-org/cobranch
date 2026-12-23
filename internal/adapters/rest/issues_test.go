@@ -48,6 +48,7 @@ func mergePatchAt(tag string) http.Header {
 }
 
 func TestCreateIssueAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a member creates one", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
 			body: `{"title":"Show pushes","description":"**Now**","priority":"urgent","state":"todo"}`, wantStatus: 201,
@@ -68,6 +69,7 @@ func TestCreateIssueAPI(t *testing.T) {
 }
 
 func TestListIssuesAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "the open ones, newest first", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -123,6 +125,7 @@ func TestListIssuesAPI(t *testing.T) {
 }
 
 func TestGetIssueAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "one, rendered, its links beside it", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
 			wantStatus: 200, wantHeader: http.Header{"Etag": {`"1-ACME"`}, "Cache-Control": {"private, no-cache"}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -140,6 +143,7 @@ func TestGetIssueAPI(t *testing.T) {
 }
 
 func TestUpdateIssueAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a merge patch", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
 			body: `{"state":"in_progress","assigneeID":null,"repositoryID":null}`, header: mergePatchAt(`"1-ACME"`), wantStatus: 200,
@@ -165,6 +169,7 @@ func TestUpdateIssueAPI(t *testing.T) {
 }
 
 func TestDeleteIssueAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a member may not delete", viewer: withIssues(maxim), method: http.MethodDelete, path: fixed("/v1/orgs/acme/issues/1"),
 			header: http.Header{"If-Match": {`"1"`}}, wantStatus: 403, wantCode: "auth.forbidden"},
@@ -180,6 +185,7 @@ func TestDeleteIssueAPI(t *testing.T) {
 }
 
 func TestIssueActivityAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "its activity", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1/activity"), wantStatus: 200,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
@@ -212,6 +218,7 @@ func withTaskStart(viewer func(f *orgFixture) *auth.Authentication) func(f *orgF
 }
 
 func TestIssueKeyAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "an organization's issue key", viewer: olivia, method: http.MethodGet, path: fixed("/v1/orgs/acme"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -244,6 +251,7 @@ func withLinks(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixtu
 }
 
 func TestBranchLinksAPI(t *testing.T) {
+	t.Parallel()
 	const fix = "/v1/orgs/acme/repos/website/branches/fix/issue"
 	runOrgCases(t, []orgCase{
 		{name: "a member links a branch", viewer: withLinks(maxim), method: http.MethodPut, path: fixed(fix), body: `{"number":3}`, wantStatus: 200,
@@ -335,6 +343,7 @@ func TestIssueListsTagged(t *testing.T) {
 }
 
 func TestIssueWaitGone(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "an issue there isn't", viewer: withIssues(olivia), method: "GET", path: fixed("/v1/orgs/acme/issues/9?waitSeconds=1"),
 			header: http.Header{"If-None-Match": {`"1-ACME"`}}, wantStatus: 404, wantCode: "issue.not_found"},

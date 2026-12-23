@@ -17,6 +17,7 @@ func signedInApp(v auth.Authentication, access auth.OAuthAccess) *auth.Authentic
 }
 
 func TestReadOnlyApps(t *testing.T) {
+	t.Parallel()
 	reading := func(v func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 		return func(f *orgFixture) *auth.Authentication { return signedInApp(*v(f), auth.OAuthRead) }
 	}
@@ -45,6 +46,7 @@ func TestReadOnlyApps(t *testing.T) {
 }
 
 func TestAppsHeldToOrganizations(t *testing.T) {
+	t.Parallel()
 	heldTo := func(orgID func(*orgFixture) uuid.UUID) func(*orgFixture) *auth.Authentication {
 		return func(f *orgFixture) *auth.Authentication {
 			app := signedInApp(f.nia, auth.OAuthWrite)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestViewedFilesAPI(t *testing.T) {
+	t.Parallel()
 	const feature = "/v1/orgs/acme/repos/website/branches/feature/viewed"
 	// marked readies Olivia's marks on feature: a.go at a, and gone.go, which the branch deletes.
 	marked := func(f *orgFixture) {

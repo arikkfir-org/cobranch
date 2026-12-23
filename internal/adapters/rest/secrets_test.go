@@ -55,6 +55,7 @@ func ifMatchHeader(tag string) http.Header {
 }
 
 func TestSecretsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "add one to the organization", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/secrets"), body: `{"name":"npm","value":"npm-token"}`, wantStatus: 201,
 			wantHeader: http.Header{"Etag": []string{`"1"`}},
@@ -114,6 +115,7 @@ func TestSecretsAPI(t *testing.T) {
 }
 
 func TestSecretAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "get one", viewer: olivia, method: "GET", path: npmPath(""), wantStatus: 200, wantHeader: http.Header{"Etag": []string{`"1"`}},
 			check: func(t *testing.T, f *orgFixture, body []byte) {
@@ -152,6 +154,7 @@ func TestSecretAPI(t *testing.T) {
 }
 
 func TestSecretAccessAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "grant one to a job", viewer: olivia, method: "POST", path: npmPath("/access"), body: `{"principalID":"` + buildJob.String() + `"}`, wantStatus: 204,
 			check: func(t *testing.T, f *orgFixture, _ []byte) {

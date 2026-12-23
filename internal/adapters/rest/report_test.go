@@ -53,6 +53,7 @@ func wantSpend(zone, since string, costliest *TaskCost) func(*testing.T, *orgFix
 }
 
 func TestOrganizationSpend(t *testing.T) {
+	t.Parallel()
 	const october = "/v1/orgs/acme/spend?month=2026-10"
 	runOrgCases(t, []orgCase{
 		{name: "an Owner's names the costliest task", viewer: olivia, method: "GET", path: onSpend(t, october), wantStatus: 200,

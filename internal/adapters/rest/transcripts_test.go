@@ -71,6 +71,7 @@ func wantEntries(seqs ...int) func(t *testing.T, f *orgFixture, body []byte) {
 }
 
 func TestMyTask(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a task token's", viewer: working(2), method: "GET", path: fixed("/v1/me/task"), wantStatus: 200,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
@@ -92,6 +93,7 @@ func TestMyTask(t *testing.T) {
 }
 
 func TestTranscriptAPI(t *testing.T) {
+	t.Parallel()
 	path := fixed("/v1/orgs/acme/tasks/1/transcript")
 	runOrgCases(t, []orgCase{
 		{name: "append", viewer: working(1), method: "POST", path: path, body: `{"seq":1,"kind":"input","body":{"text":"Tidy up","n":12345678901234567890}}`,
@@ -179,6 +181,7 @@ func wantTranscriptStream(entries ...[]int) func(t *testing.T, f *orgFixture, bo
 }
 
 func TestTranscriptStreamAPI(t *testing.T) {
+	t.Parallel()
 	stream := fixed("/v1/orgs/acme/tasks/1/transcript-stream")
 	runOrgCases(t, []orgCase{
 		{name: "an ended task's state, its entries, then its end", viewer: maxim, method: "GET", path: stream, before: endedWith(2), wantStatus: 200,
@@ -202,6 +205,7 @@ func TestTranscriptStreamAPI(t *testing.T) {
 }
 
 func TestTranscriptEvent(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 	tests := []struct {
 		name      string

@@ -37,6 +37,7 @@ func queued(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture)
 }
 
 func TestGetMergeQueueAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "the queue and its candidate", viewer: queued(olivia), method: "GET", path: fixed(mergeQueuePath), wantStatus: 200,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
@@ -89,6 +90,7 @@ func TestGetMergeQueueAPI(t *testing.T) {
 }
 
 func TestMergeQueueRefusalsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a merge while main requires the queue", viewer: queued(olivia), method: "POST", path: fixed("/v1/orgs/acme/repos/website/branches/feature/merge"),
 			wantStatus: 409, wantCode: code.MergeQueueRequired},

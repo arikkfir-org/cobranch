@@ -18,6 +18,7 @@ import (
 )
 
 func TestReportPageViews(t *testing.T) {
+	t.Parallel()
 	view := func(page, navigation string, ms float64, reads int) string {
 		return fmt.Sprintf(`{"page":%q,"navigation":%q,"durationMs":%v,"gitReads":%d}`, page, navigation, ms, reads)
 	}
@@ -94,6 +95,7 @@ func checkPageViews(t *testing.T, body string, wantStatus int, want []string) {
 // pages the API records, so a new page's views aren't skipped, and holds a module whose own page the API records to
 // that name, so it isn't counted as another page's.
 func TestPageViewsNameEveryConsolePage(t *testing.T) {
+	t.Parallel()
 	for _, dir := range []struct{ glob, prefix string }{
 		{glob: "../../../web/console/public/assets/pages/*.js", prefix: ""},
 		{glob: "../../../web/console/public/assets/pages/org/*.js", prefix: "organization."},

@@ -28,6 +28,7 @@ func liveBranchPath(beneath string) func(f *orgFixture) string {
 }
 
 func TestArchivedBranchDiffAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "one archived unmerged, against main's tip then", viewer: withArchived(olivia), method: "GET", path: fixed(archivedPath(1, "/diff")),
 			wantStatus: 200, wantTag: `"`, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -107,6 +108,7 @@ func wantNumbers(key string, numbers ...int64) func(t *testing.T, f *orgFixture,
 }
 
 func TestArchivedBranchDeliveriesAPI(t *testing.T) {
+	t.Parallel()
 	list := archivedPath(1, "/deliveries")
 	runOrgCases(t, []orgCase{
 		{name: "those of its life, newest first, its teardown among them", viewer: withArchivedRecord(olivia), method: "GET", path: fixed(list),
@@ -134,6 +136,7 @@ func TestArchivedBranchDeliveriesAPI(t *testing.T) {
 }
 
 func TestListRunsOfABranchByIDAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "an archived branch's, without those of its name before it", viewer: withArchivedRecord(olivia), method: "GET",
 			path: fixed(runsPath + "?branchID=" + archivedID(1).String()), wantStatus: 200, check: wantNumbers("runs", 3, 2)},

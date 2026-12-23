@@ -54,8 +54,10 @@
 - Layers: `internal/services` hold the domain, `internal/adapters` implement its ports (transports, storage, outside
   systems) and `internal/system` the plumbing (configuration, telemetry, build information). Dependencies point inward:
   services never import adapters, and the linter's `depguard` fails the build otherwise.
-- Configure with environment variables through `github.com/kelseyhightower/envconfig`; no configuration files, and
-  flags only for what a one-off command acts on.
+- Configure with environment variables through `internal/system/config`, whose structs carry
+  `github.com/kelseyhightower/envconfig`'s tags; no configuration files, and flags only for what a one-off command acts
+  on. A workload reads its variables through the `config.Lookup` it is given, `os.LookupEnv` in the binary, so a test
+  passes its own and calls `t.Parallel()` rather than `t.Setenv`.
 - SQL lives in `.sql` files and is generated, never written in Go: the schema in `db/migrations/` (goose), the stores'
   queries in `db/queries/` and the seeds' in `db/seeds/queries.sql`, from which sqlc (`sqlc.yaml`, run by
   `go generate ./...`) writes `internal/adapters/postgres/queries` on pgx and `db/seeds/queries` on database/sql. A

@@ -26,13 +26,13 @@ const firstMigrationRetry = time.Second
 // snapshot when that is newer than what the catalog holds, then, when asked to, adds the demo data (COBRANCH_SEED, the
 // chart's seed.enabled), and exits, waiting for a database that doesn't answer yet until ctx ends. The chart runs it as
 // a Job before the servers roll out.
-func runMigrate(ctx context.Context, logs io.Writer) error {
-	flush, err := telemetry.Setup(ctx, logs, "migrate", buildinfo.Version())
+func runMigrate(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
+	flush, err := telemetry.Setup(ctx, lookup, logs, "migrate", buildinfo.Version())
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadMigrate()
+	cfg, err := config.LoadMigrate(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

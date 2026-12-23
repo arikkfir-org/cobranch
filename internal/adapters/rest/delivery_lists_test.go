@@ -59,6 +59,7 @@ func TestDeliveryListsTagged(t *testing.T) {
 }
 
 func TestDeliveryWaitGone(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "an environment torn down", viewer: olivia, method: "GET", path: fixed(productionPath + "?waitSeconds=1"),
 			header: http.Header{"If-None-Match": {`"1-x"`}}, wantStatus: 404, wantCode: "environment.not_found"},

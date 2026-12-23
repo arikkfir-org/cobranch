@@ -13,6 +13,7 @@ import (
 )
 
 func TestNewHandler(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		method      string
@@ -62,6 +63,7 @@ func checkBody(t *testing.T, rec *httptest.ResponseRecorder, wantVersion, wantCo
 }
 
 func TestErrorHandlers(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		handle     func(http.ResponseWriter, *http.Request, error)
@@ -92,6 +94,7 @@ func TestErrorHandlers(t *testing.T) {
 	}
 }
 
+// TestInternalErrorLogsRequestID runs alone, since it replaces the process-wide logger to read what is logged.
 func TestInternalErrorLogsRequestID(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -357,6 +357,7 @@ func decode[T any](t *testing.T, body []byte) T {
 }
 
 func TestOrganizations(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "me carries the installation permissions", viewer: nia, method: "GET", path: fixed("/v1/me"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -429,6 +430,7 @@ func withoutSettings(t *testing.T, _ *orgFixture, body []byte) {
 }
 
 func TestOrganizationVersions(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "get names its version", viewer: maxim, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200, wantTag: `"1-`,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -469,6 +471,7 @@ func TestOrganizationVersions(t *testing.T) {
 }
 
 func TestMembersAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "members", viewer: maxim, method: "GET", path: fixed("/v1/orgs/acme/members"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -494,6 +497,7 @@ func TestMembersAPI(t *testing.T) {
 }
 
 func TestInvitationsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "invite", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/invitations"), body: `{"email":"New@Example.com"}`, wantStatus: 201,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -538,6 +542,7 @@ func TestInvitationsAPI(t *testing.T) {
 }
 
 func TestJoinRequestsAPI(t *testing.T) {
+	t.Parallel()
 	ask := func(f *orgFixture) uuid.UUID {
 		req, err := f.service.RequestToJoin(t.Context(), f.nia.User, "acme", "hi")
 		if err != nil {
@@ -588,6 +593,7 @@ func TestJoinRequestsAPI(t *testing.T) {
 }
 
 func TestFail(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		err        error

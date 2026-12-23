@@ -41,6 +41,7 @@ func counted(want int) func(t *testing.T, f *orgFixture, body []byte) {
 
 // TestHistoryQueryAPI checks a history's query, carried to its next page, and the count of its first page.
 func TestHistoryQueryAPI(t *testing.T) {
+	t.Parallel()
 	const commits = "/v1/orgs/acme/repos/website/commits"
 	runOrgCases(t, []orgCase{
 		{name: "the first page counts the history", viewer: olivia, method: "GET", path: fixed(commits + "?limit=1"), wantStatus: 200, check: counted(3)},
@@ -85,6 +86,7 @@ func history(want ...string) func(t *testing.T, f *orgFixture, body []byte) {
 
 // TestBranchArchivePolicyAPI checks that a branch says when the repository's policy archives it, and main doesn't.
 func TestBranchArchivePolicyAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a branch, with when the policy archives it", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/feature"),
 			wantStatus: 200, before: weekAfterMerging, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -104,6 +106,7 @@ func TestBranchArchivePolicyAPI(t *testing.T) {
 }
 
 func TestBranchesAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "the branches, main first", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -156,6 +159,7 @@ func TestBranchesAPI(t *testing.T) {
 }
 
 func TestCommitsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "main's history, nearest first", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits"), wantStatus: 200,
 			check: history("c", "b", "a")},
@@ -192,6 +196,7 @@ func TestCommitsAPI(t *testing.T) {
 
 // TestPathHistoryAPI checks the history of a path, which follows every parent.
 func TestPathHistoryAPI(t *testing.T) {
+	t.Parallel()
 	const commits = "/v1/orgs/acme/repos/website/commits"
 	runOrgCases(t, []orgCase{
 		{name: "a path's, every parent, its next page keeping the path", viewer: olivia, method: "GET", path: fixed(commits + "?path=docs&limit=1"),
@@ -212,6 +217,7 @@ func TestPathHistoryAPI(t *testing.T) {
 }
 
 func TestEveryParentAPI(t *testing.T) {
+	t.Parallel()
 	const commits = "/v1/orgs/acme/repos/website/commits"
 	runOrgCases(t, []orgCase{
 		{name: "every parent, newest first", viewer: olivia, method: "GET", path: fixed(commits + "?parents=all"), wantStatus: 200, check: history("c", "b", "a")},
@@ -263,6 +269,7 @@ func TestEveryParentAPI(t *testing.T) {
 }
 
 func TestCommitAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a commit with its push", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")), wantStatus: 200,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
@@ -306,8 +313,7 @@ func TestCommitAPI(t *testing.T) {
 			}},
 		{name: "a commit the repository doesn't hold", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("e")),
 			wantStatus: 404, wantCode: "commit.not_found"},
-		{name: "an abbreviated name", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/cccccc"),
-			wantStatus: 400, wantCode: "sha.invalid"},
+		{name: "an abbreviated name", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/cccccc"), wantStatus: 400, wantCode: "sha.invalid"},
 		{name: "a Member who doesn't read it sees no commit", viewer: maxim, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")),
 			wantStatus: 404, wantCode: "repository.not_found"},
 		{name: "a token with repo.read alone reads it", viewer: oliviaToken("repo.read"), method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")),
@@ -370,6 +376,7 @@ func asked(method code.MergeMethod, bypass bool) func(t *testing.T, f *orgFixtur
 }
 
 func TestMergeBranchAPI(t *testing.T) {
+	t.Parallel()
 	const feature = "/v1/orgs/acme/repos/website/branches/feature/merge"
 	const skip = `{"skipQueue":true}` // every merge goes through the queue, but one that says it skips it
 	// failingFor is Olivia once the Git server fails every merge with err.
@@ -422,6 +429,7 @@ func archived(branch, head string, bypass bool) func(t *testing.T, f *orgFixture
 }
 
 func TestArchiveBranchAPI(t *testing.T) {
+	t.Parallel()
 	const feature = "/v1/orgs/acme/repos/website/branches/feature"
 	at := func(sha string) http.Header { return http.Header{"If-Match": {`"` + sha + `"`}} }
 	// failingFor is Olivia once the Git server fails every archiving with err.
@@ -527,6 +535,7 @@ func TestRepositoryListsTagged(t *testing.T) {
 }
 
 func TestRepositoryWaitGone(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a branch that doesn't live", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/gone?waitSeconds=1"),
 			header: http.Header{"If-None-Match": {`"` + shaOf("d") + `-x"`}}, wantStatus: 404, wantCode: "branch.not_found"},

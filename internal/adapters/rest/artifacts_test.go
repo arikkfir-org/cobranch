@@ -76,6 +76,7 @@ func scoutOnTask(f *orgFixture) *auth.Authentication {
 }
 
 func TestArtifactsAPI(t *testing.T) {
+	t.Parallel()
 	notes := `{"id":"` + notesID.String() + `","title":"Notes","kind":"report","repositoryAccess":"view","mediaType":"text/markdown","body":"# Notes\n"}`
 	runOrgCases(t, []orgCase{
 		{name: "make one", viewer: maxim, method: "POST", path: repoArtifacts(t, ""), body: notes, wantStatus: 201,
@@ -120,6 +121,7 @@ func TestArtifactsAPI(t *testing.T) {
 }
 
 func TestRepositoryArtifactsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "list", viewer: olivia, method: "GET", path: repoArtifacts(t, ""), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 			if got := decode[ArtifactList](t, body).Artifacts; len(got) != 2 {
@@ -147,6 +149,7 @@ func TestRepositoryArtifactsAPI(t *testing.T) {
 }
 
 func TestArtifactAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "get one", viewer: olivia, method: "GET", path: artifactPath(t, planID, ""), wantStatus: 200, wantHeader: http.Header{"Etag": []string{`"1"`}},
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -180,6 +183,7 @@ func TestArtifactAPI(t *testing.T) {
 }
 
 func TestArtifactVersionsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "add a version", viewer: olivia, method: "POST", path: artifactPath(t, planID, "/versions"), header: ifMatchHeader(`"1"`),
 			body: `{"mediaType":"text/html","body":"<p>Plan</p>","note":"as a page"}`, wantStatus: 201,
@@ -227,6 +231,7 @@ func TestArtifactVersionsAPI(t *testing.T) {
 }
 
 func TestArtifactAccessAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "share one", viewer: olivia, method: "POST", path: artifactPath(t, planID, "/access"), wantStatus: 204,
 			bodyOf: func(f *orgFixture) string { return `{"principalID":"` + f.max.User.ID.String() + `","role":"editor"}` },
@@ -251,6 +256,7 @@ func TestArtifactAccessAPI(t *testing.T) {
 }
 
 func TestFileName(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ title, want string }{
 		{title: "Plan", want: "Plan"},
 		{title: "Q1/Q2\\Q3", want: "Q1-Q2-Q3"},
@@ -274,6 +280,7 @@ func orgArtifacts(t *testing.T, query string) func(f *orgFixture) string {
 }
 
 func TestOrganizationArtifactsAPI(t *testing.T) {
+	t.Parallel()
 	notes := `{"id":"` + notesID.String() + `","title":"Notes","kind":"report","mediaType":"text/markdown","body":"# Notes\n"}`
 	runOrgCases(t, []orgCase{
 		{name: "make one attached to no repository", viewer: maxim, method: "POST", path: orgArtifacts(t, ""), body: notes, wantStatus: 201,
@@ -335,6 +342,7 @@ func withSession(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFix
 }
 
 func TestMyArtifactAccessAPI(t *testing.T) {
+	t.Parallel()
 	share := func(role string) func(f *orgFixture) string {
 		return func(f *orgFixture) string {
 			return `{"principalID":"` + f.max.User.ID.String() + `","role":"` + role + `"}`

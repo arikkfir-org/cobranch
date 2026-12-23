@@ -28,13 +28,13 @@ const restTimeout = time.Minute
 // runAgent works the task its token names until the task ends: the harness in the task's pod, which the controller
 // starts, fitted to review tasks. It exits cleanly once the task ends or Cobranch refuses its token, and fails on what a restart may get past,
 // for the controller to start the pod again.
-func runAgent(ctx context.Context, logs io.Writer) error {
-	flush, err := telemetry.Setup(ctx, logs, "agent", buildinfo.Version())
+func runAgent(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
+	flush, err := telemetry.Setup(ctx, lookup, logs, "agent", buildinfo.Version())
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadAgent()
+	cfg, err := config.LoadAgent(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

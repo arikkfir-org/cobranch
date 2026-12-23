@@ -14,6 +14,7 @@ import (
 )
 
 func TestMyTokens(t *testing.T) {
+	t.Parallel()
 	underToken := func(alice auth.Authentication) *auth.Authentication {
 		return &auth.Authentication{User: alice.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: []string{"repo.read"}}}
 	}

@@ -82,6 +82,7 @@ func checkCantStart(t *testing.T, r Run) {
 }
 
 func TestListRunsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Reader lists them, newest first", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -164,6 +165,7 @@ func containsAll(body []byte, parts ...string) bool {
 }
 
 func TestRunAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "an agent's run, with its task", viewer: withAgentRun(maxReading), method: http.MethodGet, path: fixed(runsPath + "/4"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -238,6 +240,7 @@ func withJobs(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *
 }
 
 func TestRunTriggersAPI(t *testing.T) {
+	t.Parallel()
 	const repoPath = "/v1/orgs/acme/repos/website"
 	runOrgCases(t, []orgCase{
 		{name: "a Developer re-runs an ended run", viewer: withRuns(maxDeveloping), method: http.MethodPost, path: fixed(runsPath + "/1/rerun"),

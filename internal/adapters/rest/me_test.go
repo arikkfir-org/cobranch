@@ -51,6 +51,7 @@ func as(viewer *auth.Authentication, h http.Handler) http.Handler {
 }
 
 func TestMe(t *testing.T) {
+	t.Parallel()
 	service, alice, other := signedIn(t)
 	tests := []struct {
 		name       string

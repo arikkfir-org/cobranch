@@ -40,6 +40,7 @@ func withLogs(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *
 }
 
 func TestRunLogsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Reader reads a run's logs, the checkout's first", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1/logs"),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -98,6 +99,7 @@ func TestRunLogsAPI(t *testing.T) {
 const checkedOutAt = "2026-11-01T07:00:03.5Z"
 
 func TestRunStepsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Reader reads an ended run's steps as they were kept", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1/steps"),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -121,6 +123,7 @@ func TestRunStepsAPI(t *testing.T) {
 }
 
 func TestRunLogStreamAPI(t *testing.T) {
+	t.Parallel()
 	stream := runsPath + "/1/log-stream"
 	runOrgCases(t, []orgCase{
 		{name: "an ended run's state, then its end", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(stream), wantStatus: 200,
@@ -146,6 +149,7 @@ func TestRunLogStreamAPI(t *testing.T) {
 }
 
 func TestRunLogEvent(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 	tests := []struct {
 		name      string

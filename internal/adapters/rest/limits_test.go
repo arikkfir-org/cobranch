@@ -27,6 +27,7 @@ func (l fixedLimits) Organization(context.Context, uuid.UUID) (limits.Limits, er
 }
 
 func TestLimitRefusals(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, path, body, wantCode, wantDetail string
 	}{
@@ -77,6 +78,7 @@ func newUsageFixture(t *testing.T) (*orgFixture, repos.Repository) {
 }
 
 func TestGetMyUsage(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		viewer     func(*orgFixture) *auth.Authentication
@@ -108,6 +110,7 @@ func TestGetMyUsage(t *testing.T) {
 }
 
 func TestGetOrganizationUsage(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		viewer     func(*orgFixture) *auth.Authentication

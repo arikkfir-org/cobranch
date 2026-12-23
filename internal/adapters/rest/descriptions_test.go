@@ -27,6 +27,7 @@ func describedAs(markdown string, version int64) func(t *testing.T, f *orgFixtur
 }
 
 func TestDescribeBranchAPI(t *testing.T) {
+	t.Parallel()
 	const description = "/v1/orgs/acme/repos/website/branches/feature/description"
 	at := func(version string) http.Header { return http.Header{"If-Match": {version}} }
 	runOrgCases(t, []orgCase{

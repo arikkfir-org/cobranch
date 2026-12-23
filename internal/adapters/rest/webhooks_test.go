@@ -54,6 +54,7 @@ func claudeHook(claude, _ webhooks.Webhook) webhooks.Webhook { return claude }
 func ciHook(_, ci webhooks.Webhook) webhooks.Webhook         { return ci }
 
 func TestCreateWebhooksAPI(t *testing.T) {
+	t.Parallel()
 	routine := `{"url":"https://api.anthropic.com/v1/claude_code/routines/trig_2/fire","events":["review.submitted"],"bodyFormat":"text",` +
 		`"headers":[{"name":"Authorization","value":"Bearer sk-ant-oat01-y"},{"name":"anthropic-version","value":"2023-06-01"}]}`
 	runOrgCases(t, []orgCase{
@@ -104,6 +105,7 @@ func TestCreateWebhooksAPI(t *testing.T) {
 }
 
 func TestReadWebhooksAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "list the organization's", viewer: olivia, method: "GET", path: func(f *orgFixture) string { f.withWebhooks(); return "/v1/orgs/acme/webhooks" },
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -127,6 +129,7 @@ func TestReadWebhooksAPI(t *testing.T) {
 }
 
 func TestChangeWebhooksAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "replace one, keeping its header", viewer: olivia, method: "PUT", path: webhookPath(claudeHook, ""), header: ifMatchHeader(`"1"`),
 			body: `{"url":"https://api.anthropic.com/v1/claude_code/routines/trig_3/fire","events":["review.submitted","message.posted"],"bodyFormat":"text",` +
@@ -173,6 +176,7 @@ func TestChangeWebhooksAPI(t *testing.T) {
 }
 
 func TestWebhookDeliveriesAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a page of its deliveries", viewer: olivia, method: "GET", path: webhookPath(ciHook, "/deliveries?limit=2"), wantStatus: 200,
 			checkAnswer: func(t *testing.T, _ *orgFixture, rec *httptest.ResponseRecorder) {

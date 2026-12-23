@@ -9,15 +9,12 @@ import (
 	"fmt"
 	"math"
 	"net/url"
-	"os"
 	"path"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/kelseyhightower/envconfig"
 )
 
 // Prefix starts every variable's name: COBRANCH_HTTP_ADDR, COBRANCH_BLOB_URL and so on.
@@ -222,10 +219,10 @@ type SignUpSettings struct {
 	SelfServe *bool `envconfig:"ORGANIZATIONS_SELF_SERVE"`
 }
 
-// LoadServer reads a server's configuration from the environment.
-func LoadServer() (Server, error) {
+// LoadServer reads a server's configuration through lookup.
+func LoadServer(lookup Lookup) (Server, error) {
 	var c Server
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return Server{}, fmt.Errorf("reading the server's configuration from the COBRANCH_ variables: %w", err)
 	}
 	lower(c.SignUpDomains)
@@ -322,18 +319,18 @@ type AuthServer struct {
 	EgressExcept []string `envconfig:"JOBS_EGRESS_EXCEPT"`
 }
 
-// LoadAuthServer reads auth-server's configuration from the environment. The Console's and the Auth server's own URL
+// LoadAuthServer reads auth-server's configuration through lookup. The Console's and the Auth server's own URL
 // are required: it sends browsers to the one and providers send them back to the other.
-func LoadAuthServer() (AuthServer, error) {
+func LoadAuthServer(lookup Lookup) (AuthServer, error) {
 	var c AuthServer
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return AuthServer{}, fmt.Errorf("reading auth-server's configuration from the COBRANCH_ variables: %w", err)
 	}
 	if c.Console.URL == nil || c.Auth.URL == nil {
 		return AuthServer{}, fmt.Errorf("auth-server needs %s_CONSOLE_URL and %s_AUTH_URL", Prefix, Prefix)
 	}
 	for i, p := range c.Providers {
-		secret, ok := os.LookupEnv(SecretVariable(p.ID))
+		secret, ok := lookup(SecretVariable(p.ID))
 		if !ok || secret == "" {
 			return AuthServer{}, fmt.Errorf("provider %q has no client secret: set %s", p.ID, SecretVariable(p.ID))
 		}
@@ -358,10 +355,10 @@ type Migrate struct {
 	Seed bool `envconfig:"SEED"`
 }
 
-// LoadMigrate reads the migrate Job's configuration from the environment.
-func LoadMigrate() (Migrate, error) {
+// LoadMigrate reads the migrate Job's configuration through lookup.
+func LoadMigrate(lookup Lookup) (Migrate, error) {
 	var c Migrate
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return Migrate{}, fmt.Errorf("reading the migrate Job's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return c, nil
@@ -397,10 +394,10 @@ type Maintenance struct {
 	ModelCatalogURL URL `envconfig:"MODEL_CATALOG_URL"`
 }
 
-// LoadMaintenance reads the maintenance CronJob's configuration from the environment.
-func LoadMaintenance() (Maintenance, error) {
+// LoadMaintenance reads the maintenance CronJob's configuration through lookup.
+func LoadMaintenance(lookup Lookup) (Maintenance, error) {
 	var c Maintenance
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return Maintenance{}, fmt.Errorf("reading the maintenance job's configuration from the COBRANCH_ variables: %w", err)
 	}
 	if c.CompactMinPacks != 0 && c.CompactMinPacks < 2 {
@@ -437,10 +434,10 @@ type Backup struct {
 	PgDumpPath string `envconfig:"BACKUP_PG_DUMP_PATH"`
 }
 
-// LoadBackup reads the backup CronJob's configuration from the environment.
-func LoadBackup() (Backup, error) {
+// LoadBackup reads the backup CronJob's configuration through lookup.
+func LoadBackup(lookup Lookup) (Backup, error) {
 	var c Backup
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return Backup{}, fmt.Errorf("reading the backup job's configuration from the COBRANCH_ variables: %w", err)
 	}
 	if strings.HasPrefix(c.BackupURL, "postgres") {
@@ -502,10 +499,10 @@ type GitServer struct {
 	ArtifactsRetention
 }
 
-// LoadGitServer reads git-server's configuration from the environment.
-func LoadGitServer() (GitServer, error) {
+// LoadGitServer reads git-server's configuration through lookup.
+func LoadGitServer(lookup Lookup) (GitServer, error) {
 	var c GitServer
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return GitServer{}, fmt.Errorf("reading git-server's configuration from the COBRANCH_ variables: %w", err)
 	}
 	if c.SSHAddr != "" && c.SSHHostKey == "" {
@@ -527,10 +524,10 @@ type PushWorker struct {
 	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"20s"`
 }
 
-// LoadPushWorker reads push-worker's configuration from the environment.
-func LoadPushWorker() (PushWorker, error) {
+// LoadPushWorker reads push-worker's configuration through lookup.
+func LoadPushWorker(lookup Lookup) (PushWorker, error) {
 	var c PushWorker
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return PushWorker{}, fmt.Errorf("reading push-worker's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return c, nil
@@ -570,10 +567,10 @@ type MirrorWorker struct {
 	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"20s"`
 }
 
-// LoadMirrorWorker reads mirror-worker's configuration from the environment.
-func LoadMirrorWorker() (MirrorWorker, error) {
+// LoadMirrorWorker reads mirror-worker's configuration through lookup.
+func LoadMirrorWorker(lookup Lookup) (MirrorWorker, error) {
 	var c MirrorWorker
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return MirrorWorker{}, fmt.Errorf("reading mirror-worker's configuration from the COBRANCH_ variables: %w", err)
 	}
 	if c.RetryMin <= 0 || c.RetryMax < c.RetryMin {
@@ -591,10 +588,10 @@ type Hook struct {
 	Token string `envconfig:"HOOK_TOKEN" required:"true"`
 }
 
-// LoadHook reads git-hook's configuration from the environment.
-func LoadHook() (Hook, error) {
+// LoadHook reads git-hook's configuration through lookup.
+func LoadHook(lookup Lookup) (Hook, error) {
 	var c Hook
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return Hook{}, fmt.Errorf("reading git-hook's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return c, nil
@@ -627,10 +624,10 @@ type Agent struct {
 	ShellTimeout time.Duration `envconfig:"SHELL_TIMEOUT" default:"10m"`
 }
 
-// LoadAgent reads the agent's configuration from the environment.
-func LoadAgent() (Agent, error) {
+// LoadAgent reads the agent's configuration through lookup.
+func LoadAgent(lookup Lookup) (Agent, error) {
 	var c Agent
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return Agent{}, fmt.Errorf("reading the agent's configuration from the COBRANCH_ variables: %w", err)
 	}
 	var missingVariables []string
@@ -671,10 +668,10 @@ type ModelProxy struct {
 	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"5s"`
 }
 
-// LoadModelProxy reads the model proxy's configuration from the environment.
-func LoadModelProxy() (ModelProxy, error) {
+// LoadModelProxy reads the model proxy's configuration through lookup.
+func LoadModelProxy(lookup Lookup) (ModelProxy, error) {
 	var c ModelProxy
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return ModelProxy{}, fmt.Errorf("reading the model proxy's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return c, nil
@@ -703,10 +700,10 @@ type MCPServer struct {
 	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"20s"`
 }
 
-// LoadMCPServer reads the MCP server's configuration from the environment.
-func LoadMCPServer() (MCPServer, error) {
+// LoadMCPServer reads the MCP server's configuration through lookup.
+func LoadMCPServer(lookup Lookup) (MCPServer, error) {
 	var c MCPServer
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return MCPServer{}, fmt.Errorf("reading the MCP server's configuration from the COBRANCH_ variables: %w", err)
 	}
 	if c.REST.URL == nil {

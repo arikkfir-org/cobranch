@@ -141,8 +141,7 @@ func checkControllers(t *testing.T, tests []controllerCase) {
 	t.Helper()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadController()
+			got, err := LoadController(variables(tt.env))
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Errorf("LoadController() = %v, want an error naming %s", err, tt.wantErr)
@@ -157,12 +156,10 @@ func checkControllers(t *testing.T, tests []controllerCase) {
 }
 
 func TestLoadCheckout(t *testing.T) {
-	clean(t, map[string]string{"COBRANCH_GIT_URL": "http://git/acme/api.git", "COBRANCH_TOKEN": "cbr_t", "COBRANCH_SHA": "abc"})
-	if got, err := LoadCheckout(); err != nil || got != (Checkout{GitURL: "http://git/acme/api.git", Token: "cbr_t", SHA: "abc", Workspace: "/workspace"}) {
+	if got, err := LoadCheckout(variables(map[string]string{"COBRANCH_GIT_URL": "http://git/acme/api.git", "COBRANCH_TOKEN": "cbr_t", "COBRANCH_SHA": "abc"})); err != nil || got != (Checkout{GitURL: "http://git/acme/api.git", Token: "cbr_t", SHA: "abc", Workspace: "/workspace"}) {
 		t.Errorf("LoadCheckout() = %+v, %v", got, err)
 	}
-	clean(t, map[string]string{"COBRANCH_GIT_URL": "http://git/acme/api.git", "COBRANCH_SHA": "abc"})
-	if _, err := LoadCheckout(); err == nil {
+	if _, err := LoadCheckout(variables(map[string]string{"COBRANCH_GIT_URL": "http://git/acme/api.git", "COBRANCH_SHA": "abc"})); err == nil {
 		t.Error("LoadCheckout() without a token succeeded")
 	}
 }
@@ -184,8 +181,7 @@ func TestLoadImage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			if got, err := LoadImage(); (err != nil) != tt.wantErr || got != tt.want {
+			if got, err := LoadImage(variables(tt.env)); (err != nil) != tt.wantErr || got != tt.want {
 				t.Errorf("LoadImage() = %+v, %v, want %+v, error %t", got, err, tt.want, tt.wantErr)
 			}
 		})
@@ -209,8 +205,7 @@ func TestLoadBucket(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			if got, err := LoadBucket(); (err != nil) != tt.wantErr || got != tt.want {
+			if got, err := LoadBucket(variables(tt.env)); (err != nil) != tt.wantErr || got != tt.want {
 				t.Errorf("LoadBucket() = %+v, %v, want %+v, error %t", got, err, tt.want, tt.wantErr)
 			}
 		})

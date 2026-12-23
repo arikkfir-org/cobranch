@@ -19,13 +19,13 @@ import (
 // runBackup writes one backup of the whole installation to the store COBRANCH_BACKUP_URL names, the database's dump
 // and, when the object store isn't the database, its objects, and exits. The chart runs it as a CronJob
 // (backup.schedule).
-func runBackup(ctx context.Context, logs io.Writer) error {
-	flush, err := telemetry.Setup(ctx, logs, "backup", buildinfo.Version())
+func runBackup(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
+	flush, err := telemetry.Setup(ctx, lookup, logs, "backup", buildinfo.Version())
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadBackup()
+	cfg, err := config.LoadBackup(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

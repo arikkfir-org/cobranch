@@ -21,6 +21,7 @@ func withReviewAgents(viewer func(f *orgFixture) *auth.Authentication) func(f *o
 }
 
 func TestRequestReviewAPI(t *testing.T) {
+	t.Parallel()
 	const feature = "/v1/orgs/acme/repos/website/branches/feature/review"
 	queued := func(t *testing.T, f *orgFixture, body []byte) {
 		r := decode[ReviewTask](t, body)
@@ -71,6 +72,7 @@ func reviewedBy(viewer func(f *orgFixture) *auth.Authentication, names ...string
 }
 
 func TestBranchReviewTasksAPI(t *testing.T) {
+	t.Parallel()
 	critic, scout := uuid.New(), uuid.New()
 	failed := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
@@ -104,6 +106,7 @@ func TestBranchReviewTasksAPI(t *testing.T) {
 }
 
 func TestBranchReviewerCheckAPI(t *testing.T) {
+	t.Parallel()
 	security, alice := uuid.New(), uuid.New()
 	failed := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "main", func(b *code.Branch) {
@@ -148,6 +151,7 @@ func TestBranchReviewerCheckAPI(t *testing.T) {
 }
 
 func TestBranchRetiredChecksAPI(t *testing.T) {
+	t.Parallel()
 	stored := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
 			b.Checks = []code.Check{{Kind: checkRetiredAI}, {Kind: checkRetired, Name: "Alice"}}
@@ -167,6 +171,7 @@ func TestBranchRetiredChecksAPI(t *testing.T) {
 }
 
 func TestBranchApprovalsWaitAPI(t *testing.T) {
+	t.Parallel()
 	reviewing := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
 			b.Status = code.StatusProcessing

@@ -30,6 +30,7 @@ func connectionPath(remote string) func(*orgFixture) string {
 
 // TestMirrorsAPIConnect says how a repository would mirror to remotes, GitHub's among them.
 func TestMirrorsAPIConnect(t *testing.T) {
+	t.Parallel()
 	authorize := "https://github.com/login/oauth/authorize?" + url.Values{"client_id": {"Iv23liTest"}, "state": {"settings"}}.Encode()
 	wantConnection := func(want MirrorConnection) func(*testing.T, *orgFixture, []byte) {
 		return func(t *testing.T, _ *orgFixture, body []byte) {
@@ -64,6 +65,7 @@ func TestMirrorsAPIConnect(t *testing.T) {
 
 // TestMirrorsAPIConnectTag answers a connection the caller holds with 304.
 func TestMirrorsAPIConnectTag(t *testing.T) {
+	t.Parallel()
 	f := newOrgFixture(t)
 	withGitHub(f)
 	path := connectionPath("https://github.com/acme/site")(f)
@@ -79,6 +81,7 @@ func TestMirrorsAPIConnectTag(t *testing.T) {
 
 // TestMirrorsAPIAddOnGitHub adds mirrors on GitHub repositories, with the code GitHub sent their adder back with.
 func TestMirrorsAPIAddOnGitHub(t *testing.T) {
+	t.Parallel()
 	onSite := `{"host":"github","url":"https://github.com/acme/site","githubCode":"code-1"}`
 	before := func(f *orgFixture) { withGitHub(f) }
 	runOrgCases(t, []orgCase{
@@ -123,6 +126,7 @@ func TestMirrorsAPIAddOnGitHub(t *testing.T) {
 
 // TestMirrorsAPIChangeOnGitHub refuses to aim a GitHub mirror anew.
 func TestMirrorsAPIChangeOnGitHub(t *testing.T) {
+	t.Parallel()
 	sitePath := "/v1/orgs/acme/repos/website/mirrors/00000000-0000-7000-8000-00000000aa03"
 	before := func(f *orgFixture) {
 		withGitHub(f)
