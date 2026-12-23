@@ -193,7 +193,7 @@ Nothing in `delivery` refuses them today: `ci-cobranch` enforces no Pod Security
 
 A public Artifact Registry repository of its own, as Octomaton's, or GitHub's container registry?
 
-**Decided (ENG-207):** Artifact Registry repository `cobranch`, public to read: the images, and the chart beside them as OCI, `charts/cobranch`. A GitHub release's tag runs pipeline `tag`, which retags `main`'s images and pushes the chart ([Releases](./repository.mdx#releases)).
+**Decided (ENG-207):** Artifact Registry repository `cobranch`, public to read: the images, and the chart beside them as OCI, `charts/cobranch`. Every merge into `main` publishes both; nothing publishes a version since the repository moved to cobranch.app ([Releases](./repository.mdx#releases)).
 
 ### One version
 

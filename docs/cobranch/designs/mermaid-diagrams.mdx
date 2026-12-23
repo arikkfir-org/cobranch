@@ -123,7 +123,7 @@ A diagram wider than the text column is shrunk to fit. A click opens it at full 
 </Sequence>
 
 - **Loaded only when needed.** A page whose documents hold no diagram loads nothing new. A flowchart loads about 2 MB of Mermaid, once; the browser keeps it.
-- **Mermaid ships with the Console's image**, pinned at 12.4.1 (MIT) in a lock file with its checksum, so Dependabot's security updates reach it. Nothing is fetched from another host at run time.
+- **Mermaid ships with the Console's image**, pinned at 12.4.1 (MIT) in a lock file with its checksum; a person bumps it, since the repository moved to cobranch.app, where nothing updates dependencies. Nothing is fetched from another host at run time.
 - **Two changes to the Console's server:** it answers its static files to any origin, which the origin-less frame needs to load Mermaid and the typefaces, and it compresses them. The files are public already.
 
 ## Decisions
