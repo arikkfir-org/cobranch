@@ -3,7 +3,7 @@
 // and auth providers, which it would run, and files on its own disk, which it would read. It connects to the cluster's
 // API server only outside the ranges runs may not reach, unless the operator allowed them, and through no proxy. The
 // other cluster's RBAC is the boundary: the controller applies, prunes, reads and deletes as the kubeconfig's identity
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Other clusters").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Other clusters").
 package remote
 
 import (
@@ -81,7 +81,7 @@ func (c *Clusters) Open(ctx context.Context, kubeconfig []byte) (deliverer.Targe
 	if err != nil {
 		return nil, err
 	}
-	t, err := newTarget(cfg, c.installation)
+	t, err := NewTarget(cfg, c.installation)
 	if err != nil {
 		return nil, err
 	}
@@ -185,18 +185,22 @@ func checkUser(u *clientcmdapi.AuthInfo) error {
 	return nil
 }
 
-// Target is deliverer.Target in another cluster: what it applies, prunes, reads and tears down, the embedded
-// cluster.Target does as the kubeconfig's identity.
+// Target is deliverer.Target in a cluster whose RBAC is the boundary: what it applies, prunes, reads and tears down,
+// the embedded cluster.Target does as its configuration's identity, a kubeconfig's or an impersonated account's.
 type Target struct {
 	*cluster.Target
 	client       kubernetes.Interface
 	installation string
+	// apiURL and apiTransport are the API server's address and a transport that adds the configuration's credentials.
+	apiURL       *url.URL
+	apiTransport http.RoundTripper
 }
 
 var _ deliverer.Target = (*Target)(nil)
 
-// newTarget is the cluster cfg reaches.
-func newTarget(cfg *rest.Config, installation string) (*Target, error) {
+// NewTarget is the cluster cfg reaches, as cfg's identity, whose namespaces it labels as installation's when it makes
+// them: another cluster, through its kubeconfig, or the installation's own, as an account the operator names.
+func NewTarget(cfg *rest.Config, installation string) (*Target, error) {
 	client, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("making the cluster's client: %w", err)
@@ -205,5 +209,20 @@ func newTarget(cfg *rest.Config, installation string) (*Target, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reaching the cluster: %w", err)
 	}
-	return &Target{Target: &cluster.Target{Cluster: c}, client: client, installation: installation}, nil
+	apiURL, _, err := rest.DefaultServerUrlFor(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("reading the cluster's address: %w", err)
+	}
+	apiTransport, err := rest.TransportFor(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("making the cluster's transport: %w", err)
+	}
+	return &Target{Target: &cluster.Target{Cluster: c}, client: client, installation: installation, apiURL: apiURL, apiTransport: apiTransport}, nil
+}
+
+// API is the cluster's API server: its address, and a transport that adds the configuration's credentials, or its
+// impersonation, to each request that carries none of its own (deliverer.Target). It connects as the configuration
+// does: to another cluster only where the guard lets it, through no proxy.
+func (t *Target) API() (*url.URL, http.RoundTripper) {
+	return t.apiURL, t.apiTransport
 }

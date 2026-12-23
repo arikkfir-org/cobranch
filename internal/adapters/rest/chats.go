@@ -49,6 +49,9 @@ func chatThread(t chats.Thread) ChatThread {
 	if a := t.Anchor; a != nil {
 		out.Anchor = &ChatAnchor{Sha: a.SHA, Path: a.Path, StartLine: a.StartLine, EndLine: a.EndLine}
 	}
+	if p := t.Position; p != nil {
+		out.Position = &ChatPosition{Side: ChatPositionSide(p.Side), Sha: p.SHA, Path: p.Path, StartLine: p.StartLine, EndLine: p.EndLine, Changed: p.Changed}
+	}
 	if t.ResolvedAt != nil {
 		at := t.ResolvedAt.UTC()
 		out.ResolvedAt = &at
@@ -61,7 +64,7 @@ func chatThread(t chats.Thread) ChatThread {
 }
 
 func chatMessage(m chats.Message) ChatMessage {
-	out := ChatMessage{Id: m.ID, ThreadID: m.ThreadID, Body: m.Body, Html: m.HTML, Author: principal(m.Author), CreatedAt: m.CreatedAt.UTC(),
+	out := ChatMessage{Id: m.ID, ThreadID: m.ThreadID, Url: m.URL, Body: m.Body, Html: m.HTML, Author: principal(m.Author), CreatedAt: m.CreatedAt.UTC(),
 		DeletedBy: principal(m.DeletedBy), Version: m.Version}
 	if m.EditedAt != nil {
 		at := m.EditedAt.UTC()
@@ -80,6 +83,7 @@ func chatMessage(m chats.Message) ChatMessage {
 	if a := m.Artifact; a != nil {
 		out.Artifact = &ChatArtifact{Id: a.ID, Title: a.Title, Kind: ArtifactKind(a.Kind)}
 	}
+	out.ReviewID = m.ReviewID
 	return out
 }
 

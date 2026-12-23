@@ -1,5 +1,5 @@
 -- The AI reviewer's settings for each repository: a parsed copy of /cobranch-review.yaml at the default branch's tip
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "/cobranch-review.yaml"). A push
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "/cobranch-review.yaml"). A push
 -- that moves the default branch replaces its repository's row in its transaction; a repository without one has the
 -- defaults. Like merge_requirements, a parsed copy of a file whose history is Git's carries no trigger audit().
 -- +goose Up

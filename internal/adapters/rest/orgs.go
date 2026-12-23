@@ -23,6 +23,7 @@ type Organizations interface {
 	Permissions(ctx context.Context, v orgs.Viewer) ([]string, error)
 	Create(ctx context.Context, v orgs.Viewer, slug, name string) (orgs.Organization, error)
 	Memberships(ctx context.Context, v orgs.Viewer) ([]orgs.Membership, error)
+	Principal(ctx context.Context, v orgs.Viewer, username string) (orgs.Profile, error)
 	FollowMemberships(ctx context.Context, v orgs.Viewer) (<-chan []orgs.Membership, error)
 	CreationQuota(ctx context.Context, v orgs.Viewer) (limits.Quota, error)
 	Get(ctx context.Context, v orgs.Viewer, slug string) (orgs.Organization, error)
@@ -60,6 +61,8 @@ type Organizations interface {
 	RemoveMember(ctx context.Context, v orgs.Viewer, orgID, userID uuid.UUID) error
 	APIKeys(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]orgs.APIKey, error)
 	FollowAPIKeys(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) (<-chan []orgs.APIKey, error)
+	ConnectedApps(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]orgs.ConnectedApp, error)
+	FollowConnectedApps(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) (<-chan []orgs.ConnectedApp, error)
 	CreateAPIKey(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, in orgs.APIKeyInput) (orgs.APIKey, string, error)
 	RotateAPIKey(ctx context.Context, v orgs.Viewer, orgID, keyID uuid.UUID, expiry orgs.Expiry) (orgs.APIKey, string, error)
 	RevokeSecret(ctx context.Context, v orgs.Viewer, orgID, keyID, secretID uuid.UUID) error
@@ -103,6 +106,8 @@ func viewer(ctx context.Context) (orgs.Viewer, error) {
 
 // conflicts maps the domain's conflicts to their codes.
 var conflicts = map[error]string{
+	code.ErrArtifactKept:         "artifact.kept",
+	code.ErrArtifactSize:         "artifact.size_mismatch",
 	orgs.ErrSlugTaken:            "slug.taken",
 	orgs.ErrInvited:              "invitation.exists",
 	orgs.ErrRequested:            "join_request.exists",
@@ -123,24 +128,28 @@ var conflicts = map[error]string{
 	chats.ErrBranchArchived:      "branch.archived",
 	code.ErrRunEnded:             "run.ended",
 	agents.ErrNameTaken:          "agent.name_taken",
+	auth.ErrUsernameTaken:        "username.taken",
 	agents.ErrBuiltIn:            "agent.built_in",
 	agents.ErrDeclared:           "agent.declared",
+	agents.ErrSeesOrganization:   "agent.sees_organization",
 	agents.ErrEnded:              "task.ended",
 	agents.ErrTransition:         "task.transition_invalid",
 	agents.ErrProviderInUse:      "model_provider.in_use",
-	agents.ErrModelInUse:         "model.in_use",
 	code.ErrRunNotWaiting:        "run.not_waiting",
 	code.ErrReviewOff:            "review.off",
-	code.ErrNoReviewer:           "reviewer.missing",
-	code.ErrReviewerNoModel:      "reviewer.no_model",
-	code.ErrReviewerSuspended:    "reviewer.suspended",
 
 	code.ErrEnvironmentPaused:    "environment.paused",
 	code.ErrEnvironmentNotPaused: "environment.not_paused",
 	code.ErrDeliveryNotWaiting:   "delivery.not_waiting",
 	code.ErrDeliveryNotRendering: "delivery.not_rendering",
+	code.ErrNotRunningTerraform:  "delivery.not_running_terraform",
+	code.ErrNotCopyingImage:      "delivery.not_copying_image",
+	code.ErrNotPublishingBucket:  "delivery.not_publishing_bucket",
+	code.ErrNotRunningRelease:    "delivery.not_running_release",
 	code.ErrRunActive:            "run.active",
 	code.ErrNotManual:            "job.not_manual",
+
+	repos.ErrTerraformEnvironments: "repository.terraform_environments",
 }
 
 // fail maps the domain's errors to problems: kind names what wasn't found. Any other error stays one, which the
@@ -160,7 +169,7 @@ func fail(err error, kind string) error {
 		return refuse(http.StatusRequestEntityTooLarge, "render.too_large", "A render is at most 16 MiB.")
 	case errors.Is(err, code.ErrAnnotationChanged):
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The annotation changed since you read it: read it again.")
-	case errors.Is(err, chats.ErrChanged), errors.Is(err, agents.ErrChanged), errors.Is(err, orgs.ErrChanged):
+	case errors.Is(err, chats.ErrChanged), errors.Is(err, agents.ErrChanged), errors.Is(err, orgs.ErrChanged), errors.Is(err, auth.ErrChanged):
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "It changed since you read it: read it again.")
 	case errors.Is(err, auth.ErrForbidden):
 		return refuse(http.StatusForbidden, "auth.forbidden", "You lack the permission this takes.")
@@ -229,7 +238,7 @@ func invitation(i orgs.Invitation) Invitation {
 
 func joinRequest(r orgs.JoinRequest) JoinRequest {
 	return JoinRequest{Id: r.ID, OrgID: r.OrgID, OrgSlug: r.OrgSlug, OrgName: r.OrgName, UserID: r.UserID, UserName: r.UserName,
-		Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
+		UserUsername: optional(r.UserUsername), Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
 }
 
 // mapAll applies f to each of in.
@@ -594,7 +603,7 @@ func (a api) ListMembers(ctx context.Context, req ListMembersRequestObject) (Lis
 	}, func(list []orgs.Member) (ListMembersResponseObject, bool, error) {
 		out := ListMembers200JSONResponse{}
 		out.Body.Members = mapAll(list, func(m orgs.Member) Member {
-			apiMember := Member{UserID: m.UserID, DisplayName: m.DisplayName, JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
+			apiMember := Member{UserID: m.UserID, DisplayName: m.DisplayName, Username: optional(m.Username), JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
 			if m.Email != "" {
 				apiMember.Email = &m.Email
 			}
@@ -681,12 +690,13 @@ func (a api) Invite(ctx context.Context, req InviteRequestObject) (InviteRespons
 	return Invite201JSONResponse(invitation(inv)), nil
 }
 
-// deref is *id, or uuid.Nil for nil.
-func deref(id *uuid.UUID) uuid.UUID {
-	if id == nil {
-		return uuid.Nil
+// deref is *p, or T's zero value (uuid.Nil, 0) for nil.
+func deref[T any](p *T) T {
+	if p == nil {
+		var zero T
+		return zero
 	}
-	return *id
+	return *p
 }
 
 // CancelInvitation ends an invitation that waits.

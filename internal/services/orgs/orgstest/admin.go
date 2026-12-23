@@ -1,6 +1,7 @@
 package orgstest
 
 import (
+	"bytes"
 	"context"
 	"maps"
 	"slices"
@@ -48,6 +49,17 @@ func (s *Store) AllOrganizations(_ context.Context, page admin.Page) ([]admin.Or
 	return out, nil
 }
 
+// AllStartProblems lists the start problems StartProblems holds, after page.After, at most page.Limit.
+func (s *Store) AllStartProblems(_ context.Context, page admin.Page) ([]admin.StartProblem, error) {
+	var out []admin.StartProblem
+	for _, sp := range s.StartProblems {
+		if bytes.Compare(sp.ID[:], page.After[:]) > 0 && len(out) < page.Limit {
+			out = append(out, sp)
+		}
+	}
+	return out, nil
+}
+
 // AllUsers lists a page of the users AddUser registered.
 func (s *Store) AllUsers(_ context.Context, page admin.Page) ([]admin.User, error) {
 	var ids []uuid.UUID
@@ -59,7 +71,7 @@ func (s *Store) AllUsers(_ context.Context, page admin.Page) ([]admin.User, erro
 		if !holds(page.Query, append([]string{s.Names[id]}, s.Emails[id]...)...) || len(out) == page.Limit {
 			continue
 		}
-		u := admin.User{ID: id, DisplayName: s.Names[id]}
+		u := admin.User{ID: id, DisplayName: s.Names[id], Username: s.Usernames[id]}
 		for _, e := range s.Emails[id] {
 			u.Emails = append(u.Emails, auth.Email{Email: e, Verified: true})
 		}

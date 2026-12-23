@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 )
@@ -16,6 +17,9 @@ import (
 // activityLine says what a is as "kind by repo: what", naming its actor from who.
 func activityLine(a code.Activity, who map[uuid.UUID]string) string {
 	line := fmt.Sprintf("%s by %s in %s", a.Kind, who[a.Actor.ID], a.Repo)
+	if a.Actor.App.Name != "" {
+		line = fmt.Sprintf("%s by %s via %s in %s", a.Kind, who[a.Actor.ID], a.Actor.App.Name, a.Repo)
+	}
 	switch a.Kind {
 	case code.ActivityPushed:
 		for _, u := range a.Refs {
@@ -39,14 +43,16 @@ func activityLine(a code.Activity, who map[uuid.UUID]string) string {
 	return line
 }
 
-// seedActivity gives f's website, beside its pushes, a review, a merge into main and two deliveries that ended, the
-// second applying a render again, and names who acted in it by their IDs.
+// seedActivity gives f's website, beside its pushes, a review Max submits through an app he let act as him, a merge
+// into main and two deliveries that ended, the second applying a render again, and names who acted in it by their IDs.
 func seedActivity(t *testing.T, f *jobsFixture) map[uuid.UUID]string {
 	t.Helper()
 	ctx := context.Background()
 	repo := f.website.ID
 	production, preview := f.pushTwoDeliveries(t)
-	if _, err := f.c.SubmitReview(ctx, f.max, repo, shaB, code.ReviewInput{State: code.ReviewApproved}); err != nil {
+	app := auth.Authentication{User: auth.User{Principal: auth.Principal{ID: f.max, Kind: auth.KindUser}}, Credential: auth.Credential{
+		Kind: auth.CredentialOAuth, PrincipalID: f.max, OAuth: auth.OAuthGrant{Client: auth.OAuthClient{ID: "https://claude.ai/oauth/mcp-oauth-client-metadata", Name: "Claude"}}}}
+	if _, err := f.c.SubmitReview(auth.WithViewer(ctx, app), f.max, repo, shaB, code.ReviewInput{State: code.ReviewApproved}); err != nil {
 		t.Fatal(err)
 	}
 	exec(ctx, t, f.pool, "UPDATE deliveries SET state = 'succeeded', ended_at = now() WHERE repo_id = $1 AND number = 1", repo)
@@ -68,7 +74,7 @@ func TestCodeStoreActivity(t *testing.T) {
 	all := []string{
 		"merged by Olivia in website feature/login@b",
 		"delivered by production in website #1 deliver a to main: succeeded",
-		`reviewed by Max in website approved b on "feature/login"`,
+		`reviewed by Max via Claude in website approved b on "feature/login"`,
 		"pushed by Nia in website feature/login@b (1 commits)",
 		"pushed by Olivia in website main@a (1 commits)",
 		"created by Olivia in secret",

@@ -13,6 +13,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
+
+	"cobranch.dev/internal/services/delivery"
 )
 
 // object is one rendered object on its way to the cluster, with its kind's resource and scope, from the cluster's
@@ -23,6 +25,12 @@ type object struct {
 	namespaced bool
 	// pending is a kind only a CRD of the render defines: nothing of it can exist yet.
 	pending bool
+	// adopts is whether its root adopts: it may exist already without being any environment's. adopted is whether it
+	// does, so that applying it makes it the environment's.
+	adopts, adopted bool
+	// live is the object as the cluster held it when ownership read it. It is nil when ownership didn't read it, or
+	// found nothing.
+	live *unstructured.Unstructured
 }
 
 // String names the object for messages.
@@ -91,17 +99,15 @@ func (c *Cluster) resolve(renderedObjects []*unstructured.Unstructured) ([]objec
 	return objs, refusals, nil
 }
 
-// check refuses what env can't take, naming each object, and makes the rest env's, which it returns: a namespaced
-// object without a namespace takes env's, and every object gets env's label.
+// check makes the rendered objects env's, and returns them: a namespaced object without a namespace takes env's, and
+// every object gets env's label. It refuses only an object rendered twice, naming it: what a render may hold, and where,
+// is for the cluster's RBAC to say of the delivery's credentials. It takes the render's mark of a root that adopts off
+// each object, which the cluster never sees.
 func check(env Environment, objs []object) ([]object, []string) {
 	var refusals []string
 	acceptedObjects := make([]object, 0, len(objs))
 	seen := map[string]bool{}
 	for _, o := range objs {
-		if reason := refused(env, o); reason != "" {
-			refusals = append(refusals, o.String()+": "+reason)
-			continue
-		}
 		if o.namespaced && o.u.GetNamespace() == "" {
 			o.u.SetNamespace(env.Namespace)
 		}
@@ -120,30 +126,53 @@ func check(env Environment, objs []object) ([]object, []string) {
 		}
 		labels[EnvironmentLabel] = env.ID
 		o.u.SetLabels(labels)
+		o.adopts = unmarked(o.u)
 		acceptedObjects = append(acceptedObjects, o)
 	}
 	return acceptedObjects, refusals
 }
 
-// refused is why env can't take o, or "".
-func refused(env Environment, o object) string {
-	gvk := o.u.GroupVersionKind()
-	switch {
-	case gvk.Group == "" && gvk.Kind == "Namespace":
-		return "the environment's namespace is the environment's own; a render may not hold a Namespace"
-	case o.namespaced && o.u.GetNamespace() != "" && o.u.GetNamespace() != env.Namespace:
-		return "it names a namespace other than the environment's, " + env.Namespace
-	case !o.namespaced && env.Own:
-		return "it is cluster-scoped, and this installation's cluster takes namespaced objects only"
-	}
-	return ""
-}
-
-// ownership refuses each object that already exists in the cluster and isn't env's: one Cobranch didn't create, or
-// another environment's. Cobranch never adopts what it didn't create.
-func (c *Cluster) ownership(ctx context.Context, env Environment, objs []object) ([]string, error) {
+// permitted asks the cluster whether the delivery's credentials may apply each of objs, with a dry run of its apply,
+// and names each object they may not: the cluster's RBAC is what bounds a delivery, and asking first keeps a render
+// with one such object from applying the others. It skips an object whose kind or namespace only the render makes,
+// which the cluster can't answer for yet.
+func (c *Cluster) permitted(ctx context.Context, objs []object) []string {
 	var refusals []string
 	for _, o := range objs {
+		if o.pending {
+			continue
+		}
+		_, err := c.client(o.resource, o.namespaced, o.u.GetNamespace()).Apply(ctx, o.u.GetName(), o.u,
+			metav1.ApplyOptions{FieldManager: FieldManager, Force: true, DryRun: []string{metav1.DryRunAll}})
+		if apierrors.IsForbidden(err) {
+			refusals = append(refusals, o.String()+": the delivery's credentials may not apply it: "+err.Error())
+		}
+		// Anything else, the apply itself reports: an object that is invalid, or whose namespace isn't there yet.
+	}
+	return refusals
+}
+
+// unmarked takes delivery.AdoptAnnotation off u, and reports whether it said its root adopts.
+func unmarked(u *unstructured.Unstructured) bool {
+	annotations := u.GetAnnotations()
+	mark, marked := annotations[delivery.AdoptAnnotation]
+	if !marked {
+		return false
+	}
+	delete(annotations, delivery.AdoptAnnotation)
+	if len(annotations) == 0 {
+		annotations = nil
+	}
+	u.SetAnnotations(annotations)
+	return mark == "true"
+}
+
+// ownership refuses each object that already exists in the cluster and isn't env's: another environment's, always, and
+// one no environment owns, unless its root adopts. It marks the objects it lets a root adopt. It keeps what it read of
+// each object, so a look compares with it instead of reading the object again.
+func (c *Cluster) ownership(ctx context.Context, env Environment, objs []object) ([]string, error) {
+	var refusals []string
+	for i, o := range objs {
 		if o.pending {
 			continue
 		}
@@ -157,10 +186,15 @@ func (c *Cluster) ownership(ctx context.Context, env Environment, objs []object)
 		case err != nil:
 			return nil, fmt.Errorf("reading %s: %w", o, err)
 		}
+		objs[i].live = existing
 		switch owner := existing.GetLabels()[EnvironmentLabel]; owner {
 		case env.ID:
 		case "":
-			refusals = append(refusals, o.String()+": it already exists, and Cobranch didn't create it")
+			if o.adopts {
+				objs[i].adopted = true
+				continue
+			}
+			refusals = append(refusals, o.String()+": it already exists, and Cobranch didn't create it: a root that sets adopt takes it")
 		default:
 			refusals = append(refusals, o.String()+": it belongs to another environment, "+owner)
 		}

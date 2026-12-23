@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -30,6 +31,8 @@ type store struct {
 	tokens   map[uuid.UUID]time.Time
 	events   []string
 	fail     error
+	// failedStarts are the failed starts the Service kept, in order.
+	failedStarts []jobs.FailedStart
 	// ended is a run a member cancels while its pod is made: MarkRunning finds it no longer queued.
 	ended bool
 	// scheduled are the repositories with scheduled jobs; QueueSlot fails for the jobs slotFails names.
@@ -64,6 +67,20 @@ func (s *store) Token(_ context.Context, runID uuid.UUID, hash []byte, hint stri
 
 func (s *store) Defer(_ context.Context, _ uuid.UUID, until time.Time, reason string) error {
 	s.events = append(s.events, fmt.Sprintf("deferred until %s: %s", until.Format(time.TimeOnly), reason))
+	return nil
+}
+
+func (s *store) FailStart(_ context.Context, _ uuid.UUID, failed jobs.FailedStart) error {
+	s.failedStarts = append(s.failedStarts, failed)
+	return nil
+}
+
+func (s *store) KeepPodWait(_ context.Context, _ uuid.UUID, failed *jobs.FailedStart) error {
+	if failed == nil {
+		s.events = append(s.events, "its pod no longer waits")
+		return nil
+	}
+	s.events = append(s.events, fmt.Sprintf("its pod waits since %s, stalled %t: %s (%s)", failed.Since.Format("15:04"), failed.Stalled, failed.Reason, failed.Error))
 	return nil
 }
 
@@ -190,13 +207,15 @@ type cluster struct {
 	pods     map[uuid.UUID]map[uuid.UUID]runner.Pod
 	started  []runner.Launch
 	startErr error
-	podsErr  map[uuid.UUID]error
-	events   []string
+	// prepareErr fails Prepare.
+	prepareErr error
+	podsErr    map[uuid.UUID]error
+	events     []string
 }
 
 func (c *cluster) Prepare(_ context.Context, orgID uuid.UUID) error {
 	c.events = append(c.events, "prepared "+orgID.String()[:4])
-	return nil
+	return c.prepareErr
 }
 
 func (c *cluster) Start(_ context.Context, l runner.Launch) error {
@@ -285,8 +304,8 @@ func (a archive) Put(_ context.Context, _, runID uuid.UUID, container string, lo
 }
 
 var settings = runner.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, DefaultTimeout: time.Hour,
-	MaxTimeout: 6 * time.Hour, ScriptImage: "bash:5", RESTURL: "https://api.example.com/v1", GitURL: "https://git.example.com",
-	LogLimit: 1024, VanishGrace: time.Minute}
+	MaxTimeout: 6 * time.Hour, ScriptImage: "bash:5", RESTURL: "https://api.example.com", GitURL: "https://git.example.com",
+	LogLimit: 1024, VanishGrace: time.Minute, ArtifactSize: 1 << 30, MaxArtifactSize: 10 << 30}
 
 // id is a UUID that starts with prefix, a 4-character hex string, so the events name it.
 func id(prefix string) uuid.UUID {
@@ -330,6 +349,9 @@ func TestDispatch(t *testing.T) {
 		})}, wantOK: true, wantEvents: []string{"claimed #7 until 09:02:00", "failed: its pod: a job's pod may not set hostNetwork"}},
 		{name: "a checkout without Git over HTTPS", queued: []runner.Run{scriptRun(nil)}, settings: func(s *runner.Settings) { s.GitURL = "" },
 			wantOK: true, wantEvents: []string{"claimed #7 until 09:02:00", "failed: this installation serves no Git over HTTPS to check its commit out from"}},
+		{name: "a cloud without a REST API", queued: []runner.Run{scriptRun(func(j *jobs.Job) { j.Cloud = &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "p"}} })},
+			settings: func(s *runner.Settings) { s.RESTURL = "" }, wantOK: true, wantEvents: []string{"claimed #7 until 09:02:00",
+				"failed: this installation serves no REST API to ask for the ID tokens it signs in to a cloud with"}},
 		{name: "no secrets key", queued: []runner.Run{scriptRun(nil)}, vault: vault{err: secrets.ErrNoSecretsKey}, wantOK: true,
 			wantEvents: []string{"claimed #7 until 09:02:00", "failed: this installation has no secrets key to open its secrets with"}},
 		{name: "no room", queued: []runner.Run{scriptRun(nil)}, startErr: fmt.Errorf("pod: %w", runner.ErrNoRoom), wantOK: true,
@@ -359,6 +381,155 @@ func TestDispatch(t *testing.T) {
 				t.Fatalf("Dispatch() = %t, %v, want %t, %q", ok, err, tt.wantOK, tt.wantErr)
 			}
 			checkDispatched(t, s, c, tt.wantEvents, tt.wantImage, tt.wantRemove)
+		})
+	}
+}
+
+// TestDispatchFailedStart keeps a start that failed on the way on its run, which stays queued: what members read names
+// the step and never the error, which operators read; it is tried again later each time, and is stalled once it has
+// failed for ten minutes. A run that starts, fails for its own reasons or waits for room keeps none.
+func TestDispatchFailedStart(t *testing.T) {
+	forbidden := errors.New(`namespaces "cobranch-jobs-0001" is forbidden: admission webhook "pss.internal.example" denied the request`)
+	ago := func(d time.Duration) *time.Time { at := now.Add(-d); return &at }
+	failing := func(since *time.Time, attemptCount int) runner.Run {
+		r := scriptRun(nil)
+		r.StartFailedAt, r.StartAttemptCount = since, attemptCount
+		return r
+	}
+	problem := func(reason string, since time.Time, attemptCount int, retryIn time.Duration, stalled bool) *jobs.StartProblem {
+		return &jobs.StartProblem{Reason: reason, Since: since, AttemptCount: attemptCount, RetryAt: now.Add(retryIn), Stalled: stalled}
+	}
+	tests := []struct {
+		name       string
+		run        runner.Run
+		prepareErr error
+		startErr   error
+		vault      vault
+		cancelled  bool
+		want       *jobs.StartProblem
+		wantError  string
+	}{
+		{name: "a run that starts", run: failing(ago(time.Minute), 3)},
+		{name: "no room", run: failing(ago(time.Minute), 3), startErr: runner.ErrNoRoom},
+		{name: "a pod the cluster refuses", run: scriptRun(nil), startErr: runner.ErrRefused},
+		{name: "a namespace the cluster won't prepare", run: scriptRun(nil), prepareErr: forbidden,
+			want:      problem(jobs.CouldNotPrepareNamespace, now, 1, 15*time.Second, false),
+			wantError: "preparing run aaaa0000-0000-7000-8000-000000000000's namespace: " + forbidden.Error()},
+		{name: "a pod the cluster fails to create", run: scriptRun(nil), startErr: errors.New("connection refused"),
+			want:      problem(jobs.CouldNotCreatePod, now, 1, 15*time.Second, false),
+			wantError: "starting run aaaa0000-0000-7000-8000-000000000000's pod: connection refused"},
+		{name: "secrets that can't be read", run: scriptRun(nil), vault: vault{err: errors.New("vault sealed")},
+			want:      problem(jobs.CouldNotStart, now, 1, 15*time.Second, false),
+			wantError: "receiving run aaaa0000-0000-7000-8000-000000000000's secrets: vault sealed"},
+		{name: "a fourth failure waits two minutes", run: failing(ago(105*time.Second), 3), prepareErr: forbidden,
+			want: problem(jobs.CouldNotPrepareNamespace, now.Add(-105*time.Second), 4, 2*time.Minute, false)},
+		{name: "ten minutes of failures stall it", run: failing(ago(10*time.Minute), 6), prepareErr: forbidden,
+			want: problem(jobs.CouldNotPrepareNamespace, now.Add(-10*time.Minute), 7, 16*time.Minute, true)},
+		{name: "a controller that is stopping failed nothing", run: scriptRun(nil), prepareErr: context.Canceled, cancelled: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{queued: []runner.Run{tt.run}, tokens: map[uuid.UUID]time.Time{}}
+			if tt.vault.err == nil {
+				tt.vault.values = map[uuid.UUID][]byte{id("5ec1"): []byte("s3cret")}
+			}
+			svc := runner.NewService(s, &cluster{prepareErr: tt.prepareErr, startErr: tt.startErr}, tt.vault, archive{}, &poster{}, authz{}, settings)
+			svc.SetClock(func() time.Time { return now })
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.cancelled {
+				cancel()
+			}
+			_, err := svc.Dispatch(ctx)
+			checkFailedStarts(t, s.failedStarts, err, tt.want, tt.wantError)
+		})
+	}
+}
+
+// checkFailedStarts checks that a Dispatch that answered err kept the failed start want, none for nil: what members
+// read without the cluster's own words, and err itself, wantError when it names one, for operators.
+func checkFailedStarts(t *testing.T, kept []jobs.FailedStart, err error, want *jobs.StartProblem, wantError string) {
+	t.Helper()
+	if want == nil {
+		if len(kept) != 0 {
+			t.Fatalf("kept failed starts %+v, want none", kept)
+		}
+		return
+	}
+	if len(kept) != 1 || kept[0].StartProblem != *want {
+		t.Fatalf("kept failed starts %+v, want %+v", kept, *want)
+	}
+	if err == nil || kept[0].Error != err.Error() || (wantError != "" && kept[0].Error != wantError) {
+		t.Errorf("operators read %q, Dispatch() = %v, want both %q", kept[0].Error, err, wantError)
+	}
+	if strings.Contains(kept[0].Reason, "forbidden") || strings.Contains(kept[0].Reason, "example") {
+		t.Errorf("members read the cluster's own error: %q", kept[0].Reason)
+	}
+}
+
+// TestDispatchCloud gives a run's launch its job's clouds, and none to a run whose job names none.
+func TestDispatchCloud(t *testing.T) {
+	google := &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}
+	for _, tt := range []struct {
+		name  string
+		cloud *jobs.Cloud
+	}{{name: "none"}, {name: "Google Cloud", cloud: google}} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{queued: []runner.Run{scriptRun(func(j *jobs.Job) { j.Cloud = tt.cloud })}, tokens: map[uuid.UUID]time.Time{}}
+			c := &cluster{}
+			svc := runner.NewService(s, c, vault{values: map[uuid.UUID][]byte{id("5ec1"): []byte("s3cret")}}, archive{}, &poster{}, authz{}, settings)
+			svc.SetClock(func() time.Time { return now })
+			if _, err := svc.Dispatch(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if len(c.started) != 1 || c.started[0].Cloud != tt.cloud {
+				t.Errorf("started = %+v, want one launch with cloud %+v", c.started, tt.cloud)
+			}
+		})
+	}
+}
+
+// TestDispatchArtifacts gives a run's launch its job's artifacts, each with its volume's size, and its artifacts'
+// container alone their list; a run whose job asks for more than the installation allows fails.
+func TestDispatchArtifacts(t *testing.T) {
+	claimed := "claimed #7 until 09:02:00"
+	tests := []struct {
+		name       string
+		artifacts  []jobs.Artifact
+		want       []jobs.Artifact
+		wantEvents []string
+	}{
+		{name: "none", wantEvents: []string{claimed, "running"}},
+		{name: "the installation's size, and its own", wantEvents: []string{claimed, "running"},
+			artifacts: []jobs.Artifact{{Name: "dist", Source: "/dist", Required: true}, {Name: "site", Source: "/site", Size: 2 << 30}},
+			want:      []jobs.Artifact{{Name: "dist", Source: "/dist", Size: 1 << 30, Required: true}, {Name: "site", Source: "/site", Size: 2 << 30}}},
+		{name: "more than the installation allows", artifacts: []jobs.Artifact{{Name: "dist", Source: "/dist", Size: 11 << 30}},
+			wantEvents: []string{claimed, "failed: artifact dist asks for 11811160064 bytes, and this installation allows 10737418240"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{queued: []runner.Run{scriptRun(func(j *jobs.Job) { j.Artifacts = tt.artifacts })}, tokens: map[uuid.UUID]time.Time{}}
+			c := &cluster{}
+			svc := runner.NewService(s, c, vault{values: map[uuid.UUID][]byte{id("5ec1"): []byte("s3cret")}}, archive{}, &poster{}, authz{}, settings)
+			svc.SetClock(func() time.Time { return now })
+			if _, err := svc.Dispatch(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(s.events, tt.wantEvents) {
+				t.Fatalf("events = %q, want %q", s.events, tt.wantEvents)
+			}
+			if len(c.started) == 0 {
+				return
+			}
+			l := c.started[0]
+			listed, _ := json.Marshal(tt.want)
+			if tt.want == nil {
+				listed = nil
+			}
+			if got := l.ContainerEnv[runner.ArtifactsContainer][runner.ArtifactsVariable]; !slices.Equal(l.Artifacts, tt.want) || got != string(listed) ||
+				l.ContainerEnv[runner.ArtifactsCheckContainer][runner.ArtifactsVariable] != got {
+				t.Errorf("launch keeps %+v, its container %s, want %+v", l.Artifacts, got, tt.want)
+			}
 		})
 	}
 }
@@ -417,9 +588,10 @@ func checkLaunch(t *testing.T, c *cluster, s *store, image string) {
 	}
 	l := c.started[0]
 	token := l.Env["COBRANCH_TOKEN"]
-	want := map[string]string{"COBRANCH_URL": "https://api.example.com/v1", "COBRANCH_GIT_URL": "https://git.example.com/acme/api.git",
+	want := map[string]string{"COBRANCH_URL": "https://api.example.com", "COBRANCH_GIT_URL": "https://git.example.com/acme/api.git",
 		"COBRANCH_ORG": "acme", "COBRANCH_REPO": "api", "COBRANCH_SHA": "abc123", "COBRANCH_REF": "refs/heads/main", "COBRANCH_JOB": "ci/build",
-		"COBRANCH_RUN": "7", "COBRANCH_EVENT": "push", "COBRANCH_TOKEN": token, "API_TOKEN": "s3cret"}
+		"COBRANCH_RUN": "7", "COBRANCH_EVENT": "push", "COBRANCH_TOKEN": token, "API_TOKEN": "s3cret",
+		"COBRANCH_ID_TOKEN_URL": "https://api.example.com/v1/orgs/acme/repos/api/runs/7/id-token"}
 	if l.Image != image || !strings.HasPrefix(token, auth.PrefixRunToken) || !mapsEqual(l.Env, want) {
 		t.Errorf("launch = %+v, want image %s and env %v", l, image, want)
 	}
@@ -527,6 +699,48 @@ func TestFollow(t *testing.T) {
 	}
 }
 
+// TestFollowPodWaits keeps what a running run's pod waits for when it changes: first seen, stalled, and gone.
+func TestFollowPodWaits(t *testing.T) {
+	org := id("0001")
+	running := func(startedAgo time.Duration) runner.Running {
+		return runner.Running{ID: id("aaaa"), OrgID: org, RepoID: id("0002"), StartedAt: now.Add(-startedAgo)}
+	}
+	unscheduled := jobs.PodWait{Reason: jobs.PodUnscheduled, Message: "0/3 nodes are available"}
+	waiting := func(r runner.Running, ago time.Duration, stalled bool) runner.Running {
+		r.PodWait = &jobs.StartProblem{Reason: jobs.PodUnscheduled, Since: now.Add(-ago), Stalled: stalled}
+		return r
+	}
+	tests := []struct {
+		name       string
+		running    runner.Running
+		pod        runner.Pod
+		wantEvents []string
+	}{
+		{name: "a pod the cluster can't schedule says so", running: running(time.Minute), pod: runner.Pod{Outcome: runner.Pending, Wait: &unscheduled},
+			wantEvents: []string{"its pod waits since " + now.Format("15:04") + ", stalled false: The cluster has no node for its pod (0/3 nodes are available)"}},
+		{name: "a pod that still waits says nothing more", running: waiting(running(2*time.Minute), time.Minute, false), pod: runner.Pod{Outcome: runner.Pending, Wait: &unscheduled}},
+		{name: "a pod that waited ten minutes is stalled", running: waiting(running(11*time.Minute), 10*time.Minute, false), pod: runner.Pod{Outcome: runner.Pending, Wait: &unscheduled},
+			wantEvents: []string{"its pod waits since " + now.Add(-10*time.Minute).Format("15:04") +
+				", stalled true: The cluster has no node for its pod (0/3 nodes are available)"}},
+		{name: "a pod that starts after it waited forgets it", running: waiting(running(11*time.Minute), 10*time.Minute, true), pod: runner.Pod{Outcome: runner.Pending},
+			wantEvents: []string{"its pod no longer waits"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{running: []runner.Running{tt.running}}
+			c := &cluster{pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{org: {id("aaaa"): tt.pod}}}
+			svc := runner.NewService(s, c, vault{}, archive{}, &poster{}, authz{}, settings)
+			svc.SetClock(func() time.Time { return now })
+			if err := svc.Follow(context.Background()); err != nil {
+				t.Fatalf("Follow() = %v", err)
+			}
+			if !slices.Equal(s.events, tt.wantEvents) || len(c.events) != 0 {
+				t.Errorf("store events = %q, cluster events = %q, want %q and none", s.events, c.events, tt.wantEvents)
+			}
+		})
+	}
+}
+
 // checkSwept checks what the store and the cluster were asked, and which logs the archive kept.
 func checkSwept(t *testing.T, s *store, c *cluster, a archive, events, clusterEvents, logs []string) {
 	t.Helper()
@@ -616,6 +830,45 @@ func TestKeepsLogsBeforeSteps(t *testing.T) {
 			}
 			if !slices.Equal(tt.store.events, tt.want) {
 				t.Errorf("events = %q, want %q", tt.store.events, tt.want)
+			}
+		})
+	}
+}
+
+// loggedScanner is a runner.LogScanner that records each run whose logs it searches among the store's events, and
+// fails with err.
+type loggedScanner struct {
+	s   *store
+	err error
+}
+
+func (l loggedScanner) Scan(_ context.Context, _, _, runID uuid.UUID, logs map[string][]byte) error {
+	l.s.events = append(l.s.events, "searched "+runID.String()[:4]+"'s "+strings.Join(slices.Sorted(maps.Keys(logs)), ", "))
+	return l.err
+}
+
+// TestSearchesKeptLogs checks that the logs a run's pod leaves are searched once they are kept, before its steps, and
+// that a search that fails neither keeps them from the archive nor changes how the run ends.
+func TestSearchesKeptLogs(t *testing.T) {
+	org := id("0001")
+	for _, tt := range []struct {
+		name string
+		err  error
+	}{
+		{name: "a search"},
+		{name: "a search that fails", err: errors.New("the database is down")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{running: []runner.Running{{ID: id("aaaa"), OrgID: org, RepoID: id("0002"), StartedAt: now.Add(-time.Minute)}}}
+			c := &cluster{pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{org: {id("aaaa"): {Outcome: runner.Succeeded}}}}
+			svc := runner.NewService(s, c, vault{}, loggedArchive{s}, &poster{}, authz{}, settings).WithLogScanner(loggedScanner{s: s, err: tt.err})
+			svc.SetClock(func() time.Time { return now })
+			if err := svc.Follow(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"archived aaaa/main", "searched aaaa's main", "succeeded: succeeded"}
+			if !slices.Equal(s.events, want) {
+				t.Errorf("events = %q, want %q", s.events, want)
 			}
 		})
 	}

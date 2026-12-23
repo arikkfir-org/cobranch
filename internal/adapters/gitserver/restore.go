@@ -24,7 +24,7 @@ import (
 // restoreHandler serves the internal call's restorings of archived branches: each records a push of one ref update,
 // the branch from nothing to the head it was archived at, for its requester, transport api, through the same
 // transaction and checks as a client's push, which brings the archived branch's row back to life
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Restoring"). It
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Restoring"). It
 // brings no objects: an archived branch's commits are kept. Its requester is the viewer whose token the caller sends
 // on, who must hold repo.push, and repo.bypass to pass merge requirements. It answers 204 once the push is committed,
 // 403 for a restoring the viewer may not ask for, 404 for a repository they can't see, and 409 for a restoring
@@ -139,8 +139,15 @@ func (s *Server) recordRestore(ctx context.Context, repo repos.Repository, req c
 	if refusal != "" {
 		return git.Answer{}, &code.RestoreError{Code: code.RestoreRefused, Message: refusal}
 	}
+	scanned, err := s.scan(ctx, repo, dir, nil, updates)
+	if err != nil {
+		return git.Answer{}, err
+	}
+	if scanned.Refused() {
+		return git.Answer{}, &code.RestoreError{Code: code.RestoreRefused, Message: scanned.Restoring()}
+	}
 	push := git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: repo.ID, OrgID: repo.OrgID, PusherID: req.By, Transport: git.TransportAPI, Updates: updates,
-		ReceivedAt: time.Now(), Requirements: branches.requirements, Facts: branches.facts, Tips: branches.tips, Brought: branches.brought,
+		ReceivedAt: time.Now(), Requirements: branches.requirements, Facts: branches.facts, Tips: branches.tips, Brought: branches.brought, Changes: branches.changes,
 		Bypass: req.Bypass, Settings: branches.settings, Peeled: branches.peeled, RestoredBranchID: req.ID}
 	answer, err := s.recorder.Record(ctx, push)
 	if err != nil {

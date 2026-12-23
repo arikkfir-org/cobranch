@@ -1,5 +1,5 @@
 -- Merges: what a push into the default branch merged, and the merge each branch keeps of it
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Merging"). The push's
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Merging"). The push's
 -- transaction lists the branches whose heads the push brings into the default branch; the push worker records each
 -- branch's merge for the pusher, and the branch is Merged while its head is the one merged.
 -- +goose Up

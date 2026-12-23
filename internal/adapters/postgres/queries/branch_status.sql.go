@@ -12,7 +12,7 @@ import (
 )
 
 const branchesAt = `-- name: BranchesAt :many
-SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head FROM branches
+SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head, changed_paths FROM branches
 WHERE repo_id = $1 AND head = $2 AND archived_at IS NULL AND base IS NOT NULL
 ORDER BY id
 FOR UPDATE
@@ -29,6 +29,7 @@ type BranchesAtRow struct {
 	Merges        *int32
 	PendingPushID *uuid.UUID
 	MergedHead    *string
+	ChangedPaths  []string
 }
 
 // BranchesAt lists a repository's live branches whose head is a commit and that have a base, by ID, locked until the
@@ -53,6 +54,7 @@ func (q *Queries) BranchesAt(ctx context.Context, repoID uuid.UUID, head string)
 			&i.Merges,
 			&i.PendingPushID,
 			&i.MergedHead,
+			&i.ChangedPaths,
 		); err != nil {
 			return nil, err
 		}
@@ -64,15 +66,15 @@ func (q *Queries) BranchesAt(ctx context.Context, repoID uuid.UUID, head string)
 	return items, nil
 }
 
-const branchesRequiringAI = `-- name: BranchesRequiringAI :many
-SELECT b.id, b.repo_id, b.name, b.head, b.base, b.ahead, b.behind, b.merges, b.pending_push_id, b.merged_head FROM branches b
-JOIN merge_requirements m ON m.repo_id = b.repo_id AND m.branch = b.base AND m.requires_ai_review
-WHERE m.org_id = $1 AND b.archived_at IS NULL AND b.pending_push_id IS NULL
-ORDER BY b.id
-FOR UPDATE OF b
+const branchesCommentedOn = `-- name: BranchesCommentedOn :many
+SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head, changed_paths FROM branches
+WHERE (id = $1 OR (repo_id = $2 AND head = $3::text))
+  AND archived_at IS NULL AND base IS NOT NULL AND pending_push_id IS NULL
+ORDER BY id
+FOR UPDATE
 `
 
-type BranchesRequiringAIRow struct {
+type BranchesCommentedOnRow struct {
 	ID            uuid.UUID
 	RepoID        uuid.UUID
 	Name          string
@@ -83,19 +85,21 @@ type BranchesRequiringAIRow struct {
 	Merges        *int32
 	PendingPushID *uuid.UUID
 	MergedHead    *string
+	ChangedPaths  []string
 }
 
-// BranchesRequiringAI lists an organization's live branches whose base requires the AI reviewer's approval, but those
-// that wait for the push worker, by ID, locked until the transaction ends.
-func (q *Queries) BranchesRequiringAI(ctx context.Context, orgID uuid.UUID) ([]BranchesRequiringAIRow, error) {
-	rows, err := q.db.Query(ctx, branchesRequiringAI, orgID)
+// BranchesCommentedOn lists the live branch of an ID, and with a commit those of its repository whose head it is, that
+// have a base, but those that wait for the push worker, by ID, locked until the transaction ends: those whose status
+// a change to the branch's review comments works out again, with a review of the commit when it brought them.
+func (q *Queries) BranchesCommentedOn(ctx context.Context, iD uuid.UUID, repoID uuid.UUID, sha *string) ([]BranchesCommentedOnRow, error) {
+	rows, err := q.db.Query(ctx, branchesCommentedOn, iD, repoID, sha)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []BranchesRequiringAIRow
+	var items []BranchesCommentedOnRow
 	for rows.Next() {
-		var i BranchesRequiringAIRow
+		var i BranchesCommentedOnRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.RepoID,
@@ -107,6 +111,65 @@ func (q *Queries) BranchesRequiringAI(ctx context.Context, orgID uuid.UUID) ([]B
 			&i.Merges,
 			&i.PendingPushID,
 			&i.MergedHead,
+			&i.ChangedPaths,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const branchesNaming = `-- name: BranchesNaming :many
+SELECT b.id, b.repo_id, b.name, b.head, b.base, b.ahead, b.behind, b.merges, b.pending_push_id, b.merged_head, b.changed_paths FROM branches b
+WHERE b.archived_at IS NULL AND b.base IS NOT NULL AND b.pending_push_id IS NULL
+  AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE jsonb_typeof(b.checks) WHEN 'array' THEN b.checks ELSE '[]' END) c
+    WHERE c->>'kind' = 'reviewer' AND lower(c->>'name') = ANY($1::text[]))
+ORDER BY b.id
+FOR UPDATE
+`
+
+type BranchesNamingRow struct {
+	ID            uuid.UUID
+	RepoID        uuid.UUID
+	Name          string
+	Head          string
+	Base          *string
+	Ahead         *int32
+	Behind        *int32
+	Merges        *int32
+	PendingPushID *uuid.UUID
+	MergedHead    *string
+	ChangedPaths  []string
+}
+
+// BranchesNaming lists the live branches that have a base, but those that wait for the push worker, whose status
+// requires the review of a username of usernames (lower case), in every organization the scope sees, by ID, locked
+// until the transaction ends: those whose status a username's change works out again.
+func (q *Queries) BranchesNaming(ctx context.Context, usernames []string) ([]BranchesNamingRow, error) {
+	rows, err := q.db.Query(ctx, branchesNaming, usernames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BranchesNamingRow
+	for rows.Next() {
+		var i BranchesNamingRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.Name,
+			&i.Head,
+			&i.Base,
+			&i.Ahead,
+			&i.Behind,
+			&i.Merges,
+			&i.PendingPushID,
+			&i.MergedHead,
+			&i.ChangedPaths,
 		); err != nil {
 			return nil, err
 		}
@@ -119,7 +182,7 @@ func (q *Queries) BranchesRequiringAI(ctx context.Context, orgID uuid.UUID) ([]B
 }
 
 const branchesWaitingFor = `-- name: BranchesWaitingFor :many
-SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head FROM branches
+SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head, changed_paths FROM branches
 WHERE pending_push_id = $1 AND archived_at IS NULL
 ORDER BY id
 FOR UPDATE
@@ -136,6 +199,7 @@ type BranchesWaitingForRow struct {
 	Merges        *int32
 	PendingPushID *uuid.UUID
 	MergedHead    *string
+	ChangedPaths  []string
 }
 
 // BranchesWaitingFor lists the live branches that wait for a push, by ID, locked until the transaction ends.
@@ -159,6 +223,7 @@ func (q *Queries) BranchesWaitingFor(ctx context.Context, pendingPushID *uuid.UU
 			&i.Merges,
 			&i.PendingPushID,
 			&i.MergedHead,
+			&i.ChangedPaths,
 		); err != nil {
 			return nil, err
 		}
@@ -262,14 +327,16 @@ func (q *Queries) LockLiveBranches(ctx context.Context, repoID uuid.UUID) error 
 }
 
 const mergeRequirementsOf = `-- name: MergeRequirementsOf :one
-SELECT annotations, linear_history, approvals, requires_ai_review FROM merge_requirements WHERE repo_id = $1 AND branch = $2
+SELECT annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds, resolved_threads FROM merge_requirements WHERE repo_id = $1 AND branch = $2
 `
 
 type MergeRequirementsOfRow struct {
-	Annotations      []string
-	LinearHistory    bool
-	Approvals        *int32
-	RequiresAiReview bool
+	Annotations              []string
+	LinearHistory            bool
+	Approvals                *int32
+	Reviewers                []string
+	MergeQueueTimeoutSeconds *int32
+	ResolvedThreads          bool
 }
 
 // MergeRequirementsOf finds what a merge into a repository's branch needs: none when /cobranch.yaml names no such
@@ -281,9 +348,98 @@ func (q *Queries) MergeRequirementsOf(ctx context.Context, repoID uuid.UUID, bra
 		&i.Annotations,
 		&i.LinearHistory,
 		&i.Approvals,
-		&i.RequiresAiReview,
+		&i.Reviewers,
+		&i.MergeQueueTimeoutSeconds,
+		&i.ResolvedThreads,
 	)
 	return i, err
+}
+
+const openReviewThreads = `-- name: OpenReviewThreads :many
+SELECT branch_id, count(*)::integer AS open_count FROM chat_threads
+WHERE branch_id = ANY ($1::uuid[]) AND review_id IS NOT NULL AND resolved_at IS NULL
+GROUP BY branch_id
+`
+
+type OpenReviewThreadsRow struct {
+	BranchID  *uuid.UUID
+	OpenCount int32
+}
+
+// OpenReviewThreads counts the open threads that reviews' comments started in each of the branches' chats.
+func (q *Queries) OpenReviewThreads(ctx context.Context, branchIds []uuid.UUID) ([]OpenReviewThreadsRow, error) {
+	rows, err := q.db.Query(ctx, openReviewThreads, branchIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenReviewThreadsRow
+	for rows.Next() {
+		var i OpenReviewThreadsRow
+		if err := rows.Scan(&i.BranchID, &i.OpenCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgBranches = `-- name: OrgBranches :many
+SELECT b.id, b.repo_id, b.name, b.head, b.base, b.ahead, b.behind, b.merges, b.pending_push_id, b.merged_head, b.changed_paths FROM branches b
+WHERE b.org_id = $1 AND b.archived_at IS NULL AND b.base IS NOT NULL AND b.pending_push_id IS NULL
+ORDER BY b.id
+FOR UPDATE
+`
+
+type OrgBranchesRow struct {
+	ID            uuid.UUID
+	RepoID        uuid.UUID
+	Name          string
+	Head          string
+	Base          *string
+	Ahead         *int32
+	Behind        *int32
+	Merges        *int32
+	PendingPushID *uuid.UUID
+	MergedHead    *string
+	ChangedPaths  []string
+}
+
+// OrgBranches lists an organization's live branches that have a base, but those that wait for the push worker, by ID,
+// locked until the transaction ends: those whose status a change of the organization's reviewers works out again.
+func (q *Queries) OrgBranches(ctx context.Context, orgID uuid.UUID) ([]OrgBranchesRow, error) {
+	rows, err := q.db.Query(ctx, orgBranches, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrgBranchesRow
+	for rows.Next() {
+		var i OrgBranchesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.Name,
+			&i.Head,
+			&i.Base,
+			&i.Ahead,
+			&i.Behind,
+			&i.Merges,
+			&i.PendingPushID,
+			&i.MergedHead,
+			&i.ChangedPaths,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setBranchStatus = `-- name: SetBranchStatus :exec

@@ -3,6 +3,7 @@
 package codetest
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -11,7 +12,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/repos"
 )
@@ -20,7 +23,7 @@ import (
 // first, tags, pushes and slugs, the organization's then its own, and the annotations on its commits and the reviews
 // of them, in the order they were submitted, with what each was submitted with, by its ID, and its runs, oldest first.
 // Fail, when set, fails every listing and every change. Names names the principals who set annotations and submit
-// reviews, by ID, and NotPeople holds those who aren't people; Now is the time it records changes at.
+// reviews, by ID, and Kinds the kinds of those who aren't people; Now is the time it records changes at.
 type Store struct {
 	Commits    map[uuid.UUID]map[string]code.Commit
 	BranchList map[uuid.UUID][]code.Branch
@@ -32,14 +35,22 @@ type Store struct {
 	TagList       map[uuid.UUID][]code.Tag
 	Pushes        map[uuid.UUID]code.Push
 	SlugList      map[uuid.UUID][2]string
+	OrgIDs        map[uuid.UUID]uuid.UUID // repository → its organization, which Slugs answers with SlugList's
 	Notes         map[uuid.UUID]map[string][]code.Annotation
 	ReviewList    map[uuid.UUID][]code.Review
 	Submitted     map[uuid.UUID]code.ReviewInput
 	Names         map[uuid.UUID]string
-	NotPeople     map[uuid.UUID]bool
+	Kinds         map[uuid.UUID]auth.Kind
 	RunList       map[uuid.UUID][]code.Run
+	// IDTokens are the ID tokens each run or delivery was issued, by its ID, and Outside the runs whose ref's tip was pushed from
+	// outside their organization.
+	IDTokens map[uuid.UUID][]IssuedIDToken
+	Outside  map[uuid.UUID]bool
 	// Steps are the steps the controller kept of each ended run, by its ID.
 	Steps map[uuid.UUID][]jobs.Step
+	// Artifacts are each run's artifacts, by its ID, and Kept the names of those kept.
+	Artifacts map[uuid.UUID][]code.RunArtifact
+	Kept      map[uuid.UUID][]string
 	// EnvironmentList and DeliveryList hold each repository's environments and deliveries, in the order added.
 	EnvironmentList map[uuid.UUID][]code.Environment
 	DeliveryList    map[uuid.UUID][]code.Delivery
@@ -48,24 +59,65 @@ type Store struct {
 	Objects  map[uuid.UUID][]code.EnvironmentObject
 	Targets  map[uuid.UUID][]code.Target
 	Clusters []code.ClusterSecret
+	// Releases holds the Helm releases each environment holds.
+	Releases map[uuid.UUID][]code.EnvironmentRelease
 	// Renders holds the renders kept, by delivery ID.
 	Renders map[uuid.UUID][]byte
+	// RootNames holds the names of the roots each delivery runs, and RootRenders their renders kept, by delivery ID
+	// and root.
+	RootNames   map[uuid.UUID][]string
+	RootRenders map[uuid.UUID]map[string][]byte
+	// RootList holds the roots each delivery planned, in order, by delivery ID.
+	RootList map[uuid.UUID][]code.DeliveryRoot
+	// TerraformReports holds what deliveries' pods reported of their Terraform roots, by delivery ID, and
+	// TerraformRootNames the roots each delivery runs: a report of any other is refused.
+	TerraformReports   map[uuid.UUID][]code.TerraformRootReport
+	TerraformRootNames map[uuid.UUID][]string
+	// ImageReports holds what deliveries' pods reported of their image roots, by delivery ID, and ImageRootNames the
+	// image roots each delivery copies: a report of any other is refused.
+	ImageReports   map[uuid.UUID][]code.ImageRootReport
+	ImageRootNames map[uuid.UUID][]string
+	// BucketReports and BucketRootNames are the same of their bucket roots.
+	BucketReports   map[uuid.UUID][]code.BucketRootReport
+	BucketRootNames map[uuid.UUID][]string
+	// ReleaseReports holds what deliveries' pods reported of their Helm roots' releases, by delivery ID, and
+	// HelmRootNames the Helm roots each delivery runs: a report of any other is refused.
+	ReleaseReports map[uuid.UUID][]code.ReleaseReport
+	HelmRootNames  map[uuid.UUID][]string
 	// Defined are the jobs each branch's head declares, by repository and branch.
 	Defined map[uuid.UUID]map[string][]jobs.Job
+	// Queues holds each repository's merge queue, while its main requires one.
+	Queues map[uuid.UUID]*code.MergeQueue
 	// ActivityList holds each organization's activity, in the order it happened.
 	ActivityList map[uuid.UUID][]code.Activity
 	Now          time.Time
 	Fail         error
-	// ReviewerOff, when set, is why the organization's AI reviewer reviews nothing: a request for a review answers it.
-	// Tasks is the number of the last task a request for a review started.
-	ReviewerOff error
-	Tasks       int64
+	// ReviewAgents are the agents a request for a review may name, by lower-case name: each reviews every branch but
+	// the default when true, and none when false. Tasks is the number of the last task a request for a review started.
+	ReviewAgents map[string]bool
+	Tasks        int64
 	// Viewed holds each principal's Viewed marks on a repository's branch, by path.
 	Viewed map[string][]code.ViewedFile
+	// Descriptions are the branches' descriptions, by branch ID; a branch without one has none.
+	Descriptions map[uuid.UUID]code.BranchDescription
 	// AtWork holds the agent tasks at work on each branch, live or archived, by its ID.
 	AtWork map[uuid.UUID][]TaskAtWork
 	// Policies holds each repository's archive policy; one left out archives nothing.
 	Policies map[uuid.UUID]*code.ArchivePolicy
+	// AutoMerges are the branches' auto-merges while on, and AutoMergesEnded why each last went off, by branch ID;
+	// Queued are the merges queued, in the order queued, and Versions the last version an auto-merge was given.
+	AutoMerges      map[uuid.UUID]code.AutoMerge
+	AutoMergesEnded map[uuid.UUID]code.AutoMergeEnded
+	Queued          []code.QueuedMerge
+	Versions        int64
+	// Mains are the repositories whose icons IconsDue may list, each with main's head; Icons what SetIcon recorded and
+	// IconsFailed the repositories MarkIconFailed recorded, by repository ID; IconModels the organizations' default
+	// models, by organization ID; and IconSpends what RecordIconSpend recorded, in order.
+	Mains       []code.IconDue
+	Icons       map[uuid.UUID]code.IconFound
+	IconsFailed map[uuid.UUID]bool
+	IconModels  map[uuid.UUID]code.IconModel
+	IconSpends  []IconSpend
 }
 
 // TaskAtWork is an agent task at work on a branch, and its agent's ID.
@@ -79,12 +131,20 @@ func NewStore() *Store {
 	return &Store{Commits: map[uuid.UUID]map[string]code.Commit{}, BranchList: map[uuid.UUID][]code.Branch{},
 		Archived: map[uuid.UUID][]code.ArchivedBranch{}, TagList: map[uuid.UUID][]code.Tag{},
 		AtWork: map[uuid.UUID][]TaskAtWork{}, Deleted: map[uuid.UUID]uuid.UUID{},
-		Pushes: map[uuid.UUID]code.Push{}, SlugList: map[uuid.UUID][2]string{}, Notes: map[uuid.UUID]map[string][]code.Annotation{},
+		Pushes: map[uuid.UUID]code.Push{}, SlugList: map[uuid.UUID][2]string{}, OrgIDs: map[uuid.UUID]uuid.UUID{}, Notes: map[uuid.UUID]map[string][]code.Annotation{},
 		ReviewList: map[uuid.UUID][]code.Review{}, Submitted: map[uuid.UUID]code.ReviewInput{}, Names: map[uuid.UUID]string{},
-		NotPeople: map[uuid.UUID]bool{}, RunList: map[uuid.UUID][]code.Run{}, Steps: map[uuid.UUID][]jobs.Step{}, EnvironmentList: map[uuid.UUID][]code.Environment{},
-		DeliveryList: map[uuid.UUID][]code.Delivery{}, Renders: map[uuid.UUID][]byte{}, Objects: map[uuid.UUID][]code.EnvironmentObject{},
+		Kinds: map[uuid.UUID]auth.Kind{}, RunList: map[uuid.UUID][]code.Run{}, Steps: map[uuid.UUID][]jobs.Step{}, EnvironmentList: map[uuid.UUID][]code.Environment{},
+		DeliveryList: map[uuid.UUID][]code.Delivery{}, Renders: map[uuid.UUID][]byte{}, RootNames: map[uuid.UUID][]string{}, RootRenders: map[uuid.UUID]map[string][]byte{},
+		RootList:           map[uuid.UUID][]code.DeliveryRoot{},
+		TerraformReports:   map[uuid.UUID][]code.TerraformRootReport{},
+		TerraformRootNames: map[uuid.UUID][]string{}, ImageReports: map[uuid.UUID][]code.ImageRootReport{},
+		ImageRootNames: map[uuid.UUID][]string{}, BucketReports: map[uuid.UUID][]code.BucketRootReport{}, BucketRootNames: map[uuid.UUID][]string{}, Objects: map[uuid.UUID][]code.EnvironmentObject{},
+		Releases:       map[uuid.UUID][]code.EnvironmentRelease{},
+		ReleaseReports: map[uuid.UUID][]code.ReleaseReport{}, HelmRootNames: map[uuid.UUID][]string{},
 		Targets: map[uuid.UUID][]code.Target{},
-		Defined: map[uuid.UUID]map[string][]jobs.Job{}, ActivityList: map[uuid.UUID][]code.Activity{}, Viewed: map[string][]code.ViewedFile{}}
+		Defined: map[uuid.UUID]map[string][]jobs.Job{}, ActivityList: map[uuid.UUID][]code.Activity{}, Viewed: map[string][]code.ViewedFile{},
+		Descriptions: map[uuid.UUID]code.BranchDescription{}, AutoMerges: map[uuid.UUID]code.AutoMerge{},
+		AutoMergesEnded: map[uuid.UUID]code.AutoMergeEnded{}, ReviewAgents: map[string]bool{}}
 }
 
 // Add records commits in the repository, as push brought them.
@@ -281,11 +341,17 @@ func by(p *code.Principal, id uuid.UUID) bool {
 	return p != nil && p.ID == id
 }
 
-// annotatedBranch is b with its commit's annotations.
+// annotatedBranch is b with its commit's annotations, and its auto-merge.
 func (s *Store) annotatedBranch(repoID uuid.UUID, b code.Branch) code.Branch {
 	if b.Commit != nil {
 		c := s.annotated(repoID, *b.Commit)
 		b.Commit = &c
+	}
+	if am, ok := s.AutoMerges[b.ID]; ok {
+		b.AutoMerge = &am
+	}
+	if ended, ok := s.AutoMergesEnded[b.ID]; ok {
+		b.AutoMergeEnded = &ended
 	}
 	return b
 }
@@ -351,29 +417,52 @@ func (s *Store) SubmitReview(_ context.Context, actor uuid.UUID, repoID uuid.UUI
 		return code.Review{}, repos.ErrNotFound
 	}
 	r := code.Review{ID: uuid.New(), SHA: sha, State: in.State, Body: in.Body, Reviewer: &code.Principal{ID: actor, DisplayName: s.Names[actor]},
-		ByPerson: !s.NotPeople[actor], SubmittedAt: s.Now}
+		ReviewerKind: cmp.Or(s.Kinds[actor], auth.KindUser), SubmittedAt: s.Now}
 	s.ReviewList[repoID] = append(s.ReviewList[repoID], r)
 	s.Submitted[r.ID] = in
 	return r, nil
 }
 
-// RequestReview starts the next task for the head of the repository's live branch, Queued, and names it on the branch,
-// as its latest; ReviewerOff when it is set, and repos.ErrNotFound without the branch.
-func (s *Store) RequestReview(_ context.Context, _ uuid.UUID, repoID uuid.UUID, branch string) (code.AIReview, error) {
+// RequestReview starts the next task of the agent of the name for the head of the repository's live branch, Queued,
+// and names it on the branch as the agent's latest; without a name, of the only agent of ReviewAgents that reviews.
+// code.ErrNoReviewAgent for a name ReviewAgents lacks, code.ErrReviewOff for one that reviews nothing,
+// code.ErrSeveralReviewAgents without a name while more than one reviews, and repos.ErrNotFound without the branch.
+func (s *Store) RequestReview(_ context.Context, _ uuid.UUID, repoID uuid.UUID, branch, agent string) (code.ReviewTask, error) {
 	if s.Fail != nil {
-		return code.AIReview{}, s.Fail
+		return code.ReviewTask{}, s.Fail
 	}
 	i := slices.IndexFunc(s.BranchList[repoID], func(b code.Branch) bool { return b.Name == branch })
 	if i < 0 {
-		return code.AIReview{}, repos.ErrNotFound
+		return code.ReviewTask{}, repos.ErrNotFound
 	}
-	if s.ReviewerOff != nil {
-		return code.AIReview{}, s.ReviewerOff
+	if agent == "" {
+		var reviewing []string
+		for name, reviews := range s.ReviewAgents {
+			if reviews {
+				reviewing = append(reviewing, name)
+			}
+		}
+		if len(reviewing) > 1 {
+			return code.ReviewTask{}, code.ErrSeveralReviewAgents
+		}
+		agent = strings.Join(reviewing, "")
+	}
+	reviews, ok := s.ReviewAgents[strings.ToLower(agent)]
+	switch {
+	case agent == "":
+		return code.ReviewTask{}, code.ErrReviewOff
+	case !ok:
+		return code.ReviewTask{}, code.ErrNoReviewAgent
+	case !reviews || branch == git.DefaultBranch:
+		return code.ReviewTask{}, code.ErrReviewOff
 	}
 	s.Tasks++
-	r := code.AIReview{TaskNumber: s.Tasks, State: code.ReviewQueued}
-	s.BranchList[repoID][i].AIReview = &r
-	return r, nil
+	t := code.ReviewTask{Agent: code.Principal{ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(strings.ToLower(agent))), DisplayName: agent},
+		TaskNumber: s.Tasks, State: code.ReviewQueued}
+	tasks := slices.DeleteFunc(s.BranchList[repoID][i].ReviewTasks, func(r code.ReviewTask) bool { return r.Agent.ID == t.Agent.ID })
+	s.BranchList[repoID][i].ReviewTasks = append(tasks, t)
+	code.SortReviewTasks(s.BranchList[repoID][i].ReviewTasks)
+	return t, nil
 }
 
 // Tags lists the repository's tags in the order they were added.
@@ -385,12 +474,12 @@ func (s *Store) Tags(_ context.Context, repoID uuid.UUID) ([]code.Tag, error) {
 }
 
 // Slugs finds the repository's slugs, or repos.ErrNotFound.
-func (s *Store) Slugs(_ context.Context, repoID uuid.UUID) (org, repo string, err error) {
+func (s *Store) Slugs(_ context.Context, repoID uuid.UUID) (code.RepoSlugs, error) {
 	slugs, ok := s.SlugList[repoID]
 	if !ok {
-		return "", "", repos.ErrNotFound
+		return code.RepoSlugs{}, repos.ErrNotFound
 	}
-	return slugs[0], slugs[1], nil
+	return code.RepoSlugs{OrgID: s.OrgIDs[repoID], Org: slugs[0], Repo: slugs[1]}, nil
 }
 
 // OpenBranches lists, latest moved first, at most limit of the branches of the repositories of repoIDs that stand

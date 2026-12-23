@@ -1,19 +1,21 @@
 # A repository's code as pushes recorded it: its branches, its history and its commits
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "The Console"); and its tags,
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "The Console"); and its tags,
 # trees and files, which the Git server reads
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/code-browsing.md, "Trees and files"); and
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/code-browsing.mdx, "Trees and files"); and
 # the annotations principals set on its commits
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Annotations"); and its
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Annotations"); and its
 # branches' merges (the same design, "Merging") and archived branches
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md); and the reviews principals
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx); and the reviews principals
 # submit of its commits and the diffs they review
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "Reviews" and "Diffs").
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "Reviews" and "Diffs").
 
 extend type Repository {
   "The repository's live branches, main first and then the latest pushed first, by name among equals, each with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read."
   branches: [Branch!]! @visitor
   "One of the repository's live branches by name, without refs/heads/, as branches answers each: null unless it is there; takes repo.read."
   branch(name: String!): Branch @visitor
+  "The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate under test, with the annotations on it; takes repo.read. It is empty to a visitor, who reads no auto-merge."
+  mergeQueue: MergeQueue! @visitor
   "A page of the repository's archived branches, the latest archived first, from the latest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. name keeps the branches whose name holds it, ignoring case; personID those that principal archived, merged or wrote the head commit of; issue those that work on the organization's issue of that number; merged those that merged at their head (true) or didn't (false); since and until those archived from since on and before until. first is 1 to 100."
   archivedBranches(name: String, personID: ID, issue: Int, merged: Boolean, since: Time, until: Time, first: Int! = 30, after: String): ArchivedBranchPage! @visitor
   "One of the repository's archived branches by its ID, which names it for good: null unless it is there; takes repo.read."
@@ -38,16 +40,18 @@ extend type Repository {
   blob(ref: String! = "main", path: String!): File @visitor
   "Which commit last changed each line of the file at path of the commit ref names, as tree takes them, as git blame tells it, for the file's page to show beside its lines; takes repo.read. Only a file whose text blob shows has one: a symlink, a binary file or one over 1 MiB is a BAD_USER_INPUT error whose reason is path.text. A ref or a path that finds nothing is an error, as for blob."
   blame(ref: String! = "main", path: String!): Blame @visitor
+  "The change of the Markdown file at path between the commits base and head name, as ref names one, rendered as one document with what was added, removed and changed marked on it, for a diff to show beside the file's lines; takes repo.read. oldPath is the file's path at base, for a file the change renamed. Without a base, or when one commit doesn't hold the file, the other's file renders whole, without marks; a file neither holds is a NOT_FOUND error. A path that isn't a Markdown file's is a BAD_USER_INPUT error whose reason is path.markdown, and a symlink, a binary file or one over 1 MiB one whose reason is path.text. An installation without a Git server, or one that renders no Markdown, answers UNAVAILABLE."
+  markdownDiff(base: String, head: String!, oldPath: String, path: String!): MarkdownDiff @visitor
   "A branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. It reads the Git server: an installation without one answers UNAVAILABLE."
-  branchDiff(name: String!): Diff @visitor
+  branchDiff(name: String!, whitespace: DiffWhitespace! = SHOW): Diff @visitor
   "How much the branch of name's diff, as branchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. An installation without a Git server answers UNAVAILABLE."
   branchDiffCounts(name: String!): DiffCounts @visitor
   "An archived branch's change as it was when archived: from the merge base of main's tip then and its head to its head, or, for one that merged at its head, from main's tip before its merge, so it still shows what it merged; null unless an archived branch has the ID; takes repo.read. One archived while the repository had no main is a BAD_USER_INPUT error whose reason is branch.no_base. It reads the Git server: an installation without one answers UNAVAILABLE."
-  archivedBranchDiff(id: ID!): Diff @visitor
+  archivedBranchDiff(id: ID!, whitespace: DiffWhitespace! = SHOW): Diff @visitor
   "How much the archived branch of the ID's diff, as archivedBranchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless an archived branch has the ID; takes repo.read."
   archivedBranchDiffCounts(id: ID!): DiffCounts @visitor
   "A commit's change against its first parent, or against the empty tree when it has none: null unless the repository holds it; takes repo.read. It reads the Git server: an installation without one answers UNAVAILABLE."
-  commitDiff(sha: String!): Diff @visitor
+  commitDiff(sha: String!, whitespace: DiffWhitespace! = SHOW): Diff @visitor
   "The files of the branch of name that the viewer marked Viewed on its Files changed tab, by path, each with the object of its content when they marked it, which a client compares with the diff's to show a file changed since as unviewed again: null unless the branch is there; takes repo.read, and a signed-in viewer, since the marks are theirs (FORBIDDEN for Anonymous)."
   viewedFiles(branch: String!): ViewedFiles
 }
@@ -121,6 +125,22 @@ type Blame {
   ranges: [BlameRange!]!
 }
 
+"The change of a Markdown file between two commits, rendered as one document: the new one, sanitized as a file's html, with what the change added, removed and changed marked by classes no document's own HTML keeps."
+type MarkdownDiff {
+  "The commit base resolved to; null when base was left out or its commit doesn't hold the file."
+  baseSHA: String
+  "The commit head resolved to; null when its commit doesn't hold the file."
+  headSHA: String
+  "The file's path at head from the repository's root."
+  path: String!
+  "The file's path at base; path's unless the change renamed the file."
+  oldPath: String!
+  "The document: class md-added on what only the new file holds (a block, or an ins around words), md-removed on what only the old one held (a block, or a del around words), and md-changed on a block whose words differ and on a link whose target does, its title naming the old one. A stretch of two or more blocks the change left alone, past the one beside each change, is folded in a details element of class md-fold, whose summary counts them. A file only one commit holds has no marks and no folds."
+  html: String!
+  "Whether the rendered document changed: false when the change shows only in the file's source, such as rewrapped lines."
+  changed: Boolean!
+}
+
 "A run of a file's lines that one commit last changed."
 type BlameRange {
   "The run's first line, counted from 1."
@@ -160,6 +180,14 @@ enum HistoryParents {
   FIRST
   "Every one: a merge's other lines too."
   ALL
+}
+
+"How a diff takes changes of whitespace."
+enum DiffWhitespace {
+  "As any change."
+  SHOW
+  "Comparing lines as if they held no whitespace, as git diff --ignore-all-space does: a line whose change is whitespace alone shows as unchanged, and a file whose change is isn't listed or counted."
+  IGNORE
 }
 
 "What a tree's entry is: a directory, a file, a symlink, or a submodule, which pins a commit of another repository."
@@ -314,7 +342,7 @@ extend type Mutation {
   setAnnotation(repositoryID: ID!, sha: String!, name: String!, input: AnnotationInput!, expectedVersion: Int): Annotation!
   "Deletes an annotation from one of the repository's commits, which frees its name there, and answers true; takes annotations.write for the viewer's own, and annotations.delete_any for another principal's. With expectedVersion, an annotation at another version, or none, is refused (CONFLICT, precondition.failed)."
   deleteAnnotation(repositoryID: ID!, sha: String!, name: String!, expectedVersion: Int): Boolean!
-  "Merges one of the repository's branches into its base, main, for the viewer, and answers once Cobranch has recorded the merge as a push of main, which makes the branch MERGED once the push worker processes it; takes repo.merge for a READY branch, and repo.bypass for one that isn't, which also passes main's merge requirements. A head the branch has moved from, or a branch or a main that moved while Cobranch built the merge, is refused (CONFLICT, branch.moved); so are a branch with nothing to merge, one that isn't READY, a fast-forward of one behind main, a merge commit of one that conflicts with main and a push the merge requirements refuse, each with a reason of its own. It builds the merge on the Git server: an installation without one answers UNAVAILABLE."
+  "Merges one of the repository's branches into its base, main, past main's merge queue and its merge requirements, for the viewer, and answers once Cobranch has recorded the merge as a push of main, which makes the branch MERGED once the push worker processes it; takes repo.merge and repo.bypass. Every other merge goes through the merge queue, which a branch joins when its auto-merge is turned on: a merge without skipQueue is refused (CONFLICT, merge.queue_required). A head the branch has moved from, or a branch or a main that moved while Cobranch built the merge, is refused (CONFLICT, branch.moved); so are a branch with nothing to merge, a fast-forward of one behind main and a merge commit of one that conflicts with main, each with a reason of its own. It builds the merge on the Git server: an installation without one answers UNAVAILABLE."
   mergeBranch(repositoryID: ID!, branch: String!, input: MergeInput): MergeResult!
   "Archives one of the repository's branches for the viewer, and answers its ID once Cobranch has recorded a push that removes its ref, as git push --delete does: the branch leaves branches and Git, and its record stays as an archived branch, with its commits, their annotations, its merge, its chat and its runs; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. With expectedHead, a branch that moved from it, or that moved while Cobranch recorded the push, is refused (CONFLICT, branch.moved); without it, the branch is archived wherever it is, at its new head when it moves meanwhile, and refused so only once it kept moving. main is never archived (CONFLICT, branch.default), and a push the archiving breaks a rule of is refused (CONFLICT, branch.refused). A branch agent tasks other than the viewer's own are working on is refused (CONFLICT, branch.tasks_at_work), naming them, unless cancelTasks confirms that archiving it cancels them; its runs that haven't ended are cancelled either way. It records the push on the Git server: an installation without one answers UNAVAILABLE."
   archiveBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): ID!
@@ -324,23 +352,186 @@ extend type Mutation {
   deleteArchivedBranch(repositoryID: ID!, id: ID!, expectedHead: String!): Boolean!
   "Archives one of the repository's branches, as archiveBranch does, and answers true."
   deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
-  "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
+  "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction, and answers it; takes reviews.submit, and messages.post with comments or replies. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived), and so is a reply's thread the branch's chat doesn't have (BAD_USER_INPUT, thread.unknown), each with nothing submitted. A resolved thread takes a reply and stays resolved."
   submitReview(repositoryID: ID!, sha: String!, input: ReviewInput!): Review!
-  "Asks the organization's AI reviewer for another review of the branch's head, and answers its task; takes repo.push. It cancels the branch's open review task and queues a new one, which starts even for a head pushed from outside the organization. main's pushes are never reviewed, and a branch main's /cobranch-review.yaml leaves out is refused (CONFLICT, review.off); so is a reviewer without a model (CONFLICT, reviewer.no_model) or a suspended one (CONFLICT, reviewer.suspended)."
-  requestReview(repositoryID: ID!, branch: String!): AIReview!
+  "Asks one of the agents reviewing the branch's head, by its username in any case, for another review of it, and answers its task; takes repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a head pushed from outside the organization; without agent, it asks the only one reviewing the head. A username no agent of the repository's or its organization's holds is refused (NOT_FOUND, agent.not_found), an agent none of whose reviewers takes the head, or a request without agent for a head no agent reviews, too (CONFLICT, review.off), and a request without agent for a head that more than one agent reviews (BAD_USER_INPUT, review.agent_required). main's pushes are never reviewed."
+  requestReview(repositoryID: ID!, branch: String!, agent: String): ReviewTask!
   "Marks files of one of the repository's branches Viewed for the viewer, or takes their marks off, and answers the viewer's marks as they now are; takes repo.read, and a signed-in viewer (FORBIDDEN for Anonymous). A mark already at its object keeps the moment it was made. With expectedETag, marks that changed since it was read are refused (CONFLICT, precondition.failed). At most 3,000 files at once, each once, and a branch keeps at most 10,000 marks of a person's (BAD_USER_INPUT, viewed.too_many)."
   updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
+  "Replaces what one of the repository's live branches says of itself, its Markdown description of at most 65,536 characters, empty for none, for the viewer, and answers it rendered; takes repo.push. With expectedVersion, a description at another version is refused (CONFLICT, precondition.failed); without it, whatever is there is replaced. main merges into nothing and has no description (BAD_USER_INPUT, branch.default)."
+  describeBranch(repositoryID: ID!, branch: String!, description: String!, expectedVersion: Int): BranchDescription!
+  "Turns one of the repository's branches' auto-merge on for the viewer, who holds it, which adds the branch to main's merge queue: it joins the moment it is READY, at once when it is READY already, and the queue merges it for them; takes repo.merge. It never bypasses a requirement, even for a viewer with repo.bypass. Without expectedVersion it turns on one that is off, and one that is on is refused (CONFLICT, precondition.failed); with it, the viewer takes over or changes the method of the one at that version, refused so once it changed. main merges into nothing (CONFLICT, branch.default); a branch with nothing to merge is refused (CONFLICT, branch.nothing_to_merge), and a FAST_FORWARD too, since the merge queue merges into main only by its candidates' merge commits (BAD_USER_INPUT, method.invalid). A push by someone who may merge the branch leaves it on; anyone else's turns it off."
+  enableAutoMerge(repositoryID: ID!, branch: String!, method: MergeMethod, expectedVersion: Int): AutoMerge!
+  "Turns one of the repository's branches' auto-merge off, whoever holds it, and answers true; takes repo.merge. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed); one that is off is refused (NOT_FOUND, auto_merge.off). The branch's autoMergeEnded then says who turned it off."
+  disableAutoMerge(repositoryID: ID!, branch: String!, expectedVersion: Int): Boolean!
+}
+
+"A branch's auto-merge while it is on: the branch joins main's merge queue the moment it is READY, and the queue merges it for its holder."
+type AutoMerge {
+  "Who turned it on, or took it over, whose merge it makes."
+  holder: PrincipalRef!
+  "How it merges; null for a merge commit, the only way the merge queue merges."
+  method: MergeMethod @deprecated(reason: "The merge queue merges every branch with a merge commit.")
+  "When its holder turned it on, or took it over."
+  since: Time!
+  "Names it as it is now; enableAutoMerge and disableAutoMerge name it in expectedVersion. Versions never repeat, across an auto-merge turned off and on again."
+  version: Int!
+  "The branch's place in its base's merge queue, while the base requires one and the branch stands READY; null otherwise."
+  queue: QueuePlace
+}
+
+"A branch's place in its base's merge queue."
+type QueuePlace {
+  "Its place in the queue, from 1."
+  position: Int!
+  "The candidate the queue tests of its first branch; null for every other branch, and until it is built."
+  candidate: QueuedCandidate
+}
+
+"The candidate a merge queue tests of its first branch."
+type QueuedCandidate {
+  "Counts the repository's candidates from 1."
+  number: Int!
+  "The hidden branch the candidate is on, such as cobranch/queue/17."
+  branch: String!
+  "The candidate's merge commit."
+  commit: String!
+  "The tip of main that the candidate merges the branch into."
+  base: String!
+  "When it was built."
+  since: Time!
+}
+
+"A repository's merge queue."
+type MergeQueue {
+  "The branches whose auto-merge waits to merge into main, first in line first."
+  branches: [QueuedBranch!]!
+  "The candidate the queue tests; null while it tests none."
+  candidate: QueueCandidate
+}
+
+"A branch in a merge queue, queued at its head for its auto-merge's holder."
+type QueuedBranch {
+  name: String!
+  head: String!
+  holder: PrincipalRef!
+  "When the branch joined the queue, which orders it."
+  queuedAt: Time!
+  "Its place in the queue, from 1."
+  position: Int!
+}
+
+"The candidate a merge queue tests."
+type QueueCandidate {
+  "Counts the repository's candidates from 1."
+  number: Int!
+  "The hidden branch the candidate is on, such as cobranch/queue/17."
+  branch: String!
+  "The name of the queued branch it tests."
+  queued: String!
+  "The queued branch's head that it merges."
+  head: String!
+  "The candidate's merge commit."
+  commit: String!
+  "The tip of main that it merges the branch into."
+  base: String!
+  "When it was built."
+  since: Time!
+  "When the queue ejects the branch unless every annotation main requires is SUCCESSFUL on the candidate."
+  timeoutAt: Time!
+  "The annotations on the candidate's commit."
+  annotations: [Annotation!]!
+}
+
+"Why and when a branch's auto-merge last went off, until someone turns it on again."
+type AutoMergeEnded {
+  reason: AutoMergeEndedReason!
+  at: Time!
+  "Who stopped it: who turned it off, pushed, merged or archived it, or the holder whose merge it couldn't make; null once they are gone."
+  by: PrincipalRef
+  "The head the merge took in, the push moved the branch to, or the merge was refused or archived at; null otherwise."
+  head: String
+  "The refusal, why the holder could not merge, or why the merge queue ejected the branch; null otherwise."
+  message: String
+  "The merge queue's candidate of the branch that landed or was ejected; null when the queue built none, such as for a conflict."
+  candidate: EndedCandidate
+  "The annotation that failed on the candidate, for an ejection it caused; null otherwise."
+  annotation: String
+}
+
+"A merge queue's candidate whose test ended."
+type EndedCandidate {
+  number: Int!
+  "The candidate's merge commit."
+  commit: String!
+}
+
+"The merge queue's candidate that a run or an environment on its hidden branch is of. Cobranch keeps it after the hidden branch is gone."
+type CandidateRef {
+  number: Int!
+  "The name of the queued branch the candidate tests."
+  branch: String!
+}
+
+"Why a branch's auto-merge went off."
+enum AutoMergeEndedReason {
+  "Auto-merge merged the branch, for its holder."
+  MERGED
+  "Someone merged the branch, by a push or by asking Cobranch."
+  MERGED_BY_HAND
+  "Someone holding repo.merge turned it off."
+  TURNED_OFF
+  "Someone who may not merge the branch pushed to it."
+  PUSHED
+  "When the merge came, its holder no longer held repo.merge, or was suspended or gone; or its holder was deleted."
+  HOLDER_CANNOT_MERGE
+  "The merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse."
+  REFUSED
+  "The branch was archived."
+  ARCHIVED
+  "The merge queue took the branch out: an annotation failed on its candidate, required or not, the candidate ran past the queue's timeout, or the branch conflicts with main."
+  EJECTED
+}
+
+"What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown."
+type BranchDescription {
+  "The description as written, in Markdown; empty for none."
+  description: String!
+  "The description rendered and sanitized, its relative links leading to the branch's files; empty for none."
+  descriptionHTML: String!
+  "Counts its changes, 0 for a branch never described; describeBranch names it in expectedVersion."
+  version: Int!
+}
+
+extend type Branch {
+  "What it says of itself; null for main, which merges into nothing."
+  description: BranchDescription @visitor
+}
+
+extend type ArchivedBranch {
+  "What it said of itself when it was archived, which it keeps."
+  description: BranchDescription! @visitor
 }
 
 "The review a principal submits."
 input ReviewInput {
   state: ReviewState!
-  "What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments, may leave blank."
+  "What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments or replies, may leave blank."
   body: String! = ""
-  "The live branch in whose chat the comments open their threads, without refs/heads/; a review without comments needs none."
+  "The live branch in whose chat the comments open their threads and the replies are posted, without refs/heads/; a review without either needs none."
   branch: String
   "The review's comments on lines of files, at most 100, each a thread of the branch's chat that the review's transaction opens, anchored there, its first message the comment."
   comments: [ReviewCommentInput!]! = []
+  "The review's replies to threads already open in the branch's chat, at most 100, each a message the review's transaction posts to its thread, naming the review as its reviewID, so that the answers arrive with the verdict."
+  replies: [ReviewReplyInput!]! = []
+}
+
+"A review's reply to a thread of the branch's chat, which the review's transaction posts to the thread."
+input ReviewReplyInput {
+  "The thread it answers, of the chat of the branch the review names."
+  threadID: ID!
+  "The reply's Markdown, at most 20,000 characters, not blank."
+  body: String!
 }
 
 "A review's comment on lines of a file at a commit the repository holds: the reviewed commit's side of its diff, or its base's."
@@ -352,7 +543,7 @@ input ReviewCommentInput {
 
 "A review's verdict on a commit."
 enum ReviewState {
-  "Approves it: a person's approval counts towards a branch's required approvals."
+  "Approves it: a person's, an agent's or an API key's approval counts towards a branch's required approvals."
   APPROVED
   "Asks for changes, which holds back a branch whose base requires reviews until its reviewer submits another."
   CHANGES_REQUESTED
@@ -372,8 +563,10 @@ type Review {
   html: String!
   "Who submitted it; null once they are gone, when it counts no more."
   reviewer: PrincipalRef
-  "Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't."
+  "Whether its reviewer is a person."
   byPerson: Boolean!
+  "Its reviewer's kind, such as user, agent, api_key or job; empty once they are gone. Approvals by people, agents and API keys count towards a branch's required approvals, besides its head's author's and pusher's; jobs' don't."
+  reviewerKind: String!
   submittedAt: Time!
 }
 
@@ -381,8 +574,10 @@ type Review {
 input MergeInput {
   "The head the requester saw; the merge is refused once the branch moved from it."
   head: String
-  "How the merge moves its base; left out, FAST_FORWARD where the base requires linear history, which allows only that, and MERGE otherwise."
+  "How the merge moves its base; left out, MERGE."
   method: MergeMethod
+  "Merges past main's merge queue, for a requester holding repo.bypass; a merge without it is refused (CONFLICT, merge.queue_required)."
+  skipQueue: Boolean
 }
 
 "How a merge moves its base."
@@ -420,7 +615,7 @@ type Branch {
   base: String
   "Where it stands as a request to merge into its base; null for main."
   status: BranchStatus
-  "How it meets its base's merge requirements, as its status last worked them out: each required annotation, linear history and reviews when required, and being up to date. Empty for main."
+  "How it meets its base's merge requirements, as its status last worked them out: each required annotation, and reviews when required. Empty for main."
   checks: [BranchCheck!]!
   "How many commits it has that its base lacks; null for main, and until a push works it out."
   ahead: Int
@@ -432,12 +627,18 @@ type Branch {
   merge: BranchMerge
   "Why the /cobranch.yaml at its head doesn't parse, with the line at fault: its jobs run nothing until it does. Null when it parses, or there is none."
   settingsError: String
-  "The AI reviewer's latest task for its head; null when it has none, and for main, whose pushes it never reviews."
-  aiReview: AIReview
+  "Always null: Cobranch has no built-in reviewer."
+  aiReview: AIReview @deprecated(reason: "Cobranch has no built-in reviewer: reviewTasks lists the review task of each agent reviewing the head.")
+  "The latest review task of each agent reviewing its head, by the agents' names; empty when none has one, for main, whose pushes are never reviewed, and for a visitor, who reads no agent's work."
+  reviewTasks: [ReviewTask!]!
   "The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it (runJob), by name."
   manualJobs: [String!]!
   "When Cobranch archives it by itself, by the repository's policy, whose waits are both null when the policy archives nothing. Null only where the policy doesn't apply: for main, one main's /cobranch.yaml names under branches, and every branch while main's file doesn't parse."
   archivePolicy: ArchivePolicy
+  "Its auto-merge while it is on; null while it is off, and for a visitor, who reads none."
+  autoMerge: AutoMerge
+  "Why and when its auto-merge last went off, until someone turns it on again; null when it never went off, and for a visitor."
+  autoMergeEnded: AutoMergeEnded
 }
 
 "When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait that is null is never. A branch an agent task works on waits for the task."
@@ -448,7 +649,17 @@ type ArchivePolicy {
   inactiveAfterSeconds: Int
 }
 
-"The AI reviewer's task for a branch's head, an agent task of kind review. Its review, once it submits one, is among the head's."
+"An agent's latest review task for a branch's head, an agent task of kind review, queued as a reviewer taking the head names the agent, or as a member asked it for another review. Its review, once it submits one, is among the head's."
+type ReviewTask {
+  agent: PrincipalRef!
+  "The task's number among its organization's tasks."
+  taskNumber: Int!
+  state: ReviewTaskState!
+  "Why it waits, failed or was cancelled; null otherwise."
+  reason: String
+}
+
+"Deprecated with Branch.aiReview, which is always null: the built-in reviewer's task for a branch's head."
 type AIReview {
   "The task's number among its organization's tasks."
   taskNumber: Int!
@@ -457,7 +668,21 @@ type AIReview {
   reason: String
 }
 
-"Where the AI reviewer's task for a branch's head stands."
+"Where an agent's review task for a branch's head stands."
+enum ReviewTaskState {
+  "Waits for a member to ask for it: the head was pushed from outside the organization."
+  WAITING
+  QUEUED
+  RUNNING
+  "Ended with its review submitted."
+  SUCCEEDED
+  "Ended without a review, for its reason, such as an agent without a model or without repo.read and reviews.submit on the repository."
+  FAILED
+  "Superseded by a newer push, the branch's deletion or a request for another review."
+  CANCELLED
+}
+
+"Deprecated with Branch.aiReview: where the built-in reviewer's task for a branch's head stood."
 enum AIReviewState {
   "Waits for a member to ask for it: the head was pushed from outside the organization."
   WAITING
@@ -516,6 +741,8 @@ type ArchivedBranch {
   merged: Boolean!
   "The last merge recorded of it into its base; null when none was."
   merge: BranchMerge
+  "Why and when its auto-merge last went off, as it stood when it was archived: reason MERGED, by its holder, for a branch its auto-merge merged. Null when it never had one on, and for a visitor."
+  autoMergeEnded: AutoMergeEnded
 }
 
 "A page of a repository's archived branches."
@@ -545,7 +772,7 @@ type DeletedBranch {
 
 "Where a branch stands as a request to merge into its base, the first that holds."
 enum BranchStatus {
-  "The push worker hasn't worked out its last push, or a required annotation on its head is pending or in progress."
+  "The push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, or the AI reviewer's task for its head is open where the base requires its approval or its approvals fall short."
   PROCESSING
   "It has commits to merge, and a requirement holds them back."
   BLOCKED
@@ -561,19 +788,51 @@ enum BranchStatus {
 enum BranchCheckKind {
   "An annotation its head must carry, Successful."
   ANNOTATION
-  "No merge among its commits to merge."
-  LINEAR_HISTORY
-  "People's approvals of its head, besides its author's and its pusher's."
+  "No merge among its commits to merge; a branch shows it only until its status is worked out again."
+  LINEAR_HISTORY @deprecated(reason: "Every merge goes through main's merge queue, which lands merge commits.")
+  "Approvals of its head: people's, agents' and API keys', besides its author's and its pusher's."
   APPROVALS
-  "A reviewer whose latest review of its head requests changes; never met."
-  CHANGES_REQUESTED
-  "The AI reviewer's approval of its head."
-  AI
-  "Its base's tip in it."
-  UP_TO_DATE
+  "A person or an agent whose own approval of its head is required: one whose username the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head."
+  REVIEWER
+  "Every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false."
+  THREADS
+  "A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again."
+  CHANGES_REQUESTED @deprecated(reason: "Changes requested hold a branch back only from a required agent, which REVIEWER checks.")
+  "The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again."
+  AI @deprecated(reason: "Cobranch has no built-in reviewer: REVIEWER checks each required agent's approval.")
+  "Its base's tip in it; a branch shows it only until its status is worked out again."
+  UP_TO_DATE @deprecated(reason: "Every merge goes through main's merge queue, which brings main's tip in.")
 }
 
-"How the AI reviewer's approval of a branch's head stands."
+"How a required person's or agent's approval of a branch's head stands."
+enum ReviewerState {
+  "An agent's review task for the head waits for a member to start it; the branch is Processing."
+  WAITING
+  "An agent's review task for the head waits to run; the branch is Processing."
+  QUEUED
+  "An agent reviews the head; the branch is Processing."
+  RUNNING
+  "Their latest review of the head approves it: the one state that meets the check."
+  APPROVED
+  "Their latest review of the head requests changes."
+  CHANGES_REQUESTED
+  "Their review of the head ended without approving it."
+  NOT_APPROVED
+  "Neither a review task nor a review of the head; for a person, the branch is Blocked until they review it."
+  UNREVIEWED
+  "An agent's review task for the head failed, for the check's reason."
+  FAILED
+  "An agent's review task for the head was cancelled, for the check's reason."
+  CANCELLED
+  "None of the agent's reviewers takes the branch's head."
+  NOT_REVIEWING
+  "Nobody holds the username."
+  MISSING
+  "They can't approve the head, for the check's reason: they wrote or pushed it, are suspended, or lack reviews.submit on the repository."
+  CANNOT_APPROVE
+}
+
+"Deprecated with BranchCheck.aiState, which is always null: how the built-in reviewer's approval of a branch's head stood."
 enum AICheckState {
   "Its review task for the head waits for a member to start it; the branch is Processing."
   WAITING
@@ -606,37 +865,57 @@ enum AICheckState {
 "One of a branch's merge requirements and how it stands."
 type BranchCheck {
   kind: BranchCheckKind!
-  "The required annotation's name, for ANNOTATION; the reviewer's display name, for CHANGES_REQUESTED; null otherwise."
+  "The required annotation's name, for ANNOTATION; the username, as required, for REVIEWER; the reviewer's display name, for CHANGES_REQUESTED; null otherwise."
   name: String
+  "For REVIEWER, the person or agent who holds the username; null when nobody does, when an agent of another organization does, and otherwise."
+  principalID: ID
+  "For REVIEWER, the kind of principalID: user for a person, agent for an agent; null with it."
+  reviewerKind: String
+  "For REVIEWER, principalID again when it is an agent's; null for a person, and otherwise."
+  agentID: ID
   "The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION."
   status: AnnotationStatus
-  "For LINEAR_HISTORY, the merges among its commits to merge; for APPROVALS, the approvals that count; for UP_TO_DATE, the commits of its base it lacks; null otherwise."
+  "For APPROVALS, the approvals that count; for THREADS, the review comments' threads that are open; null otherwise."
   count: Int
   "For APPROVALS, how many the base requires; null otherwise."
   required: Int
-  "For AI, how the AI reviewer's approval stands; null otherwise."
-  aiState: AICheckState
-  "For AI, why its review task for the head failed or was cancelled; null otherwise."
+  "For REVIEWER, how the person's or agent's approval stands; for APPROVALS that fall short, the state of an open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise."
+  reviewerState: ReviewerState
+  "Always null."
+  aiState: AICheckState @deprecated(reason: "Cobranch has no built-in reviewer: reviewerState says how a required agent's approval stands.")
+  "For REVIEWER, why they can't approve the head (CANNOT_APPROVE), or why the agent's review task for the head failed or was cancelled; null otherwise."
   reason: String
   met: Boolean!
 }
 
-"What a merge into a branch needs, as main's /cobranch.yaml names it under branches."
+"What a merge into a branch needs, as main's /cobranch.yaml names it under branches. main always has its merge queue."
 type MergeRequirements {
   "The annotations the incoming head must carry, Successful."
   annotations: [String!]!
-  "Whether no merge commit may come in."
+  "Whether no merge commit may come in by a push; never true of main, whose merge queue lands merge commits."
   linearHistory: Boolean!
+  "Whether a merge waits for every thread that a review's comment started in the incoming branch's chat to be resolved; true unless the file's requires.resolvedThreads is false."
+  resolvedThreads: Boolean!
   "The reviews a merge needs of the incoming head; null when it requires none."
   reviews: ReviewRequirements
+  "Main's merge queue, which every merge into main goes through; null for every other branch. Only the queue, or a push by someone holding repo.bypass, moves main."
+  mergeQueue: MergeQueueRequirement
 }
 
-"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it."
+"Main's merge queue."
+type MergeQueueRequirement {
+  "How long a candidate may take before the queue ejects its branch."
+  timeoutSeconds: Int!
+}
+
+"The reviews a merge needs of the incoming head: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs."
 type ReviewRequirements {
   "0 to 10."
   approvals: Int!
-  "Whether the AI reviewer's approval is required."
-  requiresAIReview: Boolean!
+  "The people and agents whose own approval is required, by their usernames as main's /cobranch.yaml writes them; at most 20."
+  reviewers: [String!]!
+  "Always false."
+  requiresAIReview: Boolean! @deprecated(reason: "Cobranch has no built-in reviewer: reviewers names the agents whose approval is required.")
 }
 
 "A page of history, nearest first."
@@ -733,6 +1012,8 @@ type Person {
 type PrincipalRef {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
 }
 
 "The push that first brought a commit."
@@ -749,7 +1030,7 @@ type Push {
 }
 
 # What needs each viewer across an organization's repositories, and what happened in them, newest first
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "What needs you").
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "What needs you").
 
 extend type Organization {
   "The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (FIX), waiting for an approval they may give of a head they neither wrote nor reviewed (REVIEW), Ready and theirs to merge (MERGE), or Processing with a head they wrote (WATCH); by need in that order, then the latest moved first. Takes org.read."
@@ -790,6 +1071,8 @@ type Activity {
   at: Time!
   kind: ActivityKind!
   actor: Actor!
+  "The app the actor did it through, if they let one act as them; null for none."
+  app: App
   "The repository's slug."
   repository: String!
   "A push's refs, each with the object it was at and the one it is at; all zeros for none."
@@ -833,6 +1116,8 @@ enum ActivityKind {
 type Actor {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
   "The principal's kind, such as user, agent, job, api_key or target; empty once it is gone."
   kind: String!
 }
@@ -861,10 +1146,13 @@ type ActivityMirror {
   reason: String
 }
 
-"A delivery that ended: its number, what it did, the branch of its environment and how it ended, succeeded or failed."
+"A delivery that ended: its number, what it did, the branch of its environment or the tag it delivered, and how it ended, succeeded or failed."
 type ActivityDelivery {
   number: Int!
   kind: DeliveryKind!
-  environmentBranch: String!
+  "The branch of the environment it delivered to; null for a delivery of a tag."
+  environmentBranch: String
+  "The tag it delivered, for an environment that delivers tags; null otherwise. A delivery has exactly one of environmentBranch and tag."
+  tag: String
   state: DeliveryState!
 }

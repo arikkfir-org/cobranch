@@ -9,6 +9,9 @@
   value: %s
 - name: COBRANCH_GIT_INTERNAL_ADDR
   value: ":8081"` ($values.cache.size | quote) ($values.maxPushSize | quote) }}
+{{- with include "cobranch.artifactsRetentionEnv" . | trim }}
+{{- $env = printf "%s\n%s" $env . }}
+{{- end }}
 {{- $ports := list (dict "name" "internal" "containerPort" 8081) }}
 {{- if .Values.urls.gitSSH }}
 {{- $env = printf `%s
@@ -54,6 +57,9 @@ metadata:
   {{- end }}
 spec:
   type: {{ $values.ssh.service.type }}
+  {{- if and (eq $values.ssh.service.type "LoadBalancer") $values.ssh.service.loadBalancerClass }}
+  loadBalancerClass: {{ $values.ssh.service.loadBalancerClass }}
+  {{- end }}
   selector:
     {{- include "cobranch.selectorLabels" $component | nindent 4 }}
   ports:

@@ -14,7 +14,7 @@ import { showTask } from "../../lib/task.js";
 // Agents: one page with tabs, each a module of pages/org/agents/ (lib/tabs.js): the agents (its index.js) at
 // /<organization>/agents, what they did at agents/activity and what they spent at agents/quotas; one agent's page
 // (lib/agent.js) at agents/<its ID>, and one of its tasks (lib/task.js) at agents/<its ID>/tasks/<number>.
-export const nav = { label: "Agents", order: 50, icon: "bot", items: agentItems };
+export const nav = { label: "Agents", order: 50, icon: "bot", workingTone: "ai", items: agentItems };
 // allowed keeps the agents, their tasks and their spend to members.
 export const allowed = (can) => can("org.read");
 
@@ -61,17 +61,18 @@ export default function show({ org, main, can, sub, rest, head }) {
 }
 
 // agentItems are the organization's agents as the sidebar lists them, but the retired, each marked while one of its tasks runs, and
-// the lists they came from, which the sidebar follows; it keeps their IDs too, for the conversation pane to tell an
-// agent's message from a person's.
+// the lists they came from, which the sidebar follows; it keeps this newer read of them too, for the conversation pane
+// to tell an agent's message from a person's, and for a Principal card to describe an agent.
 async function agentItems({ org }) {
   const agentsPath = "/orgs/" + org.slug + "/agents", runningPath = "/orgs/" + org.slug + "/tasks?state=running&limit=100";
   const [agents, running] = await Promise.all([readTagged(agentsPath), readTagged(runningPath).catch(() => null)]);
   const list = agents.data.agents, ids = new Set(running ? running.data.tasks.map((t) => t.agent.id) : []);
-  setAgents(new Set(list.map((a) => a.id)));
+  setAgents(org, list);
   list.forEach((a) => names.set(a.id, a.name));
   // A retired agent keeps its avatar wherever it acted, but the sidebar lists the agents that work.
   const working = list.filter((a) => !a.retiredAt);
-  return { whole: true, count: working.length, items: working.map((a) => ({ ...agentItem(org, a), dot: ids.has(a.id) ? "ai" : null, dotLabel: ids.has(a.id) ? "Working" : null })),
+  return { whole: true, count: working.length, items: working.map((a) => ({ ...agentItem(org, a), dot: ids.has(a.id) ? "ai" : null, dotLabel: ids.has(a.id) ? "Working" : null,
+    pulsing: ids.has(a.id) })),
     follow: [[agentsPath, agents.tag], ...(running ? [[runningPath, running.tag]] : [])] };
 }
 

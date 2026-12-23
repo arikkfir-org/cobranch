@@ -1,9 +1,10 @@
 import { apiPage } from "../../../lib/api.js";
-import { agentPage, dollars, emptyState, eventIcon, eventText, events, micros, since, taskLink, taskTitle, usd, whoAvatar } from "../../../lib/agent.js";
+import { dollars, emptyState, eventIcon, eventParts, eventText, events, micros, taskLink, taskTitle, usd } from "../../../lib/agent.js";
 import { h } from "../../../lib/dom.js";
-import { plural } from "../../../lib/format.js";
+import { ago, plural } from "../../../lib/format.js";
 import { icon } from "../../../lib/icons.js";
 import { drawAgain, followLists } from "../../../lib/live.js";
+import { principal } from "../../../lib/principal.js";
 
 export const tab = { label: "Activity", order: 10 };
 export const view = "organization.agents-activity";
@@ -49,9 +50,9 @@ async function showActivity(org, main) {
     return follow();
   }
   const row = (e) => h("tr", { "data-filter": [e.task.agent.displayName, eventText(e), "#" + e.task.number, taskTitle(e.task)].join(" ").toLowerCase() },
-    h("td", { class: "cell-muted" }, since(e.at)),
-    h("td", {}, h("a", { class: "activity-agent", href: agentPage(org, e.task.agent.id), "data-nav": "" }, whoAvatar(e.task.agent), e.task.agent.displayName)),
-    h("td", {}, h("span", { class: "activity-event", title: eventText(e) }, eventIcon(e), h("span", {}, eventText(e)))),
+    h("td", { class: "cell-muted" }, ago(e.at)),
+    h("td", {}, principal(e.task.agent, { agent: true, org })),
+    h("td", {}, h("span", { class: "activity-event", title: eventText(e) }, eventIcon(e), h("span", {}, eventParts(e, false, (p) => principal(p, { machine: e.task.kind === "job" }))))),
     h("td", {}, taskLink(org, e.task, "activity-task", "#" + e.task.number + " " + taskTitle(e.task))),
     h("td", { class: "cell-number cell-mono" }, ended(e) ? dollars(e.task.spentUSD) : "–"));
   const rows = all.map(row);

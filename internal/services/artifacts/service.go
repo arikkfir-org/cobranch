@@ -140,7 +140,7 @@ func (s *Service) ListOrganization(ctx context.Context, v Viewer, orgID uuid.UUI
 func (s *Service) listed(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter) ([]Artifact, error) {
 	permissionsByArtifact := map[uuid.UUID][]string{}
 	for _, permission := range []string{PermList, PermRead} {
-		ids, err := s.authz.Among(ctx, v.ID, permission, func(ctx context.Context, principalID uuid.UUID) ([]uuid.UUID, error) {
+		ids, err := s.authz.Among(ctx, v.ID, orgID, permission, func(ctx context.Context, principalID uuid.UUID) ([]uuid.UUID, error) {
 			return s.store.IDsWith(ctx, principalID, orgID, f.RepoID, permission)
 		})
 		if err != nil {

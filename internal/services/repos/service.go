@@ -53,14 +53,25 @@ type Store interface {
 	// and records it. Under its organization's lock, it refuses with ErrOrganizationPrivate a repository turned public
 	// while Anonymous holds no Visitor at its organization.
 	SetVisibility(ctx context.Context, actor uuid.UUID, repo Repository, visibility Visibility) error
-	// OrganizationsOf lists the live organizations the user belongs to.
-	OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]orgs.Organization, error)
+	// OrganizationsOf lists the live organizations a principal belongs to: a user's memberships, and the one that
+	// owns a principal of an organization's, such as an API key.
+	OrganizationsOf(ctx context.Context, principalID uuid.UUID) ([]orgs.Organization, error)
 	// PublicEntries lists at most limit of the public repositories of public organizations that were pushed to,
 	// without those of withoutIDs, after the cursor after when there is one: newest push first, then by organization
 	// slug and repository slug. It reads across organizations, and only what a HomeEntry holds.
 	PublicEntries(ctx context.Context, withoutIDs []uuid.UUID, after *HomeCursor, limit int) ([]HomeEntry, error)
 	// PublicAccess reads what the installation allows of public access.
 	PublicAccess(ctx context.Context) (orgs.PublicAccess, error)
+	// Delete makes the repository Deleting at the time for actor, if it and its organization are live: it frees its
+	// slugs, deletes every grant on it, turns its GitHub mirrors deleting and cancels its unfinished work. ErrNotFound
+	// once either is being deleted; ErrTerraformEnvironments while environments of its hold Terraform roots.
+	Delete(ctx context.Context, actor uuid.UUID, repo Repository, at time.Time) error
+	// Purgeable lists the repositories being deleted whose rows may go: those whose teardowns and mirrors' releases all
+	// ended, and those deleted before the time.
+	Purgeable(ctx context.Context, before time.Time) ([]Purgeable, error)
+	// Purge deletes a repository being deleted with every row of it and the principals it owns, naming nobody; false
+	// when it isn't one.
+	Purge(ctx context.Context, p Purgeable) (bool, error)
 }
 
 // The permissions this slice checks.
@@ -99,6 +110,8 @@ type Service struct {
 	notifier live.Notifier
 	// checks says whether a publication check clears turning a repository public; nil lets nothing turn public.
 	checks orgs.Checks
+	// gitCredentials makes Git credentials; nil makes none.
+	gitCredentials GitCredentials
 }
 
 // NewService returns a Service over store, checking permissions with authz.
@@ -257,6 +270,7 @@ func (s *Service) Usage(ctx context.Context, v Viewer, orgID uuid.UUID) (Usage, 
 	return Usage{
 		Repositories: limits.Quota{Used: usage.Repositories, Limit: l.RepositoriesPerOrganization},
 		GitData:      limits.Quota{Used: usage.GitData, Limit: l.GitDataPerOrganization},
+		RunArtifacts: limits.Quota{Used: usage.RunArtifacts, Limit: l.RunArtifactsPerOrganization},
 		ByRepository: byRepository,
 	}, nil
 }
@@ -291,6 +305,24 @@ func (s *Service) Locate(ctx context.Context, v Viewer, orgSlug, slug string) (R
 		return Repository{}, nil, err
 	}
 	return repo, permissions, nil
+}
+
+// OfRun finds the repository a path names for the run whose token the request carries: the run's own repository, by
+// its organization's slug and its own (current or old). Any other caller, and any other repository, gets ErrNotFound.
+// Unlike Locate it asks no permission: a job that reads nothing of its repository still runs in it.
+func (s *Service) OfRun(ctx context.Context, orgSlug, slug string) (Repository, error) {
+	viewer, ok := auth.Viewer(ctx)
+	if !ok || viewer.Credential.Kind != auth.CredentialRunToken {
+		return Repository{}, ErrNotFound
+	}
+	repo, err := s.store.ByPath(ctx, orgSlug, slug)
+	if err != nil {
+		return Repository{}, wrap("finding the repository", err)
+	}
+	if repo.ID != viewer.Credential.RepoID {
+		return Repository{}, ErrNotFound
+	}
+	return repo, nil
 }
 
 // Visiting reports whether v reads the repository as a visitor, only through what is public, since its own grants
@@ -462,7 +494,8 @@ func wrap(what string, err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrSlugTaken), errors.Is(err, ErrGranted), errors.Is(err, ErrOrganizationPrivate):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrSlugTaken), errors.Is(err, ErrGranted), errors.Is(err, ErrOrganizationPrivate),
+		errors.Is(err, ErrTerraformEnvironments):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)

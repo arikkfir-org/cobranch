@@ -28,7 +28,7 @@ func secret(s secrets.Secret) *Secret {
 }
 
 func grantee(p secrets.Principal) *Grantee {
-	return &Grantee{PrincipalID: p.ID.String(), Kind: string(p.Kind), DisplayName: p.DisplayName}
+	return &Grantee{PrincipalID: p.ID.String(), Kind: string(p.Kind), DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // idOrNil is id as the API shows it, or nil for uuid.Nil, which it shows as null.

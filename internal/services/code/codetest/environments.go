@@ -2,13 +2,17 @@ package codetest
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -127,6 +131,18 @@ func (s *Store) EnvironmentObjects(ctx context.Context, repoID, environmentID uu
 	return s.Objects[environmentID], nil
 }
 
+// EnvironmentReleases lists the Helm releases an environment holds, as code.Store does, and refuses a visitor, as
+// PostgreSQL refuses their role the table, which is closed to visitors.
+func (s *Store) EnvironmentReleases(ctx context.Context, repoID, environmentID uuid.UUID) ([]code.EnvironmentRelease, error) {
+	if auth.Visiting(ctx) {
+		return nil, errors.New("permission denied for table environment_releases")
+	}
+	if _, err := s.Environment(ctx, repoID, environmentID); err != nil {
+		return nil, err
+	}
+	return s.Releases[environmentID], nil
+}
+
 // DeliveryTargets lists the repository's default branch's targets, as code.Store does.
 func (s *Store) DeliveryTargets(_ context.Context, repoID uuid.UUID) ([]code.Target, error) {
 	if s.Fail != nil {
@@ -158,6 +174,17 @@ func (s *Store) Delivery(_ context.Context, repoID uuid.UUID, number int64) (cod
 		return code.Delivery{}, repos.ErrNotFound
 	}
 	return s.DeliveryList[repoID][number-1], nil
+}
+
+// DeliveryRoots lists the roots RootList holds for the repository's delivery with the number, as code.Store does.
+func (s *Store) DeliveryRoots(_ context.Context, repoID uuid.UUID, number int64) ([]code.DeliveryRoot, error) {
+	if s.Fail != nil {
+		return nil, s.Fail
+	}
+	if number < 1 || number > int64(len(s.DeliveryList[repoID])) {
+		return nil, nil
+	}
+	return s.RootList[s.DeliveryList[repoID][number-1].ID], nil
 }
 
 // Redeliver queues a delivery of the environment's branch's head for actor, superseding the others that haven't
@@ -220,8 +247,30 @@ func (s *Store) StartDelivery(ctx context.Context, actor uuid.UUID, repoID uuid.
 	return d, nil
 }
 
-// KeepRender keeps a rendering delivery's render, once, as code.Store does.
-func (s *Store) KeepRender(_ context.Context, deliveryID uuid.UUID, manifests []byte) error {
+// Render is the render kept for a delivery, or with root for that one of its roots, and whether one is kept.
+func (s *Store) Render(deliveryID uuid.UUID, root string) ([]byte, bool) {
+	if root != "" {
+		manifests, kept := s.RootRenders[deliveryID][root]
+		return manifests, kept
+	}
+	manifests, kept := s.Renders[deliveryID]
+	return manifests, kept
+}
+
+// KeepRender keeps a rendering delivery's render, once, or with root that of the one of its roots root names, as
+// code.Store does: a delivery here runs the roots RootNames names for it.
+func (s *Store) KeepRender(_ context.Context, deliveryID uuid.UUID, root string, manifests []byte) error {
+	if root != "" {
+		_, kept := s.RootRenders[deliveryID][root]
+		if kept || !slices.Contains(s.RootNames[deliveryID], root) {
+			return code.ErrDeliveryNotRendering
+		}
+		if s.RootRenders[deliveryID] == nil {
+			s.RootRenders[deliveryID] = map[string][]byte{}
+		}
+		s.RootRenders[deliveryID][root] = manifests
+		return nil
+	}
 	for _, list := range s.DeliveryList {
 		for _, d := range list {
 			if d.ID != deliveryID {
@@ -235,6 +284,98 @@ func (s *Store) KeepRender(_ context.Context, deliveryID uuid.UUID, manifests []
 		}
 	}
 	return code.ErrDeliveryNotRendering
+}
+
+// ReportTerraformRoot keeps a report of one of a delivery's Terraform roots over the one before, as code.Store does.
+func (s *Store) ReportTerraformRoot(_ context.Context, deliveryID uuid.UUID, report code.TerraformRootReport) error {
+	if !slices.Contains(s.TerraformRootNames[deliveryID], report.Name) {
+		return code.ErrNotRunningTerraform
+	}
+	reports := slices.DeleteFunc(s.TerraformReports[deliveryID], func(r code.TerraformRootReport) bool { return r.Name == report.Name })
+	s.TerraformReports[deliveryID] = append(reports, report)
+	return nil
+}
+
+// ReportImageRoot keeps a report of one of a delivery's image roots over the one before, as code.Store does.
+func (s *Store) ReportImageRoot(_ context.Context, deliveryID uuid.UUID, report code.ImageRootReport) error {
+	if !slices.Contains(s.ImageRootNames[deliveryID], report.Name) {
+		return code.ErrNotCopyingImage
+	}
+	reports := slices.DeleteFunc(s.ImageReports[deliveryID], func(r code.ImageRootReport) bool { return r.Name == report.Name })
+	s.ImageReports[deliveryID] = append(reports, report)
+	return nil
+}
+
+// ImageRoots lists what a delivery's pods reported of its image roots, as code.Store does.
+func (s *Store) ImageRoots(_ context.Context, deliveryID uuid.UUID) ([]code.ImageRootReport, error) {
+	return s.ImageReports[deliveryID], nil
+}
+
+// ReportBucketRoot keeps a report of one of a delivery's bucket roots over the one before, as code.Store does.
+func (s *Store) ReportBucketRoot(_ context.Context, deliveryID uuid.UUID, report code.BucketRootReport) error {
+	if !slices.Contains(s.BucketRootNames[deliveryID], report.Name) {
+		return code.ErrNotPublishingBucket
+	}
+	reports := slices.DeleteFunc(s.BucketReports[deliveryID], func(r code.BucketRootReport) bool { return r.Name == report.Name })
+	s.BucketReports[deliveryID] = append(reports, report)
+	return nil
+}
+
+// BucketRoots lists what a delivery's pods reported of its bucket roots, as code.Store does.
+func (s *Store) BucketRoots(_ context.Context, deliveryID uuid.UUID) ([]code.BucketRootReport, error) {
+	return s.BucketReports[deliveryID], nil
+}
+
+// ReportRelease keeps a report of one of a delivery's Helm roots' releases over the one before, as code.Store does.
+func (s *Store) ReportRelease(_ context.Context, deliveryID uuid.UUID, report code.ReleaseReport) error {
+	if !slices.Contains(s.HelmRootNames[deliveryID], report.Root) {
+		return code.ErrNotRunningRelease
+	}
+	reports := slices.DeleteFunc(s.ReleaseReports[deliveryID], func(r code.ReleaseReport) bool { return r.Root == report.Root })
+	s.ReleaseReports[deliveryID] = append(reports, report)
+	return nil
+}
+
+// TerraformRoots lists what a delivery's pod reported of its Terraform roots, as code.Store does.
+func (s *Store) TerraformRoots(_ context.Context, deliveryID uuid.UUID) ([]code.TerraformRootReport, error) {
+	return s.TerraformReports[deliveryID], nil
+}
+
+// IssueDeliveryIDToken issues a delivery an ID token as code.Store does: one that hasn't ended and whose Terraform
+// roots TerraformRootNames lists, in workspace default, or whose image roots ImageRootNames lists or bucket roots BucketRootNames lists, in no workspace.
+func (s *Store) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string, limit int, since time.Time,
+	sign func(d idtokens.Delivery) (uuid.UUID, error)) error {
+	d, err := s.Delivery(ctx, repoID, number)
+	if err != nil {
+		return err
+	}
+	workspace := "default"
+	switch {
+	case d.EndedAt != nil, len(s.TerraformRootNames[d.ID]) == 0 && len(s.ImageRootNames[d.ID]) == 0 && len(s.BucketRootNames[d.ID]) == 0:
+		return repos.ErrNotFound
+	case len(s.TerraformRootNames[d.ID]) == 0:
+		workspace = ""
+	}
+	issuedCount := 0
+	for _, t := range s.IDTokens[d.ID] {
+		if t.At.After(since) {
+			issuedCount++
+		}
+	}
+	if issuedCount >= limit {
+		return code.ErrIDTokenLimit
+	}
+	tokenID, err := sign(idtokens.Delivery{ID: d.ID, RepoID: repoID, EnvironmentID: d.EnvironmentID, OrgSlug: s.SlugList[repoID][0],
+		RepoSlug: s.SlugList[repoID][1], Environment: d.Target, Ref: "refs/heads/" + d.Branch, SHA: d.SHA, Workspace: workspace,
+		Action: code.IDTokenAction(d.Kind, false), Number: d.Number})
+	if err != nil {
+		return err
+	}
+	if s.IDTokens == nil {
+		s.IDTokens = map[uuid.UUID][]IssuedIDToken{}
+	}
+	s.IDTokens[d.ID] = append(s.IDTokens[d.ID], IssuedIDToken{Audience: audience, ID: tokenID, At: s.Now})
+	return nil
 }
 
 // deliverHead queues a delivery of the head of e's branch for actor, superseding e's others.

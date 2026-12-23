@@ -1,5 +1,6 @@
 import { h } from "./dom.js";
 import { agents } from "./state.js";
+import { repositoryIconPaths } from "./repository-icons.js";
 
 const iconPaths = {
   "clock": '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
@@ -31,6 +32,12 @@ const iconPaths = {
   "message-square": '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   "check": '<path d="M20 6 9 17l-5-5"/>',
   "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+  "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+  "panel-left-close": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+  "panel-left-open": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
+  "chevron-up": '<path d="m18 15-6-6-6 6"/>',
+  "unfold-vertical": '<path d="M12 22v-6"/><path d="M12 8V2"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/><path d="m15 19-3 3-3-3"/><path d="m15 5-3-3-3 3"/>',
+  "fold-vertical": '<path d="M12 22v-6"/><path d="M12 8V2"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/><path d="m15 19-3-3-3 3"/><path d="m15 5-3 3-3-3"/>',
   "cog": '<path d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"/><path d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/><path d="M12 2v2"/><path d="M12 22v-2"/><path d="m17 20.66-1-1.73"/><path d="M11 10.27 7 3.34"/><path d="m20.66 17-1.73-1"/><path d="m3.34 7 1.73 1"/><path d="M14 12h8"/><path d="M2 12h2"/><path d="m20.66 7-1.73 1"/><path d="m3.34 17 1.73-1"/><path d="m17 3.34-1 1.73"/><path d="m11 13.73-4 6.93"/>',
   "command": '<path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/>',
   "copy": '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
@@ -46,9 +53,14 @@ const iconPaths = {
   "log-out": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
   "pencil": '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
   "plus": '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  "send": '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"/><path d="M20.7 3.3 9.34 14.66"/>',
   "play": '<polygon points="6 3 20 12 6 21 6 3"/>',
   "arrow-left": '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
   "list-filter": '<path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/>',
+  "list-ordered": '<path d="M11 5h10"/><path d="M11 12h10"/><path d="M11 19h10"/><path d="M4 4h1v5"/><path d="M4 9h2"/>' +
+    '<path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/>',
+  "list-plus": '<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="M18 9v6"/><path d="M21 12h-6"/>',
+  "list-x": '<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="m15.5 9.5 5 5"/><path d="m20.5 9.5-5 5"/>',
   "arrow-right": '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   "refresh-cw": '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
   "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
@@ -56,6 +68,7 @@ const iconPaths = {
   "server": '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
   "sparkles": '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
   "user": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  "at-sign": '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
   "users": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   "globe": '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   "info": '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
@@ -82,13 +95,13 @@ const spinning = new Set(["loader-circle"]);
 // spinMillis is one turn of a spinning icon, as .icon-spin in components.css takes it.
 const spinMillis = 1000;
 
-// icon draws one of iconPaths' icons, labelled for screen readers when label says what it means alone. A spinning
+// icon draws one of iconPaths' icons, or of the icons a repository may have, labelled for screen readers when label says what it means alone. A spinning
 // icon starts at the turn the clock is at, so every spinner on a page turns together, and a live page that redraws
 // one doesn't make it jump back.
 export function icon(name, label) {
   const spin = spinning.has(name);
   const el = h("span", { class: spin ? "icon icon-spin" : "icon", role: label ? "img" : null, "aria-label": label || null, "aria-hidden": label ? null : "true", title: label || null });
-  el.innerHTML = '<svg viewBox="0 0 24 24">' + iconPaths[name] + "</svg>";
+  el.innerHTML = '<svg viewBox="0 0 24 24">' + (iconPaths[name] ?? repositoryIconPaths[name]) + "</svg>";
   if (spin) el.style.setProperty("--spin-phase", -(Date.now() % spinMillis) + "ms");
   return el;
 }
@@ -98,13 +111,10 @@ export function badgeOf(table, value) {
   return h("span", { class: "badge tone-" + s.tone }, icon(s.icon), s.word);
 }
 
-// initials are up to two letters of a person's name, as their avatar shows them.
-const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-
-// avatar is a principal's avatar (B's Avatar): a person's initials in a circle, or an agent's sparkles in a violet
-// square; size is 20 (the default), 24, 32 or 40. Its name shows on hover.
+// avatar is a principal's avatar (B's Avatar): a person's glyph in a circle, or an agent's bot in a violet square,
+// until people have pictures and agents images; size is 20 (the default), 24, 32 or 40. Its name shows on hover.
 export const avatar = (name, agent, size = 20) => h("span", { class: "avatar" + (agent ? " avatar-agent" : "") + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: name },
-  agent ? icon("sparkles") : initials(name));
+  icon(agent ? "bot" : "user"));
 // machineAvatar is a machine's avatar, the ink square with a cog: a principal Cobranch can't tell for a person or an
 // agent, such as the CI system an annotation came from, or a job; glyph swaps the cog, as key-round does for an API key.
 export const machineAvatar = (name, size = 20, glyph = "cog") => h("span", { class: "avatar avatar-machine" + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: name }, icon(glyph));
@@ -112,15 +122,7 @@ export const machineAvatar = (name, size = 20, glyph = "cog") => h("span", { cla
 // a person's otherwise, or machine's when it is neither, as a key's.
 export const principalAvatar = (p, size = 20, machine = false) => agents.has(p.id) ? avatar(p.displayName, true, size)
   : machine ? machineAvatar(p.displayName, size) : avatar(p.displayName, false, size);
-// actorAvatar is the avatar of whoever did something, by its kind: a person's initials, an agent's mark, or a machine's
-// glyph (a job's cog, an API key's key, any other's server).
-export function actorAvatar(actor) {
-  if (actor.kind === "agent") return avatar(actor.displayName, true);
-  if (actor.kind === "user" || !actor.kind) return avatar(actor.displayName || "?");
-  return h("span", { class: "avatar avatar-machine", "aria-hidden": "true", title: actor.displayName },
-    icon({ job: "cog", api_key: "key-round" }[actor.kind] || "server"));
-}
 // authorAvatar is a commit author's or committer's avatar: their user's, or the dashed one of an author no account
 // holds.
 export const authorAvatar = (person, size = 20) => person.principal ? principalAvatar(person.principal, size)
-  : h("span", { class: "avatar avatar-unclaimed" + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: person.name }, initials(person.name));
+  : h("span", { class: "avatar avatar-unclaimed" + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: person.name }, icon("user"));

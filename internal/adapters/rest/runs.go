@@ -17,8 +17,11 @@ import (
 // gives them.
 func run(r code.Run) (Run, error) {
 	out := Run{Id: r.ID, Number: r.Number, Job: Principal{Id: r.Job.ID, DisplayName: r.Job.DisplayName}, Sha: r.SHA, Ref: r.Ref,
-		State: RunState(r.State), Reason: r.Reason, StartedBy: principal(r.StartedBy), CausedBy: actor(r.CausedBy), QueuedAt: r.QueuedAt.UTC(),
-		StartedAt: utc(r.StartedAt), EndedAt: utc(r.EndedAt), Version: r.Version}
+		State: RunState(r.State), Reason: r.Reason, StartProblem: startProblem(r.StartProblem), StartedBy: principal(r.StartedBy), CausedBy: actor(r.CausedBy), QueuedAt: r.QueuedAt.UTC(),
+		StartedAt: utc(r.StartedAt), EndedAt: utc(r.EndedAt), IdTokensIssued: r.IDTokensIssued, Version: r.Version}
+	if len(r.IDTokenAudiences) > 0 {
+		out.IdTokenAudiences = &r.IDTokenAudiences
+	}
 	if r.CauseRun != 0 {
 		out.CauseRun = &r.CauseRun
 	}
@@ -41,6 +44,9 @@ func run(r code.Run) (Run, error) {
 		return Run{}, fmt.Errorf("encoding run #%d's trigger: %w", r.Number, err)
 	}
 	out.Trigger.ActorID = optionalID(r.Trigger.ActorID)
+	if c := r.Trigger.Candidate; c != nil {
+		out.Candidate = &CandidateRef{Number: c.Number, Branch: c.Branch}
+	}
 	return out, nil
 }
 
@@ -310,4 +316,12 @@ func utc(t *time.Time) *time.Time {
 	}
 	at := t.UTC()
 	return &at
+}
+
+// startProblem is a failed start as the API answers it: nil for none.
+func startProblem(p *jobs.StartProblem) *StartProblem {
+	if p == nil {
+		return nil
+	}
+	return &StartProblem{Reason: p.Reason, Since: p.Since.UTC(), AttemptCount: p.AttemptCount, RetryAt: p.RetryAt.UTC(), Stalled: p.Stalled}
 }

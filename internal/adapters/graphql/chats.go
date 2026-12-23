@@ -49,6 +49,9 @@ func chatThread(t chats.Thread) *ChatThread {
 	if a := t.Anchor; a != nil {
 		out.Anchor = &ChatAnchor{Sha: a.SHA, Path: a.Path, StartLine: a.StartLine, EndLine: a.EndLine}
 	}
+	if p := t.Position; p != nil {
+		out.Position = &ChatPosition{Side: DiffSide(strings.ToUpper(string(p.Side))), Sha: p.SHA, Path: p.Path, StartLine: p.StartLine, EndLine: p.EndLine, Changed: p.Changed}
+	}
 	if t.Messages != nil {
 		out.Messages = mapAll(t.Messages, chatMessage)
 	}
@@ -56,7 +59,7 @@ func chatThread(t chats.Thread) *ChatThread {
 }
 
 func chatMessage(m chats.Message) *ChatMessage {
-	out := &ChatMessage{ID: m.ID.String(), ThreadID: m.ThreadID.String(), Body: m.Body, HTML: m.HTML, Author: commitPrincipal(m.Author),
+	out := &ChatMessage{ID: m.ID.String(), ThreadID: m.ThreadID.String(), URL: m.URL, Body: m.Body, HTML: m.HTML, Author: commitPrincipal(m.Author),
 		CreatedAt: m.CreatedAt.UTC(), EditedAt: utc(m.EditedAt), DeletedAt: utc(m.DeletedAt), DeletedBy: commitPrincipal(m.DeletedBy), Version: int(m.Version)}
 	if m.Task != nil {
 		id, number := m.Task.ID.String(), int(m.Task.Number)
@@ -68,6 +71,10 @@ func chatMessage(m chats.Message) *ChatMessage {
 	}
 	if a := m.Artifact; a != nil {
 		out.Artifact = &ChatArtifact{ID: a.ID.String(), Title: a.Title, Kind: ArtifactKind(strings.ToUpper(a.Kind))}
+	}
+	if m.ReviewID != nil {
+		id := m.ReviewID.String()
+		out.ReviewID = &id
 	}
 	return out
 }

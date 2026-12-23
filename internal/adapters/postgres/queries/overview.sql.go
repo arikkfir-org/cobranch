@@ -20,9 +20,9 @@ SELECT
     (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.closed_at IS NULL)::bigint AS open_issue_count,
     (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.created_at >= $2 AND i.created_at < $3)::bigint AS opened_issue_count,
     (SELECT count(*) FROM branches b
-     WHERE b.repo_id = ANY ($4::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND b.status = 'ready')::bigint AS ready_branch_count,
+     WHERE b.repo_id = ANY ($4::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/') AND b.status = 'ready')::bigint AS ready_branch_count,
     (SELECT count(*) FROM branches b
-     WHERE b.repo_id = ANY ($4::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND b.status = 'blocked')::bigint AS blocked_branch_count,
+     WHERE b.repo_id = ANY ($4::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/') AND b.status = 'blocked')::bigint AS blocked_branch_count,
     (SELECT count(DISTINCT t.agent_id) FROM agent_tasks t WHERE t.org_id = $1 AND t.state = 'running')::bigint AS working_agent_count,
     (SELECT count(*) FROM agent_tasks t WHERE t.org_id = $1 AND t.state = 'queued')::bigint AS queued_task_count
 `
@@ -81,6 +81,10 @@ FROM (
     FROM task_spend s
     WHERE s.org_id = $2 AND s.created_at >= $3 AND s.created_at < $4
     UNION ALL
+    SELECT (i.created_at AT TIME ZONE $1::text)::date, 0, i.cost, 0, 0
+    FROM icon_spend i
+    WHERE i.org_id = $2 AND i.created_at >= $3 AND i.created_at < $4
+    UNION ALL
     SELECT (r.ended_at AT TIME ZONE $1::text)::date, 0, 0, ceil(extract(epoch FROM r.ended_at - coalesce(r.started_at, r.ended_at)) / 60), 1
     FROM job_runs r
     WHERE r.org_id = $2 AND r.ended_at >= $3 AND r.ended_at < $4
@@ -105,7 +109,7 @@ type OverviewDaysRow struct {
 }
 
 // OverviewDays sums up, by day in the IANA time zone zone, what the organization did from since until until: the tasks
-// queued, what its tasks' calls cost, and its job runs that ended, with the minutes each ran, rounded up. Days without
+// queued, what its tasks' calls and the picks of its repositories' icons cost, and its job runs that ended, with the minutes each ran, rounded up. Days without
 // any are left out.
 func (q *Queries) OverviewDays(ctx context.Context, arg OverviewDaysParams) ([]OverviewDaysRow, error) {
 	rows, err := q.db.Query(ctx, overviewDays,
@@ -149,8 +153,10 @@ CROSS JOIN LATERAL (
          WHERE p.repo_id = r.id AND p.committed_at >= $1 AND p.committed_at < $2)::bigint AS merged,
         (SELECT count(*) FROM agent_tasks t
          WHERE t.org_id = $3 AND t.repo_id = r.id AND t.created_at >= $1 AND t.created_at < $2)::bigint AS tasks,
-        (SELECT coalesce(sum(s.cost), 0) FROM task_spend s JOIN agent_tasks t ON t.id = s.task_id
-         WHERE s.org_id = $3 AND t.repo_id = r.id AND s.created_at >= $1 AND s.created_at < $2)::bigint AS spent,
+        ((SELECT coalesce(sum(s.cost), 0) FROM task_spend s JOIN agent_tasks t ON t.id = s.task_id
+         WHERE s.org_id = $3 AND t.repo_id = r.id AND s.created_at >= $1 AND s.created_at < $2)
+        + (SELECT coalesce(sum(i.cost), 0) FROM icon_spend i
+         WHERE i.org_id = $3 AND i.repo_id = r.id AND i.created_at >= $1 AND i.created_at < $2))::bigint AS spent,
         (SELECT coalesce(sum(ceil(extract(epoch FROM j.ended_at - coalesce(j.started_at, j.ended_at)) / 60)), 0) FROM job_runs j
          WHERE j.org_id = $3 AND j.repo_id = r.id AND j.ended_at >= $1 AND j.ended_at < $2)::bigint AS job_minutes,
         (SELECT count(*) FROM job_runs j
@@ -181,7 +187,7 @@ type OverviewRepositoriesRow struct {
 
 // OverviewRepositories sums up what happened from since until until in each of the repositories of repo_ids that saw
 // anything then: the commits first pushed to it, the branches merged into its main, the tasks queued in it, what its
-// tasks' calls cost, and its job runs that ended, with the minutes each ran, rounded up.
+// tasks' calls and the picks of its icon cost, and its job runs that ended, with the minutes each ran, rounded up.
 func (q *Queries) OverviewRepositories(ctx context.Context, arg OverviewRepositoriesParams) ([]OverviewRepositoriesRow, error) {
 	rows, err := q.db.Query(ctx, overviewRepositories,
 		arg.Since,

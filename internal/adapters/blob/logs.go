@@ -19,7 +19,7 @@ import (
 
 // Logs keeps ended runs' logs in the object store, one object per container under logs/<repository>/<run>/:
 // runner.Archive, code.ArchivedLogs for the REST and GraphQL servers
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Pods and scripts"), and
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Pods and scripts"), and
 // publication.Logs for the mirror worker's publication checks.
 type Logs struct {
 	Bucket *blob.Bucket
@@ -134,13 +134,18 @@ func (l Logs) Expire(ctx context.Context, before time.Time) (int, error) {
 // logs of a deleted repository, or of a deleted organization's, go with it rather than past their retention. A
 // repository's logs never come before its row, so one made after the listing is never taken for gone.
 func (l Logs) DropGone(ctx context.Context, live func(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)) (int, error) {
-	repos, err := l.repositories(ctx)
+	return dropGone(ctx, l.Bucket, logsPrefix, live)
+}
+
+// dropGone deletes the objects under prefix of the repositories that are gone, as Logs.DropGone says.
+func dropGone(ctx context.Context, bucket *blob.Bucket, prefix string, live func(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)) (int, error) {
+	repos, err := repositories(ctx, bucket, prefix)
 	if err != nil || len(repos) == 0 {
 		return 0, err
 	}
 	alive, err := live(ctx, repos)
 	if err != nil {
-		return 0, fmt.Errorf("finding the repositories the logs belong to: %w", err)
+		return 0, fmt.Errorf("finding the repositories under %s: %w", prefix, err)
 	}
 	deletedCount := 0
 	var errs []error
@@ -148,36 +153,36 @@ func (l Logs) DropGone(ctx context.Context, live func(ctx context.Context, ids [
 		if slices.Contains(alive, repoID) {
 			continue
 		}
-		n, err := l.deleteUnder(ctx, logsPrefix+repoID.String()+"/")
+		n, err := deleteUnder(ctx, bucket, prefix+repoID.String()+"/")
 		deletedCount += n
 		errs = append(errs, err)
 	}
 	return deletedCount, errors.Join(errs...)
 }
 
-// repositories lists the repositories the store keeps logs of; a key of another shape is left alone.
-func (l Logs) repositories(ctx context.Context) ([]uuid.UUID, error) {
+// repositories lists the repositories the store keeps objects of under prefix; a key of another shape is left alone.
+func repositories(ctx context.Context, bucket *blob.Bucket, prefix string) ([]uuid.UUID, error) {
 	var repos []uuid.UUID
-	it := l.Bucket.List(&blob.ListOptions{Prefix: logsPrefix, Delimiter: "/"})
+	it := bucket.List(&blob.ListOptions{Prefix: prefix, Delimiter: "/"})
 	for {
 		obj, err := it.Next(ctx)
 		if errors.Is(err, io.EOF) {
 			return repos, nil
 		}
 		if err != nil {
-			return nil, fmt.Errorf("listing %s: %w", logsPrefix, err)
+			return nil, fmt.Errorf("listing %s: %w", prefix, err)
 		}
-		if id, err := uuid.Parse(strings.TrimSuffix(strings.TrimPrefix(obj.Key, logsPrefix), "/")); err == nil && obj.IsDir {
+		if id, err := uuid.Parse(strings.TrimSuffix(strings.TrimPrefix(obj.Key, prefix), "/")); err == nil && obj.IsDir {
 			repos = append(repos, id)
 		}
 	}
 }
 
 // deleteUnder deletes every object under prefix, past the failures to delete some, and counts those it deleted.
-func (l Logs) deleteUnder(ctx context.Context, prefix string) (int, error) {
+func deleteUnder(ctx context.Context, bucket *blob.Bucket, prefix string) (int, error) {
 	deletedCount := 0
 	var errs []error
-	it := l.Bucket.List(&blob.ListOptions{Prefix: prefix})
+	it := bucket.List(&blob.ListOptions{Prefix: prefix})
 	for {
 		obj, err := it.Next(ctx)
 		if errors.Is(err, io.EOF) {
@@ -186,7 +191,7 @@ func (l Logs) deleteUnder(ctx context.Context, prefix string) (int, error) {
 		if err != nil {
 			return deletedCount, errors.Join(append(errs, fmt.Errorf("listing %s: %w", prefix, err))...)
 		}
-		if err := l.Bucket.Delete(ctx, obj.Key); err != nil {
+		if err := bucket.Delete(ctx, obj.Key); err != nil {
 			errs = append(errs, fmt.Errorf("deleting %s: %w", obj.Key, err))
 			continue
 		}

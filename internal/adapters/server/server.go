@@ -47,9 +47,14 @@ func Listen(ctx context.Context, addr string) (net.Listener, error) {
 }
 
 // Serve serves handler on ln until ctx ends, then stops taking connections and waits up to shutdownTimeout for the
-// requests in flight. Requests do not inherit ctx, so ending it does not cancel them.
+// requests in flight. Requests do not inherit ctx, so ending it does not cancel them. It ends the streams first:
+// requests that took UntilStopping end as soon as ctx ends.
 func Serve(ctx context.Context, ln net.Listener, handler http.Handler, shutdownTimeout time.Duration) error {
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	stopping, stop := context.WithCancel(context.WithoutCancel(ctx))
+	defer stop()
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context {
+		return context.WithValue(context.Background(), stoppingKey{}, stopping)
+	}}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 	slog.InfoContext(ctx, "Serving HTTP", "address", ln.Addr().String())
@@ -60,6 +65,7 @@ func Serve(ctx context.Context, ln net.Listener, handler http.Handler, shutdownT
 	case <-ctx.Done():
 	}
 	slog.InfoContext(ctx, "Shutting down", "timeout", shutdownTimeout.String())
+	stop()
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -69,4 +75,23 @@ func Serve(ctx context.Context, ln net.Listener, handler http.Handler, shutdownT
 		return fmt.Errorf("serving HTTP: %w", err)
 	}
 	return nil
+}
+
+// stoppingKey keys, in each request's context, the context that ends once its server starts to stop.
+type stoppingKey struct{}
+
+// UntilStopping derives a context from ctx that also ends once the server that serves ctx's request starts to stop. A
+// request that stays open, such as a stream, takes it: the server then ends it at once, and does not wait for it. A
+// request that Serve doesn't serve ends with ctx alone.
+func UntilStopping(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	stopping, ok := ctx.Value(stoppingKey{}).(context.Context)
+	if !ok {
+		return ctx, cancel
+	}
+	stopWaiting := context.AfterFunc(stopping, cancel)
+	return ctx, func() {
+		stopWaiting()
+		cancel()
+	}
 }

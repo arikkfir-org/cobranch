@@ -90,9 +90,9 @@ func TestAgentStoreCreate(t *testing.T) {
 	}
 	f.created(t, "Archivist")
 	list, err := f.a.Agents(ctx, f.acme.ID)
-	if err != nil || len(list) != 3 || list[0].Name != agents.ReviewerName || list[1].Name != "Archivist" || list[2].Name != "Scout" ||
-		len(list[2].Grants) != 2 || len(list[1].Grants) != 1 || list[1].Grants[0].RoleID != auth.RoleGuest {
-		t.Errorf("Agents() = %+v, %v; want the AI reviewer, Archivist with Guest, made without a role, then Scout with its grants", list, err)
+	if err != nil || len(list) != 2 || list[0].Name != "Archivist" || list[1].Name != "Scout" ||
+		len(list[1].Grants) != 2 || len(list[0].Grants) != 1 || list[0].Grants[0].RoleID != auth.RoleGuest {
+		t.Errorf("Agents() = %+v, %v; want Archivist with Guest, made without a role, then Scout with its grants", list, err)
 	}
 	if _, err := f.a.Agent(ctx, uuid.New(), s.ID); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("Agent(of another organization) = %v, want %v", err, orgs.ErrNotFound)
@@ -185,10 +185,11 @@ func TestAgentStoreAssign(t *testing.T) {
 	thread := f.started(t, f.max, "Why?")
 	first, second := f.assigned(t, "Look around", false, uuid.Nil), f.assigned(t, "Answer the thread", true, thread.ID)
 	if first.Number != 1 || first.State != agents.TaskQueued || first.Agent.DisplayName != "Scout" || first.AssignedBy == nil ||
-		first.AssignedBy.ID != f.max || first.RepoID != uuid.Nil || first.Kind != agents.KindAssigned || first.Version != 1 || first.ByCobranch() {
+		first.AssignedBy.ID != f.max || wrongUsername(t, f.pool, f.scout.ID, first.Agent.Username) ||
+		wrongUsername(t, f.pool, f.max, first.AssignedBy.Username) || first.RepoID != uuid.Nil || first.Kind != agents.KindAssigned || first.Version != 1 || first.ByCobranch() {
 		t.Errorf("Assign() = %+v", first)
 	}
-	if second.Number != 2 || second.RepoSlug != "website" || second.Branch != "feature" || second.ThreadID != thread.ID {
+	if second.Number != 2 || second.RepoSlug != "website" || second.Branch != "feature" || second.ThreadID != thread.ID || second.OrgSlug != f.acme.Slug {
 		t.Errorf("Assign(on feature) = %+v", second)
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'agent_tasks' AND principal_id = $1", f.max); n != 2 {
@@ -235,6 +236,22 @@ func TestAgentStoreAssign(t *testing.T) {
 	}
 	if _, err := f.a.Task(ctx, f.acme.ID, 3); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("Task(3) = %v, want %v", err, orgs.ErrNotFound)
+	}
+}
+
+// TestAgentStoreTaskOrgSlug checks that a task read singly or listed names its organization's slug, which its rendered
+// Markdown's relative links resolve under.
+func TestAgentStoreTaskOrgSlug(t *testing.T) {
+	t.Parallel()
+	f := newAgentFixture(t)
+	ctx := context.Background()
+	assigned := f.assigned(t, "Look around", false, uuid.Nil)
+	if got, err := f.a.Task(ctx, f.acme.ID, assigned.Number); err != nil || got.OrgSlug != f.acme.Slug {
+		t.Errorf("Task() = %+v, %v, want organization %q", got, err, f.acme.Slug)
+	}
+	list, err := f.a.Tasks(ctx, f.acme.ID, agents.TaskFilter{}, nil, nil, 10)
+	if err != nil || len(list) != 1 || list[0].OrgSlug != f.acme.Slug {
+		t.Errorf("Tasks() = %+v, %v, want one in organization %q", list, err, f.acme.Slug)
 	}
 }
 
@@ -319,5 +336,60 @@ func TestAgentStoreDelete(t *testing.T) {
 	}
 	if err := f.a.DeleteAgent(ctx, f.olivia, f.acme.ID, f.scout.ID, agents.AnyVersion); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("DeleteAgent() again = %v, want %v", err, orgs.ErrNotFound)
+	}
+}
+
+// TestAgentStoreRoles grants Scout roles at Acme and takes them away; it keeps a role that reads Acme.
+func TestAgentStoreRoles(t *testing.T) {
+	t.Parallel()
+	f := newAgentFixture(t)
+	ctx := context.Background()
+	roles := func() []string {
+		t.Helper()
+		got, err := f.a.Agent(ctx, f.acme.ID, f.scout.ID)
+		if err != nil {
+			t.Fatalf("Agent() error = %v", err)
+		}
+		var names []string
+		for _, g := range got.Grants {
+			if g.RepoID == uuid.Nil {
+				names = append(names, g.RoleName)
+			}
+		}
+		slices.Sort(names)
+		return names
+	}
+	cases := []struct {
+		name    string
+		run     func() error
+		wantErr error
+		want    []string
+	}{
+		{name: "grant Guest", run: func() error { return f.a.GrantRole(ctx, f.olivia, f.acme.ID, f.scout.ID, auth.RoleGuest) }, want: []string{"Guest", "Member"}},
+		{name: "grant Guest again", run: func() error { return f.a.GrantRole(ctx, f.olivia, f.acme.ID, f.scout.ID, auth.RoleGuest) },
+			wantErr: orgs.ErrGranted, want: []string{"Guest", "Member"}},
+		{name: "grant at another organization", run: func() error { return f.a.GrantRole(ctx, f.olivia, uuid.New(), f.scout.ID, auth.RoleOwner) },
+			wantErr: orgs.ErrNotFound, want: []string{"Guest", "Member"}},
+		{name: "grant a role that isn't", run: func() error { return f.a.GrantRole(ctx, f.olivia, f.acme.ID, f.scout.ID, uuid.New()) },
+			wantErr: orgs.ErrNotFound, want: []string{"Guest", "Member"}},
+		{name: "grant a member through an agent's call", run: func() error { return f.a.GrantRole(ctx, f.olivia, f.acme.ID, f.max, auth.RoleOwner) },
+			wantErr: orgs.ErrNotFound, want: []string{"Guest", "Member"}},
+		{name: "revoke Member", run: func() error { return f.a.RevokeRole(ctx, f.olivia, f.acme.ID, f.scout.ID, auth.RoleMember) }, want: []string{"Guest"}},
+		{name: "revoke Member again", run: func() error { return f.a.RevokeRole(ctx, f.olivia, f.acme.ID, f.scout.ID, auth.RoleMember) },
+			wantErr: orgs.ErrNotFound, want: []string{"Guest"}},
+		{name: "revoke the last role that reads Acme", run: func() error { return f.a.RevokeRole(ctx, f.olivia, f.acme.ID, f.scout.ID, auth.RoleGuest) },
+			wantErr: agents.ErrSeesOrganization, want: []string{"Guest"}},
+	}
+	for _, tc := range cases {
+		if err := tc.run(); !errors.Is(err, tc.wantErr) {
+			t.Errorf("%s: error = %v, want %v", tc.name, err, tc.wantErr)
+		}
+		if got := roles(); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: Scout holds %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	want := []string{"agent.created", "agent.role_granted", "agent.role_revoked"}
+	if got := eventKinds(t, f.pool); len(got) < len(want) || !slices.Equal(got[len(got)-len(want):], want) {
+		t.Errorf("events = %v, want them to end with %v", got, want)
 	}
 }

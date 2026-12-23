@@ -18,8 +18,8 @@ const deletedReason = "its organization was deleted"
 
 // Delete makes the organization Deleting at `at` for actor, if it is live and at version (any with orgs.AnyVersion),
 // in one transaction that names actor: it frees its slugs, deletes its memberships, invitations and join requests, the
-// grants there of whoever isn't its own and its API keys' secrets, and cancels its runs and tasks that haven't ended and
-// its deliveries that haven't started applying (orgs.Store).
+// grants there of whoever isn't its own and its API keys' secrets, cancels its runs and tasks that haven't ended and its
+// deliveries that haven't started applying, and ends its branches' auto-merges (orgs.Store).
 func (s *OrgStore) Delete(ctx context.Context, actor, orgID uuid.UUID, version int64, at time.Time) error {
 	return s.transact(ctx, s.db.In(orgID), "deleting the organization", actor, func(ctx context.Context, q *queries.Queries) error {
 		current, err := q.LockOrganizationVersion(ctx, orgID)
@@ -44,16 +44,20 @@ func (s *OrgStore) Delete(ctx context.Context, actor, orgID uuid.UUID, version i
 		if err := q.CancelOrganizationWork(ctx, deletedReason, orgID, actor); err != nil {
 			return fmt.Errorf("cancelling the organization's work: %w", err)
 		}
+		if err := q.DeleteOrganizationAutoMerges(ctx, orgID); err != nil {
+			return fmt.Errorf("ending the organization's auto-merges: %w", err)
+		}
 		return nil
 	})
 }
 
-// liveOrganization holds the organization of a repository against its deletion until the transaction ends and answers
-// whether it is live (HoldRepositoryOrganization). What would start work there (a push the push worker follows, a run
-// or a re-run, a review, a delivery other than a teardown) asks it first and queues nothing once the organization is
+// liveRepository holds a repository and its organization against their deletion until the transaction ends and answers
+// whether both are live (HoldRepositoryOrganization, then RepositoryLive). It holds the organization's row alone, which
+// both deletions lock first, never the repository's, which a push being recorded locks. What would start work there (a push the push worker follows, a
+// run or a re-run, a review, a task, a delivery other than a teardown) asks it first and queues nothing once either is
 // being deleted, and a deletion that comes later waits for the hold, then cancels what was queued under it. A
 // repository that is gone isn't live either.
-func liveOrganization(ctx context.Context, q *queries.Queries, repoID uuid.UUID) (bool, error) {
+func liveRepository(ctx context.Context, q *queries.Queries, repoID uuid.UUID) (bool, error) {
 	live, err := q.HoldRepositoryOrganization(ctx, repoID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -61,10 +65,20 @@ func liveOrganization(ctx context.Context, q *queries.Queries, repoID uuid.UUID)
 	if err != nil {
 		return false, fmt.Errorf("holding repository %s's organization: %w", repoID, err)
 	}
+	if !live {
+		return false, nil
+	}
+	live, err = q.RepositoryLive(ctx, repoID)
+	if errors.Is(err, pgx.ErrNoRows) { // purged since the hold, which a repository's purge doesn't wait for
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading whether repository %s is live: %w", repoID, err)
+	}
 	return live, nil
 }
 
-// liveOrg is liveOrganization for work that starts from the organization rather than a repository: a task assigned
+// liveOrg is liveRepository for work that starts from the organization rather than a repository: a task assigned
 // to one of its agents, or cancelled, which must hold the organization before it locks the task.
 func liveOrg(ctx context.Context, q *queries.Queries, orgID uuid.UUID) (bool, error) {
 	live, err := q.HoldOrganization(ctx, orgID)

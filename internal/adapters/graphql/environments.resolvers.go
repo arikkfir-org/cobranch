@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/repos"
 	"github.com/google/uuid"
 )
@@ -41,6 +42,23 @@ func (r *environmentResolver) Objects(ctx context.Context, obj *Environment) ([]
 		return nil, fail(ctx, err, "environment", "listing the environment's objects")
 	}
 	return mapAll(list, environmentObject), nil
+}
+
+// Releases is the resolver for the releases field.
+func (r *environmentResolver) Releases(ctx context.Context, obj *Environment) ([]*EnvironmentRelease, error) {
+	v, repoID, err := codeRepo(ctx, obj.RepositoryID)
+	if err != nil {
+		return nil, err
+	}
+	environmentID, err := parseID(ctx, obj.ID, "environment")
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.Code.EnvironmentReleases(ctx, v, repoID, environmentID)
+	if err != nil {
+		return nil, fail(ctx, err, "environment", "listing the environment's releases")
+	}
+	return mapAll(list, environmentRelease), nil
 }
 
 // Deliveries is the resolver for the deliveries field.
@@ -180,6 +198,42 @@ func (r *repositoryResolver) Delivery(ctx context.Context, obj *Repository, numb
 	return delivery(d), nil
 }
 
+// DeliveryRoots is the resolver for the deliveryRoots field.
+func (r *repositoryResolver) DeliveryRoots(ctx context.Context, obj *Repository, number int) ([]*DeliveryRoot, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.Code.DeliveryRoots(ctx, v, repoID, int64(number))
+	switch {
+	case errors.Is(err, repos.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, fail(ctx, err, "repository", "reading the delivery's roots")
+	}
+	return mapAll(list, deliveryRoot), nil
+}
+
+// DeliveryLogs is the resolver for the deliveryLogs field.
+func (r *repositoryResolver) DeliveryLogs(ctx context.Context, obj *Repository, number int, fromLine *int, lineCount *int) ([]*DeliveryLog, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	lines, err := code.NewLineRange(fromLine, lineCount)
+	if err != nil {
+		return nil, fail(ctx, err, "repository", "reading the delivery's logs")
+	}
+	list, err := r.Code.DeliveryLogs(ctx, v, repoID, int64(number), lines)
+	switch {
+	case errors.Is(err, repos.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, fail(ctx, err, "repository", "reading the delivery's logs")
+	}
+	return mapAll(list, deliveryLog), nil
+}
+
 // ArchivedBranchDeliveries is the resolver for the archivedBranchDeliveries field.
 func (r *repositoryResolver) ArchivedBranchDeliveries(ctx context.Context, obj *Repository, id string, first int, after *string, kinds []DeliveryKind) (*DeliveryPage, error) {
 	v, repoID, err := repoOf(ctx, obj)
@@ -218,6 +272,28 @@ func (r *repositoryResolver) DeliveryTargets(ctx context.Context, obj *Repositor
 		return nil, fail(ctx, err, "repository", "listing the targets")
 	}
 	return mapAll(list, deliveryTarget), nil
+}
+
+// DeliveryLog is the resolver for the deliveryLog field.
+func (r *subscriptionResolver) DeliveryLog(ctx context.Context, repositoryID string, number int, after *string) (<-chan *DeliveryLogEvent, error) {
+	v, repoID, err := codeRepo(ctx, repositoryID)
+	if err != nil {
+		return nil, err
+	}
+	counts, err := streamCursor(ctx, after)
+	if err != nil {
+		return nil, err
+	}
+	streamCtx, closeStream, err := openStream(ctx)
+	if err != nil {
+		return nil, err
+	}
+	events, err := r.Code.FollowDeliveryLog(streamCtx, v, repoID, int64(number), counts)
+	if err != nil {
+		closeStream()
+		return nil, fail(ctx, err, "delivery", "following the delivery")
+	}
+	return shownEvents(streamCtx, events, closeStream, deliveryLogEvent, "delivery"), nil
 }
 
 // Environment returns EnvironmentResolver implementation.

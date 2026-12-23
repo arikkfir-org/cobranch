@@ -8,9 +8,10 @@ import { icon } from "./icons.js";
 import { frame, pageHeading } from "./layout.js";
 import { drawAgain, followLists, readTagged } from "./live.js";
 import { crumbsOf, subjectOf, visibilities, visibilityTag, visiting } from "./organization.js";
+import { busyUntil, readStore } from "./reads.js";
 import { go, render } from "./router.js";
-import { remember } from "./sidebar.js";
 import { base, carried, config, setCarried } from "./state.js";
+import { countTabs } from "./tabs.js";
 
 // A repository's slug in a form: 1 to 100 lowercase letters, digits, dots, underscores and hyphens, from a letter
 // or digit. The API refuses the rest: a slug ending in .git, and the organization's own pages.
@@ -29,9 +30,10 @@ const repoSubject = (org, repo, orgCan) => privateSubject("repo:" + org.slug + "
 // above it (a page about one branch, commit or run shows its own instead); its crumbs name it in the breadcrumbs after
 // the repository, and its subject the conversation the pane shows (lib/pane.js); its count(ctx), when it has one,
 // answers how many its tab holds, which the tab shows once it arrives. A page follows the lists it read with
-// ctx.follow(path, tag), and draws itself again, with the tabs' counts, once one changes or is gone (lib/live.js). Any
-// other route opens the repository's branches, its first tab. Opening one of its pages puts the repository first in
-// the sidebar's Repositories.
+// ctx.follow(path, tag), and draws itself again, with the tabs' counts, once one changes or is gone (lib/live.js); one
+// that shows only some of a list follows it with ctx.follow(path, tag, same), and is drawn again only once same(data)
+// answers false for the list as it is then. Any
+// other route opens the repository's branches, its first tab.
 export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, sub, rest) {
   let repo;
   try {
@@ -52,42 +54,35 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   const tabOf = pageModule && pageModule.under !== undefined ? pageModule.under : sub;
   if (!tabs.some(([t]) => t === tabOf) || (pageModule.accepts && !pageModule.accepts(rest))) return go("/" + org.slug + "/" + repo.slug, true);
   const root = base + org.slug + "/" + repo.slug;
-  remember(org, "repos", { key: repo.slug, label: repo.slug, href: root, code: true, icon: "folder-git-2" });
   const path = "/orgs/" + org.slug + "/repos/" + repo.slug;
   const at = repoLinks(org, repo);
   const ctx = { org, repo, path, at, rest, can, orgCan, root };
-  const counts = [];
-  const tab = ([t, m]) => {
-    const el = h("a", { class: "tab", href: root + (t ? "/" + t : ""), "data-nav": "", "aria-current": t === tabOf ? "page" : null }, m.nav.label);
-    // A count that fails to arrive leaves its tab as it was.
-    const count = () => Promise.resolve(m.count(ctx)).then((n) => {
-      el.querySelector(".tab-count")?.remove();
-      if (n) el.append(h("span", { class: "tab-count" }, String(n)));
-    }, () => {});
-    if (m.count) {
-      counts.push(count);
-      count();
-    }
-    return el;
-  };
   const visibility = visibilities[repo.visibility];
   const headed = pageModule.heading === undefined || (typeof pageModule.heading === "function" ? pageModule.heading(rest) : pageModule.heading);
+  const tabLinks = headed ? tabs.map(([t, m]) => [h("a", { class: "tab", href: root + (t ? "/" + t : ""), "data-nav": "", "aria-current": t === tabOf ? "page" : null }, m.nav.label), m]) : [];
+  // A tab's count draws at once as it was read last, none for 0, and a count that fails to arrive leaves it so; a page
+  // without the heading reads none.
+  const counted = countTabs(tabLinks.filter(([, m]) => m.count).map(([a, m]) => [a, () => Promise.resolve(m.count(ctx)).then((n) => n || null)]));
   const clone = h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: () => cloneMenu(clone, org, repo, can("repo.push")) },
     "Clone", icon("chevron-down"));
-  // The heading says how many mirrors the repository has, once it has any, and links to them. Each draw counts them
-  // and follows their list with the page's, so the count changes as they do; a count that fails to arrive leaves the
-  // heading as it was.
+  // The heading says how many mirrors the repository has, once it has any, and links to them: at once as it counted
+  // them last (mirrorCounts), then as each draw counts them again, following their list with the page's, so the count
+  // changes as they do; a count that fails to arrive leaves the heading as it was.
   const mirrored = h("a", { class: "tag tone-neutral", href: root + "/settings/mirrors", "data-nav": "", hidden: true, title: "Exact copies of this repository on other Git hosts" });
   const mirrorList = path + "/mirrors";
-  const countMirrors = (follow) => readTagged(mirrorList).then(({ data, tag }) => {
-    mirrored.textContent = plural(data.mirrors.length, "mirror");
-    mirrored.hidden = !data.mirrors.length;
+  const showMirrors = (n) => {
+    mirrored.textContent = plural(n, "mirror");
+    mirrored.hidden = !n;
+  };
+  if (mirrorCounts.entry(mirrorList)?.value !== undefined) showMirrors(mirrorCounts.entry(mirrorList).value);
+  const countMirrors = (follow) => mirrorCounts.read(mirrorList, () => readTagged(mirrorList).then(({ data, tag }) => {
     follow(mirrorList, tag);
-  }, () => {});
+    return data.mirrors.length;
+  }), true, showMirrors);
   // A public repository's Tag says so in the tone and icon its lists give it; a private or an internal one's is quiet.
   const visibilityShown = repo.visibility === "public" ? visibilityTag("public") : h("span", { class: "tag tone-neutral", title: visibility.title }, visibility.name);
   const head = headed ? pageHeading({ title: repo.name, tag: [visibilityShown, mirrored],
-    description: repo.description, actions: clone, tabs: tabs.map(tab) }) : null;
+    description: repo.description, actions: clone, tabs: tabLinks.map(([a]) => a) }) : null;
   const main = frame({ org, can: orgCan, part: "repos", crumbs: [orgCrumb, { label: repo.slug, href: root }, ...crumbsOf(pageModule, ctx)],
     subject: subjectOf(pageModule, ctx, repoSubject(org, repo, orgCan)), head });
   const error = h("p", { class: "alert", hidden: true });
@@ -98,7 +93,8 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   }
   const still = () => main.isConnected;
   // draw draws the page's sections, then follows the lists they read; a page drawn again counts its tabs again too, and
-  // one whose repository is gone meanwhile shows the route anew, which says so. A list the page follows once drawn (its
+  // one whose repository is gone meanwhile shows the route anew, which says so, as one that follows the repository itself
+  // always does, since its heading shows it too. A list the page follows once drawn (its
   // filter typed, which reads its first page anew) takes the place of the one it followed at that path, whatever its
   // query, and the page follows them anew; one a page drawn since follows is no longer its own, and is dropped.
   let drawing = 0;
@@ -107,27 +103,35 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
     const lists = new Map();
     let drawn = false;
     const followAll = () => followLists([...lists.values()], still,
-      () => drawAgain(() => draw(true).catch((err) => { if (err.status !== 404) throw err; render(); }), still), { gone: true });
-    const follow = (path, tag) => {
+      () => drawAgain(() => lists.has(path) ? render() : draw(true).catch((err) => { if (err.status !== 404) throw err; render(); }), still), { gone: true });
+    const follow = (path, tag, same) => {
       const at = path.split("?")[0];
       if (!tag || generation !== drawing || (lists.get(at)?.[0] === path && lists.get(at)[1] === tag)) return;
-      lists.set(at, [path, tag]);
+      // A change the page asks past still counts the tabs again, in place: a branch pushed while its files show.
+      lists.set(at, [path, tag, same && ((data) => same(data) && (counted.again(), true))]);
       if (drawn) followAll();
     };
-    if (headed && !visiting(org)) countMirrors(follow); // a visitor reads no mirror
+    const mirrorsCounted = headed && !visiting(org); // a visitor reads no mirror
+    const settled = counted.settled && (!mirrorsCounted || mirrorCounts.settled(mirrorList));
+    const mirrorsRead = mirrorsCounted ? countMirrors(follow) : null;
+    // A repository's first page keeps its heading hidden until its counts were read, so it draws once, with them.
+    if (!again && head) busyUntil(head, settled, [...counted.reads, mirrorsRead].filter(Boolean));
     const sections = await pageModule.default({ ...ctx, fail, follow });
     if (!still() || generation !== drawing) return;
     main.replaceChildren(error, ...sections.filter(Boolean));
-    if (again) counts.forEach((count) => count());
+    if (again) counted.again();
     drawn = true;
     if (lists.size) followAll();
   };
   await draw(false);
 }
 
+// mirrorCounts holds how many mirrors each repository had when its heading last counted them, by their list's API path.
+const mirrorCounts = readStore(0);
+
 // repoLinks makes the links of a repository's code: to the history of a ref, through every parent or along first
 // parents, or of a path in it, to a branch's page and to one of its tabs (lib/branches.js branchTabs), to an archived branch's page and to one of its tabs, to a commit, to the runs at a commit, to a run, to an
-// environment, to a directory or a file at a ref, and to a file's bytes, which the REST API serves.
+// environment, to one of its deliveries, to a directory or a file at a ref, and to a file's bytes, which the REST API serves.
 export function repoLinks(org, repo) {
   const root = base + org.slug + "/" + repo.slug;
   const parts = (...names) => names.filter(Boolean).join("/").split("/").map(encodeURIComponent).join("/");
@@ -140,6 +144,7 @@ export function repoLinks(org, repo) {
     runs: (sha) => root + "/runs" + (sha ? "?" + new URLSearchParams({ q: sha.slice(0, 7) }) : ""),
     run: (number) => root + "/runs/" + number,
     environment: (id) => root + "/environments/" + id,
+    delivery: (environmentID, number) => root + "/environments/" + environmentID + "/" + number,
     tree: (ref, path) => root + "/tree/" + parts(ref, path),
     blob: (ref, path) => root + "/blob/" + parts(ref, path),
     raw: (commit, path, download) => config.restURL + "/v1/orgs/" + org.slug + "/repos/" + repo.slug + "/raw?" +

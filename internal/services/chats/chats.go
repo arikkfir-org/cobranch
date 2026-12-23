@@ -1,14 +1,18 @@
 // Package chats holds the chats on branches and issues: every branch carries a chat of threads of Markdown messages, a
 // thread perhaps anchored to lines of a file at a commit, which its viewers follow live
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Branch chats"), and an
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Branch chats"), and an
 // issue's comments are a chat of its own, whose threads point at no file
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "Comments"). Beside them, each
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "Comments"). Beside them, each
 // person has a private conversation, a chat only they read, about their organization, each of its repositories and
-// each of its agents (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/conversations.md).
+// each of its agents (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/conversations.mdx).
 package chats
 
 import (
+	"cmp"
 	"errors"
+	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -70,6 +74,10 @@ type Subject struct {
 	Branch string
 	// Head is the object that branch is at; empty for a repository without it.
 	Head string
+	// HeadAuthorID and HeadPusherID are who is behind the commit the branch is at: its author's principal and the
+	// pusher who first brought it, whose approvals of it don't count and who settle its review comments; uuid.Nil
+	// where there is none, and for any other chat.
+	HeadAuthorID, HeadPusherID uuid.UUID
 	// Archived is whether the branch is archived, which its ID then names rather than its name.
 	Archived bool
 	// IssueID is the issue's; uuid.Nil for any other chat.
@@ -130,6 +138,44 @@ func (s Subject) Private() bool {
 	return s.ConversationID != uuid.Nil
 }
 
+// MessagePath is the address of message m on the Console's page that shows the subject's chat, from the Console's
+// root: the branch's page, on Files changed for a thread on lines, which the diff shows beside them; the archived
+// branch's, by its ID, since its name is free for another; the issue's; the organization's or the repository's page
+// for a conversation about it, the agent's for one with it. The fragment #message- and m's ID ends it, which that page
+// opens: the conversation pane opens at m, and a diff that shows m's thread opens it there too.
+func (s Subject) MessagePath(m Message) string {
+	org := url.PathEscape(s.OrgSlug)
+	var page string
+	switch s.Kind() {
+	case KindIssue:
+		page = org + "/issues/" + url.PathEscape(cmp.Or(s.IssueIdentifier, strconv.Itoa(s.Number)))
+	case KindOrganization:
+		page = org
+	case KindRepository:
+		page = org + "/" + url.PathEscape(s.RepoSlug)
+	case KindAgent:
+		page = org + "/agents/" + s.AgentID.String()
+	default:
+		page = org + "/" + url.PathEscape(s.RepoSlug) + "/branches/" + pathOf(s.Branch)
+		if s.Archived {
+			page = org + "/" + url.PathEscape(s.RepoSlug) + "/archived/" + s.BranchID.String()
+		}
+		if m.ThreadAnchored {
+			page += "?tab=changes"
+		}
+	}
+	return page + "#message-" + m.ID.String()
+}
+
+// pathOf is name as the Console's addresses write it: each of its parts escaped, separated by /.
+func pathOf(name string) string {
+	parts := strings.Split(name, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	return strings.Join(parts, "/")
+}
+
 // conversationNamespace is the namespace of the conversations' IDs.
 var conversationNamespace = uuid.MustParse("6b9a3f5e-2c4d-4e1a-9f0b-8d7c6e5a4b3c")
 
@@ -148,6 +194,9 @@ func ConversationID(owner, orgID, repoID, agentID uuid.UUID) uuid.UUID {
 // the branch moves on. A review's comments are anchored threads too, so the code package holds it.
 type Anchor = code.Anchor
 
+// Position is where a thread's lines are in its branch's diff now, as the code package places them.
+type Position = code.Position
+
 // Thread is one of a chat's threads, with its messages in the order they were posted.
 type Thread struct {
 	ID     uuid.UUID
@@ -155,6 +204,9 @@ type Thread struct {
 	// Outdated is whether the branch has moved on from the commit its anchor names, or for a review's comment from the
 	// commit the review reviewed, whose diff it may anchor at its base; false without an anchor.
 	Outdated bool
+	// Position is where its anchor's lines are in the branch's diff now: at its head, or at its base for lines the
+	// branch removes; nil once the branch shows them no longer, and without an anchor.
+	Position *Position
 	// ReviewID names the review the thread is a comment of, which opened it; nil for a thread started in the chat, and
 	// once its review is gone.
 	ReviewID *uuid.UUID
@@ -177,6 +229,11 @@ type Thread struct {
 type Message struct {
 	ID       uuid.UUID
 	ThreadID uuid.UUID
+	// ThreadAnchored is whether its thread is on lines of a file, beside which its URL opens it.
+	ThreadAnchored bool
+	// URL is where the Console opens it (Subject.MessagePath), under the installation's Console URL, or from the root
+	// of the Console's host when it names none.
+	URL string
 	// Body is its Markdown; empty once it is deleted.
 	Body string
 	// HTML is its body rendered as the code browsing design renders a README, its relative links leading to the
@@ -198,6 +255,9 @@ type Message struct {
 	// Artifact is the artifact of the organization it names, which the conversation draws as a card that opens it; nil
 	// for none, and once the artifact is deleted.
 	Artifact *ArtifactRef
+	// ReviewID is the review that sent it as its reply to the thread; nil for a message posted on its own, for a
+	// review's comment, whose thread names the review instead, and once the review is gone.
+	ReviewID *uuid.UUID
 	// Version counts its changes from 1: it is its ETag, which an edit or a deletion names.
 	Version int64
 }

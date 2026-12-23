@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/secrets"
 )
@@ -33,15 +34,46 @@ func DeliveryAnnotation(target string) string {
 // Sync is whether an environment's cluster holds its branch's newest commit.
 type Sync string
 
-// The syncs: Synced once a delivery of the branch's head succeeded, Out of sync while a newer commit waits or a
-// delivery failed.
+// The syncs: Synced once a delivery of the branch's head succeeded, Out of sync while a newer commit waits, the
+// cluster drifted or a failed delivery waits for its next try, and SyncError once its deliveries failed too often and
+// nothing tries again.
 const (
 	Synced    Sync = "synced"
 	OutOfSync Sync = "out_of_sync"
+	SyncError Sync = "error"
 )
 
+// State is where an environment's reconciliation stands
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.mdx, "The state
+// machine").
+type State string
+
+// The states: InSync while the cluster holds the branch's head as rendered, as last compared; Drift while it doesn't,
+// as a newer commit waits, someone changed the cluster, or a failed delivery waits for its next try; InError once
+// Cobranch gave up, until a new commit or a member's Sync now; and StatePaused while a member paused it, whatever else
+// it is.
+const (
+	InSync      State = "sync"
+	Drift       State = "drift"
+	InError     State = "error"
+	StatePaused State = "paused"
+)
+
+// StateOf is the state of an environment whose sync is sync, paused or not.
+func StateOf(sync Sync, paused bool) State {
+	switch {
+	case paused:
+		return StatePaused
+	case sync == Synced:
+		return InSync
+	case sync == SyncError:
+		return InError
+	}
+	return Drift
+}
+
 // Health is an environment's health: the worst of its objects', by the kstatus rules
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Health and revision").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Health and revision").
 // Unknown until a delivery reads it.
 type Health string
 
@@ -65,8 +97,10 @@ const (
 	Teardown      DeliveryKind = "teardown"
 )
 
-// DeliveryTrigger is what queued a delivery: a push to its branch or into the default branch, a member's redelivery,
-// resuming its environment, or the controller's schedule, which resyncs environments and tries failed teardowns again.
+// DeliveryTrigger is what queued a delivery: a push to its branch or into the default branch, a member's redelivery
+// (Sync now), resuming its environment, the controller's schedule, which tears down environments nothing gives a
+// branch any more, drift, when the schedule found the cluster differing from the environment's render, or a retry,
+// the next try after a delivery that failed.
 type DeliveryTrigger string
 
 // The triggers of deliveries.
@@ -75,10 +109,12 @@ const (
 	TriggeredByRedeliver DeliveryTrigger = "redeliver"
 	TriggeredByResume    DeliveryTrigger = "resume"
 	TriggeredBySchedule  DeliveryTrigger = "schedule"
+	TriggeredByDrift     DeliveryTrigger = "drift"
+	TriggeredByRetry     DeliveryTrigger = "retry"
 )
 
 // DeliveryState is where a delivery stands (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/
-// delivery.md, "A delivery's life").
+// delivery.mdx, "A delivery's life").
 type DeliveryState string
 
 // The states of a delivery. A superseded one is Cancelled, saying by which; a teardown is Deleting while it waits for
@@ -100,11 +136,18 @@ func (s DeliveryState) Active() bool {
 }
 
 // Environment is a target and a live branch: where the branch delivers, and what the target's cluster holds of it.
+// One whose target delivers tags has no branch, and is the one environment every tag of the target delivers to.
 type Environment struct {
 	ID uuid.UUID
 	// Target is the target's principal, named as the target.
 	Target Principal
 	Branch string
+	// Tag is the tag an environment that delivers tags, which has no Branch, was last given; the push that makes it gives
+	// its first.
+	Tag string
+	// Candidate is the merge queue's candidate whose hidden branch Branch is; nil for any other branch, and for a
+	// visitor.
+	Candidate *CandidateRef
 	// ClusterSecretID is the ID of the secret that holds the cluster's kubeconfig; nil for the installation's own cluster.
 	ClusterSecretID *uuid.UUID
 	// ClusterName is that secret's name, for a viewer who may manage it; empty otherwise.
@@ -119,9 +162,19 @@ type Environment struct {
 	Revision string
 	SyncedAt *time.Time
 	Sync     Sync
-	Health   Health
+	// State is where its reconciliation stands, which Sync and Paused decide.
+	State State
+	// FailureReason is why its last delivery failed, while it is in error or waits to try again; empty otherwise.
+	FailureReason string
+	// RetryAt is when its failed delivery is tried again; nil when none is due.
+	RetryAt *time.Time
+	// ObservedAt is when it was last compared with its cluster, or delivered; nil before either.
+	ObservedAt *time.Time
+	Health     Health
 	// Paused environments take no delivery until resumed.
-	Paused    bool
+	Paused bool
+	// DryRun is whether it is in dry mode: its deliveries observe its roots and apply nothing.
+	DryRun    bool
 	CreatedAt time.Time
 	// Version counts its changes from 1: with a digest of how it reads, its ETag.
 	Version int64
@@ -129,10 +182,19 @@ type Environment struct {
 	Latest *Delivery
 }
 
-// Render is a root a delivery renders: how, helm, kustomize or manifests, and the directory, its variables expanded.
+// Render is a root a delivery renders: how, helm, kustomize or manifests, and the directory, its variables expanded,
+// or for a Helm root whose chart isn't the commit's, that chart.
 type Render struct {
 	Kind string
 	Path string
+	// Chart is the chart a Helm root installs from a chart repository or a registry, nil for a chart of the commit.
+	Chart *RenderChart
+}
+
+// RenderChart is a chart of a chart repository or a registry: its name there, or its oci:// address, the chart
+// repository's address, empty for a registry's chart, and its version as the file names it: exact or a range.
+type RenderChart struct {
+	Name, Repository, Version string
 }
 
 // EnvironmentObject is an object an environment holds, in the order its last apply applied it, with its health as
@@ -148,6 +210,8 @@ type EnvironmentObject struct {
 	CreatedAt *time.Time
 	// DeliveryNumber is the number of the delivery whose apply recorded it; 0 once that delivery is gone.
 	DeliveryNumber int64
+	// Root is the name of the root whose apply last held it; empty for one applied before roots applied apart.
+	Root string
 }
 
 // DeliveryTarget is a target the default branch's /cobranch.yaml declares, with the name of its cluster's secret for a
@@ -172,9 +236,11 @@ type Delivery struct {
 	// Number counts the repository's deliveries from 1.
 	Number        int64
 	EnvironmentID uuid.UUID
-	// Target and Branch name its environment.
+	// Target and Branch name its environment; Tag is the tag it delivers instead, for an environment that delivers
+	// tags and has no branch.
 	Target string
 	Branch string
+	Tag    string
 	Kind   DeliveryKind
 	// SHA is the commit it delivers; empty for a teardown.
 	SHA string
@@ -184,8 +250,13 @@ type Delivery struct {
 	// PushID is the push that queued it, for one a push queued.
 	PushID *uuid.UUID
 	State  DeliveryState
-	// Reason says why it waits, failed or was cancelled.
+	// Reason says why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change.
 	Reason string
+	// StartProblem is its start, which the controller tried and failed and tries again, while it is queued; nil
+	// without one.
+	StartProblem *jobs.StartProblem
+	// DryRun is whether it observes its roots and applies nothing, as its environment's dry mode had it.
+	DryRun bool
 	// StartedBy is who redelivered it, resumed its environment or started it from Waiting; nil for one a push queued
 	// that never waited.
 	StartedBy *Principal
@@ -226,6 +297,9 @@ type EnvironmentStore interface {
 	Environment(ctx context.Context, repoID, id uuid.UUID) (Environment, error)
 	// EnvironmentObjects lists what a live environment holds, in order: repos.ErrNotFound without it.
 	EnvironmentObjects(ctx context.Context, repoID, environmentID uuid.UUID) ([]EnvironmentObject, error)
+	// EnvironmentReleases lists the Helm releases a live environment holds, by namespace and name: repos.ErrNotFound
+	// without it.
+	EnvironmentReleases(ctx context.Context, repoID, environmentID uuid.UUID) ([]EnvironmentRelease, error)
 	// Deliveries lists at most limit of a live environment's deliveries of kinds (every kind when it is empty), newest
 	// first, numbered before before (0 for the newest): repos.ErrNotFound without the environment.
 	Deliveries(ctx context.Context, repoID, environmentID uuid.UUID, kinds []DeliveryKind, before int64, limit int) ([]Delivery, error)
@@ -239,6 +313,9 @@ type EnvironmentStore interface {
 	ClusterSecrets(ctx context.Context, repoID uuid.UUID, ids []uuid.UUID) ([]ClusterSecret, error)
 	// Delivery finds one of the repository's deliveries by number, or repos.ErrNotFound.
 	Delivery(ctx context.Context, repoID uuid.UUID, number int64) (Delivery, error)
+	// DeliveryRoots lists the roots of the repository's delivery with the number, in the order it planned them; none
+	// before it planned them, or without it.
+	DeliveryRoots(ctx context.Context, repoID uuid.UUID, number int64) ([]DeliveryRoot, error)
 	// Redeliver queues, for actor, a delivery of the head of a live environment's branch, superseding its deliveries
 	// that haven't started applying, in one transaction that appends event delivery.redelivered: repos.ErrNotFound
 	// without it, ErrEnvironmentPaused while it is paused.
@@ -254,9 +331,10 @@ type EnvironmentStore interface {
 	// StartDelivery queues a waiting delivery for actor, in one transaction that appends event delivery.started:
 	// repos.ErrNotFound without it, ErrDeliveryNotWaiting when it doesn't wait.
 	StartDelivery(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, number int64) (Delivery, error)
-	// KeepRender keeps a rendering delivery's render, once: ErrDeliveryNotRendering when it doesn't render, or has
+	// KeepRender keeps a rendering delivery's render, once, or with root that of the one of its roots root names,
+	// while that root runs: ErrDeliveryNotRendering when it doesn't render, runs no such root, or has
 	// one.
-	KeepRender(ctx context.Context, deliveryID uuid.UUID, manifests []byte) error
+	KeepRender(ctx context.Context, deliveryID uuid.UUID, root string, manifests []byte) error
 }
 
 // Environments lists the repository's live environments, by target and then branch, those of branch alone when it is
@@ -317,6 +395,30 @@ func (s *Service) EnvironmentObjects(ctx context.Context, v Viewer, repoID, envi
 	return list, nil
 }
 
+// EnvironmentReleases lists the Helm releases one of the repository's live environments holds, by namespace and name,
+// with the notes their charts rendered; it takes repo.read. An environment that isn't there is repos.ErrNotFound, and
+// a visitor reads none: notes are what a chart chose to print, which may hold what its values hold.
+func (s *Service) EnvironmentReleases(ctx context.Context, v Viewer, repoID, environmentID uuid.UUID) ([]EnvironmentRelease, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.EnvironmentReleases")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", environmentID.String()))
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
+		return nil, recordFailure(span, "reading the environment's releases", err)
+	}
+	if _, err := s.store.Environment(ctx, repoID, environmentID); err != nil {
+		return nil, recordFailure(span, "reading the environment's releases", err)
+	}
+	if visiting {
+		return nil, nil // before the store's read, which a visitor's role may not make: their table is closed to visitors
+	}
+	list, err := s.store.EnvironmentReleases(ctx, repoID, environmentID)
+	if err != nil {
+		return nil, recordFailure(span, "reading the environment's releases", err)
+	}
+	return list, nil
+}
+
 // DeliveryTargets lists the targets the repository's default branch's /cobranch.yaml declares, in its order, each with
 // its cluster's secret's name for a viewer who may manage it; it takes repo.read. A visitor reads none of their clusters,
 // which stay private.
@@ -357,14 +459,15 @@ func (s *Service) DeliveryTargets(ctx context.Context, v Viewer, repoID uuid.UUI
 
 // readEnvironments makes envs what v reads of them: for a member, each with its cluster's secret named where v may
 // manage it (nameEnvironmentClusters); for a visitor, each without the cluster its target names, which stays private
-// (the public access design, "What a visitor reads"), and with its newest delivery as visitorDeliveries has it.
+// (the public access design, "What a visitor reads"), without why its last delivery failed, which a delivery's reason
+// says, and with its newest delivery as visitorDeliveries has it.
 func (s *Service) readEnvironments(ctx context.Context, v Viewer, repoID uuid.UUID, visiting bool, envs []Environment) error {
 	if !visiting {
 		return s.nameEnvironmentClusters(ctx, v, repoID, envs)
 	}
 	var latest []*Delivery
 	for i := range envs {
-		envs[i].ClusterSecretID = nil
+		envs[i].ClusterSecretID, envs[i].FailureReason = nil, ""
 		if envs[i].Latest != nil {
 			latest = append(latest, envs[i].Latest)
 		}
@@ -380,7 +483,7 @@ func (s *Service) readEnvironments(ctx context.Context, v Viewer, repoID uuid.UU
 func (s *Service) visitorDeliveries(ctx context.Context, repoID uuid.UUID, deliveries []*Delivery) error {
 	reached := map[string]bool{}
 	for _, d := range deliveries {
-		d.Reason = ""
+		d.Reason, d.StartProblem = "", nil
 		if d.Subject == "" {
 			continue
 		}
@@ -613,10 +716,12 @@ func (s *Service) StartDelivery(ctx context.Context, v Viewer, repoID uuid.UUID,
 	return d, nil
 }
 
-// UploadRender keeps the render of one of the repository's deliveries, which its render pod uploads with the
-// delivery's own token: ErrForbidden under any other credential, ErrRenderTooLarge past MaxRender, and
-// ErrDeliveryNotRendering when the delivery doesn't render, or has its render already. The controller applies it.
-func (s *Service) UploadRender(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, manifests []byte) error {
+// UploadRender keeps the render of one of the repository's deliveries' roots, the one root names, which its pod
+// uploads with the delivery's own token: ErrForbidden under any other credential, ErrRenderTooLarge past MaxRender,
+// and ErrDeliveryNotRendering when the delivery doesn't render, runs no such root, or has that render already. The
+// controller applies it. Without root it keeps the delivery's whole render, as the one pod of a delivery an older
+// version's controller started uploads it.
+func (s *Service) UploadRender(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, root string, manifests []byte) error {
 	ctx, span := tracer.Start(ctx, "code.Service.UploadRender")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.delivery.number", number),
@@ -634,7 +739,7 @@ func (s *Service) UploadRender(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	if len(manifests) > MaxRender {
 		return recordFailure(span, "uploading the render", ErrRenderTooLarge)
 	}
-	if err := s.store.KeepRender(ctx, d.ID, manifests); err != nil {
+	if err := s.store.KeepRender(ctx, d.ID, root, manifests); err != nil {
 		return recordFailure(span, "uploading the render", err)
 	}
 	return nil

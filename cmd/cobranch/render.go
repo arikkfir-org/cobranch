@@ -24,7 +24,7 @@ import (
 )
 
 // renderUsage is what `cobranch render` takes: its input, as flags, since it is a one-off command.
-const renderUsage = "usage: cobranch render --target <target> --branch <branch> --commit <sha> [--namespace <namespace>] [--dir <checkout>] [--repository <slug>] [--organization <slug>] [--kube-version <v1.33.0>] [--api-versions <group/version,...>]"
+const renderUsage = "usage: cobranch render --target <target> (--branch <branch> | --tag <tag>) --commit <sha> [--namespace <namespace>] [--root <name>] [--dir <checkout>] [--repository <slug>] [--organization <slug>]"
 
 // errUsage is a command line `cobranch render` doesn't take.
 var errUsage = errors.New(renderUsage)
@@ -50,7 +50,7 @@ func runRender(ctx context.Context, args []string, stdout, stderr io.Writer) int
 
 // renderFlags are `cobranch render`'s flags.
 type renderFlags struct {
-	dir, target, namespace, branch, commit, repository, organization, kubeVersion, apiVersions string
+	dir, target, namespace, root, branch, tag, commit, repository, organization string
 }
 
 // parseRenderFlags reads args, or errUsage.
@@ -61,13 +61,13 @@ func parseRenderFlags(args []string) (renderFlags, error) {
 	set.StringVar(&f.dir, "dir", ".", "the repository's checkout")
 	set.StringVar(&f.target, "target", "", "the target to render for")
 	set.StringVar(&f.namespace, "namespace", "", "the environment's namespace, rather than the checkout's target's")
+	set.StringVar(&f.root, "root", "", "the name of the one root to render, of those an environment delivers, rather than every root of the checkout's target")
 	set.StringVar(&f.branch, "branch", "", "the branch delivered")
+	set.StringVar(&f.tag, "tag", "", "the tag delivered, by an environment that delivers tags and no branch")
 	set.StringVar(&f.commit, "commit", "", "the commit delivered")
 	set.StringVar(&f.repository, "repository", "", "the repository's slug")
 	set.StringVar(&f.organization, "organization", "", "the organization's slug")
-	set.StringVar(&f.kubeVersion, "kube-version", "", "the target cluster's Kubernetes version")
-	set.StringVar(&f.apiVersions, "api-versions", "", "API versions the target cluster serves, comma-separated")
-	if err := set.Parse(args); err != nil || set.NArg() > 0 || f.target == "" || f.branch == "" || f.commit == "" {
+	if err := set.Parse(args); err != nil || set.NArg() > 0 || f.target == "" || (f.branch == "") == (f.tag == "") || f.commit == "" {
 		return f, errUsage
 	}
 	return f, nil
@@ -91,16 +91,18 @@ func renderCheckout(ctx context.Context, args []string, stdout io.Writer) error 
 	if err != nil {
 		return fmt.Errorf("planning: %w", err)
 	}
-	plan, err := delivery.PlanFor(d.Roots, target, delivery.Context{
-		Branch: f.branch, Commit: f.commit, Repository: f.repository, Organization: f.organization})
+	c := delivery.Context{Branch: f.branch, Tag: f.tag, Commit: f.commit, Repository: f.repository, Organization: f.organization}
+	plan, err := delivery.PlanFor(d.Roots, target, c)
+	if f.root != "" {
+		plan, err = delivery.PlanRoot(d.Roots, target, c, f.root)
+	}
 	if err != nil {
 		return fmt.Errorf("planning: %w", err)
 	}
-	opts := render.Options{KubeVersion: f.kubeVersion}
-	if f.apiVersions != "" {
-		opts.APIVersions = strings.Split(f.apiVersions, ",")
+	if f.root != "" && plan.Roots[0].Kind == delivery.Helm {
+		return fmt.Errorf("planning: root %s is a Helm root, which installs as a release and renders nothing", f.root)
 	}
-	out, err := render.Render(ctx, f.dir, plan, opts)
+	out, err := render.Render(ctx, f.dir, plan)
 	if err != nil {
 		return fmt.Errorf("rendering: %w", err)
 	}
@@ -160,11 +162,11 @@ func upload(ctx context.Context, renderCfg config.Render, render []byte, stdout 
 	return nil
 }
 
-// renderTarget is the target f renders for: the one f names with the namespace f names, or the checkout's target of
-// that name without one.
+// renderTarget is the target f renders for: the one f names with the namespace f names, an environment when f names
+// one root of it, or the checkout's target of that name without a namespace.
 func renderTarget(d code.DeliverySettings, f renderFlags) (code.Target, error) {
 	if f.namespace != "" {
-		return code.Target{Name: f.target, Namespace: f.namespace}, nil
+		return code.Target{Name: f.target, Namespace: f.namespace, EveryRoot: f.root != ""}, nil
 	}
 	target, err := delivery.Target(d, f.target)
 	if err != nil {

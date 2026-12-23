@@ -149,19 +149,19 @@ func (e ArchiveCause) Valid() bool {
 
 // Defines values for ArtifactAudience.
 const (
-	Organization ArtifactAudience = "organization"
-	Private      ArtifactAudience = "private"
-	Repository   ArtifactAudience = "repository"
+	ArtifactAudienceOrganization ArtifactAudience = "organization"
+	ArtifactAudiencePrivate      ArtifactAudience = "private"
+	ArtifactAudienceRepository   ArtifactAudience = "repository"
 )
 
 // Valid indicates whether the value is a known member of the ArtifactAudience enum.
 func (e ArtifactAudience) Valid() bool {
 	switch e {
-	case Organization:
+	case ArtifactAudienceOrganization:
 		return true
-	case Private:
+	case ArtifactAudiencePrivate:
 		return true
-	case Repository:
+	case ArtifactAudienceRepository:
 		return true
 	default:
 		return false
@@ -252,6 +252,42 @@ func (e ArtifactReach) Valid() bool {
 	}
 }
 
+// Defines values for AutoMergeEndedReason.
+const (
+	AutoMergeEndedReasonArchived          AutoMergeEndedReason = "archived"
+	AutoMergeEndedReasonEjected           AutoMergeEndedReason = "ejected"
+	AutoMergeEndedReasonHolderCannotMerge AutoMergeEndedReason = "holder_cannot_merge"
+	AutoMergeEndedReasonMerged            AutoMergeEndedReason = "merged"
+	AutoMergeEndedReasonMergedByHand      AutoMergeEndedReason = "merged_by_hand"
+	AutoMergeEndedReasonPushed            AutoMergeEndedReason = "pushed"
+	AutoMergeEndedReasonRefused           AutoMergeEndedReason = "refused"
+	AutoMergeEndedReasonTurnedOff         AutoMergeEndedReason = "turned_off"
+)
+
+// Valid indicates whether the value is a known member of the AutoMergeEndedReason enum.
+func (e AutoMergeEndedReason) Valid() bool {
+	switch e {
+	case AutoMergeEndedReasonArchived:
+		return true
+	case AutoMergeEndedReasonEjected:
+		return true
+	case AutoMergeEndedReasonHolderCannotMerge:
+		return true
+	case AutoMergeEndedReasonMerged:
+		return true
+	case AutoMergeEndedReasonMergedByHand:
+		return true
+	case AutoMergeEndedReasonPushed:
+		return true
+	case AutoMergeEndedReasonRefused:
+		return true
+	case AutoMergeEndedReasonTurnedOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BranchCheckKind.
 const (
 	BranchCheckKindAi               BranchCheckKind = "ai"
@@ -259,6 +295,8 @@ const (
 	BranchCheckKindApprovals        BranchCheckKind = "approvals"
 	BranchCheckKindChangesRequested BranchCheckKind = "changes_requested"
 	BranchCheckKindLinearHistory    BranchCheckKind = "linear_history"
+	BranchCheckKindReviewer         BranchCheckKind = "reviewer"
+	BranchCheckKindThreads          BranchCheckKind = "threads"
 	BranchCheckKindUpToDate         BranchCheckKind = "up_to_date"
 )
 
@@ -275,7 +313,29 @@ func (e BranchCheckKind) Valid() bool {
 		return true
 	case BranchCheckKindLinearHistory:
 		return true
+	case BranchCheckKindReviewer:
+		return true
+	case BranchCheckKindThreads:
+		return true
 	case BranchCheckKindUpToDate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BranchCheckReviewerKind.
+const (
+	Agent BranchCheckReviewerKind = "agent"
+	User  BranchCheckReviewerKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the BranchCheckReviewerKind enum.
+func (e BranchCheckReviewerKind) Valid() bool {
+	switch e {
+	case Agent:
+		return true
+	case User:
 		return true
 	default:
 		return false
@@ -303,6 +363,24 @@ func (e BranchStatus) Valid() bool {
 	case BranchStatusProcessing:
 		return true
 	case BranchStatusReady:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatPositionSide.
+const (
+	Base ChatPositionSide = "base"
+	Head ChatPositionSide = "head"
+)
+
+// Valid indicates whether the value is a known member of the ChatPositionSide enum.
+func (e ChatPositionSide) Valid() bool {
+	switch e {
+	case Base:
+		return true
+	case Head:
 		return true
 	default:
 		return false
@@ -480,6 +558,24 @@ func (e LinkedBy) Valid() bool {
 	}
 }
 
+// Defines values for MergeMethod.
+const (
+	FastForward MergeMethod = "fast_forward"
+	Merge       MergeMethod = "merge"
+)
+
+// Valid indicates whether the value is a known member of the MergeMethod enum.
+func (e MergeMethod) Valid() bool {
+	switch e {
+	case FastForward:
+		return true
+	case Merge:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PushTransport.
 const (
 	Api   PushTransport = "api"
@@ -501,6 +597,69 @@ func (e PushTransport) Valid() bool {
 	}
 }
 
+// Defines values for RepositoryObjectFormat.
+const (
+	Sha1   RepositoryObjectFormat = "sha1"
+	Sha256 RepositoryObjectFormat = "sha256"
+)
+
+// Valid indicates whether the value is a known member of the RepositoryObjectFormat enum.
+func (e RepositoryObjectFormat) Valid() bool {
+	switch e {
+	case Sha1:
+		return true
+	case Sha256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepositoryVisibility.
+const (
+	RepositoryVisibilityInternal RepositoryVisibility = "internal"
+	RepositoryVisibilityPrivate  RepositoryVisibility = "private"
+	RepositoryVisibilityPublic   RepositoryVisibility = "public"
+)
+
+// Valid indicates whether the value is a known member of the RepositoryVisibility enum.
+func (e RepositoryVisibility) Valid() bool {
+	switch e {
+	case RepositoryVisibilityInternal:
+		return true
+	case RepositoryVisibilityPrivate:
+		return true
+	case RepositoryVisibilityPublic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepositorySummaryMainStatus.
+const (
+	RepositorySummaryMainStatusFailing RepositorySummaryMainStatus = "failing"
+	RepositorySummaryMainStatusNone    RepositorySummaryMainStatus = "none"
+	RepositorySummaryMainStatusPassing RepositorySummaryMainStatus = "passing"
+	RepositorySummaryMainStatusRunning RepositorySummaryMainStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the RepositorySummaryMainStatus enum.
+func (e RepositorySummaryMainStatus) Valid() bool {
+	switch e {
+	case RepositorySummaryMainStatusFailing:
+		return true
+	case RepositorySummaryMainStatusNone:
+		return true
+	case RepositorySummaryMainStatusPassing:
+		return true
+	case RepositorySummaryMainStatusRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewState.
 const (
 	ReviewStateApproved         ReviewState = "approved"
@@ -516,6 +675,102 @@ func (e ReviewState) Valid() bool {
 	case ReviewStateChangesRequested:
 		return true
 	case ReviewStateNeutral:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewTaskState.
+const (
+	ReviewTaskStateCancelled ReviewTaskState = "cancelled"
+	ReviewTaskStateFailed    ReviewTaskState = "failed"
+	ReviewTaskStateQueued    ReviewTaskState = "queued"
+	ReviewTaskStateRunning   ReviewTaskState = "running"
+	ReviewTaskStateSucceeded ReviewTaskState = "succeeded"
+	ReviewTaskStateWaiting   ReviewTaskState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the ReviewTaskState enum.
+func (e ReviewTaskState) Valid() bool {
+	switch e {
+	case ReviewTaskStateCancelled:
+		return true
+	case ReviewTaskStateFailed:
+		return true
+	case ReviewTaskStateQueued:
+		return true
+	case ReviewTaskStateRunning:
+		return true
+	case ReviewTaskStateSucceeded:
+		return true
+	case ReviewTaskStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewerCheckState.
+const (
+	ReviewerCheckStateApproved         ReviewerCheckState = "approved"
+	ReviewerCheckStateCancelled        ReviewerCheckState = "cancelled"
+	ReviewerCheckStateCannotApprove    ReviewerCheckState = "cannot_approve"
+	ReviewerCheckStateChangesRequested ReviewerCheckState = "changes_requested"
+	ReviewerCheckStateFailed           ReviewerCheckState = "failed"
+	ReviewerCheckStateMissing          ReviewerCheckState = "missing"
+	ReviewerCheckStateNotApproved      ReviewerCheckState = "not_approved"
+	ReviewerCheckStateNotReviewing     ReviewerCheckState = "not_reviewing"
+	ReviewerCheckStateQueued           ReviewerCheckState = "queued"
+	ReviewerCheckStateRunning          ReviewerCheckState = "running"
+	ReviewerCheckStateUnreviewed       ReviewerCheckState = "unreviewed"
+	ReviewerCheckStateWaiting          ReviewerCheckState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the ReviewerCheckState enum.
+func (e ReviewerCheckState) Valid() bool {
+	switch e {
+	case ReviewerCheckStateApproved:
+		return true
+	case ReviewerCheckStateCancelled:
+		return true
+	case ReviewerCheckStateCannotApprove:
+		return true
+	case ReviewerCheckStateChangesRequested:
+		return true
+	case ReviewerCheckStateFailed:
+		return true
+	case ReviewerCheckStateMissing:
+		return true
+	case ReviewerCheckStateNotApproved:
+		return true
+	case ReviewerCheckStateNotReviewing:
+		return true
+	case ReviewerCheckStateQueued:
+		return true
+	case ReviewerCheckStateRunning:
+		return true
+	case ReviewerCheckStateUnreviewed:
+		return true
+	case ReviewerCheckStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewerLevel.
+const (
+	ReviewerLevelOrganization ReviewerLevel = "organization"
+	ReviewerLevelRepository   ReviewerLevel = "repository"
+)
+
+// Valid indicates whether the value is a known member of the ReviewerLevel enum.
+func (e ReviewerLevel) Valid() bool {
+	switch e {
+	case ReviewerLevelOrganization:
+		return true
+	case ReviewerLevelRepository:
 		return true
 	default:
 		return false
@@ -600,10 +855,50 @@ func (e TreeEntryKind) Valid() bool {
 	}
 }
 
-// AICheckState For ai, how the AI reviewer's approval of the head stands: waiting, queued or running, its review task for the head, which keeps the branch Processing; approved, the one that meets it; changes_requested or not_approved, its latest review of the head; unreviewed, neither a task nor a review of the head; failed or cancelled, its task for the head, with the reason; no_model, suspended or off, the reviewer reviewing none of the branch's pushes, for want of a model, suspended, or left out by main's /cobranch-review.yaml; missing, an organization without its reviewer.
+// Defines values for DiffWhitespace.
+const (
+	DiffWhitespaceIgnore DiffWhitespace = "ignore"
+	DiffWhitespaceShow   DiffWhitespace = "show"
+)
+
+// Valid indicates whether the value is a known member of the DiffWhitespace enum.
+func (e DiffWhitespace) Valid() bool {
+	switch e {
+	case DiffWhitespaceIgnore:
+		return true
+	case DiffWhitespaceShow:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetBranchDiffParamsWhitespace.
+const (
+	GetBranchDiffParamsWhitespaceIgnore GetBranchDiffParamsWhitespace = "ignore"
+	GetBranchDiffParamsWhitespaceShow   GetBranchDiffParamsWhitespace = "show"
+)
+
+// Valid indicates whether the value is a known member of the GetBranchDiffParamsWhitespace enum.
+func (e GetBranchDiffParamsWhitespace) Valid() bool {
+	switch e {
+	case GetBranchDiffParamsWhitespaceIgnore:
+		return true
+	case GetBranchDiffParamsWhitespaceShow:
+		return true
+	default:
+		return false
+	}
+}
+
+// AICheckState Deprecated: how the built-in reviewer's approval stood for kind ai, which Cobranch works out no more.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type AICheckState string
 
-// AIReview The AI reviewer's latest task for a branch's head, an agent task of kind review; left out of a branch it has none for, and of main, whose pushes it never reviews. Its review, once it submits one, is among the head's.
+// AIReview Deprecated, and always left out: Cobranch has no built-in reviewer, and a branch's reviewTasks list the review task of each agent reviewing its head. Was the AI reviewer's latest task for a branch's head.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type AIReview struct {
 	// Reason Why it waits, failed or was cancelled; left out otherwise.
 	Reason *string `json:"reason,omitempty"`
@@ -629,7 +924,7 @@ type Annotation struct {
 	Link string `json:"link"`
 	Name string `json:"name"`
 
-	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Principal *Principal `json:"principal,omitempty"`
 
 	// StartedAt When its run started, when it was set or when it last went back from failed or successful to pending or in_progress.
@@ -670,6 +965,9 @@ type ArchivedBranch struct {
 	// ArchivedBy Who archived it, a person or Cobranch by the policy of main's /cobranch.yaml; left out when no one was recorded, or once they are gone.
 	ArchivedBy *Principal `json:"archivedBy,omitempty"`
 
+	// AutoMergeEnded Why and when a branch's auto-merge last went off, until someone turns it on again; left out of a branch whose auto-merge never went off, and of every branch a visitor reads. An archived branch has it as it stood when it was archived: reason merged, by its holder, for a branch its auto-merge merged.
+	AutoMergeEnded *AutoMergeEnded `json:"autoMergeEnded,omitempty"`
+
 	// Base main's tip when it was archived, which a branch archived unmerged shows its changes against; left out when the repository had no main then.
 	Base *string `json:"base,omitempty"`
 
@@ -679,6 +977,9 @@ type ArchivedBranch struct {
 	// Commit A commit a push brought, as the push recorded it. A branch's commit leaves it out while the branch's head is no commit a push recorded.
 	Commit    *Commit   `json:"commit,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
+
+	// Description What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown. Only reading one branch answers it, live or archived; main has none.
+	Description *BranchDescription `json:"description,omitempty"`
 
 	// Head The object it was at when archived, which Cobranch keeps.
 	Head string             `json:"head"`
@@ -699,7 +1000,7 @@ type ArchivedBranch struct {
 
 // Artifact A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgID, title, kind, owner and permissions.
 type Artifact struct {
-	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Agent *Principal `json:"agent,omitempty"`
 
 	// Audience Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in `publicAccess`.
@@ -709,7 +1010,7 @@ type Artifact struct {
 	Branch    *string    `json:"branch,omitempty"`
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 
-	// CreatedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// CreatedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	CreatedBy *Principal `json:"createdBy,omitempty"`
 
 	// Head Its newest version's number, the one it shows.
@@ -726,7 +1027,7 @@ type Artifact struct {
 	// OrganizationAccess How far an audience reaches an artifact.
 	OrganizationAccess *ArtifactReach `json:"organizationAccess,omitempty"`
 
-	// Owner Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Owner Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Owner *Principal `json:"owner,omitempty"`
 
 	// Permissions What the caller holds on it, sorted; getArtifact answers it all, a list which of artifacts.list and artifacts.read.
@@ -747,7 +1048,7 @@ type Artifact struct {
 	Title      string     `json:"title"`
 	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
 
-	// UpdatedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// UpdatedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	UpdatedBy *Principal `json:"updatedBy,omitempty"`
 
 	// Version Its version, which every change and every new version bumps, and its ETag carries.
@@ -779,7 +1080,7 @@ type ArtifactRepository struct {
 type ArtifactVersion struct {
 	ArtifactID openapi_types.UUID `json:"artifactID"`
 
-	// Author Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Author Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Author *Principal `json:"author,omitempty"`
 
 	// Body Its text; getArtifactVersion alone answers it.
@@ -802,16 +1103,67 @@ type ArtifactVersion struct {
 	TaskNumber *int64 `json:"taskNumber,omitempty"`
 }
 
+// AutoMerge A branch's auto-merge while it is on: the branch joins main's merge queue the moment it is Ready, and the queue merges it for its holder. Left out of a branch while it is off, and of every branch a visitor reads.
+type AutoMerge struct {
+	// Holder Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	Holder Principal `json:"holder"`
+
+	// Method Deprecated. The merge queue merges every branch with a merge commit, so it is merge or left out.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Method *MergeMethod `json:"method,omitempty"`
+
+	// Queue A branch's place in its base's merge queue, while the base requires one and the branch stands Ready; left out otherwise.
+	Queue *QueuePlace `json:"queue,omitempty"`
+
+	// Since When its holder turned it on, or took it over.
+	Since time.Time `json:"since"`
+
+	// Version Names it as it is now, its ETag; versions never repeat, across an auto-merge turned off and on again.
+	Version int64 `json:"version"`
+}
+
+// AutoMergeEnded Why and when a branch's auto-merge last went off, until someone turns it on again; left out of a branch whose auto-merge never went off, and of every branch a visitor reads. An archived branch has it as it stood when it was archived: reason merged, by its holder, for a branch its auto-merge merged.
+type AutoMergeEnded struct {
+	// Annotation The annotation that failed on the candidate, for an ejection it caused; left out otherwise.
+	Annotation *string   `json:"annotation,omitempty"`
+	At         time.Time `json:"at"`
+
+	// By Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	By *Principal `json:"by,omitempty"`
+
+	// Candidate The merge queue's candidate of the branch that landed or was ejected; left out when the queue built none, such as for a conflict.
+	Candidate *EndedCandidate `json:"candidate,omitempty"`
+
+	// Head The head the merge took in, the push moved the branch to, or the merge was refused or archived at.
+	Head *string `json:"head,omitempty"`
+
+	// Message The refusal, why the holder could not merge, or why the merge queue ejected the branch; left out otherwise.
+	Message *string `json:"message,omitempty"`
+
+	// Reason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation failed on the branch's candidate, required or not, the candidate ran past the queue's timeout, or the branch conflicts with main.
+	Reason AutoMergeEndedReason `json:"reason"`
+}
+
+// AutoMergeEndedReason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation failed on the branch's candidate, required or not, the candidate ran past the queue's timeout, or the branch conflicts with main.
+type AutoMergeEndedReason string
+
 // Branch One of a repository's live branches and the commit it is at. Every branch but main is a request to merge into its base, main, and carries its status; main carries none of base, status, ahead and behind, and its checks are empty.
 type Branch struct {
 	// Ahead How many commits it has that its base lacks; left out until a push works it out.
 	Ahead *int `json:"ahead,omitempty"`
 
-	// AiReview The AI reviewer's latest task for a branch's head, an agent task of kind review; left out of a branch it has none for, and of main, whose pushes it never reviews. Its review, once it submits one, is among the head's.
+	// AiReview Deprecated, and always left out: Cobranch has no built-in reviewer, and a branch's reviewTasks list the review task of each agent reviewing its head. Was the AI reviewer's latest task for a branch's head.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	AiReview *AIReview `json:"aiReview,omitempty"`
 
 	// ArchivePolicy When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait left out is never, and a policy that archives nothing leaves both out. A branch the policy doesn't apply to leaves it out: main, one main's file names under branches, and every branch while main's file doesn't parse. A branch an agent task works on waits for the task.
 	ArchivePolicy *ArchivePolicy `json:"archivePolicy,omitempty"`
+
+	// AutoMerge A branch's auto-merge while it is on: the branch joins main's merge queue the moment it is Ready, and the queue merges it for its holder. Left out of a branch while it is off, and of every branch a visitor reads.
+	AutoMerge *AutoMerge `json:"autoMerge,omitempty"`
+
+	// AutoMergeEnded Why and when a branch's auto-merge last went off, until someone turns it on again; left out of a branch whose auto-merge never went off, and of every branch a visitor reads. An archived branch has it as it stood when it was archived: reason merged, by its holder, for a branch its auto-merge merged.
+	AutoMergeEnded *AutoMergeEnded `json:"autoMergeEnded,omitempty"`
 
 	// Base The branch it merges into, main.
 	Base *string `json:"base,omitempty"`
@@ -819,12 +1171,15 @@ type Branch struct {
 	// Behind How many commits its base has that it lacks; left out until a push works it out.
 	Behind *int `json:"behind,omitempty"`
 
-	// Checks How it meets its base's merge requirements, as its status last worked them out: each required annotation, linear history and reviews when required, and being up to date. Empty for main.
+	// Checks How it meets its base's merge requirements, as its status last worked them out: each required annotation, and reviews when required. Empty for main.
 	Checks []BranchCheck `json:"checks"`
 
 	// Commit A commit a push brought, as the push recorded it. A branch's commit leaves it out while the branch's head is no commit a push recorded.
 	Commit    *Commit   `json:"commit,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
+
+	// Description What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown. Only reading one branch answers it, live or archived; main has none.
+	Description *BranchDescription `json:"description,omitempty"`
 
 	// Head The object it is at.
 	Head string `json:"head"`
@@ -844,13 +1199,16 @@ type Branch struct {
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
 
-	// Requirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name.
+	// Requirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name, but main, which always has its merge queue.
 	Requirements *MergeRequirements `json:"requirements,omitempty"`
+
+	// ReviewTasks The latest review task of each agent reviewing its head, by the agents' names; empty when none has one, and left out of main, whose pushes are never reviewed, and for a visitor, who reads no agent's work.
+	ReviewTasks *[]ReviewTask `json:"reviewTasks,omitempty"`
 
 	// SettingsError Why the /cobranch.yaml at its head doesn't parse, with the line at fault: its jobs run nothing until it does. Left out when it parses, or there is none.
 	SettingsError *string `json:"settingsError,omitempty"`
 
-	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, or a required annotation on its head is pending or in progress; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
+	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 	Status *BranchStatus `json:"status,omitempty"`
 
 	// UpdatedAt When a push last moved it.
@@ -859,31 +1217,65 @@ type Branch struct {
 
 // BranchCheck One of a branch's merge requirements and how it stands.
 type BranchCheck struct {
-	// AiState For ai, how the AI reviewer's approval of the head stands: waiting, queued or running, its review task for the head, which keeps the branch Processing; approved, the one that meets it; changes_requested or not_approved, its latest review of the head; unreviewed, neither a task nor a review of the head; failed or cancelled, its task for the head, with the reason; no_model, suspended or off, the reviewer reviewing none of the branch's pushes, for want of a model, suspended, or left out by main's /cobranch-review.yaml; missing, an organization without its reviewer.
+	// AgentID For reviewer, principalID again when it is an agent's; left out for a person.
+	AgentID *openapi_types.UUID `json:"agentID,omitempty"`
+
+	// AiState Deprecated, and always left out, as kind ai is.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	AiState *AICheckState `json:"aiState,omitempty"`
 
-	// Count For linear_history, the merges among its commits to merge; for approvals, the approvals that count; for up_to_date, the commits of its base it lacks.
+	// Count For approvals, the approvals that count; for threads, the review comments' threads that are open.
 	Count *int `json:"count,omitempty"`
 
-	// Kind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, people's approvals of its head, besides its author's and its pusher's; changes_requested, a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of its head; up_to_date, its base's tip in it.
+	// Kind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; threads, every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
 	Kind BranchCheckKind `json:"kind"`
 	Met  bool            `json:"met"`
 
-	// Name The required annotation's name, for annotation; the reviewer's display name, for changes_requested.
+	// Name The required annotation's name, for annotation; the username, as required, for reviewer.
 	Name *string `json:"name,omitempty"`
 
-	// Reason For ai, why the AI reviewer's task for the head failed or was cancelled.
+	// PrincipalID For reviewer, the person or agent who holds the username; left out when nobody does, or when an agent of another organization does.
+	PrincipalID *openapi_types.UUID `json:"principalID,omitempty"`
+
+	// Reason For reviewer, why they can't approve the head (cannot_approve): they wrote or pushed this head, are suspended, or lack reviews.submit on the repository; or why the agent's task for the head failed or was cancelled.
 	Reason *string `json:"reason,omitempty"`
 
 	// Required For approvals, how many the base requires.
 	Required *int `json:"required,omitempty"`
 
+	// ReviewerKind For reviewer, whether principalID is a person (user) or an agent; left out with it.
+	ReviewerKind *BranchCheckReviewerKind `json:"reviewerKind,omitempty"`
+
+	// ReviewerState For reviewer, how the agent's approval stands; for approvals that fall short, the state of an open review task of the head (waiting, queued or running), which keeps the branch Processing.
+	ReviewerState *ReviewerCheckState `json:"reviewerState,omitempty"`
+
 	// Status Where an annotation stands, in any order its principal sets them.
 	Status *AnnotationStatus `json:"status,omitempty"`
 }
 
-// BranchCheckKind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, people's approvals of its head, besides its author's and its pusher's; changes_requested, a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of its head; up_to_date, its base's tip in it.
+// BranchCheckKind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; threads, every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
 type BranchCheckKind string
+
+// BranchCheckReviewerKind For reviewer, whether principalID is a person (user) or an agent; left out with it.
+type BranchCheckReviewerKind string
+
+// BranchDescription What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown. Only reading one branch answers it, live or archived; main has none.
+type BranchDescription struct {
+	// Description The description as written, in Markdown; empty for none.
+	Description string `json:"description"`
+
+	// DescriptionHTML The description rendered and sanitized, its relative links leading to the branch's files; empty for none.
+	DescriptionHTML string `json:"descriptionHTML"`
+
+	// Version Counts its changes, 0 for a branch never described; a change names it in If-Match, quoted, as the description's ETag does.
+	Version int64 `json:"version"`
+}
+
+// BranchDescriptionInput A branch's new description.
+type BranchDescriptionInput struct {
+	// Description The description in Markdown, at most 65,536 characters; empty to have none.
+	Description string `json:"description"`
+}
 
 // BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
 type BranchIssue struct {
@@ -907,14 +1299,14 @@ type BranchMerge struct {
 	// At When Cobranch recorded the push.
 	At time.Time `json:"at"`
 
-	// By Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// By Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	By *Principal `json:"by,omitempty"`
 
 	// Head The head it brought into the base.
 	Head string `json:"head"`
 }
 
-// BranchStatus Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, or a required annotation on its head is pending or in progress; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
+// BranchStatus Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 type BranchStatus string
 
 // ChatAnchor Points a thread at lines startLine to endLine of the file at path of a commit; it stays there when the branch moves on.
@@ -944,7 +1336,7 @@ type ChatMessage struct {
 	// Artifact The artifact a message names, which the conversation draws as a card that opens it; absent for none, and once the artifact is deleted. The card shows to whoever reads the thread, and the artifact opens only for those whose grants reach it.
 	Artifact *ChatArtifact `json:"artifact,omitempty"`
 
-	// AskedAgent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// AskedAgent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	AskedAgent *Principal `json:"askedAgent,omitempty"`
 
 	// AskedTaskID The task it asked an agent for; absent for a message that asked nobody, once the task is deleted, and for a visitor.
@@ -953,7 +1345,7 @@ type ChatMessage struct {
 	// AskedTaskNumber That task's number in its organization.
 	AskedTaskNumber *int64 `json:"askedTaskNumber,omitempty"`
 
-	// Author Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Author Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Author *Principal `json:"author,omitempty"`
 
 	// Body Its Markdown; empty once it is deleted.
@@ -963,7 +1355,7 @@ type ChatMessage struct {
 	// DeletedAt When it was deleted; absent while it is there.
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 
-	// DeletedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// DeletedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	DeletedBy *Principal `json:"deletedBy,omitempty"`
 
 	// EditedAt When its author last edited it; absent until they do.
@@ -973,12 +1365,18 @@ type ChatMessage struct {
 	Html string             `json:"html"`
 	Id   openapi_types.UUID `json:"id"`
 
+	// ReviewID The review that sent it as its reply to the thread; absent for a message posted on its own, for a review's comment, whose thread carries the review instead, and once the review is gone.
+	ReviewID *openapi_types.UUID `json:"reviewID,omitempty"`
+
 	// TaskID The task of the agent that posted it; absent for a person's message, once the task is deleted, and for a visitor, who reads no agent's work.
 	TaskID *openapi_types.UUID `json:"taskID,omitempty"`
 
 	// TaskNumber That task's number in its organization.
 	TaskNumber *int64             `json:"taskNumber,omitempty"`
 	ThreadID   openapi_types.UUID `json:"threadID"`
+
+	// Url Where the Console opens it, to link it: the page of its chat, a branch's on Files changed for a comment on lines, then #message- and its ID, such as https://cobranch.example.com/acme/website/branches/login#message-0192…. Under the installation's Console URL, or a path from the root of the Console's host when it names none.
+	Url string `json:"url"`
 
 	// Version Counts its changes from 1. Its ETag is this number and a digest of how it reads, which the branch's head, the slugs its links name and its people's names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
 	Version int64 `json:"version"`
@@ -999,6 +1397,28 @@ type ChatMessageInput struct {
 	Id *openapi_types.UUID `json:"id,omitempty"`
 }
 
+// ChatPosition Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, to the file's new path when it was renamed, to where a change moved them within the file, and, once rewritten, to the lines that took their place.
+type ChatPosition struct {
+	// Changed Whether the lines were rewritten since the anchor's commit, so that these are the lines that took their place; false for lines that are as they were, but for the space around their text, wherever they are now.
+	Changed bool `json:"changed"`
+
+	// EndLine The last line, at or after startLine.
+	EndLine int `json:"endLine"`
+
+	// Path The file's path there, from the repository's root.
+	Path string `json:"path"`
+
+	// Sha The commit at that end, by its full name.
+	Sha string `json:"sha"`
+
+	// Side The end of the branch's diff the lines are at, head, or base for lines the branch removes.
+	Side      ChatPositionSide `json:"side"`
+	StartLine int              `json:"startLine"`
+}
+
+// ChatPositionSide The end of the branch's diff the lines are at, head, or base for lines the branch removes.
+type ChatPositionSide string
+
 // ChatThread One of a branch's chat threads.
 type ChatThread struct {
 	// Anchor Points a thread at lines startLine to endLine of the file at path of a commit; it stays there when the branch moves on.
@@ -1012,16 +1432,19 @@ type ChatThread struct {
 	// Outdated Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit the review reviewed, whose diff it may anchor at its base; false without an anchor.
 	Outdated bool `json:"outdated"`
 
+	// Position Where its anchor's lines are in the branch's diff now, or, once rewritten, the lines that took their place; absent once the branch shows neither, the lines removed since the anchor's commit with nothing in their place or in a commit the repository lost, on the default branch, which has no diff, and without an anchor.
+	Position *ChatPosition `json:"position,omitempty"`
+
 	// ResolvedAt When it was resolved; absent while it is open.
 	ResolvedAt *time.Time `json:"resolvedAt,omitempty"`
 
-	// ResolvedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// ResolvedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	ResolvedBy *Principal `json:"resolvedBy,omitempty"`
 
 	// ReviewID The review the thread is a comment of, which opened it; absent for a thread started in the chat, and once its review is gone.
 	ReviewID *openapi_types.UUID `json:"reviewID,omitempty"`
 
-	// StartedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// StartedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	StartedBy *Principal `json:"startedBy,omitempty"`
 
 	// Version Counts its changes and its messages' from 1. Its ETag is this number and a digest of how it reads, which the branch's head, the slugs its links name and its people's names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
@@ -1044,6 +1467,12 @@ type ChatThreadInput struct {
 
 	// Id The thread's ID, a UUIDv7 its starter picks so that starting it again finds it; Cobranch picks one when it is left out.
 	Id *openapi_types.UUID `json:"id,omitempty"`
+}
+
+// ChatThreadPatch How a thread changes.
+type ChatThreadPatch struct {
+	// Resolved Whether it is resolved, or open.
+	Resolved bool `json:"resolved"`
 }
 
 // ChatUpdate A change to a chat, with the thread and the message it changed as they are now.
@@ -1070,7 +1499,7 @@ type Commit struct {
 	// Author A commit's author or committer as the commit writes them.
 	Author Person `json:"author"`
 
-	// Branch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
+	// Branch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{archivedBranchID}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
 	Branch *CommitBranch `json:"branch,omitempty"`
 
 	// Committer A commit's author or committer as the commit writes them.
@@ -1092,7 +1521,7 @@ type Commit struct {
 	Tree      string `json:"tree"`
 }
 
-// CommitBranch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
+// CommitBranch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{archivedBranchID}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
 type CommitBranch struct {
 	// Archived Whether it is archived.
 	Archived bool `json:"archived"`
@@ -1145,6 +1574,13 @@ type DiffLine struct {
 
 // DiffLineKind defines model for DiffLine.Kind.
 type DiffLineKind string
+
+// EndedCandidate The merge queue's candidate of the branch that landed or was ejected; left out when the queue built none, such as for a conflict.
+type EndedCandidate struct {
+	// Commit The candidate's merge commit.
+	Commit string `json:"commit"`
+	Number int64  `json:"number"`
+}
 
 // File A file or a symlink at a commit, and its text when it isn't binary.
 type File struct {
@@ -1251,7 +1687,7 @@ type IssueBranch struct {
 	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
 	Repository IssueRepository `json:"repository"`
 
-	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, or a required annotation on its head is pending or in progress; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
+	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 	Status *BranchStatus `json:"status,omitempty"`
 }
 
@@ -1280,17 +1716,35 @@ type Member struct {
 	JoinedAt time.Time          `json:"joinedAt"`
 	Roles    []Role             `json:"roles"`
 	UserID   openapi_types.UUID `json:"userID"`
+
+	// Username The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
-// MergeRequirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name.
+// MergeMethod How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing, and which only a merge past the merge queue makes. Left out, a merge commit.
+type MergeMethod string
+
+// MergeQueueRequirement Main's merge queue, which every merge into main goes through; left out of every other branch. Only the queue, or a push by someone holding repo.bypass, moves main.
+type MergeQueueRequirement struct {
+	// TimeoutSeconds How long a candidate may take before the queue ejects its branch.
+	TimeoutSeconds int `json:"timeoutSeconds"`
+}
+
+// MergeRequirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name, but main, which always has its merge queue.
 type MergeRequirements struct {
 	// Annotations The annotations the incoming head must carry, Successful.
 	Annotations []string `json:"annotations"`
 
-	// LinearHistory Whether no merge commit may come in.
+	// LinearHistory Whether no merge commit may come in by a push; never true of main, whose merge queue lands merge commits.
 	LinearHistory bool `json:"linearHistory"`
 
-	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
+	// MergeQueue Main's merge queue, which every merge into main goes through; left out of every other branch. Only the queue, or a push by someone holding repo.bypass, moves main.
+	MergeQueue *MergeQueueRequirement `json:"mergeQueue,omitempty"`
+
+	// ResolvedThreads Whether a merge waits for every thread that a review's comment started in the incoming branch's chat to be resolved; true unless the file's requires.resolvedThreads is false.
+	ResolvedThreads bool `json:"resolvedThreads"`
+
+	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each person or agent whose username reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
 }
 
@@ -1379,17 +1833,20 @@ type Person struct {
 	Email string    `json:"email"`
 	Name  string    `json:"name"`
 
-	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Principal *Principal `json:"principal,omitempty"`
 
 	// Zone The zone the commit wrote its time in, such as +0200.
 	Zone string `json:"zone"`
 }
 
-// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 type Principal struct {
 	DisplayName string             `json:"displayName"`
 	Id          openapi_types.UUID `json:"id"`
+
+	// Username The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // Problem Problem details (RFC 9457), with Cobranch's stable error code and the request's ID.
@@ -1422,7 +1879,7 @@ type Push struct {
 	Branches []string           `json:"branches"`
 	Id       openapi_types.UUID `json:"id"`
 
-	// Pusher Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Pusher Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Pusher *Principal `json:"pusher,omitempty"`
 
 	// Transport How the push came; api for a merge or a branch deletion asked of Cobranch.
@@ -1432,20 +1889,141 @@ type Push struct {
 // PushTransport How the push came; api for a merge or a branch deletion asked of Cobranch.
 type PushTransport string
 
+// QueuePlace A branch's place in its base's merge queue, while the base requires one and the branch stands Ready; left out otherwise.
+type QueuePlace struct {
+	// Candidate The candidate the merge queue tests of its first branch; left out of every other branch, and until it is built.
+	Candidate *QueuedCandidate `json:"candidate,omitempty"`
+
+	// Position Its place in the queue, from 1.
+	Position int `json:"position"`
+}
+
+// QueuedCandidate The candidate the merge queue tests of its first branch; left out of every other branch, and until it is built.
+type QueuedCandidate struct {
+	// Base The tip of main that the candidate merges the branch into.
+	Base string `json:"base"`
+
+	// Branch The hidden branch the candidate is on, such as cobranch/queue/17.
+	Branch string `json:"branch"`
+
+	// Commit The candidate's merge commit.
+	Commit string `json:"commit"`
+
+	// Number Counts the repository's candidates from 1.
+	Number int64 `json:"number"`
+
+	// Since When it was built.
+	Since time.Time `json:"since"`
+}
+
+// Repository One of an organization's Git repositories, with what the viewer may do there. Every repository opens on main, its default branch, which nobody changes.
+type Repository struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CreatedByID Who created it; absent once they are gone.
+	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
+	Description string              `json:"description"`
+	Id          openapi_types.UUID  `json:"id"`
+	Name        string              `json:"name"`
+
+	// ObjectFormat The hash its history's objects are named by.
+	ObjectFormat RepositoryObjectFormat `json:"objectFormat"`
+	OrgID        openapi_types.UUID     `json:"orgID"`
+
+	// Slug The current slug; a request by an old one gets the repository with this one.
+	Slug string `json:"slug"`
+
+	// Summary A repository summed up for its organization's list, which alone answers it.
+	Summary *RepositorySummary `json:"summary,omitempty"`
+
+	// ViewerPermissions The permissions the viewer holds on the repository.
+	ViewerPermissions []string `json:"viewerPermissions"`
+
+	// Visibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too; public, everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (getInstallation).
+	Visibility RepositoryVisibility `json:"visibility"`
+}
+
+// RepositoryObjectFormat The hash its history's objects are named by.
+type RepositoryObjectFormat string
+
+// RepositoryVisibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too; public, everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (getInstallation).
+type RepositoryVisibility string
+
+// RepositoryReviewer A reviewer of a repository's pushes, of either level.
+type RepositoryReviewer struct {
+	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	Agent *Principal `json:"agent,omitempty"`
+
+	// AgentName The agent's username as the reviewer names it.
+	AgentName    string   `json:"agentName"`
+	Branches     []string `json:"branches"`
+	Include      []string `json:"include"`
+	Instructions string   `json:"instructions"`
+
+	// Level Where a reviewer is defined; organization, in the organization's settings; repository, in the repository's main /cobranch.yaml.
+	Level ReviewerLevel `json:"level"`
+
+	// Line The line of a repository's reviewer in main's /cobranch.yaml.
+	Line         *int     `json:"line,omitempty"`
+	MaxDiffLines int      `json:"maxDiffLines"`
+	Paths        []string `json:"paths"`
+
+	// Repositories An organization's reviewer's patterns of repositories' slugs.
+	Repositories *[]string `json:"repositories,omitempty"`
+
+	// Required Whether its agent's approval is required on the branches it reviews; an organization's reviewer's alone.
+	Required bool `json:"required"`
+
+	// ReviewerID An organization's reviewer's ID, where it changes.
+	ReviewerID *openapi_types.UUID `json:"reviewerID,omitempty"`
+}
+
+// RepositoryReviewerList defines model for RepositoryReviewerList.
+type RepositoryReviewerList struct {
+	Reviewers []RepositoryReviewer `json:"reviewers"`
+}
+
+// RepositorySummary A repository summed up for its organization's list, which alone answers it.
+type RepositorySummary struct {
+	// Icon The name of its icon, one of the Console's, which its organization's default model picked from its README on main. Absent while it has none, for the Console's folder.
+	Icon *string `json:"icon,omitempty"`
+
+	// LastPushAt When its last push was recorded; absent before its first.
+	LastPushAt *time.Time `json:"lastPushAt,omitempty"`
+
+	// MainStatus How main stands by the annotations on its head. Failing when one failed, running when one is pending or in progress, passing when every one succeeded, none without any or without main.
+	MainStatus RepositorySummaryMainStatus `json:"mainStatus"`
+
+	// OpenBranches Its live branches but main and those merged already.
+	OpenBranches int `json:"openBranches"`
+
+	// ReadyBranches Those of its open branches that are Ready.
+	ReadyBranches int `json:"readyBranches"`
+
+	// Working Whether one of its job runs or deliveries is running now, on any branch.
+	Working bool `json:"working"`
+}
+
+// RepositorySummaryMainStatus How main stands by the annotations on its head. Failing when one failed, running when one is pending or in progress, passing when every one succeeded, none without any or without main.
+type RepositorySummaryMainStatus string
+
 // Review A principal's verdict on a commit, with what they wrote. It belongs to the commit, so every branch at that commit shows it, and it is never changed.
 type Review struct {
 	// Body Its Markdown.
 	Body string `json:"body"`
 
-	// ByPerson Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't.
+	// ByPerson Whether its reviewer is a person.
 	ByPerson bool `json:"byPerson"`
 
 	// Html Its body rendered as GitHub-flavoured Markdown, sanitized as a README is, its relative links leading to the files of the commit it reviewed; empty when it has no body, or where the installation renders no Markdown.
 	Html string             `json:"html"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// Reviewer Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Reviewer Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Reviewer *Principal `json:"reviewer,omitempty"`
+
+	// ReviewerKind Its reviewer's kind, such as user, agent, api_key or job; empty once they are gone. Approvals by people, agents and API keys count towards a branch's required approvals, besides its head's author's and pusher's; jobs' don't.
+	ReviewerKind string `json:"reviewerKind"`
 
 	// Sha The commit reviewed.
 	Sha string `json:"sha"`
@@ -1466,27 +2044,69 @@ type ReviewComment struct {
 
 // ReviewInput The review a principal submits.
 type ReviewInput struct {
-	// Body What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments, may leave blank.
+	// Body What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments or replies, may leave blank.
 	Body *string `json:"body,omitempty"`
 
-	// Branch The live branch in whose chat the comments open their threads, without refs/heads/; a review without comments needs none.
+	// Branch The live branch in whose chat the comments open their threads and the replies are posted, without refs/heads/; a review without either needs none.
 	Branch *string `json:"branch,omitempty"`
 
 	// Comments The review's comments on lines of files, each a thread of the branch's chat that the review's transaction opens, anchored there, its first message the comment.
 	Comments *[]ReviewComment `json:"comments,omitempty"`
 
+	// Replies The review's replies to threads already open in the branch's chat, each a message the review's transaction posts to its thread, naming the review as its reviewID, so that the answers arrive with the verdict.
+	Replies *[]ReviewReply `json:"replies,omitempty"`
+
 	// State A review's verdict: approved; changes_requested, which holds back a branch whose base requires reviews until its reviewer submits another; or neutral, a comment that takes back its reviewer's earlier verdict.
 	State ReviewState `json:"state"`
 }
 
-// ReviewRequirements The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
+// ReviewReply A review's reply to a thread of the branch's chat, which the review's transaction posts to the thread.
+type ReviewReply struct {
+	// Body The reply's Markdown, at most 20,000 characters, not blank.
+	Body string `json:"body"`
+
+	// ThreadID The thread it answers, of the chat of the branch the review names.
+	ThreadID openapi_types.UUID `json:"threadID"`
+}
+
+// ReviewRequirements The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each person or agent whose username reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
 type ReviewRequirements struct {
-	Approvals        int  `json:"approvals"`
+	Approvals int `json:"approvals"`
+
+	// RequiresAIReview Deprecated, and always false: Cobranch has no built-in reviewer.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RequiresAIReview bool `json:"requiresAIReview"`
+
+	// Reviewers The people and agents whose own approval is required, by their usernames as main's /cobranch.yaml writes them; at most 20.
+	Reviewers []string `json:"reviewers"`
 }
 
 // ReviewState A review's verdict: approved; changes_requested, which holds back a branch whose base requires reviews until its reviewer submits another; or neutral, a comment that takes back its reviewer's earlier verdict.
 type ReviewState string
+
+// ReviewTask An agent's latest review task for a branch's head, an agent task of kind review, queued as a reviewer taking the head names the agent, or as a member asked it for another review. Its review, once it submits one, is among the head's.
+type ReviewTask struct {
+	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	Agent Principal `json:"agent"`
+
+	// Reason Why it waits, failed or was cancelled; left out otherwise.
+	Reason *string `json:"reason,omitempty"`
+
+	// State waiting, for a member to ask for it, when the head was pushed from outside the organization; queued; running; succeeded, with its review submitted; failed, without one, for its reason, such as an agent without a model or without repo.read and reviews.submit on the repository; cancelled, superseded by a newer push, the branch's deletion or a request for another review.
+	State ReviewTaskState `json:"state"`
+
+	// TaskNumber The task's number among its organization's tasks.
+	TaskNumber int64 `json:"taskNumber"`
+}
+
+// ReviewTaskState waiting, for a member to ask for it, when the head was pushed from outside the organization; queued; running; succeeded, with its review submitted; failed, without one, for its reason, such as an agent without a model or without repo.read and reviews.submit on the repository; cancelled, superseded by a newer push, the branch's deletion or a request for another review.
+type ReviewTaskState string
+
+// ReviewerCheckState For reviewer, how a required person's or agent's approval of the head stands: waiting, queued or running, an agent's review task for the head, which keeps the branch Processing; approved, the one that meets it; changes_requested or not_approved, their latest review of the head; unreviewed, neither a task nor a review of the head, which for a person blocks the branch until they review it; failed or cancelled, an agent's task for the head, with the reason; not_reviewing, none of the agent's reviewers takes the branch's head; missing, nobody holds the username; cannot_approve, they can't approve the head, with the reason.
+type ReviewerCheckState string
+
+// ReviewerLevel Where a reviewer is defined; organization, in the organization's settings; repository, in the repository's main /cobranch.yaml.
+type ReviewerLevel string
 
 // Role A role granted at the organization, built in or its own.
 type Role struct {
@@ -1503,19 +2123,43 @@ type Role struct {
 	Permissions []string            `json:"permissions"`
 }
 
+// StartProblem A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read (the Admin API's start-problems). A running run's pod, a running root's or a running or waiting task's, that the cluster took and hasn't started (no node for it, an image it can't pull, a container it can't create) says so the same way, with attemptCount 0 and retryAt when it fails if its pod still waits.
+type StartProblem struct {
+	// AttemptCount How many times it failed in a row; 0 for a pod that waits, which the cluster starts by itself.
+	AttemptCount int `json:"attemptCount"`
+
+	// Reason The step that failed, in Cobranch's words, such as "Cobranch couldn't prepare this organization's job namespace", or what its pod waits for, such as "The cluster has no node for its pod"; a run's, a delivery's or a root's reason says the same.
+	Reason string `json:"reason"`
+
+	// RetryAt When it is tried again, or when a pod that still waits fails its run, root or task.
+	RetryAt time.Time `json:"retryAt"`
+
+	// Since When the start first failed, of the failures in a row, or when its pod was first seen waiting.
+	Since time.Time `json:"since"`
+
+	// Stalled Whether it has failed, or its pod has waited, for ten minutes, which is when event run.stalled, delivery.stalled or task.stalled says so, once, and when a list says it can't start.
+	Stalled bool `json:"stalled"`
+}
+
 // Task A task of one of the organization's agents, which the organization numbers.
 type Task struct {
-	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Agent Principal `json:"agent"`
 
-	// AssignedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// AssignedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	AssignedBy *Principal `json:"assignedBy,omitempty"`
 	Branch     *string    `json:"branch,omitempty"`
 
 	// BranchID The branch of that repository it works on; absent for none.
 	BranchID *openapi_types.UUID `json:"branchID,omitempty"`
 
-	// CancelledBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// CacheReadTokens Those of its input tokens its model read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+
+	// CacheWriteTokens Those of its input tokens its model wrote to its provider's cache.
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
+
+	// CancelledBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	CancelledBy *Principal `json:"cancelledBy,omitempty"`
 
 	// Cap The most it may spend, its agent's cap, in US dollars; absent for none. It fails once it reaches it.
@@ -1524,7 +2168,7 @@ type Task struct {
 	EndedAt   *time.Time         `json:"endedAt,omitempty"`
 	Id        openapi_types.UUID `json:"id"`
 
-	// InputTokens The tokens its model read so far.
+	// InputTokens The tokens its model read so far, those read from or written to its provider's cache included.
 	InputTokens  int64  `json:"inputTokens"`
 	Instructions string `json:"instructions"`
 
@@ -1553,15 +2197,21 @@ type Task struct {
 	// Sha The commit it works at, and pushes nothing from: the head a review task reviews, a job's run's commit, or the head an archived branch was archived at, for a task asked in its chat; absent for none.
 	Sha *string `json:"sha,omitempty"`
 
-	// SpentUSD What it spent so far, at its organization's prices, in US dollars such as 0.42.
-	SpentUSD  string     `json:"spentUSD"`
-	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// SpentUSD What it spent so far, at the catalog's prices, in US dollars such as 0.42.
+	SpentUSD string `json:"spentUSD"`
+
+	// StartProblem Its newest pod, which the cluster took and hasn't started, while it runs or waits; absent without one.
+	StartProblem *StartProblem `json:"startProblem,omitempty"`
+	StartedAt    *time.Time    `json:"startedAt,omitempty"`
 
 	// State Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
 	State TaskState `json:"state"`
 
-	// Summary What the agent said it did, once it ended.
+	// Summary What the agent said it did, once it ended, in Markdown.
 	Summary string `json:"summary"`
+
+	// SummaryHTML The summary rendered and sanitized, as the Console shows it; absent for no summary.
+	SummaryHTML *string `json:"summaryHTML,omitempty"`
 
 	// ThreadID The thread of the chat it talks in, its branch's, its issue's or a private conversation; absent for none.
 	ThreadID *openapi_types.UUID `json:"threadID,omitempty"`
@@ -1573,6 +2223,12 @@ type Task struct {
 
 // TaskSpend What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that.
 type TaskSpend struct {
+	// CacheReadTokens Those of its input tokens read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+
+	// CacheWriteTokens Those of its input tokens written to its provider's cache.
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
+
 	// Cap The most it may spend, in US dollars; absent for none.
 	Cap *string `json:"cap,omitempty"`
 
@@ -1581,7 +2237,7 @@ type TaskSpend struct {
 	InputTokens  int64 `json:"inputTokens"`
 	OutputTokens int64 `json:"outputTokens"`
 
-	// SpentUSD In US dollars, at its organization's prices, such as 0.42.
+	// SpentUSD In US dollars, at the catalog's prices, such as 0.42.
 	SpentUSD string `json:"spentUSD"`
 }
 
@@ -1590,17 +2246,32 @@ type TaskState string
 
 // TaskUsage A call of a task's model, as the model proxy of its pod reports it.
 type TaskUsage struct {
+	// CacheReadTokens Those of its input tokens the model read from its provider's cache; 0 when absent.
+	CacheReadTokens *int64 `json:"cacheReadTokens,omitempty"`
+
+	// CacheWrite1hTokens Those of its cache writes kept for an hour, which some providers price apart; 0 when absent.
+	CacheWrite1hTokens *int64 `json:"cacheWrite1hTokens,omitempty"`
+
+	// CacheWriteTokens Those of its input tokens the model wrote to its provider's cache, at most inputTokens less cacheReadTokens; 0 when absent.
+	CacheWriteTokens *int64 `json:"cacheWriteTokens,omitempty"`
+
+	// CostUSD What the provider said the call cost, in US dollars such as 0.0042, when its answer says; the call then costs that rather than its tokens at their prices.
+	CostUSD *string `json:"costUSD,omitempty"`
+
 	// Id The call's own ID, which a repeated report repeats, so that it counts once.
 	Id openapi_types.UUID `json:"id"`
 
-	// InputTokens The tokens the model read, 0 to 100000000.
+	// InputTokens The tokens the model read, 0 to 100000000, those read from or written to its provider's cache included.
 	InputTokens int64 `json:"inputTokens"`
 
 	// Model The model the call asked, as its provider names it.
 	Model string `json:"model"`
 
-	// OutputTokens The tokens the model wrote, 0 to 100000000.
+	// OutputTokens The tokens the model wrote, 0 to 100000000, its reasoning included.
 	OutputTokens int64 `json:"outputTokens"`
+
+	// ReasoningTokens Those of its output tokens the model spent reasoning; 0 when absent.
+	ReasoningTokens *int64 `json:"reasoningTokens,omitempty"`
 }
 
 // TranscriptEntry A step of a task's transcript, numbered from 1 in its task; entries never change.
@@ -1608,6 +2279,9 @@ type TranscriptEntry struct {
 	// Body What the harness recorded, as it wrote it. A state entry's holds state, and summary or reason.
 	Body      json.RawMessage `json:"body"`
 	CreatedAt time.Time       `json:"createdAt"`
+
+	// Html What the body says in Markdown, rendered and sanitized, as the Console shows it: an input's or a turn's text, or a state entry's summary; absent for none, and for a tool's result.
+	Html *string `json:"html,omitempty"`
 
 	// Kind What an entry records: input, what the task began with or a message a person sent it since; turn, a turn of the agent's model with the tool calls it asked for; result, a tool's result; state, a change of the task's state.
 	Kind TranscriptEntryKind `json:"kind"`
@@ -1672,17 +2346,29 @@ type AgentID = openapi_types.UUID
 // ArchivedBranchID defines model for archivedBranchID.
 type ArchivedBranchID = openapi_types.UUID
 
+// ArtifactID defines model for artifactID.
+type ArtifactID = openapi_types.UUID
+
 // ArtifactVersionNumber defines model for artifactVersionNumber.
 type ArtifactVersionNumber = int32
 
 // BranchName defines model for branch.
 type BranchName = string
 
-// Id defines model for id.
-type Id = openapi_types.UUID
+// DiffPaths defines model for diffPaths.
+type DiffPaths = []string
+
+// DiffWhitespace defines model for diffWhitespace.
+type DiffWhitespace string
 
 // IfMatchArtifact defines model for ifMatchArtifact.
 type IfMatchArtifact = string
+
+// IfMatchChat defines model for ifMatchChat.
+type IfMatchChat = string
+
+// IfMatchDescription defines model for ifMatchDescription.
+type IfMatchDescription = string
 
 // IfNoneMatch defines model for ifNoneMatch.
 type IfNoneMatch = string
@@ -1822,6 +2508,15 @@ type ListMembersParams struct {
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
+// GetRepositoryParams defines parameters for GetRepository.
+type GetRepositoryParams struct {
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
 // ListArchivedBranchesParams defines parameters for ListArchivedBranches.
 type ListArchivedBranchesParams struct {
 	// Name Only the branches whose name holds this, ignoring case; every name when left out.
@@ -1933,6 +2628,12 @@ type GetChatThreadParams struct {
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
+// UpdateChatThreadParams defines parameters for UpdateChatThread.
+type UpdateChatThreadParams struct {
+	// IfMatch The ETag of the thread or the message the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+	IfMatch *IfMatchChat `json:"If-Match,omitempty"`
+}
+
 // ListChatUpdatesParams defines parameters for ListChatUpdates.
 type ListChatUpdatesParams struct {
 	// UpdatesCursor Where the updates start, as listChatThreads' updatesCursor or a previous answer's names it. Opaque.
@@ -1942,11 +2643,26 @@ type ListChatUpdatesParams struct {
 	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
+// DescribeBranchParams defines parameters for DescribeBranch.
+type DescribeBranchParams struct {
+	// IfMatch The version of the description the change was made from, quoted, as its ETag; it refuses with 412 a change made meanwhile. * names whichever is there.
+	IfMatch *IfMatchDescription `json:"If-Match,omitempty"`
+}
+
 // GetBranchDiffParams defines parameters for GetBranchDiff.
 type GetBranchDiffParams struct {
+	// Path Holds the diff to these paths, as path=src&path=README.md: each a file's or a directory's, which holds every file under it, from the repository's root and taken as it is, not as a pattern; at most 100. A file renamed into them from elsewhere shows as added, and one renamed out of them as deleted. The whole diff when left out.
+	Path *DiffPaths `form:"path,omitempty" json:"path,omitempty"`
+
+	// Whitespace How the diff takes changes of whitespace: show, as any change, or ignore, comparing lines as if they held no whitespace, as git diff --ignore-all-space does: a line whose change is whitespace alone shows as unchanged, and a file whose change is isn't listed or counted.
+	Whitespace *GetBranchDiffParamsWhitespace `form:"whitespace,omitempty" json:"whitespace,omitempty"`
+
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
+
+// GetBranchDiffParamsWhitespace defines parameters for GetBranchDiff.
+type GetBranchDiffParamsWhitespace string
 
 // ListReviewsParams defines parameters for ListReviews.
 type ListReviewsParams struct {
@@ -1985,6 +2701,15 @@ type ListRepositoryConversationUpdatesParams struct {
 
 	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
 	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+}
+
+// ListRepositoryReviewersParams defines parameters for ListRepositoryReviewers.
+type ListRepositoryReviewersParams struct {
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
 // GetTreeParams defines parameters for GetTree.
@@ -2074,8 +2799,14 @@ type CreateArtifactJSONRequestBody = NewArtifact
 // StartChatThreadJSONRequestBody defines body for StartChatThread for application/json ContentType.
 type StartChatThreadJSONRequestBody = ChatThreadInput
 
+// UpdateChatThreadApplicationMergePatchPlusJSONRequestBody defines body for UpdateChatThread for application/merge-patch+json ContentType.
+type UpdateChatThreadApplicationMergePatchPlusJSONRequestBody = ChatThreadPatch
+
 // PostChatMessageJSONRequestBody defines body for PostChatMessage for application/json ContentType.
 type PostChatMessageJSONRequestBody = ChatMessageInput
+
+// DescribeBranchJSONRequestBody defines body for DescribeBranch for application/json ContentType.
+type DescribeBranchJSONRequestBody = BranchDescriptionInput
 
 // SubmitReviewJSONRequestBody defines body for SubmitReview for application/json ContentType.
 type SubmitReviewJSONRequestBody = ReviewInput
@@ -2168,14 +2899,14 @@ type ClientInterface interface {
 	// Corresponds with GET /me/task (the `GetMyTask` operationId).
 	GetMyTask(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RecordMyTaskSpendWithBody Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
+	// RecordMyTaskSpendWithBody Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the installation's catalog's prices for that model of its agent's provider, or for its agent's model when the catalog has none for that one, each kind of token at its own. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /me/task/spend (the `RecordMyTaskSpend` operationId).
 	RecordMyTaskSpendWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RecordMyTaskSpend Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
+	// RecordMyTaskSpend Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the installation's catalog's prices for that model of its agent's provider, or for its agent's model when the catalog has none for that one, each kind of token at its own. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2241,27 +2972,27 @@ type ClientInterface interface {
 
 	// GetArtifact One of the organization's artifacts, with what the caller holds on it, without its versions' bodies; takes artifacts.read on it, which a grant on the artifact gives without its repository's repo.read.
 	//
-	// Corresponds with GET /orgs/{org}/artifacts/{id} (the `GetArtifact` operationId).
-	GetArtifact(ctx context.Context, org Org, id Id, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/artifacts/{artifactID} (the `GetArtifact` operationId).
+	GetArtifact(ctx context.Context, org Org, artifactID ArtifactID, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AddArtifactVersionWithBody Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-	AddArtifactVersionWithBody(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+	AddArtifactVersionWithBody(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AddArtifactVersion Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-	AddArtifactVersion(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+	AddArtifactVersion(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetArtifactVersion A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
 	//
-	// Corresponds with GET /orgs/{org}/artifacts/{id}/versions/{version} (the `GetArtifactVersion` operationId).
-	GetArtifactVersion(ctx context.Context, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version} (the `GetArtifactVersion` operationId).
+	GetArtifactVersion(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 	//
@@ -2359,6 +3090,11 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/members (the `ListMembers` operationId).
 	ListMembers(ctx context.Context, org Org, params *ListMembersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetRepository A repository by its slug, or an old slug of its; takes repo.read, and otherwise answers 404. With If-None-Match and wait, it waits up to wait seconds for the repository to change before it answers 304, so a client follows the repository by asking again with the answer's ETag.
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo} (the `GetRepository` operationId).
+	GetRepository(ctx context.Context, org Org, repo Repo, params *GetRepositoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListArchivedBranches A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches (the `ListArchivedBranches` operationId).
@@ -2366,51 +3102,51 @@ type ClientInterface interface {
 
 	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id} (the `GetArchivedBranch` operationId).
-	GetArchivedBranch(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID} (the `GetArchivedBranch` operationId).
+	GetArchivedBranch(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
-	ListArchivedChatThreads(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat (the `ListArchivedChatThreads` operationId).
+	ListArchivedChatThreads(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// StartArchivedChatThreadWithBody Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-	StartArchivedChatThreadWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThreadWithBody(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// StartArchivedChatThread Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-	StartArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThread(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetArchivedChatThread One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
-	GetArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+	GetArchivedChatThread(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostArchivedChatMessageWithBody Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-	PostArchivedChatMessageWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessageWithBody(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostArchivedChatMessage Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-	PostArchivedChatMessage(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessage(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListArchivedChatUpdates The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
-	ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates (the `ListArchivedChatUpdates` operationId).
+	ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateArtifactWithBody Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
 	//
@@ -2465,6 +3201,20 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `GetChatThread` operationId).
 	GetChatThread(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *GetChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UpdateChatThreadWithBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `UpdateChatThread` operationId).
+	UpdateChatThreadWithBody(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateChatThreadWithApplicationMergePatchPlusJSONBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	//
+	// Takes a body of the `application/merge-patch+json` content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `UpdateChatThread` operationId).
+	UpdateChatThreadWithApplicationMergePatchPlusJSONBody(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, body UpdateChatThreadApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostChatMessageWithBody Posts a message to one of the branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes any type of body and a specified content type.
@@ -2484,6 +3234,20 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates (the `ListChatUpdates` operationId).
 	ListChatUpdates(ctx context.Context, org Org, repo Repo, branchName BranchName, params *ListChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DescribeBranchWithBody Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+	DescribeBranchWithBody(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DescribeBranch Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+	DescribeBranch(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, body DescribeBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetBranchDiff The branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; takes repo.read. Main merges into nothing and answers 400 branch.default. It reads the Git server: an installation without one answers 503.
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/diff (the `GetBranchDiff` operationId).
@@ -2499,14 +3263,14 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/commits/{sha}/reviews (the `ListReviews` operationId).
 	ListReviews(ctx context.Context, org Org, repo Repo, sha SHA, params *ListReviewsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SubmitReviewWithBody Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+	// SubmitReviewWithBody Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /orgs/{org}/repos/{repo}/commits/{sha}/reviews (the `SubmitReview` operationId).
 	SubmitReviewWithBody(ctx context.Context, org Org, repo Repo, sha SHA, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+	// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2556,6 +3320,11 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/conversation/updates (the `ListRepositoryConversationUpdates` operationId).
 	ListRepositoryConversationUpdates(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRepositoryReviewers Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the organization's or the repository's own agent that holds the username it names; it is absent when none does, a person's username included. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/reviewers (the `ListRepositoryReviewers` operationId).
+	ListRepositoryReviewers(ctx context.Context, org Org, repo Repo, params *ListRepositoryReviewersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetTree The directory at a path of the commit a ref names, its directories first and then its files, each by name, with its README; takes repo.read. It reads the Git server: an installation without one answers 503.
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/tree (the `GetTree` operationId).
@@ -2601,7 +3370,7 @@ func (c *Client) GetMyTask(ctx context.Context, reqEditors ...RequestEditorFn) (
 	return c.Client.Do(req)
 }
 
-// RecordMyTaskSpendWithBody Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
+// RecordMyTaskSpendWithBody Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the installation's catalog's prices for that model of its agent's provider, or for its agent's model when the catalog has none for that one, each kind of token at its own. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
 //
 // Takes any type of body and a specified content type.
 //
@@ -2618,7 +3387,7 @@ func (c *Client) RecordMyTaskSpendWithBody(ctx context.Context, contentType stri
 	return c.Client.Do(req)
 }
 
-// RecordMyTaskSpend Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
+// RecordMyTaskSpend Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the installation's catalog's prices for that model of its agent's provider, or for its agent's model when the catalog has none for that one, each kind of token at its own. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2784,9 +3553,9 @@ func (c *Client) CreateOrganizationArtifact(ctx context.Context, org Org, body C
 
 // GetArtifact One of the organization's artifacts, with what the caller holds on it, without its versions' bodies; takes artifacts.read on it, which a grant on the artifact gives without its repository's repo.read.
 //
-// Corresponds with GET /orgs/{org}/artifacts/{id} (the `GetArtifact` operationId).
-func (c *Client) GetArtifact(ctx context.Context, org Org, id Id, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetArtifactRequest(c.Server, org, id, params)
+// Corresponds with GET /orgs/{org}/artifacts/{artifactID} (the `GetArtifact` operationId).
+func (c *Client) GetArtifact(ctx context.Context, org Org, artifactID ArtifactID, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArtifactRequest(c.Server, org, artifactID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2801,9 +3570,9 @@ func (c *Client) GetArtifact(ctx context.Context, org Org, id Id, params *GetArt
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-func (c *Client) AddArtifactVersionWithBody(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddArtifactVersionRequestWithBody(c.Server, org, id, params, contentType, body)
+// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+func (c *Client) AddArtifactVersionWithBody(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddArtifactVersionRequestWithBody(c.Server, org, artifactID, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2818,9 +3587,9 @@ func (c *Client) AddArtifactVersionWithBody(ctx context.Context, org Org, id Id,
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-func (c *Client) AddArtifactVersion(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddArtifactVersionRequest(c.Server, org, id, params, body)
+// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+func (c *Client) AddArtifactVersion(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddArtifactVersionRequest(c.Server, org, artifactID, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2833,9 +3602,9 @@ func (c *Client) AddArtifactVersion(ctx context.Context, org Org, id Id, params 
 
 // GetArtifactVersion A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
 //
-// Corresponds with GET /orgs/{org}/artifacts/{id}/versions/{version} (the `GetArtifactVersion` operationId).
-func (c *Client) GetArtifactVersion(ctx context.Context, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetArtifactVersionRequest(c.Server, org, id, version, params)
+// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version} (the `GetArtifactVersion` operationId).
+func (c *Client) GetArtifactVersion(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArtifactVersionRequest(c.Server, org, artifactID, version, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3102,6 +3871,21 @@ func (c *Client) ListMembers(ctx context.Context, org Org, params *ListMembersPa
 	return c.Client.Do(req)
 }
 
+// GetRepository A repository by its slug, or an old slug of its; takes repo.read, and otherwise answers 404. With If-None-Match and wait, it waits up to wait seconds for the repository to change before it answers 304, so a client follows the repository by asking again with the answer's ETag.
+//
+// Corresponds with GET /orgs/{org}/repos/{repo} (the `GetRepository` operationId).
+func (c *Client) GetRepository(ctx context.Context, org Org, repo Repo, params *GetRepositoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepositoryRequest(c.Server, org, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListArchivedBranches A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 //
 // Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches (the `ListArchivedBranches` operationId).
@@ -3119,9 +3903,9 @@ func (c *Client) ListArchivedBranches(ctx context.Context, org Org, repo Repo, p
 
 // GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id} (the `GetArchivedBranch` operationId).
-func (c *Client) GetArchivedBranch(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetArchivedBranchRequest(c.Server, org, repo, id, params)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID} (the `GetArchivedBranch` operationId).
+func (c *Client) GetArchivedBranch(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArchivedBranchRequest(c.Server, org, repo, archivedBranchID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3134,9 +3918,9 @@ func (c *Client) GetArchivedBranch(ctx context.Context, org Org, repo Repo, id A
 
 // ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
-func (c *Client) ListArchivedChatThreads(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListArchivedChatThreadsRequest(c.Server, org, repo, id, params)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat (the `ListArchivedChatThreads` operationId).
+func (c *Client) ListArchivedChatThreads(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListArchivedChatThreadsRequest(c.Server, org, repo, archivedBranchID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3151,9 +3935,9 @@ func (c *Client) ListArchivedChatThreads(ctx context.Context, org Org, repo Repo
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-func (c *Client) StartArchivedChatThreadWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewStartArchivedChatThreadRequestWithBody(c.Server, org, repo, id, contentType, body)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *Client) StartArchivedChatThreadWithBody(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartArchivedChatThreadRequestWithBody(c.Server, org, repo, archivedBranchID, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3168,9 +3952,9 @@ func (c *Client) StartArchivedChatThreadWithBody(ctx context.Context, org Org, r
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-func (c *Client) StartArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewStartArchivedChatThreadRequest(c.Server, org, repo, id, body)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *Client) StartArchivedChatThread(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartArchivedChatThreadRequest(c.Server, org, repo, archivedBranchID, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3183,9 +3967,9 @@ func (c *Client) StartArchivedChatThread(ctx context.Context, org Org, repo Repo
 
 // GetArchivedChatThread One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
-func (c *Client) GetArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetArchivedChatThreadRequest(c.Server, org, repo, id, threadID, params)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+func (c *Client) GetArchivedChatThread(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArchivedChatThreadRequest(c.Server, org, repo, archivedBranchID, threadID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3200,9 +3984,9 @@ func (c *Client) GetArchivedChatThread(ctx context.Context, org Org, repo Repo, 
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-func (c *Client) PostArchivedChatMessageWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPostArchivedChatMessageRequestWithBody(c.Server, org, repo, id, threadID, contentType, body)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *Client) PostArchivedChatMessageWithBody(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostArchivedChatMessageRequestWithBody(c.Server, org, repo, archivedBranchID, threadID, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3217,9 +4001,9 @@ func (c *Client) PostArchivedChatMessageWithBody(ctx context.Context, org Org, r
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-func (c *Client) PostArchivedChatMessage(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPostArchivedChatMessageRequest(c.Server, org, repo, id, threadID, body)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *Client) PostArchivedChatMessage(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostArchivedChatMessageRequest(c.Server, org, repo, archivedBranchID, threadID, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3232,9 +4016,9 @@ func (c *Client) PostArchivedChatMessage(ctx context.Context, org Org, repo Repo
 
 // ListArchivedChatUpdates The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
-func (c *Client) ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListArchivedChatUpdatesRequest(c.Server, org, repo, id, params)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates (the `ListArchivedChatUpdates` operationId).
+func (c *Client) ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListArchivedChatUpdatesRequest(c.Server, org, repo, archivedBranchID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3388,6 +4172,40 @@ func (c *Client) GetChatThread(ctx context.Context, org Org, repo Repo, branchNa
 	return c.Client.Do(req)
 }
 
+// UpdateChatThreadWithBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `UpdateChatThread` operationId).
+func (c *Client) UpdateChatThreadWithBody(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateChatThreadRequestWithBody(c.Server, org, repo, branchName, threadID, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateChatThreadWithApplicationMergePatchPlusJSONBody Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+//
+// Takes a body of the `application/merge-patch+json` content type.
+//
+// Corresponds with PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `UpdateChatThread` operationId).
+func (c *Client) UpdateChatThreadWithApplicationMergePatchPlusJSONBody(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, body UpdateChatThreadApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateChatThreadRequestWithApplicationMergePatchPlusJSONBody(c.Server, org, repo, branchName, threadID, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PostChatMessageWithBody Posts a message to one of the branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 //
 // Takes any type of body and a specified content type.
@@ -3427,6 +4245,40 @@ func (c *Client) PostChatMessage(ctx context.Context, org Org, repo Repo, branch
 // Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates (the `ListChatUpdates` operationId).
 func (c *Client) ListChatUpdates(ctx context.Context, org Org, repo Repo, branchName BranchName, params *ListChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListChatUpdatesRequest(c.Server, org, repo, branchName, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DescribeBranchWithBody Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+func (c *Client) DescribeBranchWithBody(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDescribeBranchRequestWithBody(c.Server, org, repo, branchName, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DescribeBranch Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+func (c *Client) DescribeBranch(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, body DescribeBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDescribeBranchRequest(c.Server, org, repo, branchName, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3482,7 +4334,7 @@ func (c *Client) ListReviews(ctx context.Context, org Org, repo Repo, sha SHA, p
 	return c.Client.Do(req)
 }
 
-// SubmitReviewWithBody Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+// SubmitReviewWithBody Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3499,7 +4351,7 @@ func (c *Client) SubmitReviewWithBody(ctx context.Context, org Org, repo Repo, s
 	return c.Client.Do(req)
 }
 
-// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -3619,6 +4471,21 @@ func (c *Client) PostRepositoryConversationMessage(ctx context.Context, org Org,
 // Corresponds with GET /orgs/{org}/repos/{repo}/conversation/updates (the `ListRepositoryConversationUpdates` operationId).
 func (c *Client) ListRepositoryConversationUpdates(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRepositoryConversationUpdatesRequest(c.Server, org, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepositoryReviewers Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the organization's or the repository's own agent that holds the username it names; it is absent when none does, a person's username included. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/reviewers (the `ListRepositoryReviewers` operationId).
+func (c *Client) ListRepositoryReviewers(ctx context.Context, org Org, repo Repo, params *ListRepositoryReviewersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepositoryReviewersRequest(c.Server, org, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4157,7 +5024,7 @@ func NewCreateOrganizationArtifactRequestWithBody(server string, org Org, conten
 }
 
 // NewGetArtifactRequest constructs an http.Request for the GetArtifact method
-func NewGetArtifactRequest(server string, org Org, id Id, params *GetArtifactParams) (*http.Request, error) {
+func NewGetArtifactRequest(server string, org Org, artifactID ArtifactID, params *GetArtifactParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -4169,7 +5036,7 @@ func NewGetArtifactRequest(server string, org Org, id Id, params *GetArtifactPar
 
 	var pathParam1 string
 
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "artifactID", artifactID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -4213,18 +5080,18 @@ func NewGetArtifactRequest(server string, org Org, id Id, params *GetArtifactPar
 }
 
 // NewAddArtifactVersionRequest calls the generic AddArtifactVersion builder with application/json body
-func NewAddArtifactVersionRequest(server string, org Org, id Id, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody) (*http.Request, error) {
+func NewAddArtifactVersionRequest(server string, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAddArtifactVersionRequestWithBody(server, org, id, params, "application/json", bodyReader)
+	return NewAddArtifactVersionRequestWithBody(server, org, artifactID, params, "application/json", bodyReader)
 }
 
 // NewAddArtifactVersionRequestWithBody constructs an http.Request for the AddArtifactVersion method, with any body, and a specified content type
-func NewAddArtifactVersionRequestWithBody(server string, org Org, id Id, params *AddArtifactVersionParams, contentType string, body io.Reader) (*http.Request, error) {
+func NewAddArtifactVersionRequestWithBody(server string, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -4236,7 +5103,7 @@ func NewAddArtifactVersionRequestWithBody(server string, org Org, id Id, params 
 
 	var pathParam1 string
 
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "artifactID", artifactID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -4282,7 +5149,7 @@ func NewAddArtifactVersionRequestWithBody(server string, org Org, id Id, params 
 }
 
 // NewGetArtifactVersionRequest constructs an http.Request for the GetArtifactVersion method
-func NewGetArtifactVersionRequest(server string, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams) (*http.Request, error) {
+func NewGetArtifactVersionRequest(server string, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -4294,7 +5161,7 @@ func NewGetArtifactVersionRequest(server string, org Org, id Id, version Artifac
 
 	var pathParam1 string
 
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "artifactID", artifactID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5136,6 +6003,89 @@ func NewListMembersRequest(server string, org Org, params *ListMembersParams) (*
 	return req, nil
 }
 
+// NewGetRepositoryRequest constructs an http.Request for the GetRepository method
+func NewGetRepositoryRequest(server string, org Org, repo Repo, params *GetRepositoryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.WaitSeconds != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListArchivedBranchesRequest constructs an http.Request for the ListArchivedBranches method
 func NewListArchivedBranchesRequest(server string, org Org, repo Repo, params *ListArchivedBranchesParams) (*http.Request, error) {
 	var err error
@@ -5316,7 +6266,7 @@ func NewListArchivedBranchesRequest(server string, org Org, repo Repo, params *L
 }
 
 // NewGetArchivedBranchRequest constructs an http.Request for the GetArchivedBranch method
-func NewGetArchivedBranchRequest(server string, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams) (*http.Request, error) {
+func NewGetArchivedBranchRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *GetArchivedBranchParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5335,7 +6285,7 @@ func NewGetArchivedBranchRequest(server string, org Org, repo Repo, id ArchivedB
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5406,7 +6356,7 @@ func NewGetArchivedBranchRequest(server string, org Org, repo Repo, id ArchivedB
 }
 
 // NewListArchivedChatThreadsRequest constructs an http.Request for the ListArchivedChatThreads method
-func NewListArchivedChatThreadsRequest(server string, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams) (*http.Request, error) {
+func NewListArchivedChatThreadsRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatThreadsParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5425,7 +6375,7 @@ func NewListArchivedChatThreadsRequest(server string, org Org, repo Repo, id Arc
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5493,18 +6443,18 @@ func NewListArchivedChatThreadsRequest(server string, org Org, repo Repo, id Arc
 }
 
 // NewStartArchivedChatThreadRequest calls the generic StartArchivedChatThread builder with application/json body
-func NewStartArchivedChatThreadRequest(server string, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody) (*http.Request, error) {
+func NewStartArchivedChatThreadRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewStartArchivedChatThreadRequestWithBody(server, org, repo, id, "application/json", bodyReader)
+	return NewStartArchivedChatThreadRequestWithBody(server, org, repo, archivedBranchID, "application/json", bodyReader)
 }
 
 // NewStartArchivedChatThreadRequestWithBody constructs an http.Request for the StartArchivedChatThread method, with any body, and a specified content type
-func NewStartArchivedChatThreadRequestWithBody(server string, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader) (*http.Request, error) {
+func NewStartArchivedChatThreadRequestWithBody(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5523,7 +6473,7 @@ func NewStartArchivedChatThreadRequestWithBody(server string, org Org, repo Repo
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5554,7 +6504,7 @@ func NewStartArchivedChatThreadRequestWithBody(server string, org Org, repo Repo
 }
 
 // NewGetArchivedChatThreadRequest constructs an http.Request for the GetArchivedChatThread method
-func NewGetArchivedChatThreadRequest(server string, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams) (*http.Request, error) {
+func NewGetArchivedChatThreadRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5573,7 +6523,7 @@ func NewGetArchivedChatThreadRequest(server string, org Org, repo Repo, id Archi
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5624,18 +6574,18 @@ func NewGetArchivedChatThreadRequest(server string, org Org, repo Repo, id Archi
 }
 
 // NewPostArchivedChatMessageRequest calls the generic PostArchivedChatMessage builder with application/json body
-func NewPostArchivedChatMessageRequest(server string, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody) (*http.Request, error) {
+func NewPostArchivedChatMessageRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewPostArchivedChatMessageRequestWithBody(server, org, repo, id, threadID, "application/json", bodyReader)
+	return NewPostArchivedChatMessageRequestWithBody(server, org, repo, archivedBranchID, threadID, "application/json", bodyReader)
 }
 
 // NewPostArchivedChatMessageRequestWithBody constructs an http.Request for the PostArchivedChatMessage method, with any body, and a specified content type
-func NewPostArchivedChatMessageRequestWithBody(server string, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader) (*http.Request, error) {
+func NewPostArchivedChatMessageRequestWithBody(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5654,7 +6604,7 @@ func NewPostArchivedChatMessageRequestWithBody(server string, org Org, repo Repo
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5692,7 +6642,7 @@ func NewPostArchivedChatMessageRequestWithBody(server string, org Org, repo Repo
 }
 
 // NewListArchivedChatUpdatesRequest constructs an http.Request for the ListArchivedChatUpdates method
-func NewListArchivedChatUpdatesRequest(server string, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams) (*http.Request, error) {
+func NewListArchivedChatUpdatesRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5711,7 +6661,7 @@ func NewListArchivedChatUpdatesRequest(server string, org Org, repo Repo, id Arc
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -6310,6 +7260,89 @@ func NewGetChatThreadRequest(server string, org Org, repo Repo, branchName Branc
 	return req, nil
 }
 
+// NewUpdateChatThreadRequestWithApplicationMergePatchPlusJSONBody calls the generic UpdateChatThread builder with application/merge-patch+json body
+func NewUpdateChatThreadRequestWithApplicationMergePatchPlusJSONBody(server string, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, body UpdateChatThreadApplicationMergePatchPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateChatThreadRequestWithBody(server, org, repo, branchName, threadID, params, "application/merge-patch+json", bodyReader)
+}
+
+// NewUpdateChatThreadRequestWithBody constructs an http.Request for the UpdateChatThread method, with any body, and a specified content type
+func NewUpdateChatThreadRequestWithBody(server string, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "branch", branchName, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "thread", threadID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s/branches/%s/chat/threads/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewPostChatMessageRequest calls the generic PostChatMessage builder with application/json body
 func NewPostChatMessageRequest(server string, org Org, repo Repo, branchName BranchName, threadID ThreadID, body PostChatMessageJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -6461,6 +7494,82 @@ func NewListChatUpdatesRequest(server string, org Org, repo Repo, branchName Bra
 	return req, nil
 }
 
+// NewDescribeBranchRequest calls the generic DescribeBranch builder with application/json body
+func NewDescribeBranchRequest(server string, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, body DescribeBranchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDescribeBranchRequestWithBody(server, org, repo, branchName, params, "application/json", bodyReader)
+}
+
+// NewDescribeBranchRequestWithBody constructs an http.Request for the DescribeBranch method, with any body, and a specified content type
+func NewDescribeBranchRequestWithBody(server string, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "branch", branchName, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s/branches/%s/description", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetBranchDiffRequest constructs an http.Request for the GetBranchDiff method
 func NewGetBranchDiffRequest(server string, org Org, repo Repo, branchName BranchName, params *GetBranchDiffParams) (*http.Request, error) {
 	var err error
@@ -6499,6 +7608,45 @@ func NewGetBranchDiffRequest(server string, org Org, repo Repo, branchName Branc
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Path != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", *params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Whitespace != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "whitespace", *params.Whitespace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -7081,6 +8229,89 @@ func NewListRepositoryConversationUpdatesRequest(server string, org Org, repo Re
 	return req, nil
 }
 
+// NewListRepositoryReviewersRequest constructs an http.Request for the ListRepositoryReviewers method
+func NewListRepositoryReviewersRequest(server string, org Org, repo Repo, params *ListRepositoryReviewersParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s/reviewers", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.WaitSeconds != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetTreeRequest constructs an http.Request for the GetTree method
 func NewGetTreeRequest(server string, org Org, repo Repo, params *GetTreeParams) (*http.Request, error) {
 	var err error
@@ -7509,14 +8740,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /me/task (the `GetMyTask` operationId).
 	GetMyTaskWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyTaskResponse, error)
 
-	// RecordMyTaskSpendWithBodyWithResponse Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
+	// RecordMyTaskSpendWithBodyWithResponse Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the installation's catalog's prices for that model of its agent's provider, or for its agent's model when the catalog has none for that one, each kind of token at its own. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /me/task/spend (the `RecordMyTaskSpend` operationId).
 	RecordMyTaskSpendWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecordMyTaskSpendResponse, error)
 
-	// RecordMyTaskSpendWithResponse Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
+	// RecordMyTaskSpendWithResponse Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the installation's catalog's prices for that model of its agent's provider, or for its agent's model when the catalog has none for that one, each kind of token at its own. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7590,29 +8821,29 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/artifacts/{id} (the `GetArtifact` operationId).
-	GetArtifactWithResponse(ctx context.Context, org Org, id Id, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error)
+	// Corresponds with GET /orgs/{org}/artifacts/{artifactID} (the `GetArtifact` operationId).
+	GetArtifactWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error)
 
 	// AddArtifactVersionWithBodyWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-	AddArtifactVersionWithBodyWithResponse(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error)
+	// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+	AddArtifactVersionWithBodyWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error)
 
 	// AddArtifactVersionWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-	AddArtifactVersionWithResponse(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error)
+	// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+	AddArtifactVersionWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error)
 
 	// GetArtifactVersionWithResponse A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/artifacts/{id}/versions/{version} (the `GetArtifactVersion` operationId).
-	GetArtifactVersionWithResponse(ctx context.Context, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionResponse, error)
+	// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version} (the `GetArtifactVersion` operationId).
+	GetArtifactVersionWithResponse(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionResponse, error)
 
 	// ListOrganizationConversationThreadsWithResponse A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 	//
@@ -7726,6 +8957,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/members (the `ListMembers` operationId).
 	ListMembersWithResponse(ctx context.Context, org Org, params *ListMembersParams, reqEditors ...RequestEditorFn) (*ListMembersResponse, error)
 
+	// GetRepositoryWithResponse A repository by its slug, or an old slug of its; takes repo.read, and otherwise answers 404. With If-None-Match and wait, it waits up to wait seconds for the repository to change before it answers 304, so a client follows the repository by asking again with the answer's ETag.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo} (the `GetRepository` operationId).
+	GetRepositoryWithResponse(ctx context.Context, org Org, repo Repo, params *GetRepositoryParams, reqEditors ...RequestEditorFn) (*GetRepositoryResponse, error)
+
 	// ListArchivedBranchesWithResponse A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -7737,57 +8975,57 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id} (the `GetArchivedBranch` operationId).
-	GetArchivedBranchWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*GetArchivedBranchResponse, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID} (the `GetArchivedBranch` operationId).
+	GetArchivedBranchWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*GetArchivedBranchResponse, error)
 
 	// ListArchivedChatThreadsWithResponse A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
-	ListArchivedChatThreadsWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*ListArchivedChatThreadsResponse, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat (the `ListArchivedChatThreads` operationId).
+	ListArchivedChatThreadsWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*ListArchivedChatThreadsResponse, error)
 
 	// StartArchivedChatThreadWithBodyWithResponse Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-	StartArchivedChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error)
 
 	// StartArchivedChatThreadWithResponse Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-	StartArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error)
 
 	// GetArchivedChatThreadWithResponse One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
-	GetArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*GetArchivedChatThreadResponse, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+	GetArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*GetArchivedChatThreadResponse, error)
 
 	// PostArchivedChatMessageWithBodyWithResponse Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-	PostArchivedChatMessageWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessageWithBodyWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error)
 
 	// PostArchivedChatMessageWithResponse Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-	PostArchivedChatMessageWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessageWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error)
 
 	// ListArchivedChatUpdatesWithResponse The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
-	ListArchivedChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListArchivedChatUpdatesResponse, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates (the `ListArchivedChatUpdates` operationId).
+	ListArchivedChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListArchivedChatUpdatesResponse, error)
 
 	// CreateArtifactWithBodyWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
 	//
@@ -7852,6 +9090,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `GetChatThread` operationId).
 	GetChatThreadWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *GetChatThreadParams, reqEditors ...RequestEditorFn) (*GetChatThreadResponse, error)
 
+	// UpdateChatThreadWithBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `UpdateChatThread` operationId).
+	UpdateChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateChatThreadResponse, error)
+
+	// UpdateChatThreadWithApplicationMergePatchPlusJSONBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	//
+	// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `UpdateChatThread` operationId).
+	UpdateChatThreadWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, body UpdateChatThreadApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateChatThreadResponse, error)
+
 	// PostChatMessageWithBodyWithResponse Posts a message to one of the branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -7872,6 +9124,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates (the `ListChatUpdates` operationId).
 	ListChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, params *ListChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListChatUpdatesResponse, error)
+
+	// DescribeBranchWithBodyWithResponse Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+	DescribeBranchWithBodyWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DescribeBranchResponse, error)
+
+	// DescribeBranchWithResponse Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+	DescribeBranchWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, body DescribeBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*DescribeBranchResponse, error)
 
 	// GetBranchDiffWithResponse The branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; takes repo.read. Main merges into nothing and answers 400 branch.default. It reads the Git server: an installation without one answers 503.
 	//
@@ -7894,14 +9160,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/commits/{sha}/reviews (the `ListReviews` operationId).
 	ListReviewsWithResponse(ctx context.Context, org Org, repo Repo, sha SHA, params *ListReviewsParams, reqEditors ...RequestEditorFn) (*ListReviewsResponse, error)
 
-	// SubmitReviewWithBodyWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+	// SubmitReviewWithBodyWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /orgs/{org}/repos/{repo}/commits/{sha}/reviews (the `SubmitReview` operationId).
 	SubmitReviewWithBodyWithResponse(ctx context.Context, org Org, repo Repo, sha SHA, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitReviewResponse, error)
 
-	// SubmitReviewWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+	// SubmitReviewWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7956,6 +9222,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/conversation/updates (the `ListRepositoryConversationUpdates` operationId).
 	ListRepositoryConversationUpdatesWithResponse(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationUpdatesParams, reqEditors ...RequestEditorFn) (*ListRepositoryConversationUpdatesResponse, error)
+
+	// ListRepositoryReviewersWithResponse Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the organization's or the repository's own agent that holds the username it names; it is absent when none does, a person's username included. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/reviewers (the `ListRepositoryReviewers` operationId).
+	ListRepositoryReviewersWithResponse(ctx context.Context, org Org, repo Repo, params *ListRepositoryReviewersParams, reqEditors ...RequestEditorFn) (*ListRepositoryReviewersResponse, error)
 
 	// GetTreeWithResponse The directory at a path of the commit a ref names, its directories first and then its files, each by name, with its README; takes repo.read. It reads the Git server: an installation without one answers 503.
 	//
@@ -10015,6 +11288,89 @@ func (r ListMembersResponse) ContentType() string {
 	return ""
 }
 
+// GetRepositoryResponse200Headers the declared response headers of an HTTP 200 response for GetRepository
+type GetRepositoryResponse200Headers struct {
+	ETag string
+}
+
+// GetRepositoryResponse304Headers the declared response headers of an HTTP 304 response for GetRepository
+type GetRepositoryResponse304Headers struct {
+	ETag string
+}
+
+type GetRepositoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Repository
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetRepositoryResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetRepositoryResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepositoryResponse) GetJSON200() *Repository {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetRepositoryResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetRepositoryResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepositoryResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepositoryResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepositoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepositoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepositoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ListArchivedBranchesResponse200Headers the declared response headers of an HTTP 200 response for ListArchivedBranches
 type ListArchivedBranchesResponse200Headers struct {
 	ETag string
@@ -11232,6 +12588,103 @@ func (r GetChatThreadResponse) ContentType() string {
 	return ""
 }
 
+// UpdateChatThreadResponse200Headers the declared response headers of an HTTP 200 response for UpdateChatThread
+type UpdateChatThreadResponse200Headers struct {
+	ETag string
+}
+
+type UpdateChatThreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatThread
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *Problem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *UpdateChatThreadResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateChatThreadResponse) GetJSON200() *ChatThread {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateChatThreadResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r UpdateChatThreadResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UpdateChatThreadResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateChatThreadResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r UpdateChatThreadResponse) GetApplicationproblemJSON412() *Problem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r UpdateChatThreadResponse) GetApplicationproblemJSON428() *Problem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateChatThreadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateChatThreadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateChatThreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateChatThreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateChatThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // PostChatMessageResponse201Headers the declared response headers of an HTTP 201 response for PostChatMessage
 type PostChatMessageResponse201Headers struct {
 	ETag     string
@@ -11396,6 +12849,103 @@ func (r ListChatUpdatesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListChatUpdatesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DescribeBranchResponse200Headers the declared response headers of an HTTP 200 response for DescribeBranch
+type DescribeBranchResponse200Headers struct {
+	ETag string
+}
+
+type DescribeBranchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BranchDescription
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *Problem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *DescribeBranchResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DescribeBranchResponse) GetJSON200() *BranchDescription {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON412() *Problem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON428() *Problem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DescribeBranchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DescribeBranchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DescribeBranchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DescribeBranchResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -12183,6 +13733,96 @@ func (r ListRepositoryConversationUpdatesResponse) ContentType() string {
 	return ""
 }
 
+// ListRepositoryReviewersResponse200Headers the declared response headers of an HTTP 200 response for ListRepositoryReviewers
+type ListRepositoryReviewersResponse200Headers struct {
+	ETag string
+}
+
+// ListRepositoryReviewersResponse304Headers the declared response headers of an HTTP 304 response for ListRepositoryReviewers
+type ListRepositoryReviewersResponse304Headers struct {
+	ETag string
+}
+
+type ListRepositoryReviewersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepositoryReviewerList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListRepositoryReviewersResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *ListRepositoryReviewersResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepositoryReviewersResponse) GetJSON200() *RepositoryReviewerList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListRepositoryReviewersResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListRepositoryReviewersResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListRepositoryReviewersResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepositoryReviewersResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepositoryReviewersResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepositoryReviewersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepositoryReviewersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepositoryReviewersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepositoryReviewersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetTreeResponse200Headers the declared response headers of an HTTP 200 response for GetTree
 type GetTreeResponse200Headers struct {
 	ETag string
@@ -12566,7 +14206,7 @@ func (c *ClientWithResponses) GetMyTaskWithResponse(ctx context.Context, reqEdit
 	return ParseGetMyTaskResponse(rsp)
 }
 
-// RecordMyTaskSpendWithBodyWithResponse Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
+// RecordMyTaskSpendWithBodyWithResponse Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the installation's catalog's prices for that model of its agent's provider, or for its agent's model when the catalog has none for that one, each kind of token at its own. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -12579,7 +14219,7 @@ func (c *ClientWithResponses) RecordMyTaskSpendWithBodyWithResponse(ctx context.
 	return ParseRecordMyTaskSpendResponse(rsp)
 }
 
-// RecordMyTaskSpendWithResponse Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
+// RecordMyTaskSpendWithResponse Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the installation's catalog's prices for that model of its agent's provider, or for its agent's model when the catalog has none for that one, each kind of token at its own. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers 409 task.ended.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -12713,9 +14353,9 @@ func (c *ClientWithResponses) CreateOrganizationArtifactWithResponse(ctx context
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/artifacts/{id} (the `GetArtifact` operationId).
-func (c *ClientWithResponses) GetArtifactWithResponse(ctx context.Context, org Org, id Id, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error) {
-	rsp, err := c.GetArtifact(ctx, org, id, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/artifacts/{artifactID} (the `GetArtifact` operationId).
+func (c *ClientWithResponses) GetArtifactWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error) {
+	rsp, err := c.GetArtifact(ctx, org, artifactID, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -12726,9 +14366,9 @@ func (c *ClientWithResponses) GetArtifactWithResponse(ctx context.Context, org O
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-func (c *ClientWithResponses) AddArtifactVersionWithBodyWithResponse(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error) {
-	rsp, err := c.AddArtifactVersionWithBody(ctx, org, id, params, contentType, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+func (c *ClientWithResponses) AddArtifactVersionWithBodyWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error) {
+	rsp, err := c.AddArtifactVersionWithBody(ctx, org, artifactID, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -12739,9 +14379,9 @@ func (c *ClientWithResponses) AddArtifactVersionWithBodyWithResponse(ctx context
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-func (c *ClientWithResponses) AddArtifactVersionWithResponse(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error) {
-	rsp, err := c.AddArtifactVersion(ctx, org, id, params, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+func (c *ClientWithResponses) AddArtifactVersionWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error) {
+	rsp, err := c.AddArtifactVersion(ctx, org, artifactID, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -12752,9 +14392,9 @@ func (c *ClientWithResponses) AddArtifactVersionWithResponse(ctx context.Context
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/artifacts/{id}/versions/{version} (the `GetArtifactVersion` operationId).
-func (c *ClientWithResponses) GetArtifactVersionWithResponse(ctx context.Context, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionResponse, error) {
-	rsp, err := c.GetArtifactVersion(ctx, org, id, version, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version} (the `GetArtifactVersion` operationId).
+func (c *ClientWithResponses) GetArtifactVersionWithResponse(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionResponse, error) {
+	rsp, err := c.GetArtifactVersion(ctx, org, artifactID, version, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -12969,6 +14609,19 @@ func (c *ClientWithResponses) ListMembersWithResponse(ctx context.Context, org O
 	return ParseListMembersResponse(rsp)
 }
 
+// GetRepositoryWithResponse A repository by its slug, or an old slug of its; takes repo.read, and otherwise answers 404. With If-None-Match and wait, it waits up to wait seconds for the repository to change before it answers 304, so a client follows the repository by asking again with the answer's ETag.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/repos/{repo} (the `GetRepository` operationId).
+func (c *ClientWithResponses) GetRepositoryWithResponse(ctx context.Context, org Org, repo Repo, params *GetRepositoryParams, reqEditors ...RequestEditorFn) (*GetRepositoryResponse, error) {
+	rsp, err := c.GetRepository(ctx, org, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepositoryResponse(rsp)
+}
+
 // ListArchivedBranchesWithResponse A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -12986,9 +14639,9 @@ func (c *ClientWithResponses) ListArchivedBranchesWithResponse(ctx context.Conte
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id} (the `GetArchivedBranch` operationId).
-func (c *ClientWithResponses) GetArchivedBranchWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*GetArchivedBranchResponse, error) {
-	rsp, err := c.GetArchivedBranch(ctx, org, repo, id, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID} (the `GetArchivedBranch` operationId).
+func (c *ClientWithResponses) GetArchivedBranchWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*GetArchivedBranchResponse, error) {
+	rsp, err := c.GetArchivedBranch(ctx, org, repo, archivedBranchID, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -12999,9 +14652,9 @@ func (c *ClientWithResponses) GetArchivedBranchWithResponse(ctx context.Context,
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
-func (c *ClientWithResponses) ListArchivedChatThreadsWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*ListArchivedChatThreadsResponse, error) {
-	rsp, err := c.ListArchivedChatThreads(ctx, org, repo, id, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat (the `ListArchivedChatThreads` operationId).
+func (c *ClientWithResponses) ListArchivedChatThreadsWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*ListArchivedChatThreadsResponse, error) {
+	rsp, err := c.ListArchivedChatThreads(ctx, org, repo, archivedBranchID, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13012,9 +14665,9 @@ func (c *ClientWithResponses) ListArchivedChatThreadsWithResponse(ctx context.Co
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-func (c *ClientWithResponses) StartArchivedChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error) {
-	rsp, err := c.StartArchivedChatThreadWithBody(ctx, org, repo, id, contentType, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *ClientWithResponses) StartArchivedChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error) {
+	rsp, err := c.StartArchivedChatThreadWithBody(ctx, org, repo, archivedBranchID, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13025,9 +14678,9 @@ func (c *ClientWithResponses) StartArchivedChatThreadWithBodyWithResponse(ctx co
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-func (c *ClientWithResponses) StartArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error) {
-	rsp, err := c.StartArchivedChatThread(ctx, org, repo, id, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *ClientWithResponses) StartArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error) {
+	rsp, err := c.StartArchivedChatThread(ctx, org, repo, archivedBranchID, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13038,9 +14691,9 @@ func (c *ClientWithResponses) StartArchivedChatThreadWithResponse(ctx context.Co
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
-func (c *ClientWithResponses) GetArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*GetArchivedChatThreadResponse, error) {
-	rsp, err := c.GetArchivedChatThread(ctx, org, repo, id, threadID, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+func (c *ClientWithResponses) GetArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*GetArchivedChatThreadResponse, error) {
+	rsp, err := c.GetArchivedChatThread(ctx, org, repo, archivedBranchID, threadID, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13051,9 +14704,9 @@ func (c *ClientWithResponses) GetArchivedChatThreadWithResponse(ctx context.Cont
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-func (c *ClientWithResponses) PostArchivedChatMessageWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error) {
-	rsp, err := c.PostArchivedChatMessageWithBody(ctx, org, repo, id, threadID, contentType, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *ClientWithResponses) PostArchivedChatMessageWithBodyWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error) {
+	rsp, err := c.PostArchivedChatMessageWithBody(ctx, org, repo, archivedBranchID, threadID, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13064,9 +14717,9 @@ func (c *ClientWithResponses) PostArchivedChatMessageWithBodyWithResponse(ctx co
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-func (c *ClientWithResponses) PostArchivedChatMessageWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error) {
-	rsp, err := c.PostArchivedChatMessage(ctx, org, repo, id, threadID, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *ClientWithResponses) PostArchivedChatMessageWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error) {
+	rsp, err := c.PostArchivedChatMessage(ctx, org, repo, archivedBranchID, threadID, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13077,9 +14730,9 @@ func (c *ClientWithResponses) PostArchivedChatMessageWithResponse(ctx context.Co
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
-func (c *ClientWithResponses) ListArchivedChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListArchivedChatUpdatesResponse, error) {
-	rsp, err := c.ListArchivedChatUpdates(ctx, org, repo, id, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates (the `ListArchivedChatUpdates` operationId).
+func (c *ClientWithResponses) ListArchivedChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListArchivedChatUpdatesResponse, error) {
+	rsp, err := c.ListArchivedChatUpdates(ctx, org, repo, archivedBranchID, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13203,6 +14856,32 @@ func (c *ClientWithResponses) GetChatThreadWithResponse(ctx context.Context, org
 	return ParseGetChatThreadResponse(rsp)
 }
 
+// UpdateChatThreadWithBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `UpdateChatThread` operationId).
+func (c *ClientWithResponses) UpdateChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateChatThreadResponse, error) {
+	rsp, err := c.UpdateChatThreadWithBody(ctx, org, repo, branchName, threadID, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateChatThreadResponse(rsp)
+}
+
+// UpdateChatThreadWithApplicationMergePatchPlusJSONBodyWithResponse Resolves one of the branch's chat threads, or opens it again; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+//
+// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread} (the `UpdateChatThread` operationId).
+func (c *ClientWithResponses) UpdateChatThreadWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, params *UpdateChatThreadParams, body UpdateChatThreadApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateChatThreadResponse, error) {
+	rsp, err := c.UpdateChatThreadWithApplicationMergePatchPlusJSONBody(ctx, org, repo, branchName, threadID, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateChatThreadResponse(rsp)
+}
+
 // PostChatMessageWithBodyWithResponse Posts a message to one of the branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -13240,6 +14919,32 @@ func (c *ClientWithResponses) ListChatUpdatesWithResponse(ctx context.Context, o
 		return nil, err
 	}
 	return ParseListChatUpdatesResponse(rsp)
+}
+
+// DescribeBranchWithBodyWithResponse Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+func (c *ClientWithResponses) DescribeBranchWithBodyWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DescribeBranchResponse, error) {
+	rsp, err := c.DescribeBranchWithBody(ctx, org, repo, branchName, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDescribeBranchResponse(rsp)
+}
+
+// DescribeBranchWithResponse Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+func (c *ClientWithResponses) DescribeBranchWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, body DescribeBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*DescribeBranchResponse, error) {
+	rsp, err := c.DescribeBranch(ctx, org, repo, branchName, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDescribeBranchResponse(rsp)
 }
 
 // GetBranchDiffWithResponse The branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; takes repo.read. Main merges into nothing and answers 400 branch.default. It reads the Git server: an installation without one answers 503.
@@ -13281,7 +14986,7 @@ func (c *ClientWithResponses) ListReviewsWithResponse(ctx context.Context, org O
 	return ParseListReviewsResponse(rsp)
 }
 
-// SubmitReviewWithBodyWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+// SubmitReviewWithBodyWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -13294,7 +14999,7 @@ func (c *ClientWithResponses) SubmitReviewWithBodyWithResponse(ctx context.Conte
 	return ParseSubmitReviewResponse(rsp)
 }
 
-// SubmitReviewWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
+// SubmitReviewWithResponse Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names and posts its replies to their threads there, all in one transaction; takes reviews.submit, and messages.post with comments or replies. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived, and a reply's thread the branch's chat doesn't have 400 thread.unknown; either refuses the review whole. A resolved thread takes a reply and stays resolved.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -13396,6 +15101,19 @@ func (c *ClientWithResponses) ListRepositoryConversationUpdatesWithResponse(ctx 
 		return nil, err
 	}
 	return ParseListRepositoryConversationUpdatesResponse(rsp)
+}
+
+// ListRepositoryReviewersWithResponse Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the organization's or the repository's own agent that holds the username it names; it is absent when none does, a person's username included. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/reviewers (the `ListRepositoryReviewers` operationId).
+func (c *ClientWithResponses) ListRepositoryReviewersWithResponse(ctx context.Context, org Org, repo Repo, params *ListRepositoryReviewersParams, reqEditors ...RequestEditorFn) (*ListRepositoryReviewersResponse, error) {
+	rsp, err := c.ListRepositoryReviewers(ctx, org, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepositoryReviewersResponse(rsp)
 }
 
 // GetTreeWithResponse The directory at a path of the commit a ref names, its directories first and then its files, each by name, with its README; takes repo.read. It reads the Git server: an installation without one answers 503.
@@ -15322,6 +17040,86 @@ func ParseListMembersResponse(rsp *http.Response) (*ListMembersResponse, error) 
 	return response, nil
 }
 
+// ParseGetRepositoryResponse parses an HTTP response from a GetRepositoryWithResponse call
+func ParseGetRepositoryResponse(rsp *http.Response) (*GetRepositoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepositoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Repository
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetRepositoryResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetRepositoryResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseListArchivedBranchesResponse parses an HTTP response from a ListArchivedBranchesWithResponse call
 func ParseListArchivedBranchesResponse(rsp *http.Response) (*ListArchivedBranchesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -16467,6 +18265,94 @@ func ParseGetChatThreadResponse(rsp *http.Response) (*GetChatThreadResponse, err
 	return response, nil
 }
 
+// ParseUpdateChatThreadResponse parses an HTTP response from a UpdateChatThreadWithResponse call
+func ParseUpdateChatThreadResponse(rsp *http.Response) (*UpdateChatThreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateChatThreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatThread
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers UpdateChatThreadResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
 // ParsePostChatMessageResponse parses an HTTP response from a PostChatMessageWithResponse call
 func ParsePostChatMessageResponse(rsp *http.Response) (*PostChatMessageResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -16609,6 +18495,94 @@ func ParseListChatUpdatesResponse(rsp *http.Response) (*ListChatUpdatesResponse,
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseDescribeBranchResponse parses an HTTP response from a DescribeBranchWithResponse call
+func ParseDescribeBranchResponse(rsp *http.Response) (*DescribeBranchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DescribeBranchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BranchDescription
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers DescribeBranchResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil
@@ -17321,6 +19295,93 @@ func ParseListRepositoryConversationUpdatesResponse(rsp *http.Response) (*ListRe
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseListRepositoryReviewersResponse parses an HTTP response from a ListRepositoryReviewersWithResponse call
+func ParseListRepositoryReviewersResponse(rsp *http.Response) (*ListRepositoryReviewersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepositoryReviewersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepositoryReviewerList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListRepositoryReviewersResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers ListRepositoryReviewersResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil

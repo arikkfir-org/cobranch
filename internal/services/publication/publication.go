@@ -1,5 +1,5 @@
 // Package publication checks what something private would publish before anyone publishes it: the publication check
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md). A check scans what
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx). A check scans what
 // would become public for what looks like a secret, known credential patterns and the exact values of the
 // organization's stored secrets, and records where it found each, never the value; a person fixes or dismisses every
 // finding, and only a clean check lets the publication go ahead. A mirror on a public remote waits for one, and making
@@ -38,7 +38,7 @@ const (
 	// SourceIssues is the issues attached to it: their titles, descriptions and activity, their labels and their
 	// comments.
 	SourceIssues Source = "issues"
-	// SourceReviews is its reviews, their threads and its branches' chats.
+	// SourceReviews is its reviews, their threads, its branches' chats and its branches' descriptions.
 	SourceReviews Source = "reviews"
 	// SourceDeliveries is its deliveries and environments: why each delivery ran and how it ended, and each
 	// environment's branch, namespace and objects.
@@ -71,7 +71,7 @@ func SourcesOf(repoID uuid.UUID) []Source {
 // its sources as it is started, and a worker from before a change, which a rolling upgrade keeps running beside the
 // servers that start checks, reads less of them than they name: such a check records the older version, and reads only
 // part of what would be published. Bump it with every such change.
-const ReaderVersion = 1
+const ReaderVersion = 2
 
 // State is where a check stands.
 type State string
@@ -196,7 +196,8 @@ const (
 const (
 	// ObjectRepository is the repository itself: its name, slug or description.
 	ObjectRepository ObjectKind = "repository"
-	// ObjectBranch is an archived branch, which no ref names any more: its name.
+	// ObjectBranch is a branch: an archived one's name, which no ref names any more, or a branch's description, a live
+	// one's by its name (Path).
 	ObjectBranch ObjectKind = "branch"
 	// ObjectAnnotation is an annotation on a commit: its name, summary or link.
 	ObjectAnnotation ObjectKind = "annotation"
@@ -337,8 +338,8 @@ var (
 	ErrNotCleared = orgs.ErrNotCleared
 )
 
-// Store is what the database keeps for checks. Each write is one transaction, which acts for actor, so the audit log
-// records who changed each row.
+// Store is what the database keeps for checks, and for the findings in public repositories' run logs. Each write is one
+// transaction, which acts for actor, so the audit log records who changed each row.
 type Store interface {
 	// Create writes c, pending and due at once, and records the event, unless its repository, or its organization for
 	// a check of the organization's own content, has an unfinished check, which it answers instead with created false:
@@ -356,6 +357,7 @@ type Store interface {
 	// Decide records the decision on the finding, if it is still at version (any with AnyVersion), and the event:
 	// ErrChanged otherwise, ErrNotFound when it's gone.
 	Decide(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, d Decision) (Finding, error)
+	LogFindingStore
 }
 
 // Snapshots reads a repository's refs and packs at one moment: git.Service.

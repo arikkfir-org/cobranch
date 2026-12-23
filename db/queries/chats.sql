@@ -1,16 +1,21 @@
 -- ChatSubject finds a repository's branch by name, as the subject of its chat: the live one, or else the one of that
--- name archived last, with the commit it is at, whether it is archived and the slugs of the repository and its organization.
+-- name archived last, with the commit it is at, who is behind that commit (its author and the pusher who first brought it),
+-- whether it is archived and the slugs of the repository and its organization.
 -- name: ChatSubject :one
-SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug,
+    c.author_id AS head_author_id, p.pusher_id AS head_pusher_id
 FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+LEFT JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head LEFT JOIN pushes p ON p.id = c.first_push_id
 WHERE b.repo_id = $1 AND b.name = $2
 ORDER BY b.archived_at DESC NULLS FIRST LIMIT 1;
 
 -- ArchivedChatSubject finds one of a repository's archived branches by its ID, as the subject of its chat, as
 -- ChatSubject finds one by name.
 -- name: ArchivedChatSubject :one
-SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug,
+    c.author_id AS head_author_id, p.pusher_id AS head_pusher_id
 FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+LEFT JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head LEFT JOIN pushes p ON p.id = c.first_push_id
 WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL;
 
 -- IssueChatSubject finds one of an organization's issues by number, as the subject of its chat, with the repository
@@ -83,7 +88,8 @@ ORDER BY seq LIMIT @lim;
 -- newest first, from the one before before names, or from the newest when it is null, with the display names of their
 -- starters and resolvers, and the commit each one's review reviewed.
 -- name: ChatThreads :many
-SELECT sqlc.embed(t), s.display_name AS starter_name, rb.display_name AS resolver_name, rv.sha AS reviewed_sha
+SELECT sqlc.embed(t), s.display_name AS starter_name, s.username AS starter_username, rb.display_name AS resolver_name,
+    rb.username AS resolver_username, rv.sha AS reviewed_sha
 FROM chat_threads t LEFT JOIN principals s ON s.id = t.created_by LEFT JOIN principals rb ON rb.id = t.resolved_by
 LEFT JOIN reviews rv ON rv.id = t.review_id
 WHERE t.org_id = @org_id AND (t.branch_id = @subject_id::uuid OR t.issue_id = @subject_id::uuid OR t.conversation_id = @subject_id::uuid)
@@ -93,7 +99,8 @@ ORDER BY t.id DESC LIMIT @lim;
 -- ChatThreadsByID finds those of the chat threads of an organization's subject, a branch, an issue or a conversation,
 -- that ids name, with the display names of their starters and resolvers, and the commit each one's review reviewed.
 -- name: ChatThreadsByID :many
-SELECT sqlc.embed(t), s.display_name AS starter_name, rb.display_name AS resolver_name, rv.sha AS reviewed_sha
+SELECT sqlc.embed(t), s.display_name AS starter_name, s.username AS starter_username, rb.display_name AS resolver_name,
+    rb.username AS resolver_username, rv.sha AS reviewed_sha
 FROM chat_threads t LEFT JOIN principals s ON s.id = t.created_by LEFT JOIN principals rb ON rb.id = t.resolved_by
 LEFT JOIN reviews rv ON rv.id = t.review_id
 WHERE t.org_id = @org_id AND (t.branch_id = @subject_id::uuid OR t.issue_id = @subject_id::uuid OR t.conversation_id = @subject_id::uuid) AND t.id = ANY (@ids::uuid[]);
@@ -102,7 +109,8 @@ WHERE t.org_id = @org_id AND (t.branch_id = @subject_id::uuid OR t.issue_id = @s
 -- posted, with the display names of their authors and deleters, and the title and kind of the artifact each names.
 -- ChatTasks reads the tasks they came from and asked for, which visitors don't read.
 -- name: ChatMessagesOf :many
-SELECT sqlc.embed(m), a.display_name AS author_name, d.display_name AS deleter_name, ar.title AS artifact_title, ar.kind AS artifact_kind
+SELECT sqlc.embed(m), a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
+    d.username AS deleter_username, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
 WHERE m.thread_id = ANY (@thread_ids::uuid[])
@@ -111,7 +119,8 @@ ORDER BY m.thread_id, m.created_at, m.id;
 -- ChatMessagesByID finds the messages that ids name, with the display names of their authors and deleters, and the
 -- title and kind of the artifact each names, as ChatMessagesOf lists them.
 -- name: ChatMessagesByID :many
-SELECT sqlc.embed(m), a.display_name AS author_name, d.display_name AS deleter_name, ar.title AS artifact_title, ar.kind AS artifact_kind
+SELECT sqlc.embed(m), a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
+    d.username AS deleter_username, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
 WHERE m.id = ANY (@ids::uuid[]);
@@ -119,8 +128,8 @@ WHERE m.id = ANY (@ids::uuid[]);
 -- ChatTasks finds the tasks that ids name, as messages name those they came from and asked for: each one's number and
 -- agent, with the agent's name.
 -- name: ChatTasks :many
-SELECT t.id, t.number, t.agent_id, ag.name AS agent_name
-FROM agent_tasks t LEFT JOIN agents ag ON ag.principal_id = t.agent_id
+SELECT t.id, t.number, t.agent_id, ag.name AS agent_name, agp.username AS agent_username
+FROM agent_tasks t LEFT JOIN agents ag ON ag.principal_id = t.agent_id LEFT JOIN principals agp ON agp.id = t.agent_id
 WHERE t.id = ANY (@ids::uuid[]);
 
 -- InsertChatThread starts a thread of a branch's chat, in its repository, of an issue's or of a conversation, perhaps a
@@ -133,10 +142,10 @@ ON CONFLICT (id) DO NOTHING
 RETURNING *;
 
 -- InsertChatMessage posts a message, perhaps from an agent's task, perhaps asking an agent for a task, perhaps naming
--- an artifact: none when one of its ID is there already.
+-- an artifact, perhaps a reply a review sends: none when one of its ID is there already.
 -- name: InsertChatMessage :one
-INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id)
-VALUES (@id, @thread_id, @org_id, @author_id, @body, sqlc.narg(task_id), sqlc.narg(asked_task_id), sqlc.narg(artifact_id))
+INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id, review_id)
+VALUES (@id, @thread_id, @org_id, @author_id, @body, sqlc.narg(task_id), sqlc.narg(asked_task_id), sqlc.narg(artifact_id), sqlc.narg(review_id))
 ON CONFLICT (id) DO NOTHING
 RETURNING *;
 
@@ -173,9 +182,14 @@ RETURNING *;
 -- name: TouchChatThread :exec
 UPDATE chat_threads SET version = version + 1 WHERE id = @id;
 
--- BranchHead finds the object a branch is at, deleted or not.
--- name: BranchHead :one
-SELECT head FROM branches WHERE id = $1;
+-- BranchChatSubject finds a branch by its ID, live or archived, as the subject of its chat, as ChatSubject finds one by
+-- name.
+-- name: BranchChatSubject :one
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug,
+    c.author_id AS head_author_id, p.pusher_id AS head_pusher_id
+FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+LEFT JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head LEFT JOIN pushes p ON p.id = c.first_push_id
+WHERE b.id = $1;
 
 -- BranchArchived reports whether a branch is archived.
 -- name: BranchArchived :one

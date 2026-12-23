@@ -10,7 +10,7 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// The limits of a diff (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "Diffs"):
+// The limits of a diff (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "Diffs"):
 // past them, a diff says what it left out rather than grow without end.
 const (
 	// MaxDiffFiles is the most files a diff lists; it counts the others in FilesLeftOut.
@@ -26,6 +26,8 @@ const (
 	MaxDiffBytes = 4 << 20
 	// MaxFileDiffBytes is the most text one file's hunk lines hold; a file past it is listed without its hunks.
 	MaxFileDiffBytes = 1 << 20
+	// MaxDiffPaths is the most paths a diff can be held to.
+	MaxDiffPaths = 100
 )
 
 // FileStatus is what a diff did to a file.
@@ -117,26 +119,44 @@ type DiffCounts struct {
 }
 
 // DiffRequest is the diff the Git server is asked for: from the commit Base names, or the empty tree when it is "",
-// or, when MergeBase, from the merge base of that commit and Head's; to the commit Head names. CountsOnly asks for
-// its counts alone: it lists no files, and counts every one in FilesLeftOut.
+// or, when MergeBase, from the merge base of that commit and Head's; to the commit Head names. Paths, when it names
+// any, holds it to them: each is a file's path or a directory's, which holds every file under it. CountsOnly asks for
+// its counts alone: it lists no files, and counts every one in FilesLeftOut. WhitespaceIgnored compares lines as if
+// they held no whitespace, as git diff --ignore-all-space does: a line whose change is whitespace alone shows as
+// unchanged, and a file whose change is, isn't listed or counted.
 type DiffRequest struct {
-	Base          string
-	Head          string
-	FromMergeBase bool
-	CountsOnly    bool
+	Base              string
+	Head              string
+	FromMergeBase     bool
+	Paths             []string
+	CountsOnly        bool
+	WhitespaceIgnored bool
+}
+
+// DiffFilter is what a diff a viewer reads is held to: Paths, as DiffRequest's are, and, when WhitespaceIgnored,
+// changes to more than whitespace, as DiffRequest's WhitespaceIgnored has it.
+type DiffFilter struct {
+	Paths             []string
+	WhitespaceIgnored bool
 }
 
 // BranchDiff is a branch's change: from the merge base of its base's tip and its head to its head, so what its base
 // gained since doesn't show; a merged branch's, from the tip its merge was made onto, so it still shows what it merged.
-// It takes repo.read. The default branch has no base, and so no diff.
-func (s *Service) BranchDiff(ctx context.Context, v Viewer, repoID uuid.UUID, branch string) (Diff, error) {
+// filter holds it to what it names, as DiffFilter has it. It takes repo.read. The default branch has no base, and so
+// no diff.
+func (s *Service) BranchDiff(ctx context.Context, v Viewer, repoID uuid.UUID, branch string, filter DiffFilter) (Diff, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.BranchDiff")
 	defer span.End()
-	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", branch))
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", branch),
+		attribute.Int("cobranch.diff.path_count", len(filter.Paths)), attribute.Bool("cobranch.diff.whitespace_ignored", filter.WhitespaceIgnored))
 	req, err := s.branchDiffRequest(ctx, v, repoID, branch)
 	if err != nil {
 		return Diff{}, recordFailure(span, "reading the branch's diff", err)
 	}
+	if req.Paths, err = diffPaths(filter.Paths); err != nil {
+		return Diff{}, err
+	}
+	req.WhitespaceIgnored = filter.WhitespaceIgnored
 	d, err := s.objects.Diff(ctx, repoID, req)
 	if err != nil {
 		return Diff{}, recordFailure(span, "reading the branch's diff", err)
@@ -185,16 +205,21 @@ func (s *Service) branchDiffRequest(ctx context.Context, v Viewer, repoID uuid.U
 	return DiffRequest{Base: base, Head: b.Head, FromMergeBase: true}, nil
 }
 
-// CommitDiff is a commit's change against its first parent, or against the empty tree when it has none; it takes
-// repo.read.
-func (s *Service) CommitDiff(ctx context.Context, v Viewer, repoID uuid.UUID, sha string) (Diff, error) {
+// CommitDiff is a commit's change against its first parent, or against the empty tree when it has none; filter holds
+// it to what it names, as DiffFilter has it. It takes repo.read.
+func (s *Service) CommitDiff(ctx context.Context, v Viewer, repoID uuid.UUID, sha string, filter DiffFilter) (Diff, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.CommitDiff")
 	defer span.End()
-	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha))
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha),
+		attribute.Int("cobranch.diff.path_count", len(filter.Paths)), attribute.Bool("cobranch.diff.whitespace_ignored", filter.WhitespaceIgnored))
 	if err := s.requireRead(ctx, v, repoID); err != nil {
 		return Diff{}, recordFailure(span, "reading the commit's diff", err)
 	}
 	if err := ValidateSHA("sha", sha); err != nil {
+		return Diff{}, err
+	}
+	held, err := diffPaths(filter.Paths)
+	if err != nil {
 		return Diff{}, err
 	}
 	c, _, err := s.store.Commit(ctx, repoID, sha)
@@ -205,9 +230,29 @@ func (s *Service) CommitDiff(ctx context.Context, v Viewer, repoID uuid.UUID, sh
 	if len(c.Parents) > 0 {
 		base = c.Parents[0]
 	}
-	d, err := s.objects.Diff(ctx, repoID, DiffRequest{Base: base, Head: c.SHA})
+	d, err := s.objects.Diff(ctx, repoID, DiffRequest{Base: base, Head: c.SHA, Paths: held, WhitespaceIgnored: filter.WhitespaceIgnored})
 	if err != nil {
 		return Diff{}, recordFailure(span, "reading the commit's diff", err)
 	}
 	return d, nil
+}
+
+// diffPaths are paths, which a diff is to be held to, as the Git server takes them: none for a whole diff; otherwise at
+// most MaxDiffPaths, each a path from the repository's root, as ValidatePath has them.
+func diffPaths(paths []string) ([]string, error) {
+	if len(paths) > MaxDiffPaths {
+		return nil, &orgs.ValidationError{Field: "path", Code: "path.too_many", Message: fmt.Sprintf("a diff can be held to at most %d paths", MaxDiffPaths)}
+	}
+	for _, path := range paths {
+		if path == "" {
+			return nil, &orgs.ValidationError{Field: "path", Code: "path.invalid", Message: "names separated by /, from the repository's root, without . or .."}
+		}
+		if err := ValidatePath(path); err != nil {
+			return nil, err
+		}
+	}
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	return paths, nil
 }

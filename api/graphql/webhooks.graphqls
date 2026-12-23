@@ -1,0 +1,174 @@
+# The webhooks of an organization and of its repositories: where Cobranch posts their events, signed, and how each post
+# went (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx, "Events").
+
+extend type Organization {
+  "The organization's own webhooks, which get its repositories' events too, never with their headers' values or signing secrets; takes webhooks.manage at the organization."
+  webhooks: [Webhook!]!
+}
+
+extend type Repository {
+  "The repository's own webhooks, never with their headers' values or signing secrets; takes webhooks.manage on the repository."
+  webhooks: [Webhook!]!
+}
+
+extend type Mutation {
+  "Adds a webhook to the organization's settings or, with repositoryID, to one of its repositories', and answers it with its signing secret, which no later read shows; takes webhooks.manage there. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). Its signing secret and its headers' values are sealed with the installation's secrets key: without one, it is refused (CONFLICT, secrets_key.missing). A place keeps at most 20 webhooks (CONFLICT, webhook.too_many). A webhook may watch only some branches and issues; it then gets only the events about one of them. A header may copy its value from another webhook's header of the same name, in any organization; that takes webhooks.manage where the other webhook lives."
+  createWebhook(organizationID: ID!, repositoryID: ID, input: NewWebhook!): SignedWebhook!
+  "Replaces the URL, events, branches, issues, body format and headers of one of the organization's webhooks, its repositories' included; a header without a value keeps the one it has. Branches or issues left out stay as they are. A header may copy its value from another webhook's header, as in createWebhook. Takes webhooks.manage on it. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). With expectedVersion, a webhook at another version is refused (CONFLICT, precondition.failed)."
+  updateWebhook(organizationID: ID!, id: ID!, input: WebhookChange!, expectedVersion: Int): Webhook!
+  "Deletes a webhook and its deliveries, and answers true; takes webhooks.manage on it. With expectedVersion, a webhook at another version is refused (CONFLICT, precondition.failed)."
+  deleteWebhook(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
+  "Gives a webhook a new signing secret, and answers it once; the old one stops signing at once. Takes webhooks.manage on it."
+  replaceWebhookSigningSecret(organizationID: ID!, id: ID!): SignedWebhook!
+}
+
+"Where Cobranch posts the events of an organization or of a repository, as its manager sees it: never with its headers' values or its signing secret."
+type Webhook {
+  id: ID!
+  organizationID: ID!
+  "The repository it belongs to; null for the organization's own, which gets its repositories' events too."
+  repositoryID: ID
+  "Where the events are posted, over HTTPS."
+  url: String!
+  "The kinds of event it gets."
+  events: [WebhookEventKind!]!
+  "The branches it watches, by exact name. When branches or issues names any, the webhook gets only the events about one of them. An event is about a branch when it is a push to the branch, the branch's merge, a change of its status or auto-merge, a review of it, a message on it, or a run or delivery of it. A run or delivery on main of the commit that the branch's merge made is about the branch too. So is a delivery of main that carries the branch's merge, as the delivery's event names it among its branches. An organization's webhook matches the name in every repository; a repository's webhook watches its own repository only."
+  branches: [String!]!
+  "The issues it watches, by number. An event is about an issue when it is a change of the issue or a message on it."
+  issues: [Int!]!
+  bodyFormat: WebhookBodyFormat!
+  "The names of the headers each post carries; their values are sealed and never shown."
+  headerNames: [String!]!
+  "The signing secret's last characters, to tell it from another."
+  signingSecretHint: String!
+  "Counts its changes from 1."
+  version: Int!
+  "Who added it; null once they are gone."
+  createdByID: ID
+  createdAt: Time!
+  "Who last changed it; null once they are gone."
+  updatedByID: ID
+  updatedAt: Time!
+  "A page of its deliveries, newest first, kept 30 days; from the newest or from after, where the previous page's nextCursor says the next one starts. Takes webhooks.manage on it. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). first is 1 to 100."
+  deliveries(first: Int! = 30, after: String): WebhookDeliveryPage!
+}
+
+"A webhook with its signing secret, shown once: when it is added, and when its signing secret is replaced."
+type SignedWebhook {
+  webhook: Webhook!
+  "The secret each post's X-Cobranch-Signature is an HMAC-SHA256 of the body with, as sha256=<hex>."
+  signingSecret: String!
+}
+
+"A kind of event a webhook gets."
+enum WebhookEventKind {
+  "Refs pushed to a repository."
+  PUSH
+  "A branch merged."
+  BRANCH_MERGED
+  "A branch's status worked out anew, such as Ready or Blocked; never Processing, which says Cobranch is working it out."
+  BRANCH_STATUS_CHANGED
+  "A review submitted on a branch."
+  REVIEW_SUBMITTED
+  "A message posted in a branch's or an issue's chat; never one of a private conversation."
+  MESSAGE_POSTED
+  "An issue created, changed, deleted, or linked to a branch or unlinked from one."
+  ISSUE_CHANGED
+  "A run ended."
+  RUN_ENDED
+  "A delivery ended."
+  DELIVERY_ENDED
+  "A branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why."
+  AUTO_MERGE_CHANGED
+  "A queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on after that, by its action."
+  RUN_STALLED
+  "A queued delivery, or a waiting root of one, whose start the controller has failed for ten minutes, or a running root whose pod the cluster hasn't started for that long, or that got on after that, by its action; a resync is none."
+  DELIVERY_STALLED
+  "An agent's task whose pod the cluster hasn't started for ten minutes, or once that pod no longer waits, by its action; only a task that works in a repository and isn't private."
+  TASK_STALLED
+}
+
+"What a webhook's post holds."
+enum WebhookBodyFormat {
+  "The event, as JSON."
+  EVENT
+  "The event's JSON as the string text of a JSON object, {\"text\": ...}, as a Claude routine's API trigger reads it."
+  TEXT
+}
+
+"A header each of a webhook's posts carries, such as a receiver's bearer token."
+input WebhookHeaderInput {
+  "A token of at most 100 characters, none Cobranch sets itself (Content-Type, Host, X-Cobranch-* and the like)."
+  name: String!
+  "One line of at most 8 KiB; sealed as it arrives and never shown again. In a change, a header without one keeps the value it has."
+  value: String
+  "A webhook to copy this header's value from, instead of a value. Cobranch takes the value of that webhook's header of the same name. The webhook may live in any organization of this installation, and the caller needs webhooks.manage where it lives. Cobranch copies the value inside and seals it again. No answer ever shows it."
+  fromWebhookID: ID
+}
+
+"What makes a webhook."
+input NewWebhook {
+  "Where to post, over HTTPS, at most 2048 characters."
+  url: String!
+  "At least one kind of event."
+  events: [WebhookEventKind!]!
+  "The branches it watches, by exact name, at most 100. Left out or empty, and with no issues either, the webhook gets every event of its kinds."
+  branches: [String!]
+  "The issues it watches, by number, at most 100."
+  issues: [Int!]
+  "EVENT without one."
+  bodyFormat: WebhookBodyFormat
+  "At most 4."
+  headers: [WebhookHeaderInput!]
+}
+
+"What a webhook becomes: its headers are those named, and a header named without a value keeps the one it has."
+input WebhookChange {
+  url: String!
+  events: [WebhookEventKind!]!
+  "The branches it watches, [] for none. Left out, they stay as they are."
+  branches: [String!]
+  "The issues it watches, [] for none. Left out, they stay as they are."
+  issues: [Int!]
+  bodyFormat: WebhookBodyFormat!
+  headers: [WebhookHeaderInput!]!
+}
+
+"Where a delivery stands."
+enum WebhookDeliveryState {
+  "Not yet posted, or posted and refused, and due again."
+  PENDING
+  "Its receiver answered with a 2xx."
+  DELIVERED
+  "Never to be posted: its receiver's address is one webhooks may not reach, or a day of tries passed."
+  FAILED
+}
+
+"The delivery of one event to one webhook, and how posting it went."
+type WebhookDelivery {
+  id: ID!
+  eventID: ID!
+  eventKind: WebhookEventKind!
+  "The event as its receiver gets it, with the API's URLs of what it names."
+  event: Map!
+  state: WebhookDeliveryState!
+  queuedAt: Time!
+  "When a pending delivery is tried next; null once it ended."
+  dueAt: Time
+  attemptCount: Int!
+  "When it was last tried; null before the first try."
+  attemptedAt: Time
+  "What the receiver answered the last try; null for no answer."
+  statusCode: Int
+  "Why the last try failed; null when it didn't."
+  reason: String
+  "When it was delivered or failed; null while pending."
+  endedAt: Time
+}
+
+"A page of a webhook's deliveries."
+type WebhookDeliveryPage {
+  deliveries: [WebhookDelivery!]!
+  "Where the next page starts, as deliveries' after; null after the last page."
+  nextCursor: String
+}

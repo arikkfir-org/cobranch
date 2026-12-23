@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 )
@@ -25,12 +27,12 @@ func TestSubmitReviewMutation(t *testing.T) {
 	submit := func(sha, input string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
 			return `mutation { submitReview(repositoryID: "` + f.website.ID.String() + `", sha: "` + sha + `", input: ` + input +
-				`) { sha state body reviewer { displayName } byPerson } }`
+				`) { sha state body reviewer { displayName } byPerson reviewerKind } }`
 		}
 	}
 	runOrgCases(t, []orgCase{
 		{name: "a Developer approves", viewer: maxHolding(auth.RoleDeveloper), document: submit(shaOf("c"), `{state: APPROVED, body: "Looks good"}`),
-			want: []string{`"submitReview":{"sha":"` + shaOf("c") + `","state":"APPROVED","body":"Looks good","reviewer":{"displayName":"Max"},"byPerson":true}`}},
+			want: []string{`"submitReview":{"sha":"` + shaOf("c") + `","state":"APPROVED","body":"Looks good","reviewer":{"displayName":"Max"},"byPerson":true,"reviewerKind":"user"}`}},
 		{name: "an approval with its state alone", viewer: maxHolding(auth.RoleDeveloper), document: submit(shaOf("c"), `{state: APPROVED}`),
 			want: []string{`"state":"APPROVED","body":""`}},
 		{name: "a comment that says nothing", viewer: maxHolding(auth.RoleDeveloper), document: submit(shaOf("c"), `{state: NEUTRAL}`),
@@ -64,6 +66,30 @@ func TestSubmitReviewCommentsMutation(t *testing.T) {
 			wantCode: badUserInput, wantReason: "branch.unknown"},
 		{name: "a comment on a commit the repository doesn't hold", viewer: maxHolding(auth.RoleDeveloper), document: commented("feature", shaOf("e")),
 			wantCode: badUserInput, wantReason: "anchor.commit_not_found"},
+	})
+}
+
+func TestSubmitReviewRepliesMutation(t *testing.T) {
+	threadID := "00000000-0000-7000-8000-000000000042"
+	replied := func(branch, thread string) func(*orgFixture) string {
+		return func(f *orgFixture) string {
+			return `mutation { submitReview(repositoryID: "` + f.website.ID.String() + `", sha: "` + shaOf("c") + `", input: {state: APPROVED, branch: "` +
+				branch + `", replies: [{threadID: "` + thread + `", body: "Fixed, thanks"}]}) { state } }`
+		}
+	}
+	runOrgCases(t, []orgCase{
+		{name: "an approval with a reply", viewer: maxHolding(auth.RoleDeveloper), document: replied("feature", threadID),
+			want: []string{`"submitReview":{"state":"APPROVED"}`}, check: func(t *testing.T, f *orgFixture, _ string) {
+				want := []code.ReviewReply{{ThreadID: uuid.MustParse(threadID), Body: "Fixed, thanks"}}
+				in := f.codeStore.Submitted[f.codeStore.ReviewList[f.website.ID][0].ID]
+				if in.Branch != "feature" || !slices.Equal(in.Replies, want) {
+					t.Errorf("submitted %+v, want replies %+v on feature", in, want)
+				}
+			}},
+		{name: "a reply to an ID that names no thread", viewer: maxHolding(auth.RoleDeveloper), document: replied("feature", "nope"),
+			wantCode: badUserInput, wantReason: "thread.unknown"},
+		{name: "replies on a branch the repository doesn't have", viewer: maxHolding(auth.RoleDeveloper), document: replied("nowhere", threadID),
+			wantCode: badUserInput, wantReason: "branch.unknown"},
 	})
 }
 

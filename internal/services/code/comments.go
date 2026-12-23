@@ -18,7 +18,7 @@ import (
 
 // Anchor points at lines StartLine to EndLine, from 1, of the file at Path of commit SHA: a chat thread's, which stays
 // there when the branch moves on, and so a review comment's
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "Comments").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "Comments").
 type Anchor struct {
 	SHA       string
 	Path      string
@@ -40,6 +40,16 @@ const maxAnchorPath = 4096
 type ReviewComment struct {
 	Anchor Anchor
 	Body   string
+}
+
+// MaxReviewReplies is the most replies a review carries.
+const MaxReviewReplies = 100
+
+// ReviewReply is a review's reply to a thread already open in the branch's chat, which the review's transaction posts
+// to the thread as its message Body, so that it arrives with the review's verdict.
+type ReviewReply struct {
+	ThreadID uuid.UUID
+	Body     string
 }
 
 // ValidateMessage reports whether body is a chat's message: not blank, and at most MaxMessageBody characters of UTF-8;
@@ -79,14 +89,18 @@ func ValidateAnchor(field string, a Anchor) error {
 	return nil
 }
 
-// validateComments reports whether comments are a review's: at most MaxReviewComments, each anchored and saying
-// something, and a branch to open them in when there are any.
-func validateComments(branch string, comments []ReviewComment) error {
+// validateComments reports whether comments and replies are a review's: at most MaxReviewComments comments, each
+// anchored and saying something, at most MaxReviewReplies replies, each to a thread and saying something, and a branch
+// to post them in when there are any.
+func validateComments(branch string, comments []ReviewComment, replies []ReviewReply) error {
 	if len(comments) > MaxReviewComments {
 		return &orgs.ValidationError{Field: "comments", Code: "comments.too_many", Message: fmt.Sprintf("a review carries at most %d comments", MaxReviewComments)}
 	}
-	if len(comments) > 0 && branch == "" {
-		return &orgs.ValidationError{Field: "branch", Code: "branch.required", Message: "a review's comments open threads in a branch's chat"}
+	if len(replies) > MaxReviewReplies {
+		return &orgs.ValidationError{Field: "replies", Code: "replies.too_many", Message: fmt.Sprintf("a review carries at most %d replies", MaxReviewReplies)}
+	}
+	if len(comments)+len(replies) > 0 && branch == "" {
+		return &orgs.ValidationError{Field: "branch", Code: "branch.required", Message: "a review's comments and replies are posted in a branch's chat"}
 	}
 	for i, c := range comments {
 		field := fmt.Sprintf("comments[%d]", i)
@@ -97,13 +111,24 @@ func validateComments(branch string, comments []ReviewComment) error {
 			return err
 		}
 	}
+	for i, r := range replies {
+		field := fmt.Sprintf("replies[%d]", i)
+		if r.ThreadID == uuid.Nil {
+			return &orgs.ValidationError{Field: field + ".threadID", Code: "thread.required", Message: "a reply names the thread it answers"}
+		}
+		if err := ValidateMessage(field+".body", r.Body); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
-// checkComments reports whether in's comments open their threads in the chat of a live branch of the repository,
-// anchored at commits it holds: branch.unknown, or a comment's anchor.commit_not_found, otherwise.
+// checkComments reports whether in's comments open their threads, and its replies are posted, in the chat of a live
+// branch of the repository, the comments anchored at commits it holds: branch.unknown, or a comment's
+// anchor.commit_not_found, otherwise. Whether each reply's thread is the branch's is the store's to check, in the
+// review's transaction.
 func (s *Service) checkComments(ctx context.Context, repoID uuid.UUID, in ReviewInput) error {
-	if len(in.Comments) == 0 {
+	if len(in.Comments) == 0 && len(in.Replies) == 0 {
 		return nil
 	}
 	if _, err := s.store.Branch(ctx, repoID, in.Branch); errors.Is(err, repos.ErrNotFound) {

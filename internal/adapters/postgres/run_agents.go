@@ -18,7 +18,7 @@ import (
 
 // The runs of jobs that name agents: each is one task of its agent, of kind job, which the job assigns at the run's
 // commit as the run starts, and which the controller follows to the run's end
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.md, "Jobs that name an
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.mdx, "Jobs that name an
 // agent").
 
 // JobAgent finds the agent a job of the repository names: the repository's own unless it is retired, and otherwise the

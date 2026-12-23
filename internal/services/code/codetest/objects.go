@@ -36,8 +36,11 @@ type Objects struct {
 	Restorings []code.RestoreRequest
 	OnRestore  func(req code.RestoreRequest) error
 	Diffs      []code.DiffRequest
+	Binary     []string   // the paths whose change a diff answers as a binary file's
 	diffsMu    sync.Mutex // GraphQL resolves a query's fields at once, and two of them may ask for a diff
 	Earlier    bool       // answers a walk of history as a Git server of an earlier release: neither filtered nor counted
+	Opened     int        // the readers OpenObjects opened
+	Closed     int        // the readers closed
 }
 
 // The suffixes of the paths Objects holds a symlink or a submodule at.
@@ -286,8 +289,9 @@ func (o *Objects) Merge(_ context.Context, _ uuid.UUID, req code.MergeRequest) (
 }
 
 // Diff compares the files of the commits req names, file by file in path order: each changed file is one hunk of its
-// old lines removed and its new ones added, or, for CountsOnly, none, each counted as left out. Commits here have no
-// history, so a merge base is the base itself; Diffs lists the diffs asked for.
+// old lines removed and its new ones added, or, for CountsOnly, none, each counted as left out; for WhitespaceIgnored,
+// a file whose change is whitespace alone is left out. Commits here have no history, so a merge base is the base
+// itself; Diffs lists the diffs asked for.
 func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (code.Diff, error) {
 	o.diffsMu.Lock()
 	o.Diffs = append(o.Diffs, req)
@@ -314,12 +318,18 @@ func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (co
 	}
 	slices.Sort(paths)
 	for _, p := range paths {
+		if !heldTo(p, req.Paths) {
+			continue
+		}
 		old, had := before[p]
 		content, has := after[p]
-		if had && has && old == content {
+		if had && has && (old == content || req.WhitespaceIgnored && withoutWhitespace(old) == withoutWhitespace(content)) {
 			continue
 		}
 		f := fileDiff(p, old, had, content, has)
+		if slices.Contains(o.Binary, p) {
+			f.Binary, f.Hunks, f.Additions, f.Deletions = true, nil, 0, 0
+		}
 		d.Files = append(d.Files, f)
 		d.Additions += f.Additions
 		d.Deletions += f.Deletions
@@ -328,6 +338,19 @@ func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (co
 		d.Files, d.FilesLeftOut = nil, len(d.Files)
 	}
 	return d, nil
+}
+
+// withoutWhitespace is s with its whitespace left out, as a diff that ignores whitespace compares it.
+func withoutWhitespace(s string) string {
+	return strings.Join(strings.Fields(s), "")
+}
+
+// heldTo says whether a diff held to paths shows the file at path: every file when paths names none, and otherwise one
+// that is a path, or under a directory that is, as Git takes them literally.
+func heldTo(path string, paths []string) bool {
+	return len(paths) == 0 || slices.ContainsFunc(paths, func(held string) bool {
+		return path == held || strings.HasPrefix(path, held+"/")
+	})
 }
 
 // fileDiff is the change at path from old, when the base had it, to content, when the head has it: one hunk.

@@ -151,23 +151,25 @@ UPDATE job_runs r SET lease_until = $1::timestamptz
 FROM claimed, jobs j, repositories repo, organizations o
 WHERE r.id = claimed.id AND j.principal_id = r.job_id AND repo.id = r.repo_id AND o.id = r.org_id
 RETURNING r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.definition, r.queued_at,
-    j.name AS job_name, repo.slug AS repo_slug, o.slug AS org_slug
+    j.name AS job_name, repo.slug AS repo_slug, o.slug AS org_slug, r.start_failed_at, r.start_attempt_count
 `
 
 type ClaimRunRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	RepoID     uuid.UUID
-	Number     int64
-	JobID      uuid.UUID
-	Sha        string
-	Ref        string
-	Trigger    []byte
-	Definition []byte
-	QueuedAt   time.Time
-	JobName    string
-	RepoSlug   string
-	OrgSlug    string
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	RepoID            uuid.UUID
+	Number            int64
+	JobID             uuid.UUID
+	Sha               string
+	Ref               string
+	Trigger           []byte
+	Definition        []byte
+	QueuedAt          time.Time
+	JobName           string
+	RepoSlug          string
+	OrgSlug           string
+	StartFailedAt     *time.Time
+	StartAttemptCount int32
 }
 
 // ClaimRun claims the queued run of a pod or a script that has waited longest and that no controller holds, until
@@ -191,12 +193,15 @@ func (q *Queries) ClaimRun(ctx context.Context, leaseUntil time.Time) (ClaimRunR
 		&i.JobName,
 		&i.RepoSlug,
 		&i.OrgSlug,
+		&i.StartFailedAt,
+		&i.StartAttemptCount,
 	)
 	return i, err
 }
 
 const deferRun = `-- name: DeferRun :one
-UPDATE job_runs r SET lease_until = $1::timestamptz, reason = $2
+UPDATE job_runs r SET lease_until = $1::timestamptz, reason = $2, start_failed_at = NULL, start_attempt_count = 0,
+    start_error = '', start_stalled_at = NULL
 FROM jobs j
 WHERE r.id = $3 AND r.state = 'queued' AND j.principal_id = r.job_id
 RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name
@@ -211,8 +216,8 @@ type DeferRunRow struct {
 	JobName string
 }
 
-// DeferRun puts a queued run off until a time, with why: it waits for room. It answers the run's commit and its job's
-// name; no row when the run is no longer queued.
+// DeferRun puts a queued run off until a time, with why: it waits for room, or for a run. It answers the run's commit and its job's
+// name; no row when the run is no longer queued. A start that got this far didn't fail, so a failed start is forgotten.
 func (q *Queries) DeferRun(ctx context.Context, until time.Time, reason string, iD uuid.UUID) (DeferRunRow, error) {
 	row := q.db.QueryRow(ctx, deferRun, until, reason, iD)
 	var i DeferRunRow
@@ -259,6 +264,59 @@ DELETE FROM run_tokens WHERE run_id = $1
 func (q *Queries) DeleteRunToken(ctx context.Context, runID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteRunToken, runID)
 	return err
+}
+
+const failRunStart = `-- name: FailRunStart :one
+UPDATE job_runs r SET lease_until = $1::timestamptz, reason = $2, start_failed_at = $3::timestamptz,
+    start_attempt_count = $4, start_error = $5,
+    start_stalled_at = CASE WHEN $6::boolean THEN coalesce(r.start_stalled_at, now()) END
+FROM jobs j
+WHERE r.id = $7 AND r.state = 'queued' AND j.principal_id = r.job_id
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name
+`
+
+type FailRunStartParams struct {
+	RetryAt      time.Time
+	Reason       string
+	Since        time.Time
+	AttemptCount int32
+	Error        string
+	Stalled      bool
+	ID           uuid.UUID
+}
+
+type FailRunStartRow struct {
+	ID      uuid.UUID
+	OrgID   uuid.UUID
+	RepoID  uuid.UUID
+	JobID   uuid.UUID
+	Sha     string
+	JobName string
+}
+
+// FailRunStart keeps a queued run's failed start: what members read of it, the error, since when and how often it
+// failed, and when it is tried again; stalled marks it stalled from now, once. It answers the run's commit and its
+// job's name; no row when the run is no longer queued.
+func (q *Queries) FailRunStart(ctx context.Context, arg FailRunStartParams) (FailRunStartRow, error) {
+	row := q.db.QueryRow(ctx, failRunStart,
+		arg.RetryAt,
+		arg.Reason,
+		arg.Since,
+		arg.AttemptCount,
+		arg.Error,
+		arg.Stalled,
+		arg.ID,
+	)
+	var i FailRunStartRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.JobID,
+		&i.Sha,
+		&i.JobName,
+	)
+	return i, err
 }
 
 const finishReportedRuns = `-- name: FinishReportedRuns :many
@@ -387,6 +445,57 @@ func (q *Queries) JobAgent(ctx context.Context, repoID uuid.UUID, name string) (
 	return i, err
 }
 
+const keepRunPodWait = `-- name: KeepRunPodWait :one
+UPDATE job_runs r SET lease_until = $1::timestamptz, reason = $2, start_failed_at = $3::timestamptz,
+    start_attempt_count = 0, start_error = $4,
+    start_stalled_at = CASE WHEN $5::boolean THEN coalesce(r.start_stalled_at, now()) END
+FROM jobs j
+WHERE r.id = $6 AND r.state = 'running' AND j.principal_id = r.job_id
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name
+`
+
+type KeepRunPodWaitParams struct {
+	RetryAt *time.Time
+	Reason  string
+	Since   *time.Time
+	Error   string
+	Stalled bool
+	ID      uuid.UUID
+}
+
+type KeepRunPodWaitRow struct {
+	ID      uuid.UUID
+	OrgID   uuid.UUID
+	RepoID  uuid.UUID
+	JobID   uuid.UUID
+	Sha     string
+	JobName string
+}
+
+// KeepRunPodWait keeps what a running run's pod waits for, as FailRunStart keeps a queued run's failed start, or
+// forgets it when since is null: its retry_at is when the run fails if its pod still waits. It answers the run's
+// commit and its job's name; no row when the run no longer runs.
+func (q *Queries) KeepRunPodWait(ctx context.Context, arg KeepRunPodWaitParams) (KeepRunPodWaitRow, error) {
+	row := q.db.QueryRow(ctx, keepRunPodWait,
+		arg.RetryAt,
+		arg.Reason,
+		arg.Since,
+		arg.Error,
+		arg.Stalled,
+		arg.ID,
+	)
+	var i KeepRunPodWaitRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.JobID,
+		&i.Sha,
+		&i.JobName,
+	)
+	return i, err
+}
+
 const markRunRunning = `-- name: MarkRunRunning :one
 UPDATE job_runs r SET state = 'running', reason = '', started_at = now(), lease_until = NULL
 FROM jobs j
@@ -469,9 +578,21 @@ func (q *Queries) RepositoriesLeft(ctx context.Context, ids []uuid.UUID) ([]uuid
 	return items, nil
 }
 
+const runListed = `-- name: RunListed :one
+SELECT EXISTS (SELECT 1 FROM job_runs WHERE id = $1 AND repo_id = $2)
+`
+
+// RunListed reports whether a repository's run is there still.
+func (q *Queries) RunListed(ctx context.Context, runID uuid.UUID, repoID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, runListed, runID, repoID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const runTokenByHash = `-- name: RunTokenByHash :one
 SELECT t.run_id, t.hint, t.created_at, t.expires_at, t.last_used_at, r.org_id, r.repo_id,
-       coalesce(r.definition -> 'permissions', '[]'::jsonb)::jsonb AS permissions, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by
+       coalesce(r.definition -> 'permissions', '[]'::jsonb)::jsonb AS permissions, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by, p.username, p.version
 FROM run_tokens t JOIN job_runs r ON r.id = t.run_id JOIN principals p ON p.id = r.job_id
 WHERE t.token_hash = $1 AND r.state IN ('queued', 'running')
 `
@@ -510,23 +631,28 @@ func (q *Queries) RunTokenByHash(ctx context.Context, tokenHash []byte) (RunToke
 		&i.Principal.CreatedAt,
 		&i.Principal.OrgID,
 		&i.Principal.CreatedBy,
+		&i.Principal.Username,
+		&i.Principal.Version,
 	)
 	return i, err
 }
 
 const runningRuns = `-- name: RunningRuns :many
-SELECT id, org_id, repo_id, number, started_at, definition FROM job_runs
+SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at FROM job_runs
 WHERE state = 'running' AND definition -> 'webhook' IS NULL AND definition -> 'agent' IS NULL
 ORDER BY started_at
 `
 
 type RunningRunsRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	RepoID     uuid.UUID
-	Number     int64
-	StartedAt  *time.Time
-	Definition []byte
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	RepoID         uuid.UUID
+	Number         int64
+	StartedAt      *time.Time
+	Definition     []byte
+	Reason         string
+	StartFailedAt  *time.Time
+	StartStalledAt *time.Time
 }
 
 // RunningRuns lists the runs of pods and scripts that run, with what the controller follows each by.
@@ -546,6 +672,9 @@ func (q *Queries) RunningRuns(ctx context.Context) ([]RunningRunsRow, error) {
 			&i.Number,
 			&i.StartedAt,
 			&i.Definition,
+			&i.Reason,
+			&i.StartFailedAt,
+			&i.StartStalledAt,
 		); err != nil {
 			return nil, err
 		}
@@ -558,18 +687,21 @@ func (q *Queries) RunningRuns(ctx context.Context) ([]RunningRunsRow, error) {
 }
 
 const runningWebhookRuns = `-- name: RunningWebhookRuns :many
-SELECT id, org_id, repo_id, number, started_at, definition FROM job_runs
+SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at FROM job_runs
 WHERE state = 'running' AND definition -> 'webhook' IS NOT NULL
 ORDER BY started_at
 `
 
 type RunningWebhookRunsRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	RepoID     uuid.UUID
-	Number     int64
-	StartedAt  *time.Time
-	Definition []byte
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	RepoID         uuid.UUID
+	Number         int64
+	StartedAt      *time.Time
+	Definition     []byte
+	Reason         string
+	StartFailedAt  *time.Time
+	StartStalledAt *time.Time
 }
 
 // RunningWebhookRuns lists the webhook runs that run, waiting for their receivers to report.
@@ -589,6 +721,9 @@ func (q *Queries) RunningWebhookRuns(ctx context.Context) ([]RunningWebhookRunsR
 			&i.Number,
 			&i.StartedAt,
 			&i.Definition,
+			&i.Reason,
+			&i.StartFailedAt,
+			&i.StartStalledAt,
 		); err != nil {
 			return nil, err
 		}

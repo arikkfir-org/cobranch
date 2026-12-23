@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/mirrors"
@@ -49,8 +50,10 @@ func (s *CodeStore) Activity(ctx context.Context, orgID uuid.UUID, repoIDs []uui
 // activityOf is the domain's view of an event or a delivery's end OrganizationActivity read: a push that brought
 // branches into the default branch is a merge.
 func activityOf(r queries.OrganizationActivityRow) (code.Activity, error) {
-	a := code.Activity{ID: r.ID, At: r.At, Kind: activityKinds[r.Kind], Actor: code.Actor{ID: r.ActorID, DisplayName: r.ActorName, Kind: r.ActorKind},
-		RepoID: r.RepoID, Repo: r.RepoSlug}
+	a := code.Activity{ID: r.ID, At: r.At, Kind: activityKinds[r.Kind], RepoID: r.RepoID, Repo: r.RepoSlug, Actor: code.Actor{
+		ID: r.ActorID, DisplayName: r.ActorName, Username: orEmpty(r.ActorUsername), Kind: r.ActorKind,
+		App: auth.OAuthClient{ID: r.ClientID, Name: r.ClientName},
+	}}
 	switch a.Kind {
 	case code.ActivityPushed:
 		var refs []refUpdateJSON
@@ -78,7 +81,8 @@ func activityOf(r queries.OrganizationActivityRow) (code.Activity, error) {
 		a.SHA, a.Branch = r.Sha, r.Branch
 	case code.ActivityDelivered:
 		a.SHA = r.Sha
-		a.Delivery = &code.ActivityDelivery{Number: r.DeliveryNumber, Kind: code.DeliveryKind(r.DeliveryKind), Environment: r.EnvironmentBranch,
+		a.Delivery = &code.ActivityDelivery{Number: r.DeliveryNumber, Kind: code.DeliveryKind(r.DeliveryKind), Environment: derefString(r.EnvironmentBranch),
+			Tag:   derefString(r.DeliveryTag),
 			State: code.DeliveryState(r.DeliveryState)}
 	case code.ActivityMirrorDrifted, code.ActivityMirrorFailed:
 		a.Mirror = &code.ActivityMirror{URL: r.MirrorUrl, DriftedRefCount: int(r.MirrorDriftedRefCount), SyncResult: mirrors.Result(r.MirrorSyncResult), Reason: r.MirrorReason}

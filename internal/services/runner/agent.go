@@ -18,7 +18,7 @@ import (
 
 // A job that names an agent runs as one of the agent's tasks, of kind job, at the run's commit, assigned by the job,
 // and the run ends as the task ends
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.md, "Jobs that name an
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.mdx, "Jobs that name an
 // agent").
 
 // ErrNoAgent is a name that neither the run's repository nor its organization has a working agent of.

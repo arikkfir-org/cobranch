@@ -4,7 +4,7 @@
 // its packs hard-linked from the pod's cache of the bucket. A push's pre-receive hook calls back into the server that
 // started it, which uploads the push's pack, builds its manifest and records the push, in one transaction, before Git
 // returns; the push worker does the rest later
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Git over HTTPS").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "Git over HTTPS").
 package gitserver
 
 import (
@@ -25,14 +25,18 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"gocloud.dev/blob"
 
+	"cobranch.dev/internal/adapters/githistory"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/repos"
 )
 
-// Authenticator resolves a personal token or an API key's secret, or an SSH key, to who it acts as: auth.Service.
+// Authenticator resolves a Git credential, a personal token or an API key's secret, or an SSH key, to who it acts as:
+// auth.Service. The internal port, which takes the REST and GraphQL servers' callers' tokens, never a Git
+// credential, resolves them with Authenticate.
 type Authenticator interface {
 	Authenticate(ctx context.Context, token string) (auth.Authentication, error)
+	AuthenticateGit(ctx context.Context, token string) (auth.Authentication, error)
 	AuthenticateSSHKey(ctx context.Context, wire []byte) (auth.Authentication, error)
 }
 
@@ -74,6 +78,8 @@ type Config struct {
 	// Hook is the command a push's pre-receive hook runs, such as the cobranch binary and git-hook; it reads the
 	// push's refs on its standard input and the variables HookURLEnv and HookTokenEnv name.
 	Hook []string
+	// MaxArtifactRetention is the longest a job of a pushed /cobranch.yaml may keep an artifact; 0 bounds none.
+	MaxArtifactRetention time.Duration
 	// Git is the git CLI's path; "git" finds it on the PATH.
 	Git string
 	// Meter makes the server's metrics; nil takes the process's meter provider.
@@ -102,6 +108,8 @@ type Server struct {
 	repos    Repositories
 	snaps    Snapshots
 	recorder Recorder
+	guard    Guard
+	history  *githistory.History
 	bucket   *blob.Bucket
 	cache    *cache
 	metrics  *metrics
@@ -113,16 +121,22 @@ type Server struct {
 }
 
 // New prepares a Git server: it empties cfg.DataDir, writes the hook there, and listens for hooks on a loopback
-// port, until Close. ctx carries what its log lines name.
-func New(ctx context.Context, cfg Config, a Authenticator, o Organizations, r Repositories, s Snapshots, recorder Recorder, bucket *blob.Bucket) (*Server, error) {
+// port, until Close. guard scans every push to a public repository before recorder records it. ctx carries what its
+// log lines name.
+func New(ctx context.Context, cfg Config, a Authenticator, o Organizations, r Repositories, s Snapshots, recorder Recorder, guard Guard,
+	bucket *blob.Bucket,
+) (*Server, error) {
 	if cfg.Git == "" {
 		cfg.Git = "git"
 	}
 	if len(cfg.Hook) == 0 {
 		return nil, errors.New("the Git server needs a hook command")
 	}
-	srv := &Server{cfg: cfg, auth: a, orgs: o, repos: r, snaps: s, recorder: recorder, bucket: bucket, pushes: map[string]*pendingPush{},
-		cache: newCache(filepath.Join(cfg.DataDir, cacheDir), cfg.CacheSize, bucket)}
+	if guard == nil {
+		return nil, errors.New("the Git server needs a guard to scan pushes to public repositories")
+	}
+	srv := &Server{cfg: cfg, auth: a, orgs: o, repos: r, snaps: s, recorder: recorder, guard: guard, history: githistory.New(cfg.Git, nil), bucket: bucket,
+		pushes: map[string]*pendingPush{}, cache: newCache(filepath.Join(cfg.DataDir, cacheDir), cfg.CacheSize, bucket)}
 	m, err := newMetrics(cfg.Meter, srv.cache)
 	if err != nil {
 		return nil, err
@@ -281,15 +295,19 @@ func fetches(r *http.Request) bool {
 // challenge answers 401 with a Basic challenge, so Git asks for a credential.
 func challenge(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", `Basic realm="Cobranch", charset="UTF-8"`)
-	http.Error(w, "Cobranch needs a personal token, or an API key's secret, as the password", http.StatusUnauthorized)
+	http.Error(w, "Cobranch needs a Git credential, a personal token or an API key's secret as the password", http.StatusUnauthorized)
 }
 
 // locate finds the repository at orgSlug/slug for viewer, with what viewer holds there and whether it visits it as an
-// outsider or not, or repos.ErrNotFound for one viewer doesn't read.
+// outsider or not, or repos.ErrNotFound for one viewer doesn't read, and, with a Git credential, for any repository
+// but its own, public ones included.
 func (s *Server) locate(ctx context.Context, viewer auth.Authentication, orgSlug, slug string) (request, error) {
 	repo, permissions, err := s.repos.Locate(ctx, viewer.User, orgSlug, slug)
 	if err != nil {
 		return request{}, fmt.Errorf("finding the repository: %w", err)
+	}
+	if viewer.Git.ID != uuid.Nil && repo.ID != viewer.Git.RepoID {
+		return request{}, fmt.Errorf("finding the repository: %w: a Git credential of another repository's", repos.ErrNotFound)
 	}
 	visiting, outsider, err := s.repos.Visiting(ctx, viewer.User, repo)
 	if err != nil {
@@ -299,7 +317,8 @@ func (s *Server) locate(ctx context.Context, viewer auth.Authentication, orgSlug
 }
 
 // authenticate resolves the request's credential: a token as the Basic password, with any user name, or as a bearer
-// token; errNoCredential without one. A session's token never works here, so no page can push for its visitor.
+// token, a Git credential's included; errNoCredential without one. A session's token never works here, so no page can
+// push for its visitor.
 func (s *Server) authenticate(r *http.Request) (auth.Authentication, error) {
 	token := ""
 	if _, password, ok := r.BasicAuth(); ok {
@@ -313,7 +332,7 @@ func (s *Server) authenticate(r *http.Request) (auth.Authentication, error) {
 	if token == "" || strings.HasPrefix(token, auth.PrefixSession) {
 		return auth.Authentication{}, auth.ErrUnauthenticated
 	}
-	a, err := s.auth.Authenticate(r.Context(), token)
+	a, err := s.auth.AuthenticateGit(r.Context(), token)
 	if err != nil {
 		return auth.Authentication{}, fmt.Errorf("authenticating: %w", err)
 	}

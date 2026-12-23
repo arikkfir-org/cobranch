@@ -11,6 +11,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -189,6 +190,41 @@ func TestVisitorsReadDelivery(t *testing.T) {
 			newest := tt.wantSubjects[0]
 			if want := append(slices.Clone(tt.wantSubjects), newest, newest, newest); !slices.Equal(subjects, want) {
 				t.Errorf("subjects (listed, then the newest listed, by ID and by number) = %q, want %q", subjects, want)
+			}
+		})
+	}
+}
+
+// TestVisitorsReadNoStartProblem holds a delivery's failed start, which says a step of the installation's failed, to
+// those who read its repository as members: a visitor reads none, as they read no reason, listed, as the environment's
+// newest or by number.
+func TestVisitorsReadNoStartProblem(t *testing.T) {
+	for _, tt := range []struct {
+		viewer string
+		want   bool
+	}{{"max", true}, {"nia", false}, {"anyone", false}} {
+		t.Run(tt.viewer, func(t *testing.T) {
+			f, e := deliveryFixture()
+			v := map[string]code.Viewer{"max": f.max, "nia": f.nia, "anyone": anonymous}[tt.viewer]
+			newest := &f.store.DeliveryList[f.repo][1]
+			newest.State, newest.Reason = code.DeliveryQueued, jobs.CouldNotPrepareNamespace
+			newest.StartProblem = &jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: now, AttemptCount: 7, RetryAt: now, Stalled: true}
+			page, err := f.service.Deliveries(t.Context(), v, f.repo, e.ID, nil, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			one, err := f.service.Environment(t.Context(), v, f.repo, e.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			byNumber, err := f.service.Delivery(t.Context(), v, f.repo, newest.Number)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for at, d := range map[string]*code.Delivery{"listed": &page.Deliveries[0], "the environment's newest": one.Latest, "by number": &byNumber} {
+				if (d.StartProblem != nil) != tt.want || (d.Reason != "") != tt.want {
+					t.Errorf("%s: reason %q with %+v, want them read: %t", at, d.Reason, d.StartProblem, tt.want)
+				}
 			}
 		})
 	}

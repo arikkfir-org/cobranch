@@ -6,21 +6,15 @@ import (
 	"fmt"
 	"strings"
 
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
 )
 
 // Target is what the deliverer's clusters share of deliverer.Target, on one Cluster: reading what it serves, applying,
-// pruning, reading health and tearing down. The in-cluster and remote adapters embed it, and add how each prepares an
-// environment's namespace and releases it.
+// pruning, reading health and tearing down. The remote adapter embeds it, and adds how it prepares an environment's
+// namespace and releases it.
 type Target struct {
 	Cluster *Cluster
-	// Own is whether the cluster is the installation's own, which refuses cluster-scoped objects.
-	Own bool
-	// Guard refuses a render before any of it applies, with deliverer.ErrRefused saying why; nil refuses nothing.
-	Guard func(renderedObjects []*unstructured.Unstructured) error
 }
 
 // Capabilities are the cluster's Kubernetes version and the API versions it serves (deliverer.Target).
@@ -32,17 +26,12 @@ func (t *Target) Capabilities(ctx context.Context) (string, []string, error) {
 	return version, apis, nil
 }
 
-// Apply applies manifests to env's namespace, refusing all of it when Guard does or when it holds an object the
-// namespace can't take (deliverer.Target).
+// Apply applies manifests for env, refusing all of it when it holds an object the cluster won't take from the
+// delivery's credentials (deliverer.Target).
 func (t *Target) Apply(ctx context.Context, env deliverer.Environment, manifests []byte) ([]deliverer.Object, error) {
 	renderedObjects, err := Decode(manifests)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", deliverer.ErrRefused, err)
-	}
-	if t.Guard != nil {
-		if err := t.Guard(renderedObjects); err != nil {
-			return nil, err
-		}
 	}
 	refs, err := t.Cluster.Apply(ctx, t.environment(env), renderedObjects)
 	objects := objectsOf(refs)
@@ -55,12 +44,28 @@ func (t *Target) Apply(ctx context.Context, env deliverer.Environment, manifests
 	return objects, nil
 }
 
-// Prune deletes what previous holds and current doesn't (deliverer.Target).
-func (t *Target) Prune(ctx context.Context, env deliverer.Environment, previous, current []deliverer.Object) error {
-	if err := t.Cluster.Prune(ctx, t.environment(env), refsOf(previous), refsOf(current)); err != nil {
-		return fmt.Errorf("pruning namespace %s: %w", env.Namespace, err)
+// Drift lists how env's namespace differs from manifests, and nothing when applying them would change nothing
+// (deliverer.Target). Manifests that don't decode differ, saying why: applying them would fail.
+func (t *Target) Drift(ctx context.Context, env deliverer.Environment, manifests []byte) ([]string, error) {
+	renderedObjects, err := Decode(manifests)
+	if err != nil {
+		return []string{"the render doesn't decode: " + err.Error()}, nil
 	}
-	return nil
+	differences, err := t.Cluster.Drift(ctx, t.environment(env), renderedObjects)
+	if err != nil {
+		return nil, fmt.Errorf("comparing namespace %s with the render: %w", env.Namespace, err)
+	}
+	return differences, nil
+}
+
+// Prune deletes what previous holds and current doesn't, and answers what it deleted or found gone
+// (deliverer.Target).
+func (t *Target) Prune(ctx context.Context, env deliverer.Environment, previous, current []deliverer.Object) ([]deliverer.Object, error) {
+	pruned, err := t.Cluster.Prune(ctx, t.environment(env), refsOf(previous), refsOf(current))
+	if err != nil {
+		return objectsOf(pruned), fmt.Errorf("pruning namespace %s: %w", env.Namespace, err)
+	}
+	return objectsOf(pruned), nil
 }
 
 // Health reads the objects' healths, in order, and the worst of them (deliverer.Target).
@@ -78,28 +83,58 @@ func (t *Target) Health(ctx context.Context, objects []deliverer.Object) ([]deli
 	return out, consoleHealth(worst), nil
 }
 
-// Teardown deletes those of objects that are still env's, and answers which remain (deliverer.Target).
-func (t *Target) Teardown(ctx context.Context, env deliverer.Environment, objects []deliverer.Object) ([]deliverer.Object, error) {
-	remaining, err := t.Cluster.Teardown(ctx, t.environment(env), refsOf(objects))
-	remainingObjects := make([]deliverer.Object, 0, len(remaining))
-	for _, r := range remaining {
-		remainingObjects = append(remainingObjects, objectOf(r))
-	}
+// Teardown deletes those of objects that are still env's, and answers which are gone and which remain
+// (deliverer.Target).
+func (t *Target) Teardown(ctx context.Context, env deliverer.Environment, objects []deliverer.Object) ([]deliverer.Object, []deliverer.Object, error) {
+	gone, remaining, err := t.Cluster.Teardown(ctx, t.environment(env), refsOf(objects))
 	if err != nil {
-		return remainingObjects, fmt.Errorf("tearing namespace %s down: %w", env.Namespace, err)
+		return objectsOf(gone), objectsOf(remaining), fmt.Errorf("tearing namespace %s down: %w", env.Namespace, err)
 	}
-	return remainingObjects, nil
+	return objectsOf(gone), objectsOf(remaining), nil
+}
+
+// ReleaseDrift lists how the cluster differs from release r as the environment's delivery left it: a release that is
+// gone, at another revision than the delivery made or found, not deployed, or of other digests, as a person's `helm`
+// leaves it, and otherwise each object of its manifest that Helm applying it again would change (deliverer.Target).
+func (t *Target) ReleaseDrift(ctx context.Context, r deliverer.Release) ([]string, error) {
+	live, ok, err := t.Cluster.ReadHelmRelease(ctx, r.Namespace, r.Name)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("reading release %s: %w", r, err)
+	case !ok:
+		return []string{"it is not installed"}, nil
+	case live.Revision != r.Revision:
+		return []string{fmt.Sprintf("it is at revision %d, not %d", live.Revision, r.Revision)}, nil
+	case live.Status != helmDeployed:
+		return []string{fmt.Sprintf("its revision %d is %s", live.Revision, live.Status)}, nil
+	case live.Labels[ChartDigestLabel] != r.ChartDigest || live.Labels[ValuesDigestLabel] != r.ValuesDigest:
+		return []string{fmt.Sprintf("its revision %d holds another chart or other values", live.Revision)}, nil
+	}
+	differences, err := t.Cluster.ReleaseDrift(ctx, r.Namespace, r.Name, live.Manifest)
+	if err != nil {
+		return nil, fmt.Errorf("comparing release %s with the cluster: %w", r, err)
+	}
+	return differences, nil
+}
+
+// Disown makes those of objects that carry env's label no longer env's, keeping all else of them: what a release took
+// over from env's earlier renders (deliverer.Target).
+func (t *Target) Disown(ctx context.Context, env deliverer.Environment, objects []deliverer.Object) error {
+	if err := t.Cluster.Disown(ctx, t.environment(env), refsOf(objects)); err != nil {
+		return fmt.Errorf("handing objects of namespace %s over: %w", env.Namespace, err)
+	}
+	return nil
 }
 
 // environment is env as the cluster applies for it.
 func (t *Target) environment(env deliverer.Environment) Environment {
-	return Environment{ID: env.ID.String(), Namespace: env.Namespace, Own: t.Own}
+	return Environment{ID: env.ID.String(), Namespace: env.Namespace}
 }
 
 // objectOf is the inventory's object of r, its health not read.
 func objectOf(r Ref) deliverer.Object {
 	return deliverer.Object{Group: r.Group, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name, UID: r.UID,
-		Health: code.Unknown}
+		Action: r.Action, Health: code.Unknown}
 }
 
 // objectsOf is the inventory's objects of refs, in order.

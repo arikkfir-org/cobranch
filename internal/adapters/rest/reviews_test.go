@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,7 +38,7 @@ func TestSubmitReviewAPI(t *testing.T) {
 			wantStatus: 201, check: func(t *testing.T, f *orgFixture, body []byte) {
 				r := decode[Review](t, body)
 				if r.State != "approved" || r.Body != "Looks good" || r.Html != "<p>Looks good</p>\n" || r.Sha != shaOf("c") || r.Reviewer == nil ||
-					r.Reviewer.Id != f.max.User.ID || r.Reviewer.DisplayName != "Max" || !r.ByPerson {
+					r.Reviewer.Id != f.max.User.ID || r.Reviewer.DisplayName != "Max" || !r.ByPerson || r.ReviewerKind != "user" {
 					t.Errorf("review = %s", body)
 				}
 			}},
@@ -88,6 +89,30 @@ func TestSubmitReviewCommentsAPI(t *testing.T) {
 			body: review("feature", comment(shaOf("e"))), wantStatus: 400, wantCode: "anchor.commit_not_found"},
 		{name: "a token that may review but not post to the chat", viewer: oliviaToken("repo.read", "reviews.submit"), method: http.MethodPost,
 			path: fixed(reviewsPath), body: review("feature", comment(shaOf("c"))), wantStatus: 403, wantCode: "auth.forbidden"},
+	})
+}
+
+func TestSubmitReviewRepliesAPI(t *testing.T) {
+	threadID := "00000000-0000-7000-8000-000000000042"
+	review := func(branch, replies string) string {
+		return `{"state":"approved","branch":"` + branch + `","replies":` + replies + `}`
+	}
+	runOrgCases(t, []orgCase{
+		{name: "an approval with a reply", viewer: maxDeveloping, method: http.MethodPost, path: fixed(reviewsPath),
+			body: review("feature", `[{"threadID":"`+threadID+`","body":"Fixed, thanks"}]`), wantStatus: 201, check: func(t *testing.T, f *orgFixture, body []byte) {
+				r := decode[Review](t, body)
+				in := f.codeStore.Submitted[r.Id]
+				want := []code.ReviewReply{{ThreadID: uuid.MustParse(threadID), Body: "Fixed, thanks"}}
+				if r.State != "approved" || in.Branch != "feature" || !slices.Equal(in.Replies, want) {
+					t.Errorf("review = %s, submitted %+v", body, in)
+				}
+			}},
+		{name: "a reply that names no thread", viewer: maxDeveloping, method: http.MethodPost, path: fixed(reviewsPath),
+			body: review("feature", `[{"threadID":"not a thread","body":"Here"}]`), wantStatus: 400},
+		{name: "replies on a branch the repository doesn't have", viewer: maxDeveloping, method: http.MethodPost, path: fixed(reviewsPath),
+			body: review("nowhere", `[{"threadID":"`+threadID+`","body":"Here"}]`), wantStatus: 400, wantCode: "branch.unknown"},
+		{name: "a token that may review but not post to the chat", viewer: oliviaToken("repo.read", "reviews.submit"), method: http.MethodPost,
+			path: fixed(reviewsPath), body: review("feature", `[{"threadID":"`+threadID+`","body":"Here"}]`), wantStatus: 403, wantCode: "auth.forbidden"},
 	})
 }
 

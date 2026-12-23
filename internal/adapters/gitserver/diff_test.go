@@ -3,6 +3,7 @@ package gitserver_test
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,12 +15,13 @@ import (
 )
 
 // diffed is the browsed repository with the commits the diff's tests read: prepared, on main's merge, adds a file
-// with a section heading Git finds; changes, on prepared, changes files every way a diff tells, and main gains later
-// after it; limits passes every limit of a diff's hunks, and many the limit of its files; and unrelated shares no
+// with a section heading Git finds; changes, on prepared, changes files every way a diff tells, spaced, on changes,
+// indents code.txt further and changes new.txt's lines, one only in its whitespace, and main gains later after
+// prepared; limits passes every limit of a diff's hunks, and many the limit of its files; and unrelated shares no
 // history with main.
 type diffed struct {
 	*browsed
-	prepared, changes, later, limits, many, unrelated string
+	prepared, changes, spaced, later, limits, many, unrelated string
 }
 
 func newDiffed(t *testing.T) *diffed {
@@ -39,6 +41,9 @@ func newDiffed(t *testing.T) *diffed {
 		t.Fatal(err)
 	}
 	d.changes = commitPaths(t, dir, "Change", "README.md", "logo.png", "new.txt", "link", "code.txt", "bin/tool")
+	write(t, dir, "code.txt", "func main\n"+numbered("    line %d\n", 2, 8)+"    line nine\n"+numbered("    line %d\n", 10, 12))
+	write(t, dir, "new.txt", "One \nThree\n")
+	d.spaced = commitPaths(t, dir, "Space", "code.txt", "new.txt")
 	mustGit(t, dir, "checkout", "-q", "--detach", d.prepared)
 	d.later = commit(t, dir, "main.txt", "Later\n")
 	d.limits = d.commitLimits(t)
@@ -49,7 +54,7 @@ func newDiffed(t *testing.T) *diffed {
 	mustGit(t, dir, "add", "only.txt")
 	mustGit(t, dir, "commit", "-q", "-m", "Unrelated")
 	d.unrelated = strings.TrimSpace(mustGit(t, dir, "rev-parse", "HEAD"))
-	mustGit(t, dir, "push", "-q", "-f", "origin", d.later+":refs/heads/main", d.changes+":refs/heads/changes",
+	mustGit(t, dir, "push", "-q", "-f", "origin", d.later+":refs/heads/main", d.changes+":refs/heads/changes", d.spaced+":refs/heads/spaced",
 		d.limits+":refs/heads/limits", d.many+":refs/heads/many", d.unrelated+":refs/heads/unrelated")
 	return d
 }
@@ -105,6 +110,8 @@ func (d *diffed) named(name string) string {
 		return d.prepared
 	case "changes":
 		return d.changes
+	case "spaced":
+		return d.spaced
 	case "later":
 		return d.later
 	case "limits":
@@ -180,6 +187,99 @@ func TestInternalDiff(t *testing.T) {
 	}
 }
 
+func TestInternalDiffHeldToPaths(t *testing.T) {
+	t.Parallel()
+	d := newDiffed(t)
+	tests := []struct {
+		name          string
+		req           code.DiffRequest
+		want          []string
+		wantAdditions int
+	}{
+		{name: "files", req: code.DiffRequest{Base: "prepared", Head: "changes", Paths: []string{"README.md", "new.txt"}},
+			want: []string{"modified README.md 100644>100644 +1-0 hunks 1", "added new.txt >100644 +2-0 hunks 1"}, wantAdditions: 3},
+		{name: "a directory, which holds every file under it", req: code.DiffRequest{Base: "prepared", Head: "changes", Paths: []string{"docs"}},
+			want: []string{"renamed docs/manual.md 100644>100644 +0-0 from docs/guide.md hunks 0"}},
+		{name: "a path taken as it is, not as a pattern", req: code.DiffRequest{Head: "first", Paths: []string{"docs/*.md"}},
+			want: []string{"added docs/*.md >100644 +1-0 hunks 1"}, wantAdditions: 1},
+		{name: "a name that paths only begin with", req: code.DiffRequest{Head: "first", Paths: []string{"doc"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := tt.req
+			req.Base, req.Head = d.named(req.Base), d.named(req.Head)
+			got, err := d.client.Diff(d.ctx(t), website, req)
+			if err != nil {
+				t.Fatalf("Diff() error = %v", err)
+			}
+			checkFiles(t, got, tt.want, 0)
+			if got.FilesLeftOut != 0 || got.Additions != tt.wantAdditions || got.Deletions != 0 {
+				t.Errorf("Diff() left out %d files, +%d-%d, want none, +%d-0", got.FilesLeftOut, got.Additions, got.Deletions, tt.wantAdditions)
+			}
+		})
+	}
+}
+
+func TestInternalDiffRefusesPaths(t *testing.T) {
+	t.Parallel()
+	d := newDiffed(t)
+	many := strings.Repeat("&path=a", code.MaxDiffPaths+1)
+	for _, query := range []string{"path=", "path=../a", "path=a//b", "path=/a", many} {
+		if status := d.status(t, "/diff?ref=changes&"+query); status != http.StatusBadRequest {
+			t.Errorf("diff?%.40s answered %d, want %d", query, status, http.StatusBadRequest)
+		}
+	}
+	if status := d.status(t, "/diff?ref=changes&path=docs&path=README.md"); status != http.StatusOK {
+		t.Errorf("diff with paths answered %d, want %d", status, http.StatusOK)
+	}
+}
+
+// A diff that ignores whitespace leaves out a file whose change is whitespace alone, and a line whose change is: its
+// files, its counts and its hunks all follow, and a choice the Git server doesn't know is refused.
+func TestInternalDiffIgnoringWhitespace(t *testing.T) {
+	t.Parallel()
+	d := newDiffed(t)
+	tests := []struct {
+		name                         string
+		req                          code.DiffRequest
+		want                         []string
+		wantLeftOut                  int
+		wantAdditions, wantDeletions int
+	}{
+		{name: "whitespace shown", req: code.DiffRequest{Base: "changes", Head: "spaced"},
+			want:          []string{"modified code.txt 100644>100644 +11-11 hunks 1", "modified new.txt 100644>100644 +2-2 hunks 1"},
+			wantAdditions: 13, wantDeletions: 13},
+		{name: "whitespace ignored", req: code.DiffRequest{Base: "changes", Head: "spaced", WhitespaceIgnored: true},
+			want: []string{"modified new.txt 100644>100644 +1-1 hunks 1"}, wantAdditions: 1, wantDeletions: 1},
+		{name: "whitespace ignored, counted alone", req: code.DiffRequest{Base: "changes", Head: "spaced", WhitespaceIgnored: true, CountsOnly: true},
+			wantLeftOut: 1, wantAdditions: 1, wantDeletions: 1},
+		{name: "whitespace ignored, a file changed every way", req: code.DiffRequest{Base: "prepared", Head: "changes", WhitespaceIgnored: true},
+			want: []string{"modified README.md 100644>100644 +1-0 hunks 1", "deleted big.txt 100644> +0-1 truncated hunks 0",
+				"modified bin/tool 100755>100644 +0-0 hunks 0", "modified code.txt 100644>100644 +1-1 hunks 1",
+				"renamed docs/manual.md 100644>100644 +0-0 from docs/guide.md hunks 0", "type_changed link 120000>100644 +1-1 hunks 2",
+				"modified logo.png 100644>100644 +0-0 binary hunks 0", "added new.txt >100644 +2-0 hunks 1"},
+			wantAdditions: 5, wantDeletions: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := tt.req
+			req.Base, req.Head = d.named(req.Base), d.named(req.Head)
+			got, err := d.client.Diff(d.ctx(t), website, req)
+			if err != nil {
+				t.Fatalf("Diff() error = %v", err)
+			}
+			checkFiles(t, got, tt.want, 0)
+			if got.FilesLeftOut != tt.wantLeftOut || got.Additions != tt.wantAdditions || got.Deletions != tt.wantDeletions {
+				t.Errorf("Diff() left out %d files, +%d-%d, want %d, +%d-%d", got.FilesLeftOut, got.Additions, got.Deletions,
+					tt.wantLeftOut, tt.wantAdditions, tt.wantDeletions)
+			}
+		})
+	}
+	if status := d.status(t, "/diff?ref=spaced&whitespace=all"); status != http.StatusBadRequest {
+		t.Errorf("diff?whitespace=all answered %d, want %d", status, http.StatusBadRequest)
+	}
+}
+
 func TestInternalDiffCounts(t *testing.T) {
 	t.Parallel()
 	d := newDiffed(t)
@@ -193,6 +293,8 @@ func TestInternalDiffCounts(t *testing.T) {
 			want: code.Diff{Base: "prepared", BaseTip: "later", Head: "changes", FilesLeftOut: 8, Additions: 5, Deletions: 3}},
 		{name: "past the files' limit", req: code.DiffRequest{Base: "merge", Head: "many"},
 			want: code.Diff{Base: "merge", Head: "many", FilesLeftOut: code.MaxDiffFiles + 1, Additions: code.MaxDiffFiles + 1}},
+		{name: "held to paths", req: code.DiffRequest{Base: "main", Head: "changes", FromMergeBase: true, Paths: []string{"code.txt", "new.txt"}},
+			want: code.Diff{Base: "prepared", BaseTip: "later", Head: "changes", FilesLeftOut: 2, Additions: 3, Deletions: 1}},
 		{name: "a head that names nothing", req: code.DiffRequest{Head: "gone"}, wantErr: code.ErrRefNotFound},
 	}
 	for _, tt := range tests {
@@ -308,4 +410,62 @@ func lineSummary(l code.DiffLine) string {
 		s += " (no newline)"
 	}
 	return s
+}
+
+// A thread's lines are followed from the commit it names to the branch's head through the diff between the two
+// (code.FileDiff's Relocate), however many pushes lie between: past what was added and removed before them, to the
+// line that took a rewritten one's place, into a renamed file, and from a commit a forced push left behind.
+func TestInternalDiffRelocatesLines(t *testing.T) {
+	t.Parallel()
+	b := newBrowsed(t)
+	dir := b.dir
+	mustGit(t, dir, "checkout", "-q", "--detach", b.merge)
+	anchored := commit(t, dir, "lines.txt", numbered("line %d\n", 1, 30))
+	lost := commit(t, dir, "lines.txt", numbered("line %d\n", 1, 2)+"line three\n"+numbered("line %d\n", 4, 30))
+	mustGit(t, dir, "push", "-q", "-f", "origin", lost+":refs/heads/moved")
+	mustGit(t, dir, "checkout", "-q", "--detach", anchored)
+	pushed := commit(t, dir, "lines.txt", "new 1\nnew 2\n"+numbered("line %d\n", 1, 9)+numbered("line %d\n", 11, 19)+"line twenty\n"+numbered("line %d\n", 21, 30))
+	mustGit(t, dir, "mv", "lines.txt", "moved.txt")
+	write(t, dir, "moved.txt", "new 1\nnew 2\n"+numbered("line %d\n", 1, 9)+numbered("line %d\n", 11, 19)+"line twenty\n"+numbered("line %d\n", 21, 31))
+	renamed := commitPaths(t, dir, "Rename", "moved.txt")
+	mustGit(t, dir, "push", "-q", "-f", "origin", renamed+":refs/heads/moved")
+	tests := []struct {
+		name               string
+		from, to           string
+		paths              []string
+		start, end         int
+		wantPath           string
+		wantStart, wantEnd int
+		rewritten, gone    bool
+	}{
+		{name: "below lines a push added", from: anchored, to: pushed, start: 5, end: 6, wantPath: "lines.txt", wantStart: 7, wantEnd: 8},
+		{name: "a line a push removed", from: anchored, to: pushed, start: 10, end: 10, wantPath: "lines.txt", gone: true},
+		{name: "between a push's changes", from: anchored, to: pushed, start: 15, end: 15, wantPath: "lines.txt", wantStart: 16, wantEnd: 16},
+		{name: "a line a push rewrote, the line in its place", from: anchored, to: pushed, start: 20, end: 20, wantPath: "lines.txt", wantStart: 21, wantEnd: 21,
+			rewritten: true},
+		{name: "below every change", from: anchored, to: pushed, start: 30, end: 30, wantPath: "lines.txt", wantStart: 31, wantEnd: 31},
+		{name: "two pushes on, in the renamed file", from: anchored, to: renamed, start: 5, end: 5, wantPath: "moved.txt", wantStart: 7, wantEnd: 7},
+		{name: "a diff held to the old path sees a deleted file, not a rename", from: anchored, to: renamed, paths: []string{"lines.txt"}, start: 5, end: 5,
+			wantPath: "lines.txt", gone: true},
+		{name: "from a commit a forced push left behind", from: lost, to: renamed, start: 5, end: 5, wantPath: "moved.txt", wantStart: 7, wantEnd: 7},
+		{name: "a line only the commit left behind had, the line in its place", from: lost, to: renamed, start: 3, end: 3, wantPath: "moved.txt", wantStart: 5,
+			wantEnd: 5, rewritten: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d, err := b.client.Diff(b.ctx(t), website, code.DiffRequest{Base: tt.from, Head: tt.to, Paths: tt.paths})
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(d.Files, func(f code.FileDiff) bool { return f.Path == "lines.txt" || f.OldPath == "lines.txt" })
+			if i < 0 {
+				t.Fatalf("Diff() lists no lines.txt: %v", d.Files)
+			}
+			start, end, rewritten, ok := d.Files[i].Relocate(tt.start, tt.end)
+			if d.Files[i].Path != tt.wantPath || ok == tt.gone || start != tt.wantStart || end != tt.wantEnd || rewritten != tt.rewritten {
+				t.Errorf("lines %d to %d are at %s %d to %d, %t; want %s %d to %d, %t", tt.start, tt.end, d.Files[i].Path, start, end, ok,
+					tt.wantPath, tt.wantStart, tt.wantEnd, !tt.gone)
+			}
+		})
+	}
 }

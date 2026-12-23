@@ -3,28 +3,28 @@
 // to tasks as events, the month's spend report, and the dialogs that make an agent and give one a task.
 
 import { api } from "./api.js";
+import { messageBody } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
-import { ago, capitalized, plural } from "./format.js";
+import { ago, plural, separated } from "./format.js";
 import { banner, checkbox, field, input, selectBox, textarea } from "./forms.js";
 import { avatar, icon } from "./icons.js";
 import { drawAgain, followLists, readTagged } from "./live.js";
+import { dollars, providerName } from "./modeldata.js";
+import { principal, principalFace } from "./principal.js";
 import { go } from "./router.js";
 import { remember } from "./sidebar.js";
-import { agents as agentIDs, base, me, roles } from "./state.js";
+import { base, me, roles } from "./state.js";
+import { suggestedUsername } from "./usernamedata.js";
+import { usernameField } from "./usernames.js";
 
 // micros is an amount the API writes in US dollars, such as 3.30, in millionths of a dollar, for sums and shares.
 export const micros = (amount) => Math.round(Number(amount || 0) * 1e6);
 // usd writes millionths of a dollar as the Console shows a sum of money: $3.30.
 export const usd = (m) => "$" + (m / 1e6).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-// dollars writes an amount as the API sends it, which keeps the digits a fraction of a cent takes: $0.00015.
-export const dollars = (amount) => "$" + (amount || "0.00");
-
-// providerNames are the model providers' names as they write them, where capitalizing the installation's name for one
-// would misspell it.
-const providerNames = { openai: "OpenAI", deepseek: "DeepSeek", xai: "xAI" };
-export const providerName = (name) => providerNames[name] || capitalized(name);
+// dollars and providerName are lib/modeldata.js's, which the pages that draw spend take from here.
+export { dollars, providerName };
 
 // tokens is a count of tokens as a column of them shows it: millions from a tenth of one, thousands, or a dash for none.
 export function tokens(n) {
@@ -33,8 +33,6 @@ export function tokens(n) {
   return n >= 1000 ? Math.round(n / 1000) + " K" : String(n);
 }
 
-// since is how long ago a moment was, as a sentence ends with it: 14 min ago, 2 h ago, yesterday, then its date.
-export const since = (at) => { const a = ago(at); return /\d (min|h)$/.test(a) ? a + " ago" : a; };
 
 // lasted is how long a task ran, from one moment to another: 48 s, 14 min, 2 h 5 min.
 export function lasted(from, to) {
@@ -64,8 +62,6 @@ export const worksIn = (a, repoID) => !a.retiredAt && (!a.repositoryID || a.repo
 // retiredBadge is a retired agent's status (Badge/Quiet), Retired; none for one main's /cobranch.yaml declares.
 export const retiredBadge = (a) => a.retiredAt ? quiet("Retired", "neutral") : null;
 
-// whoAvatar is a principal's avatar, an agent's when the organization's agents (state.js) count it.
-export const whoAvatar = (p, size = 20) => avatar(p.displayName, agentIDs.has(p.id), size);
 // agentPage is the address of an agent's page.
 export const agentPage = (org, id) => base + org.slug + "/agents/" + id;
 // taskPage is the address of a task's page, under its agent's: t's own agent's, or agent's for a task that doesn't name
@@ -92,7 +88,7 @@ function spendOf(t) {
 // momentOf is when a task row says it happened: how long ago it was queued, for how long it has run, or how long ago it
 // ended and how long it took.
 function momentOf(t) {
-  if (t.state === "queued" || !t.startedAt) return since(t.createdAt);
+  if (t.state === "queued" || !t.startedAt) return ago(t.createdAt);
   if (!t.endedAt) return "for " + lasted(t.startedAt, new Date());
   return ago(t.endedAt) + " · " + lasted(t.startedAt, t.endedAt);
 }
@@ -104,7 +100,7 @@ export const taskRow = (org, t) => taskLink(org, t, "agent-task",
   h("span", { class: "agent-task-number" }, "#" + t.number),
   h("span", { class: "row-text" }, h("span", { class: "row-title" }, taskTitle(t)), h("span", { class: "row-meta" }, place(t))),
   stateBadge(t.state), h("span", { class: "agent-task-spend" }, spendOf(t)), h("span", { class: "agent-task-when" }, momentOf(t)),
-  t.assignedBy ? whoAvatar(t.assignedBy) : h("span", { class: "agent-task-nobody" }));
+  t.assignedBy ? principalFace(t.assignedBy, { machine: t.kind === "job", nested: !hiddenTask(t) }) : h("span", { class: "agent-task-nobody" }));
 
 // events are what happened to tasks, newest first: each was queued, perhaps started, and perhaps ended in its state.
 // The tasks' own moments are all there is, so a task that waited and went on shows no event for it.
@@ -123,18 +119,20 @@ export const eventGlyphs = { queued: ["clock", "neutral"], started: ["sparkles",
   failed: ["circle-x", "danger"], cancelled: ["ban", "neutral"] };
 const verbs = { queued: "Queued", started: "Started", succeeded: "Finished", failed: "Failed", cancelled: "Cancelled" };
 
-// eventText says what happened, with the task's number when numbered: who queued it, who it acts for, what it said it
-// did, or why it failed or was cancelled.
-export function eventText(e, numbered) {
+// eventParts says what happened, with the task's number when numbered, in parts: who queued it, who it acts for, what it
+// said it did, or why it failed or was cancelled, with who(principal) in place of each principal it names (the
+// Console's Principal; its name by default). eventText is the same in words, for a title or a filter.
+export function eventParts(e, numbered, who = (p) => p.displayName) {
   const t = e.task;
   const head = verbs[e.kind] + (numbered ? " #" + t.number : "");
-  const by = (p) => p ? p.displayName : null;
-  if (e.kind === "queued") return head + (by(t.assignedBy) ? " by " + by(t.assignedBy) : "");
-  if (e.kind === "started") return head + (by(t.assignedBy) ? ", acting for " + by(t.assignedBy) : "");
-  if (e.kind === "succeeded") return head + (t.summary ? ": " + t.summary : "");
-  if (e.kind === "cancelled") return head + (by(t.cancelledBy) ? " by " + by(t.cancelledBy) : "") + (t.reason ? ". " + t.reason : "");
-  return head + (t.reason ? ". " + t.reason : "");
+  const reason = t.reason ? ". " + t.reason : "";
+  if (e.kind === "queued") return t.assignedBy ? [head + " by ", who(t.assignedBy)] : [head];
+  if (e.kind === "started") return t.assignedBy ? [head + ", acting for ", who(t.assignedBy)] : [head];
+  if (e.kind === "succeeded") return [head + (t.summary ? ": " + t.summary : "")];
+  if (e.kind === "cancelled") return t.cancelledBy ? [head + " by ", who(t.cancelledBy), reason] : [head + reason];
+  return [head + reason];
 }
+export const eventText = (e, numbered) => eventParts(e, numbered).join("");
 // eventIcon is an event's icon in its tone.
 export const eventIcon = (e) => h("span", { class: "event-icon tone-" + eventGlyphs[e.kind][1] }, icon(eventGlyphs[e.kind][0]));
 
@@ -208,18 +206,19 @@ function showName(org, a) {
 // the file that declares it, and what it is for, then Edit, or a repository's agent's lines of its file, and Assign a
 // task for a viewer who may.
 function agentHeader(org, a, can, tasks, refresh) {
-  const origin = a.retiredAt ? "retired " + since(a.retiredAt) + " from " + a.repositorySlug + "'s main /cobranch.yaml"
+  const origin = a.retiredAt ? "retired " + ago(a.retiredAt) + " from " + a.repositorySlug + "'s main /cobranch.yaml"
     : a.repositoryID ? "declared in " + a.repositorySlug + "'s main /cobranch.yaml"
-      : a.builtIn ? "built in" : a.createdBy ? "created " + since(a.createdAt) + " by " + a.createdBy.displayName : "";
-  const meta = [a.provider ? providerName(a.provider) : "", a.model || (a.retiredAt ? "" : "no model yet"), origin,
-    a.description || (tasks.length ? "" : "no tasks")].filter(Boolean).join(" · ");
+      : a.builtIn ? "built in" : a.createdBy ? ["created " + ago(a.createdAt) + " by ", principal(a.createdBy)] : "";
+  const meta = h("p", { class: "page-header-description agent-header-meta" }, separated([a.provider ? providerName(a.provider) : "", a.model || (a.retiredAt ? "" : "no model yet"), origin,
+    a.description || (tasks.length ? "" : "no tasks")]));
+  meta.title = meta.textContent;
   const assign = can("agents.assign") && !a.retiredAt ? h("button", { class: "btn btn-primary", type: "button", disabled: !a.model,
     title: a.model ? "" : a.name + " needs a model first", onclick: () => assignTask(org, [a], a, refresh) }, icon("plus"), "Assign a task") : "";
   return h("header", { class: "page-header agent-header" }, avatar(a.name, true, 40),
     h("div", { class: "page-header-text" },
       h("div", { class: "app-page-heading-title" }, h("h1", { class: "page-header-title" }, a.name), h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent"),
         retiredBadge(a) || statusBadge(tasks.some(workingTask))),
-      h("p", { class: "page-header-description agent-header-meta", title: meta }, meta)),
+      meta),
     h("div", { class: "page-header-actions" },
       a.repositoryID ? h("a", { class: "btn", href: declaredIn(org, a), "data-nav": "" }, icon("file"), "Open /cobranch.yaml")
         : mayEdit(a, can) ? h("a", { class: "btn", href: editorPage(org, a), "data-nav": "" }, icon("pencil"), "Edit") : "", assign));
@@ -236,7 +235,7 @@ function taskCards(org, a, can, tasks, working, refresh) {
   if (a.retiredAt) return [history];
   const give = can("agents.assign") && a.model ? h("button", { class: "btn btn-primary btn-sm", type: "button", onclick: () => assignTask(org, [a], a, refresh) }, "Give it work") : "";
   return [
-    card("Working on", working.length && working[0].startedAt ? "started " + since(working[0].startedAt) : "",
+    card("Working on", working.length && working[0].startedAt ? "started " + ago(working[0].startedAt) : "",
       working.length ? rows(working) : emptyState("sparkles", "Nothing right now", "Give " + a.name + " a task, and it shows here while " + a.name + " works on it.", give)),
     card("Queue", queuedTasks.length ? plural(queuedTasks.length, "task") : "",
       queuedTasks.length ? rows(queuedTasks) : emptyState("clock", "No tasks queued", "Tasks wait here until " + a.name + " starts them.")),
@@ -269,10 +268,17 @@ function factsCard(a, providers, report) {
     fact("This month", report ? thisMonth : "–")));
 }
 
-// activityCard is what happened to agent a's latest tasks, the newest five events.
+// activityCard is what happened to agent a's latest tasks, the newest five events, each cut to three lines, with the
+// whole of it on hover; a finished task's summary is its Markdown rendered, run into one paragraph, and its text on hover.
 function activityCard(a, tasks) {
   const latest = events(tasks).slice(0, 5);
-  return card("Activity", "", latest.length ? h("div", { class: "agent-facts" }, latest.map((e) => fact(since(e.at), eventText(e, true))))
+  const rendered = (e) => e.kind === "succeeded" && e.task.summaryHTML;
+  const parts = (e) => rendered(e) ? [verbs[e.kind] + " #" + e.task.number + ": ", ...messageBody(e.task.summaryHTML)]
+    : eventParts(e, true, (p) => principal(p, { machine: e.task.kind === "job" }));
+  const said = (html) => new DOMParser().parseFromString(html, "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const title = (e) => rendered(e) ? verbs[e.kind] + " #" + e.task.number + ": " + said(e.task.summaryHTML) : eventText(e, true);
+  const event = (e) => h("span", { class: "fact-row-clamp chat-message-body", title: title(e) }, parts(e));
+  return card("Activity", "", latest.length ? h("div", { class: "agent-facts agent-activity" }, latest.map((e) => fact(ago(e.at), event(e))))
     : emptyState("activity", "No activity yet", a.name + " has not run a task."));
 }
 
@@ -320,13 +326,18 @@ export async function readProviderKey(org, a, provider) {
     .catch((err) => { if (err.code !== "grant.exists") throw new Error("The model is picked, but the agent may not read the provider's key: " + err.message); });
 }
 
-// newAgent asks for an agent's name, what it is for, its standing instructions and its first roles (at the
+// newAgent asks for an agent's name and username, what it is for, its standing instructions and its first roles (at the
 // organization, and perhaps one on a repository, each one whose every permission the viewer holds there), makes it on
 // the organization's default model, lets it read that model's provider key when can says the viewer manages the
 // organization's grants and reads its secrets, so its tasks run, and opens its page.
 export async function newAgent(org, can = () => false) {
   const repos = await api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories, () => []);
   const name = input({ required: true, maxlength: 100, placeholder: "Release notes writer" });
+  // The username is the name shaped to fit, until the viewer types one of their own.
+  const username = usernameField({});
+  let typedUsername = false;
+  username.input.addEventListener("input", () => { typedUsername = true; });
+  name.addEventListener("input", () => { if (!typedUsername) username.set(suggestedUsername(name.value)); });
   const description = input({ maxlength: 1000, placeholder: "Writes the release notes of every version" });
   const instructions = textarea({ maxlength: 20000, rows: 4, placeholder: "What every task of it starts from, in Markdown." });
   const picks = roles.map((r) => checkbox(h("input", { type: "checkbox", value: r.id }), r.name));
@@ -339,14 +350,16 @@ export async function newAgent(org, can = () => false) {
     if (chosen) api("GET", "/orgs/" + org.slug + "/repos/" + chosen.slug + "/roles").then((d) => repoRole.append(...d.roles.map((r) => h("option", { value: r.id }, r.name))), () => {});
   });
   openDialog({ title: "New agent", action: "Make the agent",
-    body: [field("Name", name), field("Description", description), field("Instructions", markCode(instructions), "It starts on the organization's default model, which Settings · Agents changes."),
+    body: [field("Name", name), username.el, field("Description", description), field("Instructions", markCode(instructions), "It starts on the organization's default model, which Settings · Agents changes."),
       h("div", { class: "field" }, h("span", { class: "field-label" }, "Roles"), h("div", { class: "agent-picks" }, picks),
         h("span", { class: "field-help" }, "Only roles whose every permission you hold. With none that sees the organization, it gets Guest, so it can talk in conversations.")),
       field("A role on a repository", h("div", { class: "agent-pair" }, selectBox(repo), selectBox(repoRole)))],
     submit: async () => {
+      if (!(await username.check())) throw Object.assign(new Error("Pick a username that is free."), { shown: true });
       const grants = picks.map((l) => l.querySelector("input")).filter((c) => c.checked).map((c) => ({ roleID: c.value }));
       if (repo.value && repoRole.value) grants.push({ roleID: repoRole.value, repositoryID: repo.value });
-      const createdAgent = await api("POST", "/orgs/" + org.slug + "/agents", { name: name.value, description: description.value, instructions: instructions.value, grants });
+      const createdAgent = await api("POST", "/orgs/" + org.slug + "/agents", { name: name.value, username: username.input.value.trim(), description: description.value,
+        instructions: instructions.value, grants });
       // Best effort: the agent is made either way, and a task that can't read the key says so in its chat.
       if (createdAgent.provider && can("org.grants.manage") && can("secrets.read")) await readProviderKey(org, createdAgent, createdAgent.provider).catch(() => {});
       go("/" + org.slug + "/agents/" + createdAgent.id);

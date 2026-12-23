@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +16,7 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 	"cobranch.dev/internal/services/secrets"
 )
@@ -23,32 +27,71 @@ var now = time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
 // them, in order.
 type world struct {
 	events []string
+	// listedRepositoryIDs are the repositories the operator lets into the installation's own cluster.
+	listedRepositoryIDs []uuid.UUID
+	// doing is what SayDoing last said a delivery's roots are doing.
+	doing string
+	// moveRefusal is why MoveToOwnCluster moves no environment, empty when it does.
+	moveRefusal string
 	// The store's: the queued deliveries, those that work, the applies TakeApply answers, where each stands, the
 	// tokens, the Progressing environments and their objects, and what was recorded.
-	queued      []deliverer.Delivery
-	working     []deliverer.Working
-	applies     map[uuid.UUID]deliverer.Apply
-	standing    map[uuid.UUID]deliverer.Standing
-	tokens      map[uuid.UUID]time.Time
+	queued   []deliverer.Delivery
+	working  []deliverer.Working
+	applies  map[uuid.UUID]deliverer.Apply
+	standing map[uuid.UUID]deliverer.Standing
+	tokens   map[uuid.UUID]time.Time
+	// tokenRoots are the roots whose pods hold each token, by its hash, and routes the Helm roots that run, by ID.
+	tokenRoots  map[string]uuid.UUID
+	routes      map[uuid.UUID]deliverer.Route
 	progressing []deliverer.Environment
 	objects     map[uuid.UUID][]deliverer.Object
 	recorded    []deliverer.Outcome
-	// superseded is a delivery that ended while its pod was made: MarkRendering finds it no longer queued.
+	// pruned are the objects RecordRelease was told its release's root pruned.
+	pruned []deliverer.Object
+	// held are the rendering deliveries HoldRoots answers, with their roots as they stand, rootApplies the applies
+	// TakeRootApply answers, by root, and joinWhy why JoinRenders can't.
+	held map[uuid.UUID]*deliverer.Held
+	// keeper is the run that keeps the artifact an image root takes, and keptImages the image roots kept since.
+	keeper      runner.Keeper
+	keptImages  map[uuid.UUID]deliverer.Images
+	keptBuckets map[uuid.UUID]deliverer.Buckets
+	rootApplies map[uuid.UUID]deliverer.RootApply
+	joinWhy     string
+	// startedElsewhere are the roots another controller starts once HoldRoots answered, keepLost whether KeepLease
+	// finds another controller holding the delivery, and routesClosedAt when ReleaseRoutesClosed answers the release's
+	// earlier roots lost the cluster route, zero when one may still reach it.
+	startedElsewhere []string
+	keepLost         bool
+	routesClosedAt   time.Time
+	// superseded is a delivery that ended while its pod was made: MarkRendering finds it no longer queued, and Drifted
+	// an environment a delivery waits for.
 	superseded bool
+	// observations are the environments Schedule answers to be compared, scheduleErr what it fails with, and
+	// differences what the cluster answers for each namespace: an error for one that is "unreachable".
+	observations []deliverer.Observation
+	scheduleErr  error
+	differences  map[string][]string
 	// The pods': each organization's render pods, what was started, and what starting answers.
 	pods     map[uuid.UUID]map[uuid.UUID]runner.Pod
 	started  []deliverer.Render
 	startErr error
-	logs     map[string][]byte
+	// namespaceErr is what preparing an organization's job namespace fails with, and failedStarts the failed starts
+	// the Service kept, in order.
+	namespaceErr error
+	failedStarts []jobs.FailedStart
+	logs         map[string][]byte
 	// The cluster's: what each call answers.
 	prepareErr, applyErr, pruneErr, healthErr, capErr error
 	applied                                           []deliverer.Object
-	health                                            code.Health
-	healths                                           map[string]code.Health
-	// The teardowns': those TakeTeardown answers, what their environment holds, what remains of it and whether the
-	// namespace is gone.
+	// applyTakes is how long Apply takes, unless its context ends first.
+	applyTakes time.Duration
+	health     code.Health
+	healths    map[string]code.Health
+	// The teardowns': those TakeTeardown answers, what their environment holds, what of it the cluster no longer
+	// holds and what remains, and whether the namespace is gone.
 	teardowns   map[uuid.UUID]deliverer.Teardown
 	inventory   []deliverer.Object
+	gone        []deliverer.Object
 	remaining   []deliverer.Object
 	teardownErr error
 	released    bool
@@ -57,16 +100,33 @@ type world struct {
 	kubeconfigs map[uuid.UUID][]byte
 	secretErr   error
 	openErr     error
+	// The Helm releases each environment holds, by its ID, and how the cluster differs from each, by its name.
+	releases           map[uuid.UUID][]deliverer.Release
+	releaseDifferences map[string][]string
+	// The charts': the newest version each chart's range admits, by its chart, what reading one fails with, and the
+	// charts whose reads hang until their context ends; and the environments the look at version ranges reads.
+	newestCharts      map[string]string
+	chartsErr         error
+	hangingCharts     map[string]bool
+	rangeObservations []deliverer.Observation
+
+	// mu guards events, which the controller's lease keeper adds to while a pass works.
+	mu sync.Mutex
 }
 
 func newWorld() *world {
 	return &world{applies: map[uuid.UUID]deliverer.Apply{}, standing: map[uuid.UUID]deliverer.Standing{}, tokens: map[uuid.UUID]time.Time{},
 		objects: map[uuid.UUID][]deliverer.Object{}, pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{}, health: code.Healthy,
 		logs:      map[string][]byte{"checkout": []byte("Checked out.\n"), "render": []byte("Rendering chart.\n")},
-		teardowns: map[uuid.UUID]deliverer.Teardown{}, released: true, kubeconfigs: map[uuid.UUID][]byte{}}
+		teardowns: map[uuid.UUID]deliverer.Teardown{}, released: true, kubeconfigs: map[uuid.UUID][]byte{},
+		held: map[uuid.UUID]*deliverer.Held{}, rootApplies: map[uuid.UUID]deliverer.RootApply{}, tokenRoots: map[string]uuid.UUID{},
+		routes: map[uuid.UUID]deliverer.Route{}, releases: map[uuid.UUID][]deliverer.Release{}, keptImages: map[uuid.UUID]deliverer.Images{},
+		keptBuckets: map[uuid.UUID]deliverer.Buckets{}}
 }
 
 func (w *world) log(format string, args ...any) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	w.events = append(w.events, fmt.Sprintf(format, args...))
 }
 
@@ -83,17 +143,190 @@ func (s store) Claim(_ context.Context, leaseUntil time.Time) (deliverer.Deliver
 	return d, true, nil
 }
 
-func (s store) Token(_ context.Context, deliveryID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error {
-	if len(hash) == 0 || hint == "" {
+func (s store) Token(_ context.Context, deliveryID, rootID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error {
+	if len(hash) == 0 || hint == "" || rootID == uuid.Nil {
 		return errors.New("no delivery token")
 	}
 	s.tokens[deliveryID] = expiresAt
+	s.tokenRoots[string(hash)] = rootID
 	return nil
 }
 
-func (s store) Defer(_ context.Context, _ uuid.UUID, until time.Time, reason string) error {
-	s.log("deferred until %s: %s", until.Format(time.TimeOnly), reason)
+func (s store) Route(_ context.Context, tokenHash []byte) (deliverer.Route, bool, error) {
+	r, ok := s.routes[s.tokenRoots[string(tokenHash)]]
+	return r, ok, nil
+}
+
+func (s store) RouteOpen(_ context.Context, _, rootID uuid.UUID) (bool, error) {
+	_, ok := s.routes[rootID]
+	return ok, nil
+}
+
+func (s store) HoldRoots(_ context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (deliverer.Held, bool, error) {
+	h, ok := s.held[deliveryID]
+	if !ok {
+		return deliverer.Held{}, false, nil
+	}
+	s.log("holding #%d's roots until %s", h.Delivery.Number, leaseUntil.Format(time.TimeOnly))
+	held := deliverer.Held{Delivery: h.Delivery, Roots: slices.Clone(h.Roots)}
+	for i := range h.Roots {
+		if slices.Contains(s.startedElsewhere, h.Roots[i].Name) {
+			h.Roots[i].State = deliverer.RootRunning
+		}
+	}
+	return held, true, nil
+}
+
+func (s store) KeepLease(_ context.Context, _ uuid.UUID, heldUntil, leaseUntil time.Time) (bool, error) {
+	if s.keepLost {
+		return false, nil
+	}
+	s.log("kept the lease until %s, held until %s", leaseUntil.Format(time.TimeOnly), heldUntil.Format(time.TimeOnly))
+	return true, nil
+}
+
+func (s store) ReleaseRoots(_ context.Context, _ uuid.UUID, heldUntil time.Time) error {
+	s.log("let go of the roots held until %s", heldUntil.Format(time.TimeOnly))
 	return nil
+}
+
+func (s store) ReleaseRoutesClosed(context.Context, uuid.UUID, deliverer.Release, uuid.UUID) (time.Time, bool, error) {
+	return s.routesClosedAt, !s.routesClosedAt.IsZero(), nil
+}
+
+// root is the root with the ID id among those the world holds, as it stands.
+func (w *world) root(id uuid.UUID) *deliverer.Root {
+	for _, h := range w.held {
+		for i := range h.Roots {
+			if h.Roots[i].ID == id {
+				return &h.Roots[i]
+			}
+		}
+	}
+	for _, t := range w.teardowns {
+		for i := range t.Roots {
+			if t.Roots[i].ID == id {
+				return &t.Roots[i]
+			}
+		}
+	}
+	return &deliverer.Root{}
+}
+
+func (s store) StartRoot(_ context.Context, rootID uuid.UUID) (bool, error) {
+	r := s.root(rootID)
+	if r.State != deliverer.RootWaiting {
+		return false, nil
+	}
+	r.State, r.StartedAt = deliverer.RootRunning, now
+	s.log("root %s running", r.Name)
+	return true, nil
+}
+
+func (s store) WaitRoot(_ context.Context, rootID uuid.UUID, reason string) error {
+	s.root(rootID).Reason = reason
+	s.log("root %s waits: %s", s.root(rootID).Name, reason)
+	return nil
+}
+
+func (s store) FailStart(_ context.Context, _ uuid.UUID, failed jobs.FailedStart) error {
+	// The store keeps it only on a delivery that is still queued, so it is no event of the delivery's.
+	s.failedStarts = append(s.failedStarts, failed)
+	return nil
+}
+
+func (s store) FailRootStart(_ context.Context, rootID uuid.UUID, failed jobs.FailedStart) error {
+	r := s.root(rootID)
+	r.Reason, r.StartFailedAt, r.StartAttemptCount, r.StartRetryAt = failed.Reason, &failed.Since, failed.AttemptCount, &failed.RetryAt
+	s.failedStarts = append(s.failedStarts, failed)
+	s.log("root %s can't start: %s", r.Name, failed.Reason)
+	return nil
+}
+
+func (s store) KeepRootPodWait(_ context.Context, rootID uuid.UUID, failed *jobs.FailedStart) error {
+	r := s.root(rootID)
+	if failed == nil {
+		r.PodWait = nil
+		s.log("root %s's pod no longer waits", r.Name)
+		return nil
+	}
+	r.PodWait = &failed.StartProblem
+	s.log("root %s's pod waits, stalled %t: %s (%s)", r.Name, failed.Stalled, failed.Reason, failed.Error)
+	return nil
+}
+
+func (s store) ForgetRootStart(_ context.Context, rootID uuid.UUID) error {
+	r := s.root(rootID)
+	r.StartFailedAt, r.StartAttemptCount, r.StartRetryAt = nil, 0, nil
+	s.log("root %s forgot its failed start", r.Name)
+	return nil
+}
+
+func (s store) KeepBuckets(_ context.Context, deliveryID uuid.UUID, buckets deliverer.Buckets) error {
+	s.keptBuckets[deliveryID] = buckets
+	return nil
+}
+
+func (s store) KeepImages(_ context.Context, deliveryID uuid.UUID, images deliverer.Images) error {
+	s.keptImages[deliveryID] = images
+	return nil
+}
+
+// Keeper answers the world's keeper, as deliverer.Artifacts does.
+func (s store) Keeper(_ context.Context, _ uuid.UUID, sha, job, artifact string) (runner.Keeper, error) {
+	s.log("keeper of %s by %s at %s", artifact, job, sha[:4])
+	return s.keeper, nil
+}
+
+func (s store) UnstartRoot(_ context.Context, rootID uuid.UUID) error {
+	r := s.root(rootID)
+	r.State = deliverer.RootWaiting
+	s.log("root %s waiting again", r.Name)
+	return nil
+}
+
+func (s store) EndRoot(_ context.Context, rootID uuid.UUID, state deliverer.RootState, reason string) error {
+	r := s.root(rootID)
+	r.State, r.Reason = state, reason
+	s.log("root %s %s: %s", r.Name, state, reason)
+	return nil
+}
+
+func (s store) KeepRootObjects(_ context.Context, rootID uuid.UUID, objects []deliverer.Object) error {
+	kept := make([]string, 0, len(objects))
+	for _, o := range objects {
+		kept = append(kept, o.String()+" "+string(o.Action))
+	}
+	s.log("root %s keeps %q", s.root(rootID).Name, kept)
+	return nil
+}
+
+func (s store) TakeRootApply(_ context.Context, rootID uuid.UUID, leaseUntil time.Time) (deliverer.RootApply, bool, error) {
+	a, ok := s.rootApplies[rootID]
+	if ok {
+		s.log("applying root %s until %s", s.root(rootID).Name, leaseUntil.Format(time.TimeOnly))
+	}
+	return a, ok, nil
+}
+
+func (s store) RecordRoot(_ context.Context, rootID uuid.UUID, _ deliverer.RootApply, applied []deliverer.Object, state deliverer.RootState, reason string) error {
+	r := s.root(rootID)
+	r.State, r.Reason = state, reason
+	s.log("recorded root %s %s, holding %q: %s", r.Name, state, inventory(applied), reason)
+	return nil
+}
+
+func (s store) JoinRenders(context.Context, uuid.UUID) (string, error) {
+	s.log("joined the roots' renders")
+	return s.joinWhy, nil
+}
+
+func (s store) MoveToOwnCluster(context.Context, uuid.UUID) (string, error) {
+	if s.moveRefusal != "" {
+		return s.moveRefusal, nil
+	}
+	s.log("moved the environment to the installation's cluster")
+	return "", nil
 }
 
 func (s store) MarkRendering(context.Context, uuid.UUID) (bool, error) {
@@ -102,6 +335,11 @@ func (s store) MarkRendering(context.Context, uuid.UUID) (bool, error) {
 	}
 	s.log("rendering")
 	return true, nil
+}
+
+func (s store) SayDoing(_ context.Context, _ uuid.UUID, doing string) error {
+	s.doing = doing
+	return nil
 }
 
 func (s store) MarkDeleting(context.Context, uuid.UUID) (bool, error) {
@@ -129,9 +367,46 @@ func (s store) EndTeardown(_ context.Context, _ deliverer.Teardown, remaining []
 	return nil
 }
 
-func (s store) Schedule(_ context.Context, every time.Duration) (int, error) {
+func (s store) Schedule(_ context.Context, every time.Duration) (int, []deliverer.Observation, error) {
 	s.log("scheduled every %s", every)
-	return 2, nil
+	return 2, s.observations, s.scheduleErr
+}
+
+func (s store) Drifted(_ context.Context, o deliverer.Observation, differences string, releasesDrifted bool) (bool, error) {
+	if releasesDrifted {
+		differences += " (a release drifted)"
+	}
+	s.log("%s at %s drifted: %s", o.Environment.Namespace, o.Revision, differences)
+	return !s.superseded, nil
+}
+
+func (s store) Releases(_ context.Context, environmentID uuid.UUID) ([]deliverer.Release, error) {
+	return s.releases[environmentID], nil
+}
+
+func (s store) RecordRelease(_ context.Context, rootID uuid.UUID, _ deliverer.Environment, r deliverer.Release, held, left, pruned []deliverer.Object) error {
+	root := s.root(rootID)
+	s.pruned = append(s.pruned, pruned...)
+	root.State, root.Reason = deliverer.RootSucceeded, ""
+	s.log("recorded release %s at revision %d (%s, chart %s %s, notes %q) of %s and %s, holding %q, letting go of %q", r, r.Revision, r.Status,
+		r.Chart, r.ChartVersion, r.Notes, r.ChartDigest, r.ValuesDigest, inventory(held), inventory(left))
+	return nil
+}
+
+func (s store) ForgetRelease(_ context.Context, rootID uuid.UUID, _ deliverer.Environment, r deliverer.Release, left []deliverer.Object) error {
+	root := s.root(rootID)
+	root.State, root.Reason = deliverer.RootSucceeded, ""
+	s.log("forgot release %s, letting go of %q", r, inventory(left))
+	return nil
+}
+
+func (s store) Matched(_ context.Context, o deliverer.Observation) error {
+	s.log("%s at %s matches", o.Environment.Namespace, o.Revision)
+	return nil
+}
+
+func (s store) RangeObservations(context.Context) ([]deliverer.Observation, error) {
+	return s.rangeObservations, nil
 }
 
 func (s store) TakeApply(_ context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (deliverer.Apply, bool, error) {
@@ -191,7 +466,7 @@ type pods struct{ *world }
 
 func (p pods) Prepare(_ context.Context, orgID uuid.UUID) error {
 	p.log("prepared job namespace %s", orgID.String()[:4])
-	return nil
+	return p.namespaceErr
 }
 
 func (p pods) StartRender(_ context.Context, r deliverer.Render) error {
@@ -226,6 +501,21 @@ func (p pods) Namespaces(context.Context) ([]uuid.UUID, error) {
 }
 
 // target is the world's deliverer.Target.
+// ownCluster is the installation's own cluster, which takes every repository, or, when onlyListed, the world's listed
+// ones.
+type ownCluster struct {
+	*world
+	onlyListed bool
+}
+
+func (c ownCluster) Lists(repoID uuid.UUID) bool {
+	return !c.onlyListed || slices.Contains(c.listedRepositoryIDs, repoID)
+}
+
+func (c ownCluster) Target(deliverer.Environment) (deliverer.Target, error) {
+	return target{c.world}, nil
+}
+
 type target struct{ *world }
 
 func (t target) Capabilities(context.Context) (string, []string, error) {
@@ -243,14 +533,40 @@ func (t target) Prepare(_ context.Context, env deliverer.Environment) error {
 	return nil
 }
 
-func (t target) Apply(_ context.Context, env deliverer.Environment, manifests []byte) ([]deliverer.Object, error) {
+func (t target) Apply(ctx context.Context, env deliverer.Environment, manifests []byte) ([]deliverer.Object, error) {
+	if t.applyTakes > 0 {
+		select {
+		case <-ctx.Done():
+			t.log("stopped applying %q to %s", manifests, env.Namespace)
+			return nil, fmt.Errorf("applying to %s: %w", env.Namespace, ctx.Err())
+		case <-time.After(t.applyTakes):
+		}
+	}
 	t.log("applied %q to %s", manifests, env.Namespace)
 	return t.applied, t.applyErr
 }
 
-func (t target) Prune(_ context.Context, _ deliverer.Environment, previous, current []deliverer.Object) error {
+func (t target) Drift(_ context.Context, env deliverer.Environment, manifests []byte) ([]string, error) {
+	t.log("compared %s with %q", env.Namespace, manifests)
+	if env.Namespace == "unreachable" {
+		return nil, errors.New("no route to host")
+	}
+	return t.differences[env.Namespace], nil
+}
+
+func (t target) Prune(_ context.Context, _ deliverer.Environment, previous, current []deliverer.Object) ([]deliverer.Object, error) {
 	t.log("pruned %d against %d", len(previous), len(current))
-	return t.pruneErr
+	held := map[string]bool{}
+	for _, o := range current {
+		held[o.Kind+"/"+o.Name] = true
+	}
+	var pruned []deliverer.Object
+	for _, o := range previous {
+		if !held[o.Kind+"/"+o.Name] {
+			pruned = append(pruned, deliverer.Object{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name})
+		}
+	}
+	return pruned, t.pruneErr
 }
 
 func (t target) Health(_ context.Context, objects []deliverer.Object) ([]deliverer.Object, code.Health, error) {
@@ -267,14 +583,48 @@ func (t target) Health(_ context.Context, objects []deliverer.Object) ([]deliver
 	return out, t.health, nil
 }
 
-func (t target) Teardown(_ context.Context, env deliverer.Environment, objects []deliverer.Object) ([]deliverer.Object, error) {
+func (t target) Teardown(_ context.Context, env deliverer.Environment, objects []deliverer.Object) ([]deliverer.Object, []deliverer.Object, error) {
 	t.log("deleted %d from %s", len(objects), env.Namespace)
-	return t.remaining, t.teardownErr
+	var gone []deliverer.Object
+	for _, o := range objects {
+		if slices.ContainsFunc(t.gone, func(g deliverer.Object) bool { return g.String() == o.String() }) {
+			gone = append(gone, o)
+		}
+	}
+	return gone, t.remaining, t.teardownErr
 }
 
 func (t target) Release(_ context.Context, env deliverer.Environment) (bool, error) {
 	t.log("released namespace %s: %t", env.Namespace, t.released)
 	return t.released, t.releaseErr
+}
+
+func (t target) ReleaseDrift(_ context.Context, r deliverer.Release) ([]string, error) {
+	t.log("compared release %s", r)
+	return t.releaseDifferences[r.Name], nil
+}
+
+func (t target) Disown(_ context.Context, env deliverer.Environment, objects []deliverer.Object) error {
+	t.log("disowned %q in %s", inventory(objects), env.Namespace)
+	return nil
+}
+
+func (t target) API() (*url.URL, http.RoundTripper) {
+	return &url.URL{Scheme: "https", Host: "cluster.example"}, http.DefaultTransport
+}
+
+// chartSources is the world's deliverer.Charts.
+type chartSources struct{ *world }
+
+func (c chartSources) Newest(ctx context.Context, source deliverer.ChartSource) (string, error) {
+	c.log("read the versions of %s in range %s", source.Chart, source.Version)
+	if c.hangingCharts[source.Chart] {
+		<-ctx.Done()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", fmt.Errorf("reading the versions of %s: %w", source.Chart, err)
+	}
+	return c.newestCharts[source.Chart], c.chartsErr
 }
 
 // clusters is the world's deliverer.Clusters: each kubeconfig opens the world's target.
@@ -310,18 +660,15 @@ func (a archive) Put(_ context.Context, _, deliveryID uuid.UUID, container strin
 	return nil
 }
 
-var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, Timeout: 10 * time.Minute,
+var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, Timeout: 10 * time.Minute,
 	RESTURL: "http://rest", GitURL: "http://git/", LogLimit: 1 << 20, VanishGrace: time.Minute, HealthEvery: 15 * time.Second,
-	KeepRenders: 10, ResyncInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute}
+	KeepRenders: 10, DriftInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute, TerraformTimeout: time.Hour, ImageTimeout: 30 * time.Minute}
 
-// service is a Service over w, at now, delivering into a cluster of its own unless noCluster, and into others.
+// service is a Service over w, at now, whose operator listed every repository for its own cluster, or, when
+// noCluster, only w's listed ones, and which delivers into others.
 func service(w *world, s deliverer.Settings, noCluster bool) *deliverer.Service {
-	var t deliverer.Target = target{w}
-	if noCluster {
-		t = nil
-	}
-	svc := deliverer.NewService(deliverer.Ports{Store: store{w}, Pods: pods{w}, Target: t, Clusters: clusters{w}, Secrets: vault{w},
-		Archive: archive{w}}, s)
+	svc := deliverer.NewService(deliverer.Ports{Store: store{w}, Pods: pods{w}, Own: ownCluster{world: w, onlyListed: noCluster},
+		Clusters: clusters{w}, Secrets: vault{w}, Archive: archive{w}, Charts: chartSources{w}, Artifacts: store{w}}, s)
 	svc.SetClock(func() time.Time { return now })
 	return svc
 }
@@ -333,29 +680,40 @@ func delivery() deliverer.Delivery {
 		Namespace: "website-x"}
 }
 
-// TestDispatch renders a claimed delivery in a pod of its organization's job namespace, or ends it, saying why it
-// can't render, or puts it off while the quota has no room.
+// hold puts d among the deliveries that render, its roots planned as roots, each waiting unless it says otherwise.
+func hold(w *world, d deliverer.Delivery, roots ...deliverer.Root) {
+	for i := range roots {
+		if roots[i].State == "" {
+			roots[i].State = deliverer.RootWaiting
+		}
+	}
+	w.working = append(w.working, deliverer.Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: d.Number, Kind: d.Kind,
+		State: code.DeliveryRendering, StartedAt: now, Terraform: d.Terraform != nil, Images: d.Images != nil, Buckets: d.Buckets != nil,
+		Namespace: d.Namespace, RootsPlanned: true})
+	w.held[d.ID] = &deliverer.Held{Delivery: d, Roots: roots}
+}
+
+// everyRoot is the one root of a delivery to a target that lists none.
+func everyRoot() deliverer.Root { return deliverer.Root{ID: uuid.New(), Name: deliverer.EveryRoot} }
+
+// TestDispatch marks a claimed delivery rendering, for Follow to run its roots, ends it, saying why it can't
+// render, or leaves one that waits for its commit's jobs as its claim put it back.
 func TestDispatch(t *testing.T) {
 	tests := []struct {
-		name      string
-		settings  func(*deliverer.Settings)
-		noCluster bool
-		world     func(*world)
-		want      []string
+		name     string
+		settings func(*deliverer.Settings)
+		problem  string
+		awaits   string
+		want     []string
 	}{
-		{name: "a queued delivery", want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "started render pod", "rendering"}},
+		{name: "a commit whose jobs haven't ended", awaits: "waits for job ci/build", want: []string{"claimed #7 until 09:02:00"}},
+		{name: "a commit its claim couldn't plan", problem: "root network: it is a Terraform root, and branch Default's workspace would be default",
+			want: []string{"claimed #7 until 09:02:00", "failed: root network: it is a Terraform root, and branch Default's workspace would be default"}},
+		{name: "a queued delivery", want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "rendering"}},
 		{name: "no pods", settings: func(s *deliverer.Settings) { s.RunsPods = false },
 			want: []string{"claimed #7 until 09:02:00", "failed: this installation runs no pods, and a delivery renders in one"}},
-		{name: "no cluster of its own", noCluster: true,
-			want: []string{"claimed #7 until 09:02:00", "failed: this installation delivers to no cluster of its own"}},
 		{name: "no Git", settings: func(s *deliverer.Settings) { s.GitURL = "" },
 			want: []string{"claimed #7 until 09:02:00", "failed: this installation serves no Git over HTTPS to check the commit out from"}},
-		{name: "no room in the quota", world: func(w *world) { w.startErr = fmt.Errorf("pod: %w", runner.ErrNoRoom) },
-			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "deferred until 09:00:30: waits for room in the organization's quota"}},
-		{name: "a pod the cluster refuses", world: func(w *world) { w.startErr = fmt.Errorf("%w: bad image", runner.ErrRefused) },
-			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "failed: the cluster refused its render pod: bad image"}},
-		{name: "superseded while its pod was made", world: func(w *world) { w.superseded = true },
-			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "started render pod", "removed render pod"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -363,12 +721,10 @@ func TestDispatch(t *testing.T) {
 			if tt.settings != nil {
 				tt.settings(&s)
 			}
-			if tt.world != nil {
-				tt.world(w)
-			}
 			d := delivery()
+			d.Problem, d.Awaits = tt.problem, tt.awaits
 			w.queued = []deliverer.Delivery{d}
-			started, err := service(w, s, tt.noCluster).Dispatch(context.Background())
+			started, err := service(w, s, false).Dispatch(context.Background())
 			if err != nil || !started {
 				t.Fatalf("Dispatch() = %t, %v", started, err)
 			}
@@ -379,32 +735,45 @@ func TestDispatch(t *testing.T) {
 	}
 }
 
-// TestDispatchRenders starts `cobranch render` for the delivery's target, namespace and commit, for what the cluster
-// serves, uploading with a token of its own that outlives the render's timeout.
-func TestDispatchRenders(t *testing.T) {
-	w, d := newWorld(), delivery()
-	w.queued = []deliverer.Delivery{d}
-	if _, err := service(w, settings, false).Dispatch(context.Background()); err != nil {
-		t.Fatal(err)
+// TestDispatchFailedStart keeps a start that failed on the way on its delivery, which stays queued: what members read
+// names the step and never the error, which operators read; it is tried again later each time, and is stalled once it
+// has failed for ten minutes.
+func TestDispatchFailedStart(t *testing.T) {
+	forbidden := errors.New(`namespaces "cobranch-jobs-0001" is forbidden: admission webhook "pss.internal.example" denied the request`)
+	ago := func(d time.Duration) *time.Time { at := now.Add(-d); return &at }
+	tests := []struct {
+		name         string
+		since        *time.Time
+		attemptCount int
+		moveErr      bool
+		want         jobs.StartProblem
+	}{
+		{name: "a first failure", want: jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: now, AttemptCount: 1, RetryAt: now.Add(15 * time.Second)}},
+		{name: "a fourth failure waits two minutes", since: ago(105 * time.Second), attemptCount: 3,
+			want: jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: now.Add(-105 * time.Second), AttemptCount: 4, RetryAt: now.Add(2 * time.Minute)}},
+		{name: "ten minutes of failures stall it", since: ago(10 * time.Minute), attemptCount: 6,
+			want: jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: now.Add(-10 * time.Minute), AttemptCount: 7, RetryAt: now.Add(16 * time.Minute),
+				Stalled: true}},
 	}
-	r := w.started[0]
-	wantArgs := []string{"--target", "preview", "--namespace", "website-x", "--branch", "feature/x", "--commit", d.SHA,
-		"--repository", "site", "--organization", "acme", "--kube-version", "v1.34.1", "--api-versions", "v1,v1/ConfigMap,apps/v1"}
-	if !slices.Equal(r.Args, wantArgs) {
-		t.Errorf("args = %q, want %q", r.Args, wantArgs)
-	}
-	token := r.Env["COBRANCH_TOKEN"]
-	if !strings.HasPrefix(token, "cbd_") || !slices.Equal(r.MaskedValues, []string{token}) {
-		t.Errorf("token %q masked as %q, want a delivery token, masked", token, r.MaskedValues)
-	}
-	for k, v := range map[string]string{"COBRANCH_SHA": d.SHA, "COBRANCH_GIT_URL": "http://git/acme/site.git",
-		"COBRANCH_UPLOAD_URL": "http://rest/v1/orgs/acme/repos/site/deliveries/7/manifests"} {
-		if r.Env[k] != v {
-			t.Errorf("%s = %q, want %q", k, r.Env[k], v)
-		}
-	}
-	if got, want := w.tokens[d.ID], now.Add(25*time.Minute); !got.Equal(want) || r.Timeout != 10*time.Minute {
-		t.Errorf("token expires %s with a timeout of %s, want %s and 10m", got, r.Timeout, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newWorld()
+			w.namespaceErr = forbidden
+			d := delivery()
+			d.StartFailedAt, d.StartAttemptCount = tt.since, tt.attemptCount
+			w.queued = []deliverer.Delivery{d}
+			started, err := service(w, settings, false).Dispatch(context.Background())
+			if !started || err == nil {
+				t.Fatalf("Dispatch() = %t, %v, want the failure", started, err)
+			}
+			if len(w.failedStarts) != 1 || w.failedStarts[0].StartProblem != tt.want {
+				t.Fatalf("kept failed starts %+v, want %+v", w.failedStarts, tt.want)
+			}
+			if kept := w.failedStarts[0]; kept.Error != err.Error() || !strings.Contains(kept.Error, forbidden.Error()) ||
+				strings.Contains(kept.Reason, "forbidden") {
+				t.Errorf("members read %q and operators %q, of %v", kept.Reason, kept.Error, err)
+			}
+		})
 	}
 }
 
@@ -428,6 +797,15 @@ func TestFollowApplies(t *testing.T) {
 	tests := []followCase{
 		{name: "an uploaded render", working: rendered, taken: true, want: applied(`recorded succeeded, healthy: successful "Healthy"`),
 			inventory: []string{"ConfigMap/site:healthy", "ConfigMap/settings:healthy"}},
+		{name: "a render of objects that roots applied keeps which did", working: rendered, taken: true,
+			world: func(w *world) {
+				for id, a := range w.applies {
+					a.Inventory[0].Root = "app"
+					w.applies[id] = a
+				}
+			},
+			want:      applied(`recorded succeeded, healthy: successful "Healthy"`),
+			inventory: []string{"ConfigMap/site:healthy@app", "ConfigMap/settings:healthy"}},
 		{name: "an apply a controller left", working: func(w *deliverer.Working) { w.State = code.DeliveryApplying }, taken: true,
 			want: applied(`recorded succeeded, healthy: successful "Healthy"`), inventory: []string{"ConfigMap/site:healthy", "ConfigMap/settings:healthy"}},
 		{name: "a render that progresses", working: rendered, taken: true,
@@ -464,11 +842,55 @@ func TestFollowApplies(t *testing.T) {
 			want:      applying(`recorded failed, healthy: failed "Preparing namespace website-x failed: namespace website-x exists, and isn't this environment's"`),
 			inventory: []string{"ConfigMap/site:unknown", "ConfigMap/old:unknown"}},
 		{name: "no cluster any more", noCluster: true, working: rendered, taken: true,
-			want:      applying(`recorded failed, healthy: failed "This installation delivers to no cluster of its own"`),
+			want:      applying(`recorded failed, healthy: failed "This installation requires a clusterSecretID on every target"`),
+			inventory: []string{"ConfigMap/site:unknown", "ConfigMap/old:unknown"}},
+		{name: "a listed repository, where no other delivers into the installation's cluster", noCluster: true, listed: true, working: rendered, taken: true,
+			want: applied(`recorded succeeded, healthy: successful "Healthy"`), inventory: []string{"ConfigMap/site:healthy", "ConfigMap/settings:healthy"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, tt.run)
+	}
+}
+
+// TestFollowObservesDry compares a dry delivery's render with its cluster and applies nothing: it succeeds saying
+// what would change, with the Terraform roots whose plans hold changes, and fails when the cluster can't be compared.
+func TestFollowObservesDry(t *testing.T) {
+	rendered := func(w *deliverer.Working) { w.Rendered = true }
+	tests := []followCase{
+		{name: "a dry delivery that finds nothing to change", working: rendered, taken: true, world: dry(nil, nil),
+			want:      applying(`compared website-x with "kind: ConfigMap"`, `recorded succeeded, healthy: successful "Dry run: nothing would change"`),
+			inventory: []string{"ConfigMap/site:unknown", "ConfigMap/old:unknown"}},
+		{name: "a dry delivery that finds differences", working: rendered, taken: true,
+			world: dry([]string{"network"}, []string{"ConfigMap/site differs", "ConfigMap/settings is missing"}),
+			want: applying(`compared website-x with "kind: ConfigMap"`,
+				`recorded succeeded, healthy: successful "Dry run: Terraform root network would change; ConfigMap/site differs; ConfigMap/settings is missing"`),
+			inventory: []string{"ConfigMap/site:unknown", "ConfigMap/old:unknown"}},
+		{name: "a dry delivery whose cluster can't be compared", working: rendered, taken: true,
+			world: func(w *world) {
+				dry(nil, nil)(w)
+				for id, a := range w.applies {
+					a.Namespace = "unreachable"
+					w.applies[id] = a
+				}
+			},
+			want: applying(`compared unreachable with "kind: ConfigMap"`,
+				`recorded failed, healthy: failed "Comparing the render with the cluster failed: no route to host"`),
 			inventory: []string{"ConfigMap/site:unknown", "ConfigMap/old:unknown"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, tt.run)
+	}
+}
+
+// dry makes the world's applies dry: their Terraform roots named planned hold changes, and the cluster differs from
+// their render by differences.
+func dry(planned, differences []string) func(*world) {
+	return func(w *world) {
+		for id, a := range w.applies {
+			a.DryRun, a.PlannedTerraformRoots = true, planned
+			w.applies[id] = a
+		}
+		w.differences = map[string][]string{"website-x": differences}
 	}
 }
 
@@ -492,7 +914,7 @@ func TestFollowEndsRenders(t *testing.T) {
 	}
 	tests := []followCase{
 		{name: "a pod that ended without uploading", pod: &runner.Pod{Outcome: runner.Succeeded},
-			want: ended("its render pod ended without uploading a render")},
+			want: ended("its pod ended without uploading a render")},
 		{name: "a pod that failed", pod: &failed, world: func(w *world) {
 			w.logs["render"] = []byte("Rendering chart.\ncobranch render: root web: chart.yaml not found\n")
 		}, want: ended("rendering failed: root web: chart.yaml not found")},
@@ -501,10 +923,10 @@ func TestFollowEndsRenders(t *testing.T) {
 		{name: "a pod that runs", pod: &runner.Pod{Outcome: runner.Pending}},
 		{name: "a pod that ran past its timeout", pod: &runner.Pod{Outcome: runner.Pending},
 			working: func(w *deliverer.Working) { w.StartedAt = now.Add(-16 * time.Minute) },
-			want:    ended("rendering timed out after 10m0s without its pod running")},
+			want:    ended("its pod timed out after 10m0s without running")},
 		{name: "a pod not seen yet"},
 		{name: "a pod that vanished", working: func(w *deliverer.Working) { w.StartedAt = now.Add(-2 * time.Minute) },
-			want: ended("its render pod vanished")},
+			want: ended("its pod vanished")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, tt.run)
@@ -518,6 +940,8 @@ type followCase struct {
 	working   func(*deliverer.Working)
 	pod       *runner.Pod
 	noCluster bool
+	// listed is whether the operator listed the delivery's repository.
+	listed    bool
 	taken     bool
 	world     func(*world)
 	want      []string
@@ -528,7 +952,8 @@ type followCase struct {
 func (tt followCase) run(t *testing.T) {
 	w, d := newWorld(), delivery()
 	w.applied = []deliverer.Object{object("site"), object("settings")}
-	work := deliverer.Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: 7, State: code.DeliveryRendering, StartedAt: now.Add(-30 * time.Second)}
+	work := deliverer.Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: 7, Kind: code.DeliverCommit, State: code.DeliveryRendering,
+		StartedAt: now.Add(-30 * time.Second), Namespace: "website-x"}
 	if tt.working != nil {
 		tt.working(&work)
 	}
@@ -544,6 +969,9 @@ func (tt followCase) run(t *testing.T) {
 	}
 	if tt.world != nil {
 		tt.world(w)
+	}
+	if tt.listed {
+		w.listedRepositoryIDs = []uuid.UUID{d.RepoID}
 	}
 	if err := service(w, settings, tt.noCluster).Follow(context.Background()); err != nil {
 		t.Fatalf("Follow() = %v", err)
@@ -583,18 +1011,19 @@ func TestFollowReadsHealth(t *testing.T) {
 }
 
 // TestSweep removes the render pods of deliveries that ended, keeping their logs, and of those that are gone, and
-// leaves those of deliveries that are queued or render.
+// leaves those of deliveries that are queued or render, and of a teardown that destroys Terraform roots.
 func TestSweep(t *testing.T) {
 	w, org := newWorld(), uuid.New()
-	queued, rendering, ended, gone := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	w.pods[org] = map[uuid.UUID]runner.Pod{queued: {}, rendering: {}, ended: {Outcome: runner.Succeeded}, gone: {Outcome: runner.Failed}}
+	queued, rendering, ended, gone, deleting := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	w.pods[org] = map[uuid.UUID]runner.Pod{queued: {}, rendering: {}, ended: {Outcome: runner.Succeeded}, gone: {Outcome: runner.Failed},
+		deleting: {Outcome: runner.Succeeded}}
 	w.standing = map[uuid.UUID]deliverer.Standing{queued: {State: code.DeliveryQueued}, rendering: {State: code.DeliveryRendering},
-		ended: {State: code.DeliveryCancelled}}
+		ended: {State: code.DeliveryCancelled}, deleting: {State: code.DeliveryDeleting}}
 	if err := service(w, settings, false).Sweep(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	var want []string
-	for _, id := range sorted(queued, rendering, ended, gone) {
+	for _, id := range sorted(queued, rendering, ended, gone, deleting) {
 		switch id {
 		case ended:
 			want = append(want, "kept "+id.String()[:4]+"'s checkout log, 13 bytes", "kept "+id.String()[:4]+"'s render log, 17 bytes",
@@ -644,7 +1073,11 @@ func trimmed(events []string) []string {
 func inventory(objects []deliverer.Object) []string {
 	out := make([]string, 0, len(objects))
 	for _, o := range objects {
-		out = append(out, o.String()+":"+string(o.Health))
+		held := o.String() + ":" + string(o.Health)
+		if o.Root != "" {
+			held += "@" + o.Root
+		}
+		out = append(out, held)
 	}
 	return out
 }

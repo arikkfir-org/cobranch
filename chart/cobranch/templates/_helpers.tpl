@@ -228,6 +228,15 @@ template:
         securityContext:
           {{- include "cobranch.containerSecurityContext" . | nindent 10 }}
 {{- end -}}
+
+{{/* How long an upgrade's workloads may wait for its images and its migration, as the Deployments'
+progressDeadlineSeconds and the seed Job's activeDeadlineSeconds: as long as the migrate Job may run, and never less
+than Kubernetes' own 600 seconds. Their new pods wait for the release's images with the Job, and the servers, and so the
+seed Job that waits for them, until the Job is done. */}}
+{{- define "cobranch.upgradeDeadlineSeconds" -}}
+{{- max 600 .Values.migrate.activeDeadlineSeconds }}
+{{- end -}}
+
 {{/* The workloads' public URLs, which every server reads: where the Console's pages find each API, and together the
 hosts the session cookie is set for. */}}
 {{- define "cobranch.urlsEnv" -}}
@@ -258,7 +267,7 @@ its own Service, which no route names. Nothing without a Git server. */}}
 {{ .Values.gitServer.ssh.hostKey.existingSecret | default (printf "%s-git-ssh-host-key" (include "cobranch.fullname" .)) }}
 {{- end -}}
 
-{{/* The secrets key, which the Auth, Admin, REST and GraphQL servers read: it seals the Back-office's providers'
+{{/* The secrets key, which the Auth, Admin, REST, GraphQL and Git servers read: it seals the Back-office's providers'
 client secrets and the organizations' and repositories' secrets. */}}
 {{- define "cobranch.secretsKeyEnv" -}}
 - name: COBRANCH_SECRETS_KEY
@@ -266,6 +275,15 @@ client secrets and the organizations' and repositories' secrets. */}}
     secretKeyRef:
       name: {{ include "cobranch.secretsKey.secret" . }}
       key: {{ .Values.secretsKey.secretKey }}
+{{- end -}}
+
+{{/* Where the model catalog syncs from, which maintenance and the Admin server read: none when the URL is empty. */}}
+{{- define "cobranch.modelCatalogEnv" -}}
+{{- /* An upgrade with --reuse-values keeps an older version's values, which have no models: it syncs nothing. */ -}}
+{{- with ((.Values.models | default dict).catalog | default dict).url -}}
+- name: COBRANCH_MODEL_CATALOG_URL
+  value: {{ . | quote }}
+{{- end -}}
 {{- end -}}
 
 {{/* The values' identity providers, without their secrets: the Auth server signs in with them, and the Admin server
@@ -336,6 +354,14 @@ leave unset are the Back-office's (the built-in defaults until an administrator 
 - name: COBRANCH_LIMITS_GIT_DATA_PER_ORGANIZATION
   value: {{ .gitDataPerOrganization | toString | quote }}
 {{- end }}
+{{- if not (kindIs "invalid" .runArtifactsPerOrganization) }}
+- name: COBRANCH_LIMITS_RUN_ARTIFACTS_PER_ORGANIZATION
+  value: {{ .runArtifactsPerOrganization | toString | quote }}
+{{- end }}
+{{- if not (kindIs "invalid" .runArtifactsTotal) }}
+- name: COBRANCH_LIMITS_RUN_ARTIFACTS_TOTAL
+  value: {{ .runArtifactsTotal | toString | quote }}
+{{- end }}
 {{- end }}
 {{- end -}}
 
@@ -362,20 +388,15 @@ name, as two releases of one name in two namespaces share a cluster. */}}
 {{ include "cobranch.fullname" . }}-controller
 {{- end -}}
 
-{{/* The delivery account: the ServiceAccount the controller impersonates to apply into this installation's cluster. */}}
-{{- define "cobranch.deliveryAccount" -}}
-{{ include "cobranch.fullname" . }}-delivery
+{{/* The repositories that deliver into this installation's cluster, each environment as the ServiceAccount the
+controller makes in the namespace it owns for it, as a JSON list: delivery.inCluster.repositories, which fails the
+render without jobs.podsEnabled, since a delivery renders in a pod. */}}
+{{- define "cobranch.inClusterRepositories" -}}
+{{- $repositories := ((.Values.delivery | default dict).inCluster | default dict).repositories | default list -}}
+{{- if and $repositories (not .Values.jobs.podsEnabled) -}}
+{{- fail "delivery.inCluster.repositories needs jobs.podsEnabled: a delivery renders in a pod" -}}
 {{- end -}}
-
-{{/* Whether targets without a cluster deliver into this installation's cluster: delivery.inCluster.enabled, which
-fails the render without jobs.podsEnabled, since a delivery renders in a pod. */}}
-{{- define "cobranch.inCluster" -}}
-{{- /* An upgrade with --reuse-values keeps an older version's values, which have no delivery. */ -}}
-{{- $enabled := ((.Values.delivery | default dict).inCluster | default dict).enabled -}}
-{{- if and $enabled (not .Values.jobs.podsEnabled) -}}
-{{- fail "delivery.inCluster.enabled needs jobs.podsEnabled: a delivery renders in a pod" -}}
-{{- end -}}
-{{- if $enabled }}true{{ end -}}
+{{- toJson $repositories -}}
 {{- end -}}
 
 {{/* What starts every job namespace's name: the value's, or the release's namespace's and -jobs-. Fails the render
@@ -388,11 +409,36 @@ when a namespace's name, the prefix and an organization's ID of 36 characters, w
 {{ $prefix }}
 {{- end -}}
 
+{{/* How long runs' artifacts are kept, and the longest a job may name: maintenance's, which deletes them after, the
+REST and GraphQL servers', which say when, and the Git server's, which refuses a file that asks for longer. An upgrade
+with --reuse-values keeps an older version's values, which have no jobs.artifacts: it keeps them a day. */}}
+{{- define "cobranch.artifactsRetentionEnv" -}}
+{{- $artifacts := .Values.jobs.artifacts | default dict -}}
+{{- $retention := dig "retention" "24h" $artifacts | default "0s" -}}
+{{- if and $artifacts.maxRetention (eq $retention "0s") -}}
+{{- fail "jobs.artifacts.maxRetention needs jobs.artifacts.retention: artifacts kept for ever are kept longer than the longest" -}}
+{{- end -}}
+{{- if ne $retention "0s" }}
+- name: COBRANCH_JOBS_ARTIFACTS_RETENTION
+  value: {{ $retention | quote }}
+{{- end }}
+{{- with $artifacts.maxRetention }}
+- name: COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION
+  value: {{ . | quote }}
+{{- end }}
+{{- end -}}
+
 {{/* Where the REST and GraphQL servers read runs' logs: the object store's, which the server's bucket gives, and, where
 runs execute pods, their job namespaces', in the cluster, as the servers' ServiceAccount. */}}
 {{- define "cobranch.runLogsEnv" -}}
 - name: COBRANCH_JOBS_LOGS_MAX_BYTES
   value: {{ .Values.jobs.logs.maxBytes | toString | quote }}
+{{- /* An upgrade with --reuse-values keeps an older version's values, which have no jobs.artifacts. */}}
+- name: COBRANCH_JOBS_ARTIFACTS_MAX_SIZE
+  value: {{ (.Values.jobs.artifacts | default dict).maxSize | default "10Gi" | toString | quote }}
+{{- with include "cobranch.artifactsRetentionEnv" . | trim }}
+{{ . }}
+{{- end }}
 {{- if .Values.jobs.podsEnabled }}
 - name: COBRANCH_JOBS_PODS_ENABLED
   value: "true"

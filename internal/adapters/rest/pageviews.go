@@ -3,6 +3,7 @@ package rest
 import (
 	"context"
 	"net/http"
+	"net/url"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -34,7 +35,15 @@ var (
 type Option func(*options)
 
 type options struct {
-	meter metric.MeterProvider
+	meter     metric.MeterProvider
+	idTokens  IDTokens
+	webhooks  Webhooks
+	reviewers Reviewers
+	gitURL    *url.URL
+	// consoleURL and gitSSHURL are where the installation's Console and its Git server over SSH answer, which
+	// getInstallation names; nil and empty name none.
+	consoleURL *url.URL
+	gitSSHURL  string
 }
 
 // WithMeterProvider records the handler's metrics with mp instead of the process's meter provider.
@@ -44,7 +53,7 @@ func WithMeterProvider(mp metric.MeterProvider) Option {
 
 // pageMetrics are the instruments of the Console's page views, which the Console reports to the REST API since only
 // the browser knows when a page has shown
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/monitoring.md, "A page view").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/monitoring.mdx, "A page view").
 type pageMetrics struct {
 	duration metric.Float64Histogram
 	reads    metric.Int64Histogram

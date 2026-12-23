@@ -114,6 +114,7 @@ type ChatMessage struct {
 	TaskID      *uuid.UUID
 	ArtifactID  *uuid.UUID
 	AskedTaskID *uuid.UUID
+	ReviewID    *uuid.UUID
 }
 
 type ChatThread struct {
@@ -176,42 +177,116 @@ type Credential struct {
 }
 
 type Delivery struct {
-	ID            uuid.UUID
-	OrgID         uuid.UUID
-	RepoID        uuid.UUID
-	Number        int64
-	EnvironmentID uuid.UUID
-	Kind          string
-	Sha           *string
-	Trigger       string
-	PushID        *uuid.UUID
-	State         string
-	Reason        string
-	StartedBy     *uuid.UUID
-	LeaseUntil    *time.Time
-	QueuedAt      time.Time
-	StartedAt     *time.Time
-	EndedAt       *time.Time
-	Version       int64
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	RepoID            uuid.UUID
+	Number            int64
+	EnvironmentID     uuid.UUID
+	Kind              string
+	Sha               *string
+	Trigger           string
+	PushID            *uuid.UUID
+	State             string
+	Reason            string
+	StartedBy         *uuid.UUID
+	LeaseUntil        *time.Time
+	QueuedAt          time.Time
+	StartedAt         *time.Time
+	EndedAt           *time.Time
+	Version           int64
+	Terraform         []byte
+	RootsPlanned      bool
+	DryRun            bool
+	Images            []byte
+	Buckets           []byte
+	StartFailedAt     *time.Time
+	StartAttemptCount int32
+	StartError        string
+	StartStalledAt    *time.Time
+	Tag               *string
+}
+
+type DeliveryBucketRoot struct {
+	DeliveryID  uuid.UUID
+	OrgID       uuid.UUID
+	Name        string
+	Position    int32
+	State       string
+	Source      string
+	Destination string
+	Counts      []byte
+	Objects     []byte
+	ReportedAt  time.Time
+	Bucket      string
+}
+
+type DeliveryImageRoot struct {
+	DeliveryID   uuid.UUID
+	OrgID        uuid.UUID
+	Name         string
+	Position     int32
+	State        string
+	Source       string
+	SourceDigest string
+	Destinations []byte
+	ReportedAt   time.Time
+}
+
+type DeliveryTerraformRoot struct {
+	DeliveryID   uuid.UUID
+	OrgID        uuid.UUID
+	Name         string
+	Position     int32
+	State        string
+	ApplyStarted bool
+	AddCount     int32
+	ChangeCount  int32
+	DestroyCount int32
+	Resources    []byte
+	ReportedAt   time.Time
+	Outputs      []byte
 }
 
 type Environment struct {
-	ID              uuid.UUID
-	OrgID           uuid.UUID
-	RepoID          uuid.UUID
-	TargetID        uuid.UUID
-	Branch          string
-	ClusterSecretID *uuid.UUID
-	Namespace       string
-	Revision        *string
-	SyncedAt        *time.Time
-	SyncStatus      string
-	Health          string
-	Paused          bool
-	CreatedAt       time.Time
-	DeletedAt       *time.Time
-	Version         int64
-	NamespaceLabels []byte
+	ID                            uuid.UUID
+	OrgID                         uuid.UUID
+	RepoID                        uuid.UUID
+	TargetID                      uuid.UUID
+	Branch                        *string
+	ClusterSecretID               *uuid.UUID
+	Namespace                     string
+	Revision                      *string
+	SyncedAt                      *time.Time
+	SyncStatus                    string
+	Health                        string
+	Paused                        bool
+	CreatedAt                     time.Time
+	DeletedAt                     *time.Time
+	Version                       int64
+	NamespaceLabels               []byte
+	FailureCount                  int32
+	FailureReason                 string
+	RetryAt                       *time.Time
+	ObservedAt                    *time.Time
+	DriftIntervalSeconds          *int32
+	Terraform                     []byte
+	TerraformDriftIntervalSeconds *int32
+	TerraformObservedAt           *time.Time
+	DryRun                        bool
+	TerraformDrifted              bool
+	KubernetesDrifted             bool
+	ServiceAccount                string
+	ImagesDeliveryID              *uuid.UUID
+	ImagesDriftIntervalSeconds    *int32
+	ImagesObservedAt              *time.Time
+	ImagesDrifted                 bool
+	BucketsDrifted                bool
+	BucketsDeliveryID             *uuid.UUID
+	BucketsDriftIntervalSeconds   *int32
+	BucketsObservedAt             *time.Time
+	Tag                           *string
+	TagCommit                     *string
+	TagSettingsBlob               *string
 }
 
 type EnvironmentObject struct {
@@ -228,6 +303,50 @@ type EnvironmentObject struct {
 	Message       string
 	Readiness     string
 	CreatedAt     *time.Time
+	Root          string
+}
+
+type EnvironmentRelease struct {
+	EnvironmentID    uuid.UUID
+	OrgID            uuid.UUID
+	Namespace        string
+	Name             string
+	Root             string
+	Revision         int32
+	ChartDigest      string
+	ValuesDigest     string
+	TimeoutSeconds   int32
+	DeliveryID       *uuid.UUID
+	Status           string
+	Chart            string
+	ChartVersion     string
+	Notes            string
+	SourceChart      string
+	SourceRepository string
+	SourceVersion    string
+}
+
+type GitCredential struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	PrincipalID  uuid.UUID
+	Access       string
+	TokenHash    []byte
+	Hint         string
+	ParentKind   string
+	ParentHash   []byte
+	OAuthGrantID *uuid.UUID
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+}
+
+type IDTokenKey struct {
+	ID         uuid.UUID
+	PublicJwk  []byte
+	PrivateKey []byte
+	SignsFrom  time.Time
+	CreatedAt  time.Time
 }
 
 type Identity struct {
@@ -274,6 +393,8 @@ type InstallationSetting struct {
 	GithubAppClientID           *string
 	GithubAppClientSecret       []byte
 	PublicAccess                string
+	RunArtifactsPerOrganization *int64
+	RunArtifactsTotal           *int64
 }
 
 type Invitation struct {
@@ -307,27 +428,32 @@ type Issue struct {
 }
 
 type JobRun struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	RepoID     uuid.UUID
-	Number     int64
-	JobID      uuid.UUID
-	Sha        string
-	Ref        string
-	Trigger    []byte
-	CauseRunID *uuid.UUID
-	Definition []byte
-	State      string
-	Reason     string
-	StartedBy  *uuid.UUID
-	LeaseUntil *time.Time
-	QueuedAt   time.Time
-	StartedAt  *time.Time
-	EndedAt    *time.Time
-	Version    int64
-	Attempt    int32
-	RerunOf    *uuid.UUID
-	Queue      *string
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	RepoID            uuid.UUID
+	Number            int64
+	JobID             uuid.UUID
+	Sha               string
+	Ref               string
+	Trigger           []byte
+	CauseRunID        *uuid.UUID
+	Definition        []byte
+	State             string
+	Reason            string
+	StartedBy         *uuid.UUID
+	LeaseUntil        *time.Time
+	QueuedAt          time.Time
+	StartedAt         *time.Time
+	EndedAt           *time.Time
+	Version           int64
+	Attempt           int32
+	RerunOf           *uuid.UUID
+	IDTokensIssued    int32
+	StartFailedAt     *time.Time
+	StartAttemptCount int32
+	StartError        string
+	StartStalledAt    *time.Time
+	Queue             *string
 }
 
 type JobRunStep struct {
@@ -370,19 +496,6 @@ type Membership struct {
 	JoinedAt time.Time
 }
 
-type Model struct {
-	OrgID       uuid.UUID
-	Provider    string
-	Model       string
-	InputPrice  int64
-	OutputPrice int64
-	IsDefault   bool
-	CreatedBy   *uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Version     int64
-}
-
 type ModelProvider struct {
 	OrgID     uuid.UUID
 	Provider  string
@@ -391,6 +504,43 @@ type ModelProvider struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	Version   int64
+}
+
+type OauthAuthorization struct {
+	RequestHash   []byte
+	ClientID      string
+	ClientName    string
+	RedirectURI   string
+	State         string
+	CodeChallenge string
+	Resource      string
+	ExpiresAt     time.Time
+	PrincipalID   *uuid.UUID
+	Access        *string
+	OrgIDs        []uuid.UUID
+	CodeHash      []byte
+	GrantID       *uuid.UUID
+}
+
+type OauthGrant struct {
+	ID          uuid.UUID
+	PrincipalID uuid.UUID
+	ClientID    string
+	ClientName  string
+	RedirectURI string
+	Access      string
+	OrgIDs      []uuid.UUID
+	Resource    string
+	CreatedAt   time.Time
+	LastUsedAt  *time.Time
+}
+
+type OauthToken struct {
+	TokenHash []byte
+	GrantID   uuid.UUID
+	Kind      string
+	ExpiresAt time.Time
+	UsedAt    *time.Time
 }
 
 type Organization struct {
@@ -407,15 +557,18 @@ type Organization struct {
 	DeletingAt          *time.Time
 	DeletedBy           *uuid.UUID
 	Public              bool
+	DefaultProvider     *string
+	DefaultModel        *string
 }
 
 type OrganizationLimit struct {
-	OrgID           uuid.UUID
-	MaxRepositories *int64
-	MaxGitDataBytes *int64
-	Version         int64
-	UpdatedAt       time.Time
-	UpdatedBy       *uuid.UUID
+	OrgID                uuid.UUID
+	MaxRepositories      *int64
+	MaxGitDataBytes      *int64
+	Version              int64
+	UpdatedAt            time.Time
+	UpdatedBy            *uuid.UUID
+	MaxRunArtifactsBytes *int64
 }
 
 type Preference struct {
@@ -433,6 +586,8 @@ type Principal struct {
 	CreatedAt   time.Time
 	OrgID       *uuid.UUID
 	CreatedBy   *uuid.UUID
+	Username    *string
+	Version     int64
 }
 
 type Repository struct {
@@ -445,6 +600,8 @@ type Repository struct {
 	CreatedBy    *uuid.UUID
 	CreatedAt    time.Time
 	Public       bool
+	DeletingAt   *time.Time
+	DeletedBy    *uuid.UUID
 }
 
 type Review struct {

@@ -58,6 +58,9 @@ type Entry struct {
 	Kind      EntryKind
 	Body      json.RawMessage
 	CreatedAt time.Time
+	// HTML is what its body says in Markdown, rendered (Markdown): an input's or a turn's text, or a state entry's
+	// summary; empty for none, or where the service renders no Markdown.
+	HTML string
 }
 
 // StateChange is a state entry's body: the state its task moves to, with the summary of a task that succeeded or the
@@ -155,7 +158,7 @@ type Conversation struct {
 // Branch is the branch the task's work goes to: the branch the task names, or, for a task in a repository that names
 // none, a branch of the task's own, so that its work lands on no other. An issue's task's names the issue, such as
 // acme-42-task-7, so that its first push links it to the issue
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "By name"); any other's is
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "By name"); any other's is
 // tasks/7, which names no issue. Empty for a task without a repository.
 func (w Work) Branch() string {
 	t := w.Task
@@ -220,8 +223,21 @@ func (s *Service) Transcript(ctx context.Context, v Viewer, orgID uuid.UUID, num
 	if err != nil {
 		return nil, recordFailure(span, "reading the transcript", err)
 	}
-	entries, err := s.store.Entries(ctx, t.ID, max(after, 0), limit)
+	entries, err := s.entries(ctx, t, after, limit)
 	return entries, recordFailure(span, "reading the transcript", err)
+}
+
+// entries lists at most limit of task t's entries numbered above after, in order, with what they say in Markdown
+// rendered.
+func (s *Service) entries(ctx context.Context, t Task, after, limit int) ([]Entry, error) {
+	entries, err := s.store.Entries(ctx, t.ID, max(after, 0), limit)
+	if err != nil {
+		return nil, fmt.Errorf("listing the entries: %w", err)
+	}
+	if err := s.renderEntries(ctx, t, entries); err != nil {
+		return nil, fmt.Errorf("rendering the entries: %w", err)
+	}
+	return entries, nil
 }
 
 // Append records entry e of one of the organization's tasks, the next of its transcript, and answers it and whether
@@ -248,5 +264,9 @@ func (s *Service) Append(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 		return Entry{}, false, recordFailure(span, "appending to the transcript", err)
 	}
 	out, created, err := s.store.Append(ctx, v.ID, t.ID, e, change)
-	return out, created, recordFailure(span, "appending to the transcript", err)
+	if err != nil {
+		return Entry{}, false, recordFailure(span, "appending to the transcript", err)
+	}
+	entries := []Entry{out}
+	return entries[0], created, recordFailure(span, "rendering the entry", s.renderEntries(ctx, t, entries))
 }

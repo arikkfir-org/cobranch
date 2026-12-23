@@ -1,7 +1,7 @@
 -- Live branch pages: a branch's page shows the issue the branch works on, and follows the branch with its repository,
 -- so linking a branch to an issue, or unlinking it, names the branch's repository on channel cobranch_changes as well
 -- as its organization, which 00073 named alone
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/console.md, "Live pages"). branch_issues
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/console.mdx, "Live pages"). branch_issues
 -- carries no repo_id, so its trigger reads the branch's.
 
 -- +goose Up

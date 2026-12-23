@@ -135,6 +135,8 @@ func TestPushCommitBranches(t *testing.T) {
 			commits: []git.Commit{commitOn("a", "z"), commitOn("b", "a"), commitOn("c", "b")},
 			want:    map[string]string{filled("a"): "main", filled("b"): "main", filled("c"): "add-sso"},
 		},
+		{name: "a merge queue's candidate came with no branch", updates: []git.RefUpdate{moveRef("refs/heads/"+git.CandidateBranch(3), "", "m")},
+			commits: []git.Commit{commitOn("m", "z", "a")}, want: map[string]string{}},
 		{
 			name:    "a tag's commits came with no branch",
 			updates: []git.RefUpdate{moveRef("refs/tags/v1", "", "b"), moveRef("refs/heads/add-sso", "", "a")},

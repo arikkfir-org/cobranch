@@ -98,7 +98,7 @@ func checkPost(t *testing.T, got post, s *store) {
 		t.Fatal(err)
 	}
 	if body.Run.ID != id("aaaa") || body.Run.Number != 7 || body.Job != "deploy" || body.Organization != "acme" || body.Repository != "api" ||
-		body.SHA != "abc123" || body.Ref != "refs/heads/main" || string(body.Event) != `{"kind":"push"}` || body.URL != "https://api.example.com/v1" {
+		body.SHA != "abc123" || body.Ref != "refs/heads/main" || string(body.Event) != `{"kind":"push"}` || body.URL != "https://api.example.com" {
 		t.Errorf("posted %s", got.body)
 	}
 	if !strings.HasPrefix(body.Token, "cbr_") || !body.TokenExpiresAt.Equal(now.Add(time.Hour+15*time.Minute)) ||

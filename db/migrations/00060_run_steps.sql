@@ -1,5 +1,5 @@
 -- Run steps: each of a run's pod's containers, in the order they run, as they stood when the run ended, so that its page
--- still shows them once the pod is gone (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md,
+-- still shows them once the pod is gone (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx,
 -- "Steps").
 -- +goose Up
 

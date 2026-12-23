@@ -50,8 +50,14 @@ type Store interface {
 	// for a commit's author or committer, or ErrNotFound.
 	LoginlessHolder(ctx context.Context, email string) (uuid.UUID, error)
 	// SignUp creates the user, its identity, its email if verified, its grants, and their events; with Adopt, it gives
-	// the login-less user the identity and verifies the email instead of creating them.
+	// the login-less user the identity and verifies the email instead of creating them. Either way the user takes the
+	// first of their principal's username, numbered (NumberedUsername), that nobody holds and isn't reserved.
 	SignUp(ctx context.Context, s SignUp) error
+	// SetUsername gives user userID username, from version or from any version for AnyVersion, and answers them;
+	// ErrUsernameTaken when another principal holds it, ErrChanged when they changed since version.
+	SetUsername(ctx context.Context, userID uuid.UUID, version int64, username string) (User, error)
+	// UsernameTaken reports whether a principal holds username.
+	UsernameTaken(ctx context.Context, username string) (bool, error)
 	// SignIn records the identity's latest claims and sign-in, sets Installation admin from the installation's list
 	// (adding or taking back only the grant that list gave), creates the session and its event.
 	SignIn(ctx context.Context, identity Identity, admin bool, session Session) error
@@ -105,6 +111,50 @@ type Store interface {
 	// SavePreferences writes a person's preferences as them, if they are still at version (0 before their first
 	// change), and answers them as written; ErrPreferencesChanged otherwise.
 	SavePreferences(ctx context.Context, userID uuid.UUID, p Preferences, version int64) (Preferences, error)
+	OAuthStore
+	GitCredentialStore
+}
+
+// GitCredentialStore keeps the Git credentials, their secrets hashed.
+type GitCredentialStore interface {
+	// CreateGitCredential records Git credential c, its secret hashed to hash, as its principal, unless that principal
+	// holds limit Git credentials for its repository that haven't expired at c.CreatedAt: ErrGitCredentialLimit.
+	CreateGitCredential(ctx context.Context, c GitCredential, hash []byte, limit int) error
+	// GitCredential finds a Git credential by its secret's hash, expired or not, or ErrNotFound.
+	GitCredential(ctx context.Context, tokenHash []byte) (GitCredential, error)
+	// DeleteExpiredGitCredentials deletes the Git credentials that expired before now, and returns how many.
+	DeleteExpiredGitCredentials(ctx context.Context, now time.Time) (int64, error)
+}
+
+// OAuthStore keeps OAuth's authorization requests, grants and tokens, the secrets hashed.
+type OAuthStore interface {
+	// CreateOAuthRequest records an app's authorization request, under its token's hash.
+	CreateOAuthRequest(ctx context.Context, requestHash []byte, r OAuthRequest) error
+	// OAuthRequest reads an authorization request that waits for its person's answer; ErrNotFound once answered.
+	OAuthRequest(ctx context.Context, requestHash []byte) (OAuthRequest, error)
+	// AllowOAuthRequest records a person's yes to a request that waits for one, with the hash of the code it gives the
+	// app and when that expires; ErrNotFound once answered.
+	AllowOAuthRequest(ctx context.Context, requestHash []byte, approval OAuthApproval, codeHash []byte, codeExpiresAt time.Time) error
+	// DenyOAuthRequest deletes a request its person refused; ErrNotFound once answered.
+	DenyOAuthRequest(ctx context.Context, requestHash []byte) error
+	// OAuthCode reads the authorization a code was given for, traded or not.
+	OAuthCode(ctx context.Context, codeHash []byte) (OAuthCode, error)
+	// TradeOAuthCode makes grant, with its tokens, for a code, as the code's person: once, ErrCodeTraded after.
+	TradeOAuthCode(ctx context.Context, codeHash []byte, grant OAuthGrant, tokens []IssuedOAuthToken) error
+	// OAuthToken reads an app's token by its hash, with its grant and the grant's person.
+	OAuthToken(ctx context.Context, tokenHash []byte) (OAuthToken, User, error)
+	// OAuthGrant reads an app's grant while it lasts, with its person, or ErrNotFound.
+	OAuthGrant(ctx context.Context, id uuid.UUID) (OAuthGrant, User, error)
+	// RefreshOAuthGrant marks refresh token tokenHash used at usedAt and gives grant grantID tokens: once, ErrTokenUsed
+	// after.
+	RefreshOAuthGrant(ctx context.Context, tokenHash []byte, grantID uuid.UUID, usedAt time.Time, tokens []IssuedOAuthToken) error
+	// OAuthGrants lists the grants principalID gave apps, newest first.
+	OAuthGrants(ctx context.Context, principalID uuid.UUID) ([]OAuthGrant, error)
+	// EndOAuthGrant ends grant id of principalID, as them, its tokens with it; ErrNotFound when they hold no such grant.
+	EndOAuthGrant(ctx context.Context, principalID, id uuid.UUID) error
+	// DeleteExpiredOAuth deletes the requests, codes and tokens that expired before now, and the grants they leave with
+	// no token, and counts them.
+	DeleteExpiredOAuth(ctx context.Context, now time.Time) (int64, error)
 }
 
 // Settings is the installation's sign-in configuration, from the chart's values. A sign-up setting they leave unset
@@ -132,7 +182,9 @@ type Service struct {
 	// storedProviders are the Back-office's providers, when the service offers them (UseStoredProviders).
 	storedProviders *storedProviders
 	settings        Settings
-	now             func() time.Time
+	// oauth is what the service authorizes apps with, when it does (OfferOAuth).
+	oauth *oauth
+	now   func() time.Time
 }
 
 // NewService returns a Service over store, trusting providers, under settings.
@@ -227,8 +279,14 @@ type SignInResult struct {
 	ReturnPath   string
 }
 
+// WelcomePath is the Console's welcome page, where a sign-up that would return to the Console's home returns instead:
+// the first page a new person sees asks them to keep the username sign-up gave them or pick another, and to create or
+// join an organization.
+const WelcomePath = "/new"
+
 // Complete finishes the sign-in whose provider sent code and state back to a browser carrying browserToken: it takes
-// the flow once, exchanges the code, finds the identity or signs it up under the policy, and makes a session.
+// the flow once, exchanges the code, finds the identity or signs it up under the policy, and makes a session. A
+// sign-up returns to WelcomePath rather than the Console's home.
 func (s *Service) Complete(ctx context.Context, code, state, browserToken string, client Client) (SignInResult, error) {
 	flow, err := s.store.TakeFlow(ctx, Hash(state))
 	if errors.Is(err, ErrNotFound) {
@@ -250,17 +308,27 @@ func (s *Service) Complete(ctx context.Context, code, state, browserToken string
 		return SignInResult{}, fmt.Errorf("%w: %w", ErrProvider, err)
 	}
 	claims.Email = strings.ToLower(claims.Email)
+	returnPath := flow.ReturnPath
 	identity, err := s.store.Identity(ctx, claims.Issuer, claims.Subject)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		if identity, err = s.signUp(ctx, claims, now); err != nil {
 			return SignInResult{}, err
 		}
+		if isHome(returnPath) {
+			returnPath = WelcomePath
+		}
 	case err != nil:
 		return SignInResult{}, fmt.Errorf("finding the identity: %w", err)
 	}
 	identity.Email, identity.EmailVerified, identity.Name, identity.LastSignInAt = claims.Email, claims.EmailVerified, claims.Name, now
-	return s.signIn(ctx, identity, client, now, flow.ReturnPath)
+	return s.signIn(ctx, identity, client, now, returnPath)
+}
+
+// isHome reports whether returnPath, a path of the Console's, is its home, whatever query or fragment follows it.
+func isHome(returnPath string) bool {
+	u, err := url.Parse(returnPath)
+	return err == nil && u.Scheme == "" && u.Host == "" && u.Path == "/"
 }
 
 // signUp admits a new identity under the policy and creates its user, or refuses it.
@@ -299,7 +367,7 @@ func (s *Service) signUp(ctx context.Context, c Claims, now time.Time) (Identity
 		}
 	}
 	identity := Identity{Issuer: c.Issuer, Subject: c.Subject, UserID: id, Email: c.Email, EmailVerified: c.EmailVerified, Name: c.Name, LastSignInAt: now}
-	up := SignUp{Principal: Principal{ID: id, Kind: KindUser, DisplayName: displayName(c)}, Identity: identity, Adopt: adopt}
+	up := SignUp{Principal: Principal{ID: id, Kind: KindUser, DisplayName: displayName(c), Username: suggestedUsername(c)}, Identity: identity, Adopt: adopt}
 	if settings.SelfServe {
 		up.Grants = append(up.Grants, Grant{RoleID: RoleInstallationUser, Source: SourceSelfServe})
 	}
@@ -369,22 +437,25 @@ func (s *Service) SeededUsers(ctx context.Context) ([]SeedUser, error) {
 
 // Authentication is who a credential resolved to: a user and the session it came from if a cookie's, a user and their
 // personal token, an API key's principal and its secret, a job and its run's token, an agent and the task token it
-// works a task with, or a target and its delivery's token.
+// works a task with, or a target and its delivery's token. A Git credential resolves to the credential that made it,
+// with Git set, which holds it to Git on one repository.
 type Authentication struct {
 	User       User
 	Session    Session
 	Credential Credential
+	Git        GitGrant
 }
 
 // Authenticate resolves a token to who it acts as: a session token (the cookie's) to its user, a personal token to
 // its user, an API key's secret to the key, a run's token to the run's job, a task token to its task's agent, a
-// delivery's token to its target.
-// ErrUnauthenticated when it matches nothing, expired, was revoked or its principal is suspended. A live credential is
-// marked used, at most once a minute.
+// delivery's token to its target, an app's access token to the person who let the app in.
+// ErrUnauthenticated when it matches nothing, expired, was revoked or its principal is suspended, and for a Git
+// credential, which only the Git server resolves (AuthenticateGit). A live credential is marked used, at most once a
+// minute.
 func (s *Service) Authenticate(ctx context.Context, token string) (Authentication, error) {
 	switch {
 	case ValidSecret(PrefixSession, token):
-		return s.authenticateSession(ctx, token)
+		return s.authenticateSessionHash(ctx, Hash(token))
 	case ValidSecret(PrefixPersonalToken, token):
 		return s.authenticateCredential(ctx, Hash(token), CredentialPersonalToken)
 	case ValidSecret(PrefixAPIKey, token):
@@ -395,13 +466,15 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Authenticatio
 		return s.authenticateTaskToken(ctx, Hash(token))
 	case ValidSecret(PrefixDeliveryToken, token):
 		return s.authenticateCredential(ctx, Hash(token), CredentialDeliveryToken)
+	case ValidSecret(PrefixOAuthAccess, token):
+		return s.authenticateOAuth(ctx, Hash(token))
 	}
 	return Authentication{}, ErrUnauthenticated
 }
 
-// authenticateSession resolves a session token to its user.
-func (s *Service) authenticateSession(ctx context.Context, token string) (Authentication, error) {
-	session, user, err := s.store.Session(ctx, Hash(token))
+// authenticateSessionHash resolves a session token whose secret hashes to hash to its user.
+func (s *Service) authenticateSessionHash(ctx context.Context, hash []byte) (Authentication, error) {
+	session, user, err := s.store.Session(ctx, hash)
 	if errors.Is(err, ErrNotFound) {
 		return Authentication{}, ErrUnauthenticated
 	}
@@ -450,8 +523,12 @@ func (s *Service) Sessions(ctx context.Context, userID uuid.UUID) ([]Session, er
 	return live, nil
 }
 
-// Revoke revokes session id of user userID; the next request with its cookie fails.
+// Revoke revokes session id of user userID; the next request with its cookie fails. An app's token revokes none
+// (ErrForbidden).
 func (s *Service) Revoke(ctx context.Context, userID, id uuid.UUID) error {
+	if err := refuseApps(ctx); err != nil {
+		return err
+	}
 	if err := s.store.Revoke(ctx, userID, id, s.now()); err != nil {
 		return fmt.Errorf("revoking the session: %w", err)
 	}
@@ -476,6 +553,18 @@ func displayName(c Claims) string {
 		return local
 	}
 	return "Someone"
+}
+
+// suggestedUsername is the username a new user starts with, numbered when taken: the name of their email, or of their
+// display name, shaped to fit (SuggestUsername), or user. They change it from their profile.
+func suggestedUsername(c Claims) string {
+	local, _, _ := strings.Cut(c.Email, "@")
+	for _, text := range []string{local, c.Name} {
+		if name := SuggestUsername(text, MaxUsernameLength); name != "" {
+			return name
+		}
+	}
+	return "user"
 }
 
 // randomText is 32 random bytes as URL-safe text: a state, a nonce, a PKCE verifier or a browser token.

@@ -1,6 +1,6 @@
 -- Viewed files: the files of a branch's change a person marked Viewed on its Files changed tab, each at the object
 -- its content was when they did, so that a file changed since shows unviewed again, and the marks follow them to
--- every browser (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "The Console").
+-- every browser (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "The Console").
 -- +goose Up
 
 -- A principal's mark on a file of a branch of the organization's: its path, and the object of its content when they

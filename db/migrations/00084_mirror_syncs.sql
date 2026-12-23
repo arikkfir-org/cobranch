@@ -1,4 +1,4 @@
--- The reconciler and drift (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md,
+-- The reconciler and drift (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx,
 -- "Push-on-update and the reconciler", "Drift and repair"): a mirror in sync is due again after the reconcile
 -- interval, its sync compares what the remote holds with what the last one left there, and each sync that did or
 -- found something leaves a row of history.

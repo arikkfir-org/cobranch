@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/adapters/markdown"
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/agents/agentstest"
 	"cobranch.dev/internal/services/artifacts"
@@ -36,8 +37,12 @@ import (
 	"cobranch.dev/internal/services/publication/publicationtest"
 	"cobranch.dev/internal/services/repos"
 	"cobranch.dev/internal/services/repos/repostest"
+	"cobranch.dev/internal/services/reviewers"
+	"cobranch.dev/internal/services/reviewers/reviewerstest"
 	"cobranch.dev/internal/services/secrets"
 	"cobranch.dev/internal/services/secrets/secretstest"
+	"cobranch.dev/internal/services/webhooks"
+	"cobranch.dev/internal/services/webhooks/webhookstest"
 )
 
 // emptyOrgs returns the organizations' service over an empty store.
@@ -83,8 +88,14 @@ type orgFixture struct {
 	artifacts        *artifacts.Service
 	overviewStore    *overviewtest.Store
 	overview         *overview.Service
+	webhookStore     *webhookstest.Store
+	webhooks         *webhooks.Service
+	reviewerStore    *reviewerstest.Store
+	reviewers        *reviewers.Service
 	// providerKey and deployKey are Acme's own secret and website's, as the agents' store knows them.
 	providerKey, deployKey uuid.UUID
+	// streamLimits, when set, hold each caller's streams, as the server does.
+	streamLimits *server.StreamLimits
 }
 
 func viewerOf(name, email string) auth.Authentication {
@@ -120,6 +131,8 @@ func newOrgFixture(t *testing.T) *orgFixture {
 	f.codeStore, f.objects = codetest.NewStore(), codetest.NewObjects()
 	f.code = code.NewService(f.codeStore, f.objects, markdown.New(nil, nil), auth.NewAuthorizer(store))
 	f.setUpSecrets(store)
+	f.setUpWebhooks(store)
+	f.setUpReviewers(store)
 	f.artifactStore = artifactstest.NewStore(store)
 	f.artifactStore.Now, f.artifactStore.RepoSlugs[f.website.ID] = now, "website"
 	f.artifacts = artifacts.NewService(f.artifactStore, auth.NewAuthorizer(store), markdown.New(nil, nil))
@@ -151,7 +164,7 @@ func (f *orgFixture) addBranches() {
 	})
 	f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
 		b.Base, b.Status, b.Facts = "main", code.StatusBlocked, &git.Facts{Branch: "feature", Ahead: 1, Behind: 2}
-		b.Checks = []code.Check{{Kind: code.CheckAnnotation, Name: "ci/build"}, {Kind: code.CheckUpToDate, Count: 2}}
+		b.Checks = []code.Check{{Kind: code.CheckAnnotation, Name: "ci/build"}, {Kind: code.CheckApprovals, Count: 1, Required: 2}}
 		// Merged once at a, since moved on.
 		b.Merge = &code.Merge{Head: shaOf("a"), By: &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}, At: time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)}
 	})
@@ -193,8 +206,8 @@ func (f *orgFixture) addIssues() {
 	f.issues.SetClock(func() time.Time { return now })
 }
 
-// addChats gives the fixture the chats' service, over a store that knows the people, website's commits and the chat of
-// its feature/login branch, at c, and that of Acme's issue ACME-7.
+// addChats gives the fixture the chats' service, with the Console at https://cobranch.test, over a store that knows the
+// people, website's commits and the chat of its feature/login branch, at c, and that of Acme's issue ACME-7.
 func (f *orgFixture) addChats() {
 	f.chatStore, f.notifier = chatstest.NewStore(), &chatstest.Notifier{}
 	f.chatStore.Now = now
@@ -206,7 +219,8 @@ func (f *orgFixture) addChats() {
 	}
 	f.chatStore.SetBranch(chats.Subject{OrgID: f.acme.ID, RepoID: f.website.ID, Branch: "feature/login", Head: shaOf("c"), OrgSlug: "acme", RepoSlug: "website"})
 	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 7, IssueIdentifier: "ACME-7", OrgSlug: "acme"})
-	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store))
+	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store)).
+		WithLines(&chatstest.Lines{Head: shaOf("c")}).WithConsoleURL("https://cobranch.test")
 }
 
 // setUpSecrets gives the fixture the secrets' service, on a store that sees the organizations', sealing in plain sight,
@@ -240,7 +254,12 @@ func (f *orgFixture) callWith(viewer *auth.Authentication, method, path, body st
 		req.Header[k] = v
 	}
 	rec := httptest.NewRecorder()
-	as(viewer, NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview)).ServeHTTP(rec, req)
+	handler := NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication,
+		f.artifacts, f.overview, WithWebhooks(f.webhooks), WithReviewers(f.reviewers))
+	if f.streamLimits != nil {
+		handler = server.LimitStreams(f.streamLimits, handler)
+	}
+	as(viewer, handler).ServeHTTP(rec, req)
 	return rec
 }
 

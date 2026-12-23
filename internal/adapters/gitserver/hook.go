@@ -19,7 +19,9 @@ import (
 	"github.com/google/uuid"
 	"gocloud.dev/blob"
 
+	objectstore "cobranch.dev/internal/adapters/blob"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/publication"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -34,7 +36,9 @@ type pendingPush struct {
 	repo   repos.Repository
 	pusher uuid.UUID
 	// bypass is whether the pusher's credential holds repo.bypass.
-	bypass   bool
+	bypass bool
+	// mayMerge is whether the pusher's credential holds repo.merge.
+	mayMerge bool
 	dir      string
 	received time.Time
 	// transport is how the push came.
@@ -125,6 +129,9 @@ func (s *Server) receive(p *pendingPush, hr hookRequest) git.Answer {
 	if refusal != "" {
 		return git.Answer{Message: refusal}
 	}
+	if refusal := s.scanPush(ctx, p, objects.env, updates); refusal != "" {
+		return git.Answer{Message: refusal}
+	}
 	pack, refusal, err := s.storePack(ctx, p, objects.quarantine)
 	if err != nil {
 		slog.ErrorContext(ctx, "Storing a push's pack failed", "push", p.id, "repository", p.repo.ID, "error", err)
@@ -135,13 +142,29 @@ func (s *Server) receive(p *pendingPush, hr hookRequest) git.Answer {
 	}
 	answer, err := s.recorder.Record(ctx, git.Push{ID: p.id, RepoID: p.repo.ID, OrgID: p.repo.OrgID, PusherID: p.pusher, Transport: p.transport,
 		Updates: updates, Pack: pack, Commits: commits, ReceivedAt: p.received, Requirements: branches.requirements, Facts: branches.facts,
-		Tips: branches.tips, Brought: branches.brought, Bypass: p.bypass,
-		Settings: branches.settings, Peeled: branches.peeled, ReviewSettings: branches.reviewSettings})
+		Tips: branches.tips, Brought: branches.brought, Bypass: p.bypass, MayMerge: p.mayMerge,
+		Settings: branches.settings, Peeled: branches.peeled, Changes: branches.changes})
 	if err != nil {
 		slog.ErrorContext(ctx, "Recording a push failed", "push", p.id, "repository", p.repo.ID, "error", err)
 		return git.Answer{Message: git.MessageNotRecorded}
 	}
 	return answer
+}
+
+// scanPush scans what p's updates bring, reading its objects with env, and answers why Cobranch refuses it, if it does:
+// what it would publish to a public repository that looks like a secret, or that it couldn't be scanned.
+func (s *Server) scanPush(ctx context.Context, p *pendingPush, env []string, updates []git.RefUpdate) string {
+	refusal, err := s.scan(ctx, p.repo, p.dir, env, updates)
+	if err != nil {
+		slog.ErrorContext(ctx, "Scanning a push for secrets failed", "push", p.id, "repository", p.repo.ID, "error", err)
+		return publication.MessageNotScanned
+	}
+	if !refusal.Refused() {
+		return ""
+	}
+	slog.InfoContext(ctx, "Refused a push that would publish what looks like a secret", "push", p.id, "repository", p.repo.ID,
+		"findings", len(refusal.Findings), "reason", refusal.Reason)
+	return refusal.Message()
 }
 
 // parseUpdates reads the lines Git gives a pre-receive hook, "<old> <new> <ref>" each.
@@ -350,7 +373,7 @@ func putPack(ctx context.Context, bucket *blob.Bucket, repoID uuid.UUID, name st
 	pack := git.Pack{Name: name, UploadID: uuid.Must(uuid.NewV7()), Objects: objects}
 	var storedBytes int64
 	for _, suffix := range packFiles {
-		n, err := upload(ctx, bucket, packKey(repoID, pack.UploadID, name+suffix), at(name+suffix))
+		n, err := upload(ctx, bucket, objectstore.PackKey(repoID, pack.UploadID, name+suffix), at(name+suffix))
 		if err != nil {
 			return git.Pack{}, 0, err
 		}

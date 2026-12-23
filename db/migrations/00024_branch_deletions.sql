@@ -1,5 +1,5 @@
 -- Branch deletions: who deleted a branch, by a push or by asking Cobranch, beside when
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Deleting a branch").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Deleting a branch").
 -- A deleted branch keeps its row, so its merge, its commits' annotations and its history stay; the Console reads
 -- the latest deletion of a name.
 -- +goose Up

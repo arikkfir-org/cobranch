@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,8 +40,8 @@ type Store interface {
 	// repoID, or with its agent agentID, the other uuid.Nil; repos.ErrNotFound when the organization has no such
 	// repository or agent. A conversation without threads yet has its subject too, which its first thread makes.
 	Conversation(ctx context.Context, owner, orgID, repoID, agentID uuid.UUID) (Subject, error)
-	// Head finds the object a branch is at now, deleted or not, or repos.ErrNotFound.
-	Head(ctx context.Context, branchID uuid.UUID) (string, error)
+	// Branch finds a branch by its ID, live or archived, as a chat's subject as it is now, or repos.ErrNotFound.
+	Branch(ctx context.Context, branchID uuid.UUID) (Subject, error)
 	// HasCommit reports whether the repository holds a commit.
 	HasCommit(ctx context.Context, repoID uuid.UUID, sha string) (bool, error)
 	// Threads lists at most limit of the subject's threads, newest first, from the one before before names, or from
@@ -102,6 +103,11 @@ type Service struct {
 	authz    *auth.Authorizer
 	agents   Agents
 	tasks    Tasks
+	// lines places the branches' anchored threads; nil in a Service that places none.
+	lines Lines
+	// consoleURL is the Console's public URL, without a trailing slash, under which messages' URLs are; empty for
+	// URLs from the root of the Console's host.
+	consoleURL string
 }
 
 // NewService returns a Service over store, rendering messages with markdown and checking permissions with authz;
@@ -109,6 +115,28 @@ type Service struct {
 // follower reads its chat once a minute.
 func NewService(store Store, notifier Notifier, markdown code.Renderer, authz *auth.Authorizer) *Service {
 	return &Service{store: store, notifier: notifier, markdown: markdown, authz: authz}
+}
+
+// Lines says where anchored lines are in a branch's diff now, as the code service knows it.
+type Lines interface {
+	// BranchPositions answers where each of anchors' lines is in the branch's diff now, nil for lines it no longer
+	// shows, and ArchivedBranchPositions in an archived branch's.
+	BranchPositions(ctx context.Context, v Viewer, repoID uuid.UUID, branch string, anchors []Anchor) ([]*Position, error)
+	ArchivedBranchPositions(ctx context.Context, v Viewer, repoID, id uuid.UUID, anchors []Anchor) ([]*Position, error)
+}
+
+// WithLines has the service say where each anchored thread's lines are now, through lines, and answers it. Without
+// it, a thread has no position.
+func (s *Service) WithLines(lines Lines) *Service {
+	s.lines = lines
+	return s
+}
+
+// WithConsoleURL has messages' URLs under consoleURL, the Console's public URL, and answers the service. Without it,
+// they are paths from the root of the Console's host.
+func (s *Service) WithConsoleURL(consoleURL string) *Service {
+	s.consoleURL = strings.TrimSuffix(consoleURL, "/")
+	return s
 }
 
 // rules are the permissions a kind of chat takes, and where they are granted.
@@ -269,7 +297,7 @@ func (s *Service) Branch(ctx context.Context, v Viewer, repoID uuid.UUID, name s
 
 // ArchivedBranch finds the chat of one of the repository's archived branches by its ID, which names it whatever
 // branches took its name since, and which stays open: people post to it as to a live branch's
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Live, archived,
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Live, archived,
 // gone"); it takes repo.read. An ID no archived branch of the repository has is repos.ErrNotFound.
 func (s *Service) ArchivedBranch(ctx context.Context, v Viewer, repoID, branchID uuid.UUID) (Subject, error) {
 	ctx, span := tracer.Start(ctx, "chats.Service.ArchivedBranch")
@@ -356,7 +384,7 @@ func (s *Service) Threads(ctx context.Context, v Viewer, subj Subject, before uu
 		return Page{}, recordFailure(span, "listing the threads", err)
 	}
 	if viewerAccess.thread != uuid.Nil {
-		return s.threadPage(ctx, span, subj, viewerAccess.thread)
+		return s.threadPage(ctx, span, v, subj, viewerAccess.thread)
 	}
 	threads, after, err := s.store.Threads(ctx, subj, before, limit+1)
 	if err != nil {
@@ -367,17 +395,15 @@ func (s *Service) Threads(ctx context.Context, v Viewer, subj Subject, before uu
 		page.Threads = threads[:limit]
 		page.Next = threads[limit-1].ID
 	}
-	for i := range page.Threads {
-		if err := s.present(ctx, subj, &page.Threads[i]); err != nil {
-			return Page{}, recordFailure(span, "listing the threads", err)
-		}
+	if err := s.present(ctx, v, subj, pointers(page.Threads)...); err != nil {
+		return Page{}, recordFailure(span, "listing the threads", err)
 	}
 	return page, nil
 }
 
 // threadPage is the page of the one thread of the subject's chat that a task reaches in another's conversation, with
 // where the chat's updates stand; empty while the thread isn't the subject's.
-func (s *Service) threadPage(ctx context.Context, span trace.Span, subj Subject, id uuid.UUID) (Page, error) {
+func (s *Service) threadPage(ctx context.Context, span trace.Span, v Viewer, subj Subject, id uuid.UUID) (Page, error) {
 	_, after, err := s.store.Threads(ctx, subj, uuid.Nil, 1)
 	if err != nil {
 		return Page{}, recordFailure(span, "listing the threads", err)
@@ -390,7 +416,7 @@ func (s *Service) threadPage(ctx context.Context, span trace.Span, subj Subject,
 	case err != nil:
 		return Page{}, recordFailure(span, "listing the threads", err)
 	}
-	if err := s.present(ctx, subj, &t); err != nil {
+	if err := s.present(ctx, v, subj, &t); err != nil {
 		return Page{}, recordFailure(span, "listing the threads", err)
 	}
 	page.Threads = []Thread{t}
@@ -408,7 +434,7 @@ func (s *Service) Thread(ctx context.Context, v Viewer, subj Subject, id uuid.UU
 	}
 	t, err := s.store.Thread(ctx, subj, id)
 	if err == nil {
-		err = s.present(ctx, subj, &t)
+		err = s.present(ctx, v, subj, &t)
 	}
 	return t, recordFailure(span, "reading the thread", err)
 }
@@ -481,7 +507,7 @@ func (s *Service) StartThread(ctx context.Context, v Viewer, subj Subject, in Th
 		t, err = s.store.Thread(ctx, subj, id)
 	}
 	if err == nil {
-		err = s.present(ctx, subj, &t)
+		err = s.presentWritten(ctx, v, subj, &t)
 	}
 	return t, recordFailure(span, "starting the thread", err)
 }
@@ -664,8 +690,9 @@ func (s *Service) Delete(ctx context.Context, v Viewer, subj Subject, threadID, 
 }
 
 // Resolve resolves one of the chat's threads, or opens it again when resolved is false, at version or at any version
-// for AnyVersion, and answers it with its messages; it takes messages.post for a thread the viewer started and
-// messages.moderate for another's, or issues.write and issues.manage for an issue's. A thread at another version is ErrChanged; one already so is answered as it is.
+// for AnyVersion, and answers it with its messages; it takes messages.post for a thread the viewer started, and for a
+// review's comment on a branch whose head the viewer wrote or pushed, which holds their merge until it is resolved,
+// and messages.moderate for another's, or issues.write and issues.manage for an issue's. A thread at another version is ErrChanged; one already so is answered as it is.
 func (s *Service) Resolve(ctx context.Context, v Viewer, subj Subject, id uuid.UUID, resolved bool, version int64) (Thread, error) {
 	ctx, span := tracer.Start(ctx, "chats.Service.Resolve", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
@@ -681,7 +708,7 @@ func (s *Service) Resolve(ctx context.Context, v Viewer, subj Subject, id uuid.U
 	if err != nil {
 		return Thread{}, recordFailure(span, "resolving the thread", err)
 	}
-	own := t.StartedBy != nil && t.StartedBy.ID == v.ID
+	own := (t.StartedBy != nil && t.StartedBy.ID == v.ID) || (t.ReviewID != nil && subj.behindHead(v.ID))
 	switch {
 	case own && !viewerAccess.post && !viewerAccess.moderate:
 		err = viewerAccess.forbidden(viewerAccess.rules.post, "")
@@ -694,9 +721,15 @@ func (s *Service) Resolve(ctx context.Context, v Viewer, subj Subject, id uuid.U
 		t, err = s.store.Resolve(ctx, v.ID, subj, id, version, resolved)
 	}
 	if err == nil {
-		err = s.present(ctx, subj, &t)
+		err = s.presentWritten(ctx, v, subj, &t)
 	}
 	return t, recordFailure(span, "resolving the thread", err)
+}
+
+// behindHead reports whether id is the author of the commit the subject's branch is at, or the pusher who first
+// brought it: those whose approvals of it don't count.
+func (s Subject) behindHead(id uuid.UUID) bool {
+	return id != uuid.Nil && (id == s.HeadAuthorID || id == s.HeadPusherID)
 }
 
 // reach checks that v reads the subject's chat and reaches its thread threadID.
@@ -827,10 +860,14 @@ func (s *Service) read(ctx context.Context, v Viewer, subj Subject, after int64)
 	if err != nil {
 		return nil, err
 	}
+	threads := make([]*Thread, len(list))
 	for i := range list {
-		if err := s.present(ctx, subj, &list[i].Thread); err != nil {
-			return nil, err
-		}
+		threads[i] = &list[i].Thread
+	}
+	if err := s.present(ctx, v, subj, threads...); err != nil {
+		return nil, err
+	}
+	for i := range list {
 		if m := list[i].Message; m != nil {
 			if err := s.render(ctx, subj, m); err != nil {
 				return nil, err
@@ -859,17 +896,17 @@ func (s *Service) updates(ctx context.Context, subj Subject, viewerAccess access
 	}
 }
 
-// current is the subject as it is now: a branch at its head now, an issue by its identifier now and a conversation by its
-// subject's slugs and names now; repos.ErrNotFound once the issue, or what a conversation is about, is gone.
+// current is the subject as it is now: a branch by its ID, at its head, name and slugs now, archived or not, an issue
+// by its identifier now and a conversation by its subject's slugs and names now; repos.ErrNotFound once the issue, or what a conversation is
+// about, is gone.
 func (s *Service) current(ctx context.Context, subj Subject) (Subject, error) {
 	switch subj.Kind() {
 	case KindBranch:
-		head, err := s.store.Head(ctx, subj.BranchID)
+		branch, err := s.store.Branch(ctx, subj.BranchID)
 		if err != nil {
-			return Subject{}, fmt.Errorf("reading the branch's head: %w", err)
+			return Subject{}, fmt.Errorf("reading the branch: %w", err)
 		}
-		subj.Head = head
-		return subj, nil
+		return branch, nil
 	case KindIssue:
 		issueSubject, err := s.store.Issue(ctx, subj.OrgID, subj.Number)
 		if err == nil && issueSubject.IssueID != subj.IssueID {
@@ -895,23 +932,84 @@ func repoOf(subj Subject) uuid.UUID {
 	return uuid.Nil
 }
 
-// present works out whether t is outdated, and renders its messages.
-func (s *Service) present(ctx context.Context, subj Subject, t *Thread) error {
-	if t.Anchor != nil {
-		t.Outdated = cmp.Or(t.ReviewedSHA, t.Anchor.SHA) != subj.Head
+// pointers are the threads of list, to present where they are.
+func pointers(list []Thread) []*Thread {
+	threads := make([]*Thread, len(list))
+	for i := range list {
+		threads[i] = &list[i]
 	}
-	for i := range t.Messages {
-		if err := s.render(ctx, subj, &t.Messages[i]); err != nil {
-			return err
+	return threads
+}
+
+// present works out whether each of threads is outdated and where its lines are now, and renders its messages.
+func (s *Service) present(ctx context.Context, v Viewer, subj Subject, threads ...*Thread) error {
+	if err := s.place(ctx, v, subj, threads); err != nil {
+		return err
+	}
+	return s.show(ctx, subj, threads...)
+}
+
+// presentWritten presents t, a thread a change just wrote: the change is committed, so lines that can't be placed
+// leave it without a position, which the next read gives it, rather than fail what already happened.
+func (s *Service) presentWritten(ctx context.Context, v Viewer, subj Subject, t *Thread) error {
+	if err := s.place(ctx, v, subj, []*Thread{t}); err != nil {
+		slog.WarnContext(ctx, "A written thread's lines couldn't be placed", "thread", t.ID, "error", err)
+	}
+	return s.show(ctx, subj, t)
+}
+
+// show works out whether each of threads is outdated, and renders its messages.
+func (s *Service) show(ctx context.Context, subj Subject, threads ...*Thread) error {
+	for _, t := range threads {
+		if t.Anchor != nil {
+			t.Outdated = cmp.Or(t.ReviewedSHA, t.Anchor.SHA) != subj.Head
+		}
+		for i := range t.Messages {
+			if err := s.render(ctx, subj, &t.Messages[i]); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-// render renders m's body as HTML, its relative links leading to the branch's files, or a repository's conversation's
-// default branch's, to the organization's pages beside an issue's, as its description's do, or to the organization's
-// pages from an organization's or an agent's conversation.
+// place fills in where the lines of a branch's anchored threads are in its diff now, in one call for them all; an
+// installation that runs no Git server places none.
+func (s *Service) place(ctx context.Context, v Viewer, subj Subject, threads []*Thread) error {
+	var anchored []*Thread
+	var anchors []Anchor
+	for _, t := range threads {
+		if t.Anchor != nil {
+			anchored, anchors = append(anchored, t), append(anchors, *t.Anchor)
+		}
+	}
+	if s.lines == nil || subj.Kind() != KindBranch || len(anchors) == 0 {
+		return nil
+	}
+	var positions []*Position
+	var err error
+	if subj.Archived {
+		positions, err = s.lines.ArchivedBranchPositions(ctx, v, subj.RepoID, subj.BranchID, anchors)
+	} else {
+		positions, err = s.lines.BranchPositions(ctx, v, subj.RepoID, subj.Branch, anchors)
+	}
+	if errors.Is(err, code.ErrUnavailable) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("placing the threads' lines: %w", err)
+	}
+	for i, t := range anchored {
+		t.Position = positions[i]
+	}
+	return nil
+}
+
+// render gives m its URL, and renders its body as HTML, its relative links leading to the branch's files, or a
+// repository's conversation's default branch's, to the organization's pages beside an issue's, as its description's
+// do, or to the organization's pages from an organization's or an agent's conversation.
 func (s *Service) render(ctx context.Context, subj Subject, m *Message) error {
+	m.URL = s.consoleURL + "/" + subj.MessagePath(*m)
 	if s.markdown == nil || m.Body == "" {
 		return nil
 	}
@@ -924,6 +1022,7 @@ func (s *Service) render(ctx context.Context, subj Subject, m *Message) error {
 	case KindAgent:
 		doc = code.Document{Org: subj.OrgSlug, Path: "agents/" + subj.AgentID.String()}
 	}
+	doc.MentionOrgID = subj.OrgID
 	html, err := s.markdown.Render(ctx, []byte(m.Body), doc)
 	if err != nil {
 		return fmt.Errorf("rendering message %s: %w", m.ID, err)

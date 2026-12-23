@@ -1,5 +1,5 @@
 -- The Overview: an organization's figures over a span of days, from its tasks, their spend and its job runs
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.md, "An organization's figures").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.mdx, "An organization's figures").
 -- +goose Up
 
 -- The Overview counts the organization's tasks queued in its span, and the minutes of its job runs that ended in it, by

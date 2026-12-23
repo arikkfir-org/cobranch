@@ -7,6 +7,7 @@ import { markCode } from "../lib/codemarks.js";
 import { copyField, textarea } from "../lib/forms.js";
 import { icon } from "../lib/icons.js";
 import { checkButton } from "../lib/menu.js";
+import { principal } from "../lib/principal.js";
 import { reviewStates } from "../lib/reviews.js";
 import { base } from "../lib/state.js";
 import { onThemeChange, setTheme, theme, themes } from "../lib/theme.js";
@@ -40,7 +41,7 @@ const toneName = (t) => t === "ai" ? "AI" : t[0].toUpperCase() + t.slice(1);
 function components() {
   return [h("h1", {}, "Components"),
     h("p", {}, "Every component of the Console's component stylesheet, and the brand's marks, as the design system's Figma file draws them. Hover a control to see its hover state and Tab to it to see its focus ring; the segmented control under Forms switches the theme, to compare both. The app shell's own components (App/*, Nav item, Nav/Sub item, Chat message and Brand/Credit) are drawn by the shell, not here."),
-    brand(), buttons(), iconButtons(), statusBadges(), tags(), avatars(), inputs(), forms(), tabs(), menus(), tables(), surfaces(), figures(), patterns()];
+    brand(), buttons(), iconButtons(), statusBadges(), tags(), avatars(), principals(), inputs(), forms(), tabs(), menus(), tables(), surfaces(), figures(), patterns()];
 }
 
 function brand() {
@@ -69,27 +70,44 @@ function iconButtons() {
 
 function statusBadges() {
   const set = (name, table) => [name, h("div", { class: "specimens-row" }, Object.values(table).map((s) => badge(s)))];
-  return section("Status badges", "Status is always icon + word + colour, never colour alone. Merged is solid ink: the branch is done and no longer asks for attention. Badge/Quiet is the same word with a dot instead of a pill, for lists and rows where a pill would shout.",
-    [["Badge/Branch status, Badge/Annotation, Badge/Review", ".badge .tone-*"], ["Badge/Quiet", ".badge-quiet .tone-*"]],
+  return section("Status badges", "Status is always icon + word + colour, never colour alone. Merged is solid ink: the branch is done and no longer asks for attention. Badge/Quiet is the same word with a dot instead of a pill, for lists and rows where a pill would shout. Badge/Threads counts a diff file's review threads, open / resolved: amber while any is open.",
+    [["Badge/Branch status, Badge/Annotation, Badge/Review", ".badge .tone-*"], ["Badge/Quiet", ".badge-quiet .tone-*"], ["Badge/Threads", ".badge-threads .tone-warning .tone-neutral"]],
     grid(["Set", "Statuses"], [set("Badge/Branch status", branchStatuses), set("Badge/Annotation", annotationStatuses), set("Badge/Review", reviewStates),
-      ["Badge/Quiet", h("div", { class: "specimens-row" }, tones.map((t) => badge({ tone: t, word: toneName(t) }, "badge-quiet")))]]));
+      ["Badge/Quiet", h("div", { class: "specimens-row" }, tones.map((t) => badge({ tone: t, word: toneName(t) }, "badge-quiet")))],
+      ["Badge/Threads", h("div", { class: "specimens-row" }, [["warning", "2 / 1", "2 open threads, 1 resolved thread"], ["neutral", "0 / 3", "0 open threads, 3 resolved threads"]]
+        .map(([tone, counts, words]) => h("span", { class: "badge-threads tone-" + tone, role: "img", "aria-label": words, title: words }, icon("message-square"), h("span", {}, counts))))]]));
 }
 
 function tags() {
-  return section("Tags", "Tags label things (issue labels, environments, principal kinds). Square corners tell them apart from status pills. The AI tone marks anything an agent or AI review produced.",
+  return section("Tags", "Tags label things (issue labels, environments, principal kinds). Square corners tell them apart from status pills. The AI tone marks anything an agent produced, its reviews included.",
     [["Tag", ".tag .tone-*"]],
     h("div", { class: "specimens-row" }, tones.map((t) => h("span", { class: "tag tone-" + t }, t === "ai" ? icon("sparkles") : null, toneName(t)))));
 }
 
 function avatars() {
-  const kinds = [["User", "avatar", "NL"], ["Unclaimed", "avatar avatar-unclaimed", "DE"], ["Agent", "avatar avatar-agent", icon("sparkles")], ["Machine", "avatar avatar-machine", icon("cog")]];
+  const kinds = [["User", "avatar", icon("user")], ["Unclaimed", "avatar avatar-unclaimed", icon("user")], ["Agent", "avatar avatar-agent", icon("bot")], ["Machine", "avatar avatar-machine", icon("cog")]];
   const sizes = [["20", ""], ["24", " avatar-24"], ["32", " avatar-32"], ["40", " avatar-40"]];
-  return section("Avatars", "People are circles, machines are rounded squares. Agents are violet with the sparkles mark; jobs, API keys, OAuth apps and workload identities are ink squares with a glyph (cog, key-round, server). A commit author with no account yet is a dashed circle until someone claims it.",
+  return section("Avatars", "People are circles with the person glyph, until they have pictures; machines are rounded squares. Agents are violet with the bot glyph, until they have images; jobs, API keys, OAuth apps and workload identities are ink squares with a glyph (cog, key-round, server). A commit author with no account yet is a dashed circle until someone claims it.",
     [["Avatar", ".avatar"], ["Kind", ".avatar-unclaimed .avatar-agent .avatar-machine"], ["Size", ".avatar-24 .avatar-32 .avatar-40"]],
     grid(["Kind", ...sizes.map(([s]) => s)], kinds.map(([name, cls, content]) => [name, ...sizes.map(([, size]) => h("span", { class: cls + size, role: "img", "aria-label": name },
       content instanceof Node ? content.cloneNode(true) : content))])),
     h("div", { class: "specimens-row" }, [["cog", "A job"], ["key-round", "An API key"], ["server", "An app or a workload"]].map(([glyph, label]) =>
       h("span", { class: "avatar avatar-32 avatar-machine", role: "img", "aria-label": label, title: label }, icon(glyph)))));
+}
+
+// principals draws Principal, a person and an agent as every page names one, each opening its Principal card on hover
+// or focus, and the two cards as drawn in place.
+function principals() {
+  const noa = { id: "noa", displayName: "Noa Levi", username: "noa" };
+  const builder = { id: "builder", displayName: "Builder", username: "builder", description: "Implements issues and branch requests" };
+  const card = (avatarClass, glyph, p, kind) => h("div", { class: "principal-card" },
+    h("div", { class: "principal-card-head" }, h("span", { class: avatarClass + " avatar-40", "aria-hidden": "true" }, icon(glyph)),
+      h("div", { class: "principal-card-names" }, h("span", { class: "principal-card-name" }, p.displayName), h("span", { class: "principal-card-username" }, "@" + p.username))),
+    h("div", { class: "principal-card-kind" }, icon(glyph), kind), p.description ? h("p", { class: "principal-card-description" }, p.description) : null);
+  return section("Principal", "A person or an agent wherever a page names one: its avatar and its name, the whole a link to its page (a person's is /@username), its name underlined on hover. Hovering or focusing it opens its Principal card 8px below it: who it is, its @username, what it is and an agent's description.",
+    [["Principal", ".principal"], ["Principal card", ".principal-card"]],
+    h("div", { class: "specimens-row" }, principal(noa), principal(builder, { agent: true })),
+    h("div", { class: "specimens-row" }, card("avatar", "user", noa, "Person"), card("avatar avatar-agent", "bot", builder, "Agent of Kfirs")));
 }
 
 function inputs() {
@@ -152,9 +170,9 @@ function menus() {
 }
 
 function tables() {
-  const rows = [["feature/push-worker", branchStatuses.processing, h("span", { class: "avatar" }, "NL"), "Noa Levi", "2 minutes ago"],
-    ["agent/eng-212-annotations", branchStatuses.ready, h("span", { class: "avatar avatar-agent" }, icon("sparkles")), "Reviewer", "1 hour ago"],
-    ["fix/sign-in-redirect", branchStatuses.blocked, h("span", { class: "avatar avatar-unclaimed" }, "DE"), "dana@example.com", "Yesterday"]];
+  const rows = [["feature/push-worker", branchStatuses.processing, h("span", { class: "avatar" }, icon("user")), "Noa Levi", "2 minutes ago"],
+    ["agent/eng-212-annotations", branchStatuses.ready, h("span", { class: "avatar avatar-agent" }, icon("bot")), "Reviewer", "1 hour ago"],
+    ["fix/sign-in-redirect", branchStatuses.blocked, h("span", { class: "avatar avatar-unclaimed" }, icon("user")), "dana@example.com", "Yesterday"]];
   return section("Tables", "Tables list objects of one kind: branches, commits, members. Header cells sit on bg/sunken; body rows are divided by border/subtle and hovered. SHAs, paths and branch names are mono. A cell may hold a badge, an avatar or a button instead of text.",
     [["Table/Header cell, Table/Cell", ".table"], ["Kind=Muted", ".cell-muted"], ["Kind=Mono", ".cell-mono"]],
     h("table", { class: "table" }, h("thead", {}, h("tr", {}, ["Branch", "Status", "Author", "Updated"].map((t) => h("th", {}, t)))),
@@ -224,21 +242,24 @@ function patterns() {
   const toned = (el, tone) => { el.classList.add("tone-" + tone); return el; };
   const text = (title, meta, cls = "row-title") => h("div", { class: "row-text" }, h("span", { class: cls }, title), h("span", { class: "row-meta" }, meta));
   const ghost = (glyph, label) => h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": label, title: label }, icon(glyph));
+  // named is a branch row's text: its name with Copy branch name, over its meta.
+  const named = (name, meta) => h("div", { class: "row-text" }, h("span", { class: "row-name" }, h("span", { class: "row-title" }, name), ghost("copy", "Copy branch name " + name)),
+    h("span", { class: "row-meta" }, meta));
   const annotation = (s) => h("li", { class: "annotation-row" }, h("span", { class: "tone-" + s.tone }, icon(s.icon, s.word)), h("a", { class: "row-title", href: "#" }, "ci/test"),
     h("span", { class: "row-description" }, "412 tests passed"), h("span", { class: "avatar avatar-machine", role: "img", "aria-label": "A job" }, icon("cog")),
     h("span", { class: "row-aside" }, "1m 12s"));
   return section("Patterns", "Rows that recur across screens, composed from the components above. Lists are rows on bg/surface inside a border/default card with radius/lg; each row is divided by border/subtle.",
-    [["Commit row", ".commit-row .row-branch"], ["Annotation row", ".annotation-row"], ["Branch row", ".branch-row"], ["Archived branch row", ".archived-branch-row"], ["Repository row", ".repository-row"], ["Issue row", ".issue-row"], ["Member row", ".member-row"], ["the list", ".list .row-text .row-title .row-meta"],
+    [["Commit row", ".commit-row .row-branch"], ["Annotation row", ".annotation-row"], ["Branch row", ".branch-row .row-name"], ["Archived branch row", ".archived-branch-row .row-name"], ["Repository row", ".repository-row"], ["Issue row", ".issue-row"], ["Member row", ".member-row"], ["the list", ".list .row-text .row-title .row-meta"],
       ["Section header", ".section-header .section-header-title .section-header-description"], ["Filters", ".filters .filters-count"], ["Card/Row", ".card-row .card-row-wrapped .card-row-text .card-row-title .card-row-meta .card-row-actions .card-row-label"],
-      ["Card/Footer", ".card-footer"], ["Card Tone", ".card-success .card-danger"], ["Meter", ".meter .meter-share .meter-bar .meter-warning .meter-danger"],
-      ["Table/Cell Number, Actions, Two lines", ".cell-number .cell-actions .cell-two-lines"], ["Table/Cell Issue, Person, Unassigned", ".cell-issue .cell-person .cell-unassigned"],
+      ["Card/Footer", ".card-footer"], ["Card Tone", ".card-success .card-danger"], ["Meter", ".meter .meter-share .meter-bar .meter-warning .meter-danger .meter-success"],
+      ["Table/Cell Number, Actions, Two lines", ".cell-number .cell-actions .cell-two-lines"], ["Table/Cell Issue, Person, Unassigned, Branch", ".cell-issue .cell-person .cell-unassigned .cell-branch"],
       ["Table/Row Muted, Selected", ".row-muted .row-selected"], ["Copy field", ".copy-field"], ["Fact row", ".facts .fact-row .fact-label .fact-value .fact-row-person .fact-person .fact-person-name .fact-person-email .fact-row-code .fact-row-who"], ["Activity/Event", ".event-row"],
-      ["Swatch", ".swatches .swatch .is-chosen"], ["Pattern/Agent row", ".agent-row"], ["Activity/Item", ".activity-list .activity-item"],
+      ["Swatch", ".swatches .swatch .is-chosen"], ["Pattern/Agent row", ".agent-row"], ["Pattern/Reviewer row", ".reviewer-row .principal .reviewer-row-detail"], ["Activity/Item", ".activity-list .activity-item"],
       ["Run/Step row", ".step-row .step-row-name .step-row-time .step-row-quiet"], ["Log/Line", ".log .log-line .log-time .log-text .log-note"],
-      ["Pattern/Inline code", ".inline-code .code-marks-box .code-marks .code-marks-span"]],
+      ["Pattern/Inline code", ".inline-code .code-marks-box .code-marks .code-marks-span"], ["Draft comment", ".draft-comment .draft-comment-header .draft-comment-text"]],
     h("ul", { class: "list" },
-      h("li", { class: "commit-row" }, h("span", { class: "avatar avatar-24" }, "NL"), text("Hand pushes to the push worker before returning", "Noa Levi committed 12 minutes ago"),
-        h("a", { class: "row-branch", href: "#" }, icon("archive"), "feature/push-worker"), h("span", { class: "row-icons" }, [annotationStatuses.successful, annotationStatuses.successful, annotationStatuses.in_progress].map((s) => h("span", { class: "tone-" + s.tone }, icon(s.icon, s.word)))),
+      h("li", { class: "commit-row" }, h("span", { class: "avatar avatar-24" }, icon("user")), text("Hand pushes to the push worker before returning", "Noa Levi committed 12 minutes ago"),
+        h("a", { class: "row-branch", href: "#" }, icon("archive"), "feature/push-worker"), ghost("copy", "Copy branch name feature/push-worker"), h("span", { class: "row-icons" }, [annotationStatuses.successful, annotationStatuses.successful, annotationStatuses.in_progress].map((s) => h("span", { class: "tone-" + s.tone }, icon(s.icon, s.word)))),
         h("code", { class: "row-mono" }, "9f3c2e1"), ghost("copy", "Copy the SHA"))),
     h("ul", { class: "list" }, Object.values(annotationStatuses).map(annotation)),
     h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Steps"), h("span", { class: "card-meta" }, "4m 12s")),
@@ -247,26 +268,30 @@ function patterns() {
           tone ? toned(icon(glyph), tone) : icon(glyph), h("span", { class: "step-row-name" }, name), time ? h("span", { class: "step-row-time" }, time) : null))),
     h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "test"), h("span", { class: "card-meta" }, "2m 40s · exited 1"),
       h("span", { class: "badge-quiet tone-info" }, "Live"), h("a", { class: "btn btn-ghost btn-sm", href: "#" }, "Raw")),
-      h("div", { class: "log" }, [["0:14", "go test -race ./..."], ["0:27", "ok   cobranch.dev/internal/services/auth  1.204s"], ["1:32", "--- FAIL: TestAcknowledgeAfterStatus (0.42s)"]]
+      h("div", { class: "log" }, [["0:14", "go test -race ./..."], ["0:27", [h("span", { class: "tone-success" }, "ok"), "   cobranch.dev/internal/services/auth  1.204s"]],
+        ["1:32", h("span", { class: "tone-danger log-bold" }, "--- FAIL: TestAcknowledgeAfterStatus (0.42s)")]]
         .map(([time, text]) => h("div", { class: "log-line" }, h("span", { class: "log-time" }, time), h("span", { class: "log-text" }, text))))),
     h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "lint")),
       h("div", { class: "log" }, h("p", { class: "log-note" }, "This installation keeps no logs: it has no object store for them."))),
     h("div", { class: "specimens-fields" }, h("p", {}, "Where does ", h("code", { class: "inline-code" }, "writeStatus"), " keep the branch status?"),
       (() => { const t = textarea({ rows: 2, "aria-label": "Inline code as it is typed" }); t.value = "Is `ask.busy` covered by a test?"; return markCode(t); })()),
+    h("div", { class: "draft-comment" }, h("div", { class: "draft-comment-header" }, h("span", { class: "tag tone-info" }, "Draft"), h("span", { class: "muted" }, "Sent with your review"),
+      h("span", { class: "spacer" }), h("button", { class: "btn btn-sm btn-ghost", type: "button" }, "Edit"), h("button", { class: "btn btn-sm btn-ghost", type: "button" }, "Remove")),
+      h("p", { class: "draft-comment-text" }, "Agreed: the ack stays last. The next push writes the graph, recomputes, then acknowledges.")),
     h("ul", { class: "list" },
-      h("li", { class: "branch-row" }, icon("git-branch"), text("feature/push-worker", "into main · 4 commits · updated 2 minutes ago by Noa Levi"), badge(branchStatuses.processing),
-        h("span", { class: "avatar" }, "NL"), h("span", { class: "row-aside" }, icon("message-square", "Messages"), " 8")),
-      h("li", { class: "archived-branch-row" }, icon("archive"), text("feature/push-worker", "Archived by Arik Kfir 2 days ago · merged by Noa Levi"), badge(branchStatuses.merged),
-        h("span", { class: "avatar" }, "AK"), h("button", { class: "btn btn-ghost btn-sm", type: "button" }, icon("archive-restore"), "Restore"))),
+      h("li", { class: "branch-row" }, icon("git-branch"), named("feature/push-worker", "into main · 4 commits · updated 2 minutes ago by Noa Levi"), badge(branchStatuses.processing),
+        h("span", { class: "avatar" }, icon("user")), h("span", { class: "row-aside" }, icon("message-square", "Messages"), " 8")),
+      h("li", { class: "archived-branch-row" }, icon("archive"), named("feature/push-worker", "Archived by Arik Kfir 2 days ago · merged by Noa Levi"), badge(branchStatuses.merged),
+        h("span", { class: "avatar" }, icon("user")), h("button", { class: "btn btn-ghost btn-sm", type: "button" }, icon("archive-restore"), "Restore"))),
     h("ul", { class: "list" },
       h("li", { class: "repository-row" }, icon("folder-git-2"), h("div", { class: "row-text" }, h("span", { class: "row-title" }, "website"),
         h("span", { class: "row-description" }, "The project's website and its docs."), h("span", { class: "row-meta" }, "12 branches · 2 ready to merge · updated 5 minutes ago")),
         h("span", { class: "tag" }, "Private"))),
     h("ul", { class: "list" },
       h("li", { class: "issue-row" }, h("span", { class: "tone-neutral" }, icon("circle", "Open")), h("code", { class: "row-mono" }, "DEV-42"), h("span", { class: "row-title" }, "Issue title"),
-        h("span", { class: "tag tone-info" }, "Git"), h("span", { class: "row-branch" }, icon("git-branch"), "feature/push-worker"), h("span", { class: "avatar" }, "NL"))),
+        h("span", { class: "tag tone-info" }, "Git"), h("span", { class: "row-branch" }, icon("git-branch"), "feature/push-worker"), h("span", { class: "avatar" }, icon("user")))),
     h("ul", { class: "list" },
-      h("li", { class: "member-row" }, h("span", { class: "avatar avatar-32" }, "NL"), text("Noa Levi", "noa@example.com"), h("span", { class: "row-aside" }, "Joined Oct 2026"),
+      h("li", { class: "member-row" }, h("span", { class: "avatar avatar-32" }, icon("user")), text("Noa Levi", "noa@example.com"), h("span", { class: "row-aside" }, "Joined Oct 2026"),
         h("button", { class: "btn btn-ghost btn-sm", type: "button" }, "Owner", icon("chevron-down")), ghost("ellipsis", "More actions"))),
     h("header", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "Section title"),
       h("p", { class: "section-header-description" }, "One line on what the section holds.")), h("button", { class: "btn", type: "button" }, icon("pencil"), "Action")),
@@ -286,8 +311,8 @@ function patterns() {
       h("footer", { class: "card-footer" }, h("button", { class: "btn", type: "button" }, "Discard"), h("button", { class: "btn btn-primary", type: "button" }, "Save"))),
     ["success", "danger"].map((t) => h("section", { class: "card card-" + t }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, t === "success" ? "Key made" : "Danger zone")),
       h("div", { class: "card-body" }, t === "success" ? "A card that announces a thing done, shown once." : "Steps that can't be undone."))),
-    h("section", { class: "card" }, [["", 0.41, "1,240 of 3,000"], [" meter-warning", 0.87, "2,610 of 3,000"], [" meter-danger", 1, "3,000 of 3,000"]].map(([t, share, value]) =>
-      h("div", { class: "card-row" }, h("div", { class: "meter" + t }, h("div", { class: "meter-head" }, h("span", { class: "meter-label" }, "Job minutes"), h("span", { class: "meter-value" }, value)),
+    h("section", { class: "card" }, [["", 0.41, "1,240 of 3,000"], [" meter-warning", 0.87, "2,610 of 3,000"], [" meter-danger", 1, "3,000 of 3,000"], [" meter-success", 1 / 3, "1 of 3", "Files viewed"]].map(([t, share, value, label = "Job minutes"]) =>
+      h("div", { class: "card-row" }, h("div", { class: "meter" + t }, h("div", { class: "meter-head" }, h("span", { class: "meter-label" }, label), h("span", { class: "meter-value" }, value)),
         h("div", { class: "meter-track" }, h("span", { class: "meter-bar", style: "width: " + share * 100 + "%" })), h("div", { class: "meter-share" + t }, h("span", { class: "meter-bar", style: "width: " + share * 100 + "%" })))))),
     h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Repository"), h("th", { class: "cell-number" }, "Total"), h("th", { "aria-label": "Actions" }))),
       h("tbody", {}, h("tr", {}, h("td", { class: "cell-two-lines" }, h("span", {}, "deploy-bot"), h("code", {}, "cbk_…3hWH")), h("td", { class: "cell-number" }, "1.2 GiB"),
@@ -299,25 +324,30 @@ function patterns() {
     h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Issue"), h("th", {}, "Assignee"), h("th", {}, "Branch"))),
       h("tbody", {}, h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, toned(icon("circle-dot", "Open"), "success"), h("code", {}, "KF-42"),
         h("a", { href: "#" }, "Show pushes in the UI before the Git client returns"), h("span", { class: "tag tone-info" }, "Git"))),
-        h("td", {}, h("span", { class: "cell-person" }, h("span", { class: "avatar" }, "NL"), "Noa Levi")), h("td", { class: "cell-mono" }, "feature/push-worker")),
+        h("td", {}, h("span", { class: "cell-person" }, h("span", { class: "avatar" }, icon("user")), "Noa Levi")), h("td", { class: "cell-mono" }, h("span", { class: "cell-branch" }, h("a", { href: "#" }, "feature/push-worker"), ghost("copy", "Copy branch name feature/push-worker")))),
         h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, toned(icon("circle-slash", "Canceled"), "neutral"), h("code", {}, "KF-51"), h("a", { href: "#" }, "Public repositories"))),
           h("td", {}, h("span", { class: "cell-unassigned" }, "Unassigned")), h("td", {}, h("span", { class: "cell-unassigned" }, "–"))))),
     h("section", { class: "card" }, h("div", { class: "facts" },
       h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, "Status"), h("div", { class: "fact-value" }, h("button", { class: "btn btn-ghost btn-sm", type: "button" }, "In progress", icon("chevron-down")))),
       h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, "Created"), h("div", { class: "fact-value" }, "Oct 27, 2026 by Arik Kfir")),
-      h("div", { class: "fact-row fact-row-person" }, h("span", { class: "fact-label" }, "Name"), h("div", { class: "fact-value" }, h("span", { class: "avatar avatar-32" }, "NL"),
+      h("div", { class: "fact-row fact-row-person" }, h("span", { class: "fact-label" }, "Name"), h("div", { class: "fact-value" }, h("span", { class: "avatar avatar-32" }, icon("user")),
         h("div", { class: "fact-person" }, h("span", { class: "fact-person-name" }, "Noa Levi"), h("span", { class: "fact-person-email" }, "noa@example.com")))),
       h("div", { class: "fact-row fact-row-code" }, h("span", { class: "fact-label" }, "From task"), h("div", { class: "fact-value" }, "#16 · feature/push-worker")),
       h("div", { class: "fact-row fact-row-who" }, h("span", { class: "fact-label" }, "Generated by"), h("div", { class: "fact-value" },
-        h("span", { class: "avatar avatar-agent" }, icon("sparkles")), h("span", {}, "Builder"))))),
+        h("span", { class: "avatar avatar-agent" }, icon("bot")), h("span", {}, "Builder"))))),
     h("ol", { class: "list" }, h("li", { class: "event-row" }, h("span", {}, "Arik Kfir assigned Builder · moved it to In progress"), h("time", {}, "yesterday"))),
     h("div", { class: "swatches" }, ["info", "success", "warning", "danger"].map((tone, i) =>
       h("span", { class: "swatch" + (i === 0 ? " is-chosen" : "") }, h("span", { class: "tag tone-" + tone }, icon("check"), h("span", {}, "bug"))))),
     copyField("Your new key", "cbk_live_3f9a2c7e1b4d8e60f1a2b3c4d5e6f7a8", "Shown once. Copy it now; Cobranch keeps only its hash."),
     h("ul", { class: "list" }, [["Builder", "Implementing KF-57 on agent/kf-57-annotation-api", "Working", "info"], ["Reviewer", "Reviews every push", "Watching", "ai"],
-      ["Researcher", "Waiting for a task", "Idle", "neutral"]].map(([name, does, word, tone]) => h("li", { class: "agent-row" }, h("span", { class: "avatar avatar-agent avatar-24" }, icon("sparkles")),
+      ["Researcher", "Waiting for a task", "Idle", "neutral"]].map(([name, does, word, tone]) => h("li", { class: "agent-row" }, h("span", { class: "avatar avatar-agent avatar-24" }, icon("bot")),
       text(name, does), h("span", { class: "tag tone-" + tone }, word)))),
+    h("ul", { class: "list" }, [["circle-x", "danger", "dana", true, "Hasn’t reviewed 9f3c2e1", null],
+      ["circle-alert", "warning", "Security", true, "Changes requested on 9f3c2e1 · task #14", "Review again"], ["loader-circle", "info", "Migrations", false, "Reviewing 9f3c2e1 · task #16", null],
+      ["circle-pause", "neutral", "Reviewer", false, "Waiting for a member to start it · task #15", "Start review"]].map(([glyph, tone, name, required, detail, action]) =>
+      h("li", { class: "reviewer-row" }, toned(icon(glyph), tone), principal({ id: name, displayName: name, username: name.toLowerCase() }, { agent: name !== "dana" }), required ? h("span", { class: "tag" }, "Required") : null,
+        h("span", { class: "reviewer-row-detail" }, detail), action ? h("button", { class: "btn btn-ghost btn-sm", type: "button" }, action) : null))),
     h("section", { class: "card" }, h("ol", { class: "activity-list" },
-      h("li", { class: "activity-item" }, h("span", { class: "avatar" }, "NL"), h("span", {}, "Noa Levi approved 3c9d0e2 on fix/sign-in-redirect"), h("time", {}, "4 min")),
+      h("li", { class: "activity-item" }, h("span", { class: "avatar" }, icon("user")), h("span", {}, "Noa Levi approved 3c9d0e2 on fix/sign-in-redirect"), h("time", {}, "4 min")),
       h("li", { class: "activity-item" }, h("span", { class: "avatar avatar-machine" }, icon("cog")), h("span", {}, "Job deliver synced environment main to 9f3c2e1"), h("time", {}, "1 h")))));
 }

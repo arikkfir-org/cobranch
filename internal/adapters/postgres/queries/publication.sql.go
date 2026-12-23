@@ -382,11 +382,11 @@ func (q *Queries) LockCheckedOrganization(ctx context.Context, orgID uuid.UUID) 
 }
 
 const lockCheckedRepository = `-- name: LockCheckedRepository :one
-SELECT id FROM repositories WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE
+SELECT id FROM repositories WHERE id = $1 AND org_id = $2 AND deleting_at IS NULL FOR NO KEY UPDATE
 `
 
 // LockCheckedRepository locks the organization's repository to the end of the transaction, so two checks started at
-// once are made one after the other: no row when the repository isn't the organization's.
+// once are made one after the other: no row when the repository isn't the organization's, or is being deleted.
 func (q *Queries) LockCheckedRepository(ctx context.Context, repoID uuid.UUID, orgID uuid.UUID) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, lockCheckedRepository, repoID, orgID)
 	var id uuid.UUID
@@ -954,6 +954,45 @@ func (q *Queries) PublishedBranchComments(ctx context.Context, repoID *uuid.UUID
 	return items, nil
 }
 
+const publishedBranchDescriptions = `-- name: PublishedBranchDescriptions :many
+SELECT id, name, (archived_at IS NOT NULL)::boolean AS archived, description FROM branches
+WHERE repo_id = $1 AND description <> '' AND id > $2 ORDER BY id LIMIT $3
+`
+
+type PublishedBranchDescriptionsRow struct {
+	ID          uuid.UUID
+	Name        string
+	Archived    bool
+	Description string
+}
+
+// PublishedBranchDescriptions lists a page of the repository's branches, live and archived, that have a description,
+// by ID, each with its name and whether it is archived.
+func (q *Queries) PublishedBranchDescriptions(ctx context.Context, repoID uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedBranchDescriptionsRow, error) {
+	rows, err := q.db.Query(ctx, publishedBranchDescriptions, repoID, afterID, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedBranchDescriptionsRow
+	for rows.Next() {
+		var i PublishedBranchDescriptionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Archived,
+			&i.Description,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const publishedDeliveries = `-- name: PublishedDeliveries :many
 SELECT id, number, trigger, reason FROM deliveries WHERE repo_id = $1 AND number > $2 ORDER BY number LIMIT $3
 `
@@ -1000,7 +1039,7 @@ FROM environments e WHERE e.repo_id = $1 AND e.deleted_at IS NULL AND e.id > $2 
 
 type PublishedEnvironmentsRow struct {
 	ID        uuid.UUID
-	Branch    string
+	Branch    *string
 	Namespace string
 	Revision  string
 	Objects   string

@@ -31,7 +31,7 @@ const (
 	// NeedReview is a branch that waits for an approval the viewer may give, of a head they neither wrote nor
 	// reviewed.
 	NeedReview Need = "review"
-	// NeedMerge is a Ready branch the viewer may merge.
+	// NeedMerge is a Ready branch the viewer may merge, which the merge queue isn't merging already.
 	NeedMerge Need = "merge"
 	// NeedWatch is a Processing branch whose head the viewer wrote: its jobs and reviews are still running.
 	NeedWatch Need = "watch"
@@ -54,7 +54,7 @@ const (
 
 // Attention lists the branches of the organization that need v, at most 20: those of the repositories v reads that
 // are Blocked with a head v wrote, wait for an approval v may give (reviews.submit) of a head v neither wrote nor
-// reviewed, are Ready and v may merge them (repo.merge), or are Processing with a head v wrote; by need in that order,
+// reviewed, are Ready, v may merge them (repo.merge) and the merge queue doesn't hold them already, or are Processing with a head v wrote; by need in that order,
 // then the latest moved first. It takes org.read, and answers orgs.ErrNotFound without it.
 func (s *Service) Attention(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Attention, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Attention")
@@ -131,9 +131,9 @@ func needOf(viewer uuid.UUID, b RepoBranch, mayMerge, mayReview bool) (Need, boo
 	switch {
 	case b.Status == StatusBlocked && wrote:
 		return NeedFix, true
-	case mayReview && !wrote && waitsForApproval(b) && !reviewed(viewer, b):
+	case mayReview && !wrote && waitsForApproval(viewer, b) && !reviewed(viewer, b):
 		return NeedReview, true
-	case b.Status == StatusReady && mayMerge:
+	case b.Status == StatusReady && mayMerge && (b.AutoMerge == nil || b.AutoMerge.Queue == nil):
 		return NeedMerge, true
 	case b.Status == StatusProcessing && wrote:
 		return NeedWatch, true
@@ -141,9 +141,12 @@ func needOf(viewer uuid.UUID, b RepoBranch, mayMerge, mayReview bool) (Need, boo
 	return "", false
 }
 
-// waitsForApproval reports whether b's approvals check is unmet.
-func waitsForApproval(b RepoBranch) bool {
-	return slices.ContainsFunc(b.Checks, func(c Check) bool { return c.Kind == CheckApprovals && !c.Met })
+// waitsForApproval reports whether b waits for an approval viewer may give: its approvals check is unmet, or its check
+// of viewer as a required reviewer is.
+func waitsForApproval(viewer uuid.UUID, b RepoBranch) bool {
+	return slices.ContainsFunc(b.Checks, func(c Check) bool {
+		return !c.Met && (c.Kind == CheckApprovals || (c.Kind == CheckReviewer && c.PrincipalID == viewer))
+	})
 }
 
 // reviewed reports whether viewer reviewed b's head.

@@ -116,6 +116,40 @@ func (q *Queries) GetBlob(ctx context.Context, key []byte) (Blob, error) {
 	return i, err
 }
 
+const largeObjectsSpace = `-- name: LargeObjectsSpace :one
+SELECT (pg_total_relation_size('pg_catalog.pg_largeobject')
+        + pg_total_relation_size('pg_catalog.pg_largeobject_metadata'))::bigint AS large_objects_bytes,
+    pg_database_size(current_database()) AS database_bytes,
+    pg_relation_filenode('pg_catalog.pg_largeobject')::bigint AS table_filenode,
+    pg_relation_size('pg_catalog.pg_largeobject') AS table_bytes,
+    (SELECT ceil(COALESCE(sum(ceil(size / (current_setting('block_size')::numeric / 4))), 0) / 3)
+            * current_setting('block_size')::numeric FROM blobs)::bigint AS live_ceiling_bytes
+`
+
+type LargeObjectsSpaceRow struct {
+	LargeObjectsBytes int64
+	DatabaseBytes     int64
+	TableFilenode     int64
+	TableBytes        int64
+	LiveCeilingBytes  int64
+}
+
+// LargeObjectsSpace reads the disk the large objects take, with their indexes, and the database; pg_largeobject's own
+// file and its size, which VACUUM FULL replaces; and the most that file holds for the objects blobs names still: a row
+// per quarter block of an object, and three full rows to a block.
+func (q *Queries) LargeObjectsSpace(ctx context.Context) (LargeObjectsSpaceRow, error) {
+	row := q.db.QueryRow(ctx, largeObjectsSpace)
+	var i LargeObjectsSpaceRow
+	err := row.Scan(
+		&i.LargeObjectsBytes,
+		&i.DatabaseBytes,
+		&i.TableFilenode,
+		&i.TableBytes,
+		&i.LiveCeilingBytes,
+	)
+	return i, err
+}
+
 const listBlobs = `-- name: ListBlobs :many
 SELECT key, size, md5, written_at FROM blobs
 WHERE key >= $1::bytea AND ($2::bytea IS NULL OR key < $2::bytea)
@@ -208,4 +242,15 @@ func (q *Queries) ReadLargeObject(ctx context.Context, contentOID pgtype.Uint32,
 	var data []byte
 	err := row.Scan(&data)
 	return data, err
+}
+
+const vacuumLargeObjects = `-- name: VacuumLargeObjects :exec
+VACUUM FULL pg_catalog.pg_largeobject, pg_catalog.pg_largeobject_metadata
+`
+
+// VacuumLargeObjects rewrites the large objects' tables without the space deleted ones held, locking them meanwhile;
+// PostgreSQL skips, with a warning, a table the role may not vacuum. It runs outside any transaction.
+func (q *Queries) VacuumLargeObjects(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, vacuumLargeObjects)
+	return err
 }

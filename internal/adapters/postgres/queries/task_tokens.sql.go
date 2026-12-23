@@ -43,7 +43,7 @@ func (q *Queries) InsertTaskToken(ctx context.Context, tokenHash []byte, expires
 
 const taskToken = `-- name: TaskToken :one
 SELECT k.task_id, k.created_at, k.expires_at, t.org_id, t.assigned_by, a.suspended AS assigner_suspended, t.private, t.thread_id,
-    (t.kind = 'job')::boolean AS of_job, (t.sha IS NOT NULL)::boolean AS at_commit, r.repo_id AS run_repo_id, (r.definition -> 'permissions')::jsonb AS run_permissions, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by
+    (t.kind = 'job')::boolean AS of_job, (t.sha IS NOT NULL)::boolean AS at_commit, r.repo_id AS run_repo_id, (r.definition -> 'permissions')::jsonb AS run_permissions, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by, p.username, p.version
 FROM agent_task_tokens k JOIN agent_tasks t ON t.id = k.task_id JOIN principals p ON p.id = t.agent_id
 LEFT JOIN principals a ON a.id = t.assigned_by
 LEFT JOIN job_runs r ON r.id = t.run_id AND r.state = 'running'
@@ -92,6 +92,8 @@ func (q *Queries) TaskToken(ctx context.Context, tokenHash []byte) (TaskTokenRow
 		&i.Principal.CreatedAt,
 		&i.Principal.OrgID,
 		&i.Principal.CreatedBy,
+		&i.Principal.Username,
+		&i.Principal.Version,
 	)
 	return i, err
 }

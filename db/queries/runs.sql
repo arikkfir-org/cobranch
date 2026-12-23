@@ -29,12 +29,24 @@ UPDATE job_runs r SET lease_until = @lease_until::timestamptz
 FROM claimed, jobs j, repositories repo, organizations o
 WHERE r.id = claimed.id AND j.principal_id = r.job_id AND repo.id = r.repo_id AND o.id = r.org_id
 RETURNING r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.definition, r.queued_at,
-    j.name AS job_name, repo.slug AS repo_slug, o.slug AS org_slug;
+    j.name AS job_name, repo.slug AS repo_slug, o.slug AS org_slug, r.start_failed_at, r.start_attempt_count;
 
--- DeferRun puts a queued run off until a time, with why: it waits for room. It answers the run's commit and its job's
--- name; no row when the run is no longer queued.
+-- DeferRun puts a queued run off until a time, with why: it waits for room, or for a run. It answers the run's commit and its job's
+-- name; no row when the run is no longer queued. A start that got this far didn't fail, so a failed start is forgotten.
 -- name: DeferRun :one
-UPDATE job_runs r SET lease_until = @until::timestamptz, reason = @reason
+UPDATE job_runs r SET lease_until = @until::timestamptz, reason = @reason, start_failed_at = NULL, start_attempt_count = 0,
+    start_error = '', start_stalled_at = NULL
+FROM jobs j
+WHERE r.id = @id AND r.state = 'queued' AND j.principal_id = r.job_id
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name;
+
+-- FailRunStart keeps a queued run's failed start: what members read of it, the error, since when and how often it
+-- failed, and when it is tried again; stalled marks it stalled from now, once. It answers the run's commit and its
+-- job's name; no row when the run is no longer queued.
+-- name: FailRunStart :one
+UPDATE job_runs r SET lease_until = @retry_at::timestamptz, reason = @reason, start_failed_at = @since::timestamptz,
+    start_attempt_count = @attempt_count, start_error = @error,
+    start_stalled_at = CASE WHEN @stalled::boolean THEN coalesce(r.start_stalled_at, now()) END
 FROM jobs j
 WHERE r.id = @id AND r.state = 'queued' AND j.principal_id = r.job_id
 RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name;
@@ -45,6 +57,17 @@ RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name;
 UPDATE job_runs r SET state = 'running', reason = '', started_at = now(), lease_until = NULL
 FROM jobs j
 WHERE r.id = @id AND r.state = 'queued' AND j.principal_id = r.job_id
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name;
+
+-- KeepRunPodWait keeps what a running run's pod waits for, as FailRunStart keeps a queued run's failed start, or
+-- forgets it when since is null: its retry_at is when the run fails if its pod still waits. It answers the run's
+-- commit and its job's name; no row when the run no longer runs.
+-- name: KeepRunPodWait :one
+UPDATE job_runs r SET lease_until = sqlc.narg(retry_at)::timestamptz, reason = @reason, start_failed_at = sqlc.narg(since)::timestamptz,
+    start_attempt_count = 0, start_error = @error,
+    start_stalled_at = CASE WHEN @stalled::boolean THEN coalesce(r.start_stalled_at, now()) END
+FROM jobs j
+WHERE r.id = @id AND r.state = 'running' AND j.principal_id = r.job_id
 RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name;
 
 -- InsertRunToken records a run's token, replacing the one a controller that failed partway made.
@@ -84,13 +107,13 @@ WHERE r.id = t.run_id AND (r.state NOT IN ('queued', 'running') OR t.expires_at 
 
 -- RunningRuns lists the runs of pods and scripts that run, with what the controller follows each by.
 -- name: RunningRuns :many
-SELECT id, org_id, repo_id, number, started_at, definition FROM job_runs
+SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at FROM job_runs
 WHERE state = 'running' AND definition -> 'webhook' IS NULL AND definition -> 'agent' IS NULL
 ORDER BY started_at;
 
 -- RunningWebhookRuns lists the webhook runs that run, waiting for their receivers to report.
 -- name: RunningWebhookRuns :many
-SELECT id, org_id, repo_id, number, started_at, definition FROM job_runs
+SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at FROM job_runs
 WHERE state = 'running' AND definition -> 'webhook' IS NOT NULL
 ORDER BY started_at;
 
@@ -105,6 +128,10 @@ SELECT id FROM organizations WHERE id = ANY(@ids::uuid[]);
 -- RepositoriesLeft answers which of ids are repositories still.
 -- name: RepositoriesLeft :many
 SELECT id FROM repositories WHERE id = ANY(@ids::uuid[]);
+
+-- RunListed reports whether a repository's run is there still.
+-- name: RunListed :one
+SELECT EXISTS (SELECT 1 FROM job_runs WHERE id = @run_id AND repo_id = @repo_id);
 
 -- name: DeleteRunSteps :exec
 DELETE FROM job_run_steps WHERE run_id = $1;

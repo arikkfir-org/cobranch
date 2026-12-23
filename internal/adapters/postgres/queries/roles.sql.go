@@ -12,6 +12,26 @@ import (
 	"github.com/google/uuid"
 )
 
+const agentMissesOrganization = `-- name: AgentMissesOrganization :one
+SELECT EXISTS (
+    SELECT FROM agents a
+    WHERE a.org_id = $1::uuid AND NOT EXISTS (
+        SELECT FROM grants g JOIN roles r ON r.id = g.role_id
+        WHERE g.principal_id = a.principal_id AND g.scope = 'organization' AND g.scope_id = a.org_id
+            AND 'org.read' = ANY (r.permissions)
+    )
+)
+`
+
+// AgentMissesOrganization says whether one of the organization's agents holds no role there that reads the
+// organization.
+func (q *Queries) AgentMissesOrganization(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, agentMissesOrganization, orgID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const cancelInvitationsOfRole = `-- name: CancelInvitationsOfRole :many
 UPDATE invitations SET state = 'cancelled', decided_at = $1, decided_by = $2
 WHERE org_id = $3 AND role_id = $4 AND state = 'pending' RETURNING id, email

@@ -16,6 +16,39 @@ import (
 	"github.com/google/uuid"
 )
 
+// Description is the resolver for the description field.
+func (r *archivedBranchResolver) Description(ctx context.Context, obj *ArchivedBranch) (*BranchDescription, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	branchID, err := parseID(ctx, obj.ID, "branch")
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.Code.ArchivedDescription(ctx, v.User, obj.repoID, branchID)
+	if err != nil {
+		return nil, codeFail(ctx, err, "reading the archived branch's description")
+	}
+	return branchDescription(d), nil
+}
+
+// Description is the resolver for the description field.
+func (r *branchResolver) Description(ctx context.Context, obj *Branch) (*BranchDescription, error) {
+	if obj.Base == nil {
+		return nil, nil
+	}
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.Code.Description(ctx, v.User, obj.repoID, obj.Name)
+	if err != nil {
+		return nil, codeFail(ctx, err, "reading the branch's description")
+	}
+	return branchDescription(d), nil
+}
+
 // SetAnnotation is the resolver for the setAnnotation field.
 func (r *mutationResolver) SetAnnotation(ctx context.Context, repositoryID string, sha string, name string, input AnnotationInput, expectedVersion *int) (*Annotation, error) {
 	v, repoID, err := codeRepo(ctx, repositoryID)
@@ -131,7 +164,11 @@ func (r *mutationResolver) SubmitReview(ctx context.Context, repositoryID string
 	if err != nil {
 		return nil, err
 	}
-	submitted, err := r.Code.SubmitReview(ctx, v, repoID, sha, reviewInput(input))
+	in, err := reviewInput(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	submitted, err := r.Code.SubmitReview(ctx, v, repoID, sha, in)
 	if err != nil {
 		return nil, fail(ctx, err, "commit", "submitting the review")
 	}
@@ -139,16 +176,22 @@ func (r *mutationResolver) SubmitReview(ctx context.Context, repositoryID string
 }
 
 // RequestReview is the resolver for the requestReview field.
-func (r *mutationResolver) RequestReview(ctx context.Context, repositoryID string, branch string) (*AIReview, error) {
+func (r *mutationResolver) RequestReview(ctx context.Context, repositoryID string, branch string, agent *string) (*ReviewTask, error) {
 	v, repoID, err := codeRepo(ctx, repositoryID)
 	if err != nil {
 		return nil, err
 	}
-	requested, err := r.Code.RequestReview(ctx, v, repoID, branch)
+	requested, err := r.Code.RequestReview(ctx, v, repoID, branch, orEmpty(agent))
+	if errors.Is(err, code.ErrNoReviewAgent) {
+		return nil, refuse(ctx, notFound, "agent.not_found", "no agent of the repository's or its organization's has that name")
+	}
+	if errors.Is(err, code.ErrSeveralReviewAgents) {
+		return nil, refuse(ctx, badUserInput, "review.agent_required", "several agents review this branch: name one")
+	}
 	if err != nil {
 		return nil, fail(ctx, err, "branch", "requesting a review")
 	}
-	return aiReview(requested), nil
+	return reviewTask(requested), nil
 }
 
 // UpdateViewedFiles is the resolver for the updateViewedFiles field.
@@ -166,6 +209,66 @@ func (r *mutationResolver) UpdateViewedFiles(ctx context.Context, repositoryID s
 		return nil, viewedFail(ctx, err, "changing the Viewed marks")
 	}
 	return viewedFiles(marks), nil
+}
+
+// DescribeBranch is the resolver for the describeBranch field.
+func (r *mutationResolver) DescribeBranch(ctx context.Context, repositoryID string, branch string, description string, expectedVersion *int) (*BranchDescription, error) {
+	v, repoID, err := codeRepo(ctx, repositoryID)
+	if err != nil {
+		return nil, err
+	}
+	version := code.AnyDescription
+	if expectedVersion != nil {
+		if *expectedVersion < 0 {
+			return nil, refuse(ctx, badUserInput, "version.invalid", "expectedVersion is a description's version, 0 or more")
+		}
+		version = int64(*expectedVersion)
+	}
+	d, err := r.Code.Describe(ctx, v, repoID, branch, version, description)
+	if errors.Is(err, code.ErrDescriptionChanged) {
+		return nil, refuse(ctx, conflict, "precondition.failed", "the branch's description changed since it was read: read it again")
+	}
+	if err != nil {
+		return nil, fail(ctx, err, "branch", "describing the branch")
+	}
+	return branchDescription(d), nil
+}
+
+// EnableAutoMerge is the resolver for the enableAutoMerge field.
+func (r *mutationResolver) EnableAutoMerge(ctx context.Context, repositoryID string, branch string, method *MergeMethod, expectedVersion *int) (*AutoMerge, error) {
+	v, repoID, err := codeRepo(ctx, repositoryID)
+	if err != nil {
+		return nil, err
+	}
+	version, err := autoMergeVersion(ctx, expectedVersion, 0)
+	if err != nil {
+		return nil, err
+	}
+	var in code.MergeMethod
+	if method != nil {
+		in = mergeMethods[*method]
+	}
+	am, _, err := r.Code.EnableAutoMerge(ctx, v, repoID, branch, version, in)
+	if err != nil {
+		return nil, autoMergeFail(ctx, err, "turning auto-merge on")
+	}
+	return autoMerge(am), nil
+}
+
+// DisableAutoMerge is the resolver for the disableAutoMerge field.
+func (r *mutationResolver) DisableAutoMerge(ctx context.Context, repositoryID string, branch string, expectedVersion *int) (bool, error) {
+	v, repoID, err := codeRepo(ctx, repositoryID)
+	if err != nil {
+		return false, err
+	}
+	version, err := autoMergeVersion(ctx, expectedVersion, code.AnyAutoMerge)
+	if err != nil {
+		return false, err
+	}
+	if err := r.Code.DisableAutoMerge(ctx, v, repoID, branch, version); err != nil {
+		return false, autoMergeFail(ctx, err, "turning auto-merge off")
+	}
+	return true, nil
 }
 
 // Attention is the resolver for the attention field.
@@ -222,6 +325,15 @@ func (r *repositoryResolver) Branch(ctx context.Context, obj *Repository, name s
 	}
 	out := branch(b)
 	return out, out.of(ctx, obj)
+}
+
+// MergeQueue is the resolver for the mergeQueue field.
+func (r *repositoryResolver) MergeQueue(ctx context.Context, obj *Repository) (*MergeQueue, error) {
+	queue, err := resolveRepo(ctx, obj, r.Code.MergeQueue, "reading the merge queue")
+	if err != nil {
+		return nil, err
+	}
+	return mergeQueue(queue), nil
 }
 
 // ArchivedBranches is the resolver for the archivedBranches field.
@@ -445,13 +557,33 @@ func (r *repositoryResolver) Blame(ctx context.Context, obj *Repository, ref str
 	return blameOf(blame), nil
 }
 
-// BranchDiff is the resolver for the branchDiff field.
-func (r *repositoryResolver) BranchDiff(ctx context.Context, obj *Repository, name string) (*Diff, error) {
+// MarkdownDiff is the resolver for the markdownDiff field.
+func (r *repositoryResolver) MarkdownDiff(ctx context.Context, obj *Repository, base *string, head string, oldPath *string, path string) (*MarkdownDiff, error) {
 	v, repoID, err := repoOf(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
-	d, err := r.Code.BranchDiff(ctx, v, repoID, name)
+	d, err := r.Code.MarkdownDiff(ctx, v, repoID, orEmpty(base), head, orEmpty(oldPath), path)
+	if err != nil {
+		return nil, codeFail(ctx, err, "reading the file's rendered change")
+	}
+	out := &MarkdownDiff{Path: d.Path, OldPath: d.OldPath, HTML: d.HTML, Changed: d.Changed}
+	if d.Base != "" {
+		out.BaseSha = &d.Base
+	}
+	if d.Head != "" {
+		out.HeadSha = &d.Head
+	}
+	return out, nil
+}
+
+// BranchDiff is the resolver for the branchDiff field.
+func (r *repositoryResolver) BranchDiff(ctx context.Context, obj *Repository, name string, whitespace DiffWhitespace) (*Diff, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.Code.BranchDiff(ctx, v, repoID, name, code.DiffFilter{WhitespaceIgnored: whitespace == DiffWhitespaceIgnore})
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil
@@ -479,7 +611,7 @@ func (r *repositoryResolver) BranchDiffCounts(ctx context.Context, obj *Reposito
 }
 
 // ArchivedBranchDiff is the resolver for the archivedBranchDiff field.
-func (r *repositoryResolver) ArchivedBranchDiff(ctx context.Context, obj *Repository, id string) (*Diff, error) {
+func (r *repositoryResolver) ArchivedBranchDiff(ctx context.Context, obj *Repository, id string, whitespace DiffWhitespace) (*Diff, error) {
 	v, repoID, err := repoOf(ctx, obj)
 	if err != nil {
 		return nil, err
@@ -488,7 +620,7 @@ func (r *repositoryResolver) ArchivedBranchDiff(ctx context.Context, obj *Reposi
 	if err != nil {
 		return nil, nil
 	}
-	d, err := r.Code.ArchivedBranchDiff(ctx, v, repoID, branchID)
+	d, err := r.Code.ArchivedBranchDiff(ctx, v, repoID, branchID, code.DiffFilter{WhitespaceIgnored: whitespace == DiffWhitespaceIgnore})
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil
@@ -520,12 +652,12 @@ func (r *repositoryResolver) ArchivedBranchDiffCounts(ctx context.Context, obj *
 }
 
 // CommitDiff is the resolver for the commitDiff field.
-func (r *repositoryResolver) CommitDiff(ctx context.Context, obj *Repository, sha string) (*Diff, error) {
+func (r *repositoryResolver) CommitDiff(ctx context.Context, obj *Repository, sha string, whitespace DiffWhitespace) (*Diff, error) {
 	v, repoID, err := repoOf(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
-	d, err := r.Code.CommitDiff(ctx, v, repoID, sha)
+	d, err := r.Code.CommitDiff(ctx, v, repoID, sha, code.DiffFilter{WhitespaceIgnored: whitespace == DiffWhitespaceIgnore})
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil

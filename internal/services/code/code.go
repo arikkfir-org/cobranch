@@ -3,8 +3,8 @@
 // annotations principals set on its commits, and each branch's status as a request to merge. It knows nothing of
 // HTTP, Git's protocol or PostgreSQL: adapters bring those through its port, Store, and every permission check goes
 // through sign-in's authorizer
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "The Console", and
-// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Annotations" and "Branch
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "The Console", and
+// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Annotations" and "Branch
 // status").
 package code
 
@@ -23,6 +23,8 @@ import (
 type Principal struct {
 	ID          uuid.UUID
 	DisplayName string
+	// Username is its username; empty for one that holds none, such as a user with no login or a job.
+	Username string
 }
 
 // Person is a commit's author or committer as the commit writes them, with the zone their time was written in, such
@@ -57,7 +59,7 @@ type Commit struct {
 
 // CommitBranch is the branch that brought a commit: the one the push that first brought the commit brought it to, by
 // its ID, which outlives its name, with the name it has or had and whether it is archived
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Finding archived
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Finding archived
 // work"). A live one is read by its name, an archived one by its ID.
 type CommitBranch struct {
 	ID       uuid.UUID
@@ -101,8 +103,8 @@ type Branch struct {
 	// SettingsError is why the /cobranch.yaml at its head doesn't parse, with the line at fault: its jobs run nothing
 	// until it does. "" when it parses, or there is none.
 	SettingsError string
-	// AIReview is the AI reviewer's latest task for its head; nil when there is none, and for the default branch.
-	AIReview *AIReview
+	// ReviewTasks are each agent's latest review task for its head, by the agents' names.
+	ReviewTasks []ReviewTask
 	// ManualJobs are the jobs the /cobranch.yaml at its head declares with a manual trigger, which a member starts on
 	// it, by name.
 	ManualJobs []string
@@ -110,6 +112,14 @@ type Branch struct {
 	// nil when the policy archives nothing. Nil when the policy doesn't apply: for the default branch, one main's
 	// /cobranch.yaml names under branches, and every branch while main's file doesn't parse.
 	ArchivePolicy *ArchivePolicy
+	// Description is what it says of itself, rendered, which only reading one branch answers; the default branch has
+	// none.
+	Description BranchDescription
+	// AutoMerge is its auto-merge while it is on; nil while it is off, and for a visitor, who reads none.
+	AutoMerge *AutoMerge
+	// AutoMergeEnded is why and when its auto-merge last went off, until it is turned on again; nil when it never
+	// went off, and for a visitor.
+	AutoMergeEnded *AutoMergeEnded
 }
 
 // Merge is a merge of a branch into its base that a push made: the head it brought in, the base's tip it was made

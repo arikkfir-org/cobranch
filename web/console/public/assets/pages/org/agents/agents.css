@@ -34,6 +34,13 @@ a.agent-task:hover { background: var(--color-bg-hover); }
 .agent-facts .fact-label { width: 88px; font: var(--text-caption); }
 .agent-facts .fact-value { overflow-wrap: anywhere; }
 .fact-row-clamp { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; white-space: pre-line; }
+/* An agent's Activity cuts each event to three lines, its line breaks folded into spaces. */
+.agent-activity .fact-row-clamp { -webkit-line-clamp: 3; white-space: normal; }
+/* A summary's rendered Markdown runs on as one paragraph there, its pictures and diagrams left to the task's page. */
+.agent-activity .fact-row-clamp :is(p, ul, ol, li, blockquote, pre, table, thead, tbody, tr, th, td, h1, h2, h3, h4, h5, h6) {
+  display: inline; margin: 0; padding: 0; border: 0; background: none; font: inherit;
+}
+.agent-activity .fact-row-clamp :is(img, iframe, hr, input) { display: none; }
 .fact-row-danger { color: var(--color-status-danger-fg); }
 
 /* An event's icon, in its tone. */
@@ -46,7 +53,7 @@ a.agent-task:hover { background: var(--color-bg-hover); }
 .table td a.agents-agent:hover .cell-two-lines > :first-child { text-decoration: underline; }
 
 /* Agents · Activity: the agent, the event with its icon, and the task, a link. */
-.activity-agent, .activity-event { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.activity-event { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 .activity-event > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 480px; }
 .table td a.activity-task { color: var(--color-fg-link); }
 
@@ -106,6 +113,9 @@ summary.task-step:hover { background: var(--color-bg-hover); }
 .task-step-note { color: var(--color-fg-muted); font: var(--text-caption); }
 .task-step-note.tone-danger { color: var(--tone-fg); }
 .task-step-body { color: var(--color-fg-default); font: var(--text-body-small); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A step's rendered Markdown wraps as the chat's messages do, not as the raw text's lines. */
+.task-step-markdown { white-space: normal; }
+.task-step-markdown ul { list-style-type: disc; }
 .task-step-code { color: var(--color-fg-default); font: var(--text-code-small); overflow-wrap: anywhere; }
 details[open] > summary.task-step { padding-bottom: var(--space-8); }
 .task-step-more {
@@ -118,10 +128,9 @@ details[open] > summary.task-step { padding-bottom: var(--space-8); }
 }
 .task-step-cut { color: var(--color-fg-muted); font: var(--text-caption); }
 
-/* A task's facts: its agent and its assigner with their avatars. */
-.task-fact-who { display: inline-flex; align-items: center; gap: var(--space-6); }
-.agent-facts a { color: var(--color-fg-default); text-decoration: none; }
-.agent-facts a:hover { text-decoration: underline; }
+/* A task's facts: its run, branch or repository, beside its agent and its assigner (Principal). */
+.agent-facts a:not(.principal) { color: var(--color-fg-default); text-decoration: none; }
+.agent-facts a:not(.principal):hover { text-decoration: underline; }
 
 /* What a task spent (Spend): a Meter of it against the cap, then its counts, each a key over the row's width and its
    value in code type. */

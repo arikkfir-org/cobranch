@@ -12,7 +12,8 @@
   <meta name="color-scheme" content="light dark">
   <!-- The Back-office: where an installation's administrators run it, through the Admin API at the URL config.json
        names (docs/cobranch/designs/back-office). Its pages: the organizations (search, create one for a user, enter
-       one, set its own limits), the users and the installation's settings, its limits among them. Sign-in is the Auth server's, at the other URL config.json names, and returns here. The
+       one, set its own limits), the users, what can't start, the identity providers, the ID token keys, the model catalog and the
+       installation's settings, its limits among them. Sign-in is the Auth server's, at the other URL config.json names, and returns here. The
        design system's tokens, typefaces and marks (docs/cobranch/designs/design-system), the Console's own files, which
        the image takes from it; their theme follows the system's. Caddy serves this page for every path, its root
        written in, and it routes on the path. -->
@@ -147,6 +148,9 @@
     .size { display: grid; grid-template-columns: 1fr auto; gap: var(--space-8); }
     .size select { width: auto; }
     tr.entering td { background: var(--color-bg-selected); }
+    table.facts th { width: 176px; }
+    table.counts th + th { width: 200px; }
+    .row .grow { flex: 1; }
   </style>
 </head>
 <body class="centered">
@@ -190,6 +194,7 @@
       return el;
     };
     const when = (at) => new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" });
+    const whenExactly = (at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
     // bytes writes n bytes in binary units, as the chart's values write sizes, rounded down: 1 GiB, 980 MiB, 2.5 KiB.
     const bytes = (n) => {
       const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
@@ -219,8 +224,8 @@
       history[replace ? "replaceState" : "pushState"](null, "", base + path.replace(/^\//, ""));
       render();
     }
-    // route is the page's path under the Back-office's root: "" for its home, the organizations, "users", "providers" or
-    // "settings".
+    // route is the page's path under the Back-office's root: "" for its home, the organizations, "users", "starts", "providers",
+    // "id-tokens", "models" or "settings".
     const route = () => location.pathname.slice(base.length).replace(/\/$/, "");
     window.addEventListener("popstate", render);
     document.addEventListener("click", (e) => {
@@ -255,9 +260,9 @@
           h("div", { class: "buttons" }, h("a", { class: "button", href: config.consoleURL }, "Open the Console"), h("button", { class: "button", type: "button", onclick: signOut }, "Sign out")));
       }
       const page = route();
-      if (!["", "users", "providers", "settings"].includes(page)) return go("/", true);
-      const pages = [["", "Organizations", "installation.manage"], ["users", "Users", "installation.users.manage"], ["providers", "Identity providers", "installation.manage"],
-        ["settings", "Settings", "installation.manage"]].filter(([, , p]) => can(p));
+      if (!["", "users", "starts", "providers", "id-tokens", "models", "settings"].includes(page)) return go("/", true);
+      const pages = [["", "Organizations", "installation.manage"], ["users", "Users", "installation.users.manage"], ["starts", "Can't start", "installation.manage"], ["providers", "Identity providers", "installation.manage"],
+        ["id-tokens", "ID tokens", "installation.manage"], ["models", "Models", "installation.manage"], ["settings", "Settings", "installation.manage"]].filter(([, , p]) => can(p));
       if (!pages.some(([p]) => p === page)) return go("/" + pages[0][0], true);
       const bar = h("header", { class: "bar" }, h("a", { class: "brand", href: base, "data-nav": "" }, logo(), h("span", { class: "tag" }, "Back-office")),
         h("nav", {}, pages.map(([p, label]) => h("a", { href: base + p, "data-nav": "", class: p === page ? "current" : "" }, label))),
@@ -266,7 +271,7 @@
       const main = h("main", { class: "page" });
       document.body.className = "";
       app.replaceChildren(bar, main);
-      return ({ users: showUsers, providers: showProviders, settings: showSettings }[page] || showOrganizations)(main);
+      return ({ users: showUsers, starts: showStartProblems, providers: showProviders, "id-tokens": showIDTokenKeys, models: showModels, settings: showSettings }[page] || showOrganizations)(main);
     }
 
     // showSignIn offers the installation's providers and, while seeding is on, its demo users; each returns here.
@@ -296,7 +301,9 @@
 
     // list draws a searchable, paged list into panel: rows renders one item, and the More button fetches the page
     // the last one's Link names.
-    function list({ path, key, head, row, placeholder }) {
+    // list is a table of the Admin API's list at path, a page at a time, searched when placeholder says by what;
+    // empty is what it says when it holds nothing.
+    function list({ path, key, head, row, placeholder, empty = "Nothing matches." }) {
       const error = h("p", { class: "alert", hidden: true });
       const body = h("tbody");
       const more = h("button", { class: "button", type: "button", hidden: true }, "More");
@@ -306,7 +313,7 @@
       const load = (url, append) => api("GET", url).then(({ data, next: n }) => {
         if (!append) body.replaceChildren();
         body.append(...data[key].map(row));
-        if (!data[key].length && !append) body.append(h("tr", {}, h("td", { colspan: head.length }, h("p", {}, "Nothing matches."))));
+        if (!data[key].length && !append) body.append(h("tr", {}, h("td", { colspan: head.length }, h("p", {}, empty))));
         next = n;
         more.hidden = !n;
         error.hidden = true;
@@ -317,7 +324,7 @@
         return load(path + (q.value ? "?" + new URLSearchParams({ q: q.value }) : ""), false);
       };
       const panel = h("section", { class: "panel" },
-        h("form", { class: "search", onsubmit: (e) => { e.preventDefault(); search(); } }, h("label", {}, "Search", q), h("button", { class: "button", type: "submit" }, "Search")),
+        placeholder ? h("form", { class: "search", onsubmit: (e) => { e.preventDefault(); search(); } }, h("label", {}, "Search", q), h("button", { class: "button", type: "submit" }, "Search")) : null,
         error, h("table", {}, h("thead", {}, h("tr", {}, head.map((t) => h("th", {}, t)))), body), h("div", {}, more));
       search();
       return { panel, reload: search };
@@ -334,7 +341,7 @@
             .catch((err) => { error.textContent = err.message; error.hidden = false; });
         } }, h("label", {}, "Why you enter " + o.name, h("span", {}, "You become one of its Owners. Its Owners read this reason in its audit trail."), reason), error,
           h("div", {}, h("button", { class: "button primary", type: "submit" }, "Enter " + o.name), " ", h("button", { class: "button", type: "button", onclick: () => form.closest("tr").remove() }, "Cancel")));
-        tr.after(h("tr", { class: "entering" }, h("td", { colspan: 7 }, form)));
+        tr.after(h("tr", { class: "entering" }, h("td", { colspan: 8 }, form)));
         reason.focus();
       };
       // setLimits reads the organization's limits, for their ETag, and opens a form under its row that sets its own,
@@ -342,21 +349,23 @@
       const setLimits = (o, tr) => api("GET", "/orgs/" + encodeURIComponent(o.slug) + "/limits").then(({ data, etag }) => {
         const repositories = h("input", { type: "number", min: 0, step: 1, value: data.repositories.own ?? "", placeholder: String(data.repositories.installation) });
         const gitData = sizeField(data.gitData.own ?? null);
+        const runArtifacts = sizeField(data.runArtifacts.own ?? null);
         const error = h("p", { class: "alert", hidden: true });
         const form = h("form", { onsubmit: (e) => {
           e.preventDefault();
-          const change = { repositories: repositories.value === "" ? null : Number(repositories.value), gitData: gitData.value() };
+          const change = { repositories: repositories.value === "" ? null : Number(repositories.value), gitData: gitData.value(), runArtifacts: runArtifacts.value() };
           api("PATCH", "/orgs/" + encodeURIComponent(o.slug) + "/limits", change, { "If-Match": etag }).then(() => orgs.reload()).catch((err) => {
             error.textContent = err.status === 412 ? "Someone changed its limits, or the installation's, while you had them open. Open them again." : err.message;
             error.hidden = false;
           });
         } }, h("p", {}, o.name + "'s own limits win over the installation's. Leave one empty to take the installation's; 0 caps nothing. Its Owners see the change in its audit trail."),
           h("label", {}, "Repositories", h("span", {}, "The installation's: " + limit(data.repositories.installation, number) + "."), repositories),
-          h("label", {}, "Git data", h("span", {}, "The installation's: " + limit(data.gitData.installation, bytes) + "."), gitData.el), error,
+          h("label", {}, "Git data", h("span", {}, "The installation's: " + limit(data.gitData.installation, bytes) + "."), gitData.el),
+          h("label", {}, "Run artifacts", h("span", {}, "The installation's: " + limit(data.runArtifacts.installation, bytes) + "."), runArtifacts.el), error,
           h("div", {}, h("button", { class: "button primary", type: "submit" }, "Save"), " ", h("button", { class: "button", type: "button", onclick: () => form.closest("tr").remove() }, "Cancel")));
-        tr.after(h("tr", { class: "entering" }, h("td", { colspan: 7 }, form)));
+        tr.after(h("tr", { class: "entering" }, h("td", { colspan: 8 }, form)));
         repositories.focus();
-      }).catch((err) => tr.after(h("tr", { class: "entering" }, h("td", { colspan: 7 }, h("div", { class: "row" }, h("p", { class: "alert" }, err.message),
+      }).catch((err) => tr.after(h("tr", { class: "entering" }, h("td", { colspan: 8 }, h("div", { class: "row" }, h("p", { class: "alert" }, err.message),
         h("button", { class: "button small", type: "button", onclick: (e) => e.target.closest("tr").remove() }, "Close"))))));
       // usage writes what an organization takes against its limit, with fmt.
       const usage = (u, fmt) => h("td", { class: "number" }, fmt(u.amount), h("span", { class: "muted" }, u.limit ? " of " + fmt(u.limit) : " (no limit)"),
@@ -365,12 +374,12 @@
       const row = (o) => {
         const tr = h("tr", {}, h("td", {}, h("strong", {}, o.name), o.visibility === "public" ? [" ", h("span", { class: "chip", title: "Everyone sees it while the installation allows public access." }, "public")] : null),
           h("td", {}, h("code", {}, o.slug)), h("td", { class: "number" }, String(o.members)),
-          usage(o.repositories, number), usage(o.gitData, bytes), h("td", {}, when(o.createdAt)), h("td", { class: "actions" }));
+          usage(o.repositories, number), usage(o.gitData, bytes), usage(o.runArtifacts, bytes), h("td", {}, when(o.createdAt)), h("td", { class: "actions" }));
         tr.lastChild.append(h("button", { class: "button small", type: "button", onclick: open(setLimits, o, tr) }, "Limits"), " ",
           h("button", { class: "button small", type: "button", onclick: open(enter, o, tr) }, "Enter"));
         return tr;
       };
-      const orgs = list({ path: "/orgs", key: "organizations", head: ["Name", "Slug", "Members", "Repositories", "Git data", "Created", ""], row, placeholder: "A slug or a name" });
+      const orgs = list({ path: "/orgs", key: "organizations", head: ["Name", "Slug", "Members", "Repositories", "Git data", "Run artifacts", "Created", ""], row, placeholder: "A slug or a name" });
       const sections = [h("h1", {}, "Organizations"), orgs.panel];
       if (can("orgs.create") && can("installation.users.manage")) {
         const name = h("input", { required: true, placeholder: "Acme" });
@@ -407,6 +416,25 @@
         h("td", {}, when(u.lastSignInAt)), h("td", {}, when(u.createdAt)));
       const users = list({ path: "/users", key: "users", head: ["User", "Emails", "Signs in with", "Installation roles", "Organizations", "Last sign-in", "Signed up"], row, placeholder: "A name or an email" });
       main.append(h("h1", {}, "Users"), users.panel);
+    }
+
+    // showStartProblems lists what the controller tried and failed to start and tries again, in every organization,
+    // oldest first: each with what its members read and the error itself, which only this page shows
+    // (docs/cobranch/designs/jobs, "A start that fails").
+    function showStartProblems(main) {
+      const moment = (at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+      const subjects = { run: "Run", delivery: "Delivery", root: "Root", task: "Task" };
+      const row = (p) => h("tr", {},
+        h("td", {}, h("strong", {}, p.subject === "root" ? "Root " + p.name + " of delivery #" + p.number : subjects[p.subject] + " #" + p.number + " of " + p.name),
+          p.stalled ? h("span", { class: "chip", title: "It has failed, or its pod has waited, for ten minutes: its members' lists and events say so" }, "can't start") : null),
+        h("td", {}, p.organization + (p.repository ? "/" + p.repository : "")),
+        h("td", {}, h("div", {}, p.reason), h("div", { class: "muted" }, p.error)),
+        h("td", {}, moment(p.since)), h("td", { class: "number" }, p.attemptCount ? String(p.attemptCount) : "–"), h("td", {}, moment(p.retryAt)));
+      const starts = list({ path: "/start-problems", key: "startProblems", head: ["What", "Repository", "Its members read, and the error", "Since", "Tries", "Next try, or its end"], row,
+        empty: "Everything queued starts." });
+      main.append(h("h1", {}, "Can't start"),
+        h("p", { class: "muted" }, "Runs, deliveries and roots the controller tried and failed to start. Each stays queued and is tried again, 15 seconds after it first failed, then twice as long each time, up to an hour, until it starts or someone cancels it. A running run, root or agent's task whose pod the cluster hasn't started is listed too, with the cluster's message and no tries: the cluster starts it once it can, and its timeout fails it at the time shown."),
+        starts.panel);
     }
 
     // providerFields are a provider's inputs, filled from p when it has one: its client secret is never shown, and an
@@ -498,6 +526,103 @@
       load();
     }
 
+    // showIDTokenKeys lists the keys the organizations' issuers publish for verifying job runs' ID tokens, with which
+    // signs and when the next takes over, and replaces them all with one that signs at once, for a key that leaked.
+    function showIDTokenKeys(main) {
+      const notice = h("p", { class: "notice", hidden: true });
+      const error = h("p", { class: "alert", hidden: true });
+      const next = h("p", {});
+      const body = h("tbody");
+      const fail = (alertLine) => (err) => { alertLine.textContent = err.message; alertLine.hidden = false; };
+      const row = (k) => h("tr", {}, h("td", {}, h("code", {}, k.id)), h("td", {}, whenExactly(k.publishedAt)), h("td", {}, whenExactly(k.signsFrom)),
+        h("td", {}, h("span", { class: "chip" }, k.signing ? "signing" : new Date(k.signsFrom) > new Date() ? "waiting its turn" : "published until its tokens expire")));
+      const show = ({ keys, nextSignsFrom }) => {
+        body.replaceChildren(...(keys.length ? keys.map(row) : [h("tr", {}, h("td", { colspan: 4 },
+          h("p", {}, "No key yet. The controller makes the first within minutes on an installation that has a secrets key; one without issues no ID tokens.")))]));
+        next.textContent = nextSignsFrom ? "The next key starts signing on " + whenExactly(nextSignsFrom) + ". If you upload the keys to a cloud that can't reach this installation, upload them again before then." : "";
+        next.hidden = !nextSignsFrom;
+      };
+      const replaceAlert = h("p", { class: "alert", hidden: true });
+      const confirm = h("form", { hidden: true, onsubmit: (e) => {
+        e.preventDefault();
+        replaceAlert.hidden = true;
+        api("POST", "/id-token-keys").then(({ data }) => {
+          show(data);
+          confirm.hidden = true;
+          start.hidden = false;
+          notice.textContent = "Replaced the keys. Job runs' next tokens are signed with the new one within a minute.";
+          notice.hidden = false;
+        }).catch(fail(replaceAlert));
+      } }, h("p", {}, "Replace every key with a new one now? Tokens the old keys signed stop verifying as clouds refresh this installation's keys, so jobs running now may fail to sign in to a cloud until they ask for a new token."),
+        h("div", {}, h("button", { class: "button primary", type: "submit" }, "Rotate now"), " ",
+          h("button", { class: "button", type: "button", onclick: () => { confirm.hidden = true; start.hidden = false; } }, "Cancel")));
+      const start = h("button", { class: "button danger", type: "button", onclick: () => { confirm.hidden = false; start.hidden = true; } }, "Rotate now…");
+      main.append(h("h1", {}, "ID tokens"),
+        h("section", { class: "panel" }, h("p", {}, "Job runs prove who they are to other clouds with ID tokens, which those clouds verify with these keys. Every organization's issuer publishes them, and the controller rotates them every 30 days."),
+          notice, error, next, h("table", {}, h("thead", {}, h("tr", {}, ["Key ID", "Published", "Signs from", ""].map((t) => h("th", {}, t)))), body)),
+        h("section", { class: "panel" }, h("h3", {}, "Replace a leaked key"),
+          h("p", {}, "Keys rotate by themselves. Rotate now only when a key may have leaked: it publishes a new key that signs at once and removes every other."),
+          replaceAlert, start, confirm));
+      api("GET", "/id-token-keys").then(({ data }) => show(data)).catch(fail(error));
+    }
+
+    // providerNames are the model providers' names as people write them, by Cobranch's name for each.
+    const providerNames = { anthropic: "Anthropic", deepseek: "DeepSeek", google: "Google", openai: "OpenAI", xai: "xAI" };
+
+    // showModels shows the installation's model catalog, read from LiteLLM's catalog file: where it syncs from, what
+    // it holds, its last failure and how many models of each provider it holds, and syncs it now.
+    function showModels(main) {
+      const notice = h("p", { class: "notice", hidden: true });
+      const error = h("p", { class: "alert", hidden: true });
+      const failure = h("p", { class: "alert", hidden: true });
+      const about = h("p", { class: "grow" });
+      const facts = h("tbody");
+      const body = h("tbody");
+      const total = (catalog) => catalog.providers.reduce((n, p) => n + p.listedCount + p.unlistedCount, 0);
+      const holds = (c) => !c.source ? "Nothing yet: the migrate Job seeds the catalog from its release's snapshot."
+        : c.source === "bundled" ? "This release's snapshot of LiteLLM's file, commit " + (c.liteLLMCommit || "").slice(0, 7) + ", as of " + whenExactly(c.syncedAt)
+        : c.source === c.url ? "LiteLLM's file as of " + whenExactly(c.syncedAt) : "The file at " + c.source + " as of " + whenExactly(c.syncedAt);
+      const fact = (key, value) => h("tr", {}, h("th", { scope: "row" }, key), h("td", {}, value));
+      const show = (c) => {
+        about.textContent = "Agents run on the models of this catalog, at what LiteLLM's catalog file says their tokens cost. " + (c.url
+          ? "Maintenance syncs it every hour; Sync now reads the file at once."
+          : "This installation syncs no catalog: its chart's models.catalog.url is empty, so the catalog stays on its release's snapshot.");
+        sync.hidden = !c.url;
+        facts.replaceChildren(...[c.url && fact("Syncs from", h("code", {}, c.url)), fact("Holds", holds(c))].filter(Boolean));
+        failure.textContent = c.failure ? "The last sync, on " + whenExactly(c.failedAt) + ", failed and changed nothing: " + c.failure : "";
+        failure.hidden = !c.failure;
+        body.replaceChildren(...(c.providers.length ? c.providers.map((p) => h("tr", {}, h("td", {}, providerNames[p.provider] || p.provider),
+          h("td", { class: "number" }, number(p.listedCount)), h("td", { class: "number" }, number(p.unlistedCount))))
+          : [h("tr", {}, h("td", { colspan: 3 }, h("p", {}, "The catalog holds no model yet.")))]));
+      };
+      const load = () => api("GET", "/model-catalog").then(({ data }) => show(data)).catch((err) => { error.textContent = err.message; error.hidden = false; });
+      const sync = h("button", { class: "button primary", type: "button", hidden: true, onclick: () => {
+        notice.hidden = true;
+        error.hidden = true;
+        sync.disabled = true;
+        sync.textContent = "Syncing…";
+        api("POST", "/model-catalog/sync").then(({ data }) => {
+          show(data);
+          notice.textContent = "Synced the catalog: it holds " + number(total(data)) + " models from LiteLLM's file as of " + whenExactly(data.syncedAt) + ".";
+          notice.hidden = false;
+        }).catch((err) => {
+          // A sync that failed recorded why, which the catalog's state shows.
+          if (err.code === "model_catalog.sync_failed") return load();
+          error.textContent = err.message;
+          error.hidden = false;
+        }).finally(() => {
+          sync.disabled = false;
+          sync.textContent = "Sync now";
+        });
+      } }, "Sync now");
+      main.append(h("h1", {}, "Models"),
+        h("section", { class: "panel" }, h("div", { class: "row" }, about, sync), notice, failure, error, h("table", { class: "facts" }, facts)),
+        h("section", { class: "panel" }, h("h3", {}, "Models by provider"),
+          h("table", { class: "counts" }, h("thead", {}, h("tr", {}, ["Provider", "Listed", "Dropped, kept for agents"].map((t) => h("th", {}, t)))), body),
+          h("p", { class: "muted" }, "A model LiteLLM's file drops stays, unlisted, while an agent runs on it, and goes once none does.")));
+      load();
+    }
+
     // showSettings shows the installation's settings and changes those the chart's values leave to it, from the ones
     // it read: when someone changed them meanwhile, the Admin API refuses the change (412) and the page reads them again.
     function showSettings(main) {
@@ -522,9 +647,11 @@
         // The limits, each locked where the values set it.
         const limits = [["organizationsPerUser", "Organizations per user", "Those a user creates for themselves. An administrator can create more for them here."],
           ["repositoriesPerOrganization", "Repositories per organization", "Unless the organization has a limit of its own."],
-          ["gitDataPerOrganization", "Git data per organization", "The packs its repositories store, unless it has a limit of its own."]].map(([name, label, help]) => {
+          ["gitDataPerOrganization", "Git data per organization", "The packs its repositories store, unless it has a limit of its own."],
+          ["runArtifactsPerOrganization", "Run artifacts per organization", "The archives its runs keep until they expire, unless it has a limit of its own."],
+          ["runArtifactsTotal", "Run artifacts in all", "The archives every organization's runs keep, together."]].map(([name, label, help]) => {
           const locked = s.locked.includes(name);
-          const field = name === "gitDataPerOrganization" ? sizeField(s[name], { required: true, disabled: locked })
+          const field = name !== "organizationsPerUser" && name !== "repositoriesPerOrganization" ? sizeField(s[name], { required: true, disabled: locked })
             : ((input) => ({ el: input, value: () => Number(input.value) }))(h("input", { type: "number", min: 0, step: 1, required: true, disabled: locked, value: s[name] }));
           return { name, locked, field, el: [h("label", {}, label, h("span", {}, help), field.el), lock(locked, "limits." + name)] };
         });

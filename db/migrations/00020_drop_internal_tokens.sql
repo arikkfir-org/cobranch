@@ -1,6 +1,6 @@
 -- The internal call reads as the viewer whose token the REST and GraphQL servers send on, and the Git server checks
 -- what that viewer may read, so the token both ends shared (00014_internal_tokens.sql) goes
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/code-browsing.md, "The internal call").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/code-browsing.mdx, "The internal call").
 -- A database migrated by a build of this change before it was renumbered past 00019_api_merges has dropped the table
 -- already and, at version 19, skipped 00019_api_merges: so this one drops the table only if it still exists, and
 -- applies 00019's constraint again, which only repeats it elsewhere.

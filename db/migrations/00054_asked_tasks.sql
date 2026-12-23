@@ -1,7 +1,7 @@
 -- Agents asked in chats: a message in any chat, a branch's, an issue's or a private conversation, may ask one of the
 -- organization's agents, which gives the agent a task that talks in the message's thread; a task asked in a person's
 -- private conversation is private, shown to its assigner alone
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/conversations.md, "Agents in every chat").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/conversations.mdx, "Agents in every chat").
 -- +goose Up
 INSERT INTO task_kinds (kind) VALUES ('chat'), ('issue_chat') ON CONFLICT DO NOTHING;
 

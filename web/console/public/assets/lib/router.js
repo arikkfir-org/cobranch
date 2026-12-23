@@ -1,14 +1,18 @@
 import { consolePages, orgPages, repoPages } from "./assets.js";
-import { showConsolePage, showOrganization } from "./organization.js";
+import { showConsolePage, showOrganization, showShellPage } from "./organization.js";
 import { inPreview, leavePreview, previewing } from "./preview.js";
-import { base, config, follows, me } from "./state.js";
+import { drawnProgress, startProgress } from "./progress.js";
+import { base, config, me, unfollow } from "./state.js";
+import { pagePending } from "./swap.js";
+import { showAuthorize } from "../pages/authorize.js";
 import { showHome } from "../pages/home.js";
+import * as person from "../pages/person.js";
 import { showSignIn } from "../pages/sign-in.js";
 import { showWelcome } from "../pages/welcome.js";
 
 // The Console's own paths, which no organization's slug is (orgs.ReservedSlugs), besides those of its pages in the
 // app shell (consolePages).
-const reserved = ["sign-in", "new", "join", "invitations", "me"];
+const reserved = ["sign-in", "new", "join", "invitations", "me", "authorize"];
 // go navigates within the Console; render draws the page for the path.
 export function go(path, replace) {
   history[replace ? "replaceState" : "pushState"](null, "", base + path.replace(/^\//, ""));
@@ -23,10 +27,12 @@ let drawing = 0;
 const views = [];
 // show draws the page for the path as a page view: timed from the browser's navigation start for the Console's
 // first load, from now for a move inside it. A move that starts while another is in flight, as a redirect does,
-// continues that one's wait. A page that fails to draw reports nothing.
+// continues that one's wait. A page that fails to draw reports nothing. A move inside the Console shows a line until
+// its page shows (lib/progress.js): the last render ends it, or the shell as it shows the page it still holds back.
 export function show(navigation) {
   const v = view || (view = { navigation, started: navigation === "load" ? 0 : performance.now(), reads: 0 });
   const n = ++drawing;
+  const move = navigation === "load" ? 0 : startProgress();
   let drawn;
   try {
     drawn = Promise.resolve(render());
@@ -35,13 +41,17 @@ export function show(navigation) {
   }
   drawn.then(() => {
     if (n !== drawing) return;
+    drawnProgress(move, pagePending());
     view = null;
     const durationMs = Math.round(performance.now() - v.started);
     if (durationMs > 600000) return; // a tab left in the background
     views.push({ page: pageOf(route()), navigation: v.navigation, durationMs, gitReads: v.reads });
     if (views.length >= 20) reportViews();
   }, (err) => {
-    if (n === drawing) view = null;
+    if (n === drawing) {
+      view = null;
+      drawnProgress(move, false);
+    }
     throw err;
   });
 }
@@ -53,9 +63,11 @@ export function countReads(r) {
 // pageOf names the page at the route's parts, as the REST API's page views do: by its module's view, a name or a
 // function of the parts after the page's own, or else organization. or repository. and the page's part of the route.
 function pageOf(parts) {
+  if (parts[0] === "authorize") return me || parts.length === 1 ? "authorize" : "sign-in";
   if (!me && !visitable(parts)) return "sign-in";
   const [org, page = "", sub = "", ...rest] = parts;
   const viewNameOf = (m, name, after = rest) => typeof m.view === "function" ? m.view(after) : m.view || name;
+  if (org && org.startsWith("@")) return person.view;
   if (consolePages.has(org)) return viewNameOf(consolePages.get(org), org, parts.slice(1));
   if (!org) return "home";
   if (reserved.includes(org)) return "welcome";
@@ -90,17 +102,20 @@ document.addEventListener("click", (e) => {
 });
 
 // visitable is whether the route is the Console's home or an organization's page, which a signed-out browser may
-// visit: the Console's other pages ask it to sign in, and so do a home (pages/home.js) and an organization
-// (lib/organization.js) that answer it nothing.
-const visitable = (parts) => parts.length === 0 || (parts[0] !== "new" && !consolePages.has(parts[0]) && !reserved.includes(parts[0]));
+// visit: the Console's other pages, a username's address among them, ask it to sign in, and so do a home
+// (pages/home.js) and an organization (lib/organization.js) that answer it nothing.
+const visitable = (parts) => parts.length === 0 || (parts[0] !== "new" && !parts[0].startsWith("@") && !consolePages.has(parts[0]) && !reserved.includes(parts[0]));
 
 export function render() {
-  follows(null);
+  unfollow();
   const parts = route();
   if (previewing() && !inPreview(parts)) return leavePreview();
+  if (parts[0] === "authorize") return showAuthorize(parts.slice(1));
   if (!me && !visitable(parts)) return showSignIn();
   if (parts.length === 0) return showHome();
   if (parts[0] === "new") return showWelcome();
+  // A username's address, /@username, which no organization's slug can be.
+  if (parts[0].startsWith("@")) return showShellPage(person, parts[0], [parts[0].slice(1)], person.draw);
   if (consolePages.has(parts[0])) return showConsolePage(parts[0], parts.slice(1));
   if (reserved.includes(parts[0])) return showWelcome();
   return showOrganization(parts[0], parts[1] || "", parts[2] || "", parts.slice(3));

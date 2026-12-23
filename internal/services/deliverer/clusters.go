@@ -15,14 +15,20 @@ const noKey = "this installation has no secrets key to open its secrets with"
 
 // open reaches env's cluster: this installation's own without a cluster, or the one the kubeconfig in the environment's
 // cluster secret reaches, which its target reads as a run's job reads its secrets. It answers why it can't when the
-// delivery should fail for it, saying so: an installation that delivers into no cluster of its own, a secret that is
-// gone or that the target may not read, or a kubeconfig the controller won't use.
+// delivery should fail for it, saying so: an installation that delivers a repository into no cluster of its own, a
+// secret that is gone or that the target may not read, or a kubeconfig the controller won't use.
 func (s *Service) open(ctx context.Context, env Environment) (Target, string, error) {
 	if env.Cluster == nil {
-		if s.target == nil {
+		// Only a repository the operator listed delivers into the installation's own cluster, as the account Cobranch
+		// makes in the environment's namespace.
+		if s.own == nil || !s.own.Lists(env.RepoID) {
 			return nil, noCluster, nil
 		}
-		return s.target, "", nil
+		target, err := s.own.Target(env)
+		if err != nil {
+			return nil, "", fmt.Errorf("reaching this installation's cluster for target %s: %w", env.Target, err)
+		}
+		return target, "", nil
 	}
 	id := *env.Cluster
 	if s.clusters == nil || s.secrets == nil {

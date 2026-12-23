@@ -1,8 +1,9 @@
 // Package render renders a delivery's planned roots, from a repository checked out on disk, into the Kubernetes
-// objects the controller applies: Helm charts as `helm template` would, kustomizations as `kustomize build` would,
-// with no plugins, and plain manifests as they are. It runs in a delivery's render pod, which `cobranch render`
-// starts, and on a developer's checkout, never in a workload that holds a cluster's credentials
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Roots and rendering").
+// objects the controller applies: kustomizations as `kustomize build` would, with no plugins, and plain manifests as
+// they are. A Helm root renders nothing: its pod installs its chart as a release, which LoadChart loads. It runs in a
+// delivery's pods, which `cobranch render` and `cobranch release` start, and on a developer's checkout, never in a
+// workload that holds a cluster's credentials
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Roots and rendering").
 package render
 
 import (
@@ -36,24 +37,17 @@ const MaxBytes = 16 << 20
 // object that isn't one.
 var ErrRender = errors.New("render failed")
 
-// Options are what rendering takes from the target cluster: its Kubernetes version, such as v1.33.4, and the API
-// versions it serves, beside those every cluster does, so that charts checking .Capabilities render as they would
-// install there. Empty, Helm's defaults stand.
-type Options struct {
-	KubeVersion string
-	APIVersions []string
-}
-
 // Object is one Kubernetes object a root renders, as its JSON decodes.
 type Object = map[string]any
 
 // Render renders plan's roots from the repository checked out at dir, in order, and returns their objects as one
-// YAML stream, each object a document. A render larger than MaxBytes is ErrRender.
-func Render(ctx context.Context, dir string, plan delivery.Plan, opts Options) ([]byte, error) {
+// YAML stream, each object a document; its Helm roots, which install as releases, add nothing. A render larger than
+// MaxBytes is ErrRender.
+func Render(ctx context.Context, dir string, plan delivery.Plan) ([]byte, error) {
 	ctx, span := tracer.Start(ctx, "render.Render", trace.WithAttributes(
 		attribute.String("cobranch.delivery.namespace", plan.Namespace), attribute.Int("cobranch.delivery.roots", len(plan.Roots))))
 	defer span.End()
-	out, err := render(ctx, dir, plan, opts)
+	out, err := render(ctx, dir, plan)
 	if err != nil {
 		span.SetStatus(codes.Error, err.Error())
 		span.RecordError(err)
@@ -62,23 +56,24 @@ func Render(ctx context.Context, dir string, plan delivery.Plan, opts Options) (
 }
 
 // render is Render without its span.
-func render(ctx context.Context, dir string, plan delivery.Plan, opts Options) ([]byte, error) {
-	// Absolute, so that every root's path, resolved the same way, starts with it: a delivery's pod names its checkout
-	// as ".", which resolves to itself and prefixes nothing.
-	repo, err := filepath.Abs(dir)
-	if err == nil {
-		repo, err = filepath.EvalSymlinks(repo)
-	}
+func render(ctx context.Context, dir string, plan delivery.Plan) ([]byte, error) {
+	repo, err := checkout(dir)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the checkout %s: %w", ErrRender, dir, err)
+		return nil, err
 	}
 	var buf bytes.Buffer
 	for _, root := range plan.Roots {
-		objects, err := renderRoot(ctx, repo, root, plan, opts)
+		if root.Kind == delivery.Helm {
+			continue
+		}
+		objects, err := renderRoot(ctx, repo, root, plan)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s root %s: %w", ErrRender, root.Kind, root.Path, err)
 		}
 		for _, o := range objects {
+			if err := markAdopting(o, root.Adopt); err != nil {
+				return nil, fmt.Errorf("%w: %s root %s: %w", ErrRender, root.Kind, root.Path, err)
+			}
 			doc, err := yaml.Marshal(o)
 			if err != nil {
 				return nil, fmt.Errorf("%w: %s root %s: encoding %s: %w", ErrRender, root.Kind, root.Path, describe(o), err)
@@ -93,16 +88,38 @@ func render(ctx context.Context, dir string, plan delivery.Plan, opts Options) (
 	return buf.Bytes(), nil
 }
 
-// renderRoot renders one root, by its kind, into its objects.
-func renderRoot(ctx context.Context, repo string, root delivery.PlannedRoot, plan delivery.Plan, opts Options) ([]Object, error) {
+// checkout is the repository checked out at dir, absolute, so that every root's path, resolved the same way, starts
+// with it: a delivery's pod names its checkout as ".", which resolves to itself and prefixes nothing.
+func checkout(dir string) (string, error) {
+	repo, err := filepath.Abs(dir)
+	if err == nil {
+		repo, err = filepath.EvalSymlinks(repo)
+	}
+	if err != nil {
+		return "", fmt.Errorf("%w: the checkout %s: %w", ErrRender, dir, err)
+	}
+	return repo, nil
+}
+
+// rootDir is the directory of root's path in repo, once it is one of the commit's and no link under it leads outside.
+func rootDir(repo string, root delivery.PlannedRoot) (string, error) {
 	dir, err := inside(repo, root.Path)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return nil, fmt.Errorf("%s is not a directory of the commit", root.Path)
+		return "", fmt.Errorf("%s is not a directory of the commit", root.Path)
 	}
 	if err := confined(repo, dir); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+// renderRoot renders one root, by its kind, into its objects.
+func renderRoot(ctx context.Context, repo string, root delivery.PlannedRoot, plan delivery.Plan) ([]Object, error) {
+	dir, err := rootDir(repo, root)
+	if err != nil {
 		return nil, err
 	}
 	var vars map[string]string
@@ -110,13 +127,30 @@ func renderRoot(ctx context.Context, repo string, root delivery.PlannedRoot, pla
 		vars = plan.Variables
 	}
 	switch root.Kind {
-	case delivery.Helm:
-		return renderChart(ctx, repo, dir, root, plan.Namespace, vars, opts)
 	case delivery.Kustomize:
 		return renderKustomization(ctx, dir, vars)
 	default:
 		return renderManifests(ctx, repo, dir, vars)
 	}
+}
+
+// markAdopting sets delivery.AdoptAnnotation on o when its root adopts, and refuses an object that carries it by
+// itself: only a root's adopt says so.
+func markAdopting(o Object, adopt bool) error {
+	metadata, _ := o["metadata"].(map[string]any) // check made sure every object has one
+	annotations, _ := metadata["annotations"].(map[string]any)
+	if _, set := annotations[delivery.AdoptAnnotation]; set {
+		return fmt.Errorf("%s sets annotation %s, which only a root's adopt sets", describe(o), delivery.AdoptAnnotation)
+	}
+	if !adopt || metadata == nil {
+		return nil
+	}
+	if annotations == nil {
+		annotations = map[string]any{}
+		metadata["annotations"] = annotations
+	}
+	annotations[delivery.AdoptAnnotation] = "true"
+	return nil
 }
 
 // inside is rel's path under repo once its links are followed, or an error when they lead outside repo.

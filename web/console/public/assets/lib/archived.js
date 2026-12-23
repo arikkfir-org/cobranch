@@ -1,11 +1,14 @@
 import { api, apiPage } from "./api.js";
+import { autoMergedFor, autoMergedHow } from "./automerge.js";
 import { branchBadge } from "./branches.js";
+import { copyBranchName } from "./code.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { field, input } from "./forms.js";
 import { fromNow, shortSHA, whenExactly } from "./format.js";
-import { icon, principalAvatar } from "./icons.js";
+import { icon } from "./icons.js";
 import { popover } from "./menu.js";
+import { principal, principalFace } from "./principal.js";
 import { go } from "./router.js";
 import { base, follows, me } from "./state.js";
 
@@ -191,20 +194,24 @@ function personFilter(org, current) {
 }
 
 // archivedMeta is the line under an archived branch's name in its row: who archived it and when, and who merged it,
-// or that it never merged.
+// or for whom it merged by itself, or that it never merged.
 function archivedMeta(b) {
-  const by = b.archivedBy ? " by " + b.archivedBy.displayName : "";
-  return "Archived" + by + " " + fromNow(b.archivedAt) + " · " + (b.merged ? "merged" + (b.merge && b.merge.by ? " by " + b.merge.by.displayName : "") : "never merged");
+  const by = b.archivedBy ? [" by ", principal(b.archivedBy)] : "";
+  const holder = autoMergedFor(b);
+  const merger = holder ? [" " + autoMergedHow(b) + ", for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "";
+  return ["Archived", by, " " + fromNow(b.archivedAt) + " · ", b.merged ? ["merged", merger] : "never merged"];
 }
 
 // archivedRow is an archived branch as an Archived branch row: its name, linking to its page, over who archived it and
 // when; Merged or Not merged; the avatar of who archived it; and Restore, for a viewer who may push to the repository.
+// Copy branch name follows the name.
 function archivedRow({ path, at, can }, b) {
   const meta = archivedMeta(b);
   return h("li", { class: "archived-branch-row" }, icon("archive"),
-    h("div", { class: "row-text" }, h("a", { class: "row-title", href: at.archived(b.id), "data-nav": "" }, b.name),
+    h("div", { class: "row-text" }, h("span", { class: "row-name" }, h("a", { class: "row-title", href: at.archived(b.id), "data-nav": "" }, b.name),
+      copyBranchName(b.name)),
       h("span", { class: "row-meta", title: "Archived " + whenExactly(b.archivedAt) }, meta)),
-    b.merged ? branchBadge("merged") : h("span", { class: "tag" }, "Not merged"), b.archivedBy ? principalAvatar(b.archivedBy) : null,
+    b.merged ? branchBadge("merged") : h("span", { class: "tag" }, "Not merged"), b.archivedBy ? principalFace(b.archivedBy) : null,
     can("repo.push") ? restoreButton(path, at, b) : null);
 }
 

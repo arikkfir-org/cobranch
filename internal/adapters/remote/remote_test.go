@@ -12,13 +12,17 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -308,11 +312,88 @@ func TestPrepareAndRelease(t *testing.T) {
 	}
 }
 
+// TestPrepareHandedOver refuses a namespace that is there and that Cobranch didn't make, saying how to hand it over,
+// and uses it, and deletes it on release, once the operator labelled it the environment's.
+func TestPrepareHandedOver(t *testing.T) {
+	t.Parallel()
+	needServer(t)
+	ctx := context.Background()
+	target, env := open(t, server), environment()
+	client, err := kubernetes.NewForConfig(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	namespaces := client.CoreV1().Namespaces()
+	if _, err := namespaces.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: env.Namespace}}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	handOver := "label it cobranch.dev/installation=acme and cobranch.dev/environment=" + env.ID.String()
+	if err := target.Prepare(ctx, env); !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), handOver) {
+		t.Errorf("Prepare(a namespace Cobranch didn't make) = %v, want refused, saying to %s", err, handOver)
+	}
+	if gone, err := target.Release(ctx, env); !gone || err != nil {
+		t.Errorf("Release(a namespace Cobranch didn't make) = %t, %v, want it left, counted gone", gone, err)
+	}
+	if err := open(t, stranger).Prepare(ctx, env); !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), "may neither read") {
+		t.Errorf("Prepare() as a stranger = %v, want refused: it can't tell whose the namespace is", err)
+	}
+	patch := fmt.Sprintf(`{"metadata":{"labels":{%q:"acme",%q:%q}}}`, cluster.InstallationLabel, cluster.EnvironmentLabel, env.ID)
+	if _, err := namespaces.Patch(ctx, env.Namespace, types.MergePatchType, []byte(patch), metav1.PatchOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := target.Prepare(ctx, env); err != nil {
+		t.Errorf("Prepare(a namespace handed over) = %v, want it used", err)
+	}
+	if gone, err := target.Release(ctx, env); gone || err != nil {
+		t.Errorf("Release(a namespace handed over) = %t, %v, want it deleting", gone, err)
+	}
+}
+
 func TestPrepareWithoutLeaveToMakeNamespaces(t *testing.T) {
 	t.Parallel()
 	needServer(t)
 	err := open(t, stranger).Prepare(context.Background(), environment())
-	if !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), "the kubeconfig may not make it") {
+	if !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), "the delivery's credentials may neither read namespace") {
 		t.Errorf("Prepare() as a stranger = %v, want refused", err)
+	}
+}
+
+// TestTargetAPI reaches the target's API server at its address, adding the target's credentials, or its
+// impersonation of an account, to each request that carries none.
+func TestTargetAPI(t *testing.T) {
+	tests := []struct {
+		name            string
+		impersonate     string
+		wantImpersonate string
+	}{
+		{name: "a kubeconfig's token"},
+		{name: "an account it impersonates", impersonate: "system:serviceaccount:shop:deliverer", wantImpersonate: "system:serviceaccount:shop:deliverer"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotAuthorization, gotImpersonate, gotPath string
+			api := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				gotAuthorization, gotImpersonate, gotPath = r.Header.Get("Authorization"), r.Header.Get("Impersonate-User"), r.URL.Path
+			}))
+			defer api.Close()
+			cfg := &rest.Config{Host: api.URL + "/clusters/c-1", BearerToken: "cluster-token", Impersonate: rest.ImpersonationConfig{UserName: tt.impersonate}}
+			target, err := remote.NewTarget(cfg, "cobranch")
+			if err != nil {
+				t.Fatal(err)
+			}
+			apiURL, transport := target.API()
+			r, err := http.NewRequestWithContext(context.Background(), http.MethodGet, apiURL.JoinPath("api", "v1").String(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := transport.RoundTrip(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			if gotAuthorization != "Bearer cluster-token" || gotImpersonate != tt.wantImpersonate || gotPath != "/clusters/c-1/api/v1" {
+				t.Errorf("the API server got %q, %q at %s, want the target's credentials at its address", gotAuthorization, gotImpersonate, gotPath)
+			}
+		})
 	}
 }

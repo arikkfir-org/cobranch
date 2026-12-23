@@ -51,7 +51,7 @@ func newBrowsed(t *testing.T) *browsed {
 		t.Fatal(err)
 	}
 	b := &browsed{stack: s, client: gitinternal.NewClient(base), internal: internal.URL, reader: s.token(gwen),
-		dir: clone(t, s.websiteURL(smart.URL, olivia))}
+		dir: clone(t, s.bypassURLOn(smart.URL))}
 	files := map[string]string{"README.md": "# Website\n", "docs/guide.md": "Read me.\n", "docs/with space ü.md": "Spaces\n",
 		"docs/*.md": "A star\n", "logo.png": "\x89PNG\r\n\x1a\n\x00\x01", "big.txt": strings.Repeat("x", code.MaxText+10), "bin/tool": "#!/bin/sh\n"}
 	for name, content := range files {

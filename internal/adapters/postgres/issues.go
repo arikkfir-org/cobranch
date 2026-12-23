@@ -194,6 +194,14 @@ func (s *IssueStore) Update(ctx context.Context, actor uuid.UUID, issue issues.I
 	return out, nil
 }
 
+// issueRepo is the ID of the repository issue is about; nil, which JSON writes as null, for none.
+func issueRepo(issue issues.Issue) *uuid.UUID {
+	if issue.Repository == nil {
+		return nil
+	}
+	return &issue.Repository.ID
+}
+
 // gone is why an issue's write found no row: issues.ErrNotFound when it was deleted, issues.ErrChanged when it is at
 // another version.
 func gone(ctx context.Context, q *queries.Queries, issue issues.Issue) error {
@@ -219,9 +227,10 @@ func (s *IssueStore) Delete(ctx context.Context, actor uuid.UUID, issue issues.I
 		if err := q.DeleteIssueEvents(ctx, &issue.ID); err != nil {
 			return fmt.Errorf("deleting the issue's activity: %w", err)
 		}
-		// Its subject is the organization's, not the issue's: the issue's activity went with it.
+		// Its subject is the organization's, not the issue's: the issue's activity went with it. Its repository is for
+		// the repository's webhooks.
 		return orgEvent(ctx, q, &issue.OrgID, actor, "issue.deleted", issue.OrgID,
-			map[string]any{"issue": issue.ID, "number": issue.Number, "title": issue.Title})
+			map[string]any{"issue": issue.ID, "number": issue.Number, "title": issue.Title, "repo": issueRepo(issue)})
 	})
 }
 
@@ -233,9 +242,9 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 	}
 	out := make([]issues.Event, 0, len(rows))
 	for _, r := range rows {
-		e := issues.Event{ID: r.ID, Kind: r.Kind, At: r.At}
+		e := issues.Event{ID: r.ID, Kind: r.Kind, At: r.At, App: auth.OAuthClient{ID: orEmpty(r.ClientID), Name: orEmpty(r.ClientName)}}
 		if r.ActorName != nil {
-			e.Actor = &issues.Principal{ID: r.ActorID, DisplayName: *r.ActorName}
+			e.Actor = &issues.Principal{ID: r.ActorID, DisplayName: *r.ActorName, Username: orEmpty(r.ActorUsername)}
 		}
 		var details struct {
 			Changes []change  `json:"changes"`
@@ -262,7 +271,7 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 	}
 	for _, t := range tasks {
 		e := issues.Event{ID: t.ID, Kind: "issue.task_started", At: t.StartedAt,
-			Actor: &issues.Principal{ID: t.AgentID, DisplayName: t.AgentName, IsAgent: true}, Task: &issues.EventTask{Number: t.Number}}
+			Actor: &issues.Principal{ID: t.AgentID, DisplayName: t.AgentName, Username: orEmpty(t.AgentUsername), IsAgent: true}, Task: &issues.EventTask{Number: t.Number}}
 		if t.RepoID != nil {
 			e.Task.RepoID = *t.RepoID
 		}
@@ -298,7 +307,7 @@ func (s *IssueStore) Assignee(ctx context.Context, orgID, principalID uuid.UUID)
 	if err != nil {
 		return issues.Principal{}, fmt.Errorf("finding the assignee: %w", err)
 	}
-	return issues.Principal{ID: row.ID, DisplayName: row.DisplayName, IsAgent: row.Kind == string(auth.KindAgent)}, nil
+	return issues.Principal{ID: row.ID, DisplayName: row.DisplayName, Username: orEmpty(row.Username), IsAgent: row.Kind == string(auth.KindAgent)}, nil
 }
 
 // Transact runs fn in one transaction that acts for actor, which the writes of the stores it calls with its context
@@ -348,11 +357,12 @@ func issueOf(r queries.IssueByNumberRow) issues.Issue {
 		Description: i.Description, State: issues.State(i.State), Priority: issues.Priority(i.Priority), CreatedAt: i.CreatedAt,
 		UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels)}
 	if i.AssigneeID != nil && r.AssigneeName != nil {
-		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, IsAgent: r.AssigneeKind != nil && *r.AssigneeKind == string(auth.KindAgent)}
+		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, Username: orEmpty(r.AssigneeUsername),
+			IsAgent: r.AssigneeKind != nil && *r.AssigneeKind == string(auth.KindAgent)}
 	}
 	out.Branch = issueBranchOf(r.Branch)
 	if i.CreatedBy != nil && r.CreatorName != nil {
-		out.CreatedBy = &issues.Principal{ID: *i.CreatedBy, DisplayName: *r.CreatorName}
+		out.CreatedBy = &issues.Principal{ID: *i.CreatedBy, DisplayName: *r.CreatorName, Username: orEmpty(r.CreatorUsername)}
 	}
 	if i.RepoID != nil && r.RepoSlug != nil && r.RepoName != nil {
 		out.Repository = &issues.Repository{ID: *i.RepoID, Slug: *r.RepoSlug, Name: *r.RepoName}

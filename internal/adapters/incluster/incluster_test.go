@@ -8,19 +8,19 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
+	"cobranch.dev/internal/adapters/cluster"
 	"cobranch.dev/internal/adapters/incluster"
-	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
 )
 
@@ -28,15 +28,21 @@ import (
 // throwaway API server from. CI sets it; without it, the tests are skipped, except in CI, where they fail.
 const assetsEnv = "COBRANCH_TEST_KUBE_ASSETS"
 
-// The installation the tests deliver for: its namespace, its controller's and delivery account's ServiceAccounts, and
-// its roles, as the chart names them.
+// The installation the tests deliver for, as the chart names it and its roles: its namespace, its controller's
+// ServiceAccount, the role that lets the controller act as an environment's account and the one each account gets.
+// The test's API server runs no controller that aggregates Kubernetes's admin role, so the account role is the
+// tests' own.
 const (
-	home         = "cobranch"
-	controller   = "cobranch-controller"
-	account      = "cobranch-delivery"
-	deliveryRole = "cobranch-cobranch-delivery"
-	fenceRole    = "cobranch-cobranch-environments"
+	installation      = "cobranch-cobranch"
+	home              = "cobranch"
+	controller        = "cobranch-controller"
+	jobsPrefix        = "cobranch-jobs-"
+	impersonationRole = installation + "-delivery-impersonation"
+	accountRole       = installation + "-test-account"
 )
+
+// all is every verb that changes or reads an object.
+var all = []string{"get", "list", "watch", "create", "update", "patch", "delete"}
 
 // admin is the throwaway API server's administrator, and asController its configuration as the controller, granted
 // what the chart grants it; both nil without assetsEnv.
@@ -70,75 +76,66 @@ func run(m *testing.M) int {
 		return 1
 	}
 	if err := grant(context.Background(), cfg); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "granting the controller its roles:", err) // stderr is gone; nothing to tell
+		_, _ = fmt.Fprintln(os.Stderr, "granting the controller its role:", err) // stderr is gone; nothing to tell
 		return 1
 	}
 	admin, asController = cfg, user.Config()
 	return m.Run()
 }
 
-// grant makes the installation's namespace and the chart's roles: the controller's, cluster-wide, which makes
-// namespaces and binds the delivery and fence roles; its impersonation of the delivery account; the delivery role, a
-// namespace's admin's rules but its guards; and the fence role.
+// grant makes the roles the chart makes, and grants the controller cluster-wide what the chart does for an
+// installation with listed repositories: namespaces, ServiceAccounts, RoleBindings, and binding the account role and
+// the impersonation role, and nothing else.
 func grant(ctx context.Context, cfg *rest.Config) error {
 	client, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return fmt.Errorf("making a client: %w", err)
 	}
-	all := []string{"get", "list", "watch", "create", "update", "patch", "delete"}
 	roles := []*rbacv1.ClusterRole{
-		{ObjectMeta: metav1.ObjectMeta{Name: "controller"}, Rules: []rbacv1.PolicyRule{
+		{ObjectMeta: metav1.ObjectMeta{Name: installation + "-controller"}, Rules: []rbacv1.PolicyRule{
 			{APIGroups: []string{""}, Resources: []string{"namespaces"}, Verbs: all},
+			{APIGroups: []string{""}, Resources: []string{"serviceaccounts"}, Verbs: []string{"get", "create"}},
 			{APIGroups: []string{"rbac.authorization.k8s.io"}, Resources: []string{"rolebindings"}, Verbs: all},
 			{APIGroups: []string{"rbac.authorization.k8s.io"}, Resources: []string{"clusterroles"}, Verbs: []string{"get", "bind"},
-				ResourceNames: []string{deliveryRole, fenceRole}},
+				ResourceNames: []string{impersonationRole, accountRole}},
 		}},
-		{ObjectMeta: metav1.ObjectMeta{Name: deliveryRole}, Rules: []rbacv1.PolicyRule{
-			{APIGroups: []string{""}, Resources: []string{"configmaps", "services", "serviceaccounts"}, Verbs: all},
-			{APIGroups: []string{"apps"}, Resources: []string{"deployments"}, Verbs: all},
-			{APIGroups: []string{"networking.k8s.io"}, Resources: []string{"networkpolicies"}, Verbs: []string{"get", "list", "watch"}},
+		{ObjectMeta: metav1.ObjectMeta{Name: impersonationRole}, Rules: []rbacv1.PolicyRule{
+			{APIGroups: []string{""}, Resources: []string{"serviceaccounts"}, Verbs: []string{"impersonate"}},
 		}},
-		{ObjectMeta: metav1.ObjectMeta{Name: fenceRole}, Rules: []rbacv1.PolicyRule{
-			{APIGroups: []string{""}, Resources: []string{"limitranges", "resourcequotas"}, Verbs: all},
-			{APIGroups: []string{"networking.k8s.io"}, Resources: []string{"networkpolicies"}, Verbs: all},
+		{ObjectMeta: metav1.ObjectMeta{Name: accountRole}, Rules: []rbacv1.PolicyRule{
+			{APIGroups: []string{""}, Resources: []string{"configmaps"}, Verbs: all},
+			{APIGroups: []string{""}, Resources: []string{"serviceaccounts"}, Verbs: []string{"get"}},
 		}},
 	}
-	for _, r := range roles {
-		if _, err := client.RbacV1().ClusterRoles().Create(ctx, r, metav1.CreateOptions{}); err != nil {
-			return fmt.Errorf("creating ClusterRole %s: %w", r.Name, err)
+	for _, role := range roles {
+		if _, err := client.RbacV1().ClusterRoles().Create(ctx, role, metav1.CreateOptions{}); err != nil {
+			return fmt.Errorf("creating ClusterRole %s: %w", role.Name, err)
 		}
 	}
-	subject := []rbacv1.Subject{{Kind: "ServiceAccount", Namespace: home, Name: controller}}
-	if _, err := client.RbacV1().ClusterRoleBindings().Create(ctx, &rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: "controller"},
-		RoleRef: rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "ClusterRole", Name: "controller"}, Subjects: subject}, metav1.CreateOptions{}); err != nil {
+	if _, err := client.RbacV1().ClusterRoleBindings().Create(ctx, &rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: installation + "-controller"},
+		RoleRef:  rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "ClusterRole", Name: installation + "-controller"},
+		Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Namespace: home, Name: controller}}}, metav1.CreateOptions{}); err != nil {
 		return fmt.Errorf("binding the controller: %w", err)
-	}
-	if _, err := client.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: home}}, metav1.CreateOptions{}); err != nil {
-		return fmt.Errorf("creating namespace %s: %w", home, err)
-	}
-	if _, err := client.RbacV1().Roles(home).Create(ctx, &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: "impersonate"}, Rules: []rbacv1.PolicyRule{
-		{APIGroups: []string{""}, Resources: []string{"serviceaccounts"}, Verbs: []string{"impersonate"}, ResourceNames: []string{account}},
-	}}, metav1.CreateOptions{}); err != nil {
-		return fmt.Errorf("creating the impersonation role: %w", err)
-	}
-	if _, err := client.RbacV1().RoleBindings(home).Create(ctx, &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: "impersonate"},
-		RoleRef: rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "Role", Name: "impersonate"}, Subjects: subject}, metav1.CreateOptions{}); err != nil {
-		return fmt.Errorf("binding the impersonation role: %w", err)
 	}
 	return nil
 }
 
-// fixture is the throwaway API server, the Target as the controller, an administrator's client, and an environment
-// of the test's own.
-type fixture struct {
-	target *incluster.Target
-	admin  kubernetes.Interface
-	env    deliverer.Environment
+// config is the tests' installation, which lists repositories.
+func config(repositories ...uuid.UUID) incluster.Config {
+	return incluster.Config{Installation: installation, JobsPrefix: jobsPrefix, PodSecurity: "restricted", Home: home, Controller: controller,
+		ImpersonationRole: impersonationRole, AccountRole: accountRole, Repositories: repositories}
 }
 
-// newFixture is a fixture whose Target has cfg's settings over the tests' installation, or skips the test without an
-// API server, except in CI.
-func newFixture(t *testing.T, cfg incluster.Config) *fixture {
+// fixture is the throwaway API server: the cluster as the controller reaches it, an administrator's client, and an
+// environment of a listed repository, in a namespace of the test's own.
+type fixture struct {
+	own   *incluster.Cluster
+	admin kubernetes.Interface
+	env   deliverer.Environment
+}
+
+// newFixture is a fixture over the tests' installation, or skips the test without an API server, except in CI.
+func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	if admin == nil {
 		if os.Getenv("CI") != "" {
@@ -146,9 +143,9 @@ func newFixture(t *testing.T, cfg incluster.Config) *fixture {
 		}
 		t.Skip(assetsEnv + " is not set")
 	}
-	cfg.Installation, cfg.PodSecurity, cfg.Home, cfg.Controller, cfg.Account = "cobranch-cobranch", "restricted", home, controller, account
-	cfg.DeliveryRole, cfg.FenceRole = deliveryRole, fenceRole
-	target, err := incluster.New(asController, cfg)
+	env := deliverer.Environment{ID: uuid.New(), OrgID: uuid.New(), RepoID: uuid.New(), Namespace: "website-" + uuid.NewString()[:8],
+		ServiceAccount: "website"}
+	own, err := incluster.New(asController, config(env.RepoID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,211 +153,27 @@ func newFixture(t *testing.T, cfg incluster.Config) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &fixture{target: target, admin: client, env: deliverer.Environment{ID: uuid.New(), OrgID: uuid.New(), RepoID: uuid.New(),
-		Namespace: "website-" + uuid.NewString()[:8]}}
+	return &fixture{own: own, admin: client, env: env}
 }
 
-// TestPrepare makes an environment's namespace labelled as the installation's and the environment's, binds the
-// controller and the delivery account there, and fences it; again, it changes nothing.
-func TestPrepare(t *testing.T) {
-	f := newFixture(t, incluster.Config{EgressExcept: []string{"10.0.0.0/8", "fc00::/7"},
-		IngressFrom: []metav1.LabelSelector{{MatchLabels: map[string]string{"kubernetes.io/metadata.name": "gateway"}}},
-		Labels:      map[string]string{"team": "web"},
-		Quota:       corev1.ResourceList{corev1.ResourcePods: resource.MustParse("10")}})
-	ctx := context.Background()
-	for range 2 {
-		if err := f.target.Prepare(ctx, f.env); err != nil {
-			t.Fatalf("Prepare() = %v", err)
-		}
-	}
-	ns, err := f.admin.CoreV1().Namespaces().Get(ctx, f.env.Namespace, metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for k, v := range map[string]string{"cobranch.dev/installation": "cobranch-cobranch", "cobranch.dev/environment": f.env.ID.String(),
-		"cobranch.dev/organization": f.env.OrgID.String(), "pod-security.kubernetes.io/enforce": "restricted", "team": "web"} {
-		if ns.Labels[k] != v {
-			t.Errorf("namespace label %s = %q, want %q", k, ns.Labels[k], v)
-		}
-	}
-	f.checkBindings(t)
-	f.checkFence(t)
-}
-
-// checkBindings checks that the environment's namespace binds the delivery account to the delivery role, and the
-// controller to the fence role, and nothing else.
-func (f *fixture) checkBindings(t *testing.T) {
+// target is the cluster as env delivers into it.
+func (f *fixture) target(t *testing.T, env deliverer.Environment) deliverer.Target {
 	t.Helper()
-	bindings, err := f.admin.RbacV1().RoleBindings(f.env.Namespace).List(context.Background(), metav1.ListOptions{})
+	target, err := f.own.Target(env)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var bound []string
-	for _, b := range bindings.Items {
-		bound = append(bound, b.RoleRef.Name+" to "+b.Subjects[0].Name)
-	}
-	slices.Sort(bound)
-	if want := []string{deliveryRole + " to " + account, fenceRole + " to " + controller}; !slices.Equal(bound, want) {
-		t.Errorf("bindings = %v, want %v", bound, want)
-	}
+	return target
 }
 
-// checkFence checks the environment's namespace's NetworkPolicies, which admit its own pods and the gateway's
-// namespace and let out all but 10.0.0.0/8, and its quota of 10 pods.
-func (f *fixture) checkFence(t *testing.T) {
+// namespace is namespace name as the administrator reads it.
+func (f *fixture) namespace(t *testing.T, name string) *corev1.Namespace {
 	t.Helper()
-	ctx := context.Background()
-	policies, err := f.admin.NetworkingV1().NetworkPolicies(f.env.Namespace).List(ctx, metav1.ListOptions{})
+	ns, err := f.admin.CoreV1().Namespaces().Get(context.Background(), name, metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(policies.Items) != 2 {
-		t.Fatalf("NetworkPolicies = %d, want 2", len(policies.Items))
-	}
-	for _, p := range policies.Items {
-		switch p.Name {
-		case "cobranch-ingress":
-			if from := p.Spec.Ingress[0].From; len(from) != 2 || from[1].NamespaceSelector == nil {
-				t.Errorf("ingress admits %+v, want the namespace's own pods and the gateway's namespace", from)
-			}
-		case "cobranch-egress":
-			if except := p.Spec.Egress[2].To[0].IPBlock.Except; !slices.Equal(except, []string{"10.0.0.0/8"}) {
-				t.Errorf("egress excepts %v, want 10.0.0.0/8", except)
-			}
-		}
-	}
-	quota, err := f.admin.CoreV1().ResourceQuotas(f.env.Namespace).Get(ctx, "cobranch-quota", metav1.GetOptions{})
-	if err != nil || quota.Spec.Hard.Pods().Value() != 10 {
-		t.Errorf("quota = %v, %v, want 10 pods", quota, err)
-	}
-}
-
-// TestPrepareRefusesANamespaceNotItsOwn refuses a namespace that exists without the environment's labels.
-func TestPrepareRefusesANamespaceNotItsOwn(t *testing.T) {
-	tests := []struct {
-		name   string
-		labels func(env deliverer.Environment) map[string]string
-	}{
-		{name: "no labels", labels: func(deliverer.Environment) map[string]string { return nil }},
-		{name: "another environment's", labels: func(deliverer.Environment) map[string]string {
-			return map[string]string{"cobranch.dev/installation": "cobranch-cobranch", "cobranch.dev/environment": uuid.NewString()}
-		}},
-		{name: "another installation's", labels: func(env deliverer.Environment) map[string]string {
-			return map[string]string{"cobranch.dev/installation": "staging-cobranch", "cobranch.dev/environment": env.ID.String()}
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newFixture(t, incluster.Config{})
-			ctx := context.Background()
-			ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: f.env.Namespace, Labels: tt.labels(f.env)}}
-			if _, err := f.admin.CoreV1().Namespaces().Create(ctx, ns, metav1.CreateOptions{}); err != nil {
-				t.Fatal(err)
-			}
-			err := f.target.Prepare(ctx, f.env)
-			if !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), f.env.Namespace+" exists, and isn't this environment's") {
-				t.Fatalf("Prepare() = %v, want the namespace refused", err)
-			}
-			bindings, err := f.admin.RbacV1().RoleBindings(f.env.Namespace).List(ctx, metav1.ListOptions{})
-			if err != nil || len(bindings.Items) > 0 {
-				t.Errorf("bindings = %v, %v, want none", bindings, err)
-			}
-		})
-	}
-}
-
-// TestPrepareRefusesAJobNamespacesName refuses an environment's namespace named as the installation's job namespaces
-// are, before it makes anything.
-func TestPrepareRefusesAJobNamespacesName(t *testing.T) {
-	f := newFixture(t, incluster.Config{JobsPrefix: "cobranch-jobs-"})
-	ctx := context.Background()
-	f.env.Namespace = "cobranch-jobs-" + uuid.NewString()
-	err := f.target.Prepare(ctx, f.env)
-	if !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), "names this installation's job namespaces") {
-		t.Fatalf("Prepare() = %v, want the namespace refused", err)
-	}
-	if _, err := f.admin.CoreV1().Namespaces().Get(ctx, f.env.Namespace, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
-		t.Errorf("Get(namespace) = %v, want it never made", err)
-	}
-}
-
-// TestApplyPruneAndHealth applies a render as the delivery account, reads its health, and prunes what the next
-// render stops holding.
-func TestApplyPruneAndHealth(t *testing.T) {
-	f := newFixture(t, incluster.Config{})
-	ctx := context.Background()
-	if err := f.target.Prepare(ctx, f.env); err != nil {
-		t.Fatal(err)
-	}
-	first, err := f.target.Apply(ctx, f.env, []byte(configMaps("site", "settings")))
-	if err != nil {
-		t.Fatalf("Apply() = %v", err)
-	}
-	if got := names(first); !slices.Equal(got, []string{"ConfigMap/site", "ConfigMap/settings"}) {
-		t.Fatalf("applied %v", got)
-	}
-	read, health, err := f.target.Health(ctx, first)
-	if err != nil || health != code.Healthy || read[0].Health != code.Healthy || read[0].UID == "" {
-		t.Fatalf("Health() = %+v, %s, %v, want both healthy", read, health, err)
-	}
-	second, err := f.target.Apply(ctx, f.env, []byte(configMaps("site")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.target.Prune(ctx, f.env, first, second); err != nil {
-		t.Fatalf("Prune() = %v", err)
-	}
-	if _, err := f.admin.CoreV1().ConfigMaps(f.env.Namespace).Get(ctx, "settings", metav1.GetOptions{}); err == nil {
-		t.Error("ConfigMap settings is still there")
-	}
-	site, err := f.admin.CoreV1().ConfigMaps(f.env.Namespace).Get(ctx, "site", metav1.GetOptions{})
-	if err != nil || site.Labels["cobranch.dev/environment"] != f.env.ID.String() {
-		t.Errorf("ConfigMap site = %v, %v, want it labelled as the environment's", site, err)
-	}
-	if _, health, _ := f.target.Health(ctx, first); health != code.Missing {
-		t.Errorf("Health() of what was pruned = %s, want missing", health)
-	}
-}
-
-// TestApplyRefuses refuses, and applies none of, a render that holds what the environment's namespace can't take.
-func TestApplyRefuses(t *testing.T) {
-	tests := []struct {
-		name, render, want string
-	}{
-		{name: "a NetworkPolicy", render: "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: open\nspec:\n  podSelector: {}\n",
-			want: "NetworkPolicy/open: NetworkPolicies fence the environment's namespace"},
-		{name: "a ResourceQuota", render: "apiVersion: v1\nkind: ResourceQuota\nmetadata:\n  name: more\n", want: "ResourceQuota/more: ResourceQuotas"},
-		{name: "a cluster-scoped object", render: "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: wide\n",
-			want: "ClusterRole/wide: it is cluster-scoped"},
-		{name: "another namespace's object", render: "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: x\n  namespace: kube-system\n",
-			want: "names a namespace other than the environment's"},
-		{name: "a stream that isn't YAML", render: "apiVersion: v1\nkind: [\n", want: "decoding the render's object 2"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newFixture(t, incluster.Config{})
-			ctx := context.Background()
-			if err := f.target.Prepare(ctx, f.env); err != nil {
-				t.Fatal(err)
-			}
-			applied, err := f.target.Apply(ctx, f.env, []byte(configMaps("site")+"---\n"+tt.render))
-			if !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("Apply() = %v, want refused: %s", err, tt.want)
-			}
-			if len(applied) > 0 {
-				t.Errorf("applied %v, want nothing", names(applied))
-			}
-		})
-	}
-}
-
-// TestCapabilities reads what the cluster serves, as the delivery account.
-func TestCapabilities(t *testing.T) {
-	f := newFixture(t, incluster.Config{})
-	version, apis, err := f.target.Capabilities(context.Background())
-	if err != nil || !strings.HasPrefix(version, "v1.") || !slices.Contains(apis, "v1/ConfigMap") || !slices.Contains(apis, "apps/v1/Deployment") {
-		t.Errorf("Capabilities() = %q, %d APIs, %v, want the server's version and its ConfigMaps and Deployments", version, len(apis), err)
-	}
+	return ns
 }
 
 // configMaps is a render of a ConfigMap of each name.
@@ -381,26 +194,263 @@ func names(objects []deliverer.Object) []string {
 	return out
 }
 
-// TestRelease deletes the environment's namespace, as the controller, and leaves another's.
-func TestRelease(t *testing.T) {
-	f := newFixture(t, incluster.Config{})
-	ctx := context.Background()
-	if err := f.target.Prepare(ctx, f.env); err != nil {
+// TestLists takes only the repositories the operator listed, and refuses an environment that names no account.
+func TestLists(t *testing.T) {
+	t.Parallel()
+	listed, unlisted := uuid.New(), uuid.New()
+	own, err := incluster.New(&rest.Config{Host: "https://cluster.example"}, config(listed))
+	if err != nil {
 		t.Fatal(err)
 	}
-	another := f.env
-	another.ID = uuid.New()
-	if gone, err := f.target.Release(ctx, another); !gone || err != nil {
-		t.Errorf("Release(another environment) = %t, %v, want the namespace left, counted gone", gone, err)
+	if !own.Lists(listed) || own.Lists(unlisted) {
+		t.Errorf("Lists() = %t, %t, want the listed repository alone", own.Lists(listed), own.Lists(unlisted))
 	}
-	// The test's API server runs no namespace controller, so the namespace stays as it is deleting.
+	if _, err := own.Target(deliverer.Environment{ID: uuid.New(), RepoID: listed, Namespace: "site"}); err == nil {
+		t.Error("Target(an environment without an account) = nil, want an error")
+	}
+	bad := config(listed)
+	bad.ImpersonationRole = ""
+	if _, err := incluster.New(&rest.Config{Host: "https://cluster.example"}, bad); err == nil {
+		t.Error("New(without the impersonation role) = nil, want an error")
+	}
+}
+
+// TestPrepare makes an environment's namespace, labelled as the environment's and enforcing the installation's Pod
+// Security level whatever the target's labels say, its account and the bindings that let the controller act as it,
+// then delivers as the account: what the account role grants, and what the operator grants it on top, and nothing else.
+func TestPrepare(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	env := f.env
+	env.NamespaceLabels = map[string]string{"team": "web", "pod-security.kubernetes.io/enforce": "privileged", cluster.EnvironmentLabel: "another"}
+	target := f.target(t, env)
 	for range 2 {
-		if gone, err := f.target.Release(ctx, f.env); gone || err != nil {
-			t.Errorf("Release() = %t, %v, want the namespace deleting", gone, err)
+		if err := target.Prepare(ctx, env); err != nil {
+			t.Fatalf("Prepare() = %v", err)
 		}
 	}
-	ns, err := f.admin.CoreV1().Namespaces().Get(ctx, f.env.Namespace, metav1.GetOptions{})
-	if err != nil || ns.DeletionTimestamp == nil {
-		t.Errorf("the namespace = %+v, %v, want it deleting", ns, err)
+	l := f.namespace(t, env.Namespace).Labels
+	if l["team"] != "web" || l[cluster.EnvironmentLabel] != env.ID.String() || l[cluster.InstallationLabel] != installation ||
+		l[cluster.OrganizationLabel] != env.OrgID.String() || l[cluster.ManagedByLabel] != "cobranch" ||
+		l["pod-security.kubernetes.io/enforce"] != "restricted" || l["pod-security.kubernetes.io/enforce-version"] != "latest" {
+		t.Errorf("the namespace's labels = %v, want the target's, then Cobranch's own and the installation's Pod Security level", l)
+	}
+	account, err := f.admin.CoreV1().ServiceAccounts(env.Namespace).Get(ctx, "website", metav1.GetOptions{})
+	if err != nil || account.AutomountServiceAccountToken == nil || *account.AutomountServiceAccountToken {
+		t.Errorf("the account = %+v, %v, want it made, mounting no token", account, err)
+	}
+	applied, err := target.Apply(ctx, env, []byte(configMaps("site")))
+	if err != nil || !slices.Equal(names(applied), []string{"ConfigMap/site"}) {
+		t.Fatalf("Apply() = %v, %v, want ConfigMap/site applied", names(applied), err)
+	}
+	service := "apiVersion: v1\nkind: Service\nmetadata:\n  name: site\nspec:\n  ports:\n    - port: 80\n"
+	if applied, err := target.Apply(ctx, env, []byte(service)); !errors.Is(err, deliverer.ErrRefused) || len(applied) > 0 {
+		t.Errorf("Apply(a Service) = %v, %v, want refused: the account role grants no Services", names(applied), err)
+	}
+	applied = f.applyGranted(t, target, env)
+	if gone, remaining, err := target.Teardown(ctx, env, applied); err != nil || len(remaining) > 0 || !slices.Equal(names(gone), names(applied)) {
+		t.Errorf("Teardown() = %v, %v, %v, want all of %v gone and nothing left", names(gone), names(remaining), err, names(applied))
+	}
+	// The test's API server runs no namespace controller, so the namespace stays as it is deleting.
+	if gone, err := target.Release(ctx, env); gone || err != nil {
+		t.Errorf("Release() = %t, %v, want the namespace deleting", gone, err)
+	}
+	if ns := f.namespace(t, env.Namespace); ns.DeletionTimestamp == nil {
+		t.Error("the namespace isn't deleting, want it deleting with all it holds")
+	}
+}
+
+// applyGranted applies a cluster-scoped kind as env's account through target: refused until the operator grants it of
+// their own accord, then applied. It answers what it applied.
+func (f *fixture) applyGranted(t *testing.T, target deliverer.Target, env deliverer.Environment) []deliverer.Object {
+	t.Helper()
+	ctx := context.Background()
+	priorityClass := "apiVersion: scheduling.k8s.io/v1\nkind: PriorityClass\nmetadata:\n  name: " + env.Namespace + "\nvalue: 10\n"
+	if applied, err := target.Apply(ctx, env, []byte(priorityClass)); !errors.Is(err, deliverer.ErrRefused) || len(applied) > 0 {
+		t.Errorf("Apply(a PriorityClass) = %v, %v, want refused before the operator grants it", names(applied), err)
+	}
+	f.grantClusterWide(t, env, rbacv1.PolicyRule{APIGroups: []string{"scheduling.k8s.io"}, Resources: []string{"priorityclasses"}, Verbs: all})
+	var applied []deliverer.Object
+	var err error
+	for range 50 { // the grant takes a moment to reach the API server's authorizer
+		if applied, err = target.Apply(ctx, env, []byte(priorityClass)); err == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if err != nil || !slices.Equal(names(applied), []string{"PriorityClass/" + env.Namespace}) {
+		t.Errorf("Apply(a PriorityClass) = %v, %v, want it applied once the operator grants it", names(applied), err)
+	}
+	return applied
+}
+
+// grantClusterWide binds env's account cluster-wide to a ClusterRole of the given rules, as an operator would.
+func (f *fixture) grantClusterWide(t *testing.T, env deliverer.Environment, rules ...rbacv1.PolicyRule) {
+	t.Helper()
+	ctx, name := context.Background(), env.Namespace+"-extra"
+	if _, err := f.admin.RbacV1().ClusterRoles().Create(ctx, &rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: name}, Rules: rules}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.admin.RbacV1().ClusterRoleBindings().Create(ctx, &rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: name},
+		RoleRef:  rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "ClusterRole", Name: name},
+		Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Namespace: env.Namespace, Name: env.ServiceAccount}}}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestPrepareRefuses refuses a namespace named as a job namespace, another environment's, and one Cobranch didn't
+// make, saying how to hand it over, and acts as the account in none of them.
+func TestPrepareRefuses(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	jobs := f.env
+	jobs.Namespace = jobsPrefix + uuid.NewString()
+	if err := f.target(t, jobs).Prepare(ctx, jobs); !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), "job namespaces") {
+		t.Errorf("Prepare(a job namespace's name) = %v, want refused", err)
+	}
+	another := f.env
+	another.Namespace = "another-" + uuid.NewString()[:8]
+	f.create(t, another.Namespace, map[string]string{cluster.InstallationLabel: installation, cluster.EnvironmentLabel: uuid.NewString()})
+	if err := f.target(t, another).Prepare(ctx, another); !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), "another environment's") {
+		t.Errorf("Prepare(another environment's namespace) = %v, want refused", err)
+	}
+	if gone, err := f.target(t, another).Release(ctx, another); !gone || err != nil {
+		t.Errorf("Release(another environment's namespace) = %t, %v, want it left, counted gone", gone, err)
+	}
+	if ns := f.namespace(t, another.Namespace); ns.DeletionTimestamp != nil {
+		t.Error("another environment's namespace is deleting, want it left alone")
+	}
+	accounts, err := f.admin.CoreV1().ServiceAccounts(another.Namespace).List(ctx, metav1.ListOptions{})
+	if err != nil || len(accounts.Items) != 0 {
+		t.Errorf("another environment's namespace holds accounts %v, %v, want none made", accounts, err)
+	}
+}
+
+// TestHandOver refuses a namespace that is there and that Cobranch didn't make, saying how to hand it over, and once
+// the operator labels it, takes it over: it enforces the installation's Pod Security level there and binds the account
+// that is there as it is.
+func TestHandOver(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	env := f.env
+	f.create(t, env.Namespace, map[string]string{"pod-security.kubernetes.io/enforce": "privileged"})
+	before, err := f.admin.CoreV1().ServiceAccounts(env.Namespace).Create(ctx, &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: env.ServiceAccount}},
+		metav1.CreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := f.target(t, env)
+	handOver := "label it cobranch.dev/installation=" + installation + " and cobranch.dev/environment=" + env.ID.String()
+	if err := target.Prepare(ctx, env); !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), handOver) {
+		t.Errorf("Prepare(a namespace Cobranch didn't make) = %v, want refused, saying to %s", err, handOver)
+	}
+	if applied, err := target.Apply(ctx, env, []byte(configMaps("site"))); !errors.Is(err, deliverer.ErrRefused) || len(applied) > 0 {
+		t.Errorf("Apply(into a namespace Cobranch didn't make) = %v, %v, want refused", names(applied), err)
+	}
+	if gone, err := target.Release(ctx, env); !gone || err != nil {
+		t.Errorf("Release(a namespace Cobranch didn't make) = %t, %v, want it left, counted gone", gone, err)
+	}
+	f.label(t, env)
+	if err := target.Prepare(ctx, env); err != nil {
+		t.Fatalf("Prepare(a namespace handed over) = %v", err)
+	}
+	if l := f.namespace(t, env.Namespace).Labels; l["pod-security.kubernetes.io/enforce"] != "restricted" {
+		t.Errorf("the namespace's labels = %v, want the installation's Pod Security level enforced", l)
+	}
+	after, err := f.admin.CoreV1().ServiceAccounts(env.Namespace).Get(ctx, env.ServiceAccount, metav1.GetOptions{})
+	if err != nil || after.UID != before.UID {
+		t.Errorf("the account = %+v, %v, want the one that was there, as it was", after, err)
+	}
+	if applied, err := target.Apply(ctx, env, []byte(configMaps("site"))); err != nil || len(applied) != 1 {
+		t.Errorf("Apply() = %v, %v, want ConfigMap/site applied", names(applied), err)
+	}
+}
+
+// TestReadyWithoutPrepare acts as the account in a namespace that is the environment's, but that no controller
+// prepared since it started, such as one an operator handed over before an upgrade: it binds the account first.
+func TestReadyWithoutPrepare(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	env := f.env
+	f.create(t, env.Namespace, nil)
+	if _, err := f.admin.CoreV1().ConfigMaps(env.Namespace).Create(ctx, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "site"}},
+		metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	f.label(t, env)
+	objects := []deliverer.Object{{Version: "v1", Kind: "ConfigMap", Namespace: env.Namespace, Name: "site"}}
+	read, _, err := f.target(t, env).Health(ctx, objects)
+	if err != nil || len(read) != 1 {
+		t.Errorf("Health() = %v, %v, want the ConfigMap read as the account", read, err)
+	}
+}
+
+// TestAccountChange binds the environment's new account once its file names another, and leaves the old one there.
+func TestAccountChange(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	env := f.env
+	if err := f.target(t, env).Prepare(ctx, env); err != nil {
+		t.Fatal(err)
+	}
+	env.ServiceAccount = "deliverer"
+	target := f.target(t, env)
+	if err := target.Prepare(ctx, env); err != nil {
+		t.Fatalf("Prepare(another account) = %v", err)
+	}
+	binding, err := f.admin.RbacV1().RoleBindings(env.Namespace).Get(ctx, installation+"-delivery", metav1.GetOptions{})
+	if err != nil || len(binding.Subjects) != 1 || binding.Subjects[0].Name != "deliverer" {
+		t.Errorf("the account's binding = %+v, %v, want it binding deliverer alone", binding, err)
+	}
+	if _, err := f.admin.CoreV1().ServiceAccounts(env.Namespace).Get(ctx, "website", metav1.GetOptions{}); err != nil {
+		t.Errorf("the old account = %v, want it left there", err)
+	}
+	if applied, err := target.Apply(ctx, env, []byte(configMaps("site"))); err != nil || len(applied) != 1 {
+		t.Errorf("Apply() as the new account = %v, %v, want ConfigMap/site applied", names(applied), err)
+	}
+}
+
+// TestTeardownWithoutNamespace counts what a namespace that is gone held as gone with it, and CRDs as never deleted,
+// and leaves what the environment applied elsewhere, saying why.
+func TestTeardownWithoutNamespace(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	env := f.env
+	inside := deliverer.Object{Version: "v1", Kind: "ConfigMap", Namespace: env.Namespace, Name: "site"}
+	crd := deliverer.Object{Group: "apiextensions.k8s.io", Version: "v1", Kind: "CustomResourceDefinition", Name: "sites.example.com"}
+	elsewhere := deliverer.Object{Group: "scheduling.k8s.io", Version: "v1", Kind: "PriorityClass", Name: "site"}
+	target := f.target(t, env)
+	if gone, remaining, err := target.Teardown(ctx, env, []deliverer.Object{inside, crd}); err != nil || len(remaining) > 0 ||
+		!slices.Equal(names(gone), []string{"ConfigMap/site"}) {
+		t.Errorf("Teardown(what the namespace held) = %v, %v, %v, want ConfigMap/site gone and none left", names(gone), names(remaining), err)
+	}
+	gone, remaining, err := target.Teardown(ctx, env, []deliverer.Object{inside, crd, elsewhere})
+	if err == nil || !slices.Equal(names(gone), []string{"ConfigMap/site"}) || !slices.Equal(names(remaining), []string{"PriorityClass/site"}) {
+		t.Errorf("Teardown(with an object elsewhere) = %v, %v, %v, want ConfigMap/site gone and PriorityClass/site left, saying why",
+			names(gone), names(remaining), err)
+	}
+}
+
+// create makes namespace name with labels, as an operator would.
+func (f *fixture) create(t *testing.T, name string, labels map[string]string) {
+	t.Helper()
+	if _, err := f.admin.CoreV1().Namespaces().Create(context.Background(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels}},
+		metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// label hands env's namespace over to Cobranch, as an operator does.
+func (f *fixture) label(t *testing.T, env deliverer.Environment) {
+	t.Helper()
+	patch := fmt.Sprintf(`{"metadata":{"labels":{%q:%q,%q:%q}}}`, cluster.InstallationLabel, installation, cluster.EnvironmentLabel, env.ID)
+	if _, err := f.admin.CoreV1().Namespaces().Patch(context.Background(), env.Namespace, types.MergePatchType, []byte(patch), metav1.PatchOptions{}); err != nil {
+		t.Fatal(err)
 	}
 }

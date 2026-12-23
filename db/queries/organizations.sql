@@ -45,12 +45,15 @@ WHERE g.principal_id = @anonymous_id::uuid
     OR (g.scope = 'repository' AND g.scope_id IN (SELECT rp.id FROM repositories rp WHERE rp.org_id = @org_id::uuid)))
 RETURNING g.scope, g.scope_id;
 
--- OrganizationsOf lists the live organizations a user belongs to, by name, each with whether it is public, as
--- OrganizationBySlug says.
+-- OrganizationsOf lists the live organizations a principal belongs to, by name, each with whether it is public, as
+-- OrganizationBySlug says: those a user is a member of, and the one that owns a principal of an organization's, such
+-- as an API key.
 -- name: OrganizationsOf :many
 SELECT sqlc.embed(o), EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
-FROM organizations o JOIN memberships m ON m.org_id = o.id
-WHERE m.user_id = @user_id AND o.deleting_at IS NULL ORDER BY o.name, o.slug;
+FROM organizations o
+WHERE (EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = o.id AND m.user_id = @principal_id)
+    OR EXISTS (SELECT 1 FROM principals p WHERE p.id = @principal_id AND p.org_id = o.id))
+  AND o.deleting_at IS NULL ORDER BY o.name, o.slug;
 
 -- ListenOrganizations has the connection hear the notifications that migration 00065's triggers send when a
 -- membership, a grant, an organization or one of its roles changes, naming the principal or the organization.
@@ -69,7 +72,7 @@ SELECT * FROM memberships WHERE org_id = $1 AND user_id = $2;
 -- Members lists an organization's members, by display name, each with an email of theirs: a verified one, the oldest
 -- first, or else their oldest, or none.
 -- name: Members :many
-SELECT m.user_id, m.joined_at, p.display_name,
+SELECT m.user_id, m.joined_at, p.display_name, p.username,
        coalesce((SELECT e.email FROM principal_emails e WHERE e.principal_id = m.user_id
                  ORDER BY e.verified DESC, e.created_at, e.email LIMIT 1), '')::text AS email
 FROM memberships m JOIN principals p ON p.id = m.user_id
@@ -103,6 +106,17 @@ SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN rol
 WHERE g.principal_id = @principal_id AND g.scope = @scope AND g.scope_id IS NOT DISTINCT FROM sqlc.narg(scope_id)::uuid
 ORDER BY 1;
 
+-- RepositoryOrganization, SecretOrganization and ArtifactOrganization name the organization a repository, a secret or
+-- an artifact is in, for a credential held to some organizations.
+-- name: RepositoryOrganization :one
+SELECT org_id FROM repositories WHERE id = @id;
+
+-- name: SecretOrganization :one
+SELECT org_id FROM secrets WHERE id = @id;
+
+-- name: ArtifactOrganization :one
+SELECT org_id FROM artifacts WHERE id = @id;
+
 -- PublicOrganizationPermissions lists what Anonymous's grants give at the organization, which everyone holds there:
 -- none while the installation forbids public access. Anonymous's grants are anonymous_grants(): in a preview, the one
 -- that turning the organization or a repository public would write counts too.
@@ -135,9 +149,11 @@ SELECT EXISTS (SELECT 1 FROM grants WHERE principal_id = $1 AND role_id = $2 AND
 -- name: LockOrganizationVersion :one
 SELECT version FROM organizations WHERE id = $1 AND deleting_at IS NULL FOR NO KEY UPDATE;
 
--- HoldRepositoryOrganization holds the organization of a repository against its deletion until the transaction ends,
--- since a deletion takes its row FOR NO KEY UPDATE first, and answers whether it is live: false once it is being
--- deleted. A deletion that waited for the hold then cancels what was queued under it.
+-- HoldRepositoryOrganization holds the organization of a repository against its deletion, and against the deletion of
+-- any of its repositories, until the transaction ends, since either deletion takes the organization's row FOR NO KEY
+-- UPDATE first, and answers whether it is live: false once it is being deleted. A deletion that waited for the hold
+-- then cancels what was queued under it. RepositoryLive, a statement of its own, then sees a repository's deletion the
+-- hold waited for.
 -- name: HoldRepositoryOrganization :one
 SELECT (o.deleting_at IS NULL)::boolean AS live
 FROM repositories r JOIN organizations o ON o.id = r.org_id

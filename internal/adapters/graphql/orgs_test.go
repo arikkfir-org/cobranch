@@ -34,8 +34,12 @@ import (
 	"cobranch.dev/internal/services/publication/publicationtest"
 	"cobranch.dev/internal/services/repos"
 	"cobranch.dev/internal/services/repos/repostest"
+	"cobranch.dev/internal/services/reviewers"
+	"cobranch.dev/internal/services/reviewers/reviewerstest"
 	"cobranch.dev/internal/services/secrets"
 	"cobranch.dev/internal/services/secrets/secretstest"
+	"cobranch.dev/internal/services/webhooks"
+	"cobranch.dev/internal/services/webhooks/webhookstest"
 )
 
 // emptyOrgs returns the organizations' service over an empty store.
@@ -80,6 +84,10 @@ type orgFixture struct {
 	artifacts        *artifacts.Service
 	overviewStore    *overviewtest.Store
 	overview         *overview.Service
+	webhookStore     *webhookstest.Store
+	webhooks         *webhooks.Service
+	reviewerStore    *reviewerstest.Store
+	reviewers        *reviewers.Service
 	// providerKey and deployKey are Acme's own secret and website's, as the agents' store knows them.
 	providerKey, deployKey uuid.UUID
 }
@@ -116,6 +124,7 @@ func newOrgFixture() *orgFixture {
 	f.codeStore, f.objects = codetest.NewStore(), codetest.NewObjects()
 	f.code = code.NewService(f.codeStore, f.objects, markdown.New(nil, nil), auth.NewAuthorizer(store))
 	f.setUpSecrets(store)
+	f.setUpReviewers(store)
 	f.artifactStore = artifactstest.NewStore(store)
 	f.artifactStore.Now, f.artifactStore.RepoSlugs[f.website.ID] = now, "website"
 	f.artifacts = artifacts.NewService(f.artifactStore, auth.NewAuthorizer(store), markdown.New(nil, nil))
@@ -153,7 +162,7 @@ func (f *orgFixture) addBranches() {
 	})
 	f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
 		b.Base, b.Status, b.Facts = "main", code.StatusBlocked, &git.Facts{Branch: "feature", Ahead: 1, Behind: 2}
-		b.Checks = []code.Check{{Kind: code.CheckAnnotation, Name: "ci/build"}, {Kind: code.CheckUpToDate, Count: 2}}
+		b.Checks = []code.Check{{Kind: code.CheckAnnotation, Name: "ci/build"}, {Kind: code.CheckApprovals, Count: 1, Required: 2}}
 		// Merged once at a, since moved on.
 		b.Merge = &code.Merge{Head: shaOf("a"), By: &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}, At: time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)}
 	})
@@ -183,8 +192,9 @@ func (f *orgFixture) commitObjects() {
 	f.objects.Commit(shaOf("d"), map[string]string{"README.md": "# First\n", "feature.txt": "A feature\n"})
 }
 
-// addChats gives the fixture the chats' service, over a store that knows the people, website's commits and the chat of
-// its feature/login branch, at c, and that of Acme's first issue, ACME-1, once a test creates it.
+// addChats gives the fixture the chats' service, with the Console at https://cobranch.test, over a store that knows the
+// people, website's commits and the chat of its feature/login branch, at c, and that of Acme's first issue, ACME-1, once
+// a test creates it.
 func (f *orgFixture) addChats() {
 	f.chatStore, f.notifier = chatstest.NewStore(), &chatstest.Notifier{}
 	f.chatStore.Now = now
@@ -196,10 +206,12 @@ func (f *orgFixture) addChats() {
 	}
 	f.chatStore.SetBranch(chats.Subject{OrgID: f.acme.ID, RepoID: f.website.ID, Branch: "feature/login", Head: shaOf("c"), OrgSlug: "acme", RepoSlug: "website"})
 	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 1, IssueIdentifier: "ACME-1", OrgSlug: "acme"})
-	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store))
+	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store)).
+		WithLines(&chatstest.Lines{Head: shaOf("c")}).WithConsoleURL("https://cobranch.test")
 }
 
-// setUpSecrets gives the fixture the secrets' service, on a store that sees the organizations', sealing in plain sight.
+// setUpSecrets gives the fixture the secrets' and webhooks' services, on stores that see the organizations', sealing in
+// plain sight, and the webhooks' naming things under https://api.example.com.
 func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 	f.secretStore = secretstest.NewStore(store)
 	f.secrets = secrets.NewService(f.secretStore, auth.NewAuthorizer(store), authtest.Sealer{})
@@ -209,6 +221,8 @@ func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 	f.mirrors = mirrors.NewService(f.mirrorStore, auth.NewAuthorizer(store)).WithChecks(f.publication)
 	f.service.WithChecks(f.publication)
 	f.repos.WithChecks(f.publication)
+	f.webhookStore = webhookstest.NewStore(store)
+	f.webhooks = webhooks.NewService(f.webhookStore, auth.NewAuthorizer(store), authtest.Sealer{}).WithRESTURL("https://api.example.com")
 }
 
 // shaOf is the object name of 40 letter's.
@@ -219,7 +233,8 @@ func (f *orgFixture) query(viewer *auth.Authentication, document string) string 
 	req := httptest.NewRequest("POST", "/", strings.NewReader(`{"query":`+jsonString(document)+`}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-	as(viewer, NewHandler("v1", "", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview)).ServeHTTP(rec, req)
+	as(viewer, NewHandler("v1", "", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview,
+		WithWebhooks(f.webhooks), WithReviewers(f.reviewers))).ServeHTTP(rec, req)
 	return rec.Body.String()
 }
 

@@ -443,3 +443,42 @@ func keyAfter(prefix []byte) []byte {
 	}
 	return nil
 }
+
+// LargeObjectsSpace is the disk the database's large objects took, and the database, before ReclaimLargeObjects and
+// after it.
+type LargeObjectsSpace struct {
+	BeforeBytes, AfterBytes                 int64
+	DatabaseBeforeBytes, DatabaseAfterBytes int64
+	// Vacuumed is whether the VACUUM FULL ran, and Denied whether PostgreSQL skipped it: the role may not.
+	Vacuumed, Denied bool
+}
+
+// ReclaimLargeObjects gives the disk back that deleted large objects held, which vacuum only reuses: a VACUUM FULL of
+// pg_largeobject, after deleted ones, or while it takes more than the objects blobs names could, since a transaction
+// open anywhere on the server since before the deletes keeps their pages through it. It locks the table
+// while it copies the live large objects, so it runs only where the database is a store objects moved from.
+// PostgreSQL skips it for a role that is neither a superuser, the database's owner nor one holding MAINTAIN on the
+// table, which its unchanged file tells.
+func ReclaimLargeObjects(ctx context.Context, pool *pgxpool.Pool, deleted bool) (LargeObjectsSpace, error) {
+	q := newDB(pool).Everywhere(objectStore)
+	before, err := q.LargeObjectsSpace(ctx)
+	if err != nil {
+		return LargeObjectsSpace{}, fmt.Errorf("measuring the large objects: %w", err)
+	}
+	space := LargeObjectsSpace{BeforeBytes: before.LargeObjectsBytes, AfterBytes: before.LargeObjectsBytes,
+		DatabaseBeforeBytes: before.DatabaseBytes, DatabaseAfterBytes: before.DatabaseBytes}
+	if !deleted && before.TableBytes <= before.LiveCeilingBytes {
+		return space, nil
+	}
+	if err := q.VacuumLargeObjects(ctx); err != nil {
+		return space, fmt.Errorf("vacuuming the large objects: %w", err)
+	}
+	after, err := q.LargeObjectsSpace(ctx)
+	if err != nil {
+		return space, fmt.Errorf("measuring the large objects: %w", err)
+	}
+	space.AfterBytes, space.DatabaseAfterBytes = after.LargeObjectsBytes, after.DatabaseBytes
+	space.Vacuumed = after.TableFilenode != before.TableFilenode
+	space.Denied = !space.Vacuumed
+	return space, nil
+}

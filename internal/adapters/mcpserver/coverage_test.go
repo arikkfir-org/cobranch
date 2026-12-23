@@ -1,0 +1,246 @@
+package mcpserver
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/getkin/kin-openapi/openapi3"
+
+	contract "cobranch.dev/api"
+)
+
+// exemptOperations are the REST operations no tool performs, each with why: only a credential that no outside
+// client holds may call it, it serves someone other than a caller who signs in, or it is deprecated and a tool does
+// what it did.
+var exemptOperations = map[string]string{
+	"addMySSHKey":                 "only a session adds an SSH key",
+	"appendTranscript":            "a task's harness appends with its task's token",
+	"createMyToken":               "only a session makes a personal token",
+	"deleteMySSHKey":              "only a session deletes an SSH key",
+	"getDeletedBranch":            "deprecated: get_archived_branch reads an archived branch by its ID, which list_archived_branches finds by name",
+	"getDeliveryIDToken":          "a delivery asks it with its own token",
+	"getDeliveryLogStream":        "a stream stays open while a delivery runs, and a tool answers once: read_delivery_log reads a log by lines",
+	"getIssuerDiscovery":          "clouds read an organization's ID token issuer, signed in as nobody",
+	"getIssuerKeys":               "clouds read an organization's ID token issuer, signed in as nobody",
+	"getMyTask":                   "an agent's harness asks it with its task's token",
+	"getRunArtifactContent":       "an archive is no tool's answer: get_run_artifact says where to download it",
+	"getRunIDToken":               "a run asks it with its own token",
+	"getRunLogStream":             "a stream stays open while a run runs, and a tool answers once: read_run_log reads a log by lines",
+	"getTranscriptStream":         "a stream stays open while a task works, and a tool answers once: list_task_transcript reads its entries after a number",
+	"listBuiltInRoles":            "deprecated: list_roles lists an organization's built-in roles with its own",
+	"recordMyTaskSpend":           "a task's model proxy reports with its task's token",
+	"registerRunArtifact":         "a run registers with its own token",
+	"reportDeliveryRelease":       "a delivery's pod reports with the delivery's own token",
+	"reportDeliveryTerraformRoot": "a delivery's pod reports with the delivery's own token",
+	"reportDeliveryImageRoot":     "a delivery's pod reports with the delivery's own token",
+	"reportDeliveryBucketRoot":    "a delivery's pod reports with the delivery's own token",
+	"reportPageViews":             "the Console's pages report their own views",
+	"removeModel":                 "deprecated: the installation's catalog keeps an organization's models, and remove_model_provider takes a provider's",
+	"shareMyArtifacts":            "only a session gives roles on the user",
+	"unshareMyArtifacts":          "only a session takes roles on the user",
+	"uploadManifests":             "a delivery's pod uploads its render with the delivery's own token",
+	"uploadRunArtifact":           "a run uploads with its own token",
+}
+
+// TestEveryOperationIsAccountedFor holds the tools to the REST API: each of its operations is a tool's or exempt,
+// and not both, so an operation added to the API fails here until someone decides its tool.
+func TestEveryOperationIsAccountedFor(t *testing.T) {
+	t.Parallel()
+	spec, err := contract.REST()
+	if err != nil {
+		t.Fatalf("contract.REST() = %v", err)
+	}
+	operations := map[string]bool{}
+	for _, item := range spec.Paths.Map() {
+		for _, operation := range item.Operations() {
+			operations[operation.OperationID] = true
+		}
+	}
+	performed := performedOperations(t)
+	for operation := range operations {
+		count := 0
+		for _, listed := range []map[string]string{performed, exemptOperations} {
+			if listed[operation] != "" {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Errorf("operation %s is listed %d times among the tools and exemptOperations; want once: give it a tool, or exempt it", operation, count)
+		}
+	}
+	for _, listed := range []map[string]string{performed, exemptOperations} {
+		for operation := range listed {
+			if !operations[operation] {
+				t.Errorf("operation %s is listed, and the REST API has none of that name", operation)
+			}
+		}
+	}
+}
+
+// performedOperations are the operations the tools perform, each with its tool's name; it fails t when two tools
+// share a name or an operation.
+func performedOperations(t *testing.T) map[string]string {
+	t.Helper()
+	performed := map[string]string{}
+	names := map[string]bool{}
+	for _, tool := range Tools() {
+		if names[tool.Name] {
+			t.Errorf("two tools are named %s", tool.Name)
+		}
+		names[tool.Name] = true
+		if other, taken := performed[tool.Operation]; taken {
+			t.Errorf("tools %s and %s both perform %s", other, tool.Name, tool.Operation)
+		}
+		performed[tool.Operation] = tool.Name
+	}
+	return performed
+}
+
+// TestNoOperationTakesANameTwice holds the contracts, the REST API's and the Admin API's, to naming every operation's
+// arguments apart, its own path and query parameters and its body's properties, whatever the body's media type, so
+// that each can be a tool's argument: a clash fails here when the operation is added, not when its tool comes.
+func TestNoOperationTakesANameTwice(t *testing.T) {
+	t.Parallel()
+	for _, read := range []func() (*openapi3.T, error){contract.REST, contract.Admin} {
+		spec, err := read()
+		if err != nil {
+			t.Fatalf("reading a contract: %v", err)
+		}
+		for _, item := range spec.Paths.Map() {
+			for _, operation := range item.Operations() {
+				name, err := repeatedArgument(spec, slices.Concat(item.Parameters, operation.Parameters), operation.RequestBody)
+				switch {
+				case err != nil:
+					t.Errorf("reading what %s takes: %v", operation.OperationID, err)
+				case name != "":
+					t.Errorf("%s takes %s twice; name the path parameter after what it identifies", operation.OperationID, name)
+				}
+			}
+		}
+	}
+}
+
+// repeatedArgument is the name an operation takes twice, among its parameters and its body's properties in any of
+// the body's media types, or "" when it takes none twice.
+func repeatedArgument(spec *openapi3.T, parameters openapi3.Parameters, body *openapi3.RequestBodyRef) (string, error) {
+	var bodies []map[string]any
+	if body != nil {
+		for mediaType, media := range body.Value.Content {
+			schema, err := inline(spec, media.Schema)
+			if err != nil {
+				return "", fmt.Errorf("reading its %s body: %w", mediaType, err)
+			}
+			object, _ := schema.(map[string]any)
+			properties, _ := object["properties"].(map[string]any)
+			bodies = append(bodies, properties)
+		}
+	}
+	if len(bodies) == 0 {
+		bodies = append(bodies, nil)
+	}
+	for _, properties := range bodies {
+		seen := map[string]bool{}
+		for _, p := range parameters {
+			if seen[p.Value.Name] {
+				return p.Value.Name, nil
+			}
+			seen[p.Value.Name] = true
+		}
+		for propertyName := range properties {
+			if seen[propertyName] {
+				return propertyName, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+// TestRepeatedArgument checks repeatedArgument on a contract of its own, whose bodies come in each media type the
+// REST API's do.
+func TestRepeatedArgument(t *testing.T) {
+	t.Parallel()
+	spec, err := openapi3.NewLoader().LoadFromData([]byte(namesContract))
+	if err != nil {
+		t.Fatalf("loading the contract: %v", err)
+	}
+	tests := []struct {
+		operation string
+		want      string
+	}{
+		{operation: "jsonClash", want: "id"},
+		{operation: "mergePatchClash", want: "id"},
+		{operation: "queryClash", want: "id"},
+		{operation: "namedApart", want: ""},
+		{operation: "yamlBody", want: ""},
+		{operation: "noBody", want: ""},
+	}
+	for _, test := range tests {
+		t.Run(test.operation, func(t *testing.T) {
+			t.Parallel()
+			for _, item := range spec.Paths.Map() {
+				for _, operation := range item.Operations() {
+					if operation.OperationID != test.operation {
+						continue
+					}
+					got, err := repeatedArgument(spec, slices.Concat(item.Parameters, operation.Parameters), operation.RequestBody)
+					if err != nil || got != test.want {
+						t.Errorf("repeatedArgument() = %q, %v; want %q, nil", got, err, test.want)
+					}
+					return
+				}
+			}
+			t.Fatalf("the contract has no operation %s", test.operation)
+		})
+	}
+}
+
+// namesContract is TestRepeatedArgument's contract: an operation whose path ID shares a name with its JSON body's
+// property, with its merge patch's, and with its own query parameter, and others that take every name once.
+const namesContract = `
+openapi: 3.1.0
+info: {title: names, version: "1"}
+paths:
+  /things/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: jsonClash
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {id: {type: string}, title: {type: string}}}
+      responses: {"204": {description: done}}
+    patch:
+      operationId: mergePatchClash
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema: {type: object, properties: {id: {type: string}}}
+      responses: {"204": {description: done}}
+    get:
+      operationId: queryClash
+      parameters:
+        - {name: id, in: query, schema: {type: string}}
+      responses: {"204": {description: done}}
+  /others/{otherID}:
+    parameters:
+      - {name: otherID, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: namedApart
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {id: {type: string}}}
+      responses: {"204": {description: done}}
+    put:
+      operationId: yamlBody
+      requestBody:
+        content:
+          application/yaml:
+            schema: {type: string}
+      responses: {"204": {description: done}}
+    get:
+      operationId: noBody
+      responses: {"204": {description: done}}
+`

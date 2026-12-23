@@ -45,6 +45,7 @@ func (s *leakStack) checkFailures(t *testing.T) {
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/environments/"+environment.String()+"/deliveries"), &deliveries)
 		var env Environment
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/environments/"+environment.String()), &env)
+		s.checkImageRoots(t, caller, delivery)
 		var annotations struct{ Annotations []Annotation }
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/commits/"+stacktest.SHA("a")+"/annotations"), &annotations)
 		var commit Commit
@@ -66,6 +67,20 @@ func (s *leakStack) checkFailures(t *testing.T) {
 		}
 		for _, list := range [][]Annotation{annotations.Annotations, commit.Annotations, branch.Commit.Annotations} {
 			checkSummaries(t, caller, list, want)
+		}
+	}
+}
+
+// checkImageRoots checks that only a member lists delivery's image roots and its bucket roots, whose routes are
+// closed to visitors as its Terraform roots' is: anyone without a credential is asked to sign in, and someone signed
+// in who visits is answered as for a repository that isn't there.
+func (s *leakStack) checkImageRoots(t *testing.T, caller string, delivery int64) {
+	t.Helper()
+	for _, roots := range []string{"image-roots", "bucket-roots"} {
+		rec := s.call(caller, http.MethodGet, fmt.Sprintf("%s/deliveries/%d/%s", websitePath, delivery, roots))
+		want := map[string]int{"anyone": http.StatusUnauthorized, "nia": http.StatusNotFound, "max": http.StatusOK}[caller]
+		if rec.Code != want {
+			t.Errorf("%s: %s answered %d, want %d: %s", caller, roots, rec.Code, want, rec.Body)
 		}
 	}
 }
@@ -166,7 +181,7 @@ func jobsAndDeliveryReads(t *testing.T, s *stacktest.Stack) []leak {
 	}{{stacktest.Website, websitePath, read, map[string]string{"main": "a", "feature": "b"}}, {stacktest.Handbook, handbookPath, hidden, map[string]string{"main": "c"}}} {
 		run := fmt.Sprintf("%s/runs/%d", at.path, s.Run(t, at.repo, at.branches["main"]))
 		cases = append(cases, at.read(at.path+"/jobs"), at.read(at.path+"/runs"), at.read(run), at.read(run+"/logs"), at.read(run+"/logs/main"),
-			at.read(run+"/steps"), at.read(at.path+"/environments"), at.read(at.path+"/targets"))
+			at.read(run+"/steps"), at.read(run+"/artifacts"), at.read(at.path+"/environments"), at.read(at.path+"/targets"))
 		for branch, letter := range at.branches {
 			environment := at.path + "/environments/" + s.Environment(t, at.repo, branch).String()
 			cases = append(cases, at.read(environment), at.read(environment+"/objects"), at.read(environment+"/deliveries"),
@@ -174,7 +189,7 @@ func jobsAndDeliveryReads(t *testing.T, s *stacktest.Stack) []leak {
 		}
 	}
 	return append(cases, hidden(websitePath+"/environments/"+s.Environment(t, stacktest.Handbook, "main").String()),
-		hidden(websitePath+"/runs/999"), hidden(websitePath+"/deliveries/999"))
+		hidden(websitePath+"/runs/999"), hidden(websitePath+"/runs/999/artifacts"), hidden(websitePath+"/deliveries/999"))
 }
 
 // jobsAndDeliveryChanges are the changes to website's runs and environments, which no visitor reaches.

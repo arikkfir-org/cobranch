@@ -1,0 +1,431 @@
+---
+title: The Back-office
+description: "An installation’s administrators run it from the Back-office, a web app on the Admin server’s API."
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Proposed 2026-10-31" variant="caution" /> · [ENG-219](https://linear.app/arikkfir/issue/ENG-219) · Builds on [principals and permissions](./principals-and-permissions.mdx) and [sign-in and organizations](./sign-in-and-organizations.mdx) · Adds the Admin server and the Back-office to the [architecture](./architecture.mdx#components) · Built by [ENG-219](https://linear.app/arikkfir/issue/ENG-219), in three pull requests
+
+An installation’s administrators run it from the Back-office, a web app on the Admin server’s API: they list and create organizations, list users, change the installation’s settings and identity providers, and enter an organization when they must, on its record. It starts small and grows with the product, each page asking the same authorizer as everything else.
+
+## Scope
+
+How an installation's administrators run it ([ENG-219](https://linear.app/arikkfir/issue/ENG-219)): the Admin server and its API, which the [architecture](./architecture.mdx#api-conventions) set aside for the Back-office, and the Back-office's first pages. It builds on [principals and permissions](./principals-and-permissions.mdx), which decided that administrators hold ordinary permissions and see no organization's content, and on [sign-in and organizations](./sign-in-and-organizations.mdx), whose sign-in, organizations and grants it administers.
+
+<Flow
+  id="fig-scope"
+  title="This slice builds the Back-office’s first pages; the rest of an operator’s work waits for the slices that need it"
+  label="ENG-219 builds the Admin server and its API, the Back-office and its sign-in, listing, creating and entering organizations, listing users, installation settings and identity providers. Later: suspending users and revoking their sessions, installation roles beyond the chart’s administrators, taking back organization creation, an organization’s own administration, reading audit trails, lifetimes and mail"
+  groups={[
+      { x: 8, y: 8, w: 364, h: 454, label: 'ENG-219 builds', tone: 'surface' },
+      { x: 388, y: 8, w: 364, h: 454, label: 'Later slices' },
+    ]}
+  nodes={[
+      { id: 'in0', x: 24, y: 44, w: 332, h: 48, title: 'The Admin server', lines: ['`cobranch admin-server`, the Admin API'], tone: 'accent' },
+      { id: 'in1', x: 24, y: 102, w: 332, h: 48, title: 'The Back-office', lines: ['static pages, signed in like the Console'], tone: 'accent' },
+      { id: 'in2', x: 24, y: 160, w: 332, h: 48, title: 'Organizations', lines: ['list, create for a user'] },
+      { id: 'in3', x: 24, y: 218, w: 332, h: 48, title: 'Entering an organization', lines: ['as an Owner, on its audit trail'] },
+      { id: 'in4', x: 24, y: 276, w: 332, h: 48, title: 'Users', lines: ['list and search'] },
+      { id: 'in5', x: 24, y: 334, w: 332, h: 48, title: 'Installation settings', lines: ['sign-up policy and domains, self-serve'] },
+      { id: 'in6', x: 24, y: 392, w: 332, h: 48, title: 'Identity providers', lines: ['beside the chart’s'] },
+      { id: 'later0', x: 404, y: 44, w: 332, h: 48, title: 'Suspending users, revoking sessions', lines: ['`installation.users.manage` already covers it'], dashed: true },
+      { id: 'later1', x: 404, y: 102, w: 332, h: 48, title: 'Installation roles in the Back-office', lines: ['more administrators than `auth.admins`'], dashed: true },
+      { id: 'later2', x: 404, y: 160, w: 332, h: 48, title: 'Taking back organization creation', lines: ['when self-serve turns off'], dashed: true },
+      { id: 'later3', x: 404, y: 218, w: 332, h: 48, title: 'An organization’s own administration', lines: ['rename, delete; its Owners too'], dashed: true },
+      { id: 'later4', x: 404, y: 276, w: 332, h: 48, title: 'Reading audit trails', lines: ['with `org.audit.read`'], dashed: true },
+      { id: 'later5', x: 404, y: 334, w: 332, h: 48, title: 'Lifetimes as settings', lines: ['sessions, invitations, keys'], dashed: true },
+      { id: 'later6', x: 404, y: 392, w: 332, h: 48, title: 'Mail', lines: ['with notifications'], dashed: true },
+    ]}
+>
+  Each page asks the same authorizer as the Console’s, so later pages add operations, not a new model.
+</Flow>
+
+Choices beyond those designs are collected under [Decisions](#decisions), all Proposed but one, agreed on 2026-10-31: the Back-office adds identity providers beside the chart's values, which settles a conflict between [ENG-219](https://linear.app/arikkfir/issue/ENG-219) and the agreed sign-in design ([identity providers](#identity-providers)).
+
+## Components
+
+<Flow
+  id="fig-components"
+  title="Two workloads join: the Admin server and the Back-office, which the operator may keep internal"
+  label="The browser loads the Back-office’s pages, signs in at the Auth server and calls the Admin server with its session cookie; scripts may call the Admin server with an API key. The Admin server and the Auth server use PostgreSQL; the Auth server reads the installation’s settings and identity providers there and in the chart’s values. The operator routes both workloads, perhaps on an internal gateway, and sets the chart’s values and the secrets key"
+  groups={[
+      { x: 8, y: 96, w: 560, h: 208, label: 'Cobranch' },
+      { x: 8, y: 320, w: 744, h: 92, label: 'The operator’s', dashed: true },
+    ]}
+  nodes={[
+      { id: 'browser', x: 24, y: 16, w: 392, h: 48, title: 'Browser', lines: ['the Back-office’s pages, the session cookie'] },
+      { id: 'script', x: 432, y: 16, w: 120, h: 48, title: 'Script', lines: ['an API key'] },
+      { id: 'bo', x: 24, y: 136, w: 120, h: 52, title: 'Back-office', lines: ['static pages, new'], tone: 'accent' },
+      { id: 'auth', x: 160, y: 136, w: 120, h: 52, title: 'Auth server', lines: ['signs in'] },
+      { id: 'admin', x: 296, y: 136, w: 256, h: 52, title: 'Admin server', lines: ['the Admin API under `/v1/`, new'], tone: 'accent' },
+      { id: 'pg', kind: 'store', x: 160, y: 220, w: 392, h: 60, title: 'PostgreSQL', lines: ['organizations, users, settings, providers'] },
+      { id: 'others', x: 24, y: 224, w: 120, h: 52, title: 'Console, APIs', lines: ['as before'], dashed: true },
+      { id: 'idp', x: 592, y: 136, w: 152, h: 68, title: 'Identity providers', lines: ['the values’ and', 'the Back-office’s'] },
+      { id: 'gw', x: 24, y: 352, w: 248, h: 48, title: 'A route for each', lines: ['perhaps on a gateway only operators reach'], dashed: true },
+      { id: 'vals', x: 288, y: 352, w: 248, h: 48, title: 'The chart’s values', lines: ['URLs; settings they lock; providers'], dashed: true },
+      { id: 'key', x: 552, y: 352, w: 184, h: 48, title: 'The secrets key', lines: ['generated, or a Secret'], dashed: true },
+    ]}
+  edges={[
+      { points: [[84, 64], [84, 136]], label: 'pages', label_at: [92, 86], label_anchor: 'start' },
+      { points: [[220, 64], [220, 136]], label: 'sign in', label_at: [228, 86], label_anchor: 'start' },
+      { points: [[356, 64], [356, 136]], label: 'cookie', label_at: [364, 86], label_anchor: 'start' },
+      { points: [[492, 64], [492, 136]], label: 'API key', label_at: [500, 86], label_anchor: 'start' },
+      { points: [[280, 150], [288, 150], [288, 120], [668, 120], [668, 136]], label: 'exchanges codes', label_at: [600, 113] },
+      { points: [[220, 188], [220, 220]] },
+      { points: [[424, 188], [424, 220]] },
+    ]}
+>
+  The Console and the GraphQL and REST servers don’t change, except that the session cookie now names the Admin server’s and the Back-office’s URLs too.
+</Flow>
+
+- **The Admin server** (`cobranch admin-server`) serves the Admin API under `/v1/`, from a document of its own, `api/admin.yaml`, as the REST server serves `api/openapi.yaml`. It joins the chart as a Deployment of one replica with no Kubernetes token ([deployment](./architecture.mdx#deployment)), over the same service layer and authorizer as the other APIs.
+- **The Back-office** is static pages that Caddy serves from image `cobranch-back-office`, as the Console's are: its own origin, and a `config.json` naming where the Admin and Auth servers answer. Until the web apps' build-out it is one page of plain JavaScript, as the Console still is.
+- **Each serves as if it were alone,** the Admin server's paths starting with `/v1/` and the Back-office's at `/`; the operator mounts each at a host or at a path prefix the route strips ([routes](./architecture.mdx#routes)). Both can stay on a gateway only operators reach. `urls.admin` and `urls.backOffice` name them, and join the URLs the session cookie is named from.
+
+## Sign-in
+
+<Sequence
+  id="fig-sign-in"
+  title="The Back-office signs in through the Auth server and returns to itself; one cookie serves both apps"
+  label="The Back-office’s page asks the Admin server who the viewer is and gets 401; it sends the browser to the Auth server with a return URL under the Back-office’s own; after the provider, the Auth server sets the session cookie and returns there; the page asks again and gets the viewer with the permissions they hold at the installation, and shows the pages those allow"
+  number
+  actors={[
+      { id: 'b', name: 'Browser' },
+      { id: 'bo', name: 'Back-office', tone: 'accent' },
+      { id: 'admin', name: 'Admin server', tone: 'accent' },
+      { id: 'auth', name: 'Auth server' },
+      { id: 'idp', name: 'Identity provider' },
+    ]}
+  steps={[
+      { from: 'b', to: 'bo', text: 'a page' },
+      { from: 'b', to: 'admin', text: '`GET /v1/me`, with no session' },
+      { from: 'admin', to: 'b', text: '`401`', reply: true },
+      { from: 'b', to: 'auth', text: 'sign in: a provider, and a return URL under the Back-office’s', wrap: 260 },
+      { from: 'auth', to: 'auth', text: 'keep the return only if it is under the Console’s or the Back-office’s URL', wrap: 200 },
+      { from: 'auth', to: 'idp', text: 'the code flow, as for the Console', dashed: true },
+      { from: 'idp', to: 'auth', text: 'an ID token', reply: true },
+      { from: 'auth', to: 'b', text: 'the session cookie, for every Cobranch URL; redirect to the return URL', reply: true, wrap: 260 },
+      { from: 'b', to: 'admin', text: '`GET /v1/me`, with the cookie' },
+      { from: 'admin', to: 'b', text: 'the user, and what they hold at the installation', reply: true, wrap: 240 },
+      { from: 'b', to: 'b', text: 'show the pages those permissions allow; none: “you administer nothing here”', wrap: 210 },
+    ]}
+>
+  A seeded installation offers its seeded users here too, as the Console’s sign-in page does.
+</Sequence>
+
+- **The same sign-in.** The Back-office sends people to the Auth server as the Console does. The return may now be a path of the Console's URL, as before, or a URL under the Back-office's; anything else returns to the Console's home.
+- **One cookie.** The session cookie is set for the nearest common parent of every Cobranch URL, the two new ones included, so one sign-in serves the Console and the Back-office; with every workload on one host it stays a `__Host-` cookie ([sessions](./sign-in-and-organizations.mdx#sessions)).
+- **Mutations from the Back-office only.** The Admin server answers CORS for the Back-office's origin alone, and takes a mutation authenticated by the cookie only as JSON from that origin, as the other APIs do for the Console's. An API key's bearer token works there as on the other APIs, with the key's own grants.
+- **Seeded users** sign in to the Back-office on a seeded installation as on the Console. None of them holds an installation grant, so a demo installation that wants one to administer it lists that user's email in `auth.admins`, as any installation names its first administrators ([previews](#previews-and-tests)).
+
+## Permissions
+
+<Flow
+  id="fig-check"
+  title="Every Admin API operation asks the one authorizer for an ordinary permission at its scope"
+  label="A request is authenticated as for the other APIs; the operation names its permission and scope: the installation for settings, providers, users, listing, creating and entering organizations; an organization for its own operations later. The authorizer reads the viewer’s grants there: held, the operation runs; not held, a collection or setting answers 403 and an object the viewer may not see 404"
+  nodes={[
+      { id: 'req', kind: 'pill', x: 240, y: 16, w: 280, h: 36, title: 'An Admin API request' },
+      { id: 'authn', x: 230, y: 76, w: 300, h: 52, title: 'Authenticate', lines: ['cookie (JSON from the Back-office) or API key'] },
+      { id: 'scope', kind: 'decision', x: 210, y: 152, w: 340, h: 92, title: 'Which scope does the operation act at?' },
+      { id: 'inst', x: 24, y: 278, w: 330, h: 84, title: 'The installation', lines: ['settings, providers: `installation.manage`', 'users: `installation.users.manage`', 'organizations: `installation.manage`, `orgs.create`'], tone: 'accent' },
+      { id: 'org', x: 406, y: 278, w: 330, h: 84, title: 'An organization, later', lines: ['renaming, deleting: `org.manage` there', 'so its Owners administer it too'], dashed: true },
+      { id: 'authz', x: 230, y: 398, w: 300, h: 52, title: 'The authorizer', lines: ['the viewer’s grants at that scope, no cache'] },
+      { id: 'ok', x: 24, y: 494, w: 210, h: 48, title: 'Held', lines: ['the operation runs'], tone: 'success' },
+      { id: 'no', x: 276, y: 494, w: 210, h: 48, title: 'Not held, a collection', lines: ['`403 auth.forbidden`'], tone: 'danger' },
+      { id: 'nf', x: 526, y: 494, w: 210, h: 48, title: 'Not held, an object', lines: ['`404`, as if it weren’t there'], tone: 'danger' },
+    ]}
+  edges={[
+      { from: 'req', to: 'authn' },
+      { from: 'authn', to: 'scope' },
+      { points: [[210, 198], [189, 198], [189, 278]] },
+      { points: [[550, 198], [571, 198], [571, 278]] },
+      { points: [[189, 362], [189, 380], [380, 380], [380, 398]] },
+      { points: [[571, 362], [571, 380], [380, 380]], dashed: true, none: true },
+      { points: [[380, 450], [380, 472], [129, 472], [129, 494]] },
+      { points: [[380, 472], [381, 494]] },
+      { points: [[380, 472], [631, 472], [631, 494]] },
+    ]}
+>
+  Nothing here is new: the Admin API is a third transport over the same service layer, checking the same permissions the principals design lists.
+</Flow>
+
+| Operation                                       | Takes                                                                  |
+| ----------------------------------------------- | ---------------------------------------------------------------------- |
+| Who am I, and what I hold at the installation   | Being signed in                                                        |
+| List and search organizations                   | `installation.manage`                                                  |
+| Create an organization for a user               | `orgs.create`, and `installation.users.manage` to name its first Owner |
+| Enter an organization                           | `installation.manage`                                                  |
+| List and search users                           | `installation.users.manage`                                            |
+| Read and change the installation's settings     | `installation.manage`                                                  |
+| List, add, change and remove identity providers | `installation.manage`                                                  |
+
+- **Ordinary permissions at their scope.** **Agreed** in the principals design: the Admin API asks the one authorizer, as GraphQL and REST do. Every operation in this slice acts at the installation; the operations on one organization that come later (renaming or deleting it) check that organization's own permissions, so its Owners use them too ([administration at any scope](./principals-and-permissions.mdx#scopes-and-grants)).
+- **No content.** An organization's page in the Back-office shows its name, slug, creation and member count, never its repositories, chats or members' work. Seeing inside takes [entering it](#entering-one).
+- **Administrators still come from the values.** In this slice nobody becomes an administrator in the Back-office: `auth.admins` stays the one way to Installation admin, and granting installation roles comes later.
+- **Lists page.** The organizations and users lists take `?q=` to search and return pages with an opaque cursor and a `Link: rel="next"`, since an installation's lists outgrow one answer.
+
+## Organizations
+
+The Back-office lists every organization by name, with its slug, creation and member count, and searches them by slug or name. Selecting one shows the same, and offers entering it.
+
+### Creating one
+
+- **For a user.** **Proposed:** an administrator creates an organization with a slug, a name and its first Owner, an existing user found by a verified email. The administrator doesn't join it: the organization is the Owner's, as one they had created themselves.
+- **The same rules** as the Console's creation: the slug's shape and reserved paths, one transaction for the organization, its slug, the Owner's membership and grant, and the events, `org.created` naming the administrator as the actor and the Owner in its details ([creating one](./sign-in-and-organizations.mdx#creating-one)).
+- **Why `installation.users.manage` too.** Naming any user as Owner means finding users by email, which only seeing every user allows. An installation with self-serve organizations off gives organizations out this way.
+
+### Entering one
+
+<Sequence
+  id="fig-enter"
+  title="Entering an organization makes the administrator its Owner, with a reason, on its audit trail"
+  label="The administrator picks an organization in the Back-office and gives a reason; the Admin server checks installation.manage; in one transaction it locks the organization, adds the membership if the administrator has none, grants Owner with source entry, and records event org.entered with the reason in the organization’s audit trail; the Back-office then opens the Console at the organization"
+  number
+  actors={[
+      { id: 'bo', name: 'Back-office' },
+      { id: 'admin', name: 'Admin server', tone: 'accent' },
+      { id: 'pg', name: 'PostgreSQL' },
+      { id: 'console', name: 'Console' },
+    ]}
+  steps={[
+      { from: 'bo', to: 'admin', text: '`POST /v1/orgs/{org}/entries`: a reason', wrap: 220 },
+      { from: 'admin', to: 'pg', text: 'does the viewer hold `installation.manage`?' },
+      { frame: 'alt', label: 'no' },
+      { from: 'admin', to: 'bo', text: '`403`', reply: true },
+      { end: true, over: ['bo', 'pg'] },
+      { from: 'admin', to: 'pg', text: 'one transaction, acting for the administrator', tone: 'accent' },
+      { note: 'Lock the organization; add the membership if there is none; grant Owner, source `entry`; record `org.entered` with the reason, in its audit trail.', over: ['admin', 'pg'], w: 330 },
+      { from: 'admin', to: 'bo', text: '`201`: the organization and its slug', reply: true },
+      { from: 'bo', to: 'console', text: 'open `/{slug}`, signed in as an Owner', wrap: 220 },
+    ]}
+>
+  The administrator leaves like any member, from the Console; the organization had an Owner before, so the last-Owner rule never holds them there.
+</Sequence>
+
+- **On the record.** **Agreed** in the principals design: an administrator who must look inside an organization makes themselves its Owner from the Back-office, and that lands in its audit trail. **Proposed:** entering asks for a reason, kept in event `org.entered`, which the organization's Owners read with the rest of its trail.
+- **An Owner like any other.** The grant is the ordinary Owner role, marked with source `entry` so the trail and a later review can tell it apart. An administrator who is already a member gains the Owner grant; one who is already an Owner changes nothing, and the entry is still recorded.
+- **Leaving** is the Console's, as for any member. The organization had an Owner before, so the last-Owner rule never holds the administrator there.
+- **Not time-boxed yet.** An entry lasts until the administrator leaves. Ending it on its own after a while is a later refinement.
+
+## Users
+
+The Back-office lists every user: display name, emails and whether each is verified, the providers they sign in with, their installation roles, how many organizations they belong to, when they signed up and last signed in, and whether they are suspended. It searches by email or name. Suspending and restoring users and revoking their sessions come later; `installation.users.manage` already covers them.
+
+## What can't start
+
+The Back-office's Can't start page lists every start the controller tried and failed and tries again, in every organization, oldest first: queued runs, queued deliveries and deliveries' waiting roots. Each row has what its organization's members read, which names only the step that failed, and the error itself, which only operators read: it can name the cluster and its policies. It also has since when it fails, how many tries, and the next one. A running run or root, and an agent's running or waiting task, whose pod the cluster took and hasn't started is listed too, with the cluster's own message and no tries; a task names its agent, and its repository if it works in one ([a pod the cluster doesn't start](./jobs.mdx#a-pod-the-cluster-doesnt-start)). A row leaves once its start succeeds, or it ends or is cancelled. It is `GET /v1/start-problems` of the Admin API, which takes `installation.manage` ([a start that fails](./jobs.mdx#a-start-that-fails)).
+
+## Installation settings
+
+<Flow
+  id="fig-settings"
+  title="A setting the chart’s values give is theirs; any other is the Back-office’s"
+  label="For each installation setting, the Auth server and the Back-office ask: do the chart’s values set it? Then it takes their value, and the Back-office shows it read-only. Otherwise, has the Back-office set it? Then it takes the database’s value. Otherwise its default"
+  nodes={[
+      { id: 's', kind: 'pill', x: 250, y: 16, w: 260, h: 36, title: 'An installation setting' },
+      { id: 'd1', kind: 'decision', x: 230, y: 76, w: 300, h: 84, title: 'Do the chart’s values set it?' },
+      { id: 'v', x: 566, y: 92, w: 178, h: 52, title: 'The values’', lines: ['read-only in the Back-office'], tone: 'accent' },
+      { id: 'd2', kind: 'decision', x: 230, y: 188, w: 300, h: 84, title: 'Has the Back-office set it?' },
+      { id: 'db', x: 566, y: 204, w: 178, h: 52, title: 'The database’s', lines: ['audited, versioned'], tone: 'success' },
+      { id: 'def', x: 290, y: 306, w: 180, h: 52, title: 'Its default', lines: ['anyone; self-serve on'] },
+    ]}
+  edges={[
+      { from: 's', to: 'd1' },
+      { from: 'd1', to: 'v', label: 'yes' },
+      { from: 'd1', to: 'd2', label: 'no' },
+      { from: 'd2', to: 'db', label: 'yes' },
+      { from: 'd2', to: 'def', label: 'no' },
+    ]}
+>
+  An operator who keeps the whole installation in Git sets every value, and the Back-office then only shows them. `auth.admins` stays a value alone.
+</Flow>
+
+The settings in this slice are the sign-up policy (`anyone`, `domains` or `invited`), its domains, and self-serve organizations. Lifetimes and mail come with later slices.
+
+- **The values lock what they set.** **Proposed:** a setting the chart's values give stays the values', shown read-only in the Back-office with a note saying so; one they leave unset is the Back-office's, kept in PostgreSQL. An operator who keeps the whole installation in Git sets every value and loses nothing.
+- **The defaults leave the chart.** `auth.signUpPolicy` and `organizations.selfServe` lose their defaults in the values, so an installation that never set them gets the Back-office's, with the same defaults: anyone signs up, and creates organizations.
+- **The Auth server reads them at each sign-up,** so a change applies to the next one with no restart. A change is audited, and versioned: the Back-office sends the version it read, and a change made meanwhile refuses it (`412`).
+- **`auth.admins` stays a value alone.** The first administrators must sign in before the Back-office exists, and the list is declarative ([sign-up](./sign-in-and-organizations.mdx#sign-up)).
+- **Mirrors and the GitHub App are the Back-office's alone.** An administrator says whether repositories may be mirrored to other Git hosts, on which hosts (none listed allows any) and how many a repository (5 until they say, 50 at most), and sets the installation's GitHub App: its ID, its slug, its private key and its OAuth client's ID and secret ([remote mirrors](./remote-mirrors.mdx#connecting-github)). The key and the client secret are sealed with the installation's secrets key as a provider's client secret is, kept out of the audit log, and never shown again: the settings answer the App's ID, slug and client ID only, a change that leaves the key or the client secret out keeps it while the ID stays, and `DELETE /v1/settings/github-app` forgets the App. No value of the chart sets any of them, so none is ever locked.
+- **Public access is the Back-office's alone.** An administrator allows organizations and repositories to turn public, forbidden until they do ([public access](./public-access.mdx#how-a-read-is-answered)). Forbidding it again turns nothing private: what is public stays so, readable by nobody new until it is allowed again. The organizations' list marks the public ones. No value of the chart sets it.
+
+## Identity providers
+
+<Sequence
+  id="fig-providers"
+  title="A provider added in the Back-office reaches the next sign-in; its secret is written once, encrypted"
+  label="The administrator adds a provider in the Back-office: its ID, name, issuer or preset, client ID and secret; the Admin server checks installation.manage and that no provider of the chart’s values has the ID, encrypts the secret with the secrets key and stores the provider. At the next sign-in the Auth server lists the values’ providers and the database’s, decrypts the chosen one’s secret, and runs the code flow; it caches each provider’s discovery by its ID and version"
+  number
+  actors={[
+      { id: 'bo', name: 'Back-office' },
+      { id: 'admin', name: 'Admin server', tone: 'accent' },
+      { id: 'pg', name: 'PostgreSQL' },
+      { id: 'auth', name: 'Auth server' },
+      { id: 'idp', name: 'Identity provider' },
+    ]}
+  steps={[
+      { from: 'bo', to: 'admin', text: 'add a provider: ID, name, issuer or preset, client ID, secret', wrap: 230 },
+      { from: 'admin', to: 'admin', text: '`installation.manage`; no values’ provider has the ID; the issuer answers discovery', wrap: 200 },
+      { from: 'admin', to: 'pg', text: 'the provider, its secret encrypted with the secrets key', wrap: 230 },
+      { from: 'admin', to: 'bo', text: '`201`; the secret is never shown again', reply: true },
+      { frame: 'loop', label: 'every sign-in' },
+      { from: 'auth', to: 'pg', text: 'the database’s providers, beside the values’', wrap: 220 },
+      { from: 'auth', to: 'auth', text: 'decrypt the chosen one’s secret; reuse its discovery while its version holds', wrap: 200 },
+      { from: 'auth', to: 'idp', text: 'the code flow, as before' },
+      { end: true, over: ['pg', 'idp'] },
+    ]}
+>
+  Changing or removing a provider takes effect on the next sign-in. Sessions already made keep working until they end.
+</Sequence>
+
+- **Beside the values', never over them.** **Agreed:** the values' providers stay as the sign-in design agreed, listed read-only in the Back-office; the Back-office adds more, kept in PostgreSQL. A provider's ID is unique across both: the Back-office refuses one the values use, and a values' provider added later with a Back-office provider's ID wins, the other shown as shadowed, read-only until the values drop its ID.
+- **A client secret is written once,** encrypted with the chart's secrets key (AES-256-GCM), and never read back: the Back-office shows only that one is set, as the architecture's [secrets](./architecture.mdx#settings-secrets-and-models) are kept.
+- **The secrets key** is new to the chart: 32 characters at least, generated on install and kept on upgrade and uninstall, or a Secret of the operator's (`secretsKey.existingSecret`, under `secretsKey.secretKey`), which an installation rendered without the cluster, as under Argo CD, must give. Only the Admin and Auth servers read it; without it, the Admin API refuses a new client secret (`409`).
+- **An issuer must answer.** Adding a provider, or changing its issuer or preset, first checks the issuer's OpenID Connect discovery. A change or a removal names the version the administrator read (`If-Match`), and one someone made meanwhile is refused (`412`), as the settings' are.
+- **A change applies at the next sign-in.** The Auth server reads the database's providers at each sign-in and keeps each one's discovery while its version holds. Versions come from one sequence and never repeat, so a provider removed and added again under its ID is built anew. Removing a provider stops its sign-ins; its users keep their accounts, and sign in again once a provider with the same issuer is back.
+
+## The Back-office
+
+<Flow
+  id="fig-pages"
+  title="The Back-office’s first pages"
+  label="Sign in leads to the home page, which lists what the viewer may administer; from there Organizations (list, create, enter), Users (list, search), Settings (sign-up and organizations) and Identity providers. Entering an organization opens the Console at it"
+  nodes={[
+      { id: 'signin', x: 16, y: 48, w: 140, h: 52, title: 'Sign in', lines: ['as in the Console'] },
+      { id: 'home', x: 230, y: 48, w: 180, h: 52, title: 'Home', lines: ['what you administer'], tone: 'accent' },
+      { id: 'console', x: 580, y: 48, w: 164, h: 52, title: 'The Console', lines: ['at the organization'], dashed: true },
+      { id: 'orgs', x: 16, y: 176, w: 170, h: 68, title: 'Organizations', lines: ['list, search, create;', 'enter, with a reason'] },
+      { id: 'users', x: 204, y: 176, w: 170, h: 68, title: 'Users', lines: ['list, search;', 'emails, providers, roles'] },
+      { id: 'settings', x: 392, y: 176, w: 170, h: 68, title: 'Settings', lines: ['sign-up, domains,', 'self-serve; locks shown'] },
+      { id: 'idps', x: 580, y: 176, w: 164, h: 68, title: 'Identity providers', lines: ['the values’, read-only;', 'add, change, remove'] },
+    ]}
+  edges={[
+      { from: 'signin', to: 'home' },
+      { points: [[320, 100], [320, 140]], none: true },
+      { points: [[101, 140], [662, 140]], none: true },
+      { points: [[101, 140], [101, 176]] },
+      { points: [[289, 140], [289, 176]] },
+      { points: [[477, 140], [477, 176]] },
+      { points: [[662, 140], [662, 176]] },
+      { points: [[101, 244], [101, 268], [752, 268], [752, 74], [744, 74]], label: 'enter', label_at: [420, 262] },
+    ]}
+  texts={[
+      { x: 16, y: 296, text: 'Each page shows only what the viewer’s installation permissions allow.' },
+    ]}
+  width={780}
+>
+  The pages use the design system’s tokens and components, as the Console’s do: its image takes the Console’s `tokens.css`, typefaces and marks when it is built, and its theme follows the system’s. Until the web apps’ build-out, the Back-office is one page of plain JavaScript like the Console.
+</Flow>
+
+The [design system](./design-system.mdx#screens) has drawn one of the Back-office's screens, Models ([model catalog](./model-catalog.mdx)); the other pages reuse the Console's components: tables, forms, status badges and the one-time dialog for a new secret.
+
+## Configuration
+
+| Value                                               | Default                | Read by                                                                                                   |
+| --------------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| `urls.admin`                                        | None                   | The Admin server's public URL: the Back-office calls it there; every workload names the cookie from it    |
+| `urls.backOffice`                                   | None                   | The Back-office's public URL: the Admin server's CORS, the Auth server's returns, the cookie              |
+| `images.backOffice`                                 | Cobranch's             | The Back-office's image, at the chart's version                                                           |
+| `adminServer`, `backOffice`                         | 1 replica each         | The chart: resources and placement, like every workload's                                                 |
+| `auth.signUpPolicy`, `auth.signUpDomains`           | None now               | The Auth server, and the Admin server, which shows them locked; set, they lock the Back-office's settings |
+| `organizations.selfServe`                           | None now               | The Auth server, and the Admin server, which shows it locked; set, it locks the Back-office's             |
+| `auth.providers`                                    | None                   | The Auth server, and the Admin server, which lists them read-only                                         |
+| `secretsKey.existingSecret`, `secretsKey.secretKey` | None: generated; `key` | The Admin and Auth servers: the key that encrypts providers' client secrets                               |
+
+Without `urls.admin` the chart deploys neither new workload, as it deploys no Auth server without `urls.auth`. **Agreed** in the sign-in design: the chart passes each value as a `COBRANCH_` environment variable.
+
+## Previews and tests
+
+- **A seeded administrator, granted by the values.** The demo data gains a user with no organization and no grant, Ada Admin. A demo installation that should show the Back-office lists her email in `auth.admins`, as any installation names its administrators, so the demo data itself still holds no installation grant ([risks](./sign-in-and-organizations.mdx#risks)).
+- **Tests** cover every operation's permission at its scope, entering's transaction and event, the values' locks, and providers' encryption, on PostgreSQL as the other stores' tests do. The chart's kind test in CI signs in as a seeded Owner, whom the Admin API refuses, and as Ada Admin, whom it lists in `auth.admins`, who lists the organizations, reads the installation's settings and lists its identity providers.
+
+## Data model
+
+<Flow
+  id="fig-er"
+  title="This slice’s tables: the installation’s settings and providers; entries are grants and events"
+  label="New table installation_settings, one row, with the sign-up policy, its domains and self-serve, each null when unset, and a version; new table identity_providers with the ID, name, issuer or preset, client ID, the encrypted client secret, a version and who changed it. Grants gain the source entry; events gain org.entered, whose details carry the reason, and org.created by an administrator names the Owner"
+  width={840}
+  nodes={[
+      { id: 'settings', kind: 'entity', x: 16, y: 16, w: 220, title: 'installation_settings', lines: ['id — one row', 'sign_up — null: unset', 'sign_up_domains', 'self_serve', 'version, updated_by'], tone: 'accent' },
+      { id: 'idps', kind: 'entity', x: 16, y: 170, w: 220, title: 'identity_providers', lines: ['id — the provider’s ID', 'name; issuer or preset', 'client_id', 'client_secret — encrypted', 'version, updated_by'], tone: 'accent' },
+      { id: 'principals', kind: 'entity', x: 310, y: 16, w: 220, title: 'principals', lines: ['id', 'kind — user, …', 'display_name'] },
+      { id: 'grants', kind: 'entity', x: 310, y: 130, w: 220, title: 'grants', lines: ['principal_id, role_id', 'scope, scope_id', 'source — new: `entry`'], tone: 'accent' },
+      { id: 'orgs', kind: 'entity', x: 604, y: 16, w: 220, title: 'organizations', lines: ['id, slug, name'] },
+      { id: 'events', kind: 'entity', x: 604, y: 116, w: 220, title: 'events', lines: ['org_id, actor_id', 'kind — new: `org.entered`', 'details — the reason'], tone: 'accent' },
+      { id: 'audit', kind: 'entity', x: 604, y: 236, w: 220, title: 'audit_log', lines: ['every row change', 'of both new tables'] },
+    ]}
+  edges={[
+      { from: 'grants', to: 'principals', label: 'given to' },
+      { from: 'events', to: 'orgs', label: 'in the trail of' },
+      { from: 'grants', to: 'events', from_side: 'right', to_side: 'left', label: 'recorded by' },
+      { points: [[236, 120], [272, 120], [272, 300], [604, 300]], dashed: true, label: 'trigger `audit()`', label_at: [440, 294] },
+      { points: [[236, 250], [272, 250]], dashed: true, none: true },
+    ]}
+>
+  The two tables carry trigger `audit()`, the secret’s column kept out of the log. A provider’s ID is unique across the values’ and the table’s.
+</Flow>
+
+## Rollout
+
+<Flow
+  id="fig-rollout"
+  title="Three pull requests in Cobranch"
+  label="Pull request 1: the Admin server and the Back-office with sign-in, organizations, users and entering; 2: installation settings in the database, and the chart takes the operator’s secrets key; 3: identity providers, and the chart generates a secrets key when the operator gives none, which closes ENG-219. An operator routes the two new workloads and, rendering without the cluster, gives the chart a secrets key before the third"
+  nodes={[
+      { id: 'pre', x: 16, y: 40, w: 150, h: 68, title: 'ENG-197', lines: ['sign-in and', 'organizations'], tone: 'success' },
+      { id: 'p1', x: 196, y: 40, w: 170, h: 68, title: '1. Admin, Back-office', lines: ['organizations, users,', 'entering'], tone: 'accent' },
+      { id: 'p2', x: 386, y: 40, w: 170, h: 68, title: '2. Settings', lines: ['in the database;', 'takes a secrets key'] },
+      { id: 'p3', x: 576, y: 40, w: 168, h: 68, title: '3. Identity providers', lines: ['generates the key;', 'closes ENG-219'] },
+      { id: 'op1', x: 196, y: 168, w: 170, h: 52, title: 'The operator:', lines: ['routes, two URLs'], dashed: true },
+      { id: 'op2', x: 386, y: 168, w: 170, h: 52, title: 'The operator:', lines: ['its own key, if any'], dashed: true },
+      { id: 'op3', x: 576, y: 168, w: 168, h: 52, title: 'The chart:', lines: ['one, if none given'], dashed: true },
+    ]}
+  edges={[
+      { from: 'pre', to: 'p1' },
+      { from: 'p1', to: 'p2' },
+      { from: 'p2', to: 'p3' },
+      { points: [[281, 108], [281, 168]] },
+      { points: [[471, 108], [471, 168]] },
+      { points: [[660, 108], [660, 168]] },
+    ]}
+  texts={[
+      { x: 16, y: 20, text: 'Each pull request is Part of ENG-219, with its Back-office pages and tests, and keeps main working.', cls: 't-note' },
+    ]}
+>
+  Nothing of an installation is in the product: an operator routes the workloads and sets the values through the chart alone.
+</Flow>
+
+- **Each pull request keeps `main` working,** with its Back-office pages and tests, and is Part of [ENG-219](https://linear.app/arikkfir/issue/ENG-219); the third closes it.
+- **An installation is the operator's,** configured through the chart alone: the two new workloads' routes, `urls.admin` and `urls.backOffice`, and from the second pull request a secrets key, which an installation rendered without the cluster gives before the third, whose chart generates one otherwise.
+
+## Risks
+
+- **An administrator's session reaches every organization they enter.** Entering asks for a reason and lands on the organization's trail; an operator can keep the Back-office and the Admin server on an internal gateway.
+- **A lost secrets key** loses the Back-office's providers' client secrets: an administrator enters them again. The key never leaves the cluster's Secrets.
+- **A setting the values lock** can't be changed from the Back-office during an incident; the operator changes the values.
+- **Removing a provider** strands its users until a provider with the same issuer is back, since linking identities comes later.
+
+## Decisions
+
+| Proposal                                                                                                                                         | Why                                                                                                                   | Decision |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | -------- |
+| The Admin server serves `api/admin.yaml` under `/v1/`, one replica, no Kubernetes token                                                          | The architecture's Admin API, a third transport over the one service layer                                            | Proposed |
+| The Back-office is static pages from its own image, signed in through the Auth server like the Console                                           | One sign-in, one cookie; the operator can keep it internal                                                            | Proposed |
+| The Auth server returns to a path of the Console's URL or a URL under the Back-office's                                                          | Both apps sign in through it; nothing else can be a return                                                            | Proposed |
+| Every operation of this slice acts at the installation; later ones on one organization check its own permissions                                 | Administration at any scope, as the principals design agreed                                                          | Proposed |
+| An administrator creates an organization for an existing user, who becomes its Owner; the administrator doesn't join                             | Installations with self-serve off give organizations out; administrators see no content                               | Proposed |
+| Entering asks for a reason, kept in `org.entered` on the organization's trail; the Owner grant's source is `entry`                               | Owners see why someone entered; the grant can be told apart                                                           | Proposed |
+| The chart's values lock the settings they set; the rest live in PostgreSQL, audited and versioned                                                | Git-only operators lose nothing; others change settings without a redeploy                                            | Proposed |
+| Identity providers can be added in the Back-office beside the values', client secrets encrypted with the chart's secrets key                     | [ENG-219](https://linear.app/arikkfir/issue/ENG-219) asks for it; the agreed providers in the values stay as they are | Agreed   |
+| Lists page with an opaque cursor and `Link: rel="next"`                                                                                          | An installation's organizations and users outgrow one answer                                                          | Proposed |
+| Suspending users, revoking their sessions, installation roles, an organization's own administration, audit trails, lifetimes and mail come later | Keeps this slice to its issue                                                                                         | Proposed |
+
+## Open questions
+
+None. The one this page raised, whether the Back-office edits identity providers or only shows the chart's, was answered on 2026-10-31: it adds them beside the values', as [above](#identity-providers).
+
+Cobranch is a Kfirs project, created by Arik Kfir.

@@ -25,9 +25,12 @@ import (
 	"cobranch.dev/internal/adapters/postgres"
 	"cobranch.dev/internal/adapters/postgres/postgrestest"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/auth/authtest"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/publication"
 	"cobranch.dev/internal/services/repos"
+	"cobranch.dev/internal/services/secrets"
 )
 
 // hookEnv marks the test binary's run as a push's hook.
@@ -182,7 +185,7 @@ func (s *stack) server(dataDir string) *gitserver.Server {
 	srv, err := gitserver.New(context.Background(), gitserver.Config{DataDir: dataDir, CacheSize: 1 << 30, MaxPushSize: 1 << 30, Hook: []string{"env", hookEnv + "=1", quickExit, self}, Meter: s.meter},
 		auth.NewService(postgres.NewAuthStore(s.pool), nil, auth.Settings{}), orgs.NewService(orgStore, auth.NewAuthorizer(orgStore)),
 		repos.NewService(postgres.NewRepoStore(s.pool), auth.NewAuthorizer(orgStore)),
-		domain, domain, s.bucket)
+		domain, domain, publication.NewGuard(secrets.NewService(postgres.NewSecretStore(s.pool), auth.NewAuthorizer(orgStore), authtest.Sealer{})), s.bucket)
 	if err != nil {
 		s.t.Fatal(err)
 	}

@@ -2,7 +2,7 @@
 // until none waits, then sleeps until a notification wakes it, or for its poll interval in case it missed one. A push
 // it processes is already committed, and its client gone: nothing waits on the push worker, which may run any number
 // of replicas, none while no push waits
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "A push").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "A push").
 package pushworker
 
 import (

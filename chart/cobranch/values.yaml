@@ -27,32 +27,41 @@ imagePullSecrets: []
 urls:
   # Such as https://cobranch.example.com.
   console: ""
-  # Such as https://api.cobranch.example.com, or https://cobranch.example.com/api.
+  # Such as https://api.cobranch.example.com, or https://cobranch.example.com/api. Each organization's ID token issuer
+  # is under it (<rest>/v1/oidc/orgs/<organization ID>): changing it changes them all, and every cloud that trusts one
+  # must be told.
   rest: ""
   # Such as https://graphql.cobranch.example.com, or https://cobranch.example.com/graphql.
   graphql: ""
   # The Auth server, which signs people in: such as https://auth.cobranch.example.com, or
   # https://cobranch.example.com/auth. Each identity provider's redirect URI is this URL plus /callback. Without it,
-  # nobody can sign in.
+  # nobody can sign in. It is also where apps, such as Claude, sign people in with OAuth: it reads each app's client
+  # document from outside jobs.egress.except.
   auth: ""
   # The Admin server, which the Back-office calls: such as https://admin.cobranch.example.com/api. With it, the chart
   # runs the Admin server and the Back-office, which backOffice names; without it, neither. Both may stay on a gateway
-  # only your operators reach; the Admin API checks every caller's permissions either way.
+  # only your operators reach; the Admin API checks every caller's permissions either way. With urls.mcp, the MCP
+  # server's Back-office tools call it too, through its Service.
   admin: ""
   # The Back-office, where the installation's administrators run it: such as https://admin.cobranch.example.com.
   backOffice: ""
   # The Git server, where Git clients clone, fetch and push over HTTPS: such as https://git.cobranch.example.com, or
-  # https://cobranch.example.com/git. With it, the chart runs the Git server and the push worker, and the Console shows
-  # clone URLs under it; without it, neither. Git clients carry no cookie, so it needn't share the others' parent
-  # domain.
+  # https://cobranch.example.com/git. With it, the chart runs the Git server and the push worker, the Console shows
+  # clone URLs under it and the REST API answers Git credentials with them and names it as the installation's Git
+  # server; without it, none of these. Git clients carry no cookie, so it needn't share the others' parent domain.
   git: ""
   # The Git server's SSH address, where Git clients clone, fetch and push with an SSH key their user added: such as
   # ssh://git@git.cobranch.example.com, or ssh://git@cobranch.example.com:2222. With it and git, the Git server also
-  # serves SSH, behind its Service of gitServer.ssh.service, and the Console shows clone URLs under it too. No route
-  # reaches it: give the Service a LoadBalancer, or route TCP to it yourself.
+  # serves SSH, behind its Service of gitServer.ssh.service, and the Console shows clone URLs under it too, as the
+  # REST API names it. No route reaches it: give the Service a LoadBalancer, or route TCP to it yourself.
   gitSSH: ""
+  # The MCP server, where Model Context Protocol clients such as Claude connect, signed in with OAuth at urls.auth or
+  # with an API key or a personal token as their bearer token: such as https://mcp.cobranch.example.com, or
+  # https://cobranch.example.com/mcp. With it, the chart runs the MCP server; without it, not. Its clients carry no
+  # cookie, so it needn't share the others' parent domain.
+  mcp: ""
 
-# Sign-in (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md). Without a provider, the Console
+# Sign-in (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx). Without a provider, the Console
 # says that sign-in isn't set up yet.
 auth:
   # The identity providers, any OpenID Connect provider each: its id (lowercase letters, digits and dashes; it names
@@ -91,7 +100,7 @@ organizations:
   # values', which the Back-office only shows; null, the Back-office's (on until an administrator changes it).
   selfServe: null
 
-# Quotas (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.md): what a creation or a push
+# Quotas (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.mdx): what a creation or a push
 # that would cross one is refused with. Set, each is the values', for every organization without a limit of its own,
 # which the Back-office only shows; null, the Back-office's (the built-in default until an administrator changes it).
 # 0 caps nothing.
@@ -103,8 +112,14 @@ limits:
   repositoriesPerOrganization: null
   # The Git data an organization stores, its repositories' packs, such as 5Gi; 1Gi by default.
   gitDataPerOrganization: null
+  # The run artifacts an organization keeps at once, its runs' archives until they expire, such as 20Gi; uncapped by
+  # default (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.mdx).
+  runArtifactsPerOrganization: null
+  # The run artifacts the organizations keep together, such as 200Gi: the room the object store gives them; uncapped
+  # by default. No organization has one of its own.
+  runArtifactsTotal: null
 
-# Visitors (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md): how much a
+# Visitors (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.mdx): how much a
 # caller who holds nothing of their own where they read a public organization or repository may ask of each REST and
 # GraphQL server replica a minute from one address, a minute's worth at once and then at that rate, and how the servers
 # read that address. Members are never limited. 0 limits none.
@@ -119,7 +134,7 @@ visitors:
   trustedProxyCount: 0
 
 # The object store, where the Git server and maintenance keep Git's packs
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-object-storage.md).
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-object-storage.mdx).
 blob:
   # Empty keeps every object in the database, as a large object: one store to run, and a backup of the database holds
   # every repository whole (postgresql.storage.size then holds the packs too). Or a Go Cloud URL: a cloud's bucket,
@@ -128,10 +143,23 @@ blob:
   url: ""
   # The store objects move from, named as url names one, while an installation moves its packs into url's: the Git
   # server reads from it what url's store lacks, and maintenance copies it over every hour and logs how many objects
-  # are left. Once a run logs that none are, remove moveFromURL, and delete the old store when you like: nothing deletes
-  # it for you. A file:// store must be on blob.volume, under mountPath, and lasting: on an emptyDir, each pod's own,
+  # are left. Once a run logs that none are, remove moveFromURL, and name the old store in retired.url for maintenance
+  # to delete it. A file:// store must be on blob.volume, under mountPath, and lasting: on an emptyDir, each pod's own,
   # maintenance never sees the Git server's packs, so the chart refuses it.
   moveFromURL: ""
+  # A store objects moved from, once the move is over and moveFromURL is gone (the chart refuses both), named as url
+  # named it: every hour maintenance deletes from it what deletes names, and logs how many objects it deleted and how
+  # many are left, by why. It never deletes an object url's store lacks that a row still needs, nor one of a key
+  # Cobranch doesn't write. From the database, it then gives their disk back with VACUUM FULL of pg_largeobject, which
+  # needs Cobranch's role to be a superuser, as the bundled PostgreSQL's is, or the database's owner, or to hold MAINTAIN
+  # on pg_largeobject; otherwise it logs that the database's owner should run it. A bucket with versioning or soft delete
+  # keeps deleted objects' bytes until its own rules drop them.
+  retired:
+    url: ""
+    # identical: each object url's store holds with the same size and MD5. unreferenced: those, and each object url's
+    # store lacks that nothing needs any more, such as logs and artifacts expired since the move and packs compaction
+    # replaced. none: a dry run, which deletes nothing and logs how many each of the others would.
+    deletes: identical
   # A Secret whose keys become the Git server's and maintenance's environment, for credentials the URL's driver reads
   # (such as AWS_ACCESS_KEY_ID). Prefer the cloud's workload identity: serviceAccount.annotations.
   envFromSecret: ""
@@ -233,6 +261,23 @@ adminServer:
   affinity: {}
   podAnnotations: {}
 
+# The MCP server, with urls.mcp: Cobranch's tools for Model Context Protocol clients
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.mdx). It calls the REST API for
+# every tool call, or with urls.admin the Admin API for the Back-office's, and keeps nothing between requests, so any
+# replica answers any request.
+mcpServer:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
 # The Console: its static files and config.json, served by Caddy.
 console:
   replicas: 2
@@ -282,6 +327,8 @@ gitServer:
     service:
       type: ClusterIP
       port: 22
+      # With LoadBalancer, the class of load balancer your cloud makes for it; empty for your cloud's default.
+      loadBalancerClass: ""
       annotations: {}
     # The private key, in PEM, that SSH clients know the server by. Without existingSecret, the chart generates an
     # Ed25519 key on install and keeps it on upgrade, which needs the cluster at render time: under Argo CD, or
@@ -318,7 +365,7 @@ pushWorker:
   podAnnotations: {}
 
 # The mirror worker, with urls.git: it pushes each repository to the remotes it mirrors to, whenever one falls behind
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md). It claims the mirrors
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx). It claims the mirrors
 # that are due from the database, so nobody calls it and its replicas never sync one mirror at once. It reads packs from
 # the object store, as the Git server does, and each mirror's credential with the installation's secrets key.
 mirrorWorker:
@@ -351,7 +398,7 @@ mirrorWorker:
 
 # The controller (cobranch controller), which runs the jobs repositories declare in /cobranch.yaml, each
 # organization's in a namespace of its own that it creates
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "The chart"). It is the only
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "The chart"). It is the only
 # workload that calls the Kubernetes API, through a ServiceAccount of its own: cluster-wide, it creates and deletes its
 # job namespaces and binds itself there, and in each it runs pods. With jobs.podsEnabled false it still runs, under the
 # servers' ServiceAccount with no token, and the chart renders neither its ServiceAccount nor its cluster-wide RBAC. It
@@ -383,11 +430,14 @@ jobs:
   # Labels for every job namespace, beside Cobranch's own and its Pod Security level's: your cluster's policies may
   # look for some.
   namespaceLabels: {}
-  # The Pod Security Standard the job namespaces enforce: restricted, baseline or privileged.
-  podSecurity: restricted
+  # The Pod Security Standard the job namespaces enforce: restricted, baseline or privileged. Under baseline a job's
+  # pod may run as root, which building a container image takes; restricted refuses it. Cobranch's own pods there
+  # (renders, agents) run as restricted asks whatever this is; a run's checkout runs as its pod's user.
+  podSecurity: baseline
   egress:
     # The address ranges jobs may not reach: private, loopback, link-local (cloud metadata servers among them) and
-    # shared ones. They reach the rest of the internet, DNS, and this installation's REST, GraphQL and Git servers.
+    # shared ones. They reach the rest of the internet, DNS, this installation's REST, GraphQL and Git servers, and the
+    # pods gateway names.
     except:
       - 10.0.0.0/8
       - 172.16.0.0/12
@@ -401,6 +451,15 @@ jobs:
     # Where jobs may ask DNS, as NetworkPolicy peers, on port 53: empty, any address on that port, which reaches the
     # cluster's DNS however it is set up. Such as [{namespaceSelector: {}, podSelector: {matchLabels: {k8s-app: kube-dns}}}].
     dns: []
+    # Your ingress or gateway, which serves this installation's public URLs, as NetworkPolicy egress rules, each with
+    # its peers (to) and its ports. Most clusters send a pod's connection to a load balancer of their own straight to
+    # its pods, at their cluster address and container port, which except holds and which an ipBlock may not match at
+    # all: without these rules, jobs reach none of the installation's public URLs (git clone, go get, a kustomize remote
+    # base). Name the gateway's pods and the container ports of its public entry points alone, such as
+    # [{to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress}}, podSelector: {matchLabels:
+    # {app.kubernetes.io/name: traefik}}}], ports: [{port: 8443}]}]. Jobs then reach every route those ports serve, as
+    # the internet does, but from a cluster address: a route that trusts cluster addresses trusts jobs too.
+    gateway: []
   # A container's requests and memory limit when its job names none.
   resources:
     requests:
@@ -425,6 +484,21 @@ jobs:
     # How long the object store keeps a run's logs, as a duration such as 720h, 30 days: maintenance deletes them after.
     # Empty or 0s keeps them.
     retention: 720h
+  artifacts:
+    # The size of the volume a run keeps an artifact in, when its job names none, and the largest a job may ask for,
+    # which is also the largest artifact a run may keep. An artifact of a directory of the workspace gets no volume:
+    # the size bounds its archive.
+    defaultSize: 1Gi
+    maxSize: 10Gi
+    # The StorageClass of those volumes, which must provision volumes on demand. Empty: the cluster's default.
+    storageClass: ""
+    # How long the object store keeps a run's artifacts: maintenance deletes them after. A day, since an artifact
+    # carries files from a job to the next job or delivery of its commit; a job copies what must last to lasting
+    # storage. Empty or 0s keeps them.
+    retention: 24h
+    # The longest a job may keep an artifact, with retention under its artifacts in /cobranch.yaml: a file that asks for
+    # more is refused. Empty: retention itself, so a job may only shorten it. Never shorter than retention.
+    maxRetention: ""
   # Where runs reach this installation's REST API and Git server. Empty: their Services, in the cluster, over HTTP.
   urls:
     rest: ""
@@ -437,9 +511,9 @@ jobs:
     # Ranges of egress.except that webhooks may reach all the same, such as a private receiver's: the controller checks
     # the address it connects to, so a webhook reaches only what a job pod could, and these.
     allowedCIDRs: []
-  # The ValidatingAdmissionPolicies that hold the controller to its job namespaces and its environments' namespaces,
-  # and its RoleBindings there to its own roles and ServiceAccounts, and keep the delivery account off an environment's
-  # guards. Off only where your cluster's own policies hold them so.
+  # The ValidatingAdmissionPolicy that holds the controller to its job namespaces and its environments' namespaces,
+  # those labelled as this installation's, and its RoleBindings and ServiceAccounts there to its own roles, accounts
+  # and environments' accounts. Off only where your cluster's own policies hold it so.
   admissionPoliciesEnabled: true
 
 # Agents' tasks: each runs in a pod of its organization's job namespace, as runs do, with the job namespaces' egress,
@@ -466,8 +540,18 @@ agents:
   # reach it only outside jobs.egress.except.
   providerURLs: {}
 
+# The models agents may run on, with what their tokens cost: the installation's model catalog, read from LiteLLM's
+# catalog file (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.mdx). Each release
+# carries a snapshot of the file, which the migrate Job seeds the catalog from when it is newer than the last sync.
+models:
+  catalog:
+    # Where maintenance syncs the catalog from every hour, and the Back-office's Sync at once: LiteLLM's file, or a copy
+    # of it that answers the same JSON. Maintenance and the Admin server reach it. Empty turns syncing off, and the
+    # catalog stays on its release's snapshot.
+    url: https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json
+
 # Deliveries of branches to their targets' environments
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "The chart"). Each renders in a
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "The chart"). Each renders in a
 # pod of its organization's job namespace, under jobs' egress, defaults and quota, which then uploads the render for the
 # controller to apply.
 delivery:
@@ -481,14 +565,43 @@ delivery:
         memory: 256Mi
       limits:
         memory: 1Gi
+  # Each of an environment's Terraform roots runs in a pod of its own, in the image its /cobranch.yaml names.
+  terraform:
+    # How long one Terraform root may take, after which it fails, and its delivery with it.
+    timeout: 1h
+    # The requests and memory limit of the container that runs them: Terraform and each provider it starts hold the
+    # root's state in memory.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 2Gi
+  # Each of an environment's image roots copies its image to the environment's registry in a pod of its own, which
+  # reaches registries as a job does: those on the internet, and none of jobs.egress.except.
+  image:
+    # How long one image root's copy, or one bucket root's upload, may take, after which it fails, and its delivery
+    # with it.
+    timeout: 30m
   # How often an environment that is Progressing has its health read again.
   healthInterval: 15s
-  # How often the controller looks again at each environment no delivery works on: it applies the environment's last
-  # render again, a resync, which puts back what someone changed or deleted in its namespace, and tears it down once its
-  # branch is gone, or main's targets no longer give it one. A paused environment isn't resynced.
-  resyncInterval: 10m
+  # How often the controller compares each environment no delivery works on with its cluster, unless its target in
+  # /cobranch.yaml says its own: when applying the environment's last render would change something, the environment is
+  # in drift and the controller applies the render again. It also tears an environment down once its branch is gone, or
+  # main's targets no longer give it one. A paused environment isn't compared.
+  driftInterval: 10m
+  # How often the controller reads the tags of each registry's chart that a Helm root names by a range of versions,
+  # once however many environments name it: when the newest version the range admits differs from an environment's
+  # release, that environment is delivered again. A registry that fails is read again after twice as long, doubled for
+  # each failure in a row, at most driftInterval. A chart repository's index is read at driftInterval alone.
+  versionRangeInterval: 30s
+  # A delivery that fails is tried again after `initial`, then after twice as long each time; once `retries` tries in a
+  # row failed too, the environment is in error and waits for a new commit or a redelivery.
+  backoff:
+    initial: 30s
+    retries: 5
   # How long a teardown waits for what it deleted to go, finalizers and the namespace Cobranch made included, before it
-  # fails naming what remains; the next resync tears the environment down again.
+  # fails naming what remains; the controller queues its teardown again.
   teardownTimeout: 10m
   clusters:
     # Ranges of jobs.egress.except where other clusters' API servers may be all the same, such as a private cluster's
@@ -500,40 +613,28 @@ delivery:
     # of deliveries still working and the environment's last to succeed.
     maxKept: 10
   inCluster:
-    # Whether targets without a cluster deliver into this installation's cluster: each environment into a namespace
-    # the controller makes, labels and fences, applying as the delivery account, a ServiceAccount <release>-delivery
-    # that a RoleBinding there alone lets do what <namespace>-<release>-delivery allows. It needs jobs.podsEnabled, and grants
-    # the controller more cluster-wide: it creates the environments' namespaces, which an uninstall leaves behind, and
-    # binds roles there. False renders none of it, and those targets' deliveries fail with "this installation delivers
-    # to no cluster of its own". Turn it on only where every organization may make namespaces of the names its
-    # repositories' targets give.
-    enabled: false
-    # The Pod Security Standard the environments' namespaces enforce: restricted, baseline or privileged.
+    # The repositories you let deliver into this installation's cluster, such as your own: [{id: <the repository's
+    # ID>}]. For a listed repository, each environment of a target without a clusterSecretID gets a namespace that
+    # Cobranch owns: the target's namespace, or one named after the organization, the repository, the target and the
+    # branch. The controller makes it, labelled as the environment's and enforcing podSecurity, makes a ServiceAccount
+    # there (the target's serviceAccount, or one named after the repository), binds it to Kubernetes's admin role in
+    # that namespace alone, and applies, prunes and reads as that account. It deletes the namespace, with all it holds,
+    # when the environment goes. It refuses a namespace it didn't make for the environment: to hand one over, label it
+    # cobranch.dev/installation=<this installation> and cobranch.dev/environment=<the environment's ID>. To let an
+    # environment deliver beyond its namespace, bind its account yourself, such as with a ClusterRoleBinding. It needs
+    # jobs.podsEnabled. Every other repository's targets need a clusterSecretID, and are told only that.
+    repositories: []
+    # The Pod Security Standard level those namespaces enforce, whatever a target's namespaceLabels say: an account
+    # that is admin of its namespace could otherwise run a privileged pod there, and so reach its node.
     podSecurity: restricted
-    # Labels for every environment's namespace, beside Cobranch's own and its Pod Security level's.
-    namespaceLabels: {}
-    # Namespace selectors whose pods may reach an environment's, such as your Gateway's:
-    # [{matchLabels: {kubernetes.io/metadata.name: gateway}}]. An environment's own pods always may; nothing else does.
-    # They reach DNS and every address outside jobs.egress.except.
-    ingressFrom: []
-    # A container's requests and memory limit when its manifest names none.
-    resources:
-      requests:
-        cpu: 100m
-        memory: 128Mi
-      limits:
-        memory: 2Gi
-    # The most one environment takes at once, as a ResourceQuota's hard limits, such as {pods: "20",
-    # requests.cpu: "4"}. Empty: none.
-    quota: {}
-    # More rules for the delivery role, beside a namespace's admin's: the kinds of your cluster's CRDs that renders
-    # may hold, such as cert-manager's Certificates. Never NetworkPolicies, LimitRanges or ResourceQuotas: the
-    # controller keeps those, and the admission policy refuses the account them.
-    rules: []
 
 # The Job that migrates the database before the servers of a new version roll out.
 migrate:
-  # How long it may wait for the database and migrate, after which it fails.
+  # How long it may wait for the database and migrate, after which it fails. Every Deployment may take as long to roll
+  # out, never less than Kubernetes' 600 seconds (its progressDeadlineSeconds), and the seed Job as long to run: a new
+  # pod waits for the release's images with this Job, and a server's stays unready until the Job is done. Raise this
+  # alone to let an upgrade wait for images that land late: a deadline of the rollouts' own would have to be raised
+  # with it, or fail them at 600 seconds.
   activeDeadlineSeconds: 600
   resources:
     requests:
@@ -565,6 +666,44 @@ maintenance:
       memory: 64Mi
     limits:
       memory: 1Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
+# Backups (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.mdx): a CronJob that writes
+# the whole installation into a folder of its own in url's store, named for when it started: the database's dump,
+# large objects and so every repository included, and, when the object store isn't the database, its objects. The
+# folder's backup.json, written last, marks a backup complete. Cobranch deletes no backup: give the store a lifecycle
+# rule that deletes them at the age you want. A backup holds no secrets key: keep the key apart, since a restore needs
+# it to open the secrets it seals.
+backup:
+  # Where backups go, a Go Cloud URL: a cloud's bucket, gs://cobranch-backups, s3://cobranch-backups?region=eu-west-1
+  # or azblob://cobranch-backups, or file:///var/lib/cobranch/backups, a directory on volume, never the object store's
+  # bucket or directory. Empty takes no backups.
+  url: ""
+  # A cron schedule: daily at 03:00 by default.
+  schedule: "0 3 * * *"
+  # How long a backup may take, after which it fails and leaves its folder without a manifest.
+  activeDeadlineSeconds: 21600
+  # A Secret whose keys become the backup's environment, for credentials url's driver reads (such as
+  # AWS_ACCESS_KEY_ID); blob.envFromSecret's join them when the backup copies the object store. Prefer the cloud's
+  # workload identity: serviceAccount.annotations.
+  envFromSecret: ""
+  # The backup's own ServiceAccount, which writes to url's store and, when the object store is a bucket, reads it.
+  serviceAccount:
+    # Binds it to the cloud's workload identity.
+    annotations: {}
+  # A volume, as a pod spec writes one without its name, mounted at mountPath: the directory of a file:// URL, which
+  # must last, such as a claim of its own.
+  volume: {}
+  mountPath: /var/lib/cobranch/backups
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
   nodeSelector: {}
   tolerations: []
   affinity: {}

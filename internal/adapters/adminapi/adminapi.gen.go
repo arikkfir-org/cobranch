@@ -125,6 +125,8 @@ const (
 	GitDataPerOrganization      SettingsLocked = "gitDataPerOrganization"
 	OrganizationsPerUser        SettingsLocked = "organizationsPerUser"
 	RepositoriesPerOrganization SettingsLocked = "repositoriesPerOrganization"
+	RunArtifactsPerOrganization SettingsLocked = "runArtifactsPerOrganization"
+	RunArtifactsTotal           SettingsLocked = "runArtifactsTotal"
 	SelfServe                   SettingsLocked = "selfServe"
 	SignUp                      SettingsLocked = "signUp"
 )
@@ -137,6 +139,10 @@ func (e SettingsLocked) Valid() bool {
 	case OrganizationsPerUser:
 		return true
 	case RepositoriesPerOrganization:
+		return true
+	case RunArtifactsPerOrganization:
+		return true
+	case RunArtifactsTotal:
 		return true
 	case SelfServe:
 		return true
@@ -162,6 +168,30 @@ func (e SignUpPolicy) Valid() bool {
 	case Domains:
 		return true
 	case Invited:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StartProblemSubject.
+const (
+	Delivery StartProblemSubject = "delivery"
+	Root     StartProblemSubject = "root"
+	Run      StartProblemSubject = "run"
+	Task     StartProblemSubject = "task"
+)
+
+// Valid indicates whether the value is a known member of the StartProblemSubject enum.
+func (e StartProblemSubject) Valid() bool {
+	switch e {
+	case Delivery:
+		return true
+	case Root:
+		return true
+	case Run:
+		return true
+	case Task:
 		return true
 	default:
 		return false
@@ -210,6 +240,29 @@ type GitHubAppChange struct {
 	Slug       string  `json:"slug"`
 }
 
+// IDTokenKey defines model for IDTokenKey.
+type IDTokenKey struct {
+	// Id What a token names the key by (kid).
+	Id openapi_types.UUID `json:"id"`
+
+	// PublishedAt When the issuers started publishing it.
+	PublishedAt time.Time `json:"publishedAt"`
+
+	// Signing Whether tokens are signed with it now.
+	Signing bool `json:"signing"`
+
+	// SignsFrom When it starts, or started, signing.
+	SignsFrom time.Time `json:"signsFrom"`
+}
+
+// IDTokenKeys defines model for IDTokenKeys.
+type IDTokenKeys struct {
+	Keys []IDTokenKey `json:"keys"`
+
+	// NextSignsFrom When the next key starts signing: a published one that waits its turn, or one yet to be made. An installation that uploads its keys to a cloud repeats the upload by then. Absent while there is no key.
+	NextSignsFrom *time.Time `json:"nextSignsFrom,omitempty"`
+}
+
 // Me The signed-in user, with what they hold at the installation.
 type Me struct {
 	DisplayName string             `json:"displayName"`
@@ -218,13 +271,53 @@ type Me struct {
 
 	// Permissions The permissions the user holds at the installation, such as installation.manage.
 	Permissions []string `json:"permissions"`
+
+	// Username The username that names them installation-wide; absent for one who holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // MirrorsPolicy Whether repositories may be mirrored to other Git hosts. While forbidden, no mirror is added, resumed or synced; those there are stay as they stand.
 type MirrorsPolicy string
 
+// ModelCatalog defines model for ModelCatalog.
+type ModelCatalog struct {
+	// FailedAt When the last sync failed, until one succeeds.
+	FailedAt *time.Time `json:"failedAt,omitempty"`
+
+	// Failure Why the last sync failed, until one succeeds.
+	Failure *string `json:"failure,omitempty"`
+
+	// LiteLLMCommit The commit of LiteLLM's repository the bundled snapshot was read from; absent for a synced one.
+	LiteLLMCommit *string `json:"liteLLMCommit,omitempty"`
+
+	// Providers How many models the catalog holds of each provider, by provider.
+	Providers []ModelCatalogProvider `json:"providers"`
+
+	// Source Where the catalog's content came from: the URL it last synced from, or "bundled" for the snapshot its release carries. Absent before the catalog was first seeded.
+	Source *string `json:"source,omitempty"`
+
+	// SyncedAt When the catalog's content was read from LiteLLM: when the last sync that found it current or replaced it started, or when the bundled snapshot was taken.
+	SyncedAt *time.Time `json:"syncedAt,omitempty"`
+
+	// Url Where the installation syncs the catalog from, as the chart's models.catalog.url names it; empty when it syncs none and stays on its release's snapshot.
+	Url string `json:"url"`
+}
+
+// ModelCatalogProvider defines model for ModelCatalogProvider.
+type ModelCatalogProvider struct {
+	// ListedCount Its models LiteLLM's file lists.
+	ListedCount int `json:"listedCount"`
+
+	// Provider Cobranch's name for the provider, such as anthropic or google.
+	Provider string `json:"provider"`
+
+	// UnlistedCount Its models LiteLLM's file dropped that agents still run on, which stay until none does.
+	UnlistedCount int `json:"unlistedCount"`
+}
+
 // NewProvider An identity provider to add, at an issuer or a preset, one of the two.
 type NewProvider struct {
+	// ClientID The client ID the provider gave the installation.
 	ClientID string `json:"clientID"`
 
 	// ClientSecret Written once, sealed, never shown again.
@@ -259,7 +352,10 @@ type Organization struct {
 	Name    string `json:"name"`
 
 	// Repositories What an organization takes of what a limit caps, against the limit that applies.
-	Repositories Usage  `json:"repositories"`
+	Repositories Usage `json:"repositories"`
+
+	// RunArtifacts What an organization takes of what a limit caps, against the limit that applies.
+	RunArtifacts Usage  `json:"runArtifacts"`
 	Slug         string `json:"slug"`
 
 	// Visibility Whether everyone sees it, while the installation allows public access; it says public whatever the installation allows.
@@ -269,7 +365,7 @@ type Organization struct {
 // OrganizationVisibility Whether everyone sees it, while the installation allows public access; it says public whatever the installation allows.
 type OrganizationVisibility string
 
-// OrganizationLimit One of an organization's limits, 0 capping nothing; Git data's in bytes.
+// OrganizationLimit One of an organization's limits, 0 capping nothing; Git data's and run artifacts' in bytes.
 type OrganizationLimit struct {
 	// Effective The limit that applies, its own else the installation's.
 	Effective int64 `json:"effective"`
@@ -281,15 +377,18 @@ type OrganizationLimit struct {
 	Own *int64 `json:"own,omitempty"`
 }
 
-// OrganizationLimits An organization's limits: for its repositories and its Git data, its own where an administrator set one, which wins over the installation's.
+// OrganizationLimits An organization's limits: for its repositories, its Git data and its run artifacts, its own where an administrator set one, which wins over the installation's.
 type OrganizationLimits struct {
-	// GitData One of an organization's limits, 0 capping nothing; Git data's in bytes.
+	// GitData One of an organization's limits, 0 capping nothing; Git data's and run artifacts' in bytes.
 	GitData OrganizationLimit  `json:"gitData"`
 	Name    string             `json:"name"`
 	OrgID   openapi_types.UUID `json:"orgID"`
 
-	// Repositories One of an organization's limits, 0 capping nothing; Git data's in bytes.
+	// Repositories One of an organization's limits, 0 capping nothing; Git data's and run artifacts' in bytes.
 	Repositories OrganizationLimit `json:"repositories"`
+
+	// RunArtifacts One of an organization's limits, 0 capping nothing; Git data's and run artifacts' in bytes.
+	RunArtifacts OrganizationLimit `json:"runArtifacts"`
 	Slug         string            `json:"slug"`
 
 	// UpdatedAt When an administrator last changed its own limits; absent when nobody has.
@@ -302,8 +401,13 @@ type OrganizationLimits struct {
 // OrganizationLimitsChange The organization's own limits to change, each 0 or more (0 caps nothing), or null to take the installation's again; those it leaves out stay as they are.
 type OrganizationLimitsChange struct {
 	// GitData In bytes.
-	GitData      LimitChange `json:"gitData,omitempty"`
+	GitData LimitChange `json:"gitData,omitempty"`
+
+	// Repositories The most repositories it holds.
 	Repositories LimitChange `json:"repositories,omitempty"`
+
+	// RunArtifacts In bytes.
+	RunArtifacts LimitChange `json:"runArtifacts,omitempty"`
 }
 
 // Problem Problem details (RFC 9457), with Cobranch's stable error code and the request's ID.
@@ -364,22 +468,29 @@ type ProviderSource string
 
 // ProviderChange What to change of a provider; what it leaves out stays as it is. Naming an issuer drops the preset, and the other way round.
 type ProviderChange struct {
+	// ClientID The client ID the provider gave the installation.
 	ClientID *string `json:"clientID,omitempty"`
 
 	// ClientSecret A new client secret, sealed, never shown again.
-	ClientSecret *string               `json:"clientSecret,omitempty"`
-	Issuer       *string               `json:"issuer,omitempty"`
-	Name         *string               `json:"name,omitempty"`
-	Preset       *ProviderChangePreset `json:"preset,omitempty"`
+	ClientSecret *string `json:"clientSecret,omitempty"`
+
+	// Issuer An https URL whose /.well-known/openid-configuration answers.
+	Issuer *string `json:"issuer,omitempty"`
+
+	// Name 1 to 100 characters.
+	Name *string `json:"name,omitempty"`
+
+	// Preset A known provider instead of an issuer.
+	Preset *ProviderChangePreset `json:"preset,omitempty"`
 }
 
-// ProviderChangePreset defines model for ProviderChange.Preset.
+// ProviderChangePreset A known provider instead of an issuer.
 type ProviderChangePreset string
 
 // PublicAccessPolicy Whether organizations and repositories may turn public, readable by everyone. While forbidden, none turns public, and those that are public stay so, counting for nothing until it is allowed again.
 type PublicAccessPolicy string
 
-// Settings The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories and 1 GiB of Git data per organization; mirrors allowed on any host, 5 a repository; public access forbidden; no GitHub App).
+// Settings The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories and 1 GiB of Git data per organization; run artifacts uncapped; mirrors allowed on any host, 5 a repository; public access forbidden; no GitHub App).
 type Settings struct {
 	// GitDataPerOrganization The most bytes of Git data an organization without its own limit stores; 0 caps nothing.
 	GitDataPerOrganization int64 `json:"gitDataPerOrganization"`
@@ -407,6 +518,12 @@ type Settings struct {
 
 	// RepositoriesPerOrganization The most repositories an organization without its own limit holds; 0 caps nothing.
 	RepositoriesPerOrganization int64 `json:"repositoriesPerOrganization"`
+
+	// RunArtifactsPerOrganization The most bytes of run artifacts an organization without its own limit keeps; 0 caps nothing.
+	RunArtifactsPerOrganization int64 `json:"runArtifactsPerOrganization"`
+
+	// RunArtifactsTotal The most bytes of run artifacts the organizations keep together; 0 caps nothing.
+	RunArtifactsTotal int64 `json:"runArtifactsTotal"`
 
 	// SelfServe Whether every new user may create organizations (Installation user).
 	SelfServe bool `json:"selfServe"`
@@ -439,8 +556,10 @@ type SettingsChange struct {
 	MirrorHosts *[]string `json:"mirrorHosts,omitempty"`
 
 	// Mirrors Whether repositories may be mirrored to other Git hosts. While forbidden, no mirror is added, resumed or synced; those there are stay as they stand.
-	Mirrors              *MirrorsPolicy `json:"mirrors,omitempty"`
-	MirrorsPerRepository *int64         `json:"mirrorsPerRepository,omitempty"`
+	Mirrors *MirrorsPolicy `json:"mirrors,omitempty"`
+
+	// MirrorsPerRepository The most mirrors a repository keeps.
+	MirrorsPerRepository *int64 `json:"mirrorsPerRepository,omitempty"`
 
 	// OrganizationsPerUser 0 caps nothing.
 	OrganizationsPerUser *int64 `json:"organizationsPerUser,omitempty"`
@@ -450,7 +569,15 @@ type SettingsChange struct {
 
 	// RepositoriesPerOrganization 0 caps nothing.
 	RepositoriesPerOrganization *int64 `json:"repositoriesPerOrganization,omitempty"`
-	SelfServe                   *bool  `json:"selfServe,omitempty"`
+
+	// RunArtifactsPerOrganization In bytes; 0 caps nothing.
+	RunArtifactsPerOrganization *int64 `json:"runArtifactsPerOrganization,omitempty"`
+
+	// RunArtifactsTotal In bytes; 0 caps nothing.
+	RunArtifactsTotal *int64 `json:"runArtifactsTotal,omitempty"`
+
+	// SelfServe Whether every new user may create organizations (Installation user).
+	SelfServe *bool `json:"selfServe,omitempty"`
 
 	// SignUp Who may sign up: anyone, domains (a verified email in signUpDomains) or invited (a pending invitation). A first administrator's email always may.
 	SignUp *SignUpPolicy `json:"signUp,omitempty"`
@@ -461,6 +588,48 @@ type SettingsChange struct {
 
 // SignUpPolicy Who may sign up: anyone, domains (a verified email in signUpDomains) or invited (a pending invitation). A first administrator's email always may.
 type SignUpPolicy string
+
+// StartProblem A start the controller tried and failed, and tries again, or a running run's, root's or task's pod the cluster hasn't started, as an operator reads it.
+type StartProblem struct {
+	// AttemptCount How many times it failed in a row; 0 for a pod that waits, which the cluster starts by itself.
+	AttemptCount int `json:"attemptCount"`
+
+	// Error The error itself, as the controller logged it, or the cluster's own message of a pod that waits; either may name what only the installation knows.
+	Error string `json:"error"`
+
+	// Id The run's, the delivery's, the root's or the task's.
+	Id openapi_types.UUID `json:"id"`
+
+	// Name The run's job, the delivery's target, the root's name, or the task's agent.
+	Name string `json:"name"`
+
+	// Number The run's number in its repository, or the delivery's, a root's delivery's too, or the task's in its organization.
+	Number int64 `json:"number"`
+
+	// Organization Its organization's slug.
+	Organization string `json:"organization"`
+
+	// Reason What its organization's members read of it, the step that failed or what its pod waits for, in Cobranch's words.
+	Reason string `json:"reason"`
+
+	// Repository Its repository's slug; empty for a task that works in none.
+	Repository string `json:"repository"`
+
+	// RetryAt When it is tried again, or when a pod that still waits fails its run, root or task.
+	RetryAt time.Time `json:"retryAt"`
+
+	// Since When the start first failed, of the failures in a row, or when its pod was first seen waiting.
+	Since time.Time `json:"since"`
+
+	// Stalled Whether it has failed, or its pod has waited, for ten minutes, which is when its members' lists and events say so.
+	Stalled bool `json:"stalled"`
+
+	// Subject What couldn't start; a root is one of a delivery's, and a task one of an agent's.
+	Subject StartProblemSubject `json:"subject"`
+}
+
+// StartProblemSubject What couldn't start; a root is one of a delivery's, and a task one of an agent's.
+type StartProblemSubject string
 
 // Usage What an organization takes of what a limit caps, against the limit that applies.
 type Usage struct {
@@ -489,6 +658,9 @@ type User struct {
 	// Roles The roles the user holds at the installation, by name.
 	Roles     []string `json:"roles"`
 	Suspended bool     `json:"suspended"`
+
+	// Username The username that names them installation-wide; absent for one who holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // Cursor defines model for cursor.
@@ -514,6 +686,7 @@ type ListOrganizationsParams struct {
 
 // CreateOrganizationJSONBody defines parameters for CreateOrganization.
 type CreateOrganizationJSONBody struct {
+	// Name The name people read, such as Acme Inc.
 	Name string `json:"name"`
 
 	// OwnerEmail A verified email of the user who becomes its Owner.
@@ -577,6 +750,15 @@ type RemoveGitHubAppParams struct {
 	IfMatch *string `json:"If-Match,omitempty"`
 }
 
+// ListStartProblemsParams defines parameters for ListStartProblems.
+type ListStartProblemsParams struct {
+	// Cursor Where a page starts, as the previous page's Link names it; opaque.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit The most items a page holds.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	// Q Keeps the items that hold it, in any case, in a slug or name, or a user's name or email.
@@ -609,9 +791,21 @@ type ChangeSettingsApplicationMergePatchPlusJSONRequestBody = SettingsChange
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListIDTokenKeys The keys every organization's issuer publishes for verifying job runs' ID tokens, the first to sign first, with which signs now and when the next takes over; takes installation.manage. A key's halves are never shown: the issuers publish the public ones.
+	// (GET /id-token-keys)
+	ListIDTokenKeys(w http.ResponseWriter, r *http.Request)
+	// ReplaceIDTokenKeys Publishes a new key that signs at once and removes every other, for a key that leaked: tokens the removed keys signed stop verifying as clouds refresh the issuers' keys, and running jobs' next tokens are signed with the new one within a minute. Takes installation.manage. 409 secrets_key.missing for an installation without a secrets key, which has no keys.
+	// (POST /id-token-keys)
+	ReplaceIDTokenKeys(w http.ResponseWriter, r *http.Request)
 	// GetMe Who the request's credential signs in, with what they hold at the installation.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// GetModelCatalog The installation's model catalog, read from LiteLLM's catalog file: where its content came from and when, the last sync's failure, and how many models it holds of each provider. Takes installation.manage.
+	// (GET /model-catalog)
+	GetModelCatalog(w http.ResponseWriter, r *http.Request)
+	// SyncModelCatalog Syncs the catalog from the installation's URL now, as maintenance does every hour: replaces it with the file's models, unless the file is what the catalog holds already. Takes installation.manage. 409 model_catalog.sync_off for an installation that syncs none. 502 model_catalog.sync_failed for a file that didn't arrive or isn't a catalog: the catalog stays as it was, and its state records why.
+	// (POST /model-catalog/sync)
+	SyncModelCatalog(w http.ResponseWriter, r *http.Request)
 	// ListOrganizations The installation's organizations, newest first, a page at a time; takes installation.manage.
 	// (GET /orgs)
 	ListOrganizations(w http.ResponseWriter, r *http.Request, params ListOrganizationsParams)
@@ -651,6 +845,9 @@ type ServerInterface interface {
 	// RemoveGitHubApp Forgets the installation's GitHub App, with its private key, unless the settings changed since the caller read them; takes installation.manage. Mirrors on GitHub that used it fail at their next sync, saying so, until an App is set again. Setting one is a change to the settings.
 	// (DELETE /settings/github-app)
 	RemoveGitHubApp(w http.ResponseWriter, r *http.Request, params RemoveGitHubAppParams)
+	// ListStartProblems What the controller tried and failed to start and tries again, in every organization, oldest first, a page at a time; takes installation.manage. A queued run, a queued delivery or a waiting root of a delivery stays as it is and is tried again, 15 seconds after it first failed, then twice as long after each failure, up to an hour. Its members read only the step that failed; each entry here has the error itself. A running run's pod, a running root's or an agent's task's, that the cluster took and hasn't started is listed too, with the cluster's own message as its error and no attempts. One leaves the list once it starts, ends or is cancelled.
+	// (GET /start-problems)
+	ListStartProblems(w http.ResponseWriter, r *http.Request, params ListStartProblemsParams)
 	// ListUsers The installation's users, newest first, a page at a time; takes installation.users.manage.
 	// (GET /users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -668,11 +865,67 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
+// ListIDTokenKeys operation middleware
+func (siw *ServerInterfaceWrapper) ListIDTokenKeys(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIDTokenKeys(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceIDTokenKeys operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceIDTokenKeys(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceIDTokenKeys(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetModelCatalog operation middleware
+func (siw *ServerInterfaceWrapper) GetModelCatalog(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetModelCatalog(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SyncModelCatalog operation middleware
+func (siw *ServerInterfaceWrapper) SyncModelCatalog(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SyncModelCatalog(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1182,6 +1435,52 @@ func (siw *ServerInterfaceWrapper) RemoveGitHubApp(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListStartProblems operation middleware
+func (siw *ServerInterfaceWrapper) ListStartProblems(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListStartProblemsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListStartProblems(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -1383,6 +1682,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/limits", wrapper.GetOrganizationLimits)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/limits", wrapper.ChangeOrganizationLimits)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/users", wrapper.ListUsers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/start-problems", wrapper.ListStartProblems)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/settings", wrapper.GetSettings)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/settings", wrapper.ChangeSettings)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/settings/github-app", wrapper.RemoveGitHubApp)
@@ -1391,11 +1691,173 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/providers/{provider}", wrapper.RemoveProvider)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/providers/{provider}", wrapper.GetProvider)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/providers/{provider}", wrapper.ChangeProvider)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/id-token-keys", wrapper.ListIDTokenKeys)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/id-token-keys", wrapper.ReplaceIDTokenKeys)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/model-catalog", wrapper.GetModelCatalog)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/model-catalog/sync", wrapper.SyncModelCatalog)
 
 	return m
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type ListIDTokenKeysRequestObject struct {
+}
+
+type ListIDTokenKeysResponseObject interface {
+	VisitListIDTokenKeysResponse(w http.ResponseWriter) error
+}
+
+type ListIDTokenKeys200JSONResponse IDTokenKeys
+
+func (response ListIDTokenKeys200JSONResponse) VisitListIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIDTokenKeys401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListIDTokenKeys401ApplicationProblemPlusJSONResponse) VisitListIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIDTokenKeys403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIDTokenKeys403ApplicationProblemPlusJSONResponse) VisitListIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIDTokenKeysdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIDTokenKeysdefaultApplicationProblemPlusJSONResponse) VisitListIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIDTokenKeysRequestObject struct {
+}
+
+type ReplaceIDTokenKeysResponseObject interface {
+	VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error
+}
+
+type ReplaceIDTokenKeys201ResponseHeaders struct {
+	Location string
+}
+
+type ReplaceIDTokenKeys201JSONResponse struct {
+	Body    IDTokenKeys
+	Headers ReplaceIDTokenKeys201ResponseHeaders
+}
+
+func (response ReplaceIDTokenKeys201JSONResponse) VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIDTokenKeys401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceIDTokenKeys401ApplicationProblemPlusJSONResponse) VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIDTokenKeys403ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceIDTokenKeys403ApplicationProblemPlusJSONResponse) VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIDTokenKeys409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceIDTokenKeys409ApplicationProblemPlusJSONResponse) VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIDTokenKeysdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReplaceIDTokenKeysdefaultApplicationProblemPlusJSONResponse) VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetMeRequestObject struct {
 }
@@ -1440,6 +1902,178 @@ type GetMedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetMedefaultApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelCatalogRequestObject struct {
+}
+
+type GetModelCatalogResponseObject interface {
+	VisitGetModelCatalogResponse(w http.ResponseWriter) error
+}
+
+type GetModelCatalog200JSONResponse ModelCatalog
+
+func (response GetModelCatalog200JSONResponse) VisitGetModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelCatalog401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetModelCatalog401ApplicationProblemPlusJSONResponse) VisitGetModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelCatalog403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetModelCatalog403ApplicationProblemPlusJSONResponse) VisitGetModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelCatalogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetModelCatalogdefaultApplicationProblemPlusJSONResponse) VisitGetModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalogRequestObject struct {
+}
+
+type SyncModelCatalogResponseObject interface {
+	VisitSyncModelCatalogResponse(w http.ResponseWriter) error
+}
+
+type SyncModelCatalog201ResponseHeaders struct {
+	Location string
+}
+
+type SyncModelCatalog201JSONResponse struct {
+	Body    ModelCatalog
+	Headers SyncModelCatalog201ResponseHeaders
+}
+
+func (response SyncModelCatalog201JSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalog401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SyncModelCatalog401ApplicationProblemPlusJSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalog403ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncModelCatalog403ApplicationProblemPlusJSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalog409ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncModelCatalog409ApplicationProblemPlusJSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalog502ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncModelCatalog502ApplicationProblemPlusJSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SyncModelCatalogdefaultApplicationProblemPlusJSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -2856,6 +3490,101 @@ func (response RemoveGitHubAppdefaultApplicationProblemPlusJSONResponse) VisitRe
 	return err
 }
 
+type ListStartProblemsRequestObject struct {
+	Params ListStartProblemsParams
+}
+
+type ListStartProblemsResponseObject interface {
+	VisitListStartProblemsResponse(w http.ResponseWriter) error
+}
+
+type ListStartProblems200ResponseHeaders struct {
+	Link *string
+}
+
+type ListStartProblems200JSONResponse struct {
+	Body struct {
+		StartProblems []StartProblem `json:"startProblems"`
+	}
+	Headers ListStartProblems200ResponseHeaders
+}
+
+func (response ListStartProblems200JSONResponse) VisitListStartProblemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.Link != nil {
+		w.Header().Set("Link", fmt.Sprint(*response.Headers.Link))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStartProblems400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListStartProblems400ApplicationProblemPlusJSONResponse) VisitListStartProblemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStartProblems401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListStartProblems401ApplicationProblemPlusJSONResponse) VisitListStartProblemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStartProblems403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListStartProblems403ApplicationProblemPlusJSONResponse) VisitListStartProblemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStartProblemsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListStartProblemsdefaultApplicationProblemPlusJSONResponse) VisitListStartProblemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -2994,9 +3723,21 @@ func (response GetVersiondefaultApplicationProblemPlusJSONResponse) VisitGetVers
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListIDTokenKeys The keys every organization's issuer publishes for verifying job runs' ID tokens, the first to sign first, with which signs now and when the next takes over; takes installation.manage. A key's halves are never shown: the issuers publish the public ones.
+	// (GET /id-token-keys)
+	ListIDTokenKeys(ctx context.Context, request ListIDTokenKeysRequestObject) (ListIDTokenKeysResponseObject, error)
+	// ReplaceIDTokenKeys Publishes a new key that signs at once and removes every other, for a key that leaked: tokens the removed keys signed stop verifying as clouds refresh the issuers' keys, and running jobs' next tokens are signed with the new one within a minute. Takes installation.manage. 409 secrets_key.missing for an installation without a secrets key, which has no keys.
+	// (POST /id-token-keys)
+	ReplaceIDTokenKeys(ctx context.Context, request ReplaceIDTokenKeysRequestObject) (ReplaceIDTokenKeysResponseObject, error)
 	// GetMe Who the request's credential signs in, with what they hold at the installation.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// GetModelCatalog The installation's model catalog, read from LiteLLM's catalog file: where its content came from and when, the last sync's failure, and how many models it holds of each provider. Takes installation.manage.
+	// (GET /model-catalog)
+	GetModelCatalog(ctx context.Context, request GetModelCatalogRequestObject) (GetModelCatalogResponseObject, error)
+	// SyncModelCatalog Syncs the catalog from the installation's URL now, as maintenance does every hour: replaces it with the file's models, unless the file is what the catalog holds already. Takes installation.manage. 409 model_catalog.sync_off for an installation that syncs none. 502 model_catalog.sync_failed for a file that didn't arrive or isn't a catalog: the catalog stays as it was, and its state records why.
+	// (POST /model-catalog/sync)
+	SyncModelCatalog(ctx context.Context, request SyncModelCatalogRequestObject) (SyncModelCatalogResponseObject, error)
 	// ListOrganizations The installation's organizations, newest first, a page at a time; takes installation.manage.
 	// (GET /orgs)
 	ListOrganizations(ctx context.Context, request ListOrganizationsRequestObject) (ListOrganizationsResponseObject, error)
@@ -3036,6 +3777,9 @@ type StrictServerInterface interface {
 	// RemoveGitHubApp Forgets the installation's GitHub App, with its private key, unless the settings changed since the caller read them; takes installation.manage. Mirrors on GitHub that used it fail at their next sync, saying so, until an App is set again. Setting one is a change to the settings.
 	// (DELETE /settings/github-app)
 	RemoveGitHubApp(ctx context.Context, request RemoveGitHubAppRequestObject) (RemoveGitHubAppResponseObject, error)
+	// ListStartProblems What the controller tried and failed to start and tries again, in every organization, oldest first, a page at a time; takes installation.manage. A queued run, a queued delivery or a waiting root of a delivery stays as it is and is tried again, 15 seconds after it first failed, then twice as long after each failure, up to an hour. Its members read only the step that failed; each entry here has the error itself. A running run's pod, a running root's or an agent's task's, that the cluster took and hasn't started is listed too, with the cluster's own message as its error and no attempts. One leaves the list once it starts, ends or is cancelled.
+	// (GET /start-problems)
+	ListStartProblems(ctx context.Context, request ListStartProblemsRequestObject) (ListStartProblemsResponseObject, error)
 	// ListUsers The installation's users, newest first, a page at a time; takes installation.users.manage.
 	// (GET /users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -3083,6 +3827,54 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// ListIDTokenKeys operation middleware
+func (sh *strictHandler) ListIDTokenKeys(w http.ResponseWriter, r *http.Request) {
+	var request ListIDTokenKeysRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListIDTokenKeys(ctx, request.(ListIDTokenKeysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIDTokenKeys")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIDTokenKeysResponseObject); ok {
+		if err := validResponse.VisitListIDTokenKeysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplaceIDTokenKeys operation middleware
+func (sh *strictHandler) ReplaceIDTokenKeys(w http.ResponseWriter, r *http.Request) {
+	var request ReplaceIDTokenKeysRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReplaceIDTokenKeys(ctx, request.(ReplaceIDTokenKeysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceIDTokenKeys")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplaceIDTokenKeysResponseObject); ok {
+		if err := validResponse.VisitReplaceIDTokenKeysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -3100,6 +3892,54 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetModelCatalog operation middleware
+func (sh *strictHandler) GetModelCatalog(w http.ResponseWriter, r *http.Request) {
+	var request GetModelCatalogRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetModelCatalog(ctx, request.(GetModelCatalogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetModelCatalog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetModelCatalogResponseObject); ok {
+		if err := validResponse.VisitGetModelCatalogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SyncModelCatalog operation middleware
+func (sh *strictHandler) SyncModelCatalog(w http.ResponseWriter, r *http.Request) {
+	var request SyncModelCatalogRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SyncModelCatalog(ctx, request.(SyncModelCatalogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SyncModelCatalog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SyncModelCatalogResponseObject); ok {
+		if err := validResponse.VisitSyncModelCatalogResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3479,6 +4319,32 @@ func (sh *strictHandler) RemoveGitHubApp(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RemoveGitHubAppResponseObject); ok {
 		if err := validResponse.VisitRemoveGitHubAppResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListStartProblems operation middleware
+func (sh *strictHandler) ListStartProblems(w http.ResponseWriter, r *http.Request, params ListStartProblemsParams) {
+	var request ListStartProblemsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListStartProblems(ctx, request.(ListStartProblemsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListStartProblems")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListStartProblemsResponseObject); ok {
+		if err := validResponse.VisitListStartProblemsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

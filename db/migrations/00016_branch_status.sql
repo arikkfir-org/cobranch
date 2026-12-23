@@ -1,6 +1,6 @@
 -- Branch status: the merge requirements the default branch's /cobranch.yaml names, and what each branch gains as a
 -- request to merge into its base
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Merge requirements" and
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Merge requirements" and
 -- "Branch status"). A push writes the requirements and the branches' graph facts in its transaction; the push worker,
 -- and an annotation's own transaction, work out the status from them. The requirements are a parsed copy of a file
 -- whose history is Git's, and a branch's status follows from its pushes and annotations, so neither carries trigger

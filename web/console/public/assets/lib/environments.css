@@ -1,5 +1,6 @@
 /* An environment's card (Branch · Environment, Repository · Environment): its status lines in Body/Small under the
-   header, its Fact rows edge to edge, a Section line in Body/Small Strong over its objects' table and its deliveries,
+   header, its Fact rows edge to edge, a Section line in Body/Small Strong over its releases' and its objects' tables
+   and its deliveries,
    and each Delivery row: its icon, its number and commit in Code/Small, its commit's subject in Body/Medium, and how
    it went at its end. The Delivery page's Environment and Target rows; the components draw everything else. */
 .environment-page { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-24); }
@@ -35,13 +36,24 @@
 .environment-objects td:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .environment-objects td:nth-child(2) { overflow-wrap: anywhere; }
 .environment-objects td:has(> .environment-message) { padding-block: var(--space-12); }
+.environment-releases { table-layout: fixed; }
+.environment-releases th:nth-child(2) { width: 276px; }
+.environment-releases th:nth-child(3) { width: 176px; }
+.environment-releases th:nth-child(4) { width: 80px; }
+.environment-releases th:nth-child(5) { width: 126px; }
+.environment-releases th:nth-child(6) { width: 96px; }
+.environment-releases td { padding-block: var(--space-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.environment-releases td.environment-release-notes { text-align: right; }
+.environment-releases + .environment-section { border-top: 1px solid var(--color-border-subtle); }
+.release-dialog { --dialog-width: 720px; }
 .environment-message { margin: var(--space-2) 0 0; color: var(--color-fg-muted); font: var(--text-body-small); overflow-wrap: anywhere; }
 .environment-deliveries { margin: 0; padding: 0; list-style: none; }
 .delivery-row { display: flex; align-items: center; gap: var(--space-12); min-width: 0; padding: calc(var(--space-8) + var(--space-2)) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); }
 .delivery-row:last-child { border-bottom: 0; }
 .delivery-row > .icon { color: var(--tone-fg, var(--color-fg-muted)); }
 .delivery-row > .environment-sha { padding-top: 0; }
-.delivery-number { flex: none; color: var(--color-fg-muted); font: var(--text-code-small); }
+.delivery-number { flex: none; color: var(--color-fg-muted); font: var(--text-code-small); text-decoration: none; }
+a.delivery-number:hover { color: var(--color-fg-link); text-decoration: underline; }
 .delivery-subject { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-body-medium); text-overflow: ellipsis; white-space: nowrap; }
 .delivery-aside { flex: none; max-width: 60%; overflow: hidden; color: var(--color-fg-muted); font: var(--text-body-small); text-overflow: ellipsis; white-space: nowrap; }
 .environment-older { align-self: flex-start; margin: 0 var(--space-16) var(--space-12); }
@@ -54,6 +66,8 @@
 .environment-row .card-row-title > .icon { color: var(--color-fg-muted); }
 .environment-meta { display: flex; align-items: center; gap: var(--space-6); }
 .environment-meta > .environment-sha { padding-top: 0; }
+.environment-delivery { color: var(--color-fg-link); text-decoration: none; }
+.environment-delivery:hover { text-decoration: underline; }
 .targets-table { table-layout: fixed; }
 .targets-table th:nth-child(1) { width: 162px; }
 .targets-table th:nth-child(2) { width: 232px; }
@@ -69,5 +83,43 @@
 @container (max-width: 1000px) {
   .environment-objects th:nth-child(2) { width: 120px; }
   .environment-objects th:nth-child(3) { width: 200px; }
+  .environment-releases th:nth-child(2) { width: 200px; }
+  .environment-releases th:nth-child(3) { width: 152px; }
   .targets-table:not(.targets-table-public) :is(th, td):nth-child(5), .targets-table-public :is(th, td):nth-child(4) { display: none; }
+}
+
+/* A delivery's page (Delivery · Dry run, Delivery · Root failed) draws with the run page's classes; its title's
+   target links to its environment in the title's own colour. A Helm root's Release card stacks above its log
+   (Delivery · Helm release), its status beside its title. */
+.delivery-target { color: inherit; text-decoration: none; }
+.delivery-target:hover { text-decoration: underline; }
+.delivery-root { display: flex; flex-direction: column; gap: var(--space-24); min-width: 0; }
+/* A root's card above its log (Delivery · Root · Image, Bucket, Terraform, Kubernetes, Helm): its tables' first column
+   takes what the others leave, and a long list's line holds Show all at its end. */
+.root-card .card-title { display: flex; align-items: center; gap: var(--space-8); }
+.root-card > .card-note { padding-top: 0; }
+.root-card > :is(.environment-section, .root-table) + .card-note { padding-top: var(--space-12); }
+.root-card > .card-note.root-more { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding-block: var(--space-8); border-top: 1px solid var(--color-border-subtle); }
+.root-table { table-layout: fixed; }
+.root-table td:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.root-table td:last-child { overflow-wrap: anywhere; }
+.root-table + .environment-section { border-top: 1px solid var(--color-border-subtle); }
+.root-destinations th:nth-child(2) { width: 166px; }
+.root-destinations th:nth-child(3) { width: 202px; }
+.root-objects-written th:nth-child(2) { width: 182px; }
+.root-resources th:nth-child(2) { width: 126px; }
+.root-resources th:nth-child(3) { width: 262px; }
+.root-resources-applied th:nth-child(2) { width: 126px; }
+.root-resources-applied th:nth-child(3) { width: 202px; }
+.root-resources-applied th:nth-child(4) { width: 232px; }
+.root-outputs th:nth-child(2) { width: 518px; }
+.root-objects th:nth-child(2), .root-objects th:nth-child(3), .root-objects th:nth-child(4) { width: 146px; }
+.root-objects th:nth-child(5) { width: 88px; }
+/* The Roots card stays in view beside the log (Delivery · Many roots). It is never taller than the visible area, and
+   its rows scroll on their own, so a long list of roots never pushes the log out of view. When the card stacks above
+   the log, it doesn't stick, and it is at most half the window tall, so the log shows below it. */
+.delivery-roots { position: sticky; top: 0; max-height: calc(100vh - var(--size-topbar) - 2 * var(--app-content-padding, 0px)); }
+.delivery-roots > nav { min-height: 0; overflow-y: auto; }
+@container (max-width: 760px) {
+  .delivery-roots { position: static; max-height: 50vh; }
 }

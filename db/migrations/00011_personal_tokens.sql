@@ -1,6 +1,6 @@
 -- Personal tokens: credentials a user makes from a session, which act as the user, narrowed to the permissions they
 -- list, and stand in for a password where a Git client asks for one
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Personal tokens").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "Personal tokens").
 -- +goose Up
 
 -- A personal token is a credential of kind personal_token on a user: a name, the permissions it may use, the identity

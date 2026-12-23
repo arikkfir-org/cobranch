@@ -29,6 +29,7 @@ BEGIN
         committer_name, committer_email, committed_at, committer_zone, first_push_id)
     VALUES (repo, sha, org, sha, '{}', 'First', 'Ada', 'ada@example.com', now(), '+0000', 'Ada', 'ada@example.com', now(), '+0000', push);
     INSERT INTO refs (repo_id, name, org_id, sha) VALUES (repo, 'refs/heads/main', org, sha);
+    INSERT INTO repository_icons (repo_id, org_id, sha, readme, icon, picked_by) VALUES (repo, org, sha, sha, 'rocket', 'deepseek/flash');
     INSERT INTO packs (repo_id, name, org_id, upload_id, size, object_count) VALUES (repo, 'pack-' || n, org, gen_random_uuid(), 1, 1);
     INSERT INTO settings_files (repo_id, blob, org_id, settings, error) VALUES (repo, sha, org, '{}', '');
     INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at) VALUES
@@ -40,8 +41,10 @@ BEGIN
     INSERT INTO job_runs (id, org_id, repo_id, number, job_id, sha, ref, trigger, definition, state)
     VALUES (run, org, repo, 1, job, sha, 'refs/heads/main', '{}', '{}', 'queued');
     INSERT INTO job_run_steps (run_id, position, name, state) VALUES (run, 0, 'test', 'waiting');
+    INSERT INTO run_artifacts (run_id, name, size_bytes, kept) VALUES (run, 'image', 3, true);
     INSERT INTO delivery_targets (principal_id, org_id, repo_id, name) VALUES (target, org, repo, 'preview');
-    INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace) VALUES (environment, org, repo, target, 'main', 'preview-' || n);
+    INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace, service_account)
+    VALUES (environment, org, repo, target, 'main', 'preview-' || n, 'website');
     INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid)
     VALUES (environment, 0, '', 'v1', 'ConfigMap', 'preview-' || n, 'site', gen_random_uuid()::text);
     INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, trigger, state)

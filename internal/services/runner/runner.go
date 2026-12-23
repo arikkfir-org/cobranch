@@ -3,7 +3,7 @@
 // its logs and ends it with its pod's outcome; it posts webhook runs to their receivers, signed, with a token to
 // report with; and it assigns the runs of jobs that name agents to those agents as tasks, and ends each as its task
 // ends. It reaches the runs, the cluster, the secrets, the object store and the receivers only through its
-// ports (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Where a run
+// ports (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Where a run
 // executes").
 package runner
 
@@ -36,6 +36,9 @@ type Run struct {
 	Definition jobs.Job
 	// QueuedAt is when the run was queued, which a webhook run's tries and timeout count from.
 	QueuedAt time.Time
+	// StartFailedAt is when its start first failed, of StartAttemptCount failures in a row; nil for none.
+	StartFailedAt     *time.Time
+	StartAttemptCount int
 }
 
 // Running is a run that runs: what the controller follows it by.
@@ -45,6 +48,8 @@ type Running struct {
 	StartedAt         time.Time
 	// Timeout is the timeout its job declared; zero for the installation's default.
 	Timeout time.Duration
+	// PodWait is what is kept of its pod waiting for the cluster; nil for nothing.
+	PodWait *jobs.StartProblem
 }
 
 // Store keeps the runs: postgres's.
@@ -56,6 +61,9 @@ type Store interface {
 	Token(ctx context.Context, runID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error
 	// Defer puts a queued run off until until, with why.
 	Defer(ctx context.Context, runID uuid.UUID, until time.Time, reason string) error
+	// FailStart keeps a queued run's failed start and puts the run off until it is tried again; once stalled, its
+	// job's annotation says so.
+	FailStart(ctx context.Context, runID uuid.UUID, failed jobs.FailedStart) error
 	// MarkRunning marks a queued run running and its job's annotation In progress; false when it is no longer queued.
 	MarkRunning(ctx context.Context, runID uuid.UUID) (bool, error)
 	// Finish ends a run that hasn't ended, in state with reason, sets its job's annotation to match and deletes its
@@ -80,6 +88,9 @@ type Store interface {
 	QueueSlot(ctx context.Context, repoID uuid.UUID, job string, slot time.Time) (bool, error)
 	// DropSlots deletes the slots queued before a time, and answers how many.
 	DropSlots(ctx context.Context, before time.Time) (int64, error)
+	// KeepPodWait keeps what a running run's pod waits for, nil to forget it; once stalled, its job's annotation
+	// says it can't start yet, and In progress again once forgotten.
+	KeepPodWait(ctx context.Context, runID uuid.UUID, failed *jobs.FailedStart) error
 	// KeepSteps keeps the run's steps as they stood when it ended, in place of any it kept before.
 	KeepSteps(ctx context.Context, runID uuid.UUID, steps []jobs.Step) error
 	// JobAgent finds the agent a job of the repository names: the repository's own of that name, unless it is retired,
@@ -126,11 +137,48 @@ type Launch struct {
 	// Env is every variable each container gets: Cobranch's, the token among them, and the job's secrets. The
 	// cluster keeps it in the run's Secret.
 	Env map[string]string
+	// ContainerEnv is the variables one container alone gets, by the container's name, kept in the run's Secret too:
+	// what the others must not see.
+	ContainerEnv map[string]map[string]string
 	// MaskedValues are the values the run's logs never show: the token and the secrets.
 	MaskedValues []string
 	Checkout     bool
 	Timeout      time.Duration
+	// Artifacts are the directories the run keeps, each with the size of its volume.
+	Artifacts []jobs.Artifact
+	// Takes are the artifacts of other runs the run receives, each with the run that kept it.
+	Takes []jobs.TakenArtifact
+	// Cloud is the clouds the run's containers find themselves signed in to; nil for none.
+	Cloud *jobs.Cloud
 }
+
+// CloudContainer is the container of a run's pod that keeps the run signed in to its job's clouds, with a fresh ID
+// token, for as long as the job's own run, and CloudSignInContainer the one that signs it in before they start:
+// Cobranch's.
+const (
+	CloudContainer       = "cobranch-cloud"
+	CloudSignInContainer = "cobranch-cloud-sign-in"
+)
+
+// CloudVariable holds the job's clouds, as JSON, for CloudContainer and CloudSignInContainer.
+const CloudVariable = "COBRANCH_CLOUD"
+
+// ArtifactsRestoreContainer is the container of a run's pod that puts the artifacts the run takes into their
+// directories, before the job's own start: Cobranch's.
+const ArtifactsRestoreContainer = "cobranch-artifacts-restore"
+
+// TakesVariable holds the artifacts the run takes, as JSON, for ArtifactsRestoreContainer alone.
+const TakesVariable = "COBRANCH_TAKES"
+
+// ArtifactsContainer is the container of a run's pod that keeps its artifacts once the job's own end: Cobranch's.
+const ArtifactsContainer = "cobranch-artifacts"
+
+// ArtifactsCheckContainer is the container of a run's pod that checks, before the job's own start, that the run can
+// keep its artifacts: a run that can't reach the API or the object store fails there.
+const ArtifactsCheckContainer = "cobranch-artifacts-check"
+
+// ArtifactsVariable holds the run's artifacts, as JSON, for ArtifactsContainer and ArtifactsCheckContainer alone.
+const ArtifactsVariable = "COBRANCH_ARTIFACTS"
 
 // Outcome is how a run's pod stands.
 type Outcome int
@@ -153,6 +201,8 @@ type Pod struct {
 	Reason string
 	// Steps are its containers, in the order they run, as they stand.
 	Steps []jobs.Step
+	// Wait is why the cluster hasn't started a pending pod; nil while it starts or runs.
+	Wait *jobs.PodWait
 }
 
 // ErrNoRoom is a pod the organization's quota refuses for now: its run waits for others to end.
@@ -184,6 +234,12 @@ type Archive interface {
 	Put(ctx context.Context, repoID, runID uuid.UUID, container string, log []byte) error
 }
 
+// LogScanner searches an ended run's logs, as the archive keeps them, for what looks like a secret when its repository
+// is public, and keeps what it finds for the people who manage the repository: publication.LogScanner.
+type LogScanner interface {
+	Scan(ctx context.Context, orgID, repoID, runID uuid.UUID, logs map[string][]byte) error
+}
+
 // Settings are the installation's for runs.
 type Settings struct {
 	// RunsPods is whether runs execute pods at all: off, a pod's or a script's run fails.
@@ -202,6 +258,8 @@ type Settings struct {
 	LogLimit int64
 	// VanishGrace is how long a running run may show no pod before it fails: a new pod takes a moment to show.
 	VanishGrace time.Duration
+	// ArtifactSize is an artifact's volume's size, in bytes, when its job names none; MaxArtifactSize the most one may ask.
+	ArtifactSize, MaxArtifactSize int64
 }
 
 // Service runs the runs.
@@ -213,7 +271,12 @@ type Service struct {
 	poster   Poster
 	authz    Authorizer
 	settings Settings
-	now      func() time.Time
+	// scanner searches the logs the Service keeps; nil searches none.
+	scanner LogScanner
+	// artifactStore and artifactArchive hold the runs' artifacts; nil settles none.
+	artifactStore   ArtifactStore
+	artifactArchive ArtifactArchive
+	now             func() time.Time
 }
 
 // NewService returns a Service that runs store's runs on cluster, with the secrets secrets hands over, keeping their
@@ -222,6 +285,13 @@ type Service struct {
 func NewService(store Store, cluster Cluster, secrets Secrets, archive Archive, poster Poster, authz Authorizer, settings Settings) *Service {
 	return &Service{store: store, cluster: cluster, secrets: secrets, archive: archive, poster: poster, authz: authz, settings: settings,
 		now: time.Now}
+}
+
+// WithLogScanner has the Service search each run's logs with scanner as it keeps them, and answers the Service: the
+// controller's searches the logs of public repositories' runs for secrets.
+func (s *Service) WithLogScanner(scanner LogScanner) *Service {
+	s.scanner = scanner
+	return s
 }
 
 // SetClock replaces the Service's clock, for tests.

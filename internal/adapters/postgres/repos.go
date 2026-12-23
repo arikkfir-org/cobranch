@@ -30,7 +30,7 @@ var _ repos.Store = (*RepoStore)(nil)
 
 // repoConflicts maps the constraints a unique violation names to the domain's errors.
 var repoConflicts = map[string]error{
-	"repositories_org_id_slug_key": repos.ErrSlugTaken,
+	"repositories_live_slug": repos.ErrSlugTaken,
 }
 
 // transact runs fn in a transaction that acts for actor (transact), mapping a conflict to the domain's error.
@@ -144,11 +144,14 @@ func (s *RepoStore) ByPath(ctx context.Context, orgSlug, slug string) (repos.Rep
 	return repository(row.Repository, visibilities), nil
 }
 
-// ByID finds a repository.
+// ByID finds a repository, unless it is being deleted.
 func (s *RepoStore) ByID(ctx context.Context, id uuid.UUID) (repos.Repository, error) {
 	row, err := s.db.Of(Repositories, id).RepositoryByID(ctx, id)
 	if err != nil {
 		return repos.Repository{}, wrapRepo("finding the repository", err)
+	}
+	if row.DeletingAt != nil {
+		return repos.Repository{}, repos.ErrNotFound
 	}
 	visibilities, err := s.visibilities(ctx, row.OrgID)
 	if err != nil {
@@ -182,7 +185,8 @@ func (s *RepoStore) Summaries(ctx context.Context, orgID uuid.UUID, ids []uuid.U
 	}
 	out := make(map[uuid.UUID]repos.Summary, len(rows))
 	for _, r := range rows {
-		summary := repos.Summary{OpenBranches: int(r.OpenBranches), ReadyBranches: int(r.ReadyBranches), Main: repos.MainStatus(r.MainStatus)}
+		summary := repos.Summary{OpenBranches: int(r.OpenBranches), ReadyBranches: int(r.ReadyBranches), Main: repos.MainStatus(r.MainStatus), Working: r.Working,
+			Icon: r.Icon}
 		if r.LastPushAt != nil {
 			summary.LastPushAt = *r.LastPushAt
 		}
@@ -191,7 +195,7 @@ func (s *RepoStore) Summaries(ctx context.Context, orgID uuid.UUID, ids []uuid.U
 	return out, nil
 }
 
-// Usage counts the organization's repositories and sums the bytes of their active packs, and lists those of ids that
+// Usage counts the organization's repositories and sums the bytes of their active packs and of its runs' artifacts, and lists those of ids that
 // are its repositories, by slug, each with the bytes of its own.
 func (s *RepoStore) Usage(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) (limits.Usage, []repos.RepositoryUsage, error) {
 	usage, err := s.db.In(orgID).OrganizationUsage(ctx, orgID)
@@ -214,7 +218,7 @@ func (s *RepoStore) Usage(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID)
 	for _, r := range among {
 		byRepository = append(byRepository, repos.RepositoryUsage{Repository: r, GitData: sizes[r.ID]})
 	}
-	return limits.Usage{Repositories: usage.Repositories, GitData: usage.GitData}, byRepository, nil
+	return limits.Usage{Repositories: usage.Repositories, GitData: usage.GitData, RunArtifacts: usage.RunArtifacts}, byRepository, nil
 }
 
 // Update writes the repository's settings and claims its slug, keeping the old one as a redirect.
@@ -246,7 +250,8 @@ func (s *RepoStore) Access(ctx context.Context, repoID uuid.UUID) ([]repos.Acces
 	var out []repos.Access
 	for _, r := range rows {
 		if len(out) == 0 || out[len(out)-1].Principal.ID != r.PrincipalID {
-			out = append(out, repos.Access{Principal: repos.Principal{ID: r.PrincipalID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName}})
+			out = append(out, repos.Access{Principal: repos.Principal{ID: r.PrincipalID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName,
+				Username: orEmpty(r.Username)}})
 		}
 		last := &out[len(out)-1]
 		through := repos.ThroughRepository
@@ -278,7 +283,8 @@ func (s *RepoStore) Principal(ctx context.Context, orgID, principalID uuid.UUID)
 	if err != nil {
 		return repos.Principal{}, wrapRepo("finding the principal", err)
 	}
-	return repos.Principal{ID: row.ID, Kind: auth.Kind(row.Kind), DisplayName: row.DisplayName, Declared: row.Declared}, nil
+	return repos.Principal{ID: row.ID, Kind: auth.Kind(row.Kind), DisplayName: row.DisplayName, Username: orEmpty(row.Username),
+		Declared: row.Declared}, nil
 }
 
 // Grant gives the principal the role on the repository. It holds the organization's lock, as every grant does, so

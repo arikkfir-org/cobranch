@@ -179,7 +179,8 @@ func organizationAndCodeReads() []leak {
 		sha := stacktest.SHA(at.letter)
 		for _, path := range []string{"/branches", "/branches/main", "/commits", "/commits/" + sha, "/commits/" + sha + "/annotations",
 			"/commits/" + sha + "/reviews", "/commits/" + sha + "/diff", "/tags", "/tree?ref=main", "/tree/commits?ref=main",
-			"/paths?ref=main", "/blob?ref=main&path=README.md", "/raw?ref=main&path=README.md", "/blame?ref=main&path=README.md"} {
+			"/paths?ref=main", "/blob?ref=main&path=README.md", "/raw?ref=main&path=README.md", "/blame?ref=main&path=README.md",
+			"/markdown-diff?head=main&path=README.md"} {
 			cases = append(cases, at.read(at.repo+path))
 		}
 	}
@@ -205,6 +206,8 @@ func closedToVisitors() []leak {
 	return append(cases, closed(http.MethodPatch, acme), closed(http.MethodDelete, acme),
 		closed(http.MethodPost, acme+"/repos"), closed(http.MethodPatch, website),
 		closed(http.MethodPost, website+"/branches/feature/merge"),
+		closed(http.MethodGet, website+"/branches/feature/auto-merge"), closed(http.MethodPut, website+"/branches/feature/auto-merge"),
+		closed(http.MethodDelete, website+"/branches/feature/auto-merge"),
 		closed(http.MethodDelete, website+"/branches/feature"),
 		closed(http.MethodPut, website+"/commits/"+stacktest.SHA("a")+"/annotations/ci"),
 		closed(http.MethodPost, website+"/commits/"+stacktest.SHA("a")+"/reviews"))

@@ -1,2 +1,11 @@
 /* Markdown, drawn in a sandboxed frame. */
 iframe.markdown { display: block; width: 100%; height: 0; border: 0; background: transparent; }
+/* The frame Mermaid draws diagrams in (lib/diagrams.js): off screen but laid out, since Mermaid measures the text it
+   draws. */
+iframe.diagram-renderer { position: fixed; left: -10000px; top: 0; width: 1200px; height: 800px; border: 0; visibility: hidden; }
+
+/* A diagram at full size (Figma's Diagram at full size): the Dialog's panel without a header or footer, as wide as the
+   drawing up to the window, 32px around the drawing, which scrolls inside it when it is larger. */
+.diagram-dialog { width: fit-content; max-width: calc(100% - 2 * var(--space-16)); }
+.diagram-dialog-body { min-height: 0; overflow: auto; padding: var(--space-32); }
+.diagram-dialog-body iframe.markdown { display: block; max-width: none; }

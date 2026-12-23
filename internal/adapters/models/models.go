@@ -20,6 +20,7 @@ import (
 	genai "go.opentelemetry.io/otel/semconv/v1.41.0"
 	"go.opentelemetry.io/otel/trace"
 
+	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/harness"
 )
 
@@ -118,9 +119,20 @@ type adapter interface {
 // answerMeta is what a provider's answer says beside the turn: the model that answered, the tokens it took in and gave
 // out, and why the provider stopped the turn for its content, when it did.
 type answerMeta struct {
-	model         string
-	input, output int
-	blockReason   string
+	model       string
+	tokens      agents.Usage
+	blockReason string
+}
+
+// clamped is u with each kind of token at most the tokens it is part of and none below 0, as a provider's answer that
+// counts them otherwise still holds.
+func clamped(u agents.Usage) agents.Usage {
+	u.InputTokens, u.OutputTokens = max(u.InputTokens, 0), max(u.OutputTokens, 0)
+	u.CacheReadTokens = min(max(u.CacheReadTokens, 0), u.InputTokens)
+	u.CacheWriteTokens = min(max(u.CacheWriteTokens, 0), u.InputTokens-u.CacheReadTokens)
+	u.CacheWrite1hTokens = min(max(u.CacheWrite1hTokens, 0), u.CacheWriteTokens)
+	u.ReasoningTokens = min(max(u.ReasoningTokens, 0), u.OutputTokens)
+	return u
 }
 
 // genAIProviders are the providers as OpenTelemetry's GenAI conventions name them.
@@ -142,12 +154,18 @@ type model struct {
 // the tokens it took and how it ended. A turn the provider stopped for its content fails with harness.ErrModelRefused
 // and the provider's reason, since asking again would be stopped again.
 func (m model) Next(ctx context.Context, r harness.Request) (harness.Turn, error) {
+	t, _, err := m.next(ctx, r)
+	return t, err
+}
+
+// next asks the model for its next turn, as Next does, and answers what the turn read and wrote too.
+func (m model) next(ctx context.Context, r harness.Request) (harness.Turn, agents.Usage, error) {
 	ctx, span := tracer.Start(ctx, "chat "+m.settings.Model, trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(
 		genai.GenAIOperationNameChat, genAIProviders[m.settings.Provider], genai.GenAIRequestModel(m.settings.Model),
 		genai.GenAIRequestMaxTokens(m.settings.MaxTokens)))
 	defer span.End()
 	t, meta, err := m.chat(ctx, r)
-	span.SetAttributes(genai.GenAIUsageInputTokens(meta.input), genai.GenAIUsageOutputTokens(meta.output))
+	span.SetAttributes(genai.GenAIUsageInputTokens(int(meta.tokens.InputTokens)), genai.GenAIUsageOutputTokens(int(meta.tokens.OutputTokens)))
 	if meta.model != "" {
 		span.SetAttributes(genai.GenAIResponseModel(meta.model))
 	}
@@ -160,9 +178,31 @@ func (m model) Next(ctx context.Context, r harness.Request) (harness.Turn, error
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
-		return harness.Turn{}, err
+		return harness.Turn{}, meta.tokens, err
 	}
-	return t, nil
+	return t, meta.tokens, nil
+}
+
+// Asker asks an organization's model for one answer, for Cobranch's own use, such as picking a repository's icon
+// (code.ModelAsker). It speaks to each provider's own API.
+type Asker struct {
+	// Client sends the requests; nil for New's default.
+	Client *http.Client
+}
+
+// Ask asks the model of provider, with key, for its answer to prompt under system: its text, and what the call read
+// and wrote, which the caller prices and records (code.ModelAsker).
+func (a Asker) Ask(ctx context.Context, provider, name string, key []byte, system, prompt string) (string, agents.Usage, error) {
+	m, err := New(Settings{Provider: provider, Model: name, Key: strings.TrimSpace(string(key)), Client: a.Client})
+	if err != nil {
+		return "", agents.Usage{}, err
+	}
+	t, u, err := m.(model).next(ctx, harness.Request{System: system, Messages: []harness.Message{{Role: harness.RoleUser, Text: prompt}}})
+	if err != nil {
+		return "", u, err
+	}
+	u.Model = name
+	return t.Text, u, nil
 }
 
 // base is url without its trailing slash, or fallback for none.

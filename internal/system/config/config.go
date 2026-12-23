@@ -3,12 +3,14 @@
 package config
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"net/url"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -96,12 +98,23 @@ type Server struct {
 	// GitInternalURL is the Git server's internal port, where the REST and GraphQL servers read repositories' trees
 	// and files; empty, as in an installation without a Git server, those reads answer 503.
 	GitInternalURL URL `envconfig:"GIT_INTERNAL_URL"`
+	// GitURL is the Git server's public URL, where Git clients clone, fetch and push: the REST server answers each Git
+	// credential with its repository's Git URL under it, and empty, as in an installation without a Git server, makes
+	// none (503).
+	GitURL URL `envconfig:"GIT_URL"`
+	// GitSSHURL is the Git server's SSH address, such as ssh://git@git.cobranch.example.com, which the REST server
+	// answers as where Git clients reach it over SSH; empty, as in an installation whose Git server serves no SSH,
+	// answers none.
+	GitSSHURL string `envconfig:"GIT_SSH_URL"`
 	// Limits are the organizations, repositories and Git data the values allow.
 	Limits
 	// RunLogs are where the REST and GraphQL servers read runs' logs.
 	RunLogs
 	// Visitors are what visitors may ask of the REST and GraphQL servers.
 	Visitors
+	// ModelCatalogURL is where the Admin server syncs the model catalog from when an administrator asks: LiteLLM's
+	// file, by default on GitHub; empty, it syncs none.
+	ModelCatalogURL URL `envconfig:"MODEL_CATALOG_URL"`
 }
 
 // Visitors are how much a visitor, a caller who holds nothing of their own where they read a public organization or
@@ -140,6 +153,36 @@ type RunLogs struct {
 	JobsPodsEnabled     bool   `envconfig:"JOBS_PODS_ENABLED"`
 	JobsNamespacePrefix string `envconfig:"JOBS_NAMESPACE_PREFIX"`
 	JobsLogsMaxBytes    Size   `envconfig:"JOBS_LOGS_MAX_BYTES" default:"10Mi"`
+	// JobsArtifactsMaxSize is the largest artifact a run may keep.
+	JobsArtifactsMaxSize Size `envconfig:"JOBS_ARTIFACTS_MAX_SIZE" default:"10Gi"`
+	ArtifactsRetention
+}
+
+// ArtifactsRetention is how long the store keeps runs' artifacts: maintenance deletes them after, the servers show
+// when, and the Git server refuses a file that asks for longer.
+type ArtifactsRetention struct {
+	// JobsArtifactsRetention keeps an artifact whose job names no retention; 0, unset, keeps it.
+	JobsArtifactsRetention time.Duration `envconfig:"JOBS_ARTIFACTS_RETENTION"`
+	// JobsArtifactsMaxRetention is the longest a job may name; 0, unset, is JobsArtifactsRetention.
+	JobsArtifactsMaxRetention time.Duration `envconfig:"JOBS_ARTIFACTS_MAX_RETENTION"`
+}
+
+// MaxArtifactRetention is the longest a job may keep an artifact: 0 when nothing bounds it.
+func (a ArtifactsRetention) MaxArtifactRetention() time.Duration {
+	return cmp.Or(a.JobsArtifactsMaxRetention, a.JobsArtifactsRetention)
+}
+
+func (a ArtifactsRetention) check() error {
+	switch {
+	case a.JobsArtifactsRetention < 0:
+		return fmt.Errorf("COBRANCH_JOBS_ARTIFACTS_RETENTION is %s: a retention is 0, to keep the artifacts, or more", a.JobsArtifactsRetention)
+	case a.JobsArtifactsMaxRetention < 0:
+		return fmt.Errorf("COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION is %s: a retention is 0, for COBRANCH_JOBS_ARTIFACTS_RETENTION, or more", a.JobsArtifactsMaxRetention)
+	case a.JobsArtifactsMaxRetention > 0 && (a.JobsArtifactsRetention == 0 || a.JobsArtifactsRetention > a.JobsArtifactsMaxRetention):
+		return fmt.Errorf("COBRANCH_JOBS_ARTIFACTS_RETENTION is %s and COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION %s: the default can't be longer than the longest, and 0 keeps the artifacts",
+			a.JobsArtifactsRetention, a.JobsArtifactsMaxRetention)
+	}
+	return nil
 }
 
 // Limits are the limits the chart's values set: nil where they set none, which leaves it to the Back-office, else to
@@ -151,6 +194,10 @@ type Limits struct {
 	RepositoriesPerOrganization *int64 `envconfig:"LIMITS_REPOSITORIES_PER_ORGANIZATION"`
 	// GitDataPerOrganization caps the bytes of Git data an organization stores, such as 1Gi.
 	GitDataPerOrganization Quota `envconfig:"LIMITS_GIT_DATA_PER_ORGANIZATION"`
+	// RunArtifactsPerOrganization caps the bytes of run artifacts an organization keeps, such as 20Gi.
+	RunArtifactsPerOrganization Quota `envconfig:"LIMITS_RUN_ARTIFACTS_PER_ORGANIZATION"`
+	// RunArtifactsTotal caps the bytes of run artifacts the organizations keep together, such as 200Gi.
+	RunArtifactsTotal Quota `envconfig:"LIMITS_RUN_ARTIFACTS_TOTAL"`
 }
 
 // check refuses a limit below 0.
@@ -185,10 +232,26 @@ func LoadServer() (Server, error) {
 	if err := c.Limits.check(); err != nil {
 		return Server{}, err
 	}
-	if err := c.Visitors.check(); err != nil {
+	if err := checkSSHURL(c.GitSSHURL); err != nil {
+		return Server{}, err
+	}
+	if err := errors.Join(c.Visitors.check(), c.ArtifactsRetention.check()); err != nil {
 		return Server{}, err
 	}
 	return c, nil
+}
+
+// checkSSHURL refuses COBRANCH_GIT_SSH_URL unless it is empty or an ssh URL of a host, such as
+// ssh://git@git.cobranch.example.com:2222.
+func checkSSHURL(value string) error {
+	if value == "" {
+		return nil
+	}
+	parsedURL, err := url.Parse(value)
+	if err != nil || parsedURL.Scheme != "ssh" || parsedURL.Host == "" {
+		return fmt.Errorf("COBRANCH_GIT_SSH_URL %q is not an ssh URL of a host", value)
+	}
+	return nil
 }
 
 // Provider is an identity provider, as the chart's values describe it in COBRANCH_AUTH_PROVIDERS. Its client secret
@@ -252,6 +315,11 @@ type AuthServer struct {
 	Admins []string `envconfig:"AUTH_ADMINS"`
 	// Seed lets the demo data's users sign in without a provider: demo installations only.
 	Seed bool `envconfig:"SEED"`
+	// MCP is the MCP server's public URL, the resource apps ask tokens for; empty in an installation without one.
+	MCP URL `envconfig:"MCP_URL"`
+	// EgressExcept are the address ranges runs may not reach, where no app's client document may be fetched from
+	// either.
+	EgressExcept []string `envconfig:"JOBS_EGRESS_EXCEPT"`
 }
 
 // LoadAuthServer reads auth-server's configuration from the environment. The Console's and the Auth server's own URL
@@ -308,6 +376,12 @@ type Maintenance struct {
 	BlobURL string `envconfig:"BLOB_URL"`
 	// BlobMoveFrom names the store objects move from, as the Git server's; maintenance copies it over each run.
 	BlobMoveFromURL string `envconfig:"BLOB_MOVE_FROM_URL"`
+	// BlobRetiredURL names a store objects moved from, as BlobURL names one, once the move is over: each run deletes
+	// from it what BlobRetiredDeletes names.
+	BlobRetiredURL string `envconfig:"BLOB_RETIRED_URL"`
+	// BlobRetiredDeletes is what each run deletes from it: identical, each object BlobURL's store holds with the same
+	// size and MD5; unreferenced, those and each it lacks that nothing needs; none, nothing, counting what they would.
+	BlobRetiredDeletes string `envconfig:"BLOB_RETIRED_DELETES" default:"identical"`
 	// GitDataDir holds the throwaway repositories it compacts in.
 	GitDataDir string `envconfig:"GIT_DATA_DIR" default:"/var/lib/cobranch/git"`
 	// CompactAt is how many active packs make a repository due for compaction, 2 or more; 0, unset, leaves every pack
@@ -315,6 +389,12 @@ type Maintenance struct {
 	CompactMinPacks int `envconfig:"GIT_COMPACT_MIN_PACKS"`
 	// LogsRetention is how long the store keeps runs' logs after the controller archived them; 0, unset, keeps them.
 	LogsRetention time.Duration `envconfig:"JOBS_LOGS_RETENTION"`
+	// JobsPodsEnabled is whether runs execute pods, whose artifacts maintenance then deletes once they expire.
+	JobsPodsEnabled bool `envconfig:"JOBS_PODS_ENABLED"`
+	ArtifactsRetention
+	// ModelCatalogURL is where each run syncs the model catalog from: LiteLLM's file, by default on GitHub; empty, it
+	// syncs none.
+	ModelCatalogURL URL `envconfig:"MODEL_CATALOG_URL"`
 }
 
 // LoadMaintenance reads the maintenance CronJob's configuration from the environment.
@@ -329,7 +409,64 @@ func LoadMaintenance() (Maintenance, error) {
 	if c.LogsRetention < 0 {
 		return Maintenance{}, fmt.Errorf("COBRANCH_JOBS_LOGS_RETENTION is %s: a retention is 0, to keep the logs, or more", c.LogsRetention)
 	}
+	if !slices.Contains([]string{"identical", "unreferenced", "none"}, c.BlobRetiredDeletes) {
+		return Maintenance{}, fmt.Errorf("COBRANCH_BLOB_RETIRED_DELETES is %q: it is identical, unreferenced or none", c.BlobRetiredDeletes)
+	}
+	if c.BlobRetiredURL != "" && c.BlobMoveFromURL != "" {
+		return Maintenance{}, errors.New("COBRANCH_BLOB_RETIRED_URL and COBRANCH_BLOB_MOVE_FROM_URL are both set: finish the move before deleting from a store")
+	}
+	if err := c.check(); err != nil {
+		return Maintenance{}, err
+	}
 	return c, nil
+}
+
+// Backup configures the backup CronJob, which writes the whole installation to an object store
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.mdx).
+type Backup struct {
+	// DatabaseURL is PostgreSQL's connection URL, as the servers'; empty leaves pg_dump to read libpq's variables.
+	DatabaseURL string `envconfig:"DATABASE_URL"`
+	// BlobURL names the installation's object store, as the Git server's: a backup copies its objects unless it is
+	// the database, whose dump holds them.
+	BlobURL string `envconfig:"BLOB_URL"`
+	// BlobMoveFromURL names the store objects move from, as the Git server's: a backup copies what either holds.
+	BlobMoveFromURL string `envconfig:"BLOB_MOVE_FROM_URL"`
+	// BackupURL names the object store backups go to, as a Go Cloud URL: s3://, gs://, azblob:// or file://.
+	BackupURL string `envconfig:"BACKUP_URL" required:"true"`
+	// PgDumpPath is pg_dump's; empty finds it on the PATH.
+	PgDumpPath string `envconfig:"BACKUP_PG_DUMP_PATH"`
+}
+
+// LoadBackup reads the backup CronJob's configuration from the environment.
+func LoadBackup() (Backup, error) {
+	var c Backup
+	if err := envconfig.Process(Prefix, &c); err != nil {
+		return Backup{}, fmt.Errorf("reading the backup job's configuration from the COBRANCH_ variables: %w", err)
+	}
+	if strings.HasPrefix(c.BackupURL, "postgres") {
+		return Backup{}, errors.New("COBRANCH_BACKUP_URL names a database: backups go to a bucket or a directory, apart from what they back up")
+	}
+	for _, store := range []string{c.BlobURL, c.BlobMoveFromURL} {
+		if sameStore(c.BackupURL, store) {
+			return Backup{}, errors.New("COBRANCH_BACKUP_URL names the object store it backs up: each backup would copy the ones before it")
+		}
+	}
+	return c, nil
+}
+
+// sameStore tells whether backupURL names the object store at storeURL or a part of it: the same bucket, whatever the
+// prefix, or the same directory or one inside it. URLs that don't parse name no store.
+func sameStore(backupURL, storeURL string) bool {
+	backup, backupErr := url.Parse(backupURL)
+	store, storeErr := url.Parse(storeURL)
+	if backupErr != nil || storeErr != nil || storeURL == "" || backup.Scheme != store.Scheme || backup.Host != store.Host {
+		return false
+	}
+	if backup.Scheme != "file" {
+		return true
+	}
+	storePath := strings.TrimSuffix(path.Clean(store.Path), "/") + "/"
+	return strings.HasPrefix(strings.TrimSuffix(path.Clean(backup.Path), "/")+"/", storePath)
 }
 
 // GitServer configures git-server, which serves Git's smart HTTP protocol.
@@ -357,8 +494,12 @@ type GitServer struct {
 	// port no route names.
 	InternalAddr    string        `envconfig:"GIT_INTERNAL_ADDR" default:":8081"`
 	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"20s"`
+	// SecretsKey opens the organizations' stored secrets, whose values a push to a public repository must not hold;
+	// without one, pushes to the public repositories of an organization that stores any are refused.
+	SecretsKey string `envconfig:"SECRETS_KEY"`
 	// Limits are the API servers', of which the Git server holds pushes to the Git data's.
 	Limits
+	ArtifactsRetention
 }
 
 // LoadGitServer reads git-server's configuration from the environment.
@@ -370,7 +511,7 @@ func LoadGitServer() (GitServer, error) {
 	if c.SSHAddr != "" && c.SSHHostKey == "" {
 		return GitServer{}, errors.New("COBRANCH_GIT_SSH_ADDR needs COBRANCH_GIT_SSH_HOST_KEY, the private key SSH clients know the server by")
 	}
-	if err := c.check(); err != nil {
+	if err := errors.Join(c.Limits.check(), c.ArtifactsRetention.check()); err != nil {
 		return GitServer{}, err
 	}
 	return c, nil
@@ -535,6 +676,41 @@ func LoadModelProxy() (ModelProxy, error) {
 	var c ModelProxy
 	if err := envconfig.Process(Prefix, &c); err != nil {
 		return ModelProxy{}, fmt.Errorf("reading the model proxy's configuration from the COBRANCH_ variables: %w", err)
+	}
+	return c, nil
+}
+
+// MCPServer configures mcp-server, which serves Cobranch to Model Context Protocol clients as a client of the REST
+// API and the Admin API.
+type MCPServer struct {
+	// HTTPAddr is the address the server listens on.
+	HTTPAddr string `envconfig:"HTTP_ADDR" default:":8080"`
+	// REST is the REST server's URL as the server reaches it, which every tool but the Back-office's calls with its
+	// caller's credential.
+	REST URL `envconfig:"REST_URL" required:"true"`
+	// Git is the Git server's public URL, which the server's instructions name as where code is written; empty in an
+	// installation without a Git server.
+	Git URL `envconfig:"GIT_URL"`
+	// Public is the server's own public URL, which apps ask tokens for, and Auth the Auth server's, which issues them:
+	// with both, a request without a credential is told where to sign in with OAuth.
+	Public URL `envconfig:"MCP_URL"`
+	Auth   URL `envconfig:"AUTH_URL"`
+	// Admin is the Admin server's URL as the server reaches it, which the Back-office's tools call with their caller's
+	// credential; empty in an installation without one, whose server offers no Back-office tools.
+	Admin URL `envconfig:"ADMIN_URL"`
+	// ShutdownTimeout bounds how long the server waits for requests in flight once asked to stop. It must end before
+	// the pod's grace period does.
+	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"20s"`
+}
+
+// LoadMCPServer reads the MCP server's configuration from the environment.
+func LoadMCPServer() (MCPServer, error) {
+	var c MCPServer
+	if err := envconfig.Process(Prefix, &c); err != nil {
+		return MCPServer{}, fmt.Errorf("reading the MCP server's configuration from the COBRANCH_ variables: %w", err)
+	}
+	if c.REST.URL == nil {
+		return MCPServer{}, errors.New("COBRANCH_REST_URL is required")
 	}
 	return c, nil
 }

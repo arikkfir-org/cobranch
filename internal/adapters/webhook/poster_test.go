@@ -8,8 +8,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"cobranch.dev/internal/services/runner"
+	"cobranch.dev/internal/services/webhooks"
 )
 
 // receiver is an https server on loopback that answers status, or redirects to /elsewhere, recording what it got.
@@ -94,5 +96,51 @@ func TestNewRefusesBadRanges(t *testing.T) {
 	}
 	if _, err := New(nil, []string{"nowhere"}); err == nil {
 		t.Error("New() with a bad allowed range = nil")
+	}
+}
+
+func TestDeliver(t *testing.T) {
+	tests := []struct {
+		name       string
+		status     int
+		retryAfter string
+		want       webhooks.Answer
+	}{
+		{name: "a receiver that takes it", status: http.StatusOK, want: webhooks.Answer{StatusCode: 200, Status: "200 OK"}},
+		{name: "one that asks to wait seconds", status: http.StatusTooManyRequests, retryAfter: "120",
+			want: webhooks.Answer{StatusCode: 429, Status: "429 Too Many Requests", RetryAfter: 2 * time.Minute}},
+		{name: "one that names a date", status: http.StatusServiceUnavailable, retryAfter: time.Now().Add(time.Hour).UTC().Format(http.TimeFormat),
+			want: webhooks.Answer{StatusCode: 503, Status: "503 Service Unavailable", RetryAfter: time.Hour}},
+		{name: "one that answers nonsense", status: http.StatusServiceUnavailable, retryAfter: "soon",
+			want: webhooks.Answer{StatusCode: 503, Status: "503 Service Unavailable"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer token" {
+					t.Errorf("the receiver got Authorization %q", r.Header.Get("Authorization"))
+				}
+				if tt.retryAfter != "" {
+					w.Header().Set("Retry-After", tt.retryAfter)
+				}
+				w.WriteHeader(tt.status)
+			}))
+			t.Cleanup(srv.Close)
+			got, err := trusting(t, srv, nil, nil).Deliver(context.Background(), srv.URL, []byte(`{}`), map[string]string{"Authorization": "Bearer token"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A date has whole seconds, read a moment after it was written.
+			if got.StatusCode != tt.want.StatusCode || got.Status != tt.want.Status || got.RetryAfter > tt.want.RetryAfter || got.RetryAfter < tt.want.RetryAfter-2*time.Second {
+				t.Errorf("Deliver() = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+	p, err := New([]string{"127.0.0.0/8", "::1/128"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Deliver(context.Background(), "https://127.0.0.1/hook", nil, nil); !errors.Is(err, runner.ErrUnreachable) {
+		t.Errorf("Deliver() to an address webhooks may not reach = %v, want %v", err, runner.ErrUnreachable)
 	}
 }

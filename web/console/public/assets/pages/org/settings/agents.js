@@ -1,4 +1,5 @@
 import { agentPage, declaredIn, emptyState, mayEdit, newAgent, readProviderKey, spendReport } from "../../../lib/agent.js";
+import { grantableOrgRoles, grantPath, revokePath } from "../../../lib/agentgrants.js";
 import { api } from "../../../lib/api.js";
 import { markCode } from "../../../lib/codemarks.js";
 import { ask, openDialog } from "../../../lib/dialog.js";
@@ -7,8 +8,11 @@ import { banner, checkbox, failure, field, input, selectBox, textarea } from "..
 import { avatar, icon } from "../../../lib/icons.js";
 import { followLists, readTagged } from "../../../lib/live.js";
 import { popover } from "../../../lib/menu.js";
+import { inCatalog, modelGroups, modelKey } from "../../../lib/modeldata.js";
+import { opensCard } from "../../../lib/principal.js";
 import { go } from "../../../lib/router.js";
-import { base } from "../../../lib/state.js";
+import { base, roles } from "../../../lib/state.js";
+import { usernameField } from "../../../lib/usernames.js";
 
 export const tab = { label: "Agents", order: 40 };
 export const allowed = (can) => can("agents.create") || can("org.principals.manage");
@@ -23,13 +27,15 @@ const grantName = (g) => g.repositorySlug ? g.repositorySlug + " · " + g.roleNa
 const sectionHeader = (title, description, action) => h("header", { class: "section-header" },
   h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, title), h("p", { class: "section-header-description" }, description)), action || "");
 
-// showAgents lists the organization's agents (Settings · Agents): the model each runs on, its cap, the secrets its tasks
-// receive, its grants and its tasks this month, each with a menu, then its repositories' agents, which only their
-// files change; the agent editing names, when the viewer may change it, opens in its editor under them. saved says the last save worked. Without an editor open, whose changes a draw would
-// lose, it follows the agents while they show, and draws itself again once they change, here or elsewhere.
+// showAgents lists the organization's agents (Settings · Agents): the model each runs on, marked when the installation's
+// catalog lacks it, its cap, the secrets its tasks receive, its grants and its tasks this month, each with a menu, then
+// its repositories' agents, which only their files change; the agent editing names, when the viewer may change it, opens in its editor under them. saved says the last save worked. Without an editor open, whose changes a draw would
+// lose, it follows the agents and the models while they show, and draws itself again once they change, here or elsewhere.
 async function showAgents(org, main, can, editing, saved = false) {
   const path = "/orgs/" + org.slug + "/agents";
-  const [list, report] = await Promise.all([readTagged(path), spendReport(org).catch(() => null)]);
+  const modelsPath = "/orgs/" + org.slug + "/models";
+  const [list, modelList, report] = await Promise.all([readTagged(path), readTagged(modelsPath).catch(() => null), spendReport(org).catch(() => null)]);
+  const models = modelList ? modelList.data.models : null;
   const agents = list.data.agents.filter((a) => !a.repositoryID);
   const declared = list.data.agents.filter((a) => a.repositoryID && !a.retiredAt);
   const monthly = new Map((report ? report.agents : []).map((s) => [s.agent.id, s.tasks]));
@@ -37,9 +43,9 @@ async function showAgents(org, main, can, editing, saved = false) {
   const redraw = (id, ok) => showAgents(org, main, can, id, ok).catch(error.fail);
   const open = agents.find((a) => a.id === editing && mayEdit(a, can));
   const row = (a) => h("tr", { class: a === open ? "row-selected" : "" },
-    h("td", {}, h("a", { class: "agents-agent agents-agent-small", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 24),
-      h("span", { class: "cell-two-lines" }, h("span", {}, a.name), a.description ? h("span", {}, a.description) : ""))),
-    h("td", { class: a.model ? "cell-mono" : "settings-agents-unset" }, a.model || "Not set"),
+    h("td", {}, opensCard(h("a", { class: "agents-agent agents-agent-small", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 24),
+      h("span", { class: "cell-two-lines" }, h("span", {}, a.name), a.description ? h("span", {}, a.description) : "")), a, { agent: true, org })),
+    modelCell(models, a),
     h("td", { class: a.cap ? "cell-mono" : "cell-muted" }, a.cap ? "$" + a.cap : "—"),
     h("td", { class: Object.keys(a.secrets).length ? "cell-mono" : "cell-muted" }, Object.keys(a.secrets).join(", ") || "—"),
     h("td", { class: a.grants.length ? "" : "cell-muted" }, a.grants.map(grantName).join(", ") || "None"),
@@ -51,19 +57,25 @@ async function showAgents(org, main, can, editing, saved = false) {
   main.replaceChildren(error.el, saved ? banner("success", null, "Saved.") : "",
     sectionHeader("Agents", "Each agent runs on one model with its own instructions, the secrets it may use, an optional cap, and the grants that say what it may touch.",
       can("agents.create") ? h("button", { class: "btn btn-primary", type: "button", onclick: () => newAgent(org, can).catch(error.fail) }, icon("plus"), "New agent") : ""),
-    table, ...(declared.length ? repositoryAgents(org, declared, report, monthly) : []), open ? await editor(org, open, can, redraw) : "");
-  if (!open) followLists([[path, list.tag]], () => error.el.isConnected, () => redraw(editing, saved));
+    table, ...(declared.length ? repositoryAgents(org, declared, models, report, monthly) : []), open ? await editor(org, open, can, models, redraw) : "");
+  if (!open) followLists([[path, list.tag], ...(modelList ? [[modelsPath, modelList.tag]] : [])], () => error.el.isConnected, () => redraw(editing, saved));
 }
 
+// modelCell is the model agent a runs on, as a list of agents shows it: Not set without one, and over a tag when the
+// organization's models, which the installation's catalog brings, lack it, as its tasks fail until it gets another.
+const modelCell = (models, a) => !a.model ? h("td", { class: "settings-agents-unset" }, "Not set")
+  : inCatalog(models, a) ? h("td", { class: "cell-mono" }, a.model)
+    : h("td", { class: "cell-mono" }, h("span", { class: "settings-agents-model" }, h("span", {}, a.model), h("span", { class: "tag tone-warning" }, "Not in the catalog")));
+
 // repositoryAgents lists the agents the organization's repositories declare (Settings · Agents, Repository agents),
-// read-only: the repository of each, linking to it, the model it runs on, its image, the permissions it declares and
-// its tasks this month, each with a menu.
-function repositoryAgents(org, declared, report, monthly) {
+// read-only: the repository of each, linking to it, the model it runs on, marked when models lack it, its image, the
+// permissions it declares and its tasks this month, each with a menu.
+function repositoryAgents(org, declared, models, report, monthly) {
   const mono = (text, none) => h("td", { class: text ? "cell-mono" : "cell-muted" }, text || none);
   const row = (a) => h("tr", {},
-    h("td", {}, h("a", { class: "agents-agent agents-agent-small", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 24),
-      h("span", { class: "cell-two-lines" }, h("span", {}, a.name), a.description ? h("span", {}, a.description) : ""))),
-    h("td", {}, h("a", { href: base + org.slug + "/" + a.repositorySlug, "data-nav": "" }, a.repositorySlug)), mono(a.model, "Not set"), mono(a.image, "The installation's"), mono(a.permissions.join(", "), "None"),
+    h("td", {}, opensCard(h("a", { class: "agents-agent agents-agent-small", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 24),
+      h("span", { class: "cell-two-lines" }, h("span", {}, a.name), a.description ? h("span", {}, a.description) : "")), a, { agent: true, org })),
+    h("td", {}, h("a", { href: base + org.slug + "/" + a.repositorySlug, "data-nav": "" }, a.repositorySlug)), a.model ? modelCell(models, a) : mono("", "Not set"), mono(a.image, "The installation's"), mono(a.permissions.join(", "), "None"),
     h("td", {}, report ? String(monthly.get(a.id) || 0) : "–"),
     h("td", { class: "cell-actions" }, rowMenu(org, a, () => false)));
   return [sectionHeader("Repository agents", "Declared in each repository's main /cobranch.yaml, and changed only by a push to its main. Each works in its repository alone."),
@@ -92,19 +104,18 @@ function remove(org, a) {
     () => api("DELETE", "/orgs/" + org.slug + "/agents/" + a.id, undefined, { "If-Match": `"${a.version}"` }).then(() => go(tabPath(org), true)));
 }
 
-// editor is agent a's editor (Card): its name, model and cap, what it is for, the image its tasks run in, its standing
+// editor is agent a's editor (Card): its name, username, model and cap, what it is for, the image its tasks run in, its standing
 // instructions, the secrets its tasks receive and its grants, with Cancel and Save. Its creator changes its words; a viewer who manages the
-// organization's principals changes the rest too, and one who manages its grants lets it read its provider's key.
-async function editor(org, a, can, redraw) {
+// organization's principals changes the rest too, and one who manages its grants lets it read its provider's key. models
+// are the organization's, null when they didn't load.
+async function editor(org, a, can, models, redraw) {
   const manage = can("org.principals.manage");
-  const [models, ownSecrets] = await Promise.all([api("GET", "/orgs/" + org.slug + "/models").then((d) => d.models, () => []), manage ? ownedSecrets(org) : []]);
+  const ownSecrets = manage ? await ownedSecrets(org) : [];
   const error = failure();
-  const key = (m) => m.provider + "\n" + m.name;
-  const current = a.provider ? a.provider + "\n" + a.model : "";
+  const current = a.provider ? modelKey(a.provider, a.model) : "";
   const name = input({ required: true, maxlength: 100, value: a.name });
-  const model = h("select", { disabled: !manage }, h("option", { value: "" }, "Not set"),
-    models.map((m) => h("option", { value: key(m), selected: key(m) === current }, m.name + (m.default ? " (default)" : ""))),
-    current && !models.some((m) => key(m) === current) ? h("option", { value: current, selected: true }, a.model) : "");
+  const username = usernameField({ value: a.username, own: a.username, ownHelp: "Unique among people and agents." });
+  const { model, help: modelHelp } = modelPicker(models, a, current, manage);
   const readKey = h("input", { type: "checkbox", checked: true });
   const cap = input({ value: a.cap || "", placeholder: "None", inputmode: "decimal", pattern: "\\d{1,7}(\\.\\d{1,6})?", disabled: !manage });
   const description = input({ maxlength: 1000, value: a.description });
@@ -113,13 +124,13 @@ async function editor(org, a, can, redraw) {
   instructions.value = a.instructions;
   const secrets = secretLines(a, ownSecrets, manage);
   const save = h("button", { class: "btn btn-primary", type: "submit" }, "Save");
-  const changes = { name, description, image, instructions, cap, model, readKey, secrets };
+  const changes = { name, username, description, image, instructions, cap, model, readKey, secrets };
   return h("form", { class: "card settings-agent", onsubmit: (e) => { e.preventDefault(); saveAgent(org, a, can, changes, current, save, error).then(() => redraw(a.id, true), () => {}); } },
     h("header", { class: "card-header" }, h("h2", { class: "card-title" }, a.name), h("span", { class: "card-meta" }, "editing"),
       manage && !a.builtIn ? h("button", { class: "btn btn-danger btn-sm", type: "button", onclick: () => remove(org, a) }, "Delete agent") : ""),
     h("div", { class: "card-body" }, error.el,
-      h("div", { class: "settings-agent-fields" }, field("Name", name),
-        field("Model", selectBox(model), manage ? [h("span", {}, "From Settings · Models."), can("org.grants.manage") ? checkbox(readKey, "Let it read the new model's provider key") : ""] : "Changed by whoever manages the organization's principals."),
+      h("div", { class: "settings-agent-fields" }, field("Name", name), username.el,
+        field("Model", selectBox(model), manage ? [modelHelp, can("org.grants.manage") ? checkbox(readKey, "Let it read the new model's provider key") : ""] : "Changed by whoever manages the organization's principals."),
         field("Cap per task", cap, "Optional. A task fails once it spends this much, in US dollars.")),
       field("Description", description, "One line, shown on the Agents page and in menus."),
       field("Image", image, manage ? "Optional. The container image its tasks run in, with sh, git and the tools they need, such as ghcr.io/acme/tools:1.4." : "Changed by whoever manages the organization's principals."),
@@ -128,8 +139,29 @@ async function editor(org, a, can, redraw) {
     h("footer", { class: "card-footer" }, h("button", { class: "btn", type: "button", onclick: () => go(tabPath(org)) }, "Cancel"), save));
 }
 
-// saveAgent saves what changed in agent a's editor, each step on the version the last one answered: its words and cap,
-// then its model, letting it read the model's provider key when asked, then its image, then its secrets. It shows what failed and
+// modelPicker is the picker of agent a's model (current, a modelKey) for a viewer who may change it when manage says
+// so: Not set, then the models the catalog lists, by provider, with what a million input and output tokens cost, and the
+// one a runs on, by name alone where models don't have it. One they lack stays picked, in error, with help saying so,
+// until another is.
+function modelPicker(models, a, current, manage) {
+  const known = inCatalog(models, a);
+  const usual = "From the catalog in Settings · Models; input · output prices per million tokens.";
+  // A text of the field's help, not a span, which a label draws muted: the help turns the danger colour with the picker.
+  const help = document.createTextNode(known ? usual : "Not in the catalog. Pick another.");
+  const groups = modelGroups(models || [], current);
+  const offered = current && groups.some((g) => g.choices.some((c) => c.value === current));
+  const model = h("select", { disabled: !manage, "aria-invalid": known ? null : "true", onchange: () => {
+    const kept = !known && model.value === current;
+    model.setAttribute("aria-invalid", String(kept));
+    help.data = kept ? "Not in the catalog. Pick another." : usual;
+  } }, h("option", { value: "" }, "Not set"),
+  groups.map((g) => h("optgroup", { label: g.label }, g.choices.map((c) => h("option", { value: c.value, selected: c.value === current }, c.text)))),
+  current && !offered ? h("option", { value: current, selected: true }, a.model) : "");
+  return { model, help };
+}
+
+// saveAgent saves what changed in agent a's editor, each step on the version the last one answered: its words, username
+// and cap, then its model, letting it read the model's provider key when asked, then its image, then its secrets. It shows what failed and
 // rejects, leaving the editor as the viewer filled it.
 async function saveAgent(org, a, can, c, current, button, error) {
   const path = "/orgs/" + org.slug + "/agents/" + a.id;
@@ -138,6 +170,11 @@ async function saveAgent(org, a, can, c, current, button, error) {
   error.el.hidden = true;
   try {
     const patch = { name: c.name.value, description: c.description.value, instructions: c.instructions.value };
+    const typed = c.username.input.value.trim().toLowerCase();
+    if (typed !== a.username) {
+      if (!(await c.username.check())) throw new Error("Pick a username that is free.");
+      patch.username = typed;
+    }
     if (manage && c.cap.value.trim() !== (a.cap || "")) patch.cap = c.cap.value.trim() || null;
     let now = await api("PATCH", path, patch, { "If-Match": `"${a.version}"` });
     if (manage && c.model.value !== current) {
@@ -185,29 +222,36 @@ function secretLines(a, ownSecrets, manage) {
   return { el, value, changed: () => JSON.stringify(Object.entries(value()).sort()) !== JSON.stringify(Object.entries(a.secrets).sort()) };
 }
 
-// grantsField is agent a's grants: its roles at the organization, which it got when it was made, and on repositories,
-// which a viewer who manages the organization's grants adds and removes; done draws the editor again.
+// grantsField is agent a's grants: its roles at the organization and on repositories, which a viewer who manages the
+// organization's grants adds and removes; done draws the editor again.
 function grantsField(org, a, can, done) {
   const manage = can("org.grants.manage");
-  const revoke = (g) => api("DELETE", "/orgs/" + org.slug + "/repos/" + g.repositorySlug + "/access/" + a.id + "/roles/" + g.roleID).then(done);
+  const revoke = (g) => api("DELETE", revokePath(org.slug, a.id, g)).then(done);
+  const where = (g) => g.repositorySlug || "the organization";
   const row = (g) => h("tr", {}, h("td", {}, g.repositorySlug || "The organization"), h("td", {}, g.roleName),
-    h("td", { class: "cell-actions" }, manage && g.repositorySlug ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Revoke " + grantName(g), title: "Revoke",
-      onclick: () => ask("Revoke " + g.roleName + " on " + g.repositorySlug + "?", a.name + "'s tasks lose what the role gives them there.", "Revoke", () => revoke(g)) }, icon("trash-2")) : ""));
+    h("td", { class: "cell-actions" }, manage ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Revoke " + grantName(g), title: "Revoke",
+      onclick: () => ask("Revoke " + g.roleName + " on " + where(g) + "?", a.name + "'s tasks lose what the role gives them there.", "Revoke", () => revoke(g)) }, icon("trash-2")) : ""));
   return h("div", { class: "field" }, h("span", { class: "field-label" }, "Grants"),
     a.grants.length ? h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Scope"), h("th", {}, "Role"), h("th", { "aria-label": "Actions" }))), h("tbody", {}, a.grants.map(row)))
       : h("p", { class: "field-help" }, "None: its tasks may touch nothing."),
     manage ? h("div", {}, h("button", { class: "btn btn-sm", type: "button", onclick: () => addGrant(org, a, done) }, icon("plus"), "Add grant")) : "");
 }
 
-// addGrant asks for a role on one of the organization's repositories and gives it to agent a there.
+// addGrant asks for a role at the organization or on one of its repositories and gives it to agent a there. At the
+// organization, it offers the roles the viewer holds every permission of that the agent doesn't hold yet.
 async function addGrant(org, a, done) {
   const repos = await api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories, () => []);
-  const repo = h("select", { required: true }, repos.map((r) => h("option", { value: r.slug }, r.name)));
+  const scope = h("select", {}, h("option", { value: "" }, "The organization"), repos.map((r) => h("option", { value: r.slug }, r.name)));
   const role = h("select", { required: true });
-  const fill = () => api("GET", "/orgs/" + org.slug + "/repos/" + repo.value + "/roles").then((d) => role.replaceChildren(...d.roles.map((r) => h("option", { value: r.id }, r.name))), () => role.replaceChildren());
-  repo.addEventListener("change", fill);
-  if (repos.length) fill();
+  const option = (r) => h("option", { value: r.id }, r.name);
+  const fill = () => scope.value
+    ? api("GET", "/orgs/" + org.slug + "/repos/" + scope.value + "/roles").then((d) => role.replaceChildren(...d.roles.map(option)), () => role.replaceChildren())
+    : role.replaceChildren(...grantableOrgRoles(roles, a.grants, org.viewerPermissions).map(option));
+  scope.addEventListener("change", fill);
+  fill();
   openDialog({ title: "Give " + a.name + " a role", action: "Grant",
-    body: [field("Repository", selectBox(repo)), field("Role", selectBox(role), "Only roles whose every permission you hold there.")],
-    submit: () => api("POST", "/orgs/" + org.slug + "/repos/" + repo.value + "/access/" + a.id + "/roles", { roleID: role.value }).then(done) });
+    body: [h("p", {}, "A role at the organization reaches every repository of it; one on a repository, that repository alone."),
+      field("Scope", selectBox(scope), "The organization, or one of its repositories"),
+      field("Role", selectBox(role), "Only roles whose every permission you hold there.")],
+    submit: () => api("POST", grantPath(org.slug, a.id, scope.value), { roleID: role.value }).then(done) });
 }

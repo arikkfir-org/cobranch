@@ -2,7 +2,7 @@
    the same variants and states, drawn from the tokens in tokens.css alone, so both themes follow; the few sizes a
    component keeps as its own in Figma (an avatar's, a textarea's, a dialog's width) are custom properties on it. A page
    composes these classes and styles no component of its own; a component changes in Figma first, then here, and the
-   change reaches every page (docs/cobranch/designs/design-system.md). Each block names its Figma component; the app
+   change reaches every page (docs/cobranch/designs/design-system.mdx). Each block names its Figma component; the app
    shell's own components (App/*, Nav item, Nav/Sub item, Chat message) are the shell's. The page /help/components draws
    every one of these, and each component in the Figma file names its class here and links this file. */
 
@@ -10,7 +10,7 @@
    colours from the tone class on it or around it. */
 .tone-neutral { --tone-fg: var(--color-status-neutral-fg); --tone-bg: var(--color-status-neutral-bg); --tone-border: var(--color-status-neutral-border); --tone-solid: var(--color-status-neutral-solid); }
 .tone-info, .banner-info { --tone-fg: var(--color-status-info-fg); --tone-bg: var(--color-status-info-bg); --tone-border: var(--color-status-info-border); --tone-solid: var(--color-status-info-solid); }
-.tone-success, .banner-success, .card-success { --tone-fg: var(--color-status-success-fg); --tone-bg: var(--color-status-success-bg); --tone-border: var(--color-status-success-border); --tone-solid: var(--color-status-success-solid); }
+.tone-success, .banner-success, .card-success, .meter-success { --tone-fg: var(--color-status-success-fg); --tone-bg: var(--color-status-success-bg); --tone-border: var(--color-status-success-border); --tone-solid: var(--color-status-success-solid); }
 .tone-warning, .banner-warning, .meter-warning { --tone-fg: var(--color-status-warning-fg); --tone-bg: var(--color-status-warning-bg); --tone-border: var(--color-status-warning-border); --tone-solid: var(--color-status-warning-solid); }
 .tone-danger, .banner-danger, .card-danger, .meter-danger { --tone-fg: var(--color-status-danger-fg); --tone-bg: var(--color-status-danger-bg); --tone-border: var(--color-status-danger-border); --tone-solid: var(--color-status-danger-solid); }
 .tone-ai { --tone-fg: var(--color-status-ai-fg); --tone-bg: var(--color-status-ai-bg); --tone-border: var(--color-status-ai-border); --tone-solid: var(--color-status-ai-solid); }
@@ -74,6 +74,16 @@
 }
 .badge .icon svg, .tag .icon svg { width: var(--space-12); height: var(--space-12); }
 
+/* Badge/Threads: how many review threads a diff file holds, open / resolved, after a speech bubble; warning while any is
+   open, neutral once all are resolved (lib/diff.js threadsBadge). */
+.badge-threads {
+  display: inline-flex; align-items: center; gap: var(--space-4); flex: none; box-sizing: border-box; height: var(--space-20);
+  padding: 0 var(--space-6); border: 1px solid var(--tone-border); border-radius: var(--radius-full);
+  background: var(--tone-bg); color: var(--tone-fg); font: var(--text-caption); white-space: nowrap;
+}
+.badge-threads .icon { vertical-align: 0; }
+.badge-threads .icon svg { width: var(--space-12); height: var(--space-12); }
+
 /* Badge/Quiet: the same status as a dot and a word, for rows where a pill would shout. */
 .badge-quiet { display: inline-flex; align-items: center; gap: var(--space-6); flex: none; padding: 0 var(--space-2); color: var(--tone-fg); font: var(--text-label-small); white-space: nowrap; }
 .badge-quiet::before { content: ""; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-full); background: var(--tone-solid); }
@@ -89,18 +99,18 @@
 a.tag { text-decoration: none; }
 a.tag:hover { text-decoration: underline; }
 
-/* Avatar: a principal at 20px unless a size says 24, 32 or 40. A person (User) is a circle with initials; Unclaimed, a
-   commit author with no account, a dashed one; an Agent a violet rounded square with the sparkles mark; a Machine (a
-   job, a key, an app) an ink one with its glyph. */
+/* Avatar: a principal at 20px unless a size says 24, 32 or 40. A person (User) is a circle with the person glyph, until
+   people have pictures; Unclaimed, a commit author with no account, a dashed one; an Agent a violet rounded square with
+   the bot glyph, until agents have images; a Machine (a job, a key, an app) an ink one with its glyph. */
 .avatar {
-  --avatar-size: var(--space-20); --avatar-glyph: var(--space-12); --avatar-type: 500 9px var(--font-sans);
+  --avatar-size: var(--space-20); --avatar-glyph: var(--space-12);
   display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden;
   width: var(--avatar-size); height: var(--avatar-size); border-radius: var(--radius-full);
-  background: var(--color-avatar-user-bg); color: var(--color-avatar-user-fg); font: var(--avatar-type); white-space: nowrap; user-select: none;
+  background: var(--color-avatar-user-bg); color: var(--color-avatar-user-fg); user-select: none;
 }
-.avatar-24 { --avatar-size: var(--space-24); --avatar-glyph: 14px; --avatar-type: 500 10px var(--font-sans); }
-.avatar-32 { --avatar-size: var(--space-32); --avatar-glyph: 18px; --avatar-type: 500 13px var(--font-sans); }
-.avatar-40 { --avatar-size: var(--space-40); --avatar-glyph: 22px; --avatar-type: 500 15px var(--font-sans); }
+.avatar-24 { --avatar-size: var(--space-24); --avatar-glyph: 14px; }
+.avatar-32 { --avatar-size: var(--space-32); --avatar-glyph: 18px; }
+.avatar-40 { --avatar-size: var(--space-40); --avatar-glyph: 22px; }
 .avatar-unclaimed { border: 1px dashed var(--color-fg-subtle); background: none; color: var(--color-fg-muted); }
 .avatar-agent, .avatar-machine { border-radius: var(--radius-sm); }
 .avatar-agent { background: var(--color-avatar-agent-bg); color: var(--color-avatar-agent-fg); }
@@ -110,6 +120,30 @@ a.tag:hover { text-decoration: underline; }
 .avatar-40:is(.avatar-agent, .avatar-machine) { border-radius: var(--radius-xl); }
 .avatar .icon { color: inherit; vertical-align: 0; }
 .avatar .icon svg { width: var(--avatar-glyph); height: var(--avatar-glyph); }
+
+/* Principal: a person or an agent wherever a page names one, in a cell, a fact, a message or a sentence: its avatar,
+   then its name in Body/Small Strong, underlined on hover or focus; the whole a link to its page (a person's is
+   /@username; one without a username is a span it can still focus). A machine, or a commit author no account holds, shows the same without either. Principal card: what hovering or focusing
+   it opens 8px below it, on Elevation/2: its 40px avatar, its name in Body/Medium Strong over its @username in
+   Body/Small muted, what it is with its glyph, and an agent's description (lib/principal.js). */
+.principal { display: inline-flex; align-items: center; gap: var(--space-6); min-width: 0; max-width: 100%; color: var(--color-fg-default); font: var(--text-body-small-strong); text-decoration: none; vertical-align: middle; }
+.principal-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.principal:not(.principal-plain):is(:hover, :focus-visible) .principal-name { text-decoration: underline; }
+.principal-avatar { display: inline-flex; flex: none; }
+.principal-card {
+  --principal-card-width: 280px;
+  display: flex; flex-direction: column; gap: var(--space-8); width: var(--principal-card-width); padding: var(--space-12);
+  border: 1px solid var(--color-border-default); border-radius: var(--radius-lg);
+  background: var(--color-bg-surface); color: var(--color-fg-default); box-shadow: var(--shadow-elevation-2); font: var(--text-body-small);
+}
+.principal-card-head { display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
+.principal-card-names { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.principal-card-name { font: var(--text-body-medium-strong); overflow-wrap: anywhere; }
+.principal-card-username, .principal-card-kind { color: var(--color-fg-muted); }
+.principal-card-username { overflow-wrap: anywhere; }
+.principal-card-kind { display: flex; align-items: center; gap: var(--space-6); }
+.principal-card-kind .icon svg { width: 14px; height: 14px; }
+.principal-card-description { margin: 0; color: var(--color-fg-default); overflow-wrap: anywhere; }
 
 /* Input: a label above a 32px field, then helper text, or the error in its place. The field is .input, on an input
    itself or on a box around an icon and an input (Show icon, for search). */
@@ -204,8 +238,11 @@ a.tag:hover { text-decoration: underline; }
 .checkbox > input:disabled:checked, .radio > input:disabled:checked { background: var(--color-fg-disabled); }
 
 /* Tab: one view of an object, in a .tab-bar over a bottom border; the selected tab is ink with a 2px underline, and a
-   count says how many wait behind it. */
-.tab-bar { display: flex; gap: var(--space-20); border-bottom: 1px solid var(--color-border-default); overflow-x: auto; }
+   count says how many wait behind it. The bar scrolls sideways when its tabs don't fit, and never up or down: the
+   underline reaches a pixel below it, which would let the bar take the wheel from the page under the pointer. */
+.tab-bar { display: flex; gap: var(--space-20); border-bottom: 1px solid var(--color-border-default); overflow-x: auto; overflow-y: hidden; }
+/* A bar whose counts were never read yet (lib/tabs.js) keeps its place hidden, so it draws once, with them. */
+.tab-bar[aria-busy="true"] { visibility: hidden; }
 .tab {
   display: inline-flex; align-items: center; gap: var(--space-6); flex: none;
   height: var(--size-control-lg); padding: 0 var(--space-4); margin-bottom: -1px;
@@ -312,6 +349,12 @@ a.tag:hover { text-decoration: underline; }
 .cell-issue > code { flex: none; color: var(--color-fg-muted); font: var(--text-code-small); }
 .cell-issue > a { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-body-medium); text-overflow: ellipsis; white-space: nowrap; }
 .cell-unassigned { color: var(--color-fg-subtle); }
+/* Table/Cell Kind=Branch (.cell-branch): a branch's name, then Copy branch name. The button fits in the row's 36px. */
+.cell-branch { display: flex; align-items: center; gap: var(--space-4); }
+.cell-branch > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A merge queue candidate's branch, in a Table/Cell Kind=Branch, a run's page and an environment's row: the queued
+   branch's name, then which candidate it is, muted, in place of Copy branch name. */
+.candidate-tag { flex: none; color: var(--color-fg-muted); font: var(--text-body-small); white-space: nowrap; }
 
 /* Card: the bordered surface every in-page list, table and form sits in, with an optional header of a title, a count
    or state, and an action, such as a link (View all). A table or list alone is its own card, so in a card it drops its
@@ -376,8 +419,8 @@ a.tag:hover { text-decoration: underline; }
 .fact-row { display: flex; align-items: center; gap: var(--space-12); min-width: 0; padding: var(--space-8) var(--space-16); }
 .fact-label { flex: none; width: 104px; color: var(--color-fg-muted); font: var(--text-body-small); }
 .fact-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); flex: 1; min-width: 0; color: var(--color-fg-default); font: var(--text-body-small); }
-.fact-value > a { color: var(--color-fg-link); text-decoration: none; }
-.fact-value > a:hover { text-decoration: underline; }
+.fact-value > a:not(.principal) { color: var(--color-fg-link); text-decoration: none; }
+.fact-value > a:not(.principal):hover { text-decoration: underline; }
 .fact-value > .btn-ghost { flex-wrap: wrap; justify-content: flex-start; height: auto; min-height: var(--size-control-sm); text-align: left; }
 /* Kind=Person (.fact-row-person) is a person as the value: their 32px avatar, then their name in Body/Medium Strong
    over their email in Body/Small muted (Account's Name). */
@@ -413,17 +456,26 @@ a.tag:hover { text-decoration: underline; }
 
 /* Log/Line: one line of a step's log, 22px, its text wrapping when longer than the card: the time since the step
    started (m:ss, h:mm:ss in a step past an hour) in Code/Small fg/subtle, in a 36px column that widens for the hours,
-   then the text in Code/Small fg/default, never coloured by what it says. Lines stack in a .log block on bg/sunken,
-   8px above and below; .log-note is the muted Body/Small line a step with no log shows there instead. */
+   then the text in Code/Small fg/default, styled where the log's own ANSI codes style it: red in status/danger/fg,
+   green status/success/fg, yellow status/warning/fg, blue, cyan and magenta status/info/fg (violet means AI), bright
+   black and faint text fg/muted, bold in Code/Small Strong, italic and underlined as they say; black, white and
+   backgrounds stay unstyled. Lines stack in a .log block on bg/sunken, 8px above and below; .log-note is the muted
+   Body/Small line a step with no log shows there instead. */
 .log { display: flex; flex-direction: column; padding: var(--space-8) 0; background: var(--color-bg-sunken); }
 .log-line { display: flex; gap: var(--space-16); padding: calc(var(--space-6) / 2) var(--space-16); color: var(--color-fg-default); font: var(--text-code-small); }
 .log-time { flex: none; min-width: 36px; color: var(--color-fg-subtle); font-variant-numeric: tabular-nums; user-select: none; }
 .log-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-text .tone-danger, .log-text .tone-success, .log-text .tone-warning, .log-text .tone-info { color: var(--tone-fg); }
+.log-muted { color: var(--color-fg-muted); }
+.log-bold { font: var(--text-code-small-strong); }
+.log-italic { font-style: italic; }
+.log-underline { text-decoration: underline; }
 .log-note { margin: 0; padding: var(--space-4) var(--space-16); color: var(--color-fg-muted); font: var(--text-body-small); }
 
 /* Meter: a share of a quota or a cap. Kind=Full is its label and value over a 6px track; Kind=Share (.meter-share) the
    4px track alone, for a table cell that says the value. The bar's width is the share, set by the page; Tone=Warning
-   from 80%, Tone=Danger at or over the cap, when the value turns the tone's colour too. */
+   from 80%, Tone=Danger at or over the cap, when the value turns the tone's colour too. Tone=Success is progress toward
+   done, such as a diff's files viewed. */
 .meter { display: grid; flex: 1; gap: var(--space-6); min-width: 0; }
 .meter-head { display: flex; align-items: center; gap: var(--space-8); }
 .meter-label { color: var(--color-fg-default); font: var(--text-body-medium-strong); }
@@ -432,7 +484,7 @@ a.tag:hover { text-decoration: underline; }
 .meter-track, .meter-share { overflow: hidden; height: var(--space-6); border-radius: var(--radius-full); background: var(--color-bg-sunken); }
 .meter-share { height: var(--space-4); }
 .meter-bar { display: block; height: 100%; border-radius: var(--radius-full); background: var(--color-action-primary-bg); }
-:is(.meter-warning, .meter-danger) .meter-bar { background: var(--tone-solid); }
+:is(.meter-warning, .meter-danger, .meter-success) .meter-bar { background: var(--tone-solid); }
 
 /* Stat: a counter on the surface: its label in Label/Small muted, with its icon at the end, its value in Heading/Large,
    and under it a Badge/Quiet (.badge-quiet with its tone) that says more. */
@@ -571,6 +623,10 @@ a.row-title:hover { text-decoration: underline; }
    merged, and who archived it. */
 .archived-branch-row .row-title { font: var(--text-code-medium); }
 .archived-branch-row > .icon { color: var(--color-fg-muted); }
+/* A row's name line, in the Branch row and the Archived branch row: the name, then Copy branch name. The line is as tall
+   as the name, so the button doesn't make the row taller. */
+.row-name { display: flex; align-items: center; gap: var(--space-4); min-width: 0; height: 1lh; font: var(--text-code-medium); }
+.row-name > .row-title { min-width: 0; }
 /* Repository row: name, description and branch activity, and its visibility. */
 .repository-row { align-items: flex-start; padding: var(--space-16); }
 .repository-row .row-text { gap: var(--space-4); }
@@ -596,5 +652,15 @@ a.row-branch:hover { text-decoration: underline; }
    12/16 padding. */
 .activity-list { display: flex; flex-direction: column; gap: var(--space-16); margin: 0; padding: var(--space-12) var(--space-16); list-style: none; }
 .activity-item { display: flex; align-items: flex-start; gap: var(--space-8); min-width: 0; }
-.activity-item > :not(.avatar, time) { flex: 1; min-width: 0; color: var(--color-fg-default); font: var(--text-body-small); overflow-wrap: anywhere; }
+.activity-item > :not(.avatar, .principal-avatar, time) { flex: 1; min-width: 0; color: var(--color-fg-default); font: var(--text-body-small); overflow-wrap: anywhere; }
 .activity-item > time { flex: none; color: var(--color-fg-subtle); font: var(--text-caption); white-space: nowrap; }
+/* Draft comment: a draft of the viewer's review on a branch's diff, a comment on a line or a reply to a thread, until
+   the review sends it (lib/drafts.js): Tag Draft (Info), "Sent with your review" muted, Edit and Remove small ghost
+   buttons, then its text in Body/Small, padded 8/12 on bg/surface inside border/subtle. */
+.draft-comment {
+  display: grid; gap: var(--space-8); max-width: 72ch; padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-bg-surface);
+}
+.draft-comment-header { display: flex; align-items: center; gap: var(--space-8); font: var(--text-body-small); }
+.draft-comment-header .spacer { flex: 1; }
+.draft-comment-text { margin: 0; color: var(--color-fg-default); font: var(--text-body-small); white-space: pre-wrap; overflow-wrap: anywhere; }

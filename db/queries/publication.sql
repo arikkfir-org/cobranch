@@ -1,7 +1,7 @@
 -- LockCheckedRepository locks the organization's repository to the end of the transaction, so two checks started at
--- once are made one after the other: no row when the repository isn't the organization's.
+-- once are made one after the other: no row when the repository isn't the organization's, or is being deleted.
 -- name: LockCheckedRepository :one
-SELECT id FROM repositories WHERE id = @repo_id AND org_id = @org_id FOR NO KEY UPDATE;
+SELECT id FROM repositories WHERE id = @repo_id AND org_id = @org_id AND deleting_at IS NULL FOR NO KEY UPDATE;
 
 -- LockCheckedOrganization locks the organization to the end of the transaction, so two checks of its own content
 -- started at once are made one after the other.
@@ -149,6 +149,12 @@ SELECT slug, name, description FROM repositories WHERE id = @repo_id;
 -- and a visitor reads their names as a live branch's.
 -- name: PublishedArchivedBranches :many
 SELECT id, name FROM branches WHERE repo_id = @repo_id AND archived_at IS NOT NULL AND id > @after_id ORDER BY id LIMIT @row_limit;
+
+-- PublishedBranchDescriptions lists a page of the repository's branches, live and archived, that have a description,
+-- by ID, each with its name and whether it is archived.
+-- name: PublishedBranchDescriptions :many
+SELECT id, name, (archived_at IS NOT NULL)::boolean AS archived, description FROM branches
+WHERE repo_id = @repo_id AND description <> '' AND id > @after_id ORDER BY id LIMIT @row_limit;
 
 -- PublishedAnnotations lists a page of the annotations on the repository's commits, by ID.
 -- name: PublishedAnnotations :many

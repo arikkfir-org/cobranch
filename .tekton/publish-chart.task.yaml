@@ -1,5 +1,5 @@
 # Task publish-chart of .tekton/main.yaml: package the commit's chart for an installation that follows main and push it
-# beside its images (publish-chart.sh), once task publish has pushed them. Octomaton inlines it, and the step it
+# beside its images (publish-chart.sh), while task publish builds them. Octomaton inlines it, and the step it
 # references, into the PipelineRun.
 apiVersion: tekton.dev/v1
 kind: Task

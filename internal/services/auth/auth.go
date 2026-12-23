@@ -1,6 +1,6 @@
 // Package auth is the domain of sign-in: identity providers, users and their identities, sign-in flows, sessions and
 // the grants a sign-in makes. It knows nothing of HTTP, OpenID Connect's wire format or PostgreSQL: adapters bring
-// those through its ports, Provider and Store (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md).
+// those through its ports, Provider and Store (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx).
 package auth
 
 import (
@@ -44,8 +44,8 @@ var AnonymousID = uuid.MustParse("00000000-0000-7000-8000-000000000001")
 // credential, so nobody acts as it.
 var CobranchID = uuid.MustParse("00000000-0000-7000-8000-000000000002")
 
-// The built-in roles, by the IDs migration 2 gives them, and migration 40 RoleOrgAutomation, which the AI reviewer
-// holds: those a sign-in grants, the organizations' and the repositories'.
+// The built-in roles, by the IDs migration 2 gives them, and migration 40 RoleOrgAutomation, for agents that read and
+// review every repository: those a sign-in grants, the organizations' and the repositories'.
 var (
 	RoleInstallationAdmin = uuid.MustParse("00000000-0000-7000-8000-000000000101")
 	RoleInstallationUser  = uuid.MustParse("00000000-0000-7000-8000-000000000102")
@@ -102,7 +102,10 @@ type Principal struct {
 	ID          uuid.UUID
 	Kind        Kind
 	DisplayName string
-	Suspended   bool
+	// Username names a person or an agent installation-wide; empty for every other kind, a person who never signed
+	// in, and a repository's agent whose name another holds.
+	Username  string
+	Suspended bool
 }
 
 // Anonymous is the principal of a request with no credential.
@@ -113,6 +116,8 @@ type User struct {
 	Principal
 	Emails    []Email
 	CreatedAt time.Time
+	// Version counts the principal's changes, such as a new username, from 1.
+	Version int64
 }
 
 // Email is an email a user holds, verified or not. A user holds one from sign-up, and more in a later slice.
@@ -205,6 +210,9 @@ const (
 	// delivery's organization and repository, to check its commit out, and uploads its render, which no other
 	// credential may.
 	CredentialDeliveryToken CredentialKind = "delivery_token"
+	// CredentialOAuth is an app's access token, which acts as the person who let the app in, held to what they let it
+	// do (OAuthGrant).
+	CredentialOAuth CredentialKind = "oauth"
 )
 
 // Credential is a secret that acts as a principal: an API key's or a user's personal token, shown once when made and
@@ -238,6 +246,9 @@ type Credential struct {
 	OrgID, RepoID uuid.UUID
 	// Task is the task a task token works; zero for the others.
 	Task TaskGrant
+	// OAuth is what an app's access token may do, as its grant says; zero for the others. Its ID is the grant's and
+	// its Name the app's.
+	OAuth OAuthGrant
 }
 
 // TaskGrant is what a task token acts for: its task, the task's organization, and its assigner, whose permissions cap

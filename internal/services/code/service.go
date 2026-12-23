@@ -83,13 +83,15 @@ type Store interface {
 	// SubmitReview records actor's review in of one of the repository's commits, works out again the status of the
 	// branches at it, and answers the review: repos.ErrNotFound when the repository holds no such commit.
 	SubmitReview(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, sha string, in ReviewInput) (Review, error)
-	// RequestReview has the repository's organization's AI reviewer review the branch's head again for actor,
-	// superseding its open review task, and answers the new one.
-	RequestReview(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, branch string) (AIReview, error)
+	// RequestReview has the agent of the name, the repository's own or else its organization's, review the branch's head
+	// again for actor, or without a name the only agent reviewing the head, superseding its open review task of the
+	// branch, and answers the new one: ErrNoReviewAgent without the agent, ErrReviewOff when none of its reviewers takes
+	// the head, and ErrSeveralReviewAgents without a name for a head that more than one agent reviews.
+	RequestReview(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, branch, agent string) (ReviewTask, error)
 	// Tags lists the repository's tags by name.
 	Tags(ctx context.Context, repoID uuid.UUID) ([]Tag, error)
-	// Slugs finds the repository's slug and its organization's, or repos.ErrNotFound.
-	Slugs(ctx context.Context, repoID uuid.UUID) (org, repo string, err error)
+	// Slugs finds the repository's slug and its organization's, with its organization's ID, or repos.ErrNotFound.
+	Slugs(ctx context.Context, repoID uuid.UUID) (RepoSlugs, error)
 	// OpenBranches lists, latest moved first, at most limit of the live branches of the repositories of repoIDs that
 	// stand Blocked, Ready or Processing as requests to merge, each with its head commit and its repository.
 	OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit int) ([]RepoBranch, error)
@@ -97,8 +99,17 @@ type Store interface {
 	// from before (the zero cursor for the newest).
 	Activity(ctx context.Context, orgID uuid.UUID, repoIDs []uuid.UUID, before ActivityCursor, limit int) ([]Activity, error)
 	RunStore
+	RunArtifactStore
 	EnvironmentStore
+	TerraformStore
+	ImageStore
+	BucketStore
+	ReleaseStore
 	ViewedStore
+	DescriptionStore
+	AutoMergeStore
+	MergeQueueReader
+	IconStore
 }
 
 // Service serves a repository's code to the viewers who read it: every operation checks repo.read through the
@@ -106,18 +117,31 @@ type Store interface {
 type Service struct {
 	store    Store
 	objects  Objects
-	markdown Renderer
+	markdown DiffRenderer
 	authz    *auth.Authorizer
 	logs     runLogs
+	// artifacts keeps runs' artifacts; its store is nil in a Service that keeps none.
+	artifacts runArtifacts
+	// rootLogs reads running roots' logs; nil in a Service that reads none.
+	rootLogs LiveRootLogs
+	// objectReaders opens repositories' objects, iconKeys their organizations' providers' keys and iconModels asks
+	// their default models, for the repositories' icons; nil in a Service that picks none.
+	objectReaders ObjectReaders
+	iconKeys      SecretOpener
+	iconModels    ModelAsker
+	// idTokens signs the runs' ID tokens; nil in a Service that issues none.
+	idTokens IDTokenSigner
 	// notifier says when an organization's branches or activity may have changed, for those who follow them; nil,
 	// which never says, leaves followers to read again once a minute.
 	notifier live.Notifier
+	// lineMoves keeps how files' lines moved between commits, for the threads' positions.
+	lineMoves lineMoves
 }
 
 // NewService returns a Service over store, objects for what only the Git server reads and markdown for rendering
 // Markdown files and READMEs, checking permissions with authz. Without objects, as in an installation that runs no Git
 // server, those reads answer ErrUnavailable; without markdown, Markdown answers as text alone.
-func NewService(store Store, objects Objects, markdown Renderer, authz *auth.Authorizer) *Service {
+func NewService(store Store, objects Objects, markdown DiffRenderer, authz *auth.Authorizer) *Service {
 	if objects == nil {
 		objects = unavailable{}
 	}
@@ -232,6 +256,9 @@ func (s *Service) Branch(ctx context.Context, v Viewer, repoID uuid.UUID, name s
 	if err == nil {
 		err = s.readCommits(ctx, repoID, visiting, headsOf(b))
 	}
+	if err == nil && b.Base != "" {
+		b.Description, err = s.liveDescription(ctx, repoID, name)
+	}
 	found := []Branch{b}
 	if err == nil {
 		err = s.applyArchivePolicy(ctx, repoID, found)
@@ -321,7 +348,7 @@ func recordFailure(span trace.Span, what string, err error) error {
 // answer reports whether err is one of the Git server's answers about a ref or a path, which a viewer's request
 // earns, rather than a failure.
 func answer(err error) bool {
-	for _, a := range []error{ErrRefNotFound, ErrPathNotFound, ErrNotTree, ErrNotBlob, ErrSubmodule} {
+	for _, a := range []error{ErrRefNotFound, ErrPathNotFound, ErrNotTree, ErrNotBlob, ErrSubmodule, ErrArtifactKept, ErrArtifactSize} {
 		if errors.Is(err, a) {
 			return true
 		}

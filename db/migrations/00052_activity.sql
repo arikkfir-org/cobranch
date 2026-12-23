@@ -1,5 +1,5 @@
 -- Activity: what happened in an organization's repositories, from its events and its deliveries' ends
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/architecture.md, "Events and background
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/architecture.mdx, "Events and background
 -- work").
 -- +goose Up
 

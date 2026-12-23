@@ -12,6 +12,8 @@ case "$1" in
   others)
     # The cluster adapters' tests, all in this group, start a throwaway API server from these binaries.
     sh .tekton/scripts/kube-assets.sh
+    # The backup's restore test runs pg_dump and pg_restore against the tests' server.
+    sh .tekton/scripts/pg-client.sh
     packages="$(go list ./...)"
     for grouped in ${database} ${servers}; do
       packages="$(echo "${packages}" | grep -v -x -F -e "${grouped}")"

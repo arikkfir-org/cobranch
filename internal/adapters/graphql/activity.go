@@ -71,7 +71,8 @@ func activityPage(page code.ActivityPage) *ActivityPage {
 // activity is x as the API shows it, with only what its kind names.
 func activity(x code.Activity) *Activity {
 	out := &Activity{ID: x.ID.String(), At: x.At.UTC(), Kind: ActivityKind(strings.ToUpper(string(x.Kind))), Repository: x.Repo,
-		Actor: &Actor{ID: x.Actor.ID.String(), DisplayName: x.Actor.DisplayName, Kind: x.Actor.Kind}}
+		Actor: &Actor{ID: x.Actor.ID.String(), DisplayName: x.Actor.DisplayName, Username: optional(x.Actor.Username),
+			Kind: x.Actor.Kind}, App: appOf(x.Actor.App)}
 	switch x.Kind {
 	case code.ActivityPushed, code.ActivityMerged:
 		out.Refs = mapAll(x.Refs, func(u git.RefUpdate) *RefUpdate { return &RefUpdate{Name: u.Name, OldSha: u.Old, NewSha: u.New} })
@@ -94,7 +95,8 @@ func activity(x code.Activity) *Activity {
 	case code.ActivityDelivered:
 		out.Sha = nonEmpty(x.SHA)
 		d := x.Delivery
-		out.Delivery = &ActivityDelivery{Number: int(d.Number), Kind: DeliveryKind(strings.ToUpper(string(d.Kind))), EnvironmentBranch: d.Environment,
+		out.Delivery = &ActivityDelivery{Number: int(d.Number), Kind: DeliveryKind(strings.ToUpper(string(d.Kind))), EnvironmentBranch: nonEmpty(d.Environment),
+			Tag:   nonEmpty(d.Tag),
 			State: DeliveryState(strings.ToUpper(string(d.State)))}
 	case code.ActivityMirrorDrifted, code.ActivityMirrorFailed:
 		out.Mirror = activityMirror(x)

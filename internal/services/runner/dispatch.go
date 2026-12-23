@@ -30,8 +30,7 @@ const tokenSlack = 15 * time.Minute
 var ErrRefused = errors.New("the cluster refused the run's pod")
 
 // Dispatch claims the queued run that waited longest and starts it, and reports whether one waited. A run that can't
-// start fails, naming why; one the quota refuses waits for room; one that fails on the way is taken again once its
-// claim lapses.
+// start fails, naming why; one the quota refuses waits for room; one that fails on the way says so and is tried again.
 func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	ctx, span := tracer.Start(ctx, "runner.Service.Dispatch")
 	defer span.End()
@@ -45,7 +44,17 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	}
 	span.SetAttributes(runAttrs(run.ID, run.OrgID, run.RepoID, run.Number)...)
 	span.SetAttributes(attribute.String("cobranch.job", run.JobName))
-	return true, s.start(ctx, run)
+	return true, s.failedStart(ctx, run, s.start(ctx, run))
+}
+
+// failedStart keeps err, why a claimed run's start failed, on the run, which is tried again later each time and says
+// so once it is stalled (jobs.NextStart); nil without one. A controller that is stopping failed nothing.
+func (s *Service) failedStart(ctx context.Context, run Run, err error) error {
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	failed := jobs.NextStart(err, s.now(), run.StartFailedAt, run.StartAttemptCount)
+	return errors.Join(err, wrapIf(s.store.FailStart(ctx, run.ID, failed), "keeping run "+run.ID.String()+"'s failed start"))
 }
 
 // start starts a claimed run: a webhook's it delivers; an agent's it assigns; for a pod's or a script's it makes the
@@ -57,7 +66,16 @@ func (s *Service) start(ctx context.Context, run Run) error {
 	case jobs.KindAgent:
 		return s.assign(ctx, run)
 	}
-	launch, refusal, err := s.launch(ctx, run)
+	taken, wait, refusal, err := s.takes(ctx, run)
+	switch {
+	case err != nil:
+		return err
+	case wait != "":
+		return s.putOff(ctx, run.ID, takeRetry, wait)
+	case refusal != "":
+		return s.fail(ctx, run.ID, refusal)
+	}
+	launch, refusal, err := s.launch(ctx, run, taken)
 	if err != nil {
 		return err
 	}
@@ -65,15 +83,15 @@ func (s *Service) start(ctx context.Context, run Run) error {
 		return s.fail(ctx, run.ID, refusal)
 	}
 	if err := s.cluster.Prepare(ctx, run.OrgID); err != nil {
-		return fmt.Errorf("preparing run %s's namespace: %w", run.ID, err)
+		return &jobs.StartError{Reason: jobs.CouldNotPrepareNamespace, Err: fmt.Errorf("preparing run %s's namespace: %w", run.ID, err)}
 	}
 	switch err := s.cluster.Start(ctx, launch); {
 	case errors.Is(err, ErrNoRoom):
-		return s.putOff(ctx, run.ID, "waits for room in the organization's quota")
+		return s.putOff(ctx, run.ID, s.settings.RoomRetry, "waits for room in the organization's quota")
 	case errors.Is(err, ErrRefused):
 		return s.fail(ctx, run.ID, err.Error())
 	case err != nil:
-		return fmt.Errorf("starting run %s's pod: %w", run.ID, err)
+		return &jobs.StartError{Reason: jobs.CouldNotCreatePod, Err: fmt.Errorf("starting run %s's pod: %w", run.ID, err)}
 	}
 	marked, err := s.store.MarkRunning(ctx, run.ID)
 	switch {
@@ -88,7 +106,7 @@ func (s *Service) start(ctx context.Context, run Run) error {
 
 // launch makes what the cluster starts the run with, or answers why the run can't start: the installation runs no
 // pods, its pod spec isn't one jobs may use, or it names a secret its job may not read.
-func (s *Service) launch(ctx context.Context, run Run) (Launch, string, error) {
+func (s *Service) launch(ctx context.Context, run Run, taken []jobs.TakenArtifact) (Launch, string, error) {
 	job := run.Definition
 	if !s.settings.RunsPods {
 		return Launch{}, "this installation runs no pods", nil
@@ -99,6 +117,9 @@ func (s *Service) launch(ctx context.Context, run Run) (Launch, string, error) {
 	if job.Checkout && s.settings.GitURL == "" {
 		return Launch{}, "this installation serves no Git over HTTPS to check its commit out from", nil
 	}
+	if job.Cloud != nil && s.settings.RESTURL == "" {
+		return Launch{}, "this installation serves no REST API to ask for the ID tokens it signs in to a cloud with", nil
+	}
 	uses := make(map[uuid.UUID]string, len(job.Secrets))
 	for name, id := range job.Secrets {
 		uses[id] = "takes as " + name
@@ -107,13 +128,20 @@ func (s *Service) launch(ctx context.Context, run Run) (Launch, string, error) {
 	if err != nil || refusal != "" {
 		return Launch{}, refusal, err
 	}
+	artifacts, refusal := s.artifactsOf(job)
+	if refusal != "" {
+		return Launch{}, refusal, nil
+	}
 	timeout := s.timeout(job)
 	token := auth.NewSecret(auth.PrefixRunToken)
 	if err := s.store.Token(ctx, run.ID, auth.Hash(token), auth.Hint(token), s.now().Add(timeout+tokenSlack)); err != nil {
 		return Launch{}, "", fmt.Errorf("recording run %s's token: %w", run.ID, err)
 	}
 	l := Launch{Run: run, Pod: job.Pod, Script: job.Script, Image: job.Image, Checkout: job.Checkout, Timeout: timeout,
-		Env: map[string]string{}, MaskedValues: []string{token}}
+		Env: map[string]string{}, MaskedValues: []string{token}, Artifacts: artifacts, Takes: taken, Cloud: job.Cloud}
+	if l.ContainerEnv, err = artifactsEnv(artifacts, taken); err != nil {
+		return Launch{}, "", fmt.Errorf("encoding run %s's artifacts: %w", run.ID, err)
+	}
 	if job.Kind() == jobs.KindScript && l.Image == "" {
 		l.Image = s.settings.ScriptImage
 	}
@@ -127,6 +155,43 @@ func (s *Service) launch(ctx context.Context, run Run) (Launch, string, error) {
 		l.Env[name] = value
 	}
 	return l, "", nil
+}
+
+// artifactsEnv is the variables of Cobranch's containers that keep and restore a run's artifacts: for each, the list
+// it works on, as JSON.
+func artifactsEnv(artifacts []jobs.Artifact, taken []jobs.TakenArtifact) (map[string]map[string]string, error) {
+	env := map[string]map[string]string{}
+	if len(artifacts) > 0 {
+		encoded, err := json.Marshal(artifacts)
+		if err != nil {
+			return nil, fmt.Errorf("encoding those it keeps: %w", err)
+		}
+		list := map[string]string{ArtifactsVariable: string(encoded)}
+		env[ArtifactsContainer], env[ArtifactsCheckContainer] = list, list
+	}
+	if len(taken) > 0 {
+		encoded, err := json.Marshal(taken)
+		if err != nil {
+			return nil, fmt.Errorf("encoding those it takes: %w", err)
+		}
+		env[ArtifactsRestoreContainer] = map[string]string{TakesVariable: string(encoded)}
+	}
+	return env, nil
+}
+
+// artifactsOf is the job's artifacts, each with the installation's size where it names none, or why one may not be
+// kept: it asks for more than the installation allows.
+func (s *Service) artifactsOf(job jobs.Job) ([]jobs.Artifact, string) {
+	artifacts := slices.Clone(job.Artifacts)
+	for i, a := range artifacts {
+		if a.Size == 0 {
+			artifacts[i].Size = s.settings.ArtifactSize
+		}
+		if a.Size > s.settings.MaxArtifactSize {
+			return nil, fmt.Sprintf("artifact %s asks for %d bytes, and this installation allows %d", a.Name, a.Size, s.settings.MaxArtifactSize)
+		}
+	}
+	return artifacts, ""
 }
 
 // checkPod checks a pod's job's spec again, as the controller builds its pod from it: why it may not run, or "".
@@ -164,13 +229,17 @@ func (s *Service) receive(ctx context.Context, run Run, uses map[uuid.UUID]strin
 	return values, "", nil
 }
 
-// cobranchEnv is what every container of a run gets from Cobranch: where Cobranch is, the run's token, and what the
-// run is.
+// cobranchEnv is what every container of a run gets from Cobranch: where Cobranch is, the run's token, where it asks
+// for an ID token, and what the run is.
 func (s *Service) cobranchEnv(run Run, token string) map[string]string {
 	env := map[string]string{
 		"COBRANCH_URL": s.settings.RESTURL, "COBRANCH_TOKEN": token, "COBRANCH_ORG": run.OrgSlug, "COBRANCH_REPO": run.RepoSlug,
 		"COBRANCH_SHA": run.SHA, "COBRANCH_REF": run.Ref, "COBRANCH_JOB": run.JobName, "COBRANCH_RUN": strconv.FormatInt(run.Number, 10),
 		"COBRANCH_EVENT": eventKind(run.Event),
+	}
+	if s.settings.RESTURL != "" {
+		env["COBRANCH_ID_TOKEN_URL"] = strings.TrimSuffix(s.settings.RESTURL, "/") + "/v1/orgs/" + run.OrgSlug + "/repos/" + run.RepoSlug + "/runs/" +
+			strconv.FormatInt(run.Number, 10) + "/id-token"
 	}
 	if s.settings.GitURL != "" {
 		env["COBRANCH_GIT_URL"] = strings.TrimSuffix(s.settings.GitURL, "/") + "/" + run.OrgSlug + "/" + run.RepoSlug + ".git"
@@ -195,9 +264,9 @@ func (s *Service) fail(ctx context.Context, runID uuid.UUID, reason string) erro
 	return nil
 }
 
-// putOff puts a claimed run off for RoomRetry, saying why.
-func (s *Service) putOff(ctx context.Context, runID uuid.UUID, reason string) error {
-	if err := s.store.Defer(ctx, runID, s.now().Add(s.settings.RoomRetry), reason); err != nil {
+// putOff puts a claimed run off for a while, saying why.
+func (s *Service) putOff(ctx context.Context, runID uuid.UUID, delay time.Duration, reason string) error {
+	if err := s.store.Defer(ctx, runID, s.now().Add(delay), reason); err != nil {
 		return fmt.Errorf("putting run %s off: %w", runID, err)
 	}
 	return nil

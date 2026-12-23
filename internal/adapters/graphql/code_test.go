@@ -28,7 +28,7 @@ func TestCodeQueries(t *testing.T) {
 		{name: "a branch with its status, checks and facts", viewer: olivia,
 			document: repo(`branch(name: "feature") { base status ahead behind checks { kind name status count met } requirements { annotations } }`),
 			want: []string{`"branch":{"base":"main","status":"BLOCKED","ahead":1,"behind":2,"checks":[{"kind":"ANNOTATION","name":"ci/build","status":null,"count":null,"met":false},` +
-				`{"kind":"UP_TO_DATE","name":null,"status":null,"count":2,"met":false}],"requirements":null}`}},
+				`{"kind":"APPROVALS","name":null,"status":null,"count":1,"met":false}],"requirements":null}`}},
 		{name: "a branch no push has worked out", viewer: olivia, document: repo(`branch(name: "feature/login") { status ahead merge { head } settingsError }`),
 			want: []string{`"branch":{"status":"PROCESSING","ahead":null,"merge":null,"settingsError":"/cobranch.yaml line 3: jobs is a map of jobs by name"}`}},
 		{name: "a branch whose file parses", viewer: olivia, document: repo(`branch(name: "feature") { settingsError }`),
@@ -168,6 +168,17 @@ func TestPathQueries(t *testing.T) {
 			}),
 			want: []string{`"blame":{"commitSHA":"` + shaOf("c") + `","path":"docs/guide.md","ranges":[{"start":1,"lines":2,"sha":"` + shaOf("b") +
 				`","commit":{"sha":"` + shaOf("b") + `"}},{"start":3,"lines":1,"sha":"` + shaOf("z") + `","commit":null}]}`}},
+		{name: "a Markdown file's rendered change, marked",
+			document: repo(`markdownDiff(base: "main", head: "edit", path: "README.md") { baseSHA headSHA path oldPath html changed }`),
+			viewer: oliviaAfter(func(f *orgFixture) {
+				f.objects.Commit(shaOf("f"), map[string]string{"README.md": "# Website\n\nHello.\n"}, "edit")
+			}),
+			want: []string{`"markdownDiff":{"baseSHA":"` + shaOf("c") + `","headSHA":"` + shaOf("f") + `","path":"README.md","oldPath":"README.md",` +
+				`"html":"\u003ch1 id=\"user-content-website\"\u003eWebsite\u003c/h1\u003e\n\u003cp class=\"md-added\"\u003eHello.\u003c/p\u003e\n","changed":true}`}},
+		{name: "a file's rendered change without a base", viewer: olivia, document: repo(`markdownDiff(head: "main", path: "docs/guide.md") { baseSHA html }`),
+			want: []string{`"markdownDiff":{"baseSHA":null,"html":"\u003cp\u003eRead me.\u003c/p\u003e\n"}`}},
+		{name: "the rendered change of a file that isn't Markdown's", viewer: olivia, document: repo(`markdownDiff(head: "main", path: "logo.png") { html }`),
+			wantCode: badUserInput, wantReason: "path.markdown"},
 		{name: "a binary file's blame", viewer: olivia, document: repo(`blame(path: "logo.png") { commitSHA }`), wantCode: badUserInput, wantReason: "path.text"},
 	})
 }
@@ -231,26 +242,23 @@ func failingFor(err error) func(*orgFixture) *auth.Authentication {
 }
 
 func TestMergeMutation(t *testing.T) {
-	merge := func(branch, input string) func(*orgFixture) string {
+	// merge asks for a merge of branch that skips the merge queue, as every merge the API makes does, with fields.
+	merge := func(branch, fields string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			args := `repositoryID: "` + f.website.ID.String() + `", branch: "` + branch + `"`
-			if input != "" {
-				args += ", input: " + input
-			}
+			args := `repositoryID: "` + f.website.ID.String() + `", branch: "` + branch + `", input: {skipQueue: true` + fields + `}`
 			return `mutation { mergeBranch(` + args + `) { base head commitSHA } }`
 		}
 	}
 	merged := `"mergeBranch":{"base":"main","head":"` + shaOf("d") + `","commitSHA":"` + shaOf("d") + `"}`
 	runOrgCases(t, []orgCase{
 		{name: "an Owner merges a Blocked branch past main's requirements", viewer: olivia, document: merge("feature", ""), want: []string{merged}},
-		{name: "at the head the viewer saw, by a merge commit", viewer: olivia, document: merge("feature", `{head: "`+shaOf("d")+`", method: MERGE}`),
+		{name: "at the head the viewer saw, by a merge commit", viewer: olivia, document: merge("feature", `, head: "`+shaOf("d")+`", method: MERGE`),
 			want: []string{merged}},
-		{name: "a head the branch moved from", viewer: olivia, document: merge("feature", `{head: "`+shaOf("c")+`"}`),
+		{name: "a head the branch moved from", viewer: olivia, document: merge("feature", `, head: "`+shaOf("c")+`"`),
 			wantCode: conflict, wantReason: "branch.moved"},
-		{name: "a fast-forward of a branch behind main", viewer: olivia, document: merge("feature", `{method: FAST_FORWARD}`),
+		{name: "a fast-forward of a branch behind main", viewer: olivia, document: merge("feature", `, method: FAST_FORWARD`),
 			wantCode: conflict, wantReason: code.MergeNotFastForward, want: []string{`feature is 2 commits behind main, so it can't fast-forward`}},
-		{name: "a Developer may not merge a Blocked branch", viewer: maxHolding(auth.RoleDeveloper), document: merge("feature", ""),
-			wantCode: conflict, wantReason: code.MergeNotReady},
+		{name: "a Developer may not skip the queue", viewer: maxHolding(auth.RoleDeveloper), document: merge("feature", ""), wantCode: forbidden},
 		{name: "a Reader may not merge", viewer: maxHolding(auth.RoleReader), document: merge("feature", ""), wantCode: forbidden},
 		{name: "main merges into nothing", viewer: olivia, document: merge("main", ""), wantCode: badUserInput, wantReason: "branch.default"},
 		{name: "a branch that doesn't live", viewer: olivia, document: merge("gone", ""), wantCode: notFound, wantReason: "branch.not_found"},
@@ -457,7 +465,7 @@ func ofArchived(fields func(f *orgFixture) string) func(*orgFixture) string {
 }
 
 // addArchived gives website three archived branches, an hour apart: fix/one, which Olivia archived unmerged;
-// feature/two, which she merged at its head, works on issue 7 and a push archived; and fix/three, the latest.
+// feature/two, which her auto-merge merged at its head, works on issue 7 and a push archived; and fix/three, the latest.
 func addArchived(f *orgFixture) {
 	by := &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}
 	ahead := 2
@@ -465,7 +473,8 @@ func addArchived(f *orgFixture) {
 		{ID: archivedID(1), Name: "fix/one", Head: shaOf("a"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(1), ArchivedBy: by,
 			Cause: git.ArchiveRequested, Base: shaOf("c"), Ahead: &ahead},
 		{ID: archivedID(2), Name: "feature/two", Head: shaOf("d"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(2), Cause: git.ArchivePushed,
-			Base: shaOf("d"), Merge: &code.Merge{Head: shaOf("d"), By: by, At: archivedAt(0)}},
+			Base: shaOf("d"), Merge: &code.Merge{Head: shaOf("d"), By: by, At: archivedAt(0)},
+			AutoMergeEnded: &code.AutoMergeEnded{Reason: code.AutoMergeMerged, At: archivedAt(0), By: by, Head: shaOf("d")}},
 		{ID: archivedID(3), Name: "fix/three", Head: shaOf("b"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(3), Cause: git.ArchiveRequested},
 	}
 	f.codeStore.IssueBranches = map[int64][]uuid.UUID{7: {archivedID(2)}}
@@ -528,6 +537,10 @@ func TestArchivedBranchQuery(t *testing.T) {
 				`","aheadCount":2,"merged":false,"merge":null}`}},
 		{name: "one a push archived after its merge", viewer: olivia, document: one(archivedID(2).String(), "cause merged merge { head } archivedBy { displayName }"),
 			want: []string{`"archivedBranch":{"cause":"PUSH","merged":true,"merge":{"head":"` + shaOf("d") + `"},"archivedBy":null}`}},
+		{name: "one its auto-merge merged", viewer: olivia, document: one(archivedID(2).String(), "autoMergeEnded { reason by { displayName } head }"),
+			want: []string{`"archivedBranch":{"autoMergeEnded":{"reason":"MERGED","by":{"displayName":"Olivia"},"head":"` + shaOf("d") + `"}}`}},
+		{name: "one that never had auto-merge on", viewer: olivia, document: one(archivedID(1).String(), "autoMergeEnded { reason }"),
+			want: []string{`"archivedBranch":{"autoMergeEnded":null}`}},
 		{name: "the issue it worked on", viewer: withIssues(withArchivedLink(olivia)), document: one(archivedID(2).String(), "issue { issue { identifier } linkedBy }"),
 			want: []string{`"archivedBranch":{"issue":{"issue":{"identifier":"ACME-1"},"linkedBy":"NAME"}}`}},
 		{name: "one that worked on no issue", viewer: withIssues(withArchivedLink(olivia)), document: one(archivedID(1).String(), "issue { linkedBy }"),

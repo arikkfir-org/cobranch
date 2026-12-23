@@ -1,0 +1,214 @@
+---
+title: Helm chart
+description: "One chart, chart/cobranch/, installs Cobranch's first workloads (a REST server, a GraphQL server and the Console) and a Job that migrates their schema before they roll out, over a PostgreSQL the chart runs or the operator brings, which keeps Git's packs too unless the operator names a bucket."
+---
+
+import { Aside, Badge } from '@astrojs/starlight/components';
+import { Drawing, Figure } from './components/index.js';
+import { whatTheChartInstalls, insideTheServers, installsAndUpgrades, whereTheDatabaseComesFrom, continuousIntegration, previews, rollout } from './components/drawings/helm-chart.js';
+
+<Badge text="Built" variant="note" /> · [ENG-195](https://linear.app/arikkfir/issue/ENG-195) · [ENG-208](https://linear.app/arikkfir/issue/ENG-208) · Builds on the architecture's [Deployment](./architecture.mdx#deployment), [Routes](./architecture.mdx#routes), [Dependencies](./architecture.mdx#dependencies) and [Upgrades](./architecture.mdx#upgrades)
+
+<Aside>
+  This design describes the chart's first slices. The chart's [README](https://github.com/arikkfir-org/cobranch/blob/main/chart/cobranch/README.md) says what it installs and takes today. This repository's CI no longer builds a preview for each pull request.
+</Aside>
+
+One chart, `chart/cobranch/`, installs Cobranch's first workloads (a REST server, a GraphQL server and the Console) and a Job that migrates their schema before they roll out, over a PostgreSQL the chart runs or the operator brings, which keeps Git's packs too unless the operator names a bucket. Every pull request proves it on a throwaway cluster.
+
+- **Installs**: REST ×2, GraphQL ×2, Console ×2, each with a disruption budget; a migrate Job; PostgreSQL ×1 (optional)
+- **Requires**: Nothing: `blob.url` is optional, the database by default
+- **Database**: Bundled, or the operator's by URL
+- **Proven by**: Install, upgrade and `helm test` on kind, every PR; a seeded preview per PR
+
+## What the chart installs
+
+The shaded box is the chart's; dashed boxes are the operator's, dotted ones later slices'. Each API is a workload of its own that serves as if it were alone, so the operator composes the routes: a host each, or paths on one host with the prefixes stripped. Every Deployment has a disruption budget.
+
+<Figure>
+  <Drawing of={whatTheChartInstalls} />
+</Figure>
+
+| Objects                                                          | Name                                                     | Rendered                                                                                            |
+| ---------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Deployment, Service, PodDisruptionBudget                         | `<release>-rest-server`, `<release>-graphql-server`      | Always                                                                                              |
+| ServiceAccount, no token mounted                                 | `<release>-server`                                       | Always; its annotations bind the cloud's workload identity, for a bucket                            |
+| Job                                                              | `<release>-migrate-<hash>`                               | Always; a new one whenever its pod would change, such as for a new version, which replaces the last |
+| Deployment, Service, PodDisruptionBudget                         | `<release>-console`                                      | Always                                                                                              |
+| StatefulSet, Service, PodDisruptionBudget, Secret, NetworkPolicy | `<release>-postgresql`                                   | With `postgresql.enabled`, the default                                                              |
+| HTTPRoute, one per workload                                      | `<release>-<workload>`                                   | With `httpRoute.enabled`, from each workload's URL                                                  |
+| Pod, a test hook                                                 | `<release>-test`                                         | Only under `helm test`                                                                              |
+| Deployment, Service, PodDisruptionBudget                         | `<release>-auth-server`, `-admin-server`, `-back-office` | Later, each with its slice                                                                          |
+
+Each server and the Console get a disruption budget of one, the Deployments roll out by surging, and nothing autoscales, as the [architecture's Deployment](./architecture.mdx#deployment) fixes. The routes in follow its [Routes](./architecture.mdx#routes): every URL sits under one parent domain, which the session cookie will name. The auth server arrives with sign-in ([ENG-197](https://linear.app/arikkfir/issue/ENG-197)) and the admin server with the back office, each a workload of the same binary.
+
+## Inside the servers
+
+One binary, one image, a subcommand per workload. The skeleton serves one fact, its version, through every surface the later slices build on.
+
+<Figure>
+  <Drawing of={insideTheServers} />
+</Figure>
+
+A server's `/readyz` answers 200 only once the schema is at least its own version and the database answers, and the Git server's once its object store does too; `/healthz` checks only the process. Every request but the probes gets a span that continues the caller's `traceparent`, and every response an `X-Request-Id`: the trace's ID unless the caller sent one (the architecture's [Observability](./architecture.mdx#observability)). REST and GraphQL answer only `version`, generated from contracts written first.
+
+## Installs and upgrades
+
+The new version's Job migrates while the old pods serve; the new pods turn ready only once the schema is theirs.
+
+<Figure>
+  <Drawing of={installsAndUpgrades} />
+</Figure>
+
+Helm creates the Job with the rest of the release, and Argo CD orders it by sync waves: PostgreSQL, then the Job, then the servers and the Console, which calls them. A first install runs the same way, the Job retrying until the bundled database answers. A Job's pod can't change, so its name ends with a hash of its spec: a new one runs whenever its pod would, and replaces the last. Each release's migrations keep the previous release's pods working, and a column is dropped only once neither the new release nor the one before it reads it, so a rollback goes back one release at most, as the [architecture's Upgrades](./architecture.mdx#upgrades) requires; a long backfill runs afterwards as a controller task. Liveness checks only the process, so a database outage restarts no pod.
+
+## Where the database comes from
+
+Two values decide it; no pod of ours sees a password inside a URL it would have to escape.
+
+<Figure>
+  <Drawing of={whereTheDatabaseComesFrom} />
+</Figure>
+
+<Aside>
+  <Badge text="Argo CD" variant="caution" /> It renders without the cluster, so `lookup` finds nothing and would mint a new password on every sync. Give `postgresql.auth.existingSecret`; the chart's notes say so.
+</Aside>
+
+## Values
+
+Every value has a default; `values.schema.json` checks them at `helm install`.
+
+| Value                                                               | Default                                                                                       | Sets                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blob.url`                                                          | Empty: the database                                                                           | Where the Git server and maintenance keep Git's packs: empty for PostgreSQL's large objects, or a cloud's bucket's or a directory's Go Cloud URL ([Git object storage](./git-object-storage.mdx#choosing-an-adapter))                                                                                                  |
+| `urls.console`, `urls.rest`, `urls.graphql`                         | None                                                                                          | Where the operator mounts each workload, under one parent domain: a host each, or paths on one host, such as `https://example.org/api`. The servers' CORS origin, the Console's REST URL, and each HTTPRoute's host and path, whose prefix the route strips: every workload serves as if it were alone                 |
+| `blob.envFromSecret`, `blob.volume`                                 | None                                                                                          | A bucket's credentials as environment variables; a volume for `file://`                                                                                                                                                                                                                                                |
+| `serviceAccount.annotations`                                        | None                                                                                          | The Git server's and maintenance's workload identity in the cloud, for a bucket                                                                                                                                                                                                                                        |
+| `images.cobranch`, `images.console`                                 | `me-west1-docker.pkg.dev/arikkfir/cobranch/cobranch`, `…/cobranch-console` at the app version | The images, where Cobranch publishes them ([Releases](./repository.mdx#releases))                                                                                                                                                                                                                                      |
+| `restServer.replicas`, `graphqlServer.replicas`, `console.replicas` | `2` each                                                                                      | As the architecture's table                                                                                                                                                                                                                                                                                            |
+| `httpRoute.enabled`, `httpRoute.parentRefs`                         | Off                                                                                           | An HTTPRoute per workload, from its URL, on the operator's Gateway                                                                                                                                                                                                                                                     |
+| `postgresql.enabled`, `postgresql.auth.existingSecret`              | `true`, none                                                                                  | The bundled database and its password                                                                                                                                                                                                                                                                                  |
+| `postgresql.storage.size`                                           | `8Gi`                                                                                         | The bundled database's volume                                                                                                                                                                                                                                                                                          |
+| `seed.enabled`                                                      | `false`                                                                                       | Adds Cobranch's demo data after each migration (`COBRANCH_SEED`), for previews of Cobranch's own pull requests; the chart's notes warn while it is on                                                                                                                                                                  |
+| `migrate.activeDeadlineSeconds`                                     | `600`                                                                                         | How long the Job may wait for the database and migrate                                                                                                                                                                                                                                                                 |
+| `telemetry.logLevel`                                                | `info`                                                                                        | Every workload's; logs are JSON on stdout, for the cluster's log collector                                                                                                                                                                                                                                             |
+| `telemetry.traces.endpoint`, `telemetry.traces.headersSecret`       | None                                                                                          | Where every workload sends its spans over OTLP, an OpenTelemetry Collector or a vendor's endpoint, and a Secret with the headers it needs, such as a vendor's key. None: no span leaves a pod                                                                                                                          |
+| `telemetry.traces.sampleRatio`                                      | `1`                                                                                           | The share of new traces kept; a trace a caller started follows the caller's choice                                                                                                                                                                                                                                     |
+| `telemetry.metrics.exporter`, `telemetry.metrics.endpoint`          | None                                                                                          | How every workload exports its metrics (the [monitoring](./monitoring.mdx) design): `otlp` pushes them every minute to the endpoint, or else to the traces', with their headers; `prometheus` serves them at `/metrics`; `none` keeps them in the pods. None: `otlp` when either endpoint is set, and `none` otherwise |
+| `telemetry.metrics.port`                                            | `9464`                                                                                        | Where `/metrics` listens with `prometheus`, which every server and the push worker then declare as container port `metrics`, for the operator's scraper                                                                                                                                                                |
+| `telemetry.env`                                                     | None                                                                                          | More of OpenTelemetry's variables, such as `OTEL_RESOURCE_ATTRIBUTES`                                                                                                                                                                                                                                                  |
+
+Every workload, the Job included, also takes `resources`, `nodeSelector`, `tolerations`, `affinity` and `podAnnotations`, and none has a CPU limit. The binary reads only environment variables, OpenTelemetry's own among them, and the Console's Caddy only `COBRANCH_REST_URL`, which it serves its pages as `/config.json`:
+
+`COBRANCH_BLOB_URL` `COBRANCH_DATABASE_URL` `PG*` `COBRANCH_CONSOLE_URL` `COBRANCH_HTTP_ADDR` `COBRANCH_LOG_LEVEL` `COBRANCH_LOG_FORMAT` `COBRANCH_SHUTDOWN_TIMEOUT` `COBRANCH_SEED` `OTEL_EXPORTER_OTLP_*` `OTEL_TRACES_SAMPLER*` `OTEL_METRICS_EXPORTER` `OTEL_EXPORTER_PROMETHEUS_*` `OTEL_RESOURCE_ATTRIBUTES`
+
+## Continuous integration
+
+Pipeline `ci` runs both tasks side by side on every pull request and merge group. The repository's [CI](./repository.mdx#continuous-integration) and [checks](./repository.mdx#checks) are the base it adds to.
+
+<Figure>
+  <Drawing of={continuousIntegration} />
+</Figure>
+
+The test stays light: the cluster has no Gateway, ingress controller or operator, and `helm test` calls the Services from a pod inside it; a person tries a release with a port forward. Compose would test containers, not the chart. Every tool is pinned, and each step names its command or runs a script under `.tekton/scripts/`. Task `chart` starts at 2 CPUs and 4Gi with an 8Gi limit, resized from its first runs. Task `ci`'s database and generated-code check came with cobranch#1.
+
+## Previews
+
+Every pull request cobranch's members open gets a Cobranch of its own, and no fork's does; Argo CD installs it and the migrate Job seeds, so a reviewer tries the change at once. [ENG-208](https://linear.app/arikkfir/issue/ENG-208), done: [infra#94](https://github.com/arikkfir-org/infra/pull/94), [delivery#93](https://github.com/arikkfir-org/delivery/pull/93) and [cobranch#11](https://github.com/arikkfir-org/cobranch/pull/11).
+
+<Figure>
+  <Drawing of={previews} />
+</Figure>
+
+| Migrations       | Hold                                                                                                | Version table           | Run                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `db/migrations/` | The schema, in SQL and Go                                                                           | `goose_db_version`      | On every installation, before each rollout                                                       |
+| `db/seeds/`      | Demo users, organizations, repositories and the rest, in Go; each slice adds what its feature needs | `cobranch_seed_version` | Only with `seed.enabled`, after the schema's; a preview upgraded in place runs only the new ones |
+
+<Aside>
+  <Badge text="Agreed" variant="success" /> Every image holds the seeds, and `seed.enabled`, off by default and on only in previews, decides at run time. A release retags a commit of `main`'s images, so it ships the image `main` tested, rather than a build without seeds that nothing tested. Seeds keep a version table of their own, so an installation that never ran them has no gap in the schema's.
+</Aside>
+
+A preview is per pull request, as Fin's are: a branch gets one once it has a pull request open. Only pull requests that cobranch's owner or Dependabot opens get one: cobranch is public, GitHub lists forks' pull requests among its own, and the generator can't tell them apart, so the ApplicationSet keeps only those authors, and a new collaborator is added to it. Pipeline `preview` runs on every pull request as `ci-cobranch-preview`, which may write only repository `cobranch-previews`, never `main`'s or the versions' images (the repository's [CI](./repository.mdx#continuous-integration)). `delivery`'s ApplicationSet installs the chart at the head commit beside `platform/cobranch/pull-request`: the namespace, labelled `kfirs.com/cobranch-pull-request`, a quota, the database's password from a generator, and an HTTPRoute at `pr-<n>.cobranch.dev.kfirs.com` (the APIs under `/api` and `/graphql`), beside the demo, on the shared Gateway `traefik/cobranch-pull-requests`, which asks Middleware `admins` and then removes `Cookie`, so the hub's session never reaches a pull request's code. AppProject `cobranch-pull-requests` and the `cobranch-*` admission policies hold what the chart may render; the namespace gets no cloud role and no Secret but its own, and its pods run on pool `ci` only. `infra` adds the repository, its grants and the record `*.cobranch.dev.kfirs.com`. The hub's side is `delivery`'s design, Cobranch's previews ([docs](https://docs.dev.kfirs.com/delivery/designs/cobranch-previews.md), from [delivery#93](https://github.com/arikkfir-org/delivery/pull/93)).
+
+## Decisions
+
+| Proposed                                                                                                            | Why                                                                                                                                           | Instead of                                                             |
+| ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Skeleton: the REST and GraphQL servers, the Console, a baseline migration                                           | What ENG-195 asks; the auth and admin servers come with their slices                                                                          | Starting the data model here                                           |
+| A workload per API, all one binary, each serving as if it were alone                                                | The operator composes the routes, a host each or paths on one host, and each scales alone; no path names a workload's type                    | One API server behind `/api/` and `/graphql`                           |
+| Bundled PostgreSQL: the official `postgres` 18 image                                                                | Nothing cluster-wide to install                                                                                                               | Bitnami's chart; CloudNativePG                                         |
+| Password: `lookup` and keep, or `existingSecret`                                                                    | Needs no extra rights                                                                                                                         | A hook Job allowed to write Secrets                                    |
+| Bundled: libpq's `PG*`; external: a URL in a Secret                                                                 | No password inside a URL to escape                                                                                                            | One URL built in a template                                            |
+| A regular Job, `<release>-migrate-<hash>`; Argo CD's sync waves order it                                            | Runs before the rollout, with Helm and Argo CD, on a first install with the bundled database too <Badge text="Your call" variant="caution" /> | A pre-install hook, which hangs that first install; migrating on start |
+| Ready only once the schema is at least the pod's version                                                            | Expand-only migrations keep the old pods serving meanwhile                                                                                    | Readiness that ignores the schema                                      |
+| Readiness checks the stores; liveness only the process                                                              | A database outage restarts no pod                                                                                                             | Liveness that pings the database                                       |
+| Routes: HTTPRoutes per workload, off by default, stripping a URL's path                                             | The operator's Gateway decides hosts and paths                                                                                                | An Ingress for one host                                                |
+| Stubs generated from contracts written first                                                                        | Generators and error shapes proven early                                                                                                      | Hand-written stubs                                                     |
+| Console: a static page, no Node.js yet                                                                              | React and Vite come with the first screen                                                                                                     | Scaffolding React now                                                  |
+| Dockerfiles, with `git` in the `cobranch` image                                                                     | The architecture needs `git`; builds anywhere                                                                                                 | `ko`                                                                   |
+| CI on kind, in a privileged dockerd; `helm test` from inside, no Gateway or operator                                | A real, empty cluster per run, kept light; it tests the chart itself                                                                          | A hub namespace per run; vcluster; Compose                             |
+| A preview per pull request, installed by Argo CD and seeded, on pool `ci` <Badge text="Agreed" variant="success" /> | A reviewer tries the change at once, with nothing to set up; the CI pool already runs pull requests' code and scales to zero                  | A shared staging installation                                          |
+| Seeds: a second migration set, on only with `seed.enabled` <Badge text="Agreed" variant="success" />                | Releases ship the image `main` tested; seeds keep their own versions                                                                          | Leaving seeds out of tagged builds                                     |
+| Telemetry: OpenTelemetry's own `OTEL_` variables, set from `telemetry` values                                       | Any Collector or vendor that speaks OTLP; Google Cloud Trace through a Collector; any Prometheus scraper for metrics                          | A vendor's SDK; an exporter per backend in the binary                  |
+| Publishing is a slice of its own                                                                                    | Needs `infra` and `delivery`, as Octomaton's releases do                                                                                      | Folding it into ENG-195                                                |
+
+## Security and failure modes
+
+- **Pods**: The restricted Pod Security Standard, read-only root filesystems, no ServiceAccount tokens.
+- **Database**: A NetworkPolicy admits only the servers and the Job. In-cluster traffic is unencrypted; an external URL sets `sslmode`.
+- **Argo CD**: Without `existingSecret`, each render mints a new password and nothing can connect.
+- **A bad bucket or database**: The new pod stays unready, and the surge keeps the old pods serving.
+- **A migration that dies midway**: Its transaction rolls back, the lock goes with its connection and the Job retries; the new pods stay unready and the old ones serve.
+- **Seeds**: On a real installation, `seed.enabled` would add demo users. It defaults off, the values' schema describes it as for previews, and the chart's notes warn whenever it is on.
+- **Previews**: Only pull requests cobranch's members open get one, never a fork's. Each runs a pull request's code on the hub's CI pool, in a namespace of its own with its own database, no cloud role and no Secret but its own, behind the hub's sign-in, with the hub's cookie removed. Once Cobranch signs people in itself (ENG-197), its own cookie needs another way through.
+- **The privileged CI pod**: It can reach its node, which other tenants' runs share, some with Google Cloud roles. Octomaton already lets a branch choose its pod spec, so this adds no right, but makes it routine.
+
+## Rollout
+
+[ENG-195](https://linear.app/arikkfir/issue/ENG-195) lands in two pull requests: cobranch#1, which your review widened to split the API server, is part of it, and part 2 closes it. Each leaves `main` green and changes nothing in the hub. Publishing is [ENG-207](https://linear.app/arikkfir/issue/ENG-207) and previews [ENG-208](https://linear.app/arikkfir/issue/ENG-208).
+
+<Figure>
+  <Drawing of={rollout} />
+</Figure>
+
+Publishing landed with ENG-207: an operator installs a version of the chart from `oci://me-west1-docker.pkg.dev/arikkfir/cobranch/charts/cobranch` (the repository's [Releases](./repository.mdx#releases)). Previews ([ENG-208](https://linear.app/arikkfir/issue/ENG-208)) land in order: [infra#94](https://github.com/arikkfir-org/infra/pull/94), applied on merge, then [delivery#93](https://github.com/arikkfir-org/delivery/pull/93), with Argo CD's GitHub App installed on cobranch, then [cobranch#11](https://github.com/arikkfir-org/cobranch/pull/11), whose own pull request is the first preview.
+
+## Open questions
+
+### Privileged CI runs
+
+<Badge text="Open" variant="default" />
+
+Do they share the CI pool with the other tenants, or does `delivery` give them nodes of their own, a taint they alone tolerate?
+
+Nothing in `delivery` refuses them today: `ci-cobranch` enforces no Pod Security level, and the CI pool's nodes run no sandbox.
+
+**Proposed:** share the pool.
+
+### Where Cobranch is published
+
+<Badge text="Decided" variant="success" />
+
+A public Artifact Registry repository of its own, as Octomaton's, or GitHub's container registry?
+
+**Decided (ENG-207):** Artifact Registry repository `cobranch`, public to read: the images, and the chart beside them as OCI, `charts/cobranch`. A GitHub release's tag runs pipeline `tag`, which retags `main`'s images and pushes the chart ([Releases](./repository.mdx#releases)).
+
+### One version
+
+<Badge text="Decided" variant="success" />
+
+Are the chart's version and its app version always the same?
+
+**Decided (ENG-207):** yes: `1.2.3` is the chart's version, its app version and its images' tag; the Git tag is `v1.2.3`. The binary still reports the commit it was built from, since a version retags `main`'s images, so `helm test` checks that both servers report the same build.
+
+### Generated secrets
+
+<Badge text="Open" variant="default" />
+
+Later slices need signing keys and an internal call secret, which the chart generates. Is `lookup` with an `existingSecret` override enough, or should the controller, which will have Kubernetes access, keep them?
+
+**Proposed:** `lookup` now; the controller once it exists.
+
+---
+
+Draft for discussion, 2026-10-27; revised the same day after the architecture review and again after the chart review; publishing settled 2026-10-30 (ENG-207); previews built 2026-10-30 (ENG-208); renamed from DevHub to Cobranch 2026-10-30 (ENG-221); `blob.url` optional, the database by default, 2026-11-01 (ENG-237, [Git object storage](./git-object-storage.mdx)); `telemetry.metrics` 2026-11-02 (ENG-235, [Monitoring](./monitoring.mdx)).

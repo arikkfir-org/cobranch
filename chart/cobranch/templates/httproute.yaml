@@ -1,7 +1,7 @@
 {{- if .Values.httpRoute.enabled }}
 {{- $fullname := include "cobranch.fullname" . }}
-{{- $urls := dict "console" .Values.urls.console "rest-server" .Values.urls.rest "graphql-server" .Values.urls.graphql "auth-server" .Values.urls.auth "admin-server" .Values.urls.admin "back-office" .Values.urls.backOffice "git-server" .Values.urls.git }}
-{{- if not (or .Values.urls.console .Values.urls.rest .Values.urls.graphql .Values.urls.auth .Values.urls.admin .Values.urls.git) }}
+{{- $urls := dict "console" .Values.urls.console "rest-server" .Values.urls.rest "graphql-server" .Values.urls.graphql "auth-server" .Values.urls.auth "admin-server" .Values.urls.admin "back-office" .Values.urls.backOffice "git-server" .Values.urls.git "mcp-server" .Values.urls.mcp }}
+{{- if not (or .Values.urls.console .Values.urls.rest .Values.urls.graphql .Values.urls.auth .Values.urls.admin .Values.urls.git .Values.urls.mcp) }}
 {{- fail "httpRoute.enabled needs a workload's URL in urls: the routes take their hosts and paths from them" }}
 {{- end }}
 {{- range $component, $url := $urls }}
@@ -42,6 +42,40 @@ spec:
       backendRefs:
         - name: {{ $fullname }}-{{ $component }}
           port: 80
+    {{- if and (eq $component "auth-server") $prefix }}
+    # Apps find the Auth server's OAuth metadata with the well-known path before its own (RFC 8414): at the host's
+    # root, which the prefix's rule doesn't reach.
+    - matches:
+        - path:
+            type: Exact
+            value: {{ printf "/.well-known/oauth-authorization-server%s" $prefix | quote }}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /.well-known/oauth-authorization-server
+      backendRefs:
+        - name: {{ $fullname }}-{{ $component }}
+          port: 80
+    {{- end }}
+    {{- if and (eq $component "mcp-server") $prefix }}
+    # Clients find the MCP server's protected resource metadata with the well-known path before its own (RFC 9728): at
+    # the host's root, which the prefix's rule doesn't reach.
+    - matches:
+        - path:
+            type: Exact
+            value: {{ printf "/.well-known/oauth-protected-resource%s" $prefix | quote }}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /.well-known/oauth-protected-resource
+      backendRefs:
+        - name: {{ $fullname }}-{{ $component }}
+          port: 80
+    {{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

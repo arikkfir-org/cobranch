@@ -34,10 +34,10 @@ func (e *ConflictError) Unwrap() error { return e.Err }
 // security needs it: PostgreSQL keeps organizations apart only for a
 // transaction that says which one it works in, so no store holds the pool or a bare *queries.Queries. In pins one
 // organization, Of the organization that owns a row, and Everywhere none, for the work that spans organizations, which
-// says why where it runs (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/tenant-isolation.md).
+// says why where it runs (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/tenant-isolation.mdx).
 // A request that reads as a visitor (auth.AsVisitor) works in an organization as a visitor whatever scope names it,
 // reading its public rows alone and writing nothing
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md); one that previews a scope
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.mdx); one that previews a scope
 // as a visitor (auth.Previewing) reads that scope as public too, and so do the authorizer's reads for it.
 type DB struct {
 	pool *pgxpool.Pool
@@ -64,6 +64,7 @@ const (
 	Environments        Table = "environments"
 	JobRuns             Table = "job_runs"
 	Jobs                Table = "jobs"
+	LogFindings         Table = "log_findings"
 	Mirrors             Table = "mirrors"
 	Pushes              Table = "pushes"
 	PublicationChecks   Table = "publication_checks"
@@ -74,6 +75,8 @@ const (
 	Invitations         Table = "invitations"
 	JoinRequests        Table = "join_requests"
 	Roles               Table = "roles"
+	Webhooks            Table = "webhooks"
+	WebhookDeliveries   Table = "webhook_deliveries"
 )
 
 // Why the work of Everywhere spans organizations.
@@ -82,6 +85,7 @@ const (
 	authenticating   = "authenticating a credential, before its organization is known"
 	signingIn        = "signing in and a person's sessions belong to no organization"
 	personal         = "a person's own things span their organizations"
+	addresses        = "a username's address names its holder, whichever organizations it belongs to"
 	installation     = "the installation's settings belong to no organization"
 	objectStore      = "the object store keeps objects by key, whoever's they are"
 	controllerQueues = "the controller's queues hold every organization's work"
@@ -90,6 +94,8 @@ const (
 	mirrorStandings  = "the mirror worker's metrics count every organization's mirrors"
 	publicationQueue = "the publication checks' queue holds every organization's checks"
 	maintenance      = "maintenance sweeps every organization"
+	artifactsTotal   = "the installation's limit of run artifacts counts every organization's"
+	sharedUsernames  = "usernames are one namespace across organizations"
 )
 
 // Scope is whose rows a query may reach, with the queries to run there: called on a Scope, a query runs in a

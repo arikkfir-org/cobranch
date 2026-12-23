@@ -309,23 +309,25 @@ func TestOrgStoreDeletesTearingDown(t *testing.T) {
 	t.Parallel()
 	f := newDeliveryFixture(t)
 	ctx := context.Background()
-	f.deletingWithEnvironments(t)
+	f.deletingWithEnvironments(t, deletedReason, func() error {
+		return f.s.Delete(context.Background(), f.olivia, f.acme.ID, orgs.AnyVersion, time.Now())
+	})
 	if due, err := f.s.Purgeable(ctx, time.Now().Add(-orgs.PurgeWait)); err != nil || len(due) != 0 {
 		t.Errorf("Purgeable() = %+v, %v, want none: its environments live", due, err)
 	}
 	if due, err := f.s.Purgeable(ctx, time.Now().Add(time.Hour)); err != nil || len(due) != 1 || due[0].LiveEnvironments != 2 {
 		t.Errorf("Purgeable() past the wait = %+v, %v, want Acme with its 2 environments", due, err)
 	}
-	if n, err := f.d.Schedule(ctx, time.Hour); n != 2 || err != nil {
+	if n, _, err := f.d.Schedule(ctx, time.Hour); n != 2 || err != nil {
 		t.Fatalf("Schedule() = %d, %v, want both teardowns, the paused production's too", n, err)
 	}
-	if n, err := f.d.Schedule(ctx, time.Nanosecond); n != 0 || err != nil {
+	if n, _, err := f.d.Schedule(ctx, time.Nanosecond); n != 0 || err != nil {
 		t.Errorf("Schedule() again = %d, %v, want none: the teardowns are queued", n, err)
 	}
 	for i := range 2 {
 		f.tearDown(t, i == 0)
 	}
-	if n, err := f.d.Schedule(ctx, time.Nanosecond); n != 0 || err != nil {
+	if n, _, err := f.d.Schedule(ctx, time.Nanosecond); n != 0 || err != nil {
 		t.Errorf("Schedule() after the teardowns = %d, %v, want none: each environment had its teardown", n, err)
 	}
 	due, err := f.s.Purgeable(ctx, time.Now().Add(-orgs.PurgeWait))
@@ -340,9 +342,9 @@ func TestOrgStoreDeletesTearingDown(t *testing.T) {
 
 // deletingWithEnvironments pushes main, whose job queues a run and whose delivery to production succeeds, and Nia's
 // feature/login, whose delivery to its preview waits for a member; pauses production, has the Git server record Nia's
-// feature/signup, and deletes Acme, which cancels the run and the waiting delivery before the push worker gets to
-// feature/signup, which then starts nothing.
-func (f *deliveryFixture) deletingWithEnvironments(t *testing.T) {
+// feature/signup, and deletes Acme or website with deleteOne, which cancels the run and the waiting delivery, for
+// reason, before the push worker gets to feature/signup, which then starts nothing.
+func (f *deliveryFixture) deletingWithEnvironments(t *testing.T, reason string, deleteOne func() error) {
 	t.Helper()
 	ctx := context.Background()
 	repo := f.website.ID
@@ -367,20 +369,20 @@ func (f *deliveryFixture) deletingWithEnvironments(t *testing.T) {
 	if err := f.g.Record(ctx, signup); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.Delete(ctx, f.olivia, f.acme.ID, orgs.AnyVersion, time.Now()); err != nil {
+	if err := deleteOne(); err != nil {
 		t.Fatalf("Delete() = %v", err)
 	}
 	f.checkNothingStarts(t, envs[0])
-	if n := count(t, f.pool, "SELECT count(*) FROM job_runs WHERE repo_id = $1 AND state = 'cancelled' AND reason = $2 AND ended_at IS NOT NULL", repo, deletedReason); n != 1 {
+	if n := count(t, f.pool, "SELECT count(*) FROM job_runs WHERE repo_id = $1 AND state = 'cancelled' AND reason = $2 AND ended_at IS NOT NULL", repo, reason); n != 1 {
 		t.Errorf("runs cancelled by the deletion = %d, want main's", n)
 	}
-	want := []string{"#1 production main@a succeeded", "#2 previews feature/login@b cancelled: " + deletedReason}
+	want := []string{"#1 production main@a succeeded", "#2 previews feature/login@b cancelled: " + reason}
 	if got := f.history(t, repo); !slices.Equal(got, want) {
 		t.Errorf("deliveries = %q, want %q", got, want)
 	}
 }
 
-// checkNothingStarts checks that once Acme is being deleted, nothing starts work there but its teardowns: the push
+// checkNothingStarts checks that once Acme or website is being deleted, nothing starts work there but its teardowns: the push
 // worker processes feature/signup's push without queueing its run or its preview, and neither feature/login's preview's
 // redelivery, main's run's re-run nor a review of feature/login starts.
 func (f *deliveryFixture) checkNothingStarts(t *testing.T, preview code.Environment) {
@@ -406,7 +408,7 @@ func (f *deliveryFixture) checkNothingStarts(t *testing.T, preview code.Environm
 	}{
 		{"Redeliver", func() error { _, err := f.c.Redeliver(ctx, f.max, repo, preview.ID); return err }},
 		{"RerunRun", func() error { _, err := f.c.RerunRun(ctx, f.max, repo, main); return err }},
-		{"RequestReview", func() error { _, err := f.c.RequestReview(ctx, f.max, repo, "feature/login"); return err }},
+		{"RequestReview", func() error { _, err := f.c.RequestReview(ctx, f.max, repo, "feature/login", "Critic"); return err }},
 	} {
 		if err := c.start(); !errors.Is(err, repos.ErrNotFound) {
 			t.Errorf("%s() = %v, want %v", c.name, err, repos.ErrNotFound)

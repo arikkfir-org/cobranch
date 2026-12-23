@@ -16,8 +16,8 @@ import (
 	"cobranch.dev/internal/services/git"
 )
 
-// requireBuild is a /cobranch.yaml whose main requires ci/build and linear history.
-const requireBuild = "branches:\n  main:\n    requires:\n      annotations: [ci/build]\n      linearHistory: true\n"
+// requireBuild is a /cobranch.yaml whose main requires ci/build.
+const requireBuild = "branches:\n  main:\n    requires:\n      annotations: [ci/build]\n"
 
 // statusRow is what a branch's row says of it as a request to merge.
 type statusRow struct {
@@ -27,6 +27,9 @@ type statusRow struct {
 	Merges *int
 	Checks []map[string]any
 }
+
+// resolvedThreads is the check every branch into main carries last while none of its review comments is open.
+var resolvedThreads = map[string]any{"kind": "threads", "met": true}
 
 // branchStatus reads branch name's row in Acme's website.
 func branchStatus(t *testing.T, s *stack, name string) statusRow {
@@ -55,8 +58,6 @@ type branchStatusCase struct {
 
 // branchStatusCases are TestBranchStatus's cases, a branch for each status and each check.
 func branchStatusCases() []branchStatusCase {
-	one := 1
-	zero := 0
 	feature := func(t *testing.T, dir string) {
 		mustGit(t, dir, "checkout", "-q", "-b", "feature")
 		commit(t, dir, "feature.txt", "a feature\n")
@@ -64,34 +65,23 @@ func branchStatusCases() []branchStatusCase {
 	}
 	return []branchStatusCase{
 		{name: "nothing required, a commit to merge", build: feature,
-			want: statusRow{Status: "ready", Ahead: 1, Checks: []map[string]any{{"kind": "up_to_date", "met": true}}}},
+			want: statusRow{Status: "ready", Ahead: 1, Checks: []map[string]any{}}},
 		{name: "a required annotation missing", settings: requireBuild, build: feature,
-			want: statusRow{Status: "blocked", Ahead: 1, Merges: &zero, Checks: []map[string]any{
-				{"kind": "annotation", "name": "ci/build", "met": false}, {"kind": "linear_history", "met": true}, {"kind": "up_to_date", "met": true}}}},
+			want: statusRow{Status: "blocked", Ahead: 1, Checks: []map[string]any{{"kind": "annotation", "name": "ci/build", "met": false}}}},
 		{name: "a required annotation running", settings: requireBuild, build: feature, annotate: code.AnnotationInProgress,
-			want: statusRow{Status: "processing", Ahead: 1, Merges: &zero, Checks: []map[string]any{
-				{"kind": "annotation", "name": "ci/build", "status": "in_progress", "met": false}, {"kind": "linear_history", "met": true}, {"kind": "up_to_date", "met": true}}}},
+			want: statusRow{Status: "processing", Ahead: 1, Checks: []map[string]any{
+				{"kind": "annotation", "name": "ci/build", "status": "in_progress", "met": false}}}},
 		{name: "a required annotation successful", settings: requireBuild, build: feature, annotate: code.AnnotationSuccessful,
-			want: statusRow{Status: "ready", Ahead: 1, Merges: &zero, Checks: []map[string]any{
-				{"kind": "annotation", "name": "ci/build", "status": "successful", "met": true}, {"kind": "linear_history", "met": true}, {"kind": "up_to_date", "met": true}}}},
-		{name: "behind main", build: func(t *testing.T, dir string) {
+			want: statusRow{Status: "ready", Ahead: 1, Checks: []map[string]any{
+				{"kind": "annotation", "name": "ci/build", "status": "successful", "met": true}}}},
+		{name: "behind main, which the merge queue brings in", build: func(t *testing.T, dir string) {
 			feature(t, dir)
 			mustGit(t, dir, "checkout", "-q", "main")
 			commit(t, dir, "main.txt", "main moves on\n")
 			mustGit(t, dir, "push", "-q", "origin", "main")
-		}, want: statusRow{Status: "blocked", Ahead: 1, Behind: 1, Checks: []map[string]any{{"kind": "up_to_date", "count": 1.0, "met": false}}}},
-		{name: "a merge where linear history is required", settings: requireBuild, annotate: code.AnnotationSuccessful, build: func(t *testing.T, dir string) {
-			mustGit(t, dir, "checkout", "-q", "-b", "side")
-			commit(t, dir, "side.txt", "a side line\n")
-			mustGit(t, dir, "checkout", "-q", "-b", "feature", "main")
-			commit(t, dir, "feature.txt", "a feature\n")
-			mustGit(t, dir, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
-			mustGit(t, dir, "push", "-q", "origin", "feature")
-		}, want: statusRow{Status: "blocked", Ahead: 3, Merges: &one, Checks: []map[string]any{
-			{"kind": "annotation", "name": "ci/build", "status": "successful", "met": true}, {"kind": "linear_history", "count": 1.0, "met": false},
-			{"kind": "up_to_date", "met": true}}}},
+		}, want: statusRow{Status: "ready", Ahead: 1, Behind: 1, Checks: []map[string]any{}}},
 		{name: "at main's tip", build: func(t *testing.T, dir string) { mustGit(t, dir, "push", "-q", "origin", "main:feature") },
-			want: statusRow{Status: "empty", Checks: []map[string]any{{"kind": "up_to_date", "met": true}}}},
+			want: statusRow{Status: "empty", Checks: []map[string]any{}}},
 	}
 }
 
@@ -101,7 +91,7 @@ func TestBranchStatus(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s := newStack(t)
-			dir := clone(t, s.websiteURL(s.base, olivia))
+			dir := clone(t, s.bypassURL())
 			mustGit(t, dir, "checkout", "-q", "-b", "main")
 			commit(t, dir, "README.md", "# Website\n")
 			if tt.settings != "" {
@@ -120,6 +110,7 @@ func TestBranchStatus(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			tt.want.Checks = append(tt.want.Checks, resolvedThreads)
 			if got := branchStatus(t, s, "feature"); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("feature = %+v, want %+v", got, tt.want)
 			}
@@ -139,12 +130,16 @@ func TestSettingsFile(t *testing.T) {
 		{name: "a misspelt requirement", settings: "branches:\n  main:\n    requires:\n      annotation: [ci/build]\n",
 			want: `/cobranch.yaml: line 4: requires takes no "annotation"`},
 		{name: "not YAML", settings: "branches: [\n", want: "/cobranch.yaml: line 1: did not find expected node content"},
+		{name: "linear history on main", settings: requireBuild + "      linearHistory: true\n",
+			want: "/cobranch.yaml: line 5: main takes no linearHistory: every merge into it goes through its merge queue, which lands merge commits"},
+		{name: "no merge queue", settings: requireBuild + "      mergeQueue: false\n",
+			want: "/cobranch.yaml: line 5: mergeQueue can't be false: every merge into main goes through its merge queue"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s := newStack(t)
-			dir := clone(t, s.websiteURL(s.base, olivia))
+			dir := clone(t, s.bypassURL())
 			commit(t, dir, "README.md", "# Website\n")
 			mustGit(t, dir, "push", "-q", "origin", "HEAD:refs/heads/main")
 			commit(t, dir, "cobranch.yaml", tt.settings)
@@ -182,7 +177,7 @@ func TestRequirementsFollowMain(t *testing.T) {
 		}
 		return out
 	}
-	if got, want := requirements(), map[string]string{"main": "ci/build linear", "release": ""}; !reflect.DeepEqual(got, want) {
+	if got, want := requirements(), map[string]string{"main": "ci/build", "release": ""}; !reflect.DeepEqual(got, want) {
 		t.Errorf("requirements = %v, want %v", got, want)
 	}
 	// Pushed to another branch, a change to the file changes nothing; pushed to main, it replaces the requirements.
@@ -248,7 +243,7 @@ func TestRacingPushes(t *testing.T) {
 func raceRepo(t *testing.T, tt raceCase) (*stack, string) {
 	t.Helper()
 	s := newStack(t)
-	dir := clone(t, s.websiteURL(s.base, olivia))
+	dir := clone(t, s.bypassURL())
 	mustGit(t, dir, "checkout", "-q", "-b", "main")
 	commit(t, dir, "README.md", "# Website\n")
 	for _, b := range []string{"feature-a", "feature-b"} {
@@ -257,7 +252,7 @@ func raceRepo(t *testing.T, tt raceCase) (*stack, string) {
 	}
 	mustGit(t, dir, "push", "-q", "origin", "main", "feature-a", "feature-b")
 	s.process()
-	other := clone(t, s.websiteURL(s.base, olivia))
+	other := clone(t, s.bypassURL())
 	mustGit(t, other, "checkout", "-q", tt.other)
 	commit(t, other, "other.txt", "from another clone\n")
 	var raced atomic.Bool
@@ -287,7 +282,6 @@ func TestReviewsHoldBranches(t *testing.T) {
 	mustGit(t, dir, "push", "-q", "origin", "feature")
 	s.process()
 	nia := uuid.MustParse("00000000-0000-7000-8000-00000000d004")
-	upToDate := map[string]any{"kind": "up_to_date", "met": true}
 	approvals := func(n float64) map[string]any {
 		c := map[string]any{"kind": "approvals", "required": 1.0, "met": n >= 1}
 		if n > 0 {
@@ -296,24 +290,20 @@ func TestReviewsHoldBranches(t *testing.T) {
 		return c
 	}
 	steps := []struct {
-		name    string
-		by      uuid.UUID
-		state   code.ReviewState
-		want    statusRow
-		refusal string
+		name  string
+		by    uuid.UUID
+		state code.ReviewState
+		want  statusRow
 	}{
-		{name: "no review yet", want: statusRow{Status: "blocked", Ahead: 1, Checks: []map[string]any{approvals(0), upToDate}},
-			refusal: "main requires feature to be Ready: 0 approvals of 1 on " + head[:7]},
+		{name: "no review yet", want: statusRow{Status: "blocked", Ahead: 1, Checks: []map[string]any{approvals(0)}}},
 		{name: "its pusher approves, which doesn't count", by: olivia, state: code.ReviewApproved,
-			want: statusRow{Status: "blocked", Ahead: 1, Checks: []map[string]any{approvals(0), upToDate}}},
+			want: statusRow{Status: "blocked", Ahead: 1, Checks: []map[string]any{approvals(0)}}},
 		{name: "another person approves", by: gwen, state: code.ReviewApproved,
-			want: statusRow{Status: "ready", Ahead: 1, Checks: []map[string]any{approvals(1), upToDate}}},
-		{name: "a third requests changes", by: nia, state: code.ReviewChangesRequested,
-			want: statusRow{Status: "blocked", Ahead: 1, Checks: []map[string]any{approvals(1),
-				{"kind": "changes_requested", "name": "Nia Newcomer", "met": false}, upToDate}},
-			refusal: "main requires feature to be Ready: Nia Newcomer requested changes on " + head[:7]},
+			want: statusRow{Status: "ready", Ahead: 1, Checks: []map[string]any{approvals(1)}}},
+		{name: "a third requests changes, which hold nothing back from anyone but a required agent", by: nia, state: code.ReviewChangesRequested,
+			want: statusRow{Status: "ready", Ahead: 1, Checks: []map[string]any{approvals(1)}}},
 		{name: "and then approves", by: nia, state: code.ReviewApproved,
-			want: statusRow{Status: "ready", Ahead: 1, Checks: []map[string]any{approvals(2), upToDate}}},
+			want: statusRow{Status: "ready", Ahead: 1, Checks: []map[string]any{approvals(2)}}},
 	}
 	for _, step := range steps {
 		if step.by != uuid.Nil {
@@ -322,17 +312,9 @@ func TestReviewsHoldBranches(t *testing.T) {
 				t.Fatalf("%s: %v", step.name, err)
 			}
 		}
+		step.want.Checks = append(step.want.Checks, resolvedThreads)
 		if got := branchStatus(t, s, "feature"); !reflect.DeepEqual(got, step.want) {
 			t.Errorf("%s: feature = %+v, want %+v", step.name, got, step.want)
 		}
-		if step.refusal != "" {
-			out, err := gitCmd(t, dir, "push", "origin", "feature:main")
-			if err == nil || !strings.Contains(out, "remote: "+step.refusal) {
-				t.Errorf("%s: pushing feature into main = %v:\n%s\nwant it refused with %q", step.name, err, out, step.refusal)
-			}
-		}
-	}
-	if out, err := gitCmd(t, dir, "push", "origin", "feature:main"); err != nil {
-		t.Errorf("pushing feature into main once Ready: %v\n%s", err, out)
 	}
 }

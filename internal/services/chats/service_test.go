@@ -61,6 +61,12 @@ func (g *grants) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) (
 	return g.o.PublicArtifacts(ctx, orgID, repoID) //nolint:wrapcheck // the fake's own error, as the authorizer reads it
 }
 
+func (g *grants) OrganizationOf(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) (uuid.UUID, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.o.OrganizationOf(ctx, scope, scopeID) //nolint:wrapcheck // the fake's own error, as the authorizer reads it
+}
+
 // revoke takes every grant of principal's away.
 func (g *grants) revoke(principal uuid.UUID) {
 	g.mu.Lock()
@@ -352,12 +358,25 @@ func TestResolve(t *testing.T) {
 		viewer   func(*fixture) chats.Viewer
 		resolved bool
 		version  int64
-		wantErr  error
-		want     int64
+		// review is whether the thread is a review's comment, and author and pusher who is behind the branch's head.
+		review         bool
+		author, pusher func(*fixture) chats.Viewer
+		wantErr        error
+		want           int64
 	}{
 		{name: "its starter resolves", viewer: func(f *fixture) chats.Viewer { return f.dev }, resolved: true, version: 1, want: 2},
 		{name: "a moderator resolves", viewer: func(f *fixture) chats.Viewer { return f.mia }, resolved: true, version: chats.AnyVersion, want: 2},
 		{name: "another developer resolves", viewer: func(f *fixture) chats.Viewer { return f.ci }, resolved: true, version: 1, wantErr: auth.ErrForbidden},
+		{name: "the head's author resolves a review's comment", viewer: func(f *fixture) chats.Viewer { return f.ci }, resolved: true, version: 1, review: true,
+			author: func(f *fixture) chats.Viewer { return f.ci }, want: 2},
+		{name: "the head's pusher resolves a review's comment", viewer: func(f *fixture) chats.Viewer { return f.ci }, resolved: true, version: 1, review: true,
+			pusher: func(f *fixture) chats.Viewer { return f.ci }, want: 2},
+		{name: "the head's author resolves another's chat thread", viewer: func(f *fixture) chats.Viewer { return f.ci }, resolved: true, version: 1,
+			author: func(f *fixture) chats.Viewer { return f.ci }, wantErr: auth.ErrForbidden},
+		{name: "another developer resolves a review's comment", viewer: func(f *fixture) chats.Viewer { return f.ci }, resolved: true, version: 1, review: true,
+			author: func(f *fixture) chats.Viewer { return f.dev }, wantErr: auth.ErrForbidden},
+		{name: "a reader behind the head resolves a review's comment", viewer: func(f *fixture) chats.Viewer { return f.rae }, resolved: true, version: 1, review: true,
+			author: func(f *fixture) chats.Viewer { return f.rae }, wantErr: auth.ErrForbidden},
 		{name: "a stale resolution", viewer: func(f *fixture) chats.Viewer { return f.dev }, resolved: true, version: 7, wantErr: chats.ErrChanged},
 		{name: "opening an open one", viewer: func(f *fixture) chats.Viewer { return f.dev }, resolved: false, version: 7, want: 1},
 	}
@@ -365,7 +384,17 @@ func TestResolve(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFixture(t)
 			th := f.start(t, f.dev, "Done?")
-			got, err := f.service.Resolve(context.Background(), tt.viewer(f), f.feature, th.ID, tt.resolved, tt.version)
+			subj := f.feature
+			if tt.review {
+				f.store.Review(th.ID, uuid.New(), sha(2))
+			}
+			if tt.author != nil {
+				subj.HeadAuthorID = tt.author(f).ID
+			}
+			if tt.pusher != nil {
+				subj.HeadPusherID = tt.pusher(f).ID
+			}
+			got, err := f.service.Resolve(context.Background(), tt.viewer(f), subj, th.ID, tt.resolved, tt.version)
 			if !is(err, tt.wantErr) {
 				t.Fatalf("Resolve() = %v, want %v", err, tt.wantErr)
 			}

@@ -69,6 +69,28 @@ func TestRepositoriesAPI(t *testing.T) {
 	})
 }
 
+func TestRepositoryDeletionAPI(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "a Maintainer deletes it at its tag", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/repos/website"),
+			headerFor: etagOf("/v1/orgs/acme/repos/website"), wantStatus: 204,
+			check: func(t *testing.T, f *orgFixture, _ []byte) {
+				if rec := f.call(&f.olivia, "GET", "/v1/orgs/acme/repos/website", ""); rec.Code != 404 {
+					t.Errorf("GET after the deletion answers %d: %s", rec.Code, rec.Body)
+				}
+			}},
+		{name: "delete without If-Match", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/repos/website"), wantStatus: 428, wantCode: "precondition.required"},
+		{name: "delete at a tag it changed since", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/repos/website"),
+			header: ifMatchHeader(`"0a"`), wantStatus: 412, wantCode: "precondition.failed"},
+		{name: "delete while its environments hold Terraform roots", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/repos/website"),
+			before: func(f *orgFixture) { f.repoStore.TerraformEnvironments[f.website.ID] = 1 },
+			header: ifMatchHeader("*"), wantStatus: 409, wantCode: "repository.terraform_environments"},
+		{name: "an Owner's token that only reads deletes nothing", viewer: oliviaToken("org.read", "repo.read"), method: "DELETE", path: fixed("/v1/orgs/acme/repos/website"),
+			header: ifMatchHeader("*"), wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "a Member doesn't see what to delete", viewer: maxim, method: "DELETE", path: fixed("/v1/orgs/acme/repos/website"),
+			header: ifMatchHeader("*"), wantStatus: 404, wantCode: "repository.not_found"},
+	})
+}
+
 // oliviaToken is Olivia under a personal token that lists permissions.
 func oliviaToken(permissions ...string) func(f *orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
@@ -138,8 +160,12 @@ func TestListRepositoriesSummary(t *testing.T) {
 		want    string
 	}{
 		{name: "a repository summed up", summary: &repos.Summary{OpenBranches: 4, ReadyBranches: 2, LastPushAt: pushed, Main: repos.MainFailing},
-			want: `{"lastPushAt":"` + pushed.Format(time.RFC3339) + `","mainStatus":"failing","openBranches":4,"readyBranches":2}`},
-		{name: "one never pushed", want: `{"mainStatus":"none","openBranches":0,"readyBranches":0}`},
+			want: `{"lastPushAt":"` + pushed.Format(time.RFC3339) + `","mainStatus":"failing","openBranches":4,"readyBranches":2,"working":false}`},
+		{name: "one working", summary: &repos.Summary{Main: repos.MainPassing, Working: true},
+			want: `{"mainStatus":"passing","openBranches":0,"readyBranches":0,"working":true}`},
+		{name: "one never pushed", want: `{"mainStatus":"none","openBranches":0,"readyBranches":0,"working":false}`},
+		{name: "one with an icon", summary: &repos.Summary{Main: repos.MainPassing, Icon: "rocket"},
+			want: `{"icon":"rocket","mainStatus":"passing","openBranches":0,"readyBranches":0,"working":false}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOrgFixture(t)

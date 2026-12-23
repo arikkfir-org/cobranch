@@ -5,7 +5,7 @@ SELECT org_id FROM commits WHERE repo_id = $1 AND sha = $2;
 -- AnnotationsOf lists the annotations on those of a repository's commits that shas name, by commit and name, with the
 -- display names of the principals who set them.
 -- name: AnnotationsOf :many
-SELECT sqlc.embed(a), p.display_name AS principal_display_name
+SELECT sqlc.embed(a), p.display_name AS principal_display_name, p.username AS principal_username
 FROM annotations a LEFT JOIN principals p ON p.id = a.created_by
 WHERE a.repo_id = @repo_id AND a.sha = ANY (@shas::text[])
 ORDER BY a.sha, a.name;
@@ -13,7 +13,7 @@ ORDER BY a.sha, a.name;
 -- AnnotationForUpdate finds the annotation of a name on one of a repository's commits, with the display name of the
 -- principal who set it, and locks it until the transaction ends.
 -- name: AnnotationForUpdate :one
-SELECT sqlc.embed(a), p.display_name AS principal_display_name
+SELECT sqlc.embed(a), p.display_name AS principal_display_name, p.username AS principal_username
 FROM annotations a LEFT JOIN principals p ON p.id = a.created_by
 WHERE a.repo_id = $1 AND a.sha = $2 AND a.name = $3
 FOR UPDATE OF a;

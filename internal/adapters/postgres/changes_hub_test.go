@@ -30,8 +30,8 @@ func TestChangesHub(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{name: "a model added", change: func(ctx context.Context, t *testing.T, f *agentFixture, _ uuid.UUID) {
-			if _, _, err := f.a.PutModel(ctx, f.olivia, f.acme.ID, "anthropic", "b-model", agents.ModelInput{}, agents.NoVersion); err != nil {
+		{name: "the default model set", change: func(ctx context.Context, t *testing.T, f *agentFixture, _ uuid.UUID) {
+			if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AtVersion(agents.AnyVersion)); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -59,7 +59,7 @@ func TestChangesHub(t *testing.T) {
 	}
 }
 
-// hearChangeOf connects anthropic to Acme with a secret of its own and adds a-model, watches Acme and another
+// hearChangeOf connects anthropic to Acme with a secret of its own, with the catalog listing its a-model, watches Acme and another
 // organization on a hub of the fixture's database, makes change, and checks that it wakes Acme's watcher alone.
 func hearChangeOf(t *testing.T, change func(ctx context.Context, t *testing.T, f *agentFixture, key uuid.UUID)) {
 	t.Helper()
@@ -70,9 +70,7 @@ func hearChangeOf(t *testing.T, change func(ctx context.Context, t *testing.T, f
 	if _, _, err := f.a.SetModelProvider(ctx, f.olivia, f.acme.ID, "anthropic", key, agents.NoVersion); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.a.PutModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", agents.ModelInput{}, agents.NoVersion); err != nil {
-		t.Fatal(err)
-	}
+	catalogued(t, f.pool, listed("anthropic", "a-model", 3_000_000, 15_000_000))
 	hub := ListenChanges(ctx, f.pool)
 	acme, stopAcme := hub.Watch(f.acme.ID)
 	defer stopAcme()
@@ -213,7 +211,7 @@ func TestOrganizationPagesNotify(t *testing.T) {
 	const org, repo = "notify_changes('org_id')", "notify_changes('org_id', 'repo_id')"
 	for table, want := range map[string]string{"repositories": org, "branches": repo, "annotations": repo, "pushes": repo, "reviews": repo,
 		"issues": org, "branch_issues": "notify_branch_issue_changes()", "agent_tasks": org, "task_spend": org, "job_runs": repo, "deliveries": repo, "artifacts": org,
-		"packs": repo, "organization_limits": org, "environments": repo, "publication_checks": org, "publication_changes": repo} {
+		"packs": repo, "run_artifacts": "notify_run_artifact_changes()", "organization_limits": org, "environments": repo, "publication_checks": org, "publication_changes": repo} {
 		def := defs[table]
 		if !strings.Contains(def, "AFTER INSERT OR DELETE OR UPDATE") || !strings.Contains(def, want) {
 			t.Errorf("table %s's trigger notify_changes = %q; want one after every change, %s", table, def, want)
@@ -257,7 +255,7 @@ func TestEnvironmentObjectsNotify(t *testing.T) {
 	}{
 		{"INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'target', 'production', $2)", []any{target, f.acme.ID}},
 		{"INSERT INTO delivery_targets (principal_id, org_id, repo_id, name) VALUES ($1, $2, $3, 'production')", []any{target, f.acme.ID, f.website.ID}},
-		{"INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace) VALUES ($1, $2, $3, $4, 'main', 'website')", []any{env, f.acme.ID, f.website.ID, target}},
+		{"INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace, service_account) VALUES ($1, $2, $3, $4, 'main', 'website', 'website')", []any{env, f.acme.ID, f.website.ID, target}},
 		{`INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid)
 			VALUES ($1, 0, 'apps', 'v1', 'Deployment', 'website', 'web', 'u1')`, []any{env}},
 	} {
@@ -356,5 +354,82 @@ func hearSettingsChange(t *testing.T, change func(ctx context.Context, t *testin
 			t.Errorf("the change woke the watcher of %s, which it doesn't name", id)
 		case <-time.After(200 * time.Millisecond):
 		}
+	}
+}
+
+// TestConnectedAppsNotify checks that letting an app act, its use and the end of its access wake the watchers of the
+// organizations its grant acts in, so that Settings · Connected apps shows a new app, when an app last acted and drops
+// an app whose access ended: every organization of its person's for a grant that reaches them all, the ones it names
+// otherwise, and no other.
+func TestConnectedAppsNotify(t *testing.T) {
+	t.Parallel()
+	every := func(*orgFixture) []uuid.UUID { return nil }
+	acme := func(f *orgFixture) []uuid.UUID { return []uuid.UUID{f.acme.ID} }
+	elsewhere := func(*orgFixture) []uuid.UUID { return []uuid.UUID{uuid.New()} }
+	made := func(ctx context.Context, t *testing.T, s *AuthStore, f *orgFixture, _ auth.OAuthGrant, reach func(*orgFixture) []uuid.UUID) {
+		tradedGrant(ctx, t, s, f.max, reach(f), nil)
+	}
+	used := func(ctx context.Context, t *testing.T, s *AuthStore, _ *orgFixture, grant auth.OAuthGrant, _ func(*orgFixture) []uuid.UUID) {
+		must(t, s.TouchCredential(ctx, grant.ID, auth.CredentialOAuth, now.Add(time.Minute)))
+	}
+	ended := func(ctx context.Context, t *testing.T, s *AuthStore, f *orgFixture, grant auth.OAuthGrant, _ func(*orgFixture) []uuid.UUID) {
+		must(t, s.EndOAuthGrant(ctx, f.max, grant.ID))
+	}
+	tests := []struct {
+		name     string
+		reach    func(*orgFixture) []uuid.UUID
+		change   func(ctx context.Context, t *testing.T, s *AuthStore, f *orgFixture, grant auth.OAuthGrant, reach func(*orgFixture) []uuid.UUID)
+		wantWake bool
+	}{
+		{name: "let act in every organization of a member's", reach: every, change: made, wantWake: true},
+		{name: "let act in the organization", reach: acme, change: made, wantWake: true},
+		{name: "let act only elsewhere", reach: elsewhere, change: made},
+		{name: "used, in every organization", reach: every, change: used, wantWake: true},
+		{name: "used, in the organization", reach: acme, change: used, wantWake: true},
+		{name: "used, only elsewhere", reach: elsewhere, change: used},
+		{name: "ended, in every organization", reach: every, change: ended, wantWake: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newOrgFixture(t)
+			s := NewAuthStore(f.pool)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			// The grant that the change uses or ends, made before the hub listens; a change that makes one makes its own.
+			grant := tradedGrant(ctx, t, s, f.max, tt.reach(f), nil)
+			wake := watchAcme(ctx, t, f)
+			tt.change(ctx, t, s, f, grant, tt.reach)
+			if woken := wokenWithin(wake, tt.wantWake); woken != tt.wantWake {
+				t.Errorf("the change woke Acme's watcher: %t, want %t", woken, tt.wantWake)
+			}
+		})
+	}
+}
+
+// watchAcme watches Acme on a hub of the fixture's database until ctx ends, once the hub listens.
+func watchAcme(ctx context.Context, t *testing.T, f *orgFixture) <-chan struct{} {
+	t.Helper()
+	wake, stop := ListenChanges(ctx, f.pool).Watch(f.acme.ID)
+	t.Cleanup(stop)
+	select {
+	case <-wake:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no wake once the hub listened")
+	}
+	return wake
+}
+
+// wokenWithin reports whether wake wakes within ten seconds when one is wanted, or within 200ms when none is.
+func wokenWithin(wake <-chan struct{}, wanted bool) bool {
+	wait := 200 * time.Millisecond
+	if wanted {
+		wait = 10 * time.Second
+	}
+	select {
+	case <-wake:
+		return true
+	case <-time.After(wait):
+		return false
 	}
 }

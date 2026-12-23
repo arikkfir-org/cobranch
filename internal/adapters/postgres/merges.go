@@ -54,7 +54,7 @@ func mergedJSON(ctx context.Context, q *queries.Queries, push git.Push) ([]byte,
 }
 
 // checkMerges checks each branch the push moves against its merge requirements, as they are before the push applies
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By a push"), and
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "By a push"), and
 // returns what the push breaks of them, by branch: a *git.RefusedError for the first break, unless the pusher may
 // bypass them.
 func checkMerges(ctx context.Context, q *queries.Queries, push git.Push) (map[string][]string, error) {
@@ -65,7 +65,7 @@ func checkMerges(ctx context.Context, q *queries.Queries, push git.Push) (map[st
 		if !ok {
 			continue
 		}
-		violations, err := violations(ctx, q, push, name, u.New == git.ZeroSHA)
+		violations, err := violations(ctx, q, push, name, u)
 		if err != nil {
 			return nil, err
 		}
@@ -82,8 +82,22 @@ func checkMerges(ctx context.Context, q *queries.Queries, push git.Push) (map[st
 	return broken, nil
 }
 
-// violations lists what the push's move of branch name breaks of its merge requirements: none when it has none.
-func violations(ctx context.Context, q *queries.Queries, push git.Push, name string, deletes bool) ([]string, error) {
+// violations lists what the push's update u of branch name breaks: its merge requirements and, for a move of the
+// default branch, its merge queue. A push that creates or deletes the default branch is no merge.
+func violations(ctx context.Context, q *queries.Queries, push git.Push, name string, u git.RefUpdate) ([]string, error) {
+	broken, err := requirementViolations(ctx, q, push, name, u.New == git.ZeroSHA)
+	if err != nil || name != git.DefaultBranch || u.Old == git.ZeroSHA || u.New == git.ZeroSHA {
+		return broken, err
+	}
+	if push.Queue != nil && push.Queue.Step == git.QueueLand {
+		return broken, nil
+	}
+	return append([]string{queueRefusal}, broken...), nil
+}
+
+// requirementViolations lists what the push's move of branch name breaks of its merge requirements: none when it has
+// none.
+func requirementViolations(ctx context.Context, q *queries.Queries, push git.Push, name string, deletes bool) ([]string, error) {
 	reqs, err := q.MergeRequirementsOf(ctx, push.RepoID, name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return mergingViolations(ctx, q, push, name)
@@ -166,7 +180,7 @@ func recordBypasses(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pu
 
 // recordMerges records, in the push worker's transaction, the merges the claimed push made into the default branch:
 // each branch it merged, deleted since or not, keeps the head merged, the default branch's tip it was merged onto, its
-// pusher and when the push was recorded.
+// pusher and when the push was recorded. A merge that created the default branch was made onto no tip, and keeps none.
 func recordMerges(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	var heads []headJSON
 	if err := json.Unmarshal(push.MergedHeads, &heads); err != nil {
@@ -181,7 +195,7 @@ func recordMerges(ctx context.Context, q *queries.Queries, push queries.ClaimPus
 	}
 	base := ""
 	for _, u := range updates {
-		if u.Name == "refs/heads/"+git.DefaultBranch {
+		if u.Name == "refs/heads/"+git.DefaultBranch && u.Old != git.ZeroSHA {
 			base = u.Old
 		}
 	}

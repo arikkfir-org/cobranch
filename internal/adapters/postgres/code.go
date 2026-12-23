@@ -61,11 +61,17 @@ func (s *CodeStore) Branches(ctx context.Context, repoID uuid.UUID) ([]code.Bran
 	if err := s.withReviews(ctx, s.db.Of(Repositories, repoID), out); err != nil {
 		return nil, err
 	}
+	if err := s.withAutoMerges(ctx, s.db.Of(Repositories, repoID), out); err != nil {
+		return nil, err
+	}
+	if err := s.withQueuePlaces(ctx, repoID, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
-// withReviews sets the AI reviewer's latest task for its head on each of branches but the default, for a member: a
-// visitor reads no agent's work, which their role may not read at all, so their branches show none.
+// withReviews sets the latest review task of each agent reviewing its head on each of branches but the default, for a
+// member: a visitor reads no agent's work, which their role may not read at all, so their branches show none.
 func (s *CodeStore) withReviews(ctx context.Context, scope Scope, branches []code.Branch) error {
 	if auth.Visiting(ctx) {
 		return nil
@@ -83,14 +89,11 @@ func (s *CodeStore) withReviews(ctx context.Context, scope Scope, branches []cod
 	if err != nil {
 		return fmt.Errorf("reading the review tasks of the branches' heads: %w", err)
 	}
-	tasks := make(map[uuid.UUID]*code.AIReview, len(rows))
-	for _, r := range rows {
-		if r.BranchID != nil {
-			tasks[*r.BranchID] = &code.AIReview{TaskNumber: r.Number, State: code.ReviewTaskState(r.State), Reason: r.Reason}
-		}
-	}
+	tasks := reviewTasksOf(rows)
 	for i := range branches {
-		branches[i].AIReview = tasks[branches[i].ID]
+		if branches[i].Name != git.DefaultBranch {
+			branches[i].ReviewTasks = append([]code.ReviewTask{}, tasks[branches[i].ID]...)
+		}
 	}
 	return nil
 }
@@ -130,8 +133,14 @@ func (s *CodeStore) OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit
 	if err := s.withReviews(ctx, s.db.OfAny(Repositories, repoIDs), branches); err != nil {
 		return nil, err
 	}
+	if err := s.withAutoMerges(ctx, s.db.OfAny(Repositories, repoIDs), branches); err != nil {
+		return nil, err
+	}
+	if err := s.withQueuePlacesIn(ctx, out, branches); err != nil {
+		return nil, err
+	}
 	for i := range out {
-		out[i].AIReview = branches[i].AIReview
+		out[i].ReviewTasks, out[i].AutoMerge, out[i].AutoMergeEnded = branches[i].ReviewTasks, branches[i].AutoMerge, branches[i].AutoMergeEnded
 	}
 	return out, nil
 }
@@ -140,8 +149,9 @@ func (s *CodeStore) OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit
 func liveRow(r queries.OpenBranchesInRow) queries.LiveBranchesRow {
 	return queries.LiveBranchesRow{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Base: r.Base, Ahead: r.Ahead,
 		Behind: r.Behind, Merges: r.Merges, Status: r.Status, Checks: r.Checks, RequiredAnnotations: r.RequiredAnnotations,
-		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredAi: r.RequiredAi, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
-		MergedBy: r.MergedBy, MergedByName: r.MergedByName, MergedAt: r.MergedAt, SettingsError: r.SettingsError, ManualJobs: r.ManualJobs}
+		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredReviewers: r.RequiredReviewers,
+		RequiredMergeQueueTimeoutSeconds: r.RequiredMergeQueueTimeoutSeconds, RequiredResolvedThreads: r.RequiredResolvedThreads, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
+		MergedBy: r.MergedBy, MergedByName: r.MergedByName, MergedByUsername: r.MergedByUsername, MergedAt: r.MergedAt, SettingsError: r.SettingsError, ManualJobs: r.ManualJobs}
 }
 
 // Branch finds one of the repository's live branches, with its head commit, its status and what a merge into it
@@ -166,10 +176,17 @@ func (s *CodeStore) Branch(ctx context.Context, repoID uuid.UUID, name string) (
 	if err := s.withReviews(ctx, s.db.Of(Repositories, repoID), branches); err != nil {
 		return code.Branch{}, err
 	}
+	if err := s.withAutoMerges(ctx, s.db.Of(Repositories, repoID), branches); err != nil {
+		return code.Branch{}, err
+	}
+	if err := s.withQueuePlaces(ctx, repoID, branches); err != nil {
+		return code.Branch{}, err
+	}
 	return branches[0], nil
 }
 
-// ArchivedBranchNamed finds the repository's branch of name archived last, with its head commit (code.Store).
+// ArchivedBranchNamed finds the repository's branch of name archived last, with its head commit and why its auto-merge
+// last went off (code.Store).
 func (s *CodeStore) ArchivedBranchNamed(ctx context.Context, repoID uuid.UUID, name string) (code.ArchivedBranch, error) {
 	r, err := s.db.Of(Repositories, repoID).ArchivedBranchNamed(ctx, repoID, name)
 	if err != nil {
@@ -179,10 +196,14 @@ func (s *CodeStore) ArchivedBranchNamed(ctx context.Context, repoID uuid.UUID, n
 	if err != nil {
 		return code.ArchivedBranch{}, err
 	}
+	if list, err = s.withAutoMergesEnded(ctx, repoID, list); err != nil {
+		return code.ArchivedBranch{}, err
+	}
 	return list[0], nil
 }
 
-// ArchivedBranch finds one of the repository's archived branches by its ID, with its head commit (code.Store).
+// ArchivedBranch finds one of the repository's archived branches by its ID, with its head commit and why its
+// auto-merge last went off (code.Store).
 func (s *CodeStore) ArchivedBranch(ctx context.Context, repoID, id uuid.UUID) (code.ArchivedBranch, error) {
 	r, err := s.db.Of(Repositories, repoID).ArchivedBranch(ctx, repoID, id)
 	if err != nil {
@@ -192,11 +213,14 @@ func (s *CodeStore) ArchivedBranch(ctx context.Context, repoID, id uuid.UUID) (c
 	if err != nil {
 		return code.ArchivedBranch{}, err
 	}
+	if list, err = s.withAutoMergesEnded(ctx, repoID, list); err != nil {
+		return code.ArchivedBranch{}, err
+	}
 	return list[0], nil
 }
 
 // ArchivedBranches lists at most limit of the repository's archived branches that filter keeps, latest archived first,
-// from before, each with its head commit (code.Store).
+// from before, each with its head commit and why its auto-merge last went off (code.Store).
 func (s *CodeStore) ArchivedBranches(ctx context.Context, repoID uuid.UUID, filter code.ArchivedFilter, before code.ArchivedCursor,
 	limit int) ([]code.ArchivedBranch, error) {
 	params := queries.ArchivedBranchesParams{RepoID: repoID, NamePart: filter.NamePart, Merged: filter.Merged, BeforeID: before.ID,
@@ -223,7 +247,10 @@ func (s *CodeStore) ArchivedBranches(ctx context.Context, repoID uuid.UUID, filt
 	for _, r := range rows {
 		out = append(out, archivedBranchFrom(r))
 	}
-	return s.withCommits(ctx, repoID, out)
+	if out, err = s.withCommits(ctx, repoID, out); err != nil {
+		return nil, err
+	}
+	return s.withAutoMergesEnded(ctx, repoID, out)
 }
 
 // ArchivedBranchCount counts the repository's archived branches (code.Store).
@@ -316,7 +343,7 @@ func archivedBranchFrom(r queries.ArchivedBranchesRow) code.ArchivedBranch {
 		b.ArchivedAt = *r.ArchivedAt
 	}
 	if r.ArchivedBy != nil && r.ArchivedByName != nil {
-		b.ArchivedBy = &code.Principal{ID: *r.ArchivedBy, DisplayName: *r.ArchivedByName}
+		b.ArchivedBy = &code.Principal{ID: *r.ArchivedBy, DisplayName: *r.ArchivedByName, Username: orEmpty(r.ArchivedByUsername)}
 	}
 	if r.Ahead != nil {
 		ahead := int(*r.Ahead)
@@ -325,7 +352,7 @@ func archivedBranchFrom(r queries.ArchivedBranchesRow) code.ArchivedBranch {
 	if r.MergedHead != nil && r.MergedAt != nil {
 		b.Merge = &code.Merge{Head: *r.MergedHead, Base: derefString(r.MergedBase), At: *r.MergedAt}
 		if r.MergedBy != nil && r.MergedByName != nil {
-			b.Merge.By = &code.Principal{ID: *r.MergedBy, DisplayName: *r.MergedByName}
+			b.Merge.By = &code.Principal{ID: *r.MergedBy, DisplayName: *r.MergedByName, Username: orEmpty(r.MergedByUsername)}
 		}
 	}
 	return b
@@ -354,16 +381,17 @@ func (s *CodeStore) withCommits(ctx context.Context, repoID uuid.UUID, list []co
 func branchFrom(r queries.LiveBranchesRow) (code.Branch, error) {
 	b := code.Branch{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, SettingsError: r.SettingsError,
 		ManualJobs: r.ManualJobs}
-	if r.LinearHistory != nil {
-		b.Requirements = &git.Requirements{Branch: r.Name, Annotations: r.RequiredAnnotations, LinearHistory: *r.LinearHistory}
+	if r.LinearHistory != nil || r.Name == git.DefaultBranch { // the default branch always requires its merge queue
+		b.Requirements = &git.Requirements{Branch: r.Name, Annotations: nonNil(r.RequiredAnnotations), LinearHistory: r.LinearHistory != nil && *r.LinearHistory,
+			MergeQueue: mergeQueueOf(r.Name, r.RequiredMergeQueueTimeoutSeconds), ResolvedThreads: r.RequiredResolvedThreads == nil || *r.RequiredResolvedThreads}
 		if r.RequiredApprovals != nil {
-			b.Requirements.Reviews = &git.ReviewRequirements{Approvals: int(*r.RequiredApprovals), AI: r.RequiredAi != nil && *r.RequiredAi}
+			b.Requirements.Reviews = &git.ReviewRequirements{Approvals: int(*r.RequiredApprovals), Reviewers: nonNil(r.RequiredReviewers)}
 		}
 	}
 	if r.MergedHead != nil && r.MergedAt != nil {
 		b.Merge = &code.Merge{Head: *r.MergedHead, Base: derefString(r.MergedBase), At: *r.MergedAt}
 		if r.MergedBy != nil && r.MergedByName != nil {
-			b.Merge.By = &code.Principal{ID: *r.MergedBy, DisplayName: *r.MergedByName}
+			b.Merge.By = &code.Principal{ID: *r.MergedBy, DisplayName: *r.MergedByName, Username: orEmpty(r.MergedByUsername)}
 		}
 	}
 	if r.Name == git.DefaultBranch {
@@ -402,15 +430,15 @@ func (s *CodeStore) Tags(ctx context.Context, repoID uuid.UUID) ([]code.Tag, err
 }
 
 // Slugs finds the repository's slug and its organization's (code.Store).
-func (s *CodeStore) Slugs(ctx context.Context, repoID uuid.UUID) (org, repo string, err error) {
+func (s *CodeStore) Slugs(ctx context.Context, repoID uuid.UUID) (code.RepoSlugs, error) {
 	row, err := s.db.Of(Repositories, repoID).Slugs(ctx, repoID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", repos.ErrNotFound
+		return code.RepoSlugs{}, repos.ErrNotFound
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("reading the repository's slugs: %w", err)
+		return code.RepoSlugs{}, fmt.Errorf("reading the repository's slugs: %w", err)
 	}
-	return row.OrgSlug, row.RepoSlug, nil
+	return code.RepoSlugs{OrgID: row.OrgID, Org: row.OrgSlug, Repo: row.RepoSlug}, nil
 }
 
 // CommitsAt finds those of the repository's commits that shas name, with their annotations, by name, and their reviews
@@ -433,7 +461,7 @@ func (s *CodeStore) CommitsAt(ctx context.Context, repoID uuid.UUID, shas []stri
 	}
 	out := make(map[string]code.Commit, len(rows))
 	for _, r := range rows {
-		c := commitOf(r.Commit, r.AuthorDisplayName, r.CommitterDisplayName)
+		c := commitOf(r.Commit, r.AuthorDisplayName, r.AuthorUsername, r.CommitterDisplayName, r.CommitterUsername)
 		c.Branch = commitBranchOf(r.Commit.FirstBranchID, r.FirstBranchName, r.FirstBranchArchivedAt)
 		c.Annotations, c.Reviews = annotations[c.SHA], reviews[c.SHA]
 		out[r.Commit.Sha] = c
@@ -462,7 +490,7 @@ func (s *CodeStore) FirstParents(ctx context.Context, repoID uuid.UUID, sha, gre
 	}
 	out := make([]code.Commit, 0, len(rows))
 	for _, r := range rows {
-		c := commitOf(r.Commit, r.AuthorDisplayName, r.CommitterDisplayName)
+		c := commitOf(r.Commit, r.AuthorDisplayName, r.AuthorUsername, r.CommitterDisplayName, r.CommitterUsername)
 		c.Branch = commitBranchOf(r.Commit.FirstBranchID, r.FirstBranchName, r.FirstBranchArchivedAt)
 		c.Annotations, c.Reviews = annotations[c.SHA], reviews[c.SHA]
 		out = append(out, c)
@@ -498,16 +526,16 @@ func (s *CodeStore) Commit(ctx context.Context, repoID uuid.UUID, sha string) (c
 	if err != nil {
 		return code.Commit{}, code.Push{}, fmt.Errorf("finding push %s, which brought commit %s: %w", c.FirstPushID, sha, err)
 	}
-	return c, code.Push{ID: p.ID, Pusher: principalOf(p.PusherID, p.PusherDisplayName), Transport: git.Transport(p.Transport), At: p.CommittedAt,
+	return c, code.Push{ID: p.ID, Pusher: principalOf(p.PusherID, p.PusherDisplayName, p.PusherUsername), Transport: git.Transport(p.Transport), At: p.CommittedAt,
 		Branches: p.Branches}, nil
 }
 
-// commitOf is the domain's view of a commits row, with the display names of the principals behind its author and
-// committer.
-func commitOf(c queries.Commit, author, committer *string) code.Commit {
+// commitOf is the domain's view of a commits row, with the display names and usernames of the principals behind its
+// author and committer.
+func commitOf(c queries.Commit, author, authorUsername, committer, committerUsername *string) code.Commit {
 	return code.Commit{SHA: c.Sha, Tree: c.Tree, Parents: c.Parents, Message: c.Message, Signature: c.Signature, FirstPushID: c.FirstPushID,
-		Author:    code.Person{Name: c.AuthorName, Email: c.AuthorEmail, At: c.AuthoredAt, Zone: c.AuthorZone, Principal: principalOf(c.AuthorID, author)},
-		Committer: code.Person{Name: c.CommitterName, Email: c.CommitterEmail, At: c.CommittedAt, Zone: c.CommitterZone, Principal: principalOf(c.CommitterID, committer)}}
+		Author:    code.Person{Name: c.AuthorName, Email: c.AuthorEmail, At: c.AuthoredAt, Zone: c.AuthorZone, Principal: principalOf(c.AuthorID, author, authorUsername)},
+		Committer: code.Person{Name: c.CommitterName, Email: c.CommitterEmail, At: c.CommittedAt, Zone: c.CommitterZone, Principal: principalOf(c.CommitterID, committer, committerUsername)}}
 }
 
 // commitBranchOf is the branch that brought a commit, by its ID, its name and when it was archived, as a LEFT JOIN on
@@ -519,19 +547,19 @@ func commitBranchOf(id *uuid.UUID, name *string, archivedAt *time.Time) *code.Co
 	return &code.CommitBranch{ID: *id, Name: *name, Archived: archivedAt != nil}
 }
 
-// principalOf is the principal id names, with its display name, or nil without one.
-func principalOf(id *uuid.UUID, displayName *string) *code.Principal {
+// principalOf is the principal id names, with its display name and username, or nil without a display name.
+func principalOf(id *uuid.UUID, displayName, username *string) *code.Principal {
 	if id == nil || displayName == nil {
 		return nil
 	}
-	return &code.Principal{ID: *id, DisplayName: *displayName}
+	return &code.Principal{ID: *id, DisplayName: *displayName, Username: orEmpty(username)}
 }
 
-// actorOf is a principal by its ID, display name and kind, as a LEFT JOIN on principals gives them, or nil when it
-// matched none.
-func actorOf(id *uuid.UUID, displayName, kind *string) *code.Actor {
+// actorOf is a principal by its ID, display name, username and kind, as a LEFT JOIN on principals gives them, or nil
+// when it matched none.
+func actorOf(id *uuid.UUID, displayName, username, kind *string) *code.Actor {
 	if id == nil || displayName == nil || kind == nil {
 		return nil
 	}
-	return &code.Actor{ID: *id, DisplayName: *displayName, Kind: *kind}
+	return &code.Actor{ID: *id, DisplayName: *displayName, Username: orEmpty(username), Kind: *kind}
 }

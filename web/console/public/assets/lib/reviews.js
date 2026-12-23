@@ -2,8 +2,11 @@ import { api } from "./api.js";
 import { messageBody } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
+import { draftedNote, draftsOf } from "./drafts.js";
 import { fromNow, plural, shortSHA, whenExactly } from "./format.js";
-import { icon, principalAvatar } from "./icons.js";
+import { icon } from "./icons.js";
+import { mentionMenu } from "./mentionmenu.js";
+import { principal } from "./principal.js";
 import { render } from "./router.js";
 import { agents } from "./state.js";
 
@@ -19,40 +22,11 @@ function reviewBadge(state) {
   return h("span", { class: "badge tone-" + s.tone }, icon(s.icon), s.word);
 }
 
-// reviewDrafting is the drafting of comments on branch b's changes, for a viewer who may review its head and post to
-// its chat, or null: the Changes tab drafts them, and the review forms there and on the branch's page send them.
+// reviewDrafting is the drafting of comments on branch b's changes and replies to its threads, for a viewer who may
+// review its head and post to its chat, or null: the Changes tab drafts them, and the review forms there and on the
+// branch's page send them.
 export function reviewDrafting(path, b, can) {
   return b.base && b.commit && can("reviews.submit") && can("messages.post") ? draftsOf(path, b.name, b.head) : null;
-}
-
-// reviewDrafts holds the comments a reviewer drafted on a branch's changes, by repository, branch and head, until they
-// submit their review, so that a review arrives whole: a head that moved on starts afresh. The tab's session keeps
-// them too, so that loading the page again keeps them.
-const reviewDrafts = new Map();
-
-// draftsOf is the drafting of comments on the changes of the repository's branch at head: the comments, and changed,
-// which keeps them as they are now and calls shown, which the review form sets to show how many it sends.
-function draftsOf(path, branch, head) {
-  const key = "cobranch.review-drafts\n" + [path, branch, head].join("\n");
-  if (!reviewDrafts.has(key)) {
-    let comments = [];
-    try {
-      const storedComments = JSON.parse(sessionStorage.getItem(key) || "[]");
-      if (Array.isArray(storedComments)) comments = storedComments;
-    } catch {
-      comments = []; // a tab without storage, or drafts it can't read, starts afresh
-    }
-    reviewDrafts.set(key, { branch, comments, shown: () => {}, changed() {
-      try {
-        if (this.comments.length) sessionStorage.setItem(key, JSON.stringify(this.comments));
-        else sessionStorage.removeItem(key);
-      } catch {
-        // Without the tab's storage, the drafts last until the page is loaded again.
-      }
-      this.shown();
-    } });
-  }
-  return reviewDrafts.get(key);
 }
 
 // commitReviews is the card of a commit's reviews (Review), their bodies rendered as Markdown: each reviewer's latest,
@@ -78,41 +52,49 @@ export function commitReviews(path, c, can, fail, drafting) {
   return card;
 }
 
-// reviewItem is a review (Review): its reviewer, Agent for an agent and Not a person for a key, the commit and when,
-// its state, and its body beneath.
+// notPersonTitles say whether the approvals of a reviewer that is not a person count, by its kind.
+const notPersonTitles = {
+  api_key: "An API key's approval counts towards required approvals, as a person's does",
+  job: "A job's approval doesn't count towards required approvals",
+};
+
+// reviewItem is a review (Review): its reviewer, Agent for an agent and Not a person for a key or a job, the commit and
+// when, its state, and its body beneath.
 function reviewItem(c, r, older) {
   const reviewer = r.reviewer;
   const agent = reviewer && agents.has(reviewer.id);
   const kind = agent ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent")
-    : r.byPerson ? null : h("span", { class: "tag", title: "Only people's approvals count towards required approvals" }, "Not a person");
+    : r.byPerson ? null : h("span", { class: "tag", title: notPersonTitles[r.reviewerKind] || notPersonTitles.job }, "Not a person");
   return h("li", { class: "review" + (older ? " earlier" : "") },
-    h("div", { class: "review-header" }, reviewer ? principalAvatar(reviewer, 24, !agent && !r.byPerson) : null,
-      h("strong", { class: "review-who" }, reviewer ? reviewer.displayName : "A principal since gone"), kind,
+    h("div", { class: "review-header" }, reviewer ? principal(reviewer, { size: 24, agent, machine: !r.byPerson })
+      : h("strong", { class: "review-who" }, "A principal since gone"), kind,
       h("span", { class: "review-when", title: whenExactly(r.submittedAt) }, "on " + shortSHA(c.sha) + " · " + fromNow(r.submittedAt)), reviewBadge(r.state)),
     r.html ? h("div", { class: "review-body chat-message-body" }, messageBody(r.html)) : r.body ? h("pre", { class: "review-body" }, r.body) : null);
 }
 
 // reviewForm submits the viewer's review of commit c: Approve, Request changes or Comment, with what they write and
-// the comments drafting holds, which open threads in its branch's chat. A review is never changed: submitting
-// another replaces the viewer's verdict on c.
+// what drafting holds: comments, which open threads in its branch's chat, and replies, which it posts to theirs. A
+// review is never changed: submitting another replaces the viewer's verdict on c.
 function reviewForm(path, c, fail, drafting) {
   const states = [["approved", "Approve"], ["changes_requested", "Request changes"], ["neutral", "Comment"]];
   const body = h("textarea", { class: "textarea", name: "body", maxlength: "65536", placeholder: "What you found, in Markdown" });
   const button = h("button", { class: "btn btn-primary", type: "submit" }, "Submit review");
   const drafted = h("span", { class: "field-help" });
   if (drafting) {
-    drafting.shown = () => { drafted.textContent = drafting.comments.length ? "With " + plural(drafting.comments.length, "comment") + " on the changes." : ""; };
+    drafting.shown = () => { drafted.textContent = draftedNote(drafting); };
     drafting.shown();
   }
   const submit = (e) => {
     e.preventDefault();
     const review = { state: new FormData(e.target).get("state"), body: body.value };
     if (drafting && drafting.comments.length) Object.assign(review, { branch: drafting.branch, comments: drafting.comments });
+    if (drafting && drafting.replies.length) Object.assign(review, { branch: drafting.branch, replies: drafting.replies });
     button.disabled = true;
     api("POST", path + "/commits/" + c.sha + "/reviews", review)
       .then(() => {
         if (drafting) {
           drafting.comments.length = 0;
+          drafting.replies.length = 0;
           drafting.changed();
         }
         render();
@@ -120,7 +102,7 @@ function reviewForm(path, c, fail, drafting) {
       .catch((err) => { button.disabled = false; fail(err); });
   };
   return h("form", { class: "card-body review-form", onsubmit: submit },
-    h("label", { class: "field" }, h("span", { class: "field-label" }, "Your review of " + shortSHA(c.sha)), markCode(body)),
+    h("label", { class: "field" }, h("span", { class: "field-label" }, "Your review of " + shortSHA(c.sha)), markCode(mentionMenu(body))),
     h("div", { class: "review-form-actions" }, h("div", { class: "review-states", role: "radiogroup", "aria-label": "Verdict" },
       states.map(([value, label], i) => h("label", { class: "radio" }, h("input", { type: "radio", name: "state", value, checked: i === 2, required: true }), label))),
     drafted, button));

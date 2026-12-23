@@ -104,8 +104,8 @@ func (b *InsertCommitBatchResults) Close() error {
 }
 
 const insertMergeRequirements = `-- name: InsertMergeRequirements :batchexec
-INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, requires_ai_review)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds, resolved_threads)
+VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8, $9)
 `
 
 type InsertMergeRequirementsBatchResults struct {
@@ -115,13 +115,15 @@ type InsertMergeRequirementsBatchResults struct {
 }
 
 type InsertMergeRequirementsParams struct {
-	RepoID           uuid.UUID
-	Branch           string
-	OrgID            uuid.UUID
-	Annotations      []string
-	LinearHistory    bool
-	Approvals        *int32
-	RequiresAiReview bool
+	RepoID                   uuid.UUID
+	Branch                   string
+	OrgID                    uuid.UUID
+	Annotations              []string
+	LinearHistory            bool
+	Approvals                *int32
+	Reviewers                []string
+	MergeQueueTimeoutSeconds *int32
+	ResolvedThreads          bool
 }
 
 func (q *Queries) InsertMergeRequirements(ctx context.Context, arg []InsertMergeRequirementsParams) *InsertMergeRequirementsBatchResults {
@@ -134,7 +136,9 @@ func (q *Queries) InsertMergeRequirements(ctx context.Context, arg []InsertMerge
 			a.Annotations,
 			a.LinearHistory,
 			a.Approvals,
-			a.RequiresAiReview,
+			a.Reviewers,
+			a.MergeQueueTimeoutSeconds,
+			a.ResolvedThreads,
 		}
 		batch.Queue(insertMergeRequirements, vals...)
 	}
@@ -288,7 +292,7 @@ func (b *InsertSettingsFileBatchResults) Close() error {
 }
 
 const recordMerge = `-- name: RecordMerge :batchexec
-UPDATE branches SET merged_head = $1::text, merged_base = $2::text, merged_by = $3, merged_at = $4::timestamptz
+UPDATE branches SET merged_head = $1::text, merged_base = NULLIF($2::text, ''), merged_by = $3, merged_at = $4::timestamptz
 WHERE repo_id = $5 AND (id = $6::uuid OR ($6::uuid IS NULL AND name = $7 AND archived_at IS NULL))
 `
 
@@ -310,7 +314,8 @@ type RecordMergeParams struct {
 
 // RecordMerge records a merge of a branch into its base, at the head merged, onto the base's tip before the push,
 // for the pusher, at when Cobranch recorded the push: the branch the push's transaction found by its ID, deleted since
-// or not, or, for a push recorded before pushes kept their branches' IDs, the live branch of its name.
+// or not, or, for a push recorded before pushes kept their branches' IDs, the live branch of its name. A merge that
+// created the base was made onto no tip: its base is empty, which records none.
 func (q *Queries) RecordMerge(ctx context.Context, arg []RecordMergeParams) *RecordMergeBatchResults {
 	batch := &pgx.Batch{}
 	for _, a := range arg {
@@ -465,6 +470,59 @@ func (b *SetBranchSettingsBatchResults) Exec(f func(int, error)) {
 }
 
 func (b *SetBranchSettingsBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const setChangedPaths = `-- name: SetChangedPaths :batchexec
+UPDATE branches SET changed_paths = $1::text[] WHERE repo_id = $2 AND name = $3 AND archived_at IS NULL
+`
+
+type SetChangedPathsBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type SetChangedPathsParams struct {
+	Paths  []string
+	RepoID uuid.UUID
+	Name   string
+}
+
+// SetChangedPaths stores the paths a live branch's change against main touches at its head, which a push to it
+// brought: null when they aren't known.
+func (q *Queries) SetChangedPaths(ctx context.Context, arg []SetChangedPathsParams) *SetChangedPathsBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.Paths,
+			a.RepoID,
+			a.Name,
+		}
+		batch.Queue(setChangedPaths, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &SetChangedPathsBatchResults{br, len(arg), false}
+}
+
+func (b *SetChangedPathsBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *SetChangedPathsBatchResults) Close() error {
 	b.closed = true
 	return b.br.Close()
 }

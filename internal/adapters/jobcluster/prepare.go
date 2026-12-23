@@ -41,6 +41,13 @@ var serverComponents = []string{"rest-server", "graphql-server", "git-server"}
 // serverPort is the port the servers listen on.
 const serverPort = 8080
 
+// routeComponent is the controller, and routePort the port of its cluster route, through which a Helm root's pod
+// reaches its environment's cluster: the only one of the controller's that runs may reach.
+const (
+	routeComponent = "controller"
+	routePort      = 8090
+)
+
 // How long Prepare waits for its RoleBinding to take effect, and how often it tries meanwhile.
 const (
 	bindWait  = 10 * time.Second
@@ -141,7 +148,8 @@ func denyIngress(ns string) *networkingv1ac.NetworkPolicyApplyConfiguration {
 		WithSpec(networkingv1ac.NetworkPolicySpec().WithPodSelector(metav1ac.LabelSelector()).WithPolicyTypes("Ingress"))
 }
 
-// egress lets the namespace's pods reach DNS, every address outside EgressExcept, and the installation's servers.
+// egress lets the namespace's pods reach DNS, every address outside EgressExcept, the installation's servers, the
+// controller's cluster route, and the operator's gateway.
 func (c *Cluster) egress(ns string) (*networkingv1ac.NetworkPolicyApplyConfiguration, error) {
 	dns, err := DNSEgress(c.cfg.DNS)
 	if err != nil {
@@ -151,6 +159,10 @@ func (c *Cluster) egress(ns string) (*networkingv1ac.NetworkPolicyApplyConfigura
 	if err != nil {
 		return nil, fmt.Errorf("jobs' %w", err)
 	}
+	gateway, err := gatewayEgress(c.cfg.Gateway)
+	if err != nil {
+		return nil, err
+	}
 	servers := networkingv1ac.NetworkPolicyEgressRule().
 		WithTo(networkingv1ac.NetworkPolicyPeer().
 			WithNamespaceSelector(metav1ac.LabelSelector().WithMatchLabels(map[string]string{"kubernetes.io/metadata.name": c.cfg.Home})).
@@ -158,9 +170,40 @@ func (c *Cluster) egress(ns string) (*networkingv1ac.NetworkPolicyApplyConfigura
 				WithMatchExpressions(metav1ac.LabelSelectorRequirement().WithKey("app.kubernetes.io/component").
 					WithOperator(metav1.LabelSelectorOpIn).WithValues(serverComponents...)))).
 		WithPorts(networkingv1ac.NetworkPolicyPort().WithProtocol(corev1.ProtocolTCP).WithPort(intstr.FromInt32(serverPort)))
+	route := networkingv1ac.NetworkPolicyEgressRule().
+		WithTo(networkingv1ac.NetworkPolicyPeer().
+			WithNamespaceSelector(metav1ac.LabelSelector().WithMatchLabels(map[string]string{"kubernetes.io/metadata.name": c.cfg.Home})).
+			WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(map[string]string{"app.kubernetes.io/instance": c.cfg.Release,
+				"app.kubernetes.io/component": routeComponent}))).
+		WithPorts(networkingv1ac.NetworkPolicyPort().WithProtocol(corev1.ProtocolTCP).WithPort(intstr.FromInt32(routePort)))
 	return networkingv1ac.NetworkPolicy(policyEgress, ns).WithLabels(map[string]string{labelManagedBy: "cobranch"}).
 		WithSpec(networkingv1ac.NetworkPolicySpec().WithPodSelector(metav1ac.LabelSelector()).WithPolicyTypes("Egress").
-			WithEgress(dns, internet, servers)), nil
+			WithEgress(append([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration{dns, internet, servers, route}, gateway...)...)), nil
+}
+
+// gatewayEgress lets a namespace's pods reach the operator's ingress or gateway, as its rules say. A rule must name its
+// peers, each by a selector or an address range, and its ports, each by its number or name: without them it would
+// admit every address, or every port of its peers.
+func gatewayEgress(rules []networkingv1.NetworkPolicyEgressRule) ([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration, error) {
+	unnamedPeer := func(p networkingv1.NetworkPolicyPeer) bool {
+		return p.PodSelector == nil && p.NamespaceSelector == nil && p.IPBlock == nil
+	}
+	unnamedPort := func(p networkingv1.NetworkPolicyPort) bool { return p.Port == nil }
+	out := make([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration, 0, len(rules))
+	for i, rule := range rules {
+		if len(rule.To) == 0 || slices.ContainsFunc(rule.To, unnamedPeer) {
+			return nil, fmt.Errorf("jobs' gateway rule %d names no peer, or a peer with no selector or address range", i+1)
+		}
+		if len(rule.Ports) == 0 || slices.ContainsFunc(rule.Ports, unnamedPort) {
+			return nil, fmt.Errorf("jobs' gateway rule %d names no port, or a port with no number or name, which would admit every port of its peers", i+1)
+		}
+		ruleConfig, err := applyConfigurationOf[networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration](rule)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ruleConfig)
+	}
+	return out, nil
 }
 
 // DNSEgress lets a namespace's pods ask DNS on port 53: of the peers dns names, or of any address without them, which
@@ -170,7 +213,7 @@ func DNSEgress(dns []networkingv1.NetworkPolicyPeer) (*networkingv1ac.NetworkPol
 		networkingv1ac.NetworkPolicyPort().WithProtocol(corev1.ProtocolUDP).WithPort(intstr.FromInt32(53)),
 		networkingv1ac.NetworkPolicyPort().WithProtocol(corev1.ProtocolTCP).WithPort(intstr.FromInt32(53)))
 	for _, peer := range dns {
-		peerConfig, err := PeerOf(peer)
+		peerConfig, err := applyConfigurationOf[networkingv1ac.NetworkPolicyPeerApplyConfiguration](peer)
 		if err != nil {
 			return nil, err
 		}
@@ -270,17 +313,18 @@ func (c *Cluster) pullSecrets(ctx context.Context, ns string, apply metav1.Apply
 	return nil
 }
 
-// PeerOf is a NetworkPolicy peer as an apply configuration, which has its JSON.
-func PeerOf(peer networkingv1.NetworkPolicyPeer) (*networkingv1ac.NetworkPolicyPeerApplyConfiguration, error) {
-	encoded, err := json.Marshal(peer)
+// applyConfigurationOf is part of a NetworkPolicy, such as a peer or a rule, as its apply configuration T, which has
+// its JSON.
+func applyConfigurationOf[T any](part any) (*T, error) {
+	encoded, err := json.Marshal(part)
 	if err != nil {
-		return nil, fmt.Errorf("encoding a NetworkPolicy peer: %w", err)
+		return nil, fmt.Errorf("encoding a NetworkPolicy's %T: %w", part, err)
 	}
-	var peerConfig networkingv1ac.NetworkPolicyPeerApplyConfiguration
-	if err := json.Unmarshal(encoded, &peerConfig); err != nil {
-		return nil, fmt.Errorf("decoding a NetworkPolicy peer: %w", err)
+	var partConfig T
+	if err := json.Unmarshal(encoded, &partConfig); err != nil {
+		return nil, fmt.Errorf("decoding a NetworkPolicy's %T: %w", part, err)
 	}
-	return &peerConfig, nil
+	return &partConfig, nil
 }
 
 // untilBound calls write until the controller's new binding lets it.

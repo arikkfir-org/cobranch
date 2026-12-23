@@ -109,7 +109,6 @@ var renderTests = []struct {
 	name   string
 	files  map[string]string
 	roots  []delivery.PlannedRoot
-	opts   render.Options
 	want   []string
 	fields map[string]any
 }{
@@ -127,21 +126,20 @@ var renderTests = []struct {
 		"deploy/a.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a-${branch.slug}\ndata:\n  branch: ${branch}\n  literal: $${branch}\n",
 	}, roots: []delivery.PlannedRoot{{Path: "deploy", Kind: delivery.Manifests, Substitute: true}},
 		want: []string{"ConfigMap/a-feature-login"}, fields: map[string]any{"0:data.branch": "feature/Login", "0:data.literal": "${branch}"}},
-	{name: "a chart", files: chart, roots: []delivery.PlannedRoot{{Path: "chart", Kind: delivery.Helm, Release: "shop",
-		ValuesFiles: []string{"chart/values-previews.yaml"}, Values: map[string]any{"image": map[string]any{"tag": "3b7d0c4"}}, Substitute: true}},
-		opts: render.Options{KubeVersion: "v1.33.4", APIVersions: []string{"example.com/v1"}},
-		want: []string{"CustomResourceDefinition/widgets.example.com", "Namespace/shop-feature-login-extra", "ConfigMap/cache", "Service/shop", "Deployment/shop"},
-		fields: map[string]any{
-			"4:metadata.namespace":           "shop-feature-login",
-			"4:metadata.annotations.kube":    "v1.33.4",
-			"4:metadata.annotations.host":    "feature-login.example.com",
-			"4:metadata.annotations.widgets": "yes",
-			"4:spec.replicas":                float64(2),
-		}},
-	{name: "a chart's values files left as they are", files: chart, roots: []delivery.PlannedRoot{{Path: "chart", Kind: delivery.Helm, Release: "shop",
-		ValuesFiles: []string{"chart/values-previews.yaml"}}},
-		want:   []string{"CustomResourceDefinition/widgets.example.com", "Namespace/shop-feature-login-extra", "ConfigMap/cache", "Service/shop", "Deployment/shop"},
-		fields: map[string]any{"4:metadata.annotations.host": "${branch.slug}.example.com", "4:metadata.annotations.widgets": nil}},
+	{name: "a root that adopts, beside one that doesn't", files: map[string]string{
+		"taken/a.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n  annotations:\n    team: shop\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: b\n",
+		"made/c.yaml":  "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n",
+	}, roots: []delivery.PlannedRoot{{Path: "taken", Kind: delivery.Manifests, Adopt: true}, {Path: "made", Kind: delivery.Manifests}},
+		want: []string{"ConfigMap/a", "Secret/b", "ConfigMap/c"}, fields: map[string]any{
+			"0:metadata.annotations": map[string]any{"team": "shop", "cobranch.dev/adopt": "true"},
+			"1:metadata.annotations": map[string]any{"cobranch.dev/adopt": "true"}, "2:metadata.annotations": nil}},
+	{name: "a chart, which installs as a release, beside manifests", files: map[string]string{
+		"chart/Chart.yaml":              chart["chart/Chart.yaml"],
+		"chart/templates/cm.yaml":       "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: from-chart\n",
+		"chart/charts/cache/Chart.yaml": chart["chart/charts/cache/Chart.yaml"],
+		"deploy/a.yaml":                 "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n",
+	}, roots: []delivery.PlannedRoot{{Path: "chart", Kind: delivery.Helm, Release: "shop"}, {Path: "deploy", Kind: delivery.Manifests}},
+		want: []string{"ConfigMap/a"}},
 	{name: "a kustomization", files: map[string]string{
 		"k/base/kustomization.yaml":    "resources: [cm.yaml]\n",
 		"k/base/cm.yaml":               "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\ndata:\n  mode: base\n  branch: ${branch}\n",
@@ -163,7 +161,7 @@ func TestRender(t *testing.T) {
 			dir := t.TempDir()
 			files(t, dir, tt.files)
 			plan := delivery.Plan{Namespace: vars["namespace"], Roots: tt.roots, Variables: vars}
-			out, err := render.Render(context.Background(), dir, plan, tt.opts)
+			out, err := render.Render(context.Background(), dir, plan)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -187,9 +185,10 @@ var refusals = []struct {
 	files   map[string]string
 	links   map[string]string
 	root    delivery.PlannedRoot
-	opts    render.Options
 	wantErr string
 }{
+	{name: "an object that says it adopts by itself", files: map[string]string{"d/a.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n  annotations:\n    cobranch.dev/adopt: \"true\"\n"},
+		root: delivery.PlannedRoot{Path: "d", Kind: delivery.Manifests}, wantErr: "render failed: manifests root d: ConfigMap/a sets annotation cobranch.dev/adopt, which only a root's adopt sets"},
 	{name: "a missing directory", root: delivery.PlannedRoot{Path: "nope", Kind: delivery.Manifests},
 		wantErr: "render failed: manifests root nope: nope: no such file or directory"},
 	{name: "a file for a directory", files: map[string]string{"f.yaml": "a: b\n"}, root: delivery.PlannedRoot{Path: "f.yaml", Kind: delivery.Manifests},
@@ -199,15 +198,6 @@ var refusals = []struct {
 	{name: "a manifest linked outside", files: map[string]string{"deploy/ok.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: ok\n"},
 		links: map[string]string{"deploy/x.yaml": "outside/secret.yaml"}, root: delivery.PlannedRoot{Path: "deploy", Kind: delivery.Manifests},
 		wantErr: "render failed: manifests root deploy: reading deploy: deploy/x.yaml leads outside the repository"},
-	{name: "a chart's template linked outside", files: map[string]string{"c/Chart.yaml": "apiVersion: v2\nname: c\nversion: 0.1.0\n"},
-		links: map[string]string{"c/templates/x.yaml": "outside/secret.yaml"}, root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c"},
-		wantErr: "render failed: helm root c: reading c: c/templates/x.yaml leads outside the repository"},
-	{name: "a values file linked outside", files: map[string]string{"c/Chart.yaml": "apiVersion: v2\nname: c\nversion: 0.1.0\n"},
-		links: map[string]string{"v.yaml": "outside/secret.yaml"}, root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c", ValuesFiles: []string{"v.yaml"}},
-		wantErr: "render failed: helm root c: values file: v.yaml leads outside the repository"},
-	{name: "a missing values file", files: map[string]string{"c/Chart.yaml": "apiVersion: v2\nname: c\nversion: 0.1.0\n"},
-		root:    delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c", ValuesFiles: []string{"c/nope.yaml"}},
-		wantErr: "render failed: helm root c: values file: c/nope.yaml: no such file or directory"},
 	{name: "an object without a name", files: map[string]string{"d/a.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {}\n"},
 		root: delivery.PlannedRoot{Path: "d", Kind: delivery.Manifests}, wantErr: "render failed: manifests root d: reading manifests: d/a.yaml: an object without metadata.name"},
 	{name: "an object without a kind", files: map[string]string{"d/a.yaml": "apiVersion: v1\nmetadata:\n  name: a\n"},
@@ -218,17 +208,6 @@ var refusals = []struct {
 		root: delivery.PlannedRoot{Path: "d", Kind: delivery.Manifests}, wantErr: "render failed: manifests root d: reading manifests: d/a.yaml: "},
 	{name: "a variable without a value", files: map[string]string{"d/a.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a-${repository}\n"},
 		root: delivery.PlannedRoot{Path: "d", Kind: delivery.Manifests, Substitute: true}, wantErr: "d/a.yaml: unknown variable ${repository}"},
-	{name: "a dependency not vendored", files: map[string]string{"c/Chart.yaml": "apiVersion: v2\nname: c\nversion: 0.1.0\ndependencies:\n  - name: redis\n    version: 1.0.0\n    repository: https://charts.example.com\n"},
-		root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c"}, wantErr: "dependency redis is not in the chart's charts/ directory"},
-	{name: "a chart that fails", files: map[string]string{"c/Chart.yaml": "apiVersion: v2\nname: c\nversion: 0.1.0\n", "c/templates/x.yaml": "{{ fail \"no\" }}"},
-		root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c"}, wantErr: "render failed: helm root c: rendering the chart: "},
-	{name: "not a chart", files: map[string]string{"c/x.yaml": "a: b\n"},
-		root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c"}, wantErr: "render failed: helm root c: loading the chart: "},
-	{name: "a cluster version Helm can't read", files: map[string]string{"c/Chart.yaml": "apiVersion: v2\nname: c\nversion: 0.1.0\n"},
-		root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c"}, opts: render.Options{KubeVersion: "latest"}, wantErr: `the cluster's version "latest"`},
-	{name: "a chart for another Kubernetes", files: map[string]string{"c/Chart.yaml": "apiVersion: v2\nname: c\nversion: 0.1.0\nkubeVersion: \">= 1.40.0\"\n"},
-		root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c"}, opts: render.Options{KubeVersion: "v1.33.4"},
-		wantErr: "the chart requires Kubernetes >= 1.40.0, which v1.33.4 doesn't satisfy"},
 	{name: "not a kustomization", files: map[string]string{"k/x.yaml": "a: b\n"},
 		root: delivery.PlannedRoot{Path: "k", Kind: delivery.Kustomize}, wantErr: "render failed: kustomize root k: building the kustomization: "},
 	{name: "a kustomization's variable without a value", files: map[string]string{"k/kustomization.yaml": "resources: [cm.yaml]\n",
@@ -255,7 +234,7 @@ func TestRenderRefuses(t *testing.T) {
 				}
 			}
 			plan := delivery.Plan{Namespace: "n", Roots: []delivery.PlannedRoot{tt.root}, Variables: vars}
-			out, err := render.Render(context.Background(), dir, plan, tt.opts)
+			out, err := render.Render(context.Background(), dir, plan)
 			if !errors.Is(err, render.ErrRender) || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("Render() = %v, %q, want ErrRender containing %q", err, out, tt.wantErr)
 			}
@@ -267,13 +246,13 @@ func TestRenderTooLarge(t *testing.T) {
 	dir := t.TempDir()
 	files(t, dir, map[string]string{"d/big.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: big\ndata:\n  a: " + strings.Repeat("a", render.MaxBytes) + "\n"})
 	plan := delivery.Plan{Namespace: "n", Roots: []delivery.PlannedRoot{{Path: "d", Kind: delivery.Manifests}}}
-	if _, err := render.Render(context.Background(), dir, plan, render.Options{}); !errors.Is(err, render.ErrRender) || !strings.Contains(err.Error(), "larger than 16 MiB") {
+	if _, err := render.Render(context.Background(), dir, plan); !errors.Is(err, render.ErrRender) || !strings.Contains(err.Error(), "larger than 16 MiB") {
 		t.Fatalf("Render() = %v, want ErrRender for its size", err)
 	}
 }
 
 func TestRenderMissingCheckout(t *testing.T) {
-	_, err := render.Render(context.Background(), filepath.Join(t.TempDir(), "nope"), delivery.Plan{}, render.Options{})
+	_, err := render.Render(context.Background(), filepath.Join(t.TempDir(), "nope"), delivery.Plan{})
 	if !errors.Is(err, render.ErrRender) {
 		t.Fatalf("Render() = %v, want ErrRender", err)
 	}
@@ -292,8 +271,6 @@ func TestRenderRelativeCheckout(t *testing.T) {
 		{name: "manifests", dir: ".", files: map[string]string{"d/a.yaml": configMap}, root: delivery.PlannedRoot{Path: "d", Kind: delivery.Manifests}},
 		{name: "a kustomization", dir: ".", files: map[string]string{"k/kustomization.yaml": "resources: [a.yaml]\n", "k/a.yaml": configMap},
 			root: delivery.PlannedRoot{Path: "k", Kind: delivery.Kustomize}},
-		{name: "a chart", dir: ".", files: map[string]string{"c/Chart.yaml": "apiVersion: v2\nname: c\nversion: 0.1.0\n", "c/templates/a.yaml": configMap},
-			root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c"}},
 		{name: "a checkout below the working directory", dir: "checkout", files: map[string]string{"checkout/d/a.yaml": configMap},
 			root: delivery.PlannedRoot{Path: "d", Kind: delivery.Manifests}},
 	}
@@ -303,7 +280,7 @@ func TestRenderRelativeCheckout(t *testing.T) {
 			files(t, work, tt.files)
 			t.Chdir(work)
 			plan := delivery.Plan{Namespace: "n", Roots: []delivery.PlannedRoot{tt.root}}
-			out, err := render.Render(context.Background(), tt.dir, plan, render.Options{})
+			out, err := render.Render(context.Background(), tt.dir, plan)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -2,6 +2,9 @@ package rest
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -87,6 +90,50 @@ func TestInstallationAPI(t *testing.T) {
 		}, wantStatus: 304},
 		{name: "anonymous", method: "GET", path: fixed("/v1/installation"), wantStatus: 401, wantCode: "auth.unauthenticated"},
 	})
+}
+
+// TestInstallationAddresses checks that the installation names where its Console and Git server answer, those it has.
+func TestInstallationAddresses(t *testing.T) {
+	t.Parallel()
+	console, git := mustParse(t, "https://cobranch.example.com"), mustParse(t, "https://git.cobranch.example.com")
+	sshURL := "ssh://git@git.cobranch.example.com:2222"
+	tests := []struct {
+		name string
+		opts []Option
+		want Installation
+	}{
+		{name: "none", want: Installation{PublicAccess: InstallationPublicAccessForbidden}},
+		{name: "every one", opts: []Option{WithConsoleURL(console), WithGitURL(git), WithGitSSHURL(sshURL)},
+			want: Installation{PublicAccess: InstallationPublicAccessForbidden, ConsoleURL: optional("https://cobranch.example.com"),
+				GitURL: optional("https://git.cobranch.example.com"), GitSSHURL: optional(sshURL)}},
+		{name: "SSH without a Git server", opts: []Option{WithConsoleURL(console), WithGitSSHURL(sshURL)},
+			want: Installation{PublicAccess: InstallationPublicAccessForbidden, ConsoleURL: optional("https://cobranch.example.com")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newOrgFixture(t)
+			rec := httptest.NewRecorder()
+			as(&f.nia, NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts,
+				f.overview, tt.opts...)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/installation", nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET /v1/installation = %d %s", rec.Code, rec.Body)
+			}
+			if got := decode[Installation](t, rec.Body.Bytes()); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("installation = %s, want %+v", rec.Body, tt.want)
+			}
+		})
+	}
+}
+
+// mustParse is s as a URL.
+func mustParse(t *testing.T, s string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(s)
+	if err != nil {
+		t.Fatalf("url.Parse(%q) = %v", s, err)
+	}
+	return u
 }
 
 func TestOrganizationVisibilityAPI(t *testing.T) {

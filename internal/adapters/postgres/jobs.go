@@ -17,9 +17,9 @@ import (
 	"cobranch.dev/internal/services/jobs"
 )
 
-// recordSettings stores, in the push's transaction, the /cobranch.yaml at each branch tip the push moves, and names
-// it on its branch, which the jobs of that tip then read
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "/cobranch.yaml").
+// recordSettings stores, in the push's transaction, the /cobranch.yaml at each branch tip the push moves and at each
+// tag's commit, and names a tip's on its branch, which the jobs of that tip then read
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "/cobranch.yaml").
 func recordSettings(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
 	var files []queries.InsertSettingsFileParams
 	branches := make([]queries.SetBranchSettingsParams, 0, len(push.Settings))
@@ -30,7 +30,9 @@ func recordSettings(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pu
 			files = append(files, queries.InsertSettingsFileParams{RepoID: push.RepoID, Blob: tip.Blob, OrgID: orgID,
 				Settings: tip.Settings, Error: tip.Error})
 		}
-		branches = append(branches, queries.SetBranchSettingsParams{Blob: blob, RepoID: push.RepoID, Name: tip.Branch})
+		if tip.TagRef == "" {
+			branches = append(branches, queries.SetBranchSettingsParams{Blob: blob, RepoID: push.RepoID, Name: tip.Branch})
+		}
 	}
 	var firstErr error
 	q.InsertSettingsFile(ctx, files).Exec(func(i int, err error) {
@@ -52,16 +54,19 @@ func recordSettings(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pu
 // queuePushRuns queues the runs the claimed push triggers, in the push worker's transaction: for each branch it
 // creates or moves, and each tag that names a commit, the jobs that match. It reads where any ref stands under the
 // repository's run lock, which followPush took, so a later push that another push worker processed meanwhile is seen:
-// a ref that moved on since this push queues nothing. Each branch it creates or moves also queues its deliveries, and
-// each it deletes its environments' teardowns.
+// a ref that moved on since this push queues nothing. Each branch it creates or moves also queues its deliveries, each
+// tag those of the environments that deliver it, and each branch it deletes its environments' teardowns.
 func queuePushRuns(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	var updates []refUpdateJSON
 	if err := json.Unmarshal(push.RefUpdates, &updates); err != nil {
 		return fmt.Errorf("reading the push's ref updates: %w", err)
 	}
-	var peeled map[string]string
+	var peeled, tagSettingsBlobs map[string]string
 	if err := json.Unmarshal(push.Peeled, &peeled); err != nil {
 		return fmt.Errorf("reading the push's tags: %w", err)
+	}
+	if err := json.Unmarshal(push.TagSettingsBlobs, &tagSettingsBlobs); err != nil {
+		return fmt.Errorf("reading the settings of the push's tags: %w", err)
 	}
 	event := jobs.Event{RepoID: push.RepoID, PushID: push.ID}
 	if push.PusherID != nil {
@@ -85,6 +90,9 @@ func queuePushRuns(ctx context.Context, q *queries.Queries, push queries.ClaimPu
 			return err
 		}
 		if err := queueDeliveries(ctx, q, e); err != nil {
+			return err
+		}
+		if err := queueTagDeliveries(ctx, q, e, tagSettingsBlobs[u.Name]); err != nil {
 			return err
 		}
 	}
@@ -126,6 +134,9 @@ func pushEvent(ctx context.Context, q *queries.Queries, event jobs.Event, u refU
 // repository's run lock, so a change queued meanwhile is seen. The branches at e's commit get their status worked out
 // again, unless they wait for the push worker, which then does. An organization being deleted gets no run.
 func queueRuns(ctx context.Context, q *queries.Queries, e jobs.Event) ([]int64, error) {
+	if err := withCandidate(ctx, q, &e); err != nil {
+		return nil, err
+	}
 	orgID, err := q.CommitOrg(ctx, e.RepoID, e.SHA)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -133,7 +144,7 @@ func queueRuns(ctx context.Context, q *queries.Queries, e jobs.Event) ([]int64, 
 	if err != nil {
 		return nil, fmt.Errorf("finding commit %s: %w", e.SHA, err)
 	}
-	if live, err := liveOrganization(ctx, q, e.RepoID); err != nil || !live {
+	if live, err := liveRepository(ctx, q, e.RepoID); err != nil || !live {
 		return nil, err
 	}
 	if err := q.LockRunQueue(ctx, e.RepoID); err != nil {
@@ -289,6 +300,16 @@ func waits(ctx context.Context, q *queries.Queries, e jobs.Event) (bool, error) 
 // headWaits reports whether work on ref's head, sha, waits for a member: when whoever pushed it there is outside the
 // organization, as waitsForMember tells. A head no push brought, such as a merge Cobranch made, is inside.
 func headWaits(ctx context.Context, q *queries.Queries, repoID uuid.UUID, ref, sha string) (bool, error) {
+	main, err := mainSettings(ctx, q, repoID)
+	if err != nil || main.Repository.OutsidePushes == jobs.OutsideRun {
+		return false, err
+	}
+	return headPushedFromOutside(ctx, q, repoID, ref, sha)
+}
+
+// headPushedFromOutside reports whether whoever pushed ref to sha is outside the repository's organization, as
+// pushedFromOutside tells. A tip no push brought, such as a merge Cobranch made, is inside.
+func headPushedFromOutside(ctx context.Context, q *queries.Queries, repoID uuid.UUID, ref, sha string) (bool, error) {
 	pusher, err := q.HeadPusher(ctx, repoID, ref, sha)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -300,19 +321,25 @@ func headWaits(ctx context.Context, q *queries.Queries, repoID uuid.UUID, ref, s
 	if pusher != nil {
 		id = *pusher
 	}
-	return waitsForMember(ctx, q, repoID, id)
+	return pushedFromOutside(ctx, q, repoID, id)
 }
 
 // waitsForMember reports whether work that follows a push by pusherID into the repository waits for a member to
 // start it: when the default branch's /cobranch.yaml leaves repository.outsidePushes at wait, and the pusher is
-// Anonymous, a user who isn't a member of the repository's organization, or gone. Members, API keys, agents and jobs
-// push from inside (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "The
-// outside-push gate").
+// outside the organization, as pushedFromOutside tells
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "The outside-push gate").
 func waitsForMember(ctx context.Context, q *queries.Queries, repoID, pusherID uuid.UUID) (bool, error) {
 	main, err := mainSettings(ctx, q, repoID)
 	if err != nil || main.Repository.OutsidePushes == jobs.OutsideRun {
 		return false, err
 	}
+	return pushedFromOutside(ctx, q, repoID, pusherID)
+}
+
+// pushedFromOutside reports whether a push by pusherID into the repository came from outside its organization: when
+// the pusher is Anonymous, a user who isn't a member of the organization, or gone. Members, API keys, agents and jobs
+// push from inside.
+func pushedFromOutside(ctx context.Context, q *queries.Queries, repoID, pusherID uuid.UUID) (bool, error) {
 	repo, err := q.RepositoryByID(ctx, repoID)
 	if err != nil {
 		return false, fmt.Errorf("reading the repository: %w", err)

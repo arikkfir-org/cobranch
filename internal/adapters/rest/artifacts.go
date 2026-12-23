@@ -53,7 +53,7 @@ func artifactPrincipal(p artifacts.Principal) *Principal {
 	if p.ID == uuid.Nil {
 		return nil
 	}
-	return &Principal{Id: p.ID, DisplayName: p.DisplayName}
+	return &Principal{Id: p.ID, DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // taskNumber is a task's number, nil for none.
@@ -102,7 +102,7 @@ func artifactVersion(ver artifacts.Version) ArtifactVersion {
 
 func artifactGrant(g artifacts.Grant) ArtifactGrant {
 	return ArtifactGrant{PrincipalID: g.Principal.ID, Kind: ArtifactGrantKind(g.Principal.Kind), DisplayName: g.Principal.DisplayName,
-		Role: ArtifactRole(g.Role)}
+		Username: optional(g.Principal.Username), Role: ArtifactRole(g.Role)}
 }
 
 // artifactTag is a's ETag: its version, quoted.
@@ -286,7 +286,7 @@ func (a api) GetArtifact(ctx context.Context, req GetArtifactRequestObject) (Get
 	if err != nil {
 		return nil, err
 	}
-	foundArtifact, err := a.artifacts.Get(ctx, v, org.ID, req.Id)
+	foundArtifact, err := a.artifacts.Get(ctx, v, org.ID, req.ArtifactID)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
@@ -325,7 +325,7 @@ func (a api) UpdateArtifact(ctx context.Context, req UpdateArtifactRequestObject
 		r := artifacts.Reach(*b.PublicAccess)
 		p.PublicAccess = &r
 	}
-	updatedArtifact, err := a.artifacts.Update(ctx, v, org.ID, req.Id, match, p)
+	updatedArtifact, err := a.artifacts.Update(ctx, v, org.ID, req.ArtifactID, match, p)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
@@ -346,7 +346,7 @@ func (a api) DeleteArtifact(ctx context.Context, req DeleteArtifactRequestObject
 	if err != nil {
 		return nil, err
 	}
-	if err := a.artifacts.Delete(ctx, v, org.ID, req.Id, match); err != nil {
+	if err := a.artifacts.Delete(ctx, v, org.ID, req.ArtifactID, match); err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
 	return DeleteArtifact204Response{}, nil
@@ -362,7 +362,7 @@ func (a api) ListArtifactVersions(ctx context.Context, req ListArtifactVersionsR
 	if err != nil {
 		return nil, err
 	}
-	list, err := a.artifacts.Versions(ctx, v, org.ID, req.Id)
+	list, err := a.artifacts.Versions(ctx, v, org.ID, req.ArtifactID)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
@@ -387,11 +387,11 @@ func (a api) AddArtifactVersion(ctx context.Context, req AddArtifactVersionReque
 	if req.Body.Id != nil {
 		in.ID = *req.Body.Id
 	}
-	updatedArtifact, ver, added, err := a.artifacts.AddVersion(ctx, v, org.ID, req.Id, match, in)
+	updatedArtifact, ver, added, err := a.artifacts.AddVersion(ctx, v, org.ID, req.ArtifactID, match, in)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
-	tag, location := artifactTag(updatedArtifact), versionLocation(req.Org, req.Id, ver.Number)
+	tag, location := artifactTag(updatedArtifact), versionLocation(req.Org, req.ArtifactID, ver.Number)
 	if !added {
 		return AddArtifactVersion200JSONResponse{Body: artifactVersion(ver), Headers: AddArtifactVersion200ResponseHeaders{ETag: tag, Location: location}}, nil
 	}
@@ -408,7 +408,7 @@ func (a api) GetArtifactVersion(ctx context.Context, req GetArtifactVersionReque
 	if err != nil {
 		return nil, err
 	}
-	_, ver, err := a.artifacts.Version(ctx, v, org.ID, req.Id, req.Version)
+	_, ver, err := a.artifacts.Version(ctx, v, org.ID, req.ArtifactID, req.Version)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
@@ -430,7 +430,7 @@ func (a api) GetArtifactVersionRaw(ctx context.Context, req GetArtifactVersionRa
 	if err != nil {
 		return nil, err
 	}
-	foundArtifact, ver, err := a.artifacts.Version(ctx, v, org.ID, req.Id, req.Version)
+	foundArtifact, ver, err := a.artifacts.Version(ctx, v, org.ID, req.ArtifactID, req.Version)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
@@ -474,7 +474,7 @@ func (a api) GetArtifactAccess(ctx context.Context, req GetArtifactAccessRequest
 	if err != nil {
 		return nil, err
 	}
-	access, err := a.artifacts.Access(ctx, v, org.ID, req.Id)
+	access, err := a.artifacts.Access(ctx, v, org.ID, req.ArtifactID)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
@@ -493,7 +493,7 @@ func (a api) ShareArtifact(ctx context.Context, req ShareArtifactRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	if err := a.artifacts.Share(ctx, v, org.ID, req.Id, req.Body.PrincipalID, artifacts.Role(req.Body.Role)); err != nil {
+	if err := a.artifacts.Share(ctx, v, org.ID, req.ArtifactID, req.Body.PrincipalID, artifacts.Role(req.Body.Role)); err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
 	return ShareArtifact204Response{}, nil
@@ -509,7 +509,7 @@ func (a api) UnshareArtifact(ctx context.Context, req UnshareArtifactRequestObje
 	if err != nil {
 		return nil, err
 	}
-	if err := a.artifacts.Unshare(ctx, v, org.ID, req.Id, req.PrincipalID); err != nil {
+	if err := a.artifacts.Unshare(ctx, v, org.ID, req.ArtifactID, req.PrincipalID); err != nil {
 		return nil, artifactFail(err, "grant")
 	}
 	return UnshareArtifact204Response{}, nil

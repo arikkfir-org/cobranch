@@ -115,7 +115,7 @@
   --color-action-danger-bg-hover: var(--red-700); /* Destructive button, hovered */
   --color-action-danger-fg: var(--gray-0); /* Label on a destructive button */
   --color-avatar-user-bg: var(--gray-150); /* Person avatar */
-  --color-avatar-user-fg: var(--gray-700); /* Initials on a person avatar */
+  --color-avatar-user-fg: var(--gray-700); /* Glyph on a person avatar */
   --color-avatar-agent-bg: var(--violet-600); /* Agent avatar: AI is violet */
   --color-avatar-agent-fg: var(--gray-0); /* Glyph on an agent avatar */
   --color-avatar-machine-bg: var(--gray-700); /* Job, key, app and workload avatars */
@@ -211,6 +211,8 @@
   --text-code-small-tracking: 0px;
   --text-code-large: 500 20px/28px var(--font-mono);
   --text-code-large-tracking: 0px;
+  --text-code-small-strong: 700 12px/16px var(--font-mono);
+  --text-code-small-strong-tracking: 0px;
 
   /* Effect styles */
   --shadow-elevation-1: 0px 1px 2px 0px var(--color-shadow-soft);

@@ -1,0 +1,792 @@
+---
+title: Sign-in and organizations
+description: "A person signs in through an identity provider the installation trusts, becomes a user, and lands in an organization they created or joined."
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Agreed 2026-10-30" variant="success" /> · [ENG-197](https://linear.app/arikkfir/issue/ENG-197) · Builds on [principals and permissions](./principals-and-permissions.mdx) · Adds the Auth server to the [architecture](./architecture.mdx#components) · Built by [ENG-197](https://linear.app/arikkfir/issue/ENG-197), in four pull requests
+
+A person signs in through an identity provider the installation trusts, becomes a user, and lands in an organization they created or joined. From there its managers invite people, grant roles and make API keys for scripts. This slice gives Cobranch its first tables, its Auth server and the Console’s first pages behind a sign-in.
+
+## Scope
+
+How people sign in, sign up and work in organizations ([ENG-197](https://linear.app/arikkfir/issue/ENG-197)), the first slice that gives Cobranch tables of its own. It builds on [principals and permissions](./principals-and-permissions.mdx), which decided who the principals are and how grants work, and adds the Auth server to the [architecture](./architecture.mdx#components). Cobranch was DevHub until [ENG-221](https://linear.app/arikkfir/issue/ENG-221) renamed it.
+
+<Flow
+  id="fig-scope"
+  title="This slice builds sign-in, organizations, roles and API keys; every other credential and principal waits"
+  label="ENG-197 builds sign-in and sign-up, sessions, organizations, roles and grants, API keys and the Console’s first pages. Later slices bring personal tokens, SSH and signing keys and login-less users (ENG-198), groups and agents (ENG-215), jobs, secrets and workload identities (ENG-214), the Back-office (ENG-219), and mail, linked identities, deletions and OAuth apps"
+  groups={[
+      { x: 8, y: 8, w: 364, h: 396, label: 'ENG-197 builds', tone: 'surface' },
+      { x: 388, y: 8, w: 364, h: 396, label: 'Later slices' },
+    ]}
+  nodes={[
+      { id: 'in0', x: 24, y: 44, w: 332, h: 48, title: 'Sign-in and sign-up', lines: ['any OpenID Connect provider, the Auth server'], tone: 'accent' },
+      { id: 'in1', x: 24, y: 102, w: 332, h: 48, title: 'Sessions', lines: ['revocable rows behind a cookie'] },
+      { id: 'in2', x: 24, y: 160, w: 332, h: 48, title: 'Organizations', lines: ['create, invite, join requests, members'] },
+      { id: 'in3', x: 24, y: 218, w: 332, h: 48, title: 'Roles and grants', lines: ['built-in and custom roles, one authorizer'] },
+      { id: 'in4', x: 24, y: 276, w: 332, h: 48, title: 'API keys', lines: ['bearer tokens for REST and GraphQL'] },
+      { id: 'in5', x: 24, y: 334, w: 332, h: 48, title: 'The Console’s first pages', lines: ['sign-in, welcome, members, roles, keys'] },
+      { id: 'later0', x: 404, y: 44, w: 332, h: 48, title: 'Personal tokens, SSH and signing keys', lines: ['Git hosting, ENG-198'], dashed: true },
+      { id: 'later1', x: 404, y: 102, w: 332, h: 48, title: 'Login-less users and their claims', lines: ['the push worker, ENG-198'], dashed: true },
+      { id: 'later2', x: 404, y: 160, w: 332, h: 48, title: 'Groups and agents', lines: ['agents, ENG-215'], dashed: true },
+      { id: 'later3', x: 404, y: 218, w: 332, h: 48, title: 'Jobs, secrets, workload identities', lines: ['jobs, ENG-214'], dashed: true },
+      { id: 'later4', x: 404, y: 276, w: 332, h: 48, title: 'Suspending users, installation settings', lines: ['the Back-office, ENG-219'], dashed: true },
+      { id: 'later5', x: 404, y: 334, w: 332, h: 48, title: 'Mail, linked identities, deletions, OAuth apps', lines: ['later; SCIM in phase 2'], dashed: true },
+    ]}
+>
+  The tables, the authorizer and the events they write are built for every principal kind at once; later slices add rows, not new models.
+</Flow>
+
+Choices beyond the principals design are collected under [Decisions](#decisions). The owner agreed them, and settled the [three questions](#settled-questions) they raised, on 2026-10-30.
+
+## Components
+
+<Flow
+  id="fig-components"
+  title="The Auth server joins the workloads; it alone talks to identity providers"
+  label="The browser loads the Console, signs in at the Auth server and calls the GraphQL server with its session cookie; scripts call the REST server with an API key; the Auth server exchanges codes with the identity provider; the Auth, GraphQL and REST servers and the maintenance CronJob use PostgreSQL. The operator registers the client at the identity provider, keeps its secret in a Secret and sets the chart’s values"
+  groups={[
+      { x: 8, y: 96, w: 560, h: 208, label: 'Cobranch' },
+      { x: 8, y: 320, w: 744, h: 92, label: 'The operator’s', dashed: true },
+    ]}
+  nodes={[
+      { id: 'browser', x: 24, y: 16, w: 392, h: 48, title: 'Browser', lines: ['the Console’s pages, its cookie'] },
+      { id: 'script', x: 432, y: 16, w: 120, h: 48, title: 'Script, SDK', lines: ['an API key'] },
+      { id: 'console', x: 24, y: 136, w: 120, h: 52, title: 'Console', lines: ['static pages'] },
+      { id: 'auth', x: 160, y: 136, w: 120, h: 52, title: 'Auth server', lines: ['new'], tone: 'accent' },
+      { id: 'gql', x: 296, y: 136, w: 120, h: 52, title: 'GraphQL server', lines: ['the Console’s API'] },
+      { id: 'rest', x: 432, y: 136, w: 120, h: 52, title: 'REST server', lines: ['the SDKs’ API'] },
+      { id: 'maint', x: 24, y: 224, w: 120, h: 52, title: 'Maintenance', lines: ['hourly, new'], tone: 'accent' },
+      { id: 'pg', kind: 'store', x: 160, y: 220, w: 392, h: 60, title: 'PostgreSQL', lines: ['users, sessions, organizations, grants'] },
+      { id: 'idp', x: 592, y: 136, w: 152, h: 68, title: 'Identity provider', lines: ['Google, or any', 'OpenID Connect issuer'] },
+      { id: 'reg', x: 24, y: 352, w: 232, h: 48, title: 'A client at the provider', lines: ['redirect URI: the Auth URL + `/callback`'], dashed: true },
+      { id: 'sec', x: 272, y: 352, w: 200, h: 48, title: 'A Secret', lines: ['the client’s secret'], dashed: true },
+      { id: 'vals', x: 488, y: 352, w: 248, h: 48, title: 'The chart’s values', lines: ['URLs, providers, sign-up, admins'], dashed: true },
+    ]}
+  edges={[
+      { points: [[84, 64], [84, 136]], label: 'pages', label_at: [92, 86], label_anchor: 'start' },
+      { points: [[220, 64], [220, 136]], label: 'sign in', label_at: [228, 86], label_anchor: 'start' },
+      { points: [[356, 64], [356, 136]], label: 'cookie', label_at: [364, 86], label_anchor: 'start' },
+      { points: [[492, 64], [492, 136]], label: 'API key', label_at: [500, 86], label_anchor: 'start' },
+      { points: [[280, 150], [288, 150], [288, 120], [668, 120], [668, 136]], label: 'exchanges codes, reads keys', label_at: [656, 113] },
+      { points: [[220, 188], [220, 220]] },
+      { points: [[356, 188], [356, 220]] },
+      { points: [[492, 188], [492, 220]] },
+      { from: 'maint', to: 'pg' },
+    ]}
+>
+  The browser signs in at the identity provider itself, so Cobranch never sees a password. The migrate Job, not drawn, creates the tables before the servers roll out.
+</Flow>
+
+- **The Auth server** is the only workload that talks to identity providers and the only one that sets the session cookie. It serves no data. It joins the chart as a Deployment of two replicas with no Kubernetes token ([deployment](./architecture.mdx#deployment)).
+- **The GraphQL and REST servers** authenticate every request themselves, from the cookie or an API key, through the service layer's one authorizer ([how a check runs](./principals-and-permissions.mdx#how-a-check-runs)).
+- **The maintenance CronJob** arrives with its first task: deleting expired sign-in flows, sessions, invitations and join requests every hour. **Agreed.**
+- **The migrate Job** creates this slice's tables, the built-in roles and Anonymous, in the first migrations after the baseline.
+
+## Sign-in
+
+<Sequence
+  id="fig-sign-in"
+  title="Sign-in is OpenID Connect’s code flow with PKCE, finished by whichever replica the callback reaches"
+  label="The Console sends the browser to the Auth server, which records a sign-in flow in PostgreSQL, binds it to the browser with a cookie and redirects to the provider; the provider returns a code; the Auth server takes the flow once, exchanges the code with the PKCE verifier, verifies the ID token, finds or signs up the user, creates a session row and sets the session cookie"
+  number
+  actors={[
+      { id: 'b', name: 'Browser' },
+      { id: 'c', name: 'Console' },
+      { id: 'auth', name: 'Auth server', tone: 'accent' },
+      { id: 'pg', name: 'PostgreSQL' },
+      { id: 'idp', name: 'Identity provider' },
+    ]}
+  steps={[
+      { from: 'b', to: 'c', text: 'a page, with no session' },
+      { from: 'c', to: 'b', text: 'the sign-in page: a button per provider', reply: true },
+      { from: 'b', to: 'auth', text: 'sign in: the provider, the page to return to' },
+      { from: 'auth', to: 'pg', text: 'a flow: state, nonce, PKCE verifier, return path; 10 minutes', wrap: 250 },
+      { from: 'auth', to: 'b', text: 'a flow cookie; redirect to the provider with the state, nonce and PKCE challenge', reply: true, wrap: 300 },
+      { from: 'b', to: 'idp', text: 'authenticate there' },
+      { from: 'idp', to: 'b', text: 'redirect to `/callback` with a code and the state', reply: true },
+      { from: 'b', to: 'auth', text: 'the code, the state, the flow cookie' },
+      { from: 'auth', to: 'pg', text: 'take the flow by its state, once; it must match the cookie', wrap: 250 },
+      { from: 'auth', to: 'idp', text: 'exchange the code, with the PKCE verifier' },
+      { from: 'idp', to: 'auth', text: 'an ID token', reply: true },
+      { from: 'auth', to: 'auth', text: 'verify its signature, issuer, audience, expiry and nonce', wrap: 200 },
+      { from: 'auth', to: 'pg', text: 'find the identity: issuer and subject', wrap: 250 },
+      { frame: 'alt', label: 'a known identity' },
+      { from: 'auth', to: 'pg', text: 'update its email, name and last sign-in', wrap: 250 },
+      { else: 'a new one' },
+      { from: 'auth', to: 'pg', text: 'sign up, or refuse (below)' },
+      { end: true, over: ['auth', 'pg'], pad_left: 70, pad_right: 70 },
+      { from: 'auth', to: 'pg', text: 'a session: its token’s hash, its identity, its expiries', wrap: 250 },
+      { from: 'auth', to: 'b', text: 'the session cookie; redirect to the return path', reply: true },
+    ]}
+>
+  The return path must be a path of the Console’s own URL, or a URL under the Back-office’s. A flow that is late, used, or opened in another browser fails, and the page offers to start again.
+</Sequence>
+
+- **A flow is a row.** **Agreed:** the state, nonce, PKCE verifier and return path wait in PostgreSQL for 10 minutes, and a cookie binds the row to the browser that began it. Any replica finishes a flow another began, no signing key is needed, and a code delivered to another browser fails, which stops login CSRF.
+- **PKCE and a nonce** on every sign-in, so neither a stolen code nor a replayed ID token signs anyone in.
+- **The person chooses the account.** Every sign-in asks the provider for `prompt=select_account`, so signing out of Cobranch and in again offers the provider's account chooser instead of returning the account that just left. A provider whose discovery document lists its prompts without `select_account` gets no prompt, since it may refuse one it doesn't know.
+- **An identity is its provider's issuer and subject.** **Agreed:** OpenID Connect's own unique pair, never the email, so renaming a provider in the chart's values keeps its users.
+- **The return path** is a path of the Console's own URL, or a URL under the Back-office's ([Back-office](./back-office.mdx#sign-in)); anything else returns to the Console's home.
+
+### Identity providers
+
+- **Any OpenID Connect provider.** **Agreed:** the principals design said Google only in phase 1, but go-oidc treats every issuer alike, so supporting one means supporting all. Google becomes a preset that fills in its issuer; Keycloak, Okta, Entra ID and Dex need only theirs. GitHub's OAuth, which is not OpenID Connect, stays later.
+- **The chart's values list them.** **Agreed:** each provider's ID, name, issuer and client ID, with its client secret in a Secret ([configuration](#configuration)). The first administrator signs in before any Back-office exists, and the providers stay in Git with the rest of the installation. The Back-office adds more beside them, kept in PostgreSQL, and lists the values' read-only ([Back-office](./back-office.mdx#identity-providers)).
+- **Organizations narrow them.** Each organization lists which providers its members may use, all of them by default; a user's grants there count only in a session from one of those ([principals](./principals-and-permissions.mdx#sign-in-and-sign-up)).
+
+### Sign-up
+
+<Flow
+  id="fig-sign-up"
+  title="A new identity becomes a user only if the sign-up policy lets it"
+  label="A new identity whose verified email another user holds is refused; otherwise the sign-up policy decides; a user is created with the identity and its verified email, granted Installation user while self-serve organizations are on and Installation admin if the chart lists the email, and starts with no organization"
+  nodes={[
+      { id: 'in', kind: 'pill', x: 230, y: 16, w: 300, h: 36, title: 'A new identity: issuer and subject' },
+      { id: 'd1', kind: 'decision', x: 220, y: 76, w: 320, h: 84, title: 'Does another user hold', lines: ['its email, verified?'] },
+      { id: 'r1', x: 590, y: 90, w: 154, h: 56, title: 'Refused', lines: ['“sign in with Google”'], tone: 'danger' },
+      { id: 'd2', kind: 'decision', x: 200, y: 186, w: 360, h: 96, title: 'Does the sign-up policy allow it?', lines: ['anyone; a verified email in a listed domain;', 'an invitation to it; a first admin’s'] },
+      { id: 'r2', x: 590, y: 206, w: 154, h: 56, title: 'Refused', lines: ['nothing is stored'], tone: 'danger' },
+      { id: 'mk', x: 230, y: 334, w: 300, h: 52, title: 'Create the user', lines: ['its identity, its verified email, events'] },
+      { id: 'gr', x: 230, y: 404, w: 300, h: 68, title: 'Grant at the installation', lines: ['Installation user, while self-serve is on;', 'Installation admin, if `auth.admins` lists it'] },
+      { id: 'ob', kind: 'state', x: 280, y: 516, w: 200, title: 'No organization', tone: 'accent' },
+    ]}
+  edges={[
+      { from: 'in', to: 'd1' },
+      { from: 'd1', to: 'r1', label: 'yes' },
+      { from: 'd1', to: 'd2', label: 'no' },
+      { from: 'd2', to: 'r2', label: 'no' },
+      { from: 'd2', to: 'mk', label: 'yes' },
+      { from: 'mk', to: 'gr' },
+      { from: 'gr', to: 'ob' },
+    ]}
+  groups={[
+      { wrap: ['mk', 'gr'], label: 'One transaction', pad: 16 },
+    ]}
+>
+  A known identity skips all of this, except that `auth.admins` is checked at every sign-in: it grants Installation admin to a listed email, and takes back the grant it gave once the email leaves the list.
+</Flow>
+
+- **The sign-up policy** is `anyone` (the default), `domains` (a verified email in a listed domain) or `invited` (a pending invitation to a verified email). A first administrator's email may always sign up.
+- **One email, one user.** **Agreed:** a verified email that another user already holds refuses the sign-up, and the page names the provider that user signs in with. Cobranch never merges users; linking a second identity to a user comes later. Emails are rows of `principal_emails`, one per email, so a user holds several later (the owner's ask, 2026-10-30) with no change to the tables: this slice adds the sign-up's one and looks users up through that table.
+- **The first administrators.** **Agreed:** the chart's `auth.admins` lists emails; a sign-in with one of them, verified, grants Installation admin. The list is declarative: an email that leaves it loses the grant the list gave, at its next sign-in, and grants made in the Back-office are never touched.
+- **Self-serve organizations.** While `organizations.selfServe` is on, the default, every new user is granted Installation user, which holds `orgs.create`. Turning it off stops new grants; the Back-office takes back old ones.
+
+### Sessions
+
+<Flow
+  id="fig-cookie"
+  title="The session cookie is host-only whenever every workload shares one host"
+  label="If the Console, Auth, GraphQL and REST URLs share one host, the cookie is __Host-cobranch-session, host-only with Path=/; otherwise it is __Secure-cobranch-session with Domain set to their nearest common parent. Both are HttpOnly, Secure and SameSite=Lax"
+  nodes={[
+      { id: 'in', kind: 'pill', x: 220, y: 16, w: 320, h: 36, title: 'The Auth server starts with its URLs' },
+      { id: 'd', kind: 'decision', x: 210, y: 76, w: 340, h: 88, title: 'Do the Console, Auth, GraphQL', lines: ['and REST URLs share one host?'] },
+      { id: 'host', x: 16, y: 196, w: 330, h: 68, title: '`__Host-cobranch-session`', lines: ['host-only, `Path=/`: no other host', 'can set it or read it'], tone: 'success' },
+      { id: 'sec', x: 414, y: 196, w: 330, h: 68, title: '`__Secure-cobranch-session`', lines: ['`Domain=` their nearest common parent:', 'every host under it receives it'], tone: 'accent' },
+    ]}
+  edges={[
+      { from: 'in', to: 'd' },
+      { from: 'd', to: 'host', from_side: 'left', to_side: 'top', label: 'yes', label_at: [170, 112] },
+      { from: 'd', to: 'sec', from_side: 'right', to_side: 'top', label: 'no', label_at: [590, 112] },
+    ]}
+  texts={[
+      { x: 380, y: 292, text: 'Both: `HttpOnly`, `Secure`, `SameSite=Lax`; the value is an opaque `cbs_` token', anchor: 'middle' },
+    ]}
+>
+  URLs with no common parent below a public suffix, such as `cobranch.example.com` and `api.example.org`, stop the Auth server at start: the [architecture](./architecture.mdx#routes) puts every host under one parent domain.
+</Flow>
+
+<Flow
+  id="fig-session-life"
+  title="A session lives until it idles, ages out or is revoked"
+  label="A session is Active from sign-in; it becomes Idle after 7 days unused, Expired 30 days after sign-in, or Revoked by sign-out, by its user, by an admin or by the user’s suspension; the hourly maintenance deletes it"
+  nodes={[
+      { id: 's', kind: 'start', x: 16, y: 105 },
+      { id: 'act', kind: 'state', x: 76, y: 83, w: 170, title: 'Active', lines: ['each request marks it seen,', 'at most once a minute'], tone: 'success' },
+      { id: 'idle', kind: 'state', x: 400, y: 16, w: 150, title: 'Idle', tone: 'muted' },
+      { id: 'exp', kind: 'state', x: 400, y: 97, w: 150, title: 'Expired', tone: 'muted' },
+      { id: 'rev', kind: 'state', x: 400, y: 178, w: 150, title: 'Revoked', tone: 'muted' },
+      { id: 'del', kind: 'state', x: 600, y: 97, w: 110, title: 'Deleted' },
+      { id: 'e', kind: 'end', x: 730, y: 105 },
+    ]}
+  edges={[
+      { from: 's', to: 'act' },
+      { from: 'act', to: 'idle', from_side: 'right', to_side: 'left', from_offset: -14, mid: 266, label: '7 days unused', label_at: [333, 27] },
+      { from: 'act', to: 'exp', from_side: 'right', to_side: 'left', label: '30 days after sign-in', label_at: [336, 106] },
+      { from: 'act', to: 'rev', from_side: 'right', to_side: 'left', from_offset: 14, mid: 266, label: ['sign-out; its user or an admin', 'revokes it; the user is suspended'], label_at: [276, 222], label_anchor: 'start' },
+      { from: 'idle', to: 'del', from_side: 'right', to_side: 'left', to_offset: -8, mid: 575 },
+      { from: 'exp', to: 'del' },
+      { from: 'rev', to: 'del', from_side: 'right', to_side: 'left', to_offset: 8, mid: 575 },
+      { from: 'del', to: 'e' },
+    ]}
+  texts={[
+      { x: 655, y: 150, text: 'by the hourly maintenance', anchor: 'middle' },
+    ]}
+>
+  Idle, Expired and Revoked fail the same way: the next request with the cookie is `401`, and the Console sends the browser to sign in.
+</Flow>
+
+- **Opaque and hashed.** **Agreed:** a session's token is 32 random bytes; PostgreSQL keeps only its SHA-256, so a copy of the database signs nobody in. Every sign-in makes a new row, so a planted session never survives a sign-in.
+- **Revocable at once.** Sign-out, the user's own sessions page, and later the Back-office revoke a row; the next request fails. A suspended user's sessions fail the same way.
+- **Lifetimes** are the principals design's defaults: 7 days unused, 30 days in all ([lifetimes](./principals-and-permissions.mdx#lifetimes)).
+
+### Authenticating a request
+
+<Sequence
+  id="fig-request"
+  title="Every request finds its principal by the hash of its credential, then asks the authorizer"
+  label="A caller sends a session cookie or an API key; the server refuses a cookie-authenticated mutation that is not JSON from the Console’s origin; the service layer finds the session or secret by its hash and its principal; no credential runs as Anonymous, a bad one is 401; the authorizer loads the grants at the object’s scopes and allows, or answers 403 or 404"
+  number
+  actors={[
+      { id: 'c', name: 'Browser or script' },
+      { id: 's', name: 'GraphQL or REST server' },
+      { id: 'svc', name: 'Service layer', tone: 'accent' },
+      { id: 'pg', name: 'PostgreSQL' },
+    ]}
+  steps={[
+      { from: 'c', to: 's', text: 'a request: the session cookie, or `Authorization: Bearer cbk_…`', wrap: 220 },
+      { from: 's', to: 's', text: 'a mutation by cookie: JSON only, and from the Console’s origin', wrap: 210 },
+      { from: 's', to: 'svc', text: 'authenticate' },
+      { from: 'svc', to: 'pg', text: 'by the token’s SHA-256: the session or secret, live, and its principal, active', wrap: 220 },
+      { frame: 'alt', label: 'no credential at all' },
+      { note: 'The caller is Anonymous, and holds only Anonymous’s grants.', over: ['svc', 'pg'] },
+      { else: 'one that matches nothing, expired or was revoked' },
+      { from: 'svc', to: 's', text: '`401`', reply: true },
+      { end: true, over: ['s', 'pg'] },
+      { from: 'svc', to: 'pg', text: 'mark it seen, at most once a minute' },
+      { from: 's', to: 'svc', text: 'the operation, as that principal' },
+      { from: 'svc', to: 'pg', text: 'grants at the object’s scopes: its own and Anonymous’s; a user’s in an organization only through a provider it allows', wrap: 220 },
+      { from: 'svc', to: 's', text: 'the result, `403` or `404`', reply: true },
+      { from: 's', to: 'c', text: 'the answer', reply: true },
+    ]}
+>
+  Nothing is cached between requests, so a revoked session, key or grant fails on the very next one.
+</Sequence>
+
+- **No cache.** **Agreed** in the principals design: grants are read once per request, so a revoked session, key or grant stops working on the next one.
+- **Cross-site requests.** **Agreed:** a mutation authenticated by the cookie must be JSON and, when it carries an `Origin`, come from the Console's. `SameSite=Lax` alone doesn't stop hosts of the same site, such as a sibling under the same parent domain. GraphQL takes no mutation over `GET`.
+- **A bad credential is `401`.** Only a request with no credential at all runs as Anonymous.
+
+## Organizations
+
+<Flow
+  id="fig-onboarding"
+  title="A new user belongs nowhere until they create, ask to join or accept an invitation"
+  label="A user with no organization creates one and becomes its Owner, asks to join one by its slug and becomes a member once a manager approves, or accepts an invitation to one of their verified emails; a declined, cancelled or expired request returns them to No organization"
+  nodes={[
+      { id: 's', kind: 'start', x: 16, y: 118 },
+      { id: 'none', kind: 'state', x: 76, y: 110, w: 160, title: 'No organization', tone: 'accent' },
+      { id: 'owner', kind: 'state', x: 380, y: 22, w: 150, title: 'Owner', tone: 'success' },
+      { id: 'req', kind: 'state', x: 380, y: 110, w: 150, title: 'Join requested' },
+      { id: 'member', kind: 'state', x: 610, y: 110, w: 134, title: 'Member', tone: 'success' },
+    ]}
+  edges={[
+      { from: 's', to: 'none' },
+      { points: [[156, 110], [156, 39], [380, 39]], label: 'creates one, with `orgs.create`', label_at: [268, 31] },
+      { from: 'none', to: 'req', label: 'asks to join, by its slug' },
+      { from: 'req', to: 'member', label: ['a manager', 'approves'], label_at: [570, 98] },
+      { points: [[455, 144], [455, 176], [206, 176], [206, 144]], label: 'declined, cancelled or expired', label_at: [330, 170] },
+      { points: [[116, 144], [116, 220], [677, 220], [677, 144]], label: 'accepts an invitation to one of their verified emails', label_at: [396, 214] },
+    ]}
+  texts={[
+      { x: 544, y: 44, text: 'from now on, at least one membership' },
+    ]}
+>
+  The welcome page offers all three at once: create, join by slug, and the invitations waiting for the user’s verified emails. Without `orgs.create`, it offers only the other two.
+</Flow>
+
+### Creating one
+
+- **A slug and a name.** The slug is 2 to 39 lowercase letters, digits and single hyphens, unique among organizations and their old slugs, and none of the Console's own paths (`settings`, `sign-in`, `new` and the rest). A rename keeps the old slug as a redirect ([data model](./architecture.mdx#data-model)).
+- **One transaction** creates the organization, makes its creator a member and its first Owner, and records both events.
+- **Settings** in this slice: the name and slug, the membership role (Member by default), the identity providers its members may use, and whether it accepts join requests.
+
+### Invitations
+
+<Sequence
+  id="fig-invite"
+  title="An invitation names an email; only a user who holds it, verified, can accept"
+  label="A manager invites an email with a role; the GraphQL server checks the permissions, records a seven-day invitation and returns a link; the invitee signs in, sees the invitations for their verified emails and accepts; the server checks the invitation and the inviter again and makes the membership and grant in one transaction"
+  number
+  actors={[
+      { id: 'm', name: 'Manager' },
+      { id: 'g', name: 'GraphQL server', tone: 'accent' },
+      { id: 'pg', name: 'PostgreSQL' },
+      { id: 'i', name: 'Invitee' },
+    ]}
+  steps={[
+      { from: 'm', to: 'g', text: 'invite an email, with a role' },
+      { from: 'g', to: 'g', text: '`org.members.manage`; a role other than the membership role adds the grant rules', wrap: 300 },
+      { from: 'g', to: 'pg', text: 'an invitation: email, role, inviter; 7 days; an event', wrap: 280 },
+      { from: 'g', to: 'm', text: 'a link to send, by any means', reply: true },
+      { note: 'No mail yet. The link is no secret: it only leads to the invitation.', over: ['m', 'g'] },
+      { from: 'i', to: 'g', text: 'signs in, or signs up; the invitations to their verified emails', wrap: 240 },
+      { from: 'i', to: 'g', text: 'accept' },
+      { from: 'g', to: 'g', text: 'pending and unexpired; the inviter still holds what inviting took', wrap: 300 },
+      { from: 'g', to: 'pg', text: 'membership, grant of the role, events: one transaction', wrap: 290 },
+      { from: 'g', to: 'i', text: 'the organization', reply: true },
+    ]}
+>
+  A manager cancels a pending invitation; an invitee declines one. Either way, and at expiry, it closes.
+</Sequence>
+
+- **No mail in this slice.** **Agreed:** an invitation names an email, and only a user who holds that email, verified, can accept it. The Console shows it to them at sign-in, and gives the inviter a link to send however they like; the link is no secret. Sending mail, and verifying emails by mail, come later.
+- **The inviter is checked twice.** **Agreed:** at the invitation and again at its acceptance, so someone who lost `org.members.manage` meanwhile adds nobody.
+
+### Join requests
+
+<Sequence
+  id="fig-join"
+  title="A join request waits for a member manager"
+  label="A user finds an organization by its slug; if it accepts join requests, they ask to join with a note; a manager sees the request on the members page and approves it with the membership role or another, which makes the membership and grant in one transaction"
+  number
+  actors={[
+      { id: 'u', name: 'User' },
+      { id: 'g', name: 'GraphQL server', tone: 'accent' },
+      { id: 'pg', name: 'PostgreSQL' },
+      { id: 'm', name: 'Manager' },
+    ]}
+  steps={[
+      { from: 'u', to: 'g', text: 'find an organization by its slug' },
+      { from: 'g', to: 'u', text: 'its name, if it accepts join requests; otherwise not found', reply: true, wrap: 220 },
+      { from: 'u', to: 'g', text: 'ask to join, with a note' },
+      { from: 'g', to: 'pg', text: 'a join request; 7 days; an event' },
+      { from: 'm', to: 'g', text: 'the members page: requests waiting' },
+      { from: 'm', to: 'g', text: 'approve, with the membership role or another' },
+      { from: 'g', to: 'pg', text: 'membership, grant, events: one transaction', wrap: 280 },
+      { note: 'A declined, cancelled or expired request closes; the user may ask again.', over: ['u', 'm'] },
+    ]}
+/>
+
+**Agreed:** an organization is found by its slug only, with no directory to browse. It accepts join requests by default, and one that turns them off answers like one that doesn't exist.
+
+### Members
+
+<Flow
+  id="fig-leave"
+  title="Leaving and removing keep every user somewhere, and every organization an Owner"
+  label="A member who leaves is refused if it is their only organization; a manager who removes a member needs org.members.manage and every permission of the member’s roles; either way, the last Owner cannot go; otherwise the membership and its grants are dropped in one transaction"
+  nodes={[
+      { id: 'pl', kind: 'pill', x: 40, y: 16, w: 220, h: 36, title: 'A member leaves' },
+      { id: 'dl', kind: 'decision', x: 30, y: 76, w: 240, h: 72, title: 'Is it their only', lines: ['organization?'] },
+      { id: 'rl', x: 70, y: 176, w: 160, h: 52, title: '`409`', lines: ['join another first'], tone: 'danger' },
+      { id: 'pr', kind: 'pill', x: 450, y: 16, w: 280, h: 36, title: 'A manager removes a member' },
+      { id: 'dr', kind: 'decision', x: 420, y: 76, w: 340, h: 92, title: 'Do they hold `org.members.manage`', lines: ['and every permission of', 'the member’s roles?'] },
+      { id: 'rr', x: 640, y: 196, w: 104, h: 44, title: '`403`', tone: 'danger' },
+      { id: 'dm', kind: 'decision', x: 230, y: 260, w: 260, h: 72, title: 'Is the member the', lines: ['last Owner?'] },
+      { id: 'rm', x: 560, y: 272, w: 184, h: 48, title: '`409`', lines: ['make another Owner first'], tone: 'danger' },
+      { id: 'ok', x: 160, y: 364, w: 400, h: 52, title: 'Drop the membership and its grants there', lines: ['one transaction, with its event'], tone: 'success' },
+    ]}
+  edges={[
+      { from: 'pl', to: 'dl' },
+      { from: 'pr', to: 'dr' },
+      { from: 'dl', to: 'rl', label: 'yes' },
+      { points: [[270, 112], [360, 112], [360, 260]], label: 'no', label_at: [300, 104] },
+      { points: [[420, 122], [360, 122]], none: true, label: 'yes', label_at: [392, 114] },
+      { points: [[590, 168], [590, 218], [640, 218]], label: 'no', label_at: [598, 196], label_anchor: 'start' },
+      { from: 'dm', to: 'rm', label: 'yes' },
+      { from: 'dm', to: 'ok', label: 'no' },
+    ]}
+>
+  API keys and invitations the member made stay, since the organization owns them. A removed user who belongs nowhere else returns to No organization.
+</Flow>
+
+- **The membership role.** **Agreed:** inviting or approving someone with the organization's membership role takes only `org.members.manage`, since the organization chose that role for everyone who joins. Any other role also takes the [grant rules](#roles-and-grants).
+- **Removing is revoking.** **Agreed:** removing a member takes every permission of each role they hold there, so only Owners remove Owners.
+- **What stays.** API keys and invitations the member made stay, since the organization owns them. A removed user who belongs nowhere else returns to No organization.
+
+### Deleting one
+
+**Proposed** ([ENG-261](https://linear.app/arikkfir/issue/ENG-261)): an Owner deletes the organization from Settings · General's Danger zone. It is gone for everyone at once; its data goes once what it runs elsewhere is torn down.
+
+<Sequence
+  id="fig-delete-org"
+  title="Deleting an organization takes it from everyone at once, and its data once its environments are torn down"
+  label="An Owner deletes the organization, typing its name, with its ETag; the server checks org.manage and the ETag and, in one transaction, marks it Deleting, frees its slugs, drops its memberships, invitations, join requests, its people’s grants and its API keys’ secrets, and cancels its runs, tasks and deliveries; the Console moves on. Every minute the controller queues a teardown of each of its live environments and deletes what they hold. Every hour maintenance purges each Deleting organization whose teardowns ended, or a day after the request: one DELETE whose cascades take its rows. The controller then drops its job namespace, and maintenance sweeps its Git packs and run logs"
+  number
+  right_room={150}
+  actors={[
+      { id: 'o', name: 'Owner' },
+      { id: 's', name: 'GraphQL or REST', tone: 'accent' },
+      { id: 'pg', name: 'PostgreSQL' },
+      { id: 'c', name: 'Controller' },
+      { id: 'm', name: 'Maintenance' },
+    ]}
+  steps={[
+      { from: 'o', to: 's', text: 'delete, typing its name in the Console; its ETag in `If-Match`', wrap: 230 },
+      { from: 's', to: 's', text: '`org.manage`; the ETag still current', wrap: 230 },
+      { from: 's', to: 'pg', text: 'one transaction: Deleting; slugs freed; memberships, invitations, join requests, people’s grants, API keys’ secrets gone; runs, tasks, deliveries cancelled', wrap: 300 },
+      { from: 's', to: 'o', text: 'gone: another organization, or No organization', reply: true, wrap: 230 },
+      { note: 'Nobody reaches it from here on. Its members keep their accounts and their other organizations.', over: ['o', 's'] },
+      { from: 'c', to: 'pg', text: 'every minute: a teardown of each live environment', wrap: 220 },
+      { from: 'c', to: 'c', text: 'deletes what each holds in its cluster', wrap: 200 },
+      { from: 'm', to: 'pg', text: 'hourly: once its teardowns ended, or a day on, `DELETE` the organization; the cascades and its events', wrap: 260 },
+      { from: 'c', to: 'c', text: 'drops its job namespace' },
+      { from: 'm', to: 'm', text: 'sweeps the Git packs and run logs nothing names', wrap: 140 },
+    ]}
+>
+  The audit log names the Owner on the row that marked it Deleting; the purge’s deletes are Cobranch’s own, with no principal.
+</Sequence>
+
+<Flow
+  id="fig-org-life"
+  title="An organization is Live, then Deleting until its environments are torn down, then gone"
+  label="An organization is Live from its creation; an Owner’s deletion makes it Deleting, which nobody reaches and whose environments are torn down; the hourly maintenance purges it once every teardown ended, or a day after the deletion, and it is Gone"
+  nodes={[
+      { id: 's', kind: 'start', x: 16, y: 61 },
+      { id: 'live', kind: 'state', x: 60, y: 39, w: 120, title: 'Live', tone: 'success' },
+      { id: 'del', kind: 'state', x: 320, y: 39, w: 190, title: 'Deleting', lines: ['nobody reaches it; its', 'environments torn down'], tone: 'danger' },
+      { id: 'gone', kind: 'state', x: 626, y: 39, w: 84, title: 'Gone', tone: 'muted' },
+      { id: 'e', kind: 'end', x: 730, y: 61 },
+    ]}
+  edges={[
+      { from: 's', to: 'live' },
+      { from: 'live', to: 'del', label: 'an Owner deletes it', label_at: [250, 50] },
+      { from: 'del', to: 'gone', label: ['teardowns ended,', 'or a day on'], label_at: [568, 34] },
+      { from: 'gone', to: 'e' },
+    ]}
+  texts={[
+      { x: 522, y: 100, text: 'by the hourly maintenance', anchor: 'start' },
+    ]}
+>
+  There is no undo: a Deleting organization has lost its members and grants already. Restoring one is restoring a backup.
+</Flow>
+
+- **Who.** `org.manage`, which among the built-in roles only Owner holds. The Console asks for the organization's name, typed; the API takes its ETag in `If-Match` (`428` without one, `412` once it changed) and answers `204`.
+- **At once, in one transaction,** the organization becomes Deleting: its slug and old slugs are free for a new organization; its memberships, invitations and join requests go, with every grant there of whoever isn't its own (at it, at its repositories, secrets and artifacts, and of its own roles), and its API keys' secrets. Its own jobs, agents, targets and API keys keep their grants until the purge: only its teardowns act with them, as its targets. Its waiting, queued and running runs and tasks are cancelled, and its deliveries that haven't started applying. From here on nobody reaches it, an installation administrator's Back-office included, and nothing of it runs again. What would start work there (the push worker following a push, a run or a re-run, a review or another task, a delivery other than a teardown) first holds the organization, finds it Deleting and queues nothing; a deletion that comes after the hold waits for it, then cancels what was queued under it. Its members keep their accounts and their other organizations; one who belonged nowhere else returns to No organization.
+- **Its environments are torn down first.** The deliverer's schedule queues one teardown of each of its live environments within a minute, and compares none with its cluster again ([teardown](./delivery.mdx#teardown)). A teardown that fails leaves what it couldn't delete in that cluster, and the purge logs it.
+- **Its GitHub mirrors archive their repositories.** The deletion turns each of its repositories' mirrors on GitHub `deleting`, and the mirror worker drops their rulesets and archives each GitHub repository, read-only for everyone and saying where it came from; its other mirrors sync no more and keep what they hold ([remote mirrors](./remote-mirrors.mdx#security-and-failure-modes)).
+- **The purge** is the hourly maintenance's: once nothing of the organization delivers, each of its live environments' teardowns ended and no mirror of its is still being deleted, or a day after the deletion whatever they do, one `DELETE` of its row, whose `ON DELETE CASCADE`s reach every table that carries `org_id`, and of its events. The controller then drops its job namespace, and maintenance deletes the Git packs no row names, where Git compaction runs, and the run logs of repositories that are gone, where logs have a retention (the chart sets both).
+- **Who did it.** The audit log names the Owner on the organization's row as it became Deleting; the purge's deletes are Cobranch's own, with no principal.
+- **Under row-level security** ([ENG-268](https://linear.app/arikkfir/issue/ENG-268)), the deletion runs inside the organization; the purge, like the rest of maintenance, runs across the installation: it lists the organizations due and deletes each with no organization pinned. The cascades bypass row security anyway, as PostgreSQL's referential actions do.
+
+### Live organization lists
+
+**Every open Console tab lists the viewer's organizations as they are now**
+
+```mermaid
+sequenceDiagram
+    participant Tab as Console tab
+    participant REST as REST server
+    participant PG as PostgreSQL
+    Tab->>REST: GET /me/organizations
+    REST-->>Tab: 200, the list and its ETag
+    Tab->>REST: GET /me/organizations?waitSeconds=15, If-None-Match: the ETag
+    REST->>PG: LISTEN cobranch_organizations (one connection per server)
+    Note over PG: elsewhere: an organization created, joined, left, renamed or deleted, a role granted or revoked
+    PG-->>REST: NOTIFY naming the principal or the organization
+    REST->>PG: read the viewer's list again
+    REST-->>Tab: 200, the new list and its ETag (or 304 after 15 s without a change)
+    Tab->>REST: ask again with the new ETag
+```
+
+The Console used to read the viewer's organizations once, as the tab opened, so an organization created in another tab, through the API or by accepting an invitation stayed out of the organization switcher until a reload ([ENG-277](https://linear.app/arikkfir/issue/ENG-277)).
+
+- **The database says what changed.** Triggers on `memberships`, `grants`, `organizations` and `roles` notify channel `cobranch_organizations` as their transaction commits, naming the principal of a membership or a grant, or the organization of an organization's row or a custom role's. A trigger, rather than each store's code, catches every path that changes them: the API, the Back-office, seeds, invitations, join requests, deletion and its purge.
+- **Each server listens once**, as for chats: one connection per REST or GraphQL server, waking the requests that watch the viewer or one of the viewer's organizations. A follower also reads once a minute, for a notification lost while the listener reconnected.
+- **REST waits on the list's ETag.** `GET /me/organizations` carries a strong ETag of what it answers, the viewer's permissions at each organization included; with `If-None-Match` and `waitSeconds` (at most 15 seconds, as the chats' updates) it answers once the list differs, or 304. GraphQL's subscription `organizations` sends the list, then each change.
+- **The Console follows while it shows.** A tab out of sight stops asking, and its first ask on showing again answers at once with what changed meanwhile. A page that changes the list itself (creating, renaming, deleting) reads it again at once.
+- **A member who may no longer read an organization** (every role revoked) no longer sees it in the list, as anywhere else, rather than failing the whole read.
+
+## Roles and grants
+
+<Flow
+  id="fig-grant-check"
+  title="Nobody grants or revokes more than they hold"
+  label="Granting or revoking a role at a scope takes org.grants.manage there and every permission of the role; the result must leave the scope valid, a grant to a principal that can hold it and a revocation that keeps an Owner; then the grant and its event are written in one transaction"
+  nodes={[
+      { id: 'in', kind: 'pill', x: 200, y: 16, w: 300, h: 36, title: 'Grant or revoke a role, at a scope' },
+      { id: 'd1', kind: 'decision', x: 210, y: 76, w: 280, h: 72, title: 'Does the actor hold', lines: ['`org.grants.manage` there?'] },
+      { id: 'r1', x: 560, y: 88, w: 184, h: 48, title: '`403`', lines: ['or `404` if it can’t see it'], tone: 'danger' },
+      { id: 'd2', kind: 'decision', x: 190, y: 172, w: 320, h: 84, title: 'And every permission', lines: ['of the role, there?'] },
+      { id: 'r2', x: 560, y: 190, w: 184, h: 48, title: '`403`', lines: ['never more than it holds'], tone: 'danger' },
+      { id: 'd3', kind: 'decision', x: 170, y: 280, w: 360, h: 104, title: 'Is the result valid?', lines: ['a grant: the principal may hold it there;', 'a revocation: an Owner remains'] },
+      { id: 'r3', x: 560, y: 308, w: 184, h: 48, title: '`409` or `422`', tone: 'danger' },
+      { id: 'ok', x: 175, y: 412, w: 350, h: 52, title: 'Write or delete the grant, with its event', lines: ['in one transaction; in effect on the next request'], tone: 'success' },
+    ]}
+  edges={[
+      { from: 'in', to: 'd1' },
+      { from: 'd1', to: 'r1', label: 'no' },
+      { from: 'd1', to: 'd2', label: 'yes' },
+      { from: 'd2', to: 'r2', label: 'no' },
+      { from: 'd2', to: 'd3', label: 'yes' },
+      { from: 'd3', to: 'r3', label: 'no' },
+      { from: 'd3', to: 'ok', label: 'yes' },
+    ]}
+>
+  Who may hold a grant: at an organization or its repositories, its members, its own principals, and Anonymous where the installation and the organization allow it ([scopes](./principals-and-permissions.mdx#scopes-and-grants)). Defining or editing a custom role passes the same first two checks for every permission it lists.
+</Flow>
+
+- **Granting and revoking** take `org.grants.manage` and every permission of the role, at that scope. The rule for revoking is **Agreed** here; the principals design stated it for granting only.
+- **Custom roles** have a name, a description and any organization or repository permissions their definer holds. Editing one changes every grant of it on the next request, and takes the permissions it listed as well as those it lists, since dropping one revokes it from every holder; one still granted can't be deleted, nor one the organization gives everyone who joins. Deleting one cancels the invitations that offered it. A custom role belongs to one organization, which grants it beside the built-in roles; its name is unique among them.
+- **What this slice checks.** `orgs.create`, `org.read`, `org.manage`, `org.members.manage`, `org.grants.manage` and `org.principals.manage`. The other permissions already exist in the catalog, and custom roles can hold them, but nothing checks them until their slices arrive.
+
+## API keys
+
+<Sequence
+  id="fig-api-key"
+  title="An API key is a principal of the organization, with a secret shown once"
+  label="A manager creates an API key with a name, an expiry and a role; the GraphQL server checks the permissions and stores the principal, the secret’s hash and the grant, then shows the secret once; a script calls the REST server with it as a bearer token, which resolves it by hash to the key’s principal and its grants"
+  number
+  actors={[
+      { id: 'm', name: 'Manager' },
+      { id: 'g', name: 'GraphQL server', tone: 'accent' },
+      { id: 'pg', name: 'PostgreSQL' },
+      { id: 'r', name: 'REST server', tone: 'accent' },
+      { id: 's', name: 'Script' },
+    ]}
+  steps={[
+      { from: 'm', to: 'g', text: 'create an API key: name, expiry, a role' },
+      { from: 'g', to: 'g', text: '`org.principals.manage`; the role adds the grant rules', wrap: 220 },
+      { from: 'g', to: 'pg', text: 'its principal, its secret’s hash and last four characters, its grant, events', wrap: 200 },
+      { from: 'g', to: 'm', text: '`cbk_…`, shown once', reply: true },
+      { note: 'The manager puts it in the script’s own secret store.', over: ['m', 's'] },
+      { from: 's', to: 'r', text: '`Authorization: Bearer cbk_…`', wrap: 260 },
+      { from: 'r', to: 'pg', text: 'by its hash: the key, live; its grants' },
+      { from: 'r', to: 's', text: 'the answer', reply: true },
+    ]}
+>
+  The GraphQL server takes the same header. An API key expires in a year by default, or never if its manager says so.
+</Sequence>
+
+<Flow
+  id="fig-rotation"
+  title="Rotating a key overlaps two secrets, so scripts change over without failing"
+  label="A key starts with one secret; rotating adds a second, shown once; once the old one is revoked or expires the key has one again"
+  nodes={[
+      { id: 's', kind: 'start', x: 16, y: 32 },
+      { id: 'one', kind: 'state', x: 90, y: 24, w: 150, title: 'One secret', tone: 'success' },
+      { id: 'two', kind: 'state', x: 470, y: 24, w: 150, title: 'Two secrets', tone: 'accent' },
+    ]}
+  edges={[
+      { from: 's', to: 'one' },
+      { from: 'one', to: 'two', label: 'rotate: a new secret, shown once' },
+      { points: [[545, 58], [545, 102], [165, 102], [165, 58]], label: 'the old one is revoked, or reaches the end its manager set', label_at: [355, 96] },
+    ]}
+  texts={[
+      { x: 636, y: 45, text: 'both work until then' },
+    ]}
+  height={118}
+>
+  A key whose every secret has expired fails each call with `401` until a manager rotates it. Deleting the key, in either state, deletes its principal, secrets and grants; its events keep its ID and name.
+</Flow>
+
+- **A secret's shape.** **Agreed:** a fixed prefix, 32 random bytes in base62 and a CRC32 checksum, so a scanner spots a leaked one and checks it offline, as GitHub's tokens do. PostgreSQL keeps its SHA-256 and its last four characters, which the Console shows.
+
+| Prefix | Credential               | Slice                                                |
+| ------ | ------------------------ | ---------------------------------------------------- |
+| `cbs_` | A session, in the cookie | [ENG-197](https://linear.app/arikkfir/issue/ENG-197) |
+| `cbk_` | An API key's secret      | [ENG-197](https://linear.app/arikkfir/issue/ENG-197) |
+| `cbp_` | A personal token         | [ENG-198](https://linear.app/arikkfir/issue/ENG-198) |
+
+- **Both APIs take them,** as `Authorization: Bearer`. The APIs answer CORS for the Console's origin only, so keys are for scripts and servers, not for other sites' pages. A bearer token is sent on purpose, so a request with one skips the cookie's origin check, and it wins over a cookie sent beside it.
+- **What a key is.** A principal of kind `api_key` that belongs to one organization (`principals.org_id`) and remembers who made it; its roles are grants at that organization, which the maker must hold `org.grants.manage` for and cover, as for a member. A key reads with its grants but has no emails and no sessions, and may not make keys.
+- **A secret's end** is given as `expiresAt`, a future instant, or `neverExpires`; neither means a year from now, and both together are refused (`api_key.expiry_invalid`). A key holds at most two live secrets: rotating a key with two is a conflict (`api_key.two_secrets`) until one is revoked or expires. A secret's last use is recorded at most once a minute, outside the audit log.
+- **Deleting a key** takes `org.principals.manage` and every permission of the roles it holds, as removing a member does. The key's events keep its ID as their actor (`events.actor_id` no longer references `principals`), and an invitation or decision it authored stays with no author: `invitations.invited_by` and the `decided_by` columns are nullable and set to null when their principal goes, so accepting such an invitation adds nobody.
+
+## Operations
+
+Sign-in and sign-out are the Auth server's. Every other operation is in both GraphQL and REST, over one service layer ([API](./architecture.mdx#api-conventions)); the Console uses GraphQL. **Until its build-out,** the Console's first pages call the REST API, as its sign-in page already did; they switch to GraphQL when the Console grows its own client.
+
+| Operation                                                            | Takes                                                                                                                           |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| List and revoke one's own sessions                                   | The user, for themselves                                                                                                        |
+| Create an organization                                               | `orgs.create`                                                                                                                   |
+| See an organization, its members, roles and API keys                 | `org.read`                                                                                                                      |
+| Rename it, change its slug and settings                              | `org.manage`                                                                                                                    |
+| Delete it, with everything it holds                                  | `org.manage`                                                                                                                    |
+| Invite, see and cancel invitations; see, approve or decline requests | `org.members.manage`; another role than the membership role adds the grant rules                                                |
+| Remove a member                                                      | `org.members.manage` and every permission of their roles                                                                        |
+| Ask to join, accept or decline an invitation, leave                  | The user, for themselves                                                                                                        |
+| Grant or revoke a role                                               | `org.grants.manage` and every permission of the role                                                                            |
+| Define, edit or delete a custom role                                 | `org.grants.manage` and every permission it lists                                                                               |
+| Create, rotate or delete an API key                                  | `org.principals.manage`; its roles add the grant rules                                                                          |
+| Grant or revoke an agent's role at the organization                  | `org.grants.manage` and every permission of the role; an agent keeps a role that reads the organization                         |
+| Grant or revoke an API key's role                                    | `org.principals.manage` and the grant rules of the role, as a person only: a key changes no key's roles, and keeps at least one |
+
+Every change is an event in the [architecture](./architecture.mdx#events-and-background-work)'s `events` table from this slice on; reading them as the audit trail comes later. Beneath the events, every row an audited table gains, loses or changes is a row of `audit_log`, written by trigger `audit()` with the principal the transaction acts for, which the store names in a session variable local to the transaction (`cobranch.principal_id`); a row with no principal is Cobranch's own doing, as a migration, a seed or maintenance is. An update keeps the whole row before and only the columns that changed; a session's token hash and its mere use never reach the log.
+
+## The Console
+
+<Flow
+  id="fig-console-map"
+  title="The Console’s first pages"
+  label="Sign in leads to Welcome the first time, or to the organization; Welcome leads to the organization once the user creates or joins one; the organization has Members, Roles, API keys and Settings; the user menu leads to the Profile. Sign in, Welcome, the organization and Members are drawn in the design system; Roles, API keys, Settings and the Profile are not yet"
+  nodes={[
+      { id: 'signin', x: 16, y: 48, w: 140, h: 52, title: 'Sign in', lines: ['a button per provider'] },
+      { id: 'welcome', x: 230, y: 48, w: 160, h: 52, title: 'Welcome', lines: ['create, join, invitations'] },
+      { id: 'home', x: 440, y: 48, w: 140, h: 52, title: 'Organization', lines: ['and its switcher'], tone: 'accent' },
+      { id: 'profile', x: 620, y: 48, w: 124, h: 52, title: 'Profile', lines: ['identities, sessions'], dashed: true },
+      { id: 'members', x: 16, y: 176, w: 170, h: 52, title: 'Members', lines: ['invitations, requests'] },
+      { id: 'roles', x: 204, y: 176, w: 170, h: 52, title: 'Roles', lines: ['built-in and custom'], dashed: true },
+      { id: 'keys', x: 392, y: 176, w: 170, h: 52, title: 'API keys', lines: ['create, rotate, grant'], dashed: true },
+      { id: 'settings', x: 580, y: 176, w: 164, h: 52, title: 'Settings', lines: ['slug, providers, joining'], dashed: true },
+    ]}
+  edges={[
+      { from: 'signin', to: 'welcome', label: 'first time' },
+      { from: 'welcome', to: 'home', label: 'joins' },
+      { points: [[86, 48], [86, 30], [510, 30], [510, 48]], label: 'a member already', label_at: [298, 24] },
+      { from: 'home', to: 'profile', label: 'menu' },
+      { points: [[510, 100], [510, 140]], none: true },
+      { points: [[101, 140], [662, 140]], none: true },
+      { points: [[101, 140], [101, 176]] },
+      { points: [[289, 140], [289, 176]] },
+      { points: [[477, 140], [477, 176]] },
+      { points: [[662, 140], [662, 176]] },
+    ]}
+  texts={[
+      { x: 16, y: 256, text: 'Solid: drawn in the design system. Dashed: to draw before the Console builds it.' },
+    ]}
+>
+  Organization pages live under the organization’s slug, such as `/acme/settings/members`, which is why the Console’s own paths are reserved slugs.
+</Flow>
+
+The [design system](./design-system.mdx#screens) has drawn Sign in, the organization step of sign-up, the organization's home and its members. Settings is one page whose tabs are General, Members, Roles, API keys, Secrets, Models and Usage, and the old addresses (`/acme/members`) open their tab. The API keys tab lists each key's roles and secrets with their state, makes a key, rotates and revokes, and shows a new secret once with a copy button. The profile page is drawn there before the Console builds it.
+
+## Configuration
+
+| Value                     | Default                                                             | Read by                                                                                                                                                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `urls.auth`               | None                                                                | The Auth server, for its redirects; the Console, to send people there; all of them, with the other URLs, to name the cookie. The provider's redirect URI is it plus `/callback`                                                                                            |
+| `auth.providers`          | None                                                                | The Auth server: each provider's `id`, `name`, `issuer` (or `preset: google`), `clientID` and `clientSecret` (a Secret's key); the Admin server, all but the secrets, which the Back-office lists read-only beside its own; the Console lists them through the Auth server |
+| `auth.signUpPolicy`       | None: the Back-office's, `anyone` until an administrator changes it | The Auth server: `anyone`, `domains` or `invited`; set, it locks the Back-office's ([Back-office](./back-office.mdx#installation-settings))                                                                                                                                |
+| `auth.signUpDomains`      | None                                                                | The Auth server, under `domains`                                                                                                                                                                                                                                           |
+| `auth.admins`             | None                                                                | The Auth server: the first administrators' emails                                                                                                                                                                                                                          |
+| `organizations.selfServe` | None: the Back-office's, on until an administrator changes it       | The Auth server, at sign-up; set, it locks the Back-office's                                                                                                                                                                                                               |
+| `authServer`              | 2 replicas                                                          | The chart: resources and placement, like every workload's                                                                                                                                                                                                                  |
+
+An installation with no provider starts, and its Console says that sign-in isn't set up yet. **Agreed:** the chart passes each value as a `COBRANCH_` environment variable.
+
+## Previews and tests
+
+- **Previews sign in as seeded users.** **Agreed:** an identity provider registers every redirect URI exactly, and every preview has a host of its own. With seeding on, which a real installation never turns on, the sign-in page also lists the seeded users, an Owner, a Member, a Guest, one with no organization and Ada Admin, an administrator once an installation lists her in `auth.admins` ([Back-office](./back-office.mdx#previews-and-tests)), and signs in as any of them, so a reviewer tries each role ([previews](./helm-chart.mdx#previews)).
+- **Tests run a fake provider.** Go tests serve one from `httptest`; the chart's kind test in CI installs the chart with the demo data on and signs in end to end as a seeded user, so no provider runs beside the cluster.
+
+## Data model
+
+These tables fill in the principals design's [data model](./principals-and-permissions.mdx#data-model) for this slice.
+
+<Flow
+  id="fig-er"
+  title="This slice’s tables: who a user is, how they prove it, and where they belong"
+  label="Tables sign_in_flows, identities, sessions, credentials and audit_log; principals, principal_emails, memberships, invitations and join_requests; organizations, organization_slugs, roles, grants and events"
+  width={840}
+  nodes={[
+      { id: 'flows', kind: 'entity', x: 16, y: 16, w: 220, title: 'sign_in_flows', lines: ['state_hash — key', 'browser_hash — the cookie', 'issuer, nonce, pkce_verifier', 'return_path', 'expires — 10 minutes'] },
+      { id: 'identities', kind: 'entity', x: 16, y: 164, w: 220, title: 'identities', lines: ['issuer, subject — key', 'user_id', 'email, email_verified', 'last_sign_in'] },
+      { id: 'sessions', kind: 'entity', x: 16, y: 300, w: 220, title: 'sessions', lines: ['id; token_hash — unique', 'user_id, issuer, subject', 'last_seen, idle_expires', 'expires, revoked', 'user_agent, ip'] },
+      { id: 'creds', kind: 'entity', x: 16, y: 460, w: 220, title: 'credentials', lines: ['id; token_hash — unique', 'principal_id, kind', 'hint — last 4 characters', 'expires, last_used', 'revoked, created_by'] },
+      { id: 'principals', kind: 'entity', x: 310, y: 16, w: 220, title: 'principals', lines: ['id — UUIDv7', 'kind — user, API key, …', 'display_name', 'state — active, suspended', 'org_id — none for users', 'created_by'], tone: 'accent' },
+      { id: 'emails', kind: 'entity', x: 310, y: 180, w: 220, title: 'principal_emails', lines: ['email — key', 'principal_id', 'verified_at'] },
+      { id: 'members', kind: 'entity', x: 310, y: 300, w: 220, title: 'memberships', lines: ['org_id, user_id — key', 'joined_at'] },
+      { id: 'invites', kind: 'entity', x: 310, y: 400, w: 220, title: 'invitations', lines: ['id; org_id', 'email, role_id', 'invited_by', 'state, expires'] },
+      { id: 'requests', kind: 'entity', x: 310, y: 534, w: 220, title: 'join_requests', lines: ['id; org_id, user_id', 'note, role_id', 'state, decided_by', 'expires'] },
+      { id: 'orgs', kind: 'entity', x: 604, y: 16, w: 220, title: 'organizations', lines: ['id — UUIDv7', 'slug — unique', 'name', 'membership_role_id', 'accepts_join_requests', 'providers — none: all'], tone: 'accent' },
+      { id: 'slugs', kind: 'entity', x: 604, y: 180, w: 220, title: 'organization_slugs', lines: ['slug — key', 'org_id — a redirect'] },
+      { id: 'roles', kind: 'entity', x: 604, y: 284, w: 220, title: 'roles', lines: ['id; org_id, name — unique', 'org_id — none if built in', 'description, permissions'] },
+      { id: 'grants', kind: 'entity', x: 604, y: 404, w: 220, title: 'grants', lines: ['id', 'principal_id, role_id', 'scope_kind, scope_id', 'granted_by, granted_at'], tone: 'accent' },
+      { id: 'events', kind: 'entity', x: 604, y: 540, w: 220, title: 'events', lines: ['id; org_id', 'actor_id, on_behalf_of', 'kind, subject, at'] },
+      { id: 'audit', kind: 'entity', x: 16, y: 600, w: 220, title: 'audit_log', lines: ['id; at, transaction_id', 'table_name, action', 'principal_id — the session var', 'before, after — jsonb'] },
+    ]}
+  edges={[
+      { from: 'identities', to: 'principals', from_side: 'right', to_side: 'left', to_offset: -30, mid: 273, label: 'a user', label_at: [267, 146], label_anchor: 'end' },
+      { from: 'sessions', to: 'identities', label: 'signed in with' },
+      { from: 'creds', to: 'principals', from_side: 'right', to_side: 'left', to_offset: -30, mid: 273 },
+      { from: 'emails', to: 'principals', label: 'held by' },
+      { from: 'principals', to: 'orgs', from_side: 'right', to_side: 'left', from_offset: -30, to_offset: -30, label: '`org_id`', label_at: [567, 45] },
+      { from: 'slugs', to: 'orgs', label: 'redirects to' },
+      { from: 'grants', to: 'roles', label: 'of a role' },
+      { points: [[604, 455], [584, 455], [584, 124], [530, 124]], label: 'given to', label_at: [578, 446], label_anchor: 'end' },
+      { from: 'members', to: 'orgs', from_side: 'right', to_side: 'left', to_offset: 20, mid: 556 },
+      { from: 'invites', to: 'orgs', from_side: 'right', to_side: 'left', to_offset: 20, mid: 556 },
+      { from: 'requests', to: 'orgs', from_side: 'right', to_side: 'left', to_offset: 20, mid: 556 },
+    ]}
+  texts={[
+      { x: 540, y: 330, text: 'in', cls: 't-label' },
+    ]}
+>
+  Every row an organization owns carries its `org_id`, and every query is scoped by it: a custom role's `org_id` is its organization's, and a built-in role's is null. An API key is a `principals` row with `org_id` and `created_by` set (`kind = 'api_key'` exactly when `org_id` is), and its secrets are rows of `credentials` (the secret's SHA-256, its hint, who made it, its end, last use and revocation), audited without the hash. Built-in roles, Anonymous and the installation’s scope are rows the first migrations write.
+</Flow>
+
+## Rollout
+
+<Flow
+  id="fig-rollout"
+  title="Four pull requests in Cobranch"
+  label="After ENG-221’s code rename: pull request 1, sign-in, sessions and the tables; 2, organizations and members; 3, roles and grants; 4, API keys, which closes ENG-197. An installation’s operator, in their own tooling, registers a client at their identity provider and sets the chart’s auth values"
+  nodes={[
+      { id: 'pre', x: 16, y: 40, w: 150, h: 68, title: 'ENG-221', lines: ['the code rename', 'merges first'], tone: 'success' },
+      { id: 'p1', x: 196, y: 40, w: 128, h: 68, title: '1. Sign-in', lines: ['tables, Auth server,', 'sessions'], tone: 'accent' },
+      { id: 'p2', x: 338, y: 40, w: 128, h: 68, title: '2. Organizations', lines: ['invite, join,', 'members'] },
+      { id: 'p3', x: 480, y: 40, w: 128, h: 68, title: '3. Roles, grants', lines: ['custom roles'] },
+      { id: 'p4', x: 622, y: 40, w: 122, h: 68, title: '4. API keys', lines: ['closes ENG-197'] },
+      { id: 'operator', x: 196, y: 168, w: 548, h: 52, title: 'The operator, in their own tooling: a client at their identity provider,', lines: ['the chart’s `urls.auth` and `auth.providers`, and the Auth server’s route'], dashed: true },
+    ]}
+  edges={[
+      { from: 'pre', to: 'p1' },
+      { from: 'p1', to: 'p2' },
+      { from: 'p2', to: 'p3' },
+      { from: 'p3', to: 'p4' },
+      { points: [[260, 108], [260, 140], [470, 140], [470, 168]] },
+    ]}
+  texts={[
+      { x: 16, y: 20, text: 'Each pull request is Part of ENG-197, with its Console pages and tests.', cls: 't-note' },
+    ]}
+>
+  Nothing of an installation is in the product: an operator configures sign-in through the chart’s values alone, and Cobranch’s own pull request previews sign in as seeded users.
+</Flow>
+
+- **Each pull request keeps `main` working**, with its Console pages and tests. An installation that has no provider yet shows the "not set up" page until its operator sets `urls.auth` and `auth.providers`.
+- **An installation is the operator's**, configured through the chart alone: a client registered at their identity provider with `urls.auth` plus `/callback` as its redirect URI, its secret in a Secret of theirs, and the Auth server's route beside the other workloads'. Cobranch's own pull request previews sign in as seeded users.
+
+## Risks
+
+- **An identity provider down** stops new sign-ins; sessions already made keep working.
+- **An account taken over at the provider** is the Cobranch user. Organizations narrow which providers count.
+- **Verified emails are the provider's word.** The `domains` policy and invitations trust `email_verified`; an operator adds only providers that verify emails.
+- **A parent-domain cookie** reaches every host under that parent. With one host, `__Host-` takes that away; with several, the operator keeps untrusted hosts off the parent.
+- **Seeded sign-in on a real installation** would let anyone in as a seeded user. It exists only with seeding on, which the chart's notes already forbid there, and seeded users hold no installation grants.
+
+## Decisions
+
+| Proposal                                                                                                                                    | Why                                                                                                                                                                                                  | Decision |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Any OpenID Connect provider from this slice; Google is a preset                                                                             | One code path for every issuer; self-hosted teams use Keycloak, Okta, Entra ID or Dex; tests use a fake one. Changes [ENG-196](https://linear.app/arikkfir/issue/ENG-196)'s "Google only in phase 1" | Agreed   |
+| Providers come from the chart's values, client secrets from Secrets; the Back-office adds more beside them                                  | The first administrator signs in before the Back-office exists; the values' stay in Git, and the Back-office never changes them                                                                      | Agreed   |
+| An identity is its provider's issuer and subject                                                                                            | OpenID Connect's unique pair; a renamed provider keeps its users                                                                                                                                     | Agreed   |
+| A sign-in flow is a PostgreSQL row, bound to its browser by a cookie; PKCE and a nonce on every sign-in                                     | No signing key; any replica finishes it; login CSRF and stolen codes fail                                                                                                                            | Agreed   |
+| Sessions are opaque tokens stored hashed, a new row per sign-in                                                                             | Revocation works on the next request; a database copy signs nobody in                                                                                                                                | Agreed   |
+| The session cookie is `__Host-` on one host, otherwise `__Secure-` for the URLs' nearest common parent                                      | No sibling host can plant a session on a single host                                                                                                                                                 | Agreed   |
+| Cookie-authenticated mutations take JSON only, from the Console's origin                                                                    | `SameSite` doesn't stop hosts of the same site                                                                                                                                                       | Agreed   |
+| Sign-up refuses a verified email another user holds; emails are rows, not a column, so a user holds several later                           | No duplicate users; linking identities and more emails come later without a migration                                                                                                                | Agreed   |
+| `auth.admins` grants Installation admin at sign-in, and takes back only what it gave                                                        | Declarative like every value; the Back-office's grants stay its own                                                                                                                                  | Agreed   |
+| No mail in this slice: an invitation is accepted only by a user holding its email, verified; the inviter sends the link                     | No mail server to set up yet; the link is no secret                                                                                                                                                  | Agreed   |
+| An invitation checks its inviter again at acceptance                                                                                        | Someone who lost the permission adds nobody                                                                                                                                                          | Agreed   |
+| Organizations are found by slug only and accept join requests by default                                                                    | No directory to leak; an organization can turn requests off                                                                                                                                          | Agreed   |
+| The membership role takes only `org.members.manage` to invite or approve with; any other role adds the grant rules                          | The organization chose that role for everyone who joins                                                                                                                                              | Agreed   |
+| Revoking a role, and removing a member, take every permission of the role                                                                   | Only Owners remove Owners                                                                                                                                                                            | Agreed   |
+| Secrets carry a prefix (`cbs_`, `cbk_`, later `cbp_`) and a checksum                                                                        | Scanners spot a leaked one and check it offline                                                                                                                                                      | Agreed   |
+| An API key holds at most two secrets; rotating adds one                                                                                     | No downtime while scripts change secrets ([principals](./principals-and-permissions.mdx#api-keys-and-personal-tokens))                                                                               | Agreed   |
+| The maintenance CronJob arrives now, deleting expired rows                                                                                  | Flows and sessions grow with every sign-in                                                                                                                                                           | Agreed   |
+| Previews sign in as seeded users, with seeding on only                                                                                      | A provider can't register a redirect URI per preview; reviewers try every role                                                                                                                       | Agreed   |
+| Groups, personal tokens, SSH and signing keys, login-less users, mail, linked identities, and deleting accounts come later                  | Keeps this slice to its issue                                                                                                                                                                        | Agreed   |
+| Deleting an organization is two steps: Deleting at once, its rows purged later ([ENG-261](https://linear.app/arikkfir/issue/ENG-261))       | Its environments live in clusters, and the rows that find them must outlast their teardowns; a large organization's cascade runs off the request                                                     | Proposed |
+| A deleted organization's slugs are free at once: its slug is unique among live organizations only                                           | A team that deleted one by mistake makes it again under the same name                                                                                                                                | Proposed |
+| The Console asks for the name typed; the API takes the ETag                                                                                 | A deletion nobody can undo takes a deliberate step; scripts keep the house rule for `DELETE`                                                                                                         | Proposed |
+| The purge waits for teardowns at most a day                                                                                                 | A cluster that never answers doesn't keep an organization's data                                                                                                                                     | Proposed |
+| Maintenance deletes the run logs of repositories that are gone, not only those past retention                                               | Its logs go with the organization, not 30 days later                                                                                                                                                 | Proposed |
+| No grace period and no undo                                                                                                                 | The design's Danger zone says it can't be undone; a backup restores one                                                                                                                              | Proposed |
+| The viewer's organizations follow changes live: database triggers notify, servers wait on the list's ETag (REST) or send it again (GraphQL) | One mechanism for every way the list changes, with nothing a store must remember to call; the same wake as chats ([ENG-277](https://linear.app/arikkfir/issue/ENG-277))                              | Proposed |
+
+## Settled questions
+
+The owner took every recommendation on 2026-10-30:
+
+1. **Any OpenID Connect provider now, or Google only?** Any, with Google as a preset. It costs nothing more, and an installation signs in through whatever provider its operator already runs.
+2. **Previews sign in as seeded users?** Yes, rather than a fake provider deployed with every preview.
+3. **Mail in this slice?** No: invitations work by verified email and a link, and mail comes with notifications.
+
+Cobranch is a Kfirs project, created by Arik Kfir.

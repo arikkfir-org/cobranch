@@ -71,8 +71,15 @@ func (s *ChatStore) ArchivedBranch(ctx context.Context, repoID, branchID uuid.UU
 
 // chatSubjectOf is the domain's view of a branch as a chat's subject.
 func chatSubjectOf(row queries.ChatSubjectRow) chats.Subject {
-	return chats.Subject{OrgID: row.OrgID, RepoID: row.RepoID, BranchID: row.ID, Branch: row.Name, Head: row.Head, Archived: row.Archived, OrgSlug: row.OrgSlug,
+	subj := chats.Subject{OrgID: row.OrgID, RepoID: row.RepoID, BranchID: row.ID, Branch: row.Name, Head: row.Head, Archived: row.Archived, OrgSlug: row.OrgSlug,
 		RepoSlug: row.RepoSlug}
+	if row.HeadAuthorID != nil {
+		subj.HeadAuthorID = *row.HeadAuthorID
+	}
+	if row.HeadPusherID != nil {
+		subj.HeadPusherID = *row.HeadPusherID
+	}
+	return subj
 }
 
 // Issue finds one of the organization's issues by number as a chat's subject, or repos.ErrNotFound (chats.Store).
@@ -126,16 +133,17 @@ func (s *ChatStore) Conversation(ctx context.Context, owner, orgID, repoID, agen
 	return subj, nil
 }
 
-// Head finds the object a branch is at now, deleted or not, or repos.ErrNotFound (chats.Store).
-func (s *ChatStore) Head(ctx context.Context, branchID uuid.UUID) (string, error) {
-	head, err := s.db.Of(Branches, branchID).BranchHead(ctx, branchID)
+// Branch finds a branch by its ID, live or archived, as a chat's subject as it is now, or repos.ErrNotFound
+// (chats.Store).
+func (s *ChatStore) Branch(ctx context.Context, branchID uuid.UUID) (chats.Subject, error) {
+	row, err := s.db.Of(Branches, branchID).BranchChatSubject(ctx, branchID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", repos.ErrNotFound
+		return chats.Subject{}, repos.ErrNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("finding branch %s: %w", branchID, err)
+		return chats.Subject{}, fmt.Errorf("finding branch %s: %w", branchID, err)
 	}
-	return head, nil
+	return chatSubjectOf(queries.ChatSubjectRow(row)), nil
 }
 
 // HasCommit reports whether the repository holds a commit (chats.Store).
@@ -165,7 +173,7 @@ func (s *ChatStore) Threads(ctx context.Context, subj chats.Subject, before uuid
 	}
 	list := make([]chats.Thread, len(rows))
 	for i, r := range rows {
-		list[i] = chatThreadOf(r.ChatThread, r.StarterName, r.ResolverName, r.ReviewedSha)
+		list[i] = chatThreadOf(r.ChatThread, r.StarterName, r.StarterUsername, r.ResolverName, r.ResolverUsername, r.ReviewedSha)
 	}
 	if err := withMessages(ctx, s.db.In(subj.OrgID).Queries, list); err != nil {
 		return nil, 0, err
@@ -203,7 +211,7 @@ func chatThreads(ctx context.Context, q *queries.Queries, subj chats.Subject, id
 	}
 	out := make(map[uuid.UUID]chats.Thread, len(rows))
 	for _, r := range rows {
-		out[r.ChatThread.ID] = chatThreadOf(r.ChatThread, r.StarterName, r.ResolverName, r.ReviewedSha)
+		out[r.ChatThread.ID] = chatThreadOf(r.ChatThread, r.StarterName, r.StarterUsername, r.ResolverName, r.ResolverUsername, r.ReviewedSha)
 	}
 	return out, nil
 }
@@ -233,7 +241,7 @@ func withMessages(ctx context.Context, q *queries.Queries, threads []chats.Threa
 	}
 	for _, r := range rows {
 		i := at[r.ChatMessage.ThreadID]
-		threads[i].Messages = append(threads[i].Messages, chatMessageOf(queries.ChatMessagesByIDRow(r), tasks))
+		threads[i].Messages = append(threads[i].Messages, chatMessageOf(queries.ChatMessagesByIDRow(r), tasks, threads[i].Anchor != nil))
 	}
 	return nil
 }
@@ -305,8 +313,8 @@ func chatMessages(ctx context.Context, q *queries.Queries, subj chats.Subject, i
 	}
 	out := make(map[uuid.UUID]chats.Message, len(rows))
 	for _, r := range rows {
-		if _, ours := threads[r.ChatMessage.ThreadID]; ours {
-			out[r.ChatMessage.ID] = chatMessageOf(r, tasks)
+		if t, ours := threads[r.ChatMessage.ThreadID]; ours {
+			out[r.ChatMessage.ID] = chatMessageOf(r, tasks, t.Anchor != nil)
 		}
 	}
 	return out, nil
@@ -571,6 +579,11 @@ func (s *ChatStore) Resolve(ctx context.Context, actor uuid.UUID, subj chats.Sub
 		} else if err != nil {
 			return "", chatEvent{}, fmt.Errorf("resolving thread %s: %w", id, err)
 		}
+		if subj.BranchID != uuid.Nil { // an open review comment holds its branch's merge
+			if err := restatusCommented(ctx, q, subj.RepoID, subj.BranchID, nil); err != nil {
+				return "", chatEvent{}, err
+			}
+		}
 		var err error
 		out, err = chatThread(ctx, q, subj, id)
 		return kind, chatEvent{Thread: id}, err
@@ -618,11 +631,11 @@ func (s *ChatStore) Updates(ctx context.Context, subj chats.Subject, after int64
 	return out, nil
 }
 
-// chatThreadOf is the domain's view of a chat_threads row, with the display names of its starter and resolver, and the
-// commit its review reviewed, if any.
-func chatThreadOf(t queries.ChatThread, starter, resolver, reviewedSHA *string) chats.Thread {
-	out := chats.Thread{ID: t.ID, StartedBy: principalOf(t.CreatedBy, starter), CreatedAt: t.CreatedAt, ResolvedAt: t.ResolvedAt,
-		ResolvedBy: principalOf(t.ResolvedBy, resolver), Version: t.Version, ReviewID: t.ReviewID}
+// chatThreadOf is the domain's view of a chat_threads row, with the display names and usernames of its starter and
+// resolver, and the commit its review reviewed, if any.
+func chatThreadOf(t queries.ChatThread, starter, starterUsername, resolver, resolverUsername, reviewedSHA *string) chats.Thread {
+	out := chats.Thread{ID: t.ID, StartedBy: principalOf(t.CreatedBy, starter, starterUsername), CreatedAt: t.CreatedAt, ResolvedAt: t.ResolvedAt,
+		ResolvedBy: principalOf(t.ResolvedBy, resolver, resolverUsername), Version: t.Version, ReviewID: t.ReviewID}
 	if reviewedSHA != nil {
 		out.ReviewedSHA = *reviewedSHA
 	}
@@ -634,12 +647,12 @@ func chatThreadOf(t queries.ChatThread, starter, resolver, reviewedSHA *string) 
 
 // chatMessageOf is the domain's view of a chat_messages row, with the display names of its author and deleter, the
 // artifact it names, and of tasks, the tasks of its messages by ID, the number of the task it came from and the number
-// and agent of the task it asked for.
-func chatMessageOf(r queries.ChatMessagesByIDRow, tasks map[uuid.UUID]queries.ChatTasksRow) chats.Message {
+// and agent of the task it asked for; threadAnchored says whether its thread is on lines of a file.
+func chatMessageOf(r queries.ChatMessagesByIDRow, tasks map[uuid.UUID]queries.ChatTasksRow, threadAnchored bool) chats.Message {
 	m := r.ChatMessage
-	out := chats.Message{ID: m.ID, ThreadID: m.ThreadID, Body: m.Body, Author: principalOf(m.AuthorID, r.AuthorName), CreatedAt: m.CreatedAt,
-		EditedAt: m.EditedAt, DeletedAt: m.DeletedAt, DeletedBy: principalOf(m.DeletedBy, r.DeleterName),
-		Artifact: cardOf(m, r.ArtifactTitle, r.ArtifactKind), Version: m.Version}
+	out := chats.Message{ID: m.ID, ThreadID: m.ThreadID, ThreadAnchored: threadAnchored, Body: m.Body, Author: principalOf(m.AuthorID, r.AuthorName, r.AuthorUsername), CreatedAt: m.CreatedAt,
+		EditedAt: m.EditedAt, DeletedAt: m.DeletedAt, DeletedBy: principalOf(m.DeletedBy, r.DeleterName, r.DeleterUsername),
+		Artifact: cardOf(m, r.ArtifactTitle, r.ArtifactKind), ReviewID: m.ReviewID, Version: m.Version}
 	if m.TaskID != nil {
 		if t, found := tasks[*m.TaskID]; found {
 			out.Task = &chats.TaskRef{ID: t.ID, Number: t.Number}
@@ -647,7 +660,7 @@ func chatMessageOf(r queries.ChatMessagesByIDRow, tasks map[uuid.UUID]queries.Ch
 	}
 	if m.AskedTaskID != nil {
 		if t, found := tasks[*m.AskedTaskID]; found {
-			out.Asked = &chats.AskedTask{TaskRef: chats.TaskRef{ID: t.ID, Number: t.Number}, Agent: chats.Principal{ID: t.AgentID, DisplayName: orEmpty(t.AgentName)}}
+			out.Asked = &chats.AskedTask{TaskRef: chats.TaskRef{ID: t.ID, Number: t.Number}, Agent: chats.Principal{ID: t.AgentID, DisplayName: orEmpty(t.AgentName), Username: orEmpty(t.AgentUsername)}}
 		}
 	}
 	return out

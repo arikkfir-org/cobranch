@@ -13,9 +13,9 @@ import (
 )
 
 const archivedBranch = `-- name: ArchivedBranch :one
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
+SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
-    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at
+    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b
 LEFT JOIN principals d ON d.id = b.archived_by
 LEFT JOIN principals m ON m.id = b.merged_by
@@ -23,21 +23,23 @@ WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL
 `
 
 type ArchivedBranchRow struct {
-	ID             uuid.UUID
-	Name           string
-	Head           string
-	CreatedAt      time.Time
-	ArchivedAt     *time.Time
-	ArchivedBy     *uuid.UUID
-	ArchivedByName *string
-	ArchiveCause   *string
-	ArchivedBase   *string
-	Ahead          *int32
-	MergedHead     *string
-	MergedBase     *string
-	MergedBy       *uuid.UUID
-	MergedByName   *string
-	MergedAt       *time.Time
+	ID                 uuid.UUID
+	Name               string
+	Head               string
+	CreatedAt          time.Time
+	ArchivedAt         *time.Time
+	ArchivedBy         *uuid.UUID
+	ArchivedByName     *string
+	ArchivedByUsername *string
+	ArchiveCause       *string
+	ArchivedBase       *string
+	Ahead              *int32
+	MergedHead         *string
+	MergedBase         *string
+	MergedBy           *uuid.UUID
+	MergedByName       *string
+	MergedByUsername   *string
+	MergedAt           *time.Time
 }
 
 // ArchivedBranch reads one of the repository's archived branches by its ID, as ArchivedBranchNamed reads one.
@@ -52,6 +54,7 @@ func (q *Queries) ArchivedBranch(ctx context.Context, repoID uuid.UUID, iD uuid.
 		&i.ArchivedAt,
 		&i.ArchivedBy,
 		&i.ArchivedByName,
+		&i.ArchivedByUsername,
 		&i.ArchiveCause,
 		&i.ArchivedBase,
 		&i.Ahead,
@@ -59,6 +62,7 @@ func (q *Queries) ArchivedBranch(ctx context.Context, repoID uuid.UUID, iD uuid.
 		&i.MergedBase,
 		&i.MergedBy,
 		&i.MergedByName,
+		&i.MergedByUsername,
 		&i.MergedAt,
 	)
 	return i, err
@@ -106,9 +110,9 @@ func (q *Queries) ArchivedBranchForUpdate(ctx context.Context, repoID uuid.UUID,
 }
 
 const archivedBranchNamed = `-- name: ArchivedBranchNamed :one
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
+SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
-    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at
+    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b
 LEFT JOIN principals d ON d.id = b.archived_by
 LEFT JOIN principals m ON m.id = b.merged_by
@@ -119,21 +123,23 @@ LIMIT 1
 `
 
 type ArchivedBranchNamedRow struct {
-	ID             uuid.UUID
-	Name           string
-	Head           string
-	CreatedAt      time.Time
-	ArchivedAt     *time.Time
-	ArchivedBy     *uuid.UUID
-	ArchivedByName *string
-	ArchiveCause   *string
-	ArchivedBase   *string
-	Ahead          *int32
-	MergedHead     *string
-	MergedBase     *string
-	MergedBy       *uuid.UUID
-	MergedByName   *string
-	MergedAt       *time.Time
+	ID                 uuid.UUID
+	Name               string
+	Head               string
+	CreatedAt          time.Time
+	ArchivedAt         *time.Time
+	ArchivedBy         *uuid.UUID
+	ArchivedByName     *string
+	ArchivedByUsername *string
+	ArchiveCause       *string
+	ArchivedBase       *string
+	Ahead              *int32
+	MergedHead         *string
+	MergedBase         *string
+	MergedBy           *uuid.UUID
+	MergedByName       *string
+	MergedByUsername   *string
+	MergedAt           *time.Time
 }
 
 // ArchivedBranchNamed reads the repository's branch of a name archived last, with the display names of the principals
@@ -149,6 +155,7 @@ func (q *Queries) ArchivedBranchNamed(ctx context.Context, repoID uuid.UUID, nam
 		&i.ArchivedAt,
 		&i.ArchivedBy,
 		&i.ArchivedByName,
+		&i.ArchivedByUsername,
 		&i.ArchiveCause,
 		&i.ArchivedBase,
 		&i.Ahead,
@@ -156,15 +163,16 @@ func (q *Queries) ArchivedBranchNamed(ctx context.Context, repoID uuid.UUID, nam
 		&i.MergedBase,
 		&i.MergedBy,
 		&i.MergedByName,
+		&i.MergedByUsername,
 		&i.MergedAt,
 	)
 	return i, err
 }
 
 const archivedBranches = `-- name: ArchivedBranches :many
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
+SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
-    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at
+    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b
 LEFT JOIN principals d ON d.id = b.archived_by
 LEFT JOIN principals m ON m.id = b.merged_by
@@ -196,21 +204,23 @@ type ArchivedBranchesParams struct {
 }
 
 type ArchivedBranchesRow struct {
-	ID             uuid.UUID
-	Name           string
-	Head           string
-	CreatedAt      time.Time
-	ArchivedAt     *time.Time
-	ArchivedBy     *uuid.UUID
-	ArchivedByName *string
-	ArchiveCause   *string
-	ArchivedBase   *string
-	Ahead          *int32
-	MergedHead     *string
-	MergedBase     *string
-	MergedBy       *uuid.UUID
-	MergedByName   *string
-	MergedAt       *time.Time
+	ID                 uuid.UUID
+	Name               string
+	Head               string
+	CreatedAt          time.Time
+	ArchivedAt         *time.Time
+	ArchivedBy         *uuid.UUID
+	ArchivedByName     *string
+	ArchivedByUsername *string
+	ArchiveCause       *string
+	ArchivedBase       *string
+	Ahead              *int32
+	MergedHead         *string
+	MergedBase         *string
+	MergedBy           *uuid.UUID
+	MergedByName       *string
+	MergedByUsername   *string
+	MergedAt           *time.Time
 }
 
 // ArchivedBranches lists at most @lim of the repository's archived branches, latest archived first, before the one
@@ -246,6 +256,7 @@ func (q *Queries) ArchivedBranches(ctx context.Context, arg ArchivedBranchesPara
 			&i.ArchivedAt,
 			&i.ArchivedBy,
 			&i.ArchivedByName,
+			&i.ArchivedByUsername,
 			&i.ArchiveCause,
 			&i.ArchivedBase,
 			&i.Ahead,
@@ -253,6 +264,7 @@ func (q *Queries) ArchivedBranches(ctx context.Context, arg ArchivedBranchesPara
 			&i.MergedBase,
 			&i.MergedBy,
 			&i.MergedByName,
+			&i.MergedByUsername,
 			&i.MergedAt,
 		); err != nil {
 			return nil, err
@@ -266,7 +278,8 @@ func (q *Queries) ArchivedBranches(ctx context.Context, arg ArchivedBranchesPara
 }
 
 const commitsAt = `-- name: CommitsAt :many
-SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, c.first_branch_id, a.display_name AS author_display_name, m.display_name AS committer_display_name,
+SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, c.first_branch_id, a.display_name AS author_display_name, a.username AS author_username, m.display_name AS committer_display_name,
+    m.username AS committer_username,
     fb.name AS first_branch_name, fb.archived_at AS first_branch_archived_at
 FROM commits c
 LEFT JOIN principals a ON a.id = c.author_id
@@ -278,7 +291,9 @@ WHERE c.repo_id = $1 AND c.sha = ANY ($2::text[])
 type CommitsAtRow struct {
 	Commit                Commit
 	AuthorDisplayName     *string
+	AuthorUsername        *string
 	CommitterDisplayName  *string
+	CommitterUsername     *string
 	FirstBranchName       *string
 	FirstBranchArchivedAt *time.Time
 }
@@ -315,7 +330,9 @@ func (q *Queries) CommitsAt(ctx context.Context, repoID uuid.UUID, shas []string
 			&i.Commit.FirstPushID,
 			&i.Commit.FirstBranchID,
 			&i.AuthorDisplayName,
+			&i.AuthorUsername,
 			&i.CommitterDisplayName,
+			&i.CommitterUsername,
 			&i.FirstBranchName,
 			&i.FirstBranchArchivedAt,
 		); err != nil {
@@ -375,7 +392,8 @@ WITH RECURSIVE line (sha, next, depth, matched, found) AS (
     CROSS JOIN LATERAL (SELECT strpos(lower(p.message), lower($2::text)) > 0 AS matched) m
     WHERE line.found < $4::int
 )
-SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, c.first_branch_id, a.display_name AS author_display_name, m.display_name AS committer_display_name,
+SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, c.first_branch_id, a.display_name AS author_display_name, a.username AS author_username, m.display_name AS committer_display_name,
+    m.username AS committer_username,
     fb.name AS first_branch_name, fb.archived_at AS first_branch_archived_at
 FROM line
 JOIN commits c ON c.repo_id = $1 AND c.sha = line.sha
@@ -396,7 +414,9 @@ type FirstParentsParams struct {
 type FirstParentsRow struct {
 	Commit                Commit
 	AuthorDisplayName     *string
+	AuthorUsername        *string
 	CommitterDisplayName  *string
+	CommitterUsername     *string
 	FirstBranchName       *string
 	FirstBranchArchivedAt *time.Time
 }
@@ -440,7 +460,9 @@ func (q *Queries) FirstParents(ctx context.Context, arg FirstParentsParams) ([]F
 			&i.Commit.FirstPushID,
 			&i.Commit.FirstBranchID,
 			&i.AuthorDisplayName,
+			&i.AuthorUsername,
 			&i.CommitterDisplayName,
+			&i.CommitterUsername,
 			&i.FirstBranchName,
 			&i.FirstBranchArchivedAt,
 		); err != nil {
@@ -456,39 +478,42 @@ func (q *Queries) FirstParents(ctx context.Context, arg FirstParentsParams) ([]F
 
 const liveBranch = `-- name: LiveBranch :one
 SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL
+WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
 `
 
 type LiveBranchRow struct {
-	ID                  uuid.UUID
-	Name                string
-	Head                string
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	Base                *string
-	Ahead               *int32
-	Behind              *int32
-	Merges              *int32
-	Status              *string
-	Checks              []byte
-	RequiredAnnotations []string
-	LinearHistory       *bool
-	RequiredApprovals   *int32
-	RequiredAi          *bool
-	MergedHead          *string
-	MergedBase          *string
-	MergedBy            *uuid.UUID
-	MergedByName        *string
-	MergedAt            *time.Time
-	SettingsError       string
-	ManualJobs          []string
+	ID                               uuid.UUID
+	Name                             string
+	Head                             string
+	CreatedAt                        time.Time
+	UpdatedAt                        time.Time
+	Base                             *string
+	Ahead                            *int32
+	Behind                           *int32
+	Merges                           *int32
+	Status                           *string
+	Checks                           []byte
+	RequiredAnnotations              []string
+	LinearHistory                    *bool
+	RequiredApprovals                *int32
+	RequiredReviewers                []string
+	RequiredMergeQueueTimeoutSeconds *int32
+	RequiredResolvedThreads          *bool
+	MergedHead                       *string
+	MergedBase                       *string
+	MergedBy                         *uuid.UUID
+	MergedByName                     *string
+	MergedByUsername                 *string
+	MergedAt                         *time.Time
+	SettingsError                    string
+	ManualJobs                       []string
 }
 
 func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string) (LiveBranchRow, error) {
@@ -509,11 +534,14 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 		&i.RequiredAnnotations,
 		&i.LinearHistory,
 		&i.RequiredApprovals,
-		&i.RequiredAi,
+		&i.RequiredReviewers,
+		&i.RequiredMergeQueueTimeoutSeconds,
+		&i.RequiredResolvedThreads,
 		&i.MergedHead,
 		&i.MergedBase,
 		&i.MergedBy,
 		&i.MergedByName,
+		&i.MergedByUsername,
 		&i.MergedAt,
 		&i.SettingsError,
 		&i.ManualJobs,
@@ -523,46 +551,50 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 
 const liveBranches = `-- name: LiveBranches :many
 SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-WHERE b.repo_id = $1 AND b.archived_at IS NULL
+WHERE b.repo_id = $1 AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
 ORDER BY b.name
 `
 
 type LiveBranchesRow struct {
-	ID                  uuid.UUID
-	Name                string
-	Head                string
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	Base                *string
-	Ahead               *int32
-	Behind              *int32
-	Merges              *int32
-	Status              *string
-	Checks              []byte
-	RequiredAnnotations []string
-	LinearHistory       *bool
-	RequiredApprovals   *int32
-	RequiredAi          *bool
-	MergedHead          *string
-	MergedBase          *string
-	MergedBy            *uuid.UUID
-	MergedByName        *string
-	MergedAt            *time.Time
-	SettingsError       string
-	ManualJobs          []string
+	ID                               uuid.UUID
+	Name                             string
+	Head                             string
+	CreatedAt                        time.Time
+	UpdatedAt                        time.Time
+	Base                             *string
+	Ahead                            *int32
+	Behind                           *int32
+	Merges                           *int32
+	Status                           *string
+	Checks                           []byte
+	RequiredAnnotations              []string
+	LinearHistory                    *bool
+	RequiredApprovals                *int32
+	RequiredReviewers                []string
+	RequiredMergeQueueTimeoutSeconds *int32
+	RequiredResolvedThreads          *bool
+	MergedHead                       *string
+	MergedBase                       *string
+	MergedBy                         *uuid.UUID
+	MergedByName                     *string
+	MergedByUsername                 *string
+	MergedAt                         *time.Time
+	SettingsError                    string
+	ManualJobs                       []string
 }
 
-// LiveBranches lists a repository's live branches, by name: what people browse of its code, as pushes recorded it,
+// LiveBranches lists a repository's live branches, by name, but the hidden ones under cobranch/: what people browse
+// of its code, as pushes recorded it,
 // each with its status as a request to merge into its base, the last merge recorded of it, what a merge into it needs,
-// when /cobranch.yaml names it, and the jobs its head's file lets members start by hand. The AI reviewer's latest task
-// for its head is ReviewTasksAt's, which a visitor doesn't read.
+// when /cobranch.yaml names it, and the jobs its head's file lets members start by hand. The latest review task of each
+// agent reviewing its head is ReviewTasksAt's, which a visitor doesn't read.
 func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBranchesRow, error) {
 	rows, err := q.db.Query(ctx, liveBranches, repoID)
 	if err != nil {
@@ -587,11 +619,14 @@ func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBra
 			&i.RequiredAnnotations,
 			&i.LinearHistory,
 			&i.RequiredApprovals,
-			&i.RequiredAi,
+			&i.RequiredReviewers,
+			&i.RequiredMergeQueueTimeoutSeconds,
+			&i.RequiredResolvedThreads,
 			&i.MergedHead,
 			&i.MergedBase,
 			&i.MergedBy,
 			&i.MergedByName,
+			&i.MergedByUsername,
 			&i.MergedAt,
 			&i.SettingsError,
 			&i.ManualJobs,
@@ -608,7 +643,7 @@ func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBra
 
 const openBranchesIn = `-- name: OpenBranchesIn :many
 SELECT b.repo_id, rp.slug AS repo_slug, b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -616,37 +651,40 @@ FROM branches b JOIN repositories rp ON rp.id = b.repo_id
 LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-WHERE b.repo_id = ANY ($1::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main'
+WHERE b.repo_id = ANY ($1::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/')
   AND (b.status IS NULL OR b.status IN ('blocked', 'ready', 'processing'))
 ORDER BY b.updated_at DESC, b.id
 LIMIT $2
 `
 
 type OpenBranchesInRow struct {
-	RepoID              uuid.UUID
-	RepoSlug            string
-	ID                  uuid.UUID
-	Name                string
-	Head                string
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	Base                *string
-	Ahead               *int32
-	Behind              *int32
-	Merges              *int32
-	Status              *string
-	Checks              []byte
-	RequiredAnnotations []string
-	LinearHistory       *bool
-	RequiredApprovals   *int32
-	RequiredAi          *bool
-	MergedHead          *string
-	MergedBase          *string
-	MergedBy            *uuid.UUID
-	MergedByName        *string
-	MergedAt            *time.Time
-	SettingsError       string
-	ManualJobs          []string
+	RepoID                           uuid.UUID
+	RepoSlug                         string
+	ID                               uuid.UUID
+	Name                             string
+	Head                             string
+	CreatedAt                        time.Time
+	UpdatedAt                        time.Time
+	Base                             *string
+	Ahead                            *int32
+	Behind                           *int32
+	Merges                           *int32
+	Status                           *string
+	Checks                           []byte
+	RequiredAnnotations              []string
+	LinearHistory                    *bool
+	RequiredApprovals                *int32
+	RequiredReviewers                []string
+	RequiredMergeQueueTimeoutSeconds *int32
+	RequiredResolvedThreads          *bool
+	MergedHead                       *string
+	MergedBase                       *string
+	MergedBy                         *uuid.UUID
+	MergedByName                     *string
+	MergedByUsername                 *string
+	MergedAt                         *time.Time
+	SettingsError                    string
+	ManualJobs                       []string
 }
 
 // OpenBranchesIn lists, latest moved first, at most lim of the live branches of the repositories of ids that stand
@@ -678,11 +716,14 @@ func (q *Queries) OpenBranchesIn(ctx context.Context, repoIDs []uuid.UUID, lim i
 			&i.RequiredAnnotations,
 			&i.LinearHistory,
 			&i.RequiredApprovals,
-			&i.RequiredAi,
+			&i.RequiredReviewers,
+			&i.RequiredMergeQueueTimeoutSeconds,
+			&i.RequiredResolvedThreads,
 			&i.MergedHead,
 			&i.MergedBase,
 			&i.MergedBy,
 			&i.MergedByName,
+			&i.MergedByUsername,
 			&i.MergedAt,
 			&i.SettingsError,
 			&i.ManualJobs,
@@ -698,7 +739,7 @@ func (q *Queries) OpenBranchesIn(ctx context.Context, repoIDs []uuid.UUID, lim i
 }
 
 const pushOf = `-- name: PushOf :one
-SELECT p.id, p.pusher_id, u.display_name AS pusher_display_name, p.transport, p.committed_at,
+SELECT p.id, p.pusher_id, u.display_name AS pusher_display_name, u.username AS pusher_username, p.transport, p.committed_at,
     ARRAY(
         SELECT substr(r.u ->> 'name', length('refs/heads/') + 1)
         FROM jsonb_array_elements(p.ref_updates) WITH ORDINALITY AS r (u, n)
@@ -713,6 +754,7 @@ type PushOfRow struct {
 	ID                uuid.UUID
 	PusherID          *uuid.UUID
 	PusherDisplayName *string
+	PusherUsername    *string
 	Transport         string
 	CommittedAt       time.Time
 	Branches          []string
@@ -727,6 +769,7 @@ func (q *Queries) PushOf(ctx context.Context, repoID uuid.UUID, iD uuid.UUID) (P
 		&i.ID,
 		&i.PusherID,
 		&i.PusherDisplayName,
+		&i.PusherUsername,
 		&i.Transport,
 		&i.CommittedAt,
 		&i.Branches,
@@ -735,19 +778,20 @@ func (q *Queries) PushOf(ctx context.Context, repoID uuid.UUID, iD uuid.UUID) (P
 }
 
 const slugs = `-- name: Slugs :one
-SELECT o.slug AS org_slug, r.slug AS repo_slug FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1
+SELECT o.slug AS org_slug, r.slug AS repo_slug, o.id AS org_id FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1
 `
 
 type SlugsRow struct {
 	OrgSlug  string
 	RepoSlug string
+	OrgID    uuid.UUID
 }
 
 // Slugs finds a repository's slug and its organization's, which its rendered Markdown's links name.
 func (q *Queries) Slugs(ctx context.Context, id uuid.UUID) (SlugsRow, error) {
 	row := q.db.QueryRow(ctx, slugs, id)
 	var i SlugsRow
-	err := row.Scan(&i.OrgSlug, &i.RepoSlug)
+	err := row.Scan(&i.OrgSlug, &i.RepoSlug, &i.OrgID)
 	return i, err
 }
 

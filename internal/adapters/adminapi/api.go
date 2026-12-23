@@ -19,6 +19,8 @@ import (
 	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/idtokens"
+	"cobranch.dev/internal/services/modelcatalog"
 	"cobranch.dev/internal/services/orgs"
 )
 
@@ -30,6 +32,7 @@ type Administration interface {
 	Permissions(ctx context.Context, v auth.User) ([]string, error)
 	Organizations(ctx context.Context, v auth.User, p admin.Page) (admin.List[admin.Organization], error)
 	Users(ctx context.Context, v auth.User, p admin.Page) (admin.List[admin.User], error)
+	StartProblems(ctx context.Context, v auth.User, p admin.Page) (admin.List[admin.StartProblem], error)
 	CreateOrganization(ctx context.Context, v auth.User, slug, name, ownerEmail string) (admin.Organization, error)
 	Enter(ctx context.Context, v auth.User, slug, reason string) (orgs.Organization, error)
 	Settings(ctx context.Context, v auth.User) (admin.Settings, error)
@@ -42,6 +45,10 @@ type Administration interface {
 	AddProvider(ctx context.Context, v auth.User, p admin.NewProvider) (admin.Provider, error)
 	ChangeProvider(ctx context.Context, v auth.User, id, match string, change admin.ProviderChange) (admin.Provider, error)
 	RemoveProvider(ctx context.Context, v auth.User, id, match string) error
+	IDTokenKeys(ctx context.Context, v auth.User) (idtokens.Published, error)
+	ReplaceIDTokenKeys(ctx context.Context, v auth.User) (idtokens.Published, error)
+	ModelCatalog(ctx context.Context, v auth.User) (modelcatalog.State, error)
+	SyncModelCatalog(ctx context.Context, v auth.User) (modelcatalog.State, error)
 }
 
 // api implements api/admin.yaml's operations.
@@ -92,7 +99,8 @@ func (a api) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObje
 	if err != nil {
 		return nil, fmt.Errorf("reading the permissions: %w", err)
 	}
-	return GetMe200JSONResponse{Id: v.ID, DisplayName: v.DisplayName, Emails: emails(v.Emails), Permissions: nonNil(permissions)}, nil
+	return GetMe200JSONResponse{Id: v.ID, DisplayName: v.DisplayName, Username: optional(v.Username), Emails: emails(v.Emails),
+		Permissions: nonNil(permissions)}, nil
 }
 
 // refusal is an operation's refusal: the problem the response error handler writes, with its status, stable code and

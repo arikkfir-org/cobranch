@@ -195,6 +195,34 @@ func (a api) GetBlame(ctx context.Context, req GetBlameRequestObject) (GetBlameR
 	return GetBlame200JSONResponse{Body: body, Headers: GetBlame200ResponseHeaders{ETag: tag}}, nil
 }
 
+// GetMarkdownDiff answers the change of the Markdown file at a path between two commits, rendered as one document,
+// or 304 while the caller holds it.
+func (a api) GetMarkdownDiff(ctx context.Context, req GetMarkdownDiffRequestObject) (GetMarkdownDiffResponseObject, error) {
+	v, repo, err := a.viewerAndRepo(ctx, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	d, err := a.code.MarkdownDiff(ctx, v, repo.ID, orEmpty(req.Params.Base), req.Params.Head, orEmpty(req.Params.OldPath), req.Params.Path)
+	if err != nil {
+		return nil, codeFail(err)
+	}
+	body := MarkdownDiff{Path: d.Path, OldPath: d.OldPath, Html: d.HTML, Changed: d.Changed}
+	if d.Base != "" {
+		body.BaseSHA = &d.Base
+	}
+	if d.Head != "" {
+		body.HeadSHA = &d.Head
+	}
+	tag, err := bodyTag("markdown-diff", body, nil)
+	if err != nil {
+		return nil, err
+	}
+	if matches(req.Params.IfNoneMatch, tag) {
+		return GetMarkdownDiff304Response{Headers: GetMarkdownDiff304ResponseHeaders{ETag: tag}}, nil
+	}
+	return GetMarkdownDiff200JSONResponse{Body: body, Headers: GetMarkdownDiff200ResponseHeaders{ETag: tag}}, nil
+}
+
 func entry(e code.Entry) TreeEntry {
 	out := TreeEntry{Name: e.Name, Path: e.Path, Kind: TreeEntryKind(e.Kind), Mode: e.Mode, Sha: e.SHA}
 	if e.Kind == code.KindBlob || e.Kind == code.KindSymlink {

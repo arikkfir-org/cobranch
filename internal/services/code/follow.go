@@ -58,6 +58,20 @@ func (s *Service) FollowBranches(ctx context.Context, v Viewer, repoID uuid.UUID
 	return list, recordFailure(span, "following the branches", err)
 }
 
+// FollowMergeQueue sends the repository's merge queue, as MergeQueue answers it, at once, then again each time it
+// changes (a branch queued, unqueued or merged, a candidate built or ended, an annotation on it), until ctx ends or a
+// read fails, and then closes the channel. The Branches tab follows it.
+func (s *Service) FollowMergeQueue(ctx context.Context, v Viewer, repoID uuid.UUID) (<-chan MergeQueue, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.FollowMergeQueue")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()))
+	queue, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (MergeQueue, error) {
+		queue, err := s.MergeQueue(ctx, v, repoID)
+		return queue, gone(err)
+	}, repoID)
+	return queue, recordFailure(span, "following the merge queue", err)
+}
+
 // FollowBranch sends one of the repository's live branches, as Branch answers it, at once, then again each time it
 // changes (a push, its checks, reviews and status, its merge), until ctx ends or a read fails (the branch deleted among
 // them), and then closes the channel. A branch's page follows it, and the Files page the branch it shows.
@@ -169,6 +183,20 @@ func (s *Service) FollowEnvironmentObjects(ctx context.Context, v Viewer, repoID
 		return list, gone(err)
 	}, repoID)
 	return list, recordFailure(span, "following the environment's objects", err)
+}
+
+// FollowEnvironmentReleases sends the Helm releases one of the repository's environments holds, as EnvironmentReleases
+// lists them, at once, then again each time they change (a delivery records one), until ctx ends or a read fails, and
+// then closes the channel. An environment's card follows them.
+func (s *Service) FollowEnvironmentReleases(ctx context.Context, v Viewer, repoID, environmentID uuid.UUID) (<-chan []EnvironmentRelease, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.FollowEnvironmentReleases")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", environmentID.String()))
+	list, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]EnvironmentRelease, error) {
+		list, err := s.EnvironmentReleases(ctx, v, repoID, environmentID)
+		return list, gone(err)
+	}, repoID)
+	return list, recordFailure(span, "following the environment's releases", err)
 }
 
 // FollowDeliveryTargets sends the targets the repository's default branch declares, as DeliveryTargets lists them, at

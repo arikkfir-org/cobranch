@@ -163,16 +163,16 @@ func (m *metered) meterAnswer(resp *http.Response) error {
 	}
 	resp.Body, resp.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
 	ctx := context.WithoutCancel(resp.Request.Context()) // a harness that stops listening doesn't take back what it spent
-	input, output, err := usage(m.provider, body)
+	u, err := usage(m.provider, body)
 	if err != nil {
 		slog.ErrorContext(ctx, "Reading what a turn spent failed", "provider", m.provider, "error", err)
 		return nil
 	}
-	u := agents.Usage{ID: uuid.New(), Model: m.model, InputTokens: input, OutputTokens: output}
+	u.ID, u.Model = uuid.New(), m.model
 	switch err := m.report(ctx, u); {
 	case err != nil && m.ended:
-		slog.WarnContext(ctx, "A turn answered after its task ended: its answer is withheld", "input_tokens", input,
-			"output_tokens", output, "error", err)
+		slog.WarnContext(ctx, "A turn answered after its task ended: its answer is withheld", "input_tokens", u.InputTokens,
+			"output_tokens", u.OutputTokens, "error", err)
 		return errEnded
 	case err != nil:
 		slog.WarnContext(ctx, "Reporting a call's spend failed: its answer waits for the turn asked again", "error", err)
@@ -197,34 +197,35 @@ func (m *metered) report(ctx context.Context, u agents.Usage) error {
 	return nil
 }
 
-// usage reads the tokens a turn read and wrote from provider's answer: what the provider charges for, cached input and
-// thinking included.
-func usage(provider string, body []byte) (int64, int64, error) {
-	var a struct {
-		Usage struct {
-			InputTokens         int64 `json:"input_tokens"`
-			CacheCreationTokens int64 `json:"cache_creation_input_tokens"`
-			CacheReadTokens     int64 `json:"cache_read_input_tokens"`
-			OutputTokens        int64 `json:"output_tokens"`
-			PromptTokens        int64 `json:"prompt_tokens"`
-			CompletionTokens    int64 `json:"completion_tokens"`
-		} `json:"usage"`
-		UsageMetadata struct {
-			PromptTokenCount     int64 `json:"promptTokenCount"`
-			CandidatesTokenCount int64 `json:"candidatesTokenCount"`
-			ThoughtsTokenCount   int64 `json:"thoughtsTokenCount"`
-		} `json:"usageMetadata"`
-	}
-	if err := json.Unmarshal(body, &a); err != nil {
-		return 0, 0, fmt.Errorf("reading %s's answer: %w", provider, err)
-	}
-	u, g := a.Usage, a.UsageMetadata
+// usage reads what a turn of provider read and wrote, by kind, from its answer, as the provider's adapter does: what the
+// provider charges for, cached input and thinking included, and what the answer says the turn cost, when it says.
+func usage(provider string, body []byte) (agents.Usage, error) {
 	switch provider {
 	case "anthropic":
-		return u.InputTokens + u.CacheCreationTokens + u.CacheReadTokens, u.OutputTokens, nil
+		var a struct {
+			Usage anthropicUsage `json:"usage"`
+		}
+		err := json.Unmarshal(body, &a)
+		return a.Usage.tokens(), readingErr(provider, err)
 	case "google":
-		return g.PromptTokenCount, g.CandidatesTokenCount + g.ThoughtsTokenCount, nil
+		var a struct {
+			UsageMetadata geminiUsage `json:"usageMetadata"`
+		}
+		err := json.Unmarshal(body, &a)
+		return a.UsageMetadata.tokens(), readingErr(provider, err)
 	default:
-		return u.PromptTokens, u.CompletionTokens, nil
+		var a struct {
+			Usage openAIUsage `json:"usage"`
+		}
+		err := json.Unmarshal(body, &a)
+		return a.Usage.tokens(provider), readingErr(provider, err)
 	}
+}
+
+// readingErr is err, failing to read provider's answer, or nil.
+func readingErr(provider string, err error) error {
+	if err != nil {
+		return fmt.Errorf("reading %s's answer: %w", provider, err)
+	}
+	return nil
 }

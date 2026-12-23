@@ -22,6 +22,7 @@ type Repositories interface {
 	Visits(ctx context.Context, v repos.Viewer, repo repos.Repository) (bool, error)
 	VisitorByID(ctx context.Context, v repos.Viewer, id uuid.UUID) (bool, error)
 	Update(ctx context.Context, v repos.Viewer, repoID uuid.UUID, in repos.Input) (repos.Repository, error)
+	Delete(ctx context.Context, v repos.Viewer, repoID uuid.UUID) error
 	SetVisibility(ctx context.Context, v repos.Viewer, repoID uuid.UUID, visibility repos.Visibility) (repos.Repository, error)
 	Preview(ctx context.Context, v repos.Viewer, repoID uuid.UUID) (auth.Preview, error)
 	Access(ctx context.Context, v repos.Viewer, repoID uuid.UUID) ([]repos.Access, error)
@@ -54,17 +55,21 @@ func repository(r repos.Repository) *Repository {
 
 // repositorySummary is s as the API shows it.
 func repositorySummary(s repos.Summary) *RepositorySummary {
-	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, MainStatus: MainStatus(strings.ToUpper(string(s.Main)))}
+	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, MainStatus: MainStatus(strings.ToUpper(string(s.Main))),
+		Working: s.Working}
 	if !s.LastPushAt.IsZero() {
 		at := s.LastPushAt.UTC()
 		out.LastPushAt = &at
+	}
+	if s.Icon != "" {
+		out.Icon = &s.Icon
 	}
 	return out
 }
 
 func repositoryAccess(a repos.Access) *RepositoryAccess {
 	return &RepositoryAccess{PrincipalID: a.Principal.ID.String(), Kind: string(a.Principal.Kind), DisplayName: a.Principal.DisplayName,
-		Roles: mapAll(a.Roles, role), Grants: mapAll(a.Grants, repositoryGrant)}
+		Username: optional(a.Principal.Username), Roles: mapAll(a.Roles, role), Grants: mapAll(a.Grants, repositoryGrant)}
 }
 
 // repositoryGrant is a role that reaches a repository as the API answers it.

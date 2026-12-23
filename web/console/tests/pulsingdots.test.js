@@ -1,0 +1,119 @@
+// Tests of the sidebar's pulsing dots: a repository's row (pages/org/repos.js repoItem) pulses while one of its job runs
+// or deliveries runs, and a row that pulses draws its dot so (lib/sidebar.js subItem). Run with
+// `node --test web/console/tests/`.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+// Element is as much of a DOM element as lib/dom.js's h and lib/icons.js's icon use.
+class Element {
+  constructor(tagName) {
+    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", title: "", innerHTML: "", children: [], attributes: new Map(), style: { setProperty() {} } });
+  }
+  setAttribute(k, v) { this.attributes.set(k, String(v)); }
+  getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
+  addEventListener(type, listener) { this.listeners = { ...this.listeners, [type]: listener }; }
+  append(...children) {
+    for (const c of children) if (c instanceof Element) c.parent = this;
+    this.children.push(...children);
+  }
+  replaceChildren(...children) { this.children = []; this.append(...children); }
+  replaceWith(other) {
+    const siblings = this.parent.children;
+    siblings[siblings.indexOf(this)] = other;
+    other.parent = this.parent;
+  }
+}
+
+globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {} };
+globalThis.window = globalThis;
+globalThis.location = new URL("https://cobranch.test/acme");
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+globalThis.addEventListener = () => {};
+// lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.
+globalThis.setInterval = () => 0;
+const { repoItem } = await import("../public/assets/pages/org/repos.js");
+const { subItem } = await import("../public/assets/lib/sidebar.js");
+
+const org = { slug: "acme" };
+
+test("repoItem", async (t) => {
+  const cases = [
+    { name: "main passing, nothing running", summary: { mainStatus: "passing", working: false }, dot: "success", dotLabel: "main passing", pulsing: false },
+    { name: "main failing, a run going", summary: { mainStatus: "failing", working: true }, dot: "danger", dotLabel: "main failing, a job or delivery running", pulsing: true },
+    { name: "no pipelines on main, a delivery going", summary: { mainStatus: "none", working: true }, dot: "info", dotLabel: "a job or delivery running", pulsing: true },
+    { name: "no pipelines on main, nothing running", summary: { mainStatus: "none", working: false }, dot: null, dotLabel: null, pulsing: false },
+    { name: "no summary", summary: undefined, dot: null, dotLabel: null, pulsing: false },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const item = repoItem(org, { slug: "website", summary: c.summary });
+      assert.deepEqual({ dot: item.dot, dotLabel: item.dotLabel, pulsing: item.pulsing }, { dot: c.dot, dotLabel: c.dotLabel, pulsing: c.pulsing });
+    });
+  }
+});
+
+test("subItem", async (t) => {
+  const cases = [
+    { name: "a pulsing dot", item: { dot: "ai", dotLabel: "Working", pulsing: true }, dotClass: "nav-sub-item-dot tone-ai nav-sub-item-dot-pulsing" },
+    { name: "a still dot", item: { dot: "success", dotLabel: "main passing", pulsing: false }, dotClass: "nav-sub-item-dot tone-success" },
+    { name: "no dot", item: {}, dotClass: null },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const row = subItem({ key: "k", label: "website", href: "/acme/website", ...c.item });
+      const dot = row.children.find((e) => e && String(e.className).startsWith("nav-sub-item-dot"));
+      assert.equal(dot ? dot.className : null, c.dotClass);
+    });
+  }
+});
+
+test("repoItem visibility badge", async (t) => {
+  const cases = [
+    { visibility: "public", badge: "globe", badgeLabel: "Public", title: "website · Public" },
+    { visibility: "internal", badge: "building-2", badgeLabel: "Internal", title: "website · Internal" },
+    { visibility: "private", badge: "lock", badgeLabel: "Private", title: "website · Private" },
+    { visibility: undefined, badge: null, badgeLabel: null, title: "website" },
+  ];
+  for (const c of cases) {
+    await t.test(String(c.visibility), () => {
+      const item = repoItem(org, { slug: "website", visibility: c.visibility });
+      assert.deepEqual({ badge: item.badge, badgeLabel: item.badgeLabel, title: item.title }, { badge: c.badge, badgeLabel: c.badgeLabel, title: c.title });
+    });
+  }
+});
+
+test("subItem badge", async (t) => {
+  const cases = [
+    { name: "a badge", item: { icon: "folder-git-2", badge: "lock", badgeLabel: "Private" }, badgeLabel: "Private" },
+    { name: "a badge after the dot", item: { icon: "folder-git-2", dot: "success", badge: "globe", badgeLabel: "Public" }, badgeLabel: "Public" },
+    { name: "no badge", item: { icon: "folder-git-2" }, badgeLabel: null },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const row = subItem({ key: "k", label: "website", href: "/acme/website", ...c.item });
+      const last = row.children.at(-1);
+      const badge = last && last.className === "nav-sub-item-badge" ? last : null;
+      assert.equal(badge ? badge.getAttribute("aria-label") : null, c.badgeLabel);
+      if (badge) assert.equal(badge.getAttribute("role"), "img");
+      if (c.item.dot) assert.ok(String(row.children.at(-2).className).startsWith("nav-sub-item-dot"));
+    });
+  }
+});
+
+test("repoItem icon", async (t) => {
+  const cases = [
+    { name: "the icon its organization's model picked", summary: { icon: "rocket" }, icon: "rocket" },
+    { name: "no icon", summary: { mainStatus: "none" }, icon: "folder-git-2" },
+    { name: "no summary", summary: undefined, icon: "folder-git-2" },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const item = repoItem(org, { slug: "website", summary: c.summary });
+      assert.equal(item.icon, c.icon);
+      const row = subItem(item);
+      assert.ok(row.children[0].innerHTML.startsWith('<svg viewBox="0 0 24 24"><'), row.children[0].innerHTML);
+      assert.ok(!row.children[0].innerHTML.includes("undefined"), "drawn: " + row.children[0].innerHTML);
+    });
+  }
+});

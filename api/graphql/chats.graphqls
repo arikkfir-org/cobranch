@@ -1,6 +1,6 @@
 # The chats on branches: every branch carries a chat of threads of Markdown messages, a thread perhaps anchored to
 # lines of a file at a commit, which its viewers follow live
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Branch chats").
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Branch chats").
 
 extend type Repository {
   "A page of the chat of one of the repository's branches: by branch, its name without refs/heads/, the live one, or else the one of that name archived last; or by archivedBranchID, an archived branch's ID, which names it whatever took its name since. Name it one way (BAD_USER_INPUT, branch.invalid otherwise). An archived branch's chat stays open. Its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; null unless such a branch is or was there; takes repo.read. first is 1 to 100."
@@ -17,6 +17,28 @@ type ChatPage {
   updatesCursor: String!
 }
 
+"The end of a branch's diff that lines are at."
+enum DiffSide {
+  "Its head, where the lines it adds and keeps are."
+  HEAD
+  "Its base, where the lines it removes are."
+  BASE
+}
+
+"Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, to the file's new path when it was renamed, to where a change moved them within the file, and, once rewritten, to the lines that took their place."
+type ChatPosition {
+  side: DiffSide!
+  "The commit at that end, by its full name."
+  sha: String!
+  "The file's path there, from the repository's root."
+  path: String!
+  startLine: Int!
+  "The last line, at or after startLine."
+  endLine: Int!
+  "Whether the lines were rewritten since the anchor's commit, so that these are the lines that took their place; false for lines that are as they were, but for the space around their text, wherever they are now."
+  changed: Boolean!
+}
+
 "One of a branch's chat threads."
 type ChatThread {
   id: ID!
@@ -24,6 +46,8 @@ type ChatThread {
   anchor: ChatAnchor
   "Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit the review reviewed, whose diff it may anchor at its base; false without an anchor."
   outdated: Boolean!
+  "Where its anchor's lines are in the branch's diff now, or, once rewritten, the lines that took their place; null once the branch shows neither, the lines removed since the anchor's commit with nothing in their place or in a commit the repository lost, on the default branch, which has no diff, and without an anchor."
+  position: ChatPosition
   "The review the thread is a comment of, which opened it; null for a thread started in the chat, and once its review is gone."
   reviewID: ID
   "Who started it; null once they are gone."
@@ -55,6 +79,8 @@ type ChatAnchor {
 type ChatMessage {
   id: ID!
   threadID: ID!
+  "Where the Console opens it, to link it: the page of its chat, a branch's on Files changed for a comment on lines, then #message- and its ID. Under the installation's Console URL, or a path from the root of the Console's host when it names none."
+  url: String!
   "Its Markdown; empty once it is deleted."
   body: String!
   "Its body rendered as GitHub-flavoured Markdown, sanitized as a README is, its relative links leading to the branch's files; empty once it is deleted, or where the installation renders no Markdown."
@@ -80,6 +106,8 @@ type ChatMessage {
   askedAgent: PrincipalRef
   "The artifact it names, which the conversation draws as a card that opens it; null for none, and once the artifact is deleted."
   artifact: ChatArtifact
+  "The review that sent it as its reply to the thread; null for a message posted on its own, for a review's comment, whose thread carries the review instead, and once the review is gone."
+  reviewID: ID
   "Counts its changes from 1: an edit or a deletion names it as expectedVersion to refuse one made meanwhile."
   version: Int!
 }
@@ -158,7 +186,7 @@ extend type Mutation {
   editChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
   "Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes messages.post for the viewer's own and messages.moderate for another's. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
   deleteChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
-  "Resolves one of the threads of a branch's chat, or opens it again when resolved is false, and answers it; takes messages.post for a thread the viewer started and messages.moderate for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
+  "Resolves one of the threads of a branch's chat, or opens it again when resolved is false, and answers it; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
   resolveChatThread(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
 }
 
@@ -168,7 +196,7 @@ type Subscription {
 }
 
 # An issue's comments are a chat of its own, whose threads point at no file
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "Comments").
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "Comments").
 extend type Issue {
   "A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. first is 1 to 100."
   chat(first: Int! = 30, after: String): ChatPage! @visitor

@@ -17,8 +17,9 @@ import (
 )
 
 // Prepare makes env's namespace when it is missing, labelled as the installation's and the environment's and with its
-// target's labels, or uses the one that is there as it is, unless another environment's label says it is that one's (deliverer.Target). A kubeconfig that
-// may not make a missing namespace fails the delivery, saying so.
+// target's labels, or uses the one that is there when Cobranch made it for env, or an operator handed it over, as its
+// labels say, refusing any other (deliverer.Target). An identity that may not make a missing namespace, or read one
+// that is there, fails the delivery, saying so.
 func (t *Target) Prepare(ctx context.Context, env deliverer.Environment) (err error) {
 	ctx, span := tracer.Start(ctx, "remote.Target.Prepare", envAttrs(env))
 	defer span.End()
@@ -27,23 +28,34 @@ func (t *Target) Prepare(ctx context.Context, env deliverer.Environment) (err er
 	existing, err := namespaces.Get(ctx, env.Namespace, metav1.GetOptions{})
 	switch {
 	case err == nil:
-		if owner, ok := existing.Labels[cluster.EnvironmentLabel]; ok && owner != env.ID.String() {
-			return fmt.Errorf("%w: namespace %s is another environment's", deliverer.ErrRefused, env.Namespace)
+		if refusal := t.owner(env).Refusal(env.Namespace, existing.Labels); refusal != "" {
+			return fmt.Errorf("%w: %s", deliverer.ErrRefused, refusal)
 		}
 		return nil
 	case !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err):
 		return fmt.Errorf("reading namespace %s: %w", env.Namespace, err)
 	}
-	// Missing, or the kubeconfig may not read namespaces: making it tells which.
+	unreadable := apierrors.IsForbidden(err)
+	// Missing, or the identity may not read namespaces: making it tells which.
 	_, err = namespaces.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: env.Namespace, Labels: t.labels(env)}},
 		metav1.CreateOptions{FieldManager: cluster.FieldManager})
 	switch {
-	case err == nil, apierrors.IsAlreadyExists(err):
+	case err == nil:
 		return nil
+	case apierrors.IsAlreadyExists(err):
+		return fmt.Errorf("%w: namespace %s is there, and the delivery's credentials may not read it to tell whether Cobranch made it",
+			deliverer.ErrRefused, env.Namespace)
+	case apierrors.IsForbidden(err) && unreadable:
+		return fmt.Errorf("%w: the delivery's credentials may neither read namespace %s nor make it", deliverer.ErrRefused, env.Namespace)
 	case apierrors.IsForbidden(err):
-		return fmt.Errorf("%w: namespace %s is missing, and the kubeconfig may not make it", deliverer.ErrRefused, env.Namespace)
+		return fmt.Errorf("%w: namespace %s is missing, and the delivery's credentials may not make it", deliverer.ErrRefused, env.Namespace)
 	}
 	return fmt.Errorf("creating namespace %s: %w", env.Namespace, err)
+}
+
+// owner is env as the labels of its namespace name it: this installation's environment.
+func (t *Target) owner(env deliverer.Environment) cluster.Owner {
+	return cluster.Owner{Installation: t.installation, Environment: env.ID.String()}
 }
 
 // labels are the labels of the namespace Prepare makes for env: its target's, then Cobranch's own, which say whose it
@@ -58,13 +70,13 @@ func (t *Target) labels(env deliverer.Environment) map[string]string {
 	return labels
 }
 
-// Release deletes env's namespace if Cobranch made it, and answers whether it is gone, or was never Cobranch's
-// (deliverer.Target).
+// Release deletes env's namespace if Cobranch made it for env, or an operator handed it over, and answers whether it
+// is gone, or was never env's (deliverer.Target).
 func (t *Target) Release(ctx context.Context, env deliverer.Environment) (_ bool, err error) {
 	ctx, span := tracer.Start(ctx, "remote.Target.Release", envAttrs(env))
 	defer span.End()
 	defer func() { record(span, err) }()
-	gone, err := cluster.Release(ctx, t.client.CoreV1().Namespaces(), env.Namespace, env.ID.String())
+	gone, err := cluster.Release(ctx, t.client.CoreV1().Namespaces(), env.Namespace, t.owner(env))
 	if err != nil {
 		return false, fmt.Errorf("releasing namespace %s: %w", env.Namespace, err)
 	}

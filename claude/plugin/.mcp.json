@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "cobranch": {
+      "type": "http",
+      "url": "https://cobranch.app/mcp"
+    }
+  }
+}

@@ -3,13 +3,16 @@ package graphql
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/jobs"
 )
@@ -27,16 +30,21 @@ type Run struct {
 	Attempt    int           `json:"attempt"`
 	RerunOf    *int          `json:"rerunOf,omitempty"`
 	Definition *Job          `json:"definition"`
+	Candidate  *CandidateRef `json:"candidate,omitempty"`
 	TaskNumber *int          `json:"taskNumber,omitempty"`
-	State      RunState      `json:"state"`
-	Reason     string        `json:"reason"`
-	StartedBy  *PrincipalRef `json:"startedBy,omitempty"`
-	CausedBy   *Actor        `json:"causedBy,omitempty"`
-	QueuedAt   time.Time     `json:"queuedAt"`
-	StartedAt  *time.Time    `json:"startedAt,omitempty"`
-	EndedAt    *time.Time    `json:"endedAt,omitempty"`
-	Version    int           `json:"version"`
-	repoID     uuid.UUID
+	// IDTokensIssued and IDTokenAudiences are how many ID tokens it was issued, and for whom.
+	IDTokensIssued   int           `json:"idTokensIssued"`
+	IDTokenAudiences []string      `json:"idTokenAudiences,omitempty"`
+	State            RunState      `json:"state"`
+	Reason           string        `json:"reason"`
+	StartProblem     *StartProblem `json:"startProblem,omitempty"`
+	StartedBy        *PrincipalRef `json:"startedBy,omitempty"`
+	CausedBy         *Actor        `json:"causedBy,omitempty"`
+	QueuedAt         time.Time     `json:"queuedAt"`
+	StartedAt        *time.Time    `json:"startedAt,omitempty"`
+	EndedAt          *time.Time    `json:"endedAt,omitempty"`
+	Version          int           `json:"version"`
+	repoID           uuid.UUID
 }
 
 // run is r as the API shows it.
@@ -47,8 +55,9 @@ func run(r code.Run) (*Run, error) {
 	}
 	out := &Run{ID: r.ID.String(), Number: int(r.Number), Job: commitPrincipal(&r.Job), Sha: r.SHA, Ref: r.Ref,
 		Trigger: trigger(r.Trigger), Definition: def, State: RunState(strings.ToUpper(string(r.State))), Reason: r.Reason,
-		StartedBy: commitPrincipal(r.StartedBy), CausedBy: actor(r.CausedBy), QueuedAt: r.QueuedAt.UTC(), StartedAt: utc(r.StartedAt),
-		EndedAt: utc(r.EndedAt), Version: int(r.Version), repoID: r.RepoID}
+		StartProblem: startProblem(r.StartProblem),
+		StartedBy:    commitPrincipal(r.StartedBy), CausedBy: actor(r.CausedBy), QueuedAt: r.QueuedAt.UTC(), StartedAt: utc(r.StartedAt),
+		EndedAt: utc(r.EndedAt), IDTokensIssued: int(r.IDTokensIssued), IDTokenAudiences: r.IDTokenAudiences, Version: int(r.Version), repoID: r.RepoID}
 	if r.CauseRun != 0 {
 		cause := int(r.CauseRun)
 		out.CauseRun = &cause
@@ -61,6 +70,9 @@ func run(r code.Run) (*Run, error) {
 	if r.TaskNumber != 0 {
 		task := int(r.TaskNumber)
 		out.TaskNumber = &task
+	}
+	if c := r.Trigger.Candidate; c != nil {
+		out.Candidate = &CandidateRef{Number: int(c.Number), Branch: c.Branch}
 	}
 	return out, nil
 }
@@ -101,7 +113,24 @@ func eventInput(name string, branch *string, data any) (code.EventInput, error) 
 // job is j as the API shows it: its triggers, pod spec and secrets as JSON objects.
 func job(j jobs.Job) (*Job, error) {
 	out := &Job{Name: j.Name, Kind: string(j.Kind()), Permissions: j.Permissions, Checkout: j.Checkout,
-		Script: nonEmpty(j.Script), Image: nonEmpty(j.Image), Queue: nonEmpty(j.Queue)}
+		Script: nonEmpty(j.Script), Image: nonEmpty(j.Image), Queue: nonEmpty(j.Queue),
+		Artifacts: []*JobArtifact{}, Takes: []*JobTakenArtifact{}}
+	for _, a := range j.Artifacts {
+		artifact := &JobArtifact{Name: a.Name, Source: a.Source, SaveOnFailures: a.SaveOnFailures, Required: a.Required}
+		if a.Size != 0 {
+			artifact.SizeBytes = &a.Size
+		}
+		if a.Retention != 0 {
+			artifact.Retention = new(time.Duration(a.Retention).String())
+		}
+		out.Artifacts = append(out.Artifacts, artifact)
+	}
+	for _, t := range j.Takes {
+		out.Takes = append(out.Takes, &JobTakenArtifact{Name: t.Name, Job: t.Job, Target: t.Target, Required: t.Required})
+	}
+	if g := j.Cloud; g != nil && g.Google != nil {
+		out.Cloud = &JobCloud{Google: &JobGoogleCloud{Provider: g.Google.Provider, ServiceAccount: nonEmpty(g.Google.ServiceAccount)}}
+	}
 	if err := object(j.On, &out.On); err != nil {
 		return nil, fmt.Errorf("showing job %s's triggers: %w", j.Name, err)
 	}
@@ -209,4 +238,98 @@ func runSteps(steps []jobs.Step) []*RunStep {
 			StartedAt: utc(s.StartedAt), EndedAt: utc(s.EndedAt)})
 	}
 	return out
+}
+
+// openStream opens a stream for the caller of the subscription ctx belongs to. It answers the stream's context, which
+// ends once the server stops, and the function that closes it. Past the caller's limit of streams, it refuses with
+// RATE_LIMITED.
+func openStream(ctx context.Context) (context.Context, func(), error) {
+	release, err := server.OpenStream(ctx)
+	if errors.Is(err, server.ErrTooManyStreams) {
+		return nil, nil, refuse(ctx, rateLimited, "log_stream.limit", "close one of your streams, or wait for one to end")
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("opening a stream: %w", err)
+	}
+	streamCtx, stop := server.UntilStopping(ctx)
+	return streamCtx, func() {
+		stop()
+		release()
+	}, nil
+}
+
+// shownEvents sends each of a stream's events as show shows it, until the events end or ctx ends, and then closes the
+// stream. An event it can't show ends the stream, and it logs it, naming what the stream follows.
+func shownEvents[E, S any](ctx context.Context, events <-chan E, closeStream func(), show func(E) (S, error), followed string) <-chan S {
+	out := make(chan S)
+	go func() {
+		defer close(out)
+		defer closeStream()
+		for e := range events {
+			shown, err := show(e)
+			if err != nil {
+				slog.ErrorContext(ctx, "Showing a stream's event failed", "error", err, "followed", followed)
+				return
+			}
+			select {
+			case out <- shown:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return out
+}
+
+// streamCursor reads the cursor a subscription carries on after: the lines a client has of each log. Without one, it
+// has none. A cursor no stream sends refuses the subscription with BAD_USER_INPUT.
+func streamCursor(ctx context.Context, after *string) (code.LineCounts, error) {
+	var cursor string
+	if after != nil {
+		cursor = *after
+	}
+	counts, err := code.ParseLineCounts(cursor)
+	if err != nil {
+		return nil, refuse(ctx, badUserInput, "cursor.invalid", "subscribe after the cursor of the last LINES event")
+	}
+	return counts, nil
+}
+
+// runLogEvent is one event of a run's stream as the API shows it.
+func runLogEvent(e code.RunLogEvent) (*RunLogEvent, error) {
+	out := &RunLogEvent{Kind: RunLogEventKind(strings.ToUpper(string(e.Kind)))}
+	switch e.Kind {
+	case code.LogEventState, code.LogEventEnd:
+		r, err := run(e.Run)
+		if err != nil {
+			return nil, err
+		}
+		out.Run = r
+	case code.LogEventSteps:
+		out.Steps = runSteps(e.Steps)
+	case code.LogEventLines:
+		cursor := e.Sent.String()
+		out.Lines, out.Cursor = runLogLines(e.Lines), &cursor
+	default:
+		return nil, fmt.Errorf("a run's stream has no event %q", e.Kind)
+	}
+	return out, nil
+}
+
+// runLogLines are a log's new lines as the API shows them: their text as UTF-8, and their times in UTC.
+func runLogLines(l code.LogLines) *RunLogLines {
+	out := &RunLogLines{Container: l.Container, FromLine: l.FromLine, Lines: make([]string, 0, len(l.Lines)), Times: make([]*time.Time, 0, len(l.Lines))}
+	for _, line := range l.Lines {
+		out.Lines = append(out.Lines, strings.ToValidUTF8(line.Text, "\uFFFD"))
+		out.Times = append(out.Times, utc(&line.At))
+	}
+	return out
+}
+
+// startProblem is a failed start as the API answers it: nil for none.
+func startProblem(p *jobs.StartProblem) *StartProblem {
+	if p == nil {
+		return nil
+	}
+	return &StartProblem{Reason: p.Reason, Since: p.Since.UTC(), AttemptCount: p.AttemptCount, RetryAt: p.RetryAt.UTC(), Stalled: p.Stalled}
 }

@@ -48,6 +48,22 @@ func (r *mutationResolver) UpdateRepository(ctx context.Context, id string, inpu
 	return repository(updatedRepository), nil
 }
 
+// DeleteRepository is the resolver for the deleteRepository field.
+func (r *mutationResolver) DeleteRepository(ctx context.Context, id string) (bool, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return false, err
+	}
+	repoID, err := parseID(ctx, id, "repository")
+	if err != nil {
+		return false, err
+	}
+	if err := r.Repos.Delete(ctx, v.User, repoID); err != nil {
+		return false, fail(ctx, err, "repository", "deleting the repository")
+	}
+	return true, nil
+}
+
 // SetRepositoryVisibility is the resolver for the setRepositoryVisibility field.
 func (r *mutationResolver) SetRepositoryVisibility(ctx context.Context, id string, visibility RepositoryVisibility) (*Repository, error) {
 	v, err := viewer(ctx)

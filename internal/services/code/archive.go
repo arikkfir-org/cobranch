@@ -28,7 +28,7 @@ type ArchiveRequest struct {
 }
 
 // ArchivedBranch is a branch whose ref was removed: out of Git, its record kept
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Live, archived,
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Live, archived,
 // gone"). It keeps the head it was at, that commit when a push recorded it, when it was created and archived, who
 // archived it, nil when no one was recorded or they are gone, why, and its last merge, nil when none was recorded.
 type ArchivedBranch struct {
@@ -47,6 +47,11 @@ type ArchivedBranch struct {
 	// it out.
 	Ahead *int
 	Merge *Merge
+	// Description is what it said of itself, rendered at its head, which only reading one archived branch answers.
+	Description BranchDescription
+	// AutoMergeEnded is why its auto-merge last went off, as it stood when it was archived: merged, for a branch its
+	// auto-merge merged. nil when it never had one on, and for a visitor.
+	AutoMergeEnded *AutoMergeEnded
 }
 
 // Merged reports whether b merged at the head it was archived at.
@@ -99,7 +104,7 @@ type ArchiveError struct {
 }
 
 // TaskAtWork is an agent task that hasn't ended on a live branch: a person's archive names it, and cancels it once they
-// confirm (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Jobs,
+// confirm (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Jobs,
 // environments and tasks"). Number is its number in its organization, Agent its agent's name. A private task shows its
 // title to its assigner alone.
 type TaskAtWork struct {
@@ -134,7 +139,7 @@ const (
 
 // ArchiveBranch archives one of the repository's branches for v, at head, the head they saw, or wherever it is for "",
 // and answers its ID once the Git server recorded a push that removes its ref
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Archiving a
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Archiving a
 // branch"). It takes repo.push, and repo.bypass for a branch the default branch's /cobranch.yaml names. The default
 // branch is never archived. A head the branch has moved from, or a branch that moved while the Git server recorded
 // it, is ErrBranchMoved; for "", a branch that moved meanwhile is read again and archived at its new head, up to
@@ -293,6 +298,13 @@ func (s *Service) ArchivedBranch(ctx context.Context, v Viewer, repoID, id uuid.
 	b, err := s.store.ArchivedBranch(ctx, repoID, id)
 	if err == nil && visiting {
 		err = s.hideUnreached(ctx, repoID, &b)
+	}
+	if err == nil {
+		var head string
+		b.Description, head, err = s.store.ArchivedBranchDescription(ctx, repoID, id)
+		if err == nil {
+			b.Description, err = s.renderDescription(ctx, repoID, b.Description, head, head)
+		}
 	}
 	if err != nil {
 		return ArchivedBranch{}, recordFailure(span, "reading the archived branch", err)

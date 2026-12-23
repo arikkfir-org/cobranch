@@ -1,6 +1,6 @@
 -- Secrets: the outside credentials an organization's settings keep for its repositories, and a repository's for its
 -- own, which jobs receive when their grants allow
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Secrets"). A secret is also a
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Secrets"). A secret is also a
 -- scope of its own, for grants of secret permissions only, and role Secret reader holds secrets.read alone.
 -- +goose Up
 

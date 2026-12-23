@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
@@ -18,6 +19,7 @@ import (
 // Code is what the API needs of the code's service.
 type Code interface {
 	Branches(ctx context.Context, v code.Viewer, repoID uuid.UUID) ([]code.Branch, error)
+	MergeQueue(ctx context.Context, v code.Viewer, repoID uuid.UUID) (code.MergeQueue, error)
 	Branch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.Branch, error)
 	History(ctx context.Context, v code.Viewer, repoID uuid.UUID, q code.HistoryQuery) (code.Page, error)
 	Commit(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string) (code.Commit, code.Push, error)
@@ -25,7 +27,7 @@ type Code interface {
 	DeleteAnnotation(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha, name string, version int64) error
 	Review(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.Review, error)
 	SubmitReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string, in code.ReviewInput) (code.Review, error)
-	RequestReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.AIReview, error)
+	RequestReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, agent string) (code.ReviewTask, error)
 	Merge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, in code.MergeInput) (code.MergeResult, error)
 	ArchiveBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string, cancelTasks bool) (uuid.UUID, error)
 	RestoreBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, name string) (string, error)
@@ -39,16 +41,23 @@ type Code interface {
 	TreeCommits(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.TreeCommits, error)
 	Paths(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref string) (code.Paths, error)
 	Blame(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.FileBlame, error)
+	MarkdownDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, base, head, oldPath, path string) (code.MarkdownDiff, error)
 	File(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.File, error)
 	Runs(ctx context.Context, v code.Viewer, repoID uuid.UUID, q code.RunsQuery) (code.RunPage, error)
 	Run(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
-	RunLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.RunLog, error)
+	RunLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, lines code.LineRange) ([]code.RunLog, error)
+	FollowRunLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, after code.LineCounts) (<-chan code.RunLogEvent, error)
+	DeliveryRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.DeliveryRoot, error)
+	DeliveryLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, lines code.LineRange) ([]code.DeliveryLog, error)
+	FollowDeliveryLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, after code.LineCounts) (<-chan code.DeliveryLogEvent, error)
 	RunSteps(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]jobs.Step, error)
+	RunArtifacts(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.RunArtifact, error)
 	CancelRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	StartRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	Environments(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) ([]code.Environment, error)
 	Environment(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.Environment, error)
 	EnvironmentObjects(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) ([]code.EnvironmentObject, error)
+	EnvironmentReleases(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) ([]code.EnvironmentRelease, error)
 	DeliveryTargets(ctx context.Context, v code.Viewer, repoID uuid.UUID) ([]code.DeliveryTarget, error)
 	Deliveries(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID, kinds []code.DeliveryKind, before int64,
 		limit int) (code.DeliveryPage, error)
@@ -57,15 +66,21 @@ type Code interface {
 	PauseEnvironment(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) (code.Environment, error)
 	ResumeEnvironment(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) (code.Environment, error)
 	StartDelivery(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Delivery, error)
-	BranchDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.Diff, error)
+	BranchDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string, filter code.DiffFilter) (code.Diff, error)
 	BranchDiffCounts(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.DiffCounts, error)
-	ArchivedBranchDiff(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.Diff, error)
+	ArchivedBranchDiff(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, filter code.DiffFilter) (code.Diff, error)
 	ArchivedBranchDiffCounts(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.DiffCounts, error)
 	ArchivedBranchDeliveries(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, kinds []code.DeliveryKind, before int64,
 		limit int) (code.DeliveryPage, error)
-	CommitDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string) (code.Diff, error)
+	CommitDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string, filter code.DiffFilter) (code.Diff, error)
 	Viewed(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) ([]code.ViewedFile, error)
 	UpdateViewed(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, tag string, changes []code.ViewedChange) ([]code.ViewedFile, error)
+	Describe(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64, markdown string) (code.BranchDescription, error)
+	AutoMergeOf(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.AutoMerge, error)
+	EnableAutoMerge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64, method code.MergeMethod) (code.AutoMerge, code.AutoMergeAction, error)
+	DisableAutoMerge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64) error
+	Description(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.BranchDescription, error)
+	ArchivedDescription(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.BranchDescription, error)
 	RerunRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	RunJob(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, job string) (code.Run, error)
 	PostEvent(ctx context.Context, v code.Viewer, repoID uuid.UUID, in code.EventInput) ([]code.Run, error)
@@ -204,7 +219,7 @@ func commitPrincipal(p *code.Principal) *PrincipalRef {
 	if p == nil {
 		return nil
 	}
-	return &PrincipalRef{ID: p.ID.String(), DisplayName: p.DisplayName}
+	return &PrincipalRef{ID: p.ID.String(), DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // actor is who did something, with their kind, as the API shows them; nil for nobody.
@@ -212,7 +227,7 @@ func actor(a *code.Actor) *Actor {
 	if a == nil {
 		return nil
 	}
-	return &Actor{ID: a.ID.String(), DisplayName: a.DisplayName, Kind: a.Kind}
+	return &Actor{ID: a.ID.String(), DisplayName: a.DisplayName, Username: optional(a.Username), Kind: a.Kind}
 }
 
 func person(p code.Person) *Person {
@@ -238,8 +253,9 @@ var reviewStates = map[code.ReviewState]ReviewState{
 	code.ReviewApproved: ReviewStateApproved, code.ReviewChangesRequested: ReviewStateChangesRequested, code.ReviewNeutral: ReviewStateNeutral,
 }
 
-// reviewInput is the review in submits, as the code service takes it.
-func reviewInput(in ReviewInput) code.ReviewInput {
+// reviewInput is the review in submits, as the code service takes it; a reply's thread ID that isn't a UUID names no
+// thread, which is refused (BAD_USER_INPUT, thread.unknown).
+func reviewInput(ctx context.Context, in ReviewInput) (code.ReviewInput, error) {
 	out := code.ReviewInput{State: reviewStateOf(in.State), Body: in.Body, Comments: make([]code.ReviewComment, len(in.Comments))}
 	if in.Branch != nil {
 		out.Branch = *in.Branch
@@ -247,7 +263,14 @@ func reviewInput(in ReviewInput) code.ReviewInput {
 	for i, c := range in.Comments {
 		out.Comments[i] = code.ReviewComment{Anchor: *anchorOf(c.Anchor), Body: c.Body}
 	}
-	return out
+	for _, r := range in.Replies {
+		threadID, err := uuid.Parse(r.ThreadID)
+		if err != nil {
+			return code.ReviewInput{}, refuse(ctx, badUserInput, "thread.unknown", "the branch's chat has no such thread")
+		}
+		out.Replies = append(out.Replies, code.ReviewReply{ThreadID: threadID, Body: r.Body})
+	}
+	return out, nil
 }
 
 // reviewStateOf is the domain's review state that state is.
@@ -262,7 +285,7 @@ func reviewStateOf(state ReviewState) code.ReviewState {
 
 func review(r code.Review) *Review {
 	return &Review{ID: r.ID.String(), Sha: r.SHA, State: reviewStates[r.State], Body: r.Body, HTML: r.HTML, Reviewer: commitPrincipal(r.Reviewer),
-		ByPerson: r.ByPerson, SubmittedAt: r.SubmittedAt.UTC()}
+		ByPerson: r.ReviewerKind == auth.KindUser, ReviewerKind: string(r.ReviewerKind), SubmittedAt: r.SubmittedAt.UTC()}
 }
 
 // annotationStatuses maps the domain's annotation statuses to the schema's, and back.
@@ -320,23 +343,26 @@ func codeRepo(ctx context.Context, repositoryID string) (code.Viewer, uuid.UUID,
 // Branch is one of a repository's live branches as the schema shows it, with the organization and repository it is
 // of, from which its issue and environments resolve.
 type Branch struct {
-	ID            string             `json:"id"`
-	Name          string             `json:"name"`
-	Head          string             `json:"head"`
-	Commit        *Commit            `json:"commit,omitempty"`
-	CreatedAt     time.Time          `json:"createdAt"`
-	UpdatedAt     time.Time          `json:"updatedAt"`
-	Base          *string            `json:"base,omitempty"`
-	Status        *BranchStatus      `json:"status,omitempty"`
-	Checks        []*BranchCheck     `json:"checks"`
-	Ahead         *int               `json:"ahead,omitempty"`
-	Behind        *int               `json:"behind,omitempty"`
-	Requirements  *MergeRequirements `json:"requirements,omitempty"`
-	Merge         *BranchMerge       `json:"merge,omitempty"`
-	SettingsError *string            `json:"settingsError,omitempty"`
-	AIReview      *AIReview          `json:"aiReview,omitempty"`
-	ManualJobs    []string           `json:"manualJobs"`
-	ArchivePolicy *ArchivePolicy     `json:"archivePolicy,omitempty"`
+	ID             string             `json:"id"`
+	Name           string             `json:"name"`
+	Head           string             `json:"head"`
+	Commit         *Commit            `json:"commit,omitempty"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	UpdatedAt      time.Time          `json:"updatedAt"`
+	Base           *string            `json:"base,omitempty"`
+	Status         *BranchStatus      `json:"status,omitempty"`
+	Checks         []*BranchCheck     `json:"checks"`
+	Ahead          *int               `json:"ahead,omitempty"`
+	Behind         *int               `json:"behind,omitempty"`
+	Requirements   *MergeRequirements `json:"requirements,omitempty"`
+	Merge          *BranchMerge       `json:"merge,omitempty"`
+	SettingsError  *string            `json:"settingsError,omitempty"`
+	AIReview       *AIReview          `json:"aiReview,omitempty"`
+	ReviewTasks    []*ReviewTask      `json:"reviewTasks"`
+	ManualJobs     []string           `json:"manualJobs"`
+	ArchivePolicy  *ArchivePolicy     `json:"archivePolicy,omitempty"`
+	AutoMerge      *AutoMerge         `json:"autoMerge,omitempty"`
+	AutoMergeEnded *AutoMergeEnded    `json:"autoMergeEnded,omitempty"`
 
 	orgID, repoID uuid.UUID
 }
@@ -366,6 +392,8 @@ type ArchivedBranch struct {
 	AheadCount *int          `json:"aheadCount,omitempty"`
 	Merged     bool          `json:"merged"`
 	Merge      *BranchMerge  `json:"merge,omitempty"`
+	// AutoMergeEnded is why its auto-merge last went off, as it stood when it was archived.
+	AutoMergeEnded *AutoMergeEnded `json:"autoMergeEnded,omitempty"`
 
 	orgID, repoID uuid.UUID
 }
@@ -389,9 +417,13 @@ func branch(b code.Branch) *Branch {
 		if annotations == nil {
 			annotations = []string{}
 		}
-		out.Requirements = &MergeRequirements{Annotations: annotations, LinearHistory: r.LinearHistory}
+		out.Requirements = &MergeRequirements{Annotations: annotations, LinearHistory: r.LinearHistory, ResolvedThreads: r.ResolvedThreads}
 		if r.Reviews != nil {
-			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, RequiresAIReview: r.Reviews.AI}
+			reviewers := append([]string{}, r.Reviews.Reviewers...)
+			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, Reviewers: reviewers}
+		}
+		if q := r.MergeQueue; q != nil {
+			out.Requirements.MergeQueue = &MergeQueueRequirement{TimeoutSeconds: int(q.Timeout / time.Second)}
 		}
 	}
 	if m := b.Merge; m != nil {
@@ -404,17 +436,102 @@ func branch(b code.Branch) *Branch {
 	if p := b.ArchivePolicy; p != nil {
 		out.ArchivePolicy = &ArchivePolicy{MergedAfterSeconds: seconds(p.MergedAfterSeconds), InactiveAfterSeconds: seconds(p.InactiveAfterSeconds)}
 	}
-	if b.AIReview != nil {
-		out.AIReview = aiReview(*b.AIReview)
+	out.ReviewTasks = make([]*ReviewTask, 0, len(b.ReviewTasks))
+	for _, t := range b.ReviewTasks {
+		out.ReviewTasks = append(out.ReviewTasks, reviewTask(t))
+	}
+	if b.AutoMerge != nil {
+		out.AutoMerge = autoMerge(*b.AutoMerge)
+	}
+	if b.AutoMergeEnded != nil {
+		out.AutoMergeEnded = autoMergeEnded(*b.AutoMergeEnded)
 	}
 	return out
 }
 
-// aiReview is the AI reviewer's task for a branch's head as the API shows it.
-func aiReview(r code.AIReview) *AIReview {
-	out := &AIReview{TaskNumber: int(r.TaskNumber), State: AIReviewState(strings.ToUpper(string(r.State)))}
-	if r.Reason != "" {
-		out.Reason = &r.Reason
+// autoMerge is a branch's auto-merge as the API shows it.
+func autoMerge(am code.AutoMerge) *AutoMerge {
+	holder := am.Holder
+	out := &AutoMerge{Holder: commitPrincipal(&holder), Since: am.Since.UTC(), Version: int(am.Version)}
+	for method, domain := range mergeMethods {
+		if domain == am.Method {
+			out.Method = &method
+		}
+	}
+	if q := am.Queue; q != nil {
+		out.Queue = &QueuePlace{Position: q.Position}
+		if c := q.Candidate; c != nil {
+			out.Queue.Candidate = &QueuedCandidate{Number: int(c.Number), Branch: c.Branch, Commit: c.Commit, Base: c.Base, Since: c.Since.UTC()}
+		}
+	}
+	return out
+}
+
+// mergeQueue is q as the API shows it.
+func mergeQueue(q code.MergeQueue) *MergeQueue {
+	out := &MergeQueue{Branches: make([]*QueuedBranch, 0, len(q.Branches))}
+	for _, b := range q.Branches {
+		holder := b.Holder
+		out.Branches = append(out.Branches, &QueuedBranch{Name: b.Branch, Head: b.Head, Holder: commitPrincipal(&holder), QueuedAt: b.QueuedAt.UTC(),
+			Position: b.Position})
+	}
+	if c := q.Candidate; c != nil {
+		out.Candidate = &QueueCandidate{Number: int(c.Number), Branch: c.Branch, Queued: c.Queued, Head: c.Head, Commit: c.Commit, Base: c.Base,
+			Since: c.Since.UTC(), TimeoutAt: c.TimeoutAt.UTC(), Annotations: mapAll(c.Annotations, annotation)}
+	}
+	return out
+}
+
+// autoMergeEnded is why a branch's auto-merge went off as the API shows it.
+func autoMergeEnded(ended code.AutoMergeEnded) *AutoMergeEnded {
+	out := &AutoMergeEnded{Reason: AutoMergeEndedReason(strings.ToUpper(string(ended.Reason))), At: ended.At.UTC(), By: commitPrincipal(ended.By)}
+	if ended.Head != "" {
+		out.Head = &ended.Head
+	}
+	if ended.Message != "" {
+		out.Message = &ended.Message
+	}
+	if c := ended.Candidate; c != nil {
+		out.Candidate = &EndedCandidate{Number: int(c.Number), Commit: c.Commit}
+	}
+	out.Annotation = nonEmpty(ended.Annotation)
+	return out
+}
+
+// autoMergeVersion is the version of the auto-merge a change names in expected, or absent without it: a refusal for a
+// version below 1.
+func autoMergeVersion(ctx context.Context, expected *int, absent int64) (int64, error) {
+	if expected == nil {
+		return absent, nil
+	}
+	if *expected < 1 {
+		return 0, refuse(ctx, badUserInput, "version.invalid", "expectedVersion is an auto-merge's version, 1 or more")
+	}
+	return int64(*expected), nil
+}
+
+// autoMergeFail is mergeFail for changes of an auto-merge, what: NOT_FOUND for one that is off, CONFLICT for one that
+// changed since it was read.
+func autoMergeFail(ctx context.Context, err error, what string) error {
+	switch {
+	case errors.Is(err, code.ErrAutoMergeOff):
+		return refuse(ctx, notFound, "auto_merge.off", "the branch's auto-merge is off")
+	case errors.Is(err, code.ErrAutoMergeChanged):
+		return refuse(ctx, conflict, "precondition.failed", "the branch's auto-merge changed since it was read: read it again")
+	}
+	var refused *code.MergeError
+	if errors.As(err, &refused) {
+		return refuse(ctx, conflict, refused.Code, refused.Message)
+	}
+	return fail(ctx, err, "branch", what)
+}
+
+// reviewTask is an agent's review task for a branch's head as the API shows it.
+func reviewTask(t code.ReviewTask) *ReviewTask {
+	agent := &PrincipalRef{ID: t.Agent.ID.String(), DisplayName: t.Agent.DisplayName, Username: optional(t.Agent.Username)}
+	out := &ReviewTask{Agent: agent, TaskNumber: int(t.TaskNumber), State: ReviewTaskState(strings.ToUpper(string(t.State)))}
+	if t.Reason != "" {
+		out.Reason = &t.Reason
 	}
 	return out
 }
@@ -462,6 +579,9 @@ func archivedBranch(b code.ArchivedBranch) *ArchivedBranch {
 	if m := b.Merge; m != nil {
 		out.Merge = &BranchMerge{Head: m.Head, By: commitPrincipal(m.By), At: m.At.UTC()}
 	}
+	if b.AutoMergeEnded != nil {
+		out.AutoMergeEnded = autoMergeEnded(*b.AutoMergeEnded)
+	}
 	return out
 }
 
@@ -501,8 +621,10 @@ var branchStatuses = map[code.BranchStatus]BranchStatus{
 
 // checkKinds maps the domain's kinds of checks to the schema's.
 var checkKinds = map[code.CheckKind]BranchCheckKind{
-	code.CheckAnnotation: BranchCheckKindAnnotation, code.CheckLinearHistory: BranchCheckKindLinearHistory, code.CheckApprovals: BranchCheckKindApprovals,
-	code.CheckChangesRequested: BranchCheckKindChangesRequested, code.CheckAI: BranchCheckKindAi, code.CheckUpToDate: BranchCheckKindUpToDate,
+	code.CheckAnnotation: BranchCheckKindAnnotation, code.CheckApprovals: BranchCheckKindApprovals, code.CheckReviewer: BranchCheckKindReviewer,
+	code.CheckThreads: BranchCheckKindThreads,
+	// The kinds Cobranch works out no more, which a branch's stored checks hold until its status is worked out again.
+	"changes_requested": BranchCheckKindChangesRequested, "ai": BranchCheckKindAi,
 }
 
 // check is one of a branch's checks as the API shows it, each field only where its kind has it.
@@ -515,18 +637,30 @@ func check(c code.Check) *BranchCheck {
 			status := annotationStatuses[c.Status]
 			out.Status = &status
 		}
-	case code.CheckChangesRequested:
+	case "changes_requested":
 		out.Name = &c.Name
+	case code.CheckThreads:
+		out.Count = &c.Count
 	case code.CheckApprovals:
 		out.Count, out.Required = &c.Count, &c.Required
-	case code.CheckAI:
-		state := AICheckState(strings.ToUpper(string(c.AI)))
-		out.AiState = &state
+		if c.Reviewer != "" {
+			state := ReviewerState(strings.ToUpper(string(c.Reviewer)))
+			out.ReviewerState = &state
+		}
+	case code.CheckReviewer:
+		out.Name = &c.Name
+		if c.PrincipalID != uuid.Nil {
+			id, kind := c.PrincipalID.String(), string(c.ReviewerKind)
+			out.PrincipalID, out.ReviewerKind = &id, &kind
+			if c.ReviewerKind == auth.KindAgent {
+				out.AgentID = &id
+			}
+		}
+		state := ReviewerState(strings.ToUpper(string(c.Reviewer)))
+		out.ReviewerState = &state
 		if c.Reason != "" {
 			out.Reason = &c.Reason
 		}
-	default:
-		out.Count = &c.Count
 	}
 	return out
 }
@@ -546,6 +680,7 @@ func mergeInput(in *MergeInput) code.MergeInput {
 	if in.Method != nil {
 		out.Method = mergeMethods[*in.Method]
 	}
+	out.SkipQueue = in.SkipQueue != nil && *in.SkipQueue
 	return out
 }
 
@@ -613,4 +748,9 @@ func seconds(wait *int64) *int {
 	}
 	n := int(*wait)
 	return &n
+}
+
+// branchDescription is what a branch says of itself as the schema shows it.
+func branchDescription(d code.BranchDescription) *BranchDescription {
+	return &BranchDescription{Description: d.Markdown, DescriptionHTML: d.HTML, Version: int(d.Version)}
 }

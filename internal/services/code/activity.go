@@ -45,19 +45,24 @@ const (
 )
 
 // Actor is who did something: a principal by its ID, its display name and its kind (user, agent, job, api_key, ...);
-// a principal deleted since keeps its ID, with no name or kind.
+// a principal deleted since keeps its ID, with no name or kind. App is the app a person acted through, which they let
+// act as them; zero for none.
 type Actor struct {
 	ID          uuid.UUID
 	DisplayName string
-	Kind        string
+	// Username is its username; empty for a principal that holds none, such as a job.
+	Username string
+	Kind     string
+	App      auth.OAuthClient
 }
 
 // ActivityDelivery is the delivery an ActivityDelivered ended: its number, what it did, the branch of the environment
-// it delivered to, and how it ended.
+// it delivered to, or the tag it delivered to an environment of tags, and how it ended.
 type ActivityDelivery struct {
 	Number      int64
 	Kind        DeliveryKind
 	Environment string
+	Tag         string
 	State       DeliveryState
 }
 

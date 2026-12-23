@@ -12,15 +12,24 @@ import (
 
 // environment is e as the API shows it.
 func environment(e code.Environment) Environment {
-	out := Environment{Id: e.ID, Target: Principal{Id: e.Target.ID, DisplayName: e.Target.DisplayName}, Branch: e.Branch,
+	out := Environment{Id: e.ID, Target: Principal{Id: e.Target.ID, DisplayName: e.Target.DisplayName}, Branch: optional(e.Branch), Tag: optional(e.Tag),
 		ClusterSecretID: e.ClusterSecretID, ClusterName: optional(e.ClusterName), Namespace: e.Namespace, Url: optional(e.URL),
 		Renders: make([]Render, 0, len(e.Renders)), SyncedAt: utc(e.SyncedAt), Sync: EnvironmentSync(e.Sync),
-		Health: EnvironmentHealth(e.Health), Paused: e.Paused, CreatedAt: e.CreatedAt.UTC(), Version: e.Version}
+		Health: EnvironmentHealth(e.Health), Paused: e.Paused, DryRun: e.DryRun, CreatedAt: e.CreatedAt.UTC(), Version: e.Version}
 	for _, r := range e.Renders {
-		out.Renders = append(out.Renders, Render{Kind: RenderKind(r.Kind), Path: r.Path})
+		render := Render{Kind: RenderKind(r.Kind), Path: r.Path}
+		if r.Chart != nil {
+			render.Chart = &RenderChart{Name: r.Chart.Name, Repository: optional(r.Chart.Repository), Version: r.Chart.Version}
+		}
+		out.Renders = append(out.Renders, render)
 	}
+	out.State, out.FailureReason = EnvironmentState(e.State), optional(e.FailureReason)
+	out.RetryAt, out.ObservedAt = utc(e.RetryAt), utc(e.ObservedAt)
 	if e.Revision != "" {
 		out.Revision = &e.Revision
+	}
+	if c := e.Candidate; c != nil {
+		out.Candidate = &CandidateRef{Number: c.Number, Branch: c.Branch}
 	}
 	if e.Latest != nil {
 		latest := delivery(*e.Latest)
@@ -31,9 +40,9 @@ func environment(e code.Environment) Environment {
 
 // delivery is d as the API shows it.
 func delivery(d code.Delivery) Delivery {
-	out := Delivery{Id: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: d.Target, Branch: d.Branch,
+	out := Delivery{Id: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: d.Target, Branch: optional(d.Branch), Tag: optional(d.Tag),
 		Kind: DeliveryKind(d.Kind), Subject: d.Subject, Trigger: DeliveryTrigger(d.Trigger), Push: d.PushID, State: DeliveryState(d.State),
-		Reason: d.Reason, StartedBy: principal(d.StartedBy), QueuedAt: d.QueuedAt.UTC(), StartedAt: utc(d.StartedAt),
+		Reason: d.Reason, StartProblem: startProblem(d.StartProblem), DryRun: d.DryRun, StartedBy: principal(d.StartedBy), QueuedAt: d.QueuedAt.UTC(), StartedAt: utc(d.StartedAt),
 		EndedAt: utc(d.EndedAt), Version: d.Version}
 	if d.SHA != "" {
 		out.Sha = &d.SHA
@@ -44,7 +53,7 @@ func delivery(d code.Delivery) Delivery {
 // environmentObject is o as the API shows it.
 func environmentObject(o code.EnvironmentObject) EnvironmentObject {
 	out := EnvironmentObject{Group: optional(o.Group), Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
-		Health: EnvironmentHealth(o.Health), Message: o.Message, Readiness: optional(o.Ready), CreatedAt: utc(o.CreatedAt)}
+		Health: EnvironmentHealth(o.Health), Message: o.Message, Readiness: optional(o.Ready), CreatedAt: utc(o.CreatedAt), Root: optional(o.Root)}
 	if o.DeliveryNumber != 0 {
 		out.Delivery = &o.DeliveryNumber
 	}
@@ -53,8 +62,8 @@ func environmentObject(o code.EnvironmentObject) EnvironmentObject {
 
 // deliveryTarget is t as the API shows it.
 func deliveryTarget(t code.DeliveryTarget) DeliveryTarget {
-	return DeliveryTarget{Name: t.Name, Branches: t.Branches, ClusterSecretID: t.ClusterSecretID, ClusterName: optional(t.ClusterName),
-		Namespace: t.Namespace, Url: optional(t.URL)}
+	return DeliveryTarget{Name: t.Name, Branches: nonNil(t.Branches), Tags: nonNil(t.Tags), ReachableFrom: optional(t.ReachableFrom),
+		ClusterSecretID: t.ClusterSecretID, ClusterName: optional(t.ClusterName), Namespace: t.Namespace, Url: optional(t.URL)}
 }
 
 // taggedEnvironment is e as the API shows it, with its ETag, which digests how it reads: its newest delivery, its
@@ -356,8 +365,8 @@ func (a api) StartDelivery(ctx context.Context, req StartDeliveryRequestObject) 
 	return StartDelivery202JSONResponse{Body: body, Headers: headers}, nil
 }
 
-// UploadManifests keeps a delivery's render, which its render pod uploads with the delivery's own token, and names it
-// in Location. It reads one byte past the most a render may be, so that a larger one is refused as such.
+// UploadManifests keeps the render of one of a delivery's roots, which its pod uploads with the delivery's own
+// token, and names it in Location. It reads one byte past the most a render may be, so that a larger one is refused as such.
 func (a api) UploadManifests(ctx context.Context, req UploadManifestsRequestObject) (UploadManifestsResponseObject, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -371,7 +380,11 @@ func (a api) UploadManifests(ctx context.Context, req UploadManifestsRequestObje
 	if err != nil {
 		return nil, refuse(http.StatusBadRequest, "request.invalid", "Reading the render failed: "+err.Error())
 	}
-	if err := a.code.UploadRender(ctx, v, repo.ID, req.Number, manifests); err != nil {
+	root := ""
+	if req.Params.Root != nil {
+		root = *req.Params.Root
+	}
+	if err := a.code.UploadRender(ctx, v, repo.ID, req.Number, root, manifests); err != nil {
 		return nil, fail(err, "delivery")
 	}
 	location := deliveryLocation(req.Org, req.Repo, req.Number) + "/manifests"

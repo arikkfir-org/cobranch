@@ -13,7 +13,7 @@ var (
 	RepositoryPermissions = []string{
 		"repo.read", "repo.push", "repo.merge", "repo.bypass", "repo.manage", "repo.mirrors.manage",
 		"annotations.write", "annotations.delete_any", "reviews.submit", "messages.post", "messages.moderate", "jobs.run",
-		"secrets.manage", "secrets.read", "delivery.run",
+		"secrets.manage", "secrets.read", "delivery.run", "webhooks.manage",
 		"artifacts.create", "artifacts.list", "artifacts.read", "artifacts.write", "artifacts.manage", "issues.read",
 	}
 	// SecretPermissions are the repository permissions a grant on one secret may give.
@@ -25,7 +25,7 @@ var (
 	// everyone holds on their own.
 	PersonPermissions = []string{"artifacts.list", "artifacts.read"}
 	// VisitorPermissions are the permissions anyone holds through Anonymous's grants, whatever Anonymous is granted:
-	// reading alone (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md, "The
+	// reading alone (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.mdx, "The
 	// clamp").
 	VisitorPermissions = []string{"org.view", "repo.read", "issues.read", "artifacts.list", "artifacts.read"}
 )

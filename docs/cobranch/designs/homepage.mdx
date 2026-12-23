@@ -1,0 +1,175 @@
+---
+title: The homepage
+description: "The root of an installation becomes a page for everyone, signed in or not."
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Agreed 2026-12-06" variant="success" /> · Builds on [public access](./public-access.mdx) · Reads through [the authorizer](./principals-and-permissions.mdx) · Two slices
+
+The root of an installation becomes a page for everyone, signed in or not: the repositories you belong to first, then the public ones, each group with the most recently pushed on top. Today the root sends a member to one organization and asks everyone else to sign in, so a public repository is found only by someone who already knows its address.
+
+## Who sees what
+
+<Flow
+  id="fig-viewers"
+  title="One page at the root for everyone: what you belong to first, then what is public"
+  label="Three kinds of viewer open the root. A signed-out visitor sees a short introduction with Sign in, then the public repositories. A signed-in person who belongs nowhere sees the public repositories, with a way to create or join an organization. A member sees their own repositories first, then the public ones they do not belong to. Where the installation does not allow public access, a signed-out visitor is asked to sign in, as today."
+  nodes={[
+      { id: 'v', x: 16, y: 16, w: 200, h: 64, title: 'Signed out', lines: ['a visitor'] },
+      { id: 'n', x: 16, y: 112, w: 200, h: 64, title: 'Signed in, member of nothing', lines: ['a visitor with a name'] },
+      { id: 'm', x: 16, y: 208, w: 200, h: 64, title: 'A member', lines: ['of organizations', 'or repositories'], tone: 'accent' },
+      { id: 'vi', x: 290, y: 16, w: 210, h: 64, title: 'Introduction', lines: ['what Cobranch is, Sign in'] },
+      { id: 'ni', x: 290, y: 112, w: 210, h: 64, title: 'Get started', lines: ['create or ask to join', 'an organization'] },
+      { id: 'mi', x: 290, y: 208, w: 210, h: 64, title: 'Your repositories', lines: ['every one you may read', 'through a grant of your own'], tone: 'accent' },
+      { id: 'p', x: 560, y: 96, w: 184, h: 96, title: 'Public repositories', lines: ['of public organizations,', 'without those already', 'listed as yours'], tone: 'success' },
+    ]}
+  edges={[
+      { from: 'v', to: 'vi' },
+      { from: 'n', to: 'ni' },
+      { from: 'm', to: 'mi' },
+      { points: [[500, 48], [652, 48], [652, 96]] },
+      { points: [[500, 144], [560, 144]] },
+      { points: [[500, 240], [652, 240], [652, 192]] },
+    ]}
+>
+  A signed-in person who is not a member reads exactly what a visitor reads, as everywhere else in Cobranch.
+</Flow>
+
+- **One address, three viewers.** The root shows the same page to everyone; what differs is the first block and which repositories fill it.
+- **Members first.** "Your repositories" lists every repository you read through a grant of your own: one in an organization you belong to, or one you were added to alone.
+- **Then what is public.** Public repositories of public organizations that hold at least one push, without those already listed as yours.
+- **Never more than a visitor reads.** A row shows the organization and repository names, the description, the visibility tag and the latest push. No spend, no settings, no members, no counts of private things.
+- **Public access off.** A signed-out visitor is asked to sign in, as today; a member sees only "Your repositories".
+
+## The order
+
+<Flow
+  id="fig-ranking"
+  title="The order: yours before public, and within each, the most recently pushed first"
+  label="Every repository the viewer may read falls in one of two groups. Yours: the viewer holds repo.read through a grant of their own, in an organization they belong to or on the repository itself. Public: a public repository of a public organization that is not already in the first group. Each group is ordered by its latest push, newest first, then by organization slug and repository slug; one of yours never pushed to sorts last, and public lists none."
+  nodes={[
+      { id: 'r', x: 16, y: 76, w: 180, h: 64, title: 'A repository', lines: ['the viewer may read'] },
+      { id: 'q', kind: 'decision', x: 250, y: 76, w: 200, h: 64, title: 'A grant of your own?' },
+      { id: 'y', x: 520, y: 16, w: 224, h: 64, title: '1 · Your repositories', lines: ['newest push first'], tone: 'accent' },
+      { id: 'p', x: 520, y: 136, w: 224, h: 64, title: '2 · Public repositories', lines: ['newest push first'], tone: 'success' },
+    ]}
+  edges={[
+      { from: 'r', to: 'q' },
+      { points: [[350, 76], [350, 48], [520, 48]], label: 'yes', label_at: [430, 40] },
+      { points: [[350, 140], [350, 168], [520, 168]], label: 'no, it is public', label_at: [434, 186] },
+    ]}
+>
+  No stars, follows or tuned scores: the order is one a person can predict, and it needs nothing Cobranch does not already store.
+</Flow>
+
+| Rule                                          | Why                                                                                       |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Yours before public                           | What you work on is what you most likely came for                                         |
+| Newest push first, within each group          | Active projects are the ones worth opening; it is a fact Cobranch already stores          |
+| Then by organization slug and repository slug | A stable order for repositories pushed to at one moment, and for your own never pushed to |
+
+## The screen
+
+<Flow
+  id="fig-screen"
+  title="The screen: a list, not a dashboard"
+  label="The home page under the top bar. For a signed-out visitor, a one-line introduction, with Sign in in the top bar. Then the section Your repositories, shown only when the viewer has any: rows of organization slash repository, description, visibility tag and when it was last pushed. Then the section Public repositories with the same rows and a Show more button."
+  groups={[
+      { x: 8, y: 8, w: 744, h: 332, label: 'cobranch.app/' },
+      { x: 24, y: 104, w: 712, h: 104, label: 'Your repositories', tone: 'accent' },
+      { x: 24, y: 220, w: 712, h: 108, label: 'Public repositories', tone: 'success' },
+    ]}
+  nodes={[
+      { id: 'top', x: 24, y: 36, w: 712, h: 24, title: 'Top bar: Home · Sign in or your avatar' },
+      { id: 'intro', x: 24, y: 68, w: 712, h: 28, title: 'Signed out only: “Cobranch hosts code, CI, delivery and review in one place.”' },
+      { id: 'y1', x: 40, y: 132, w: 680, h: 28, title: 'acme / api · The public API · Private · pushed 2 hours ago' },
+      { id: 'y2', x: 40, y: 168, w: 680, h: 28, title: 'acme / website · Marketing site · Public · pushed yesterday' },
+      { id: 'p1', x: 40, y: 248, w: 680, h: 28, title: 'cobranch / website · cobranch.dev · Public · pushed 3 days ago' },
+      { id: 'more', kind: 'pill', x: 320, y: 288, w: 120, h: 28, title: 'Show more' },
+    ]}
+>
+  A sketch of the layout; the Figma screens are the source for how it looks.
+</Flow>
+
+- **Signed out:** one line saying what Cobranch is, under the top bar's Sign in. No marketing page: cobranch.dev is that.
+- **Signed in, member of nothing:** the links to create or ask to join an organization (today's welcome page, which stays at `/new`), above the public repositories.
+- **Nothing to show:** an empty state per group; a signed-out visitor of an installation with nothing public is asked to sign in.
+- **12 rows per group**, then Show more.
+- **A row** names the repository as `organization/repository`, each part a link to its page, over its description, with its visibility tag and its last push.
+- **The shell** is every page's: a member keeps the sidebar of the organization they opened last, a viewer in none has the link to create or join one there, and a signed-out visitor has the mark alone.
+- **In Figma:** Home · Visitor, Home · Member, Home · Member of nothing and Home · Empty, light and dark, on the [design system](./design-system.mdx)'s Screens page.
+- **Getting here:** the Cobranch mark, at the top of the sidebar, opens the root. A member who opens the root lands here rather than in the organization they last used; the organization switcher is unchanged.
+
+## The read
+
+<Sequence
+  id="fig-read"
+  title="One read: the Console asks for the home list, and the API answers both groups"
+  label="The Console opens the root and asks the REST API for the home list, with or without a session. The API finds who the viewer is. For a signed-in viewer it asks the authorizer which repositories they read through their own grants, and reads those from PostgreSQL. It then reads a page of public repositories of public organizations, leaving out the ones already listed. It answers both groups, each with a cursor for more."
+  number
+  width={760}
+  actors={[
+      { id: 'c', name: 'Console' },
+      { id: 'a', name: 'REST API', tone: 'accent' },
+      { id: 'z', name: 'Authorizer' },
+      { id: 'db', name: 'PostgreSQL' },
+    ]}
+  steps={[
+      { from: 'c', to: 'a', text: '`GET /v1/home`, with or without a session', wrap: 220 },
+      { from: 'a', to: 'z', text: 'signed in: the repositories the viewer reads, by organization', wrap: 220 },
+      { from: 'a', to: 'db', text: 'those repositories, with their organization and latest push', wrap: 240 },
+      { from: 'a', to: 'db', text: 'a page of public repositories of public organizations', wrap: 240 },
+      { from: 'a', to: 'c', text: '`yours` and `public`, each with a cursor', reply: true },
+      { note: 'The public read names only public rows and only what a visitor already reads of them: organization and repository names, slugs, description, latest push.', over: ['a', 'db'], tone: 'accent' },
+    ]}
+>
+  A signed-out request counts against the visitor limits like any other; the page answers nothing where public access is off.
+</Sequence>
+
+- **`GET /v1/home`**, open to visitors, answers `yours` and `public`: lists of `{organization: {slug, name}, repository: {slug, name, description, visibility}, pushedAt}`, each with an opaque cursor (`?yoursAfter=`, `?publicAfter=`). GraphQL gets the same as `home`.
+- **Yours** goes through the authorizer, organization by organization, as the repositories list does today: no new way to read grants.
+- **Public** is the one read that spans organizations. It selects only rows whose organization and repository are both public, and only the columns above, so it reads nothing a visitor could not read by opening each organization in turn.
+- **Limits:** a signed-out request draws from the visitor's per-address limit like any other request.
+- **As the other reads:** it answers an `ETag` and takes `If-None-Match`; a value that isn't a cursor of that group is 400 `cursor.invalid`; a cursor isn't signed, since it only names where a page starts among rows the viewer reads anyway. REST also answers `Link`: each group's next page, `rel="next"`, titled `yours` or `public`.
+- **API keys:** a key gets an empty `yours`, which follows a person's memberships, and the public group.
+
+## Decisions
+
+| #  | Decision                                                                                                     | Rejected                                                                                                |
+| -- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| H1 | The root is the home for everyone                                                                            | A separate `/explore`: two pages where one does, and the root would still dead-end for visitors         |
+| H2 | Order by membership, then latest push                                                                        | Stars, follows, trending or personal scores: each needs new data and new features nobody asked for      |
+| H3 | Repositories only                                                                                            | Organizations, people, activity feeds, search (search is its own discussion)                            |
+| H4 | One endpoint for the page                                                                                    | Having the Console call every organization: a visitor has no list of organizations to start from        |
+| H5 | Paging, 12 per group                                                                                         | An endless list: the page must stay cheap for an anonymous request                                      |
+| H6 | The public group leaves out repositories never pushed to (a repository can't be archived, only its branches) | Showing them last: an empty project is no recommendation. Your own still show under yours, empty or not |
+
+## Security and failure modes
+
+| What could go wrong                          | What holds it                                                                                                                                                                                                                                  |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The public read returns a private repository | Its one query keeps to rows whose `repositories.public` and `organizations.public` are both true, of organizations not being deleted, and selects only the row's columns; tests on PostgreSQL and through both APIs fail a row or a field more |
+| A `public` column is stale                   | The triggers of [public access](./public-access.mdx#three-layers) keep both columns with the grants and the installation's setting, in the transaction that changes them                                                                       |
+| Public access is turned off                  | Both columns turn false, so the public group is empty on the next request; a signed-out request gets 401, and a member still gets their own                                                                                                    |
+| A member sees another's private repository   | Yours asks the authorizer per organization for what the viewer's own grants read; a visitor has no grants of their own                                                                                                                         |
+| An anonymous caller reads the list in a loop | The visitor's per-address limit, as for every visitor's read                                                                                                                                                                                   |
+| A hand-written cursor                        | It only names where a page starts among rows the viewer reads anyway, so it isn't signed; a value that isn't a cursor of its group is refused                                                                                                  |
+
+## Rollout
+
+No migration and no setting. The endpoint ships first and nothing calls it until the Console's page does; each slice is reverted by reverting its pull request. No manual step.
+
+## Slices
+
+| Slice             | What it delivers                                                                                                                                                                                         |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 · The home list | `GET /v1/home` and GraphQL `home`, with the cross-organization public read, tests that a visitor and a non-member get only public rows, and that a member's private repositories show only to them       |
+| 2 · The home page | The Figma screens (visitor, member, member of nothing, empty; light and dark), then the Console page at the root, the top bar's link to it, and the router no longer sending a member to an organization |
+
+## Open questions
+
+None: the owner decided the one there was, as H6.
+
+Cobranch is a Kfirs project, created by Arik Kfir.

@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -26,6 +27,7 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/live"
 	"cobranch.dev/internal/services/mirrors"
@@ -33,7 +35,9 @@ import (
 	"cobranch.dev/internal/services/overview"
 	"cobranch.dev/internal/services/publication"
 	"cobranch.dev/internal/services/repos"
+	"cobranch.dev/internal/services/reviewers"
 	"cobranch.dev/internal/services/secrets"
+	"cobranch.dev/internal/services/webhooks"
 	"cobranch.dev/internal/system/buildinfo"
 	"cobranch.dev/internal/system/config"
 	"cobranch.dev/internal/system/telemetry"
@@ -59,8 +63,9 @@ type api struct {
 }
 
 // services are the domain's services an API serves: sign-in's for the viewer's sessions, the organizations', the
-// repositories', their code's, their branches' chats, the organizations' agents, their secrets, the repositories'
-// mirrors, publication checks and artifacts, the organizations' figures and the installation's administration.
+// repositories', their code's, their branches' chats, the organizations' agents, their secrets, webhooks and
+// reviewers, the repositories' mirrors, publication checks and artifacts, the organizations' figures and the
+// installation's administration.
 type services struct {
 	sessions       *auth.Service
 	organizations  *orgs.Service
@@ -70,11 +75,21 @@ type services struct {
 	chats          *chats.Service
 	agents         *agents.Service
 	secrets        *secrets.Service
+	webhooks       *webhooks.Service
+	reviewers      *reviewers.Service
 	mirrors        *mirrors.Service
 	publication    *publication.Service
 	artifacts      *artifacts.Service
 	overview       *overview.Service
+	idTokens       *idtokens.Service
 	administration *admin.Service
+	// gitURL is the Git server's public URL, under which the REST API names each Git credential's repository; nil
+	// makes none.
+	gitURL *url.URL
+	// consoleURL and gitSSHURL are where the Console and the Git server over SSH answer, which the REST API names as
+	// the installation's; nil and empty name none.
+	consoleURL *url.URL
+	gitSSHURL  string
 }
 
 func console(u config.URLs) config.URL    { return u.Console }
@@ -84,12 +99,14 @@ var (
 	// restServer serves the REST API, at every path but the health endpoints: an unknown one answers a problem.
 	restServer = api{workload: "rest-server", pattern: "/", pages: console, follows: true, servesLogs: true, handler: func(version, _ string, s services) http.Handler {
 		return rest.NewHandler(version, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.mirrors, s.publication,
-			s.artifacts, s.overview)
+			s.artifacts, s.overview, rest.WithIDTokens(s.idTokens), rest.WithWebhooks(s.webhooks),
+			rest.WithReviewers(s.reviewers), rest.WithGitURL(s.gitURL), rest.WithConsoleURL(s.consoleURL), rest.WithGitSSHURL(s.gitSSHURL))
 	}}
 	// graphqlServer serves GraphQL at the root path alone. Like every workload, it serves as if it were alone: the
 	// operator mounts it at a host or at a path prefix that the route strips.
 	graphqlServer = api{workload: "graphql-server", pattern: "/{$}", pages: console, follows: true, servesLogs: true, handler: func(version, pages string, s services) http.Handler {
-		return graphql.NewHandler(version, pages, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.mirrors, s.publication, s.artifacts, s.overview)
+		return graphql.NewHandler(version, pages, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.mirrors, s.publication, s.artifacts, s.overview,
+			graphql.WithWebhooks(s.webhooks), graphql.WithReviewers(s.reviewers))
 	}}
 	// adminServer serves the Admin API, which the Back-office's pages call, at every path but the health endpoints.
 	adminServer = api{workload: "admin-server", pattern: "/", pages: backOffice, handler: func(version, _ string, s services) http.Handler {
@@ -138,7 +155,8 @@ func runServer(ctx context.Context, logs io.Writer, a api) error {
 	}
 	pagesOrigin := a.pages(cfg.URLs).Origin()
 	handler := server.AllowOrigin([]string{pagesOrigin}, server.Handler(a.pattern,
-		server.Authenticate(cookie.Name, domain.sessions, pagesOrigin, server.LimitVisitors(visitorLimits(cfg.Visitors), a.handler(version, pagesOrigin, domain))),
+		server.Authenticate(cookie.Name, domain.sessions, pagesOrigin, server.LimitVisitors(visitorLimits(cfg.Visitors),
+			server.LimitStreams(server.NewStreamLimits(streamsPerCaller), a.handler(version, pagesOrigin, domain)))),
 		map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool)}))
 	slog.InfoContext(ctx, "Starting the server", "schemaVersion", schema.Version(), "sessionCookie", cookie.Name)
 	if err := server.Serve(ctx, ln, handler, cfg.ShutdownTimeout); err != nil {
@@ -146,6 +164,9 @@ func runServer(ctx context.Context, logs io.Writer, a api) error {
 	}
 	return nil
 }
+
+// streamsPerCaller is how many streams a caller holds open at once on one replica, such as a running job's log.
+const streamsPerCaller = 10
 
 // visitorLimits are the limits v sets on what a visitor asks of the server, by their address.
 func visitorLimits(v config.Visitors) *server.VisitorLimits {
@@ -169,31 +190,39 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 		return services{}, nil, fmt.Errorf("configuring: %w", err)
 	}
 	quotas := limitsService(pool, cfg.Limits)
-	renderer := markdown.New(cfg.Console.URL, cfg.REST.URL)
-	codeService := code.NewService(postgres.NewCodeStore(pool), objects(cfg), renderer, authorizer)
+	renderer := markdown.New(cfg.Console.URL, cfg.REST.URL).WithMentions(postgres.NewMentionStore(pool))
+	idTokens := idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).WithIssuers(publicURL(cfg.REST))
+	administration.SetIDTokenKeys(idTokens)
+	administration.SetModelCatalog(modelCatalogService(cfg.ModelCatalogURL, pool))
+	codeService := code.NewService(postgres.NewCodeStore(pool), objects(cfg), renderer, authorizer).WithIDTokens(idTokens)
 	closeLogs := func() {}
 	if a.servesLogs {
-		if closeLogs, err = withRunLogs(ctx, codeService, cfg.RunLogs, pool); err != nil {
+		if closeLogs, err = withRunLogs(ctx, codeService, cfg.RunLogs, pool, quotas); err != nil {
 			return services{}, nil, err
 		}
 	}
 	chatHub, orgHub, changeHub := hubs(ctx, a, pool)
 	codeService.WithNotifier(changeHub)
 	agentStore := postgres.NewAgentStore(pool)
-	agentService := agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changeHub)
+	agentService := agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changeHub).WithMarkdown(renderer)
 	mirrorStore := postgres.NewMirrorStore(pool)
 	publicationService := publication.NewService(postgres.NewPublicationStore(pool), authorizer).WithNotifier(changeHub)
 	return services{sessions: authService, organizations: orgs.NewService(orgStore, authorizer).WithLimits(quotas).WithNotifier(orgHub).WithChanges(changeHub).
 		WithChecks(publicationService),
-		repositories: repos.NewService(postgres.NewRepoStore(pool), authorizer).WithLimits(quotas).WithNotifier(changeHub).WithChecks(publicationService), code: codeService,
+		repositories: repos.NewService(postgres.NewRepoStore(pool), authorizer).WithLimits(quotas).WithNotifier(changeHub).WithChecks(publicationService).
+			WithGitCredentials(authService), code: codeService,
 		issues:      issues.NewService(postgres.NewIssueStore(pool), renderer, authorizer).WithAgents(agentService, agentStore).WithNotifier(changeHub),
-		chats:       chats.NewService(postgres.NewChatStore(pool), chatHub, renderer, authorizer).WithAgents(agentService, agentStore),
+		chats:       chats.NewService(postgres.NewChatStore(pool), chatHub, renderer, authorizer).WithLines(codeService).WithAgents(agentService, agentStore).WithConsoleURL(publicURL(cfg.Console)),
 		agents:      agentService,
 		secrets:     secrets.NewService(postgres.NewSecretStore(pool), authorizer, box).WithNotifier(changeHub),
+		webhooks:    webhooks.NewService(postgres.NewWebhookStore(pool), authorizer, box).WithNotifier(changeHub).WithRESTURL(publicURL(cfg.REST)),
+		reviewers:   reviewers.NewService(postgres.NewReviewerStore(pool), authorizer).WithNotifier(changeHub),
 		mirrors:     mirrors.NewService(mirrorStore, authorizer).WithChecks(publicationService).WithNotifier(changeHub).WithGitHub(mirrorStore, box, gitHubClient(gitHubServerWait)),
 		publication: publicationService,
 		artifacts:   artifacts.NewService(postgres.NewArtifactStore(pool), authorizer, renderer).WithNotifier(changeHub),
-		overview:    overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub), administration: administration}, closeLogs, nil
+		overview:    overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub),
+		idTokens:    idTokens, administration: administration, gitURL: cfg.GitURL.URL,
+		consoleURL: cfg.Console.URL, gitSSHURL: cfg.GitSSHURL}, closeLogs, nil
 }
 
 // hubs are the hubs of the chats' followers, of the followers of people's organizations and of the followers of the
@@ -216,13 +245,15 @@ func objects(cfg config.Server) code.Objects {
 }
 
 // withRunLogs has svc read ended runs' logs from the object store and, where runs execute pods, running runs' from the
-// cluster the server runs in, and answers what closes the store.
-func withRunLogs(ctx context.Context, svc *code.Service, cfg config.RunLogs, pool *pgxpool.Pool) (func(), error) {
+// cluster the server runs in, and answers what closes the store. svc keeps runs' artifacts in that store too, within
+// quotas' limits.
+func withRunLogs(ctx context.Context, svc *code.Service, cfg config.RunLogs, pool *pgxpool.Pool, quotas code.ArtifactQuotas) (func(), error) {
 	bucket, err := blob.Open(ctx, cfg.BlobURL, pool)
 	if err != nil {
 		return nil, fmt.Errorf("opening the object store: %w", err)
 	}
-	closeBucket := func() { _ = bucket.Close() } // the servers only read it: nothing to flush
+	closeBucket := func() { _ = bucket.Close() } // every write closed already
+	svc.WithRunArtifacts(blob.Artifacts{Bucket: bucket}, quotas, int64(cfg.JobsArtifactsMaxSize), cfg.JobsArtifactsRetention, cfg.MaxArtifactRetention())
 	if !cfg.JobsPodsEnabled {
 		svc.WithRunLogs(blob.Logs{Bucket: bucket}, nil, int64(cfg.JobsLogsMaxBytes))
 		return closeBucket, nil
@@ -232,7 +263,8 @@ func withRunLogs(ctx context.Context, svc *code.Service, cfg config.RunLogs, poo
 		closeBucket()
 		return nil, fmt.Errorf("reading running runs' logs: %w", err)
 	}
-	svc.WithRunLogs(blob.Logs{Bucket: bucket}, jobcluster.New(client, jobcluster.Config{Prefix: cfg.JobsNamespacePrefix}), int64(cfg.JobsLogsMaxBytes))
+	cluster := jobcluster.New(client, jobcluster.Config{Prefix: cfg.JobsNamespacePrefix})
+	svc.WithRunLogs(blob.Logs{Bucket: bucket}, cluster, int64(cfg.JobsLogsMaxBytes)).WithRootLogs(cluster)
 	return closeBucket, nil
 }
 

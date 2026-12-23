@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -23,6 +25,32 @@ func TestAgentStoreTaskByID(t *testing.T) {
 	}
 	if _, err := f.a.TaskByID(context.Background(), uuid.New()); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("TaskByID(none) = %v, want %v", err, orgs.ErrNotFound)
+	}
+}
+
+// TestAgentStoreTranscriptNotifies checks that recording an entry names its task on channel cobranch_changes, so a
+// stream of the task's transcript reads the entry at once.
+func TestAgentStoreTranscriptNotifies(t *testing.T) {
+	t.Parallel()
+	f := newAgentFixture(t)
+	ctx := context.Background()
+	task := f.assigned(t, "Look around", false, uuid.Nil)
+	conn, err := f.pool.Acquire(ctx)
+	must(t, err)
+	defer conn.Release()
+	_, err = conn.Exec(ctx, "LISTEN cobranch_changes")
+	must(t, err)
+	_, _, err = f.a.Append(ctx, f.scout.ID, task.ID, agents.Entry{Seq: 1, Kind: agents.EntryInput, Body: json.RawMessage(`{"text": "Look"}`)}, nil)
+	must(t, err)
+	waiting, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	heard := []string{}
+	for !slices.Contains(heard, task.ID.String()) {
+		n, err := conn.Conn().WaitForNotification(waiting)
+		if err != nil {
+			t.Fatalf("heard %v, then %v; want task %s", heard, err, task.ID)
+		}
+		heard = append(heard, n.Payload)
 	}
 }
 

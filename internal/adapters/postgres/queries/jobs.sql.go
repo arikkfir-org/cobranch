@@ -120,13 +120,16 @@ func (q *Queries) EndRun(ctx context.Context, state string, reason string, iD uu
 
 const headPusher = `-- name: HeadPusher :one
 SELECT pusher_id FROM pushes
-WHERE repo_id = $1 AND ref_updates @> jsonb_build_array(jsonb_build_object('name', $2::text, 'new', $3::text))
+WHERE repo_id = $1
+  AND (ref_updates @> jsonb_build_array(jsonb_build_object('name', $2::text, 'new', $3::text))
+       OR (ref_updates @> jsonb_build_array(jsonb_build_object('name', $2::text)) AND peeled ->> $2::text = $3::text))
 ORDER BY committed_at DESC
 LIMIT 1
 `
 
-// HeadPusher finds who pushed a branch to its head: the newest push of the repository that moved the ref there. No row
-// when none did; a null pusher when they are gone.
+// HeadPusher finds who pushed a ref to its head: the newest push of the repository that moved the ref there, or, for
+// an annotated tag, whose update is to the tag's own object, to a tag that names that commit. No row when none did; a
+// null pusher when they are gone.
 func (q *Queries) HeadPusher(ctx context.Context, repoID uuid.UUID, ref string, head string) (*uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, headPusher, repoID, ref, head)
 	var pusher_id *uuid.UUID
@@ -425,19 +428,22 @@ func (q *Queries) RunAhead(ctx context.Context, arg RunAheadParams) (int64, erro
 }
 
 const runByNumber = `-- name: RunByNumber :one
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.queue, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, r.start_failed_at, r.start_attempt_count, r.start_error, r.start_stalled_at, r.queue, j.name AS job_name, p.display_name AS started_by_name, p.username AS started_by_username, c.id AS caused_by_id,
+    c.display_name AS caused_by_name, c.username AS caused_by_username, c.kind AS caused_by_kind
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
 WHERE r.repo_id = $1 AND r.number = $2
 `
 
 type RunByNumberRow struct {
-	JobRun        JobRun
-	JobName       string
-	StartedByName *string
-	CausedByID    *uuid.UUID
-	CausedByName  *string
-	CausedByKind  *string
+	JobRun            JobRun
+	JobName           string
+	StartedByName     *string
+	StartedByUsername *string
+	CausedByID        *uuid.UUID
+	CausedByName      *string
+	CausedByUsername  *string
+	CausedByKind      *string
 }
 
 // RunByNumber finds one of a repository's runs by number, as RunsOf lists it.
@@ -465,11 +471,18 @@ func (q *Queries) RunByNumber(ctx context.Context, repoID uuid.UUID, number int6
 		&i.JobRun.Version,
 		&i.JobRun.Attempt,
 		&i.JobRun.RerunOf,
+		&i.JobRun.IDTokensIssued,
+		&i.JobRun.StartFailedAt,
+		&i.JobRun.StartAttemptCount,
+		&i.JobRun.StartError,
+		&i.JobRun.StartStalledAt,
 		&i.JobRun.Queue,
 		&i.JobName,
 		&i.StartedByName,
+		&i.StartedByUsername,
 		&i.CausedByID,
 		&i.CausedByName,
+		&i.CausedByUsername,
 		&i.CausedByKind,
 	)
 	return i, err
@@ -494,7 +507,7 @@ func (q *Queries) RunChainHasJob(ctx context.Context, job uuid.UUID, causeRunID 
 }
 
 const runForUpdate = `-- name: RunForUpdate :one
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.queue, j.name AS job_name
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, r.start_failed_at, r.start_attempt_count, r.start_error, r.start_stalled_at, r.queue, j.name AS job_name
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id
 WHERE r.repo_id = $1 AND r.number = $2
 FOR UPDATE OF r
@@ -530,6 +543,11 @@ func (q *Queries) RunForUpdate(ctx context.Context, repoID uuid.UUID, number int
 		&i.JobRun.Version,
 		&i.JobRun.Attempt,
 		&i.JobRun.RerunOf,
+		&i.JobRun.IDTokensIssued,
+		&i.JobRun.StartFailedAt,
+		&i.JobRun.StartAttemptCount,
+		&i.JobRun.StartError,
+		&i.JobRun.StartStalledAt,
 		&i.JobRun.Queue,
 		&i.JobName,
 	)
@@ -613,7 +631,8 @@ func (q *Queries) RunTasks(ctx context.Context, runIds []uuid.UUID) ([]RunTasksR
 }
 
 const runsOf = `-- name: RunsOf :many
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.queue, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, r.start_failed_at, r.start_attempt_count, r.start_error, r.start_stalled_at, r.queue, j.name AS job_name, p.display_name AS started_by_name, p.username AS started_by_username, c.id AS caused_by_id,
+    c.display_name AS caused_by_name, c.username AS caused_by_username, c.kind AS caused_by_kind
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
 WHERE r.repo_id = $1 AND ($2::bigint = 0 OR r.number < $2::bigint)
@@ -645,12 +664,14 @@ type RunsOfParams struct {
 }
 
 type RunsOfRow struct {
-	JobRun        JobRun
-	JobName       string
-	StartedByName *string
-	CausedByID    *uuid.UUID
-	CausedByName  *string
-	CausedByKind  *string
+	JobRun            JobRun
+	JobName           string
+	StartedByName     *string
+	StartedByUsername *string
+	CausedByID        *uuid.UUID
+	CausedByName      *string
+	CausedByUsername  *string
+	CausedByKind      *string
 }
 
 // RunsOf lists a page of a repository's runs, newest first, before run number before (0 for the newest), each with its
@@ -698,11 +719,18 @@ func (q *Queries) RunsOf(ctx context.Context, arg RunsOfParams) ([]RunsOfRow, er
 			&i.JobRun.Version,
 			&i.JobRun.Attempt,
 			&i.JobRun.RerunOf,
+			&i.JobRun.IDTokensIssued,
+			&i.JobRun.StartFailedAt,
+			&i.JobRun.StartAttemptCount,
+			&i.JobRun.StartError,
+			&i.JobRun.StartStalledAt,
 			&i.JobRun.Queue,
 			&i.JobName,
 			&i.StartedByName,
+			&i.StartedByUsername,
 			&i.CausedByID,
 			&i.CausedByName,
+			&i.CausedByUsername,
 			&i.CausedByKind,
 		); err != nil {
 			return nil, err
@@ -719,6 +747,7 @@ const scheduledSettings = `-- name: ScheduledSettings :many
 SELECT b.repo_id, b.org_id, b.head, f.settings
 FROM branches b JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
     JOIN organizations o ON o.id = b.org_id AND o.deleting_at IS NULL
+    JOIN repositories r ON r.id = b.repo_id AND r.deleting_at IS NULL
 WHERE b.name = $1 AND b.archived_at IS NULL AND jsonb_path_exists(f.settings, '$.jobs[*].on.schedule')
 `
 
@@ -729,8 +758,8 @@ type ScheduledSettingsRow struct {
 	Settings []byte
 }
 
-// ScheduledSettings lists the repositories of live organizations whose default branch's /cobranch.yaml declares a job
-// with a schedule, with that branch's head and what the file says.
+// ScheduledSettings lists the live repositories of live organizations whose default branch's /cobranch.yaml declares a
+// job with a schedule, with that branch's head and what the file says.
 func (q *Queries) ScheduledSettings(ctx context.Context, branch string) ([]ScheduledSettingsRow, error) {
 	rows, err := q.db.Query(ctx, scheduledSettings, branch)
 	if err != nil {
@@ -754,6 +783,23 @@ func (q *Queries) ScheduledSettings(ctx context.Context, branch string) ([]Sched
 		return nil, err
 	}
 	return items, nil
+}
+
+const settingsFile = `-- name: SettingsFile :one
+SELECT settings, error FROM settings_files WHERE repo_id = $1 AND blob = $2
+`
+
+type SettingsFileRow struct {
+	Settings []byte
+	Error    string
+}
+
+// SettingsFile reads a /cobranch.yaml a push recorded: what it says or why it doesn't parse.
+func (q *Queries) SettingsFile(ctx context.Context, repoID uuid.UUID, blob string) (SettingsFileRow, error) {
+	row := q.db.QueryRow(ctx, settingsFile, repoID, blob)
+	var i SettingsFileRow
+	err := row.Scan(&i.Settings, &i.Error)
+	return i, err
 }
 
 const startWaitingRun = `-- name: StartWaitingRun :exec

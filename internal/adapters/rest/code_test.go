@@ -116,7 +116,7 @@ func TestBranchesAPI(t *testing.T) {
 		{name: "main, with what a merge into it needs", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/main"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				const want = `"checks":[],"commit":`
-				if !strings.Contains(string(body), want) || !strings.Contains(string(body), `"requirements":{"annotations":["ci/build"],"linearHistory":false}`) ||
+				if !strings.Contains(string(body), want) || !strings.Contains(string(body), `"requirements":{"annotations":["ci/build"],"linearHistory":false,"resolvedThreads":false}`) ||
 					strings.Contains(string(body), `"status"`) || strings.Contains(string(body), `"base"`) {
 					t.Errorf("main = %s, want its requirements and no status", body)
 				}
@@ -124,7 +124,7 @@ func TestBranchesAPI(t *testing.T) {
 		{name: "a branch with its status, checks, facts and last merge", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/feature"),
 			wantStatus: 200, check: func(t *testing.T, f *orgFixture, body []byte) {
 				for _, want := range []string{`"base":"main"`, `"status":"blocked"`, `"ahead":1`, `"behind":2`,
-					`"checks":[{"kind":"annotation","met":false,"name":"ci/build"},{"count":2,"kind":"up_to_date","met":false}]`,
+					`"checks":[{"kind":"annotation","met":false,"name":"ci/build"},{"count":1,"kind":"approvals","met":false,"required":2}]`,
 					`"merge":{"at":"2026-11-01T09:00:00Z","by":{"displayName":"Olivia","id":"` + f.olivia.User.ID.String() + `"},"head":"` + shaOf("a") + `"}`} {
 					if !strings.Contains(string(body), want) {
 						t.Errorf("feature = %s, want %s", body, want)
@@ -371,6 +371,7 @@ func asked(method code.MergeMethod, bypass bool) func(t *testing.T, f *orgFixtur
 
 func TestMergeBranchAPI(t *testing.T) {
 	const feature = "/v1/orgs/acme/repos/website/branches/feature/merge"
+	const skip = `{"skipQueue":true}` // every merge goes through the queue, but one that says it skips it
 	// failingFor is Olivia once the Git server fails every merge with err.
 	failingFor := func(err error) func(f *orgFixture) *auth.Authentication {
 		return func(f *orgFixture) *auth.Authentication {
@@ -379,18 +380,19 @@ func TestMergeBranchAPI(t *testing.T) {
 		}
 	}
 	runOrgCases(t, []orgCase{
-		{name: "an Owner merges a Blocked branch past main's requirements", viewer: olivia, method: "POST", path: fixed(feature), wantStatus: 200,
+		{name: "an Owner merges a Blocked branch past main's requirements", viewer: olivia, method: "POST", path: fixed(feature), body: skip, wantStatus: 200,
 			check: asked(code.MethodMerge, true)},
 		{name: "at the head the viewer saw, by a merge commit", viewer: olivia, method: "POST", path: fixed(feature),
-			body: `{"head":"` + shaOf("d") + `","method":"merge"}`, wantStatus: 200, check: asked(code.MethodMerge, true)},
-		{name: "a head the branch moved from", viewer: olivia, method: "POST", path: fixed(feature), body: `{"head":"` + shaOf("c") + `"}`,
+			body: `{"head":"` + shaOf("d") + `","method":"merge","skipQueue":true}`, wantStatus: 200, check: asked(code.MethodMerge, true)},
+		{name: "a head the branch moved from", viewer: olivia, method: "POST", path: fixed(feature), body: `{"head":"` + shaOf("c") + `","skipQueue":true}`,
 			wantStatus: 409, wantCode: "branch.moved"},
-		{name: "a fast-forward of a branch behind main", viewer: olivia, method: "POST", path: fixed(feature), body: `{"method":"fast_forward"}`,
+		{name: "a fast-forward of a branch behind main", viewer: olivia, method: "POST", path: fixed(feature), body: `{"method":"fast_forward","skipQueue":true}`,
 			wantStatus: 409, wantCode: code.MergeNotFastForward},
-		{name: "a method there is none of", viewer: olivia, method: "POST", path: fixed(feature), body: `{"method":"rebase"}`,
+		{name: "a method there is none of", viewer: olivia, method: "POST", path: fixed(feature), body: `{"method":"rebase","skipQueue":true}`,
 			wantStatus: 400, wantCode: "method.invalid"},
-		{name: "a token without repo.bypass may not merge a Blocked branch", viewer: oliviaToken("repo.read", "repo.merge"), method: "POST",
-			path: fixed(feature), wantStatus: 409, wantCode: code.MergeNotReady},
+		{name: "a merge that doesn't skip the queue", viewer: olivia, method: "POST", path: fixed(feature), wantStatus: 409, wantCode: code.MergeQueueRequired},
+		{name: "a token without repo.bypass may not skip the queue", viewer: oliviaToken("repo.read", "repo.merge"), method: "POST",
+			path: fixed(feature), body: skip, wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "a token without repo.merge may not merge", viewer: oliviaToken("repo.read"), method: "POST", path: fixed(feature),
 			wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "main merges into nothing", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/repos/website/branches/main/merge"),
@@ -400,10 +402,10 @@ func TestMergeBranchAPI(t *testing.T) {
 		{name: "a Member who doesn't read it finds no repository", viewer: maxim, method: "POST", path: fixed(feature),
 			wantStatus: 404, wantCode: "repository.not_found"},
 		{name: "a merge the Git server won't make", viewer: failingFor(&code.MergeError{Code: code.MergeConflict, Message: "feature and main both change README.md"}),
-			method: "POST", path: fixed(feature), wantStatus: 409, wantCode: code.MergeConflict},
-		{name: "a branch that moved while the Git server merged it", viewer: failingFor(code.ErrBranchMoved), method: "POST", path: fixed(feature),
+			method: "POST", path: fixed(feature), body: skip, wantStatus: 409, wantCode: code.MergeConflict},
+		{name: "a branch that moved while the Git server merged it", viewer: failingFor(code.ErrBranchMoved), method: "POST", path: fixed(feature), body: skip,
 			wantStatus: 409, wantCode: "branch.moved"},
-		{name: "an installation without a Git server", viewer: failingFor(code.ErrUnavailable), method: "POST", path: fixed(feature),
+		{name: "an installation without a Git server", viewer: failingFor(code.ErrUnavailable), method: "POST", path: fixed(feature), body: skip,
 			wantStatus: 503, wantCode: "git.unavailable"},
 	})
 }

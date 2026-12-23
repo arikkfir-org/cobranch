@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -87,7 +88,7 @@ func setJobAnnotation(ctx context.Context, q *queries.Queries, orgID, jobID, rep
 	if err != nil {
 		return "", fmt.Errorf("changing annotation %s: %w", name, err)
 	}
-	return "", annotationEvent(ctx, q, orgID, jobID, "set", repoID, annotationOf(updatedAnnotation, &row.Principal.DisplayName))
+	return "", annotationEvent(ctx, q, orgID, jobID, "set", repoID, annotationOf(updatedAnnotation, &row.Principal.DisplayName, &row.Principal.Username))
 }
 
 // insertRun records a run of the job its principal names, numbered number, in state for reason.
@@ -130,11 +131,11 @@ func (s *CodeStore) Runs(ctx context.Context, repoID uuid.UUID, q code.RunsQuery
 	}
 	out := make([]code.Run, 0, len(rows))
 	for _, r := range rows {
-		run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, r.JobRun, r.JobName, r.StartedByName)
+		run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, r.JobRun, r.JobName, r.StartedByName, r.StartedByUsername)
 		if err != nil {
 			return nil, err
 		}
-		run.CausedBy = actorOf(r.CausedByID, r.CausedByName, r.CausedByKind)
+		run.CausedBy = actorOf(r.CausedByID, r.CausedByName, r.CausedByUsername, r.CausedByKind)
 		out = append(out, run)
 	}
 	if err := withTasks(ctx, s.db.Of(Repositories, repoID), out); err != nil {
@@ -203,11 +204,11 @@ func (s *CodeStore) Run(ctx context.Context, repoID uuid.UUID, number int64) (co
 	if err != nil {
 		return code.Run{}, fmt.Errorf("finding run #%d: %w", number, err)
 	}
-	run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, row.JobRun, row.JobName, row.StartedByName)
+	run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, row.JobRun, row.JobName, row.StartedByName, row.StartedByUsername)
 	if err != nil {
 		return code.Run{}, err
 	}
-	run.CausedBy = actorOf(row.CausedByID, row.CausedByName, row.CausedByKind)
+	run.CausedBy = actorOf(row.CausedByID, row.CausedByName, row.CausedByUsername, row.CausedByKind)
 	runs := []code.Run{run}
 	if err := withTasks(ctx, s.db.Of(Repositories, repoID), runs); err != nil {
 		return code.Run{}, err
@@ -303,11 +304,11 @@ func (s *CodeStore) StartRun(ctx context.Context, actor uuid.UUID, repoID uuid.U
 // RerunRun queues an ended run's definition again at its commit and ref, as the next attempt of the run its attempts
 // started from, for actor, in one transaction that acts for actor: it sets its job's annotation as it queues, appends
 // event run.rerun and works out the status of the branches at its commit again. It supersedes nothing: a member
-// chose this commit. An organization being deleted gets no re-run: repos.ErrNotFound (code.Store).
+// chose this commit. A repository or organization being deleted gets no re-run: repos.ErrNotFound (code.Store).
 func (s *CodeStore) RerunRun(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, number int64) (code.Run, error) {
 	var rerun int64
 	err := s.db.Of(Repositories, repoID).Transact(ctx, "re-running the run", actor, func(ctx context.Context, q *queries.Queries) error {
-		live, err := liveOrganization(ctx, q, repoID)
+		live, err := liveRepository(ctx, q, repoID)
 		if err != nil {
 			return err
 		}
@@ -471,12 +472,22 @@ func runForUpdate(ctx context.Context, q *queries.Queries, repoID uuid.UUID, num
 	return row, nil
 }
 
-// runOf is the domain's view of a job_runs row, with its job's name and who started it, if anyone; the number of the
-// run that caused it is read when there is one.
-func runOf(ctx context.Context, q *queries.Queries, r queries.JobRun, job string, startedBy *string) (code.Run, error) {
+// startProblem is the failed start a row keeps, which failed first at since and is tried again at retryAt: nil for
+// none.
+func startProblem(reason string, since *time.Time, attemptCount int32, retryAt, stalledAt *time.Time) *jobs.StartProblem {
+	if since == nil {
+		return nil
+	}
+	return &jobs.StartProblem{Reason: reason, Since: *since, AttemptCount: int(attemptCount), RetryAt: orZero(retryAt), Stalled: stalledAt != nil}
+}
+
+// runOf is the domain's view of a job_runs row, with its job's name and the display name and username of who started
+// it, if anyone; the number of the run that caused it is read when there is one.
+func runOf(ctx context.Context, q *queries.Queries, r queries.JobRun, job string, startedBy, startedByUsername *string) (code.Run, error) {
 	out := code.Run{ID: r.ID, RepoID: r.RepoID, OrgID: r.OrgID, Number: r.Number, Job: code.Principal{ID: r.JobID, DisplayName: job}, SHA: r.Sha, Ref: r.Ref,
-		State: jobs.State(r.State), Reason: r.Reason, StartedBy: principalOf(r.StartedBy, startedBy), QueuedAt: r.QueuedAt,
-		StartedAt: r.StartedAt, EndedAt: r.EndedAt, Version: r.Version}
+		State: jobs.State(r.State), Reason: r.Reason, StartedBy: principalOf(r.StartedBy, startedBy, startedByUsername), QueuedAt: r.QueuedAt,
+		StartedAt: r.StartedAt, EndedAt: r.EndedAt, IDTokensIssued: r.IDTokensIssued, Version: r.Version,
+		StartProblem: startProblem(r.Reason, r.StartFailedAt, r.StartAttemptCount, r.LeaseUntil, r.StartStalledAt)}
 	if err := json.Unmarshal(r.Trigger, &out.Trigger); err != nil {
 		return code.Run{}, fmt.Errorf("decoding run #%d's trigger: %w", r.Number, err)
 	}

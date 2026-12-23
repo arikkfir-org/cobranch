@@ -5,13 +5,23 @@
 {{- $fileStore := hasPrefix "file:" .Values.blob.url }}
 {{- $compacts := and .Values.urls.git (not (kindIs "invalid" ($values.compaction | default dict).minPacks)) (not (and $fileStore (hasKey $volume "emptyDir"))) }}
 {{- $expiresLogs := and .Values.jobs.podsEnabled (ne (.Values.jobs.logs.retention | default "0s") "0s") (not (and $fileStore (hasKey $volume "emptyDir"))) }}
-{{- $needsStore := or $compacts (and .Values.urls.git .Values.blob.moveFromURL) $expiresLogs }}
+{{- /* Whatever jobs.artifacts.retention: a job may name an artifact's own. */}}
+{{- $expiresArtifacts := and .Values.jobs.podsEnabled (not (and $fileStore (hasKey $volume "emptyDir"))) }}
+{{- $retired := .Values.blob.retired | default dict }}
+{{- $needsStore := or $compacts (and .Values.urls.git .Values.blob.moveFromURL) $expiresLogs $expiresArtifacts $retired.url }}
 {{- if and .Values.blob.moveFromURL (hasKey $volume "emptyDir") (or $fileStore (hasPrefix "file:" .Values.blob.moveFromURL)) }}
 {{- fail "blob.moveFromURL can't move packs into or out of a file:// directory on an emptyDir: each pod has its own, which maintenance never sees" }}
 {{- end }}
+{{- if and $retired.url .Values.blob.moveFromURL }}
+{{- fail "blob.retired.url and blob.moveFromURL are both set: finish the move, and remove blob.moveFromURL, before deleting from a store" }}
+{{- end }}
+{{- if and $retired.url (hasKey $volume "emptyDir") (or $fileStore (hasPrefix "file:" $retired.url)) }}
+{{- fail "blob.retired.url can't delete from, or compare with, a file:// directory on an emptyDir: each pod has its own, which maintenance never sees" }}
+{{- end }}
 # Deletes what expired, sign-in flows and sessions, every hour; with urls.git, also compacts repositories' packs and
 # deletes what compaction replaced, and copies the store packs move from (blob.moveFromURL) over; with jobs.podsEnabled, also
-# deletes runs' logs kept past jobs.logs.retention. One run at a time; a run
+# deletes runs' logs kept past jobs.logs.retention and their artifacts kept past their retention; with blob.retired.url,
+# also deletes from the store objects moved from what blob.retired.deletes names. One run at a time; a run
 # that misses its hour is skipped, since the next one does the same work.
 apiVersion: batch/v1
 kind: CronJob
@@ -66,6 +76,12 @@ spec:
                 - name: COBRANCH_BLOB_MOVE_FROM_URL
                   value: {{ . | quote }}
                 {{- end }}
+                {{- with $retired.url }}
+                - name: COBRANCH_BLOB_RETIRED_URL
+                  value: {{ . | quote }}
+                - name: COBRANCH_BLOB_RETIRED_DELETES
+                  value: {{ $retired.deletes | default "identical" | quote }}
+                {{- end }}
                 - name: COBRANCH_GIT_DATA_DIR
                   value: /var/lib/cobranch/git
                 {{- end }}
@@ -76,6 +92,16 @@ spec:
                 {{- if $expiresLogs }}
                 - name: COBRANCH_JOBS_LOGS_RETENTION
                   value: {{ .Values.jobs.logs.retention | quote }}
+                {{- end }}
+                {{- if $expiresArtifacts }}
+                - name: COBRANCH_JOBS_PODS_ENABLED
+                  value: "true"
+                {{- with include "cobranch.artifactsRetentionEnv" . | trim }}
+                {{- . | nindent 16 }}
+                {{- end }}
+                {{- end }}
+                {{- with include "cobranch.modelCatalogEnv" . | trim }}
+                {{- . | nindent 16 }}
                 {{- end }}
               {{- if $needsStore }}
               {{- with .Values.blob.envFromSecret }}

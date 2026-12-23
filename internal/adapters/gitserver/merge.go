@@ -33,7 +33,7 @@ const mergeConflicts = 5
 
 // mergeHandler serves the internal call's merges: each builds the merge it asks for in a throwaway repository of one
 // snapshot and records it as a push of its base for its requester, transport api, through the same transaction and
-// checks as a client's push (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md,
+// checks as a client's push (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx,
 // "By asking Cobranch"). Its requester is the viewer whose token the caller sends on, who must hold repo.merge, and
 // repo.bypass for a merge past main's requirements or of a branch that isn't Ready. It answers 200 once the push is
 // committed, 403 for a merge the viewer may not ask for, 404 for a repository they can't see, and 409 for a merge
@@ -145,24 +145,35 @@ func (s *Server) merge(ctx context.Context, repo repos.Repository, req code.Merg
 	if err != nil {
 		return code.MergeResult{}, err
 	}
-	push, err := s.mergePush(ctx, dir, repo, req, git.RefUpdate{Name: "refs/heads/" + req.Base, Old: base, New: commit})
+	push, err := s.mergePush(ctx, dir, repo, req, base, commit, git.RefUpdate{Name: "refs/heads/" + req.Base, Old: base, New: commit})
 	if err != nil {
 		return code.MergeResult{}, err
 	}
-	answer, err := s.recorder.Record(ctx, push)
-	switch {
-	case err != nil:
-		return code.MergeResult{}, fmt.Errorf("recording the merge: %w", err)
-	case answer.Stale:
-		return code.MergeResult{}, code.ErrBranchMoved
-	case !answer.Accepted:
-		return code.MergeResult{}, &code.MergeError{Code: code.MergeRefused, Message: answer.Message}
+	if err := s.recordMerge(ctx, push); err != nil {
+		return code.MergeResult{}, err
 	}
 	return code.MergeResult{Base: req.Base, Head: req.Head, Commit: commit}, nil
 }
 
+// recordMerge records push, a merge's: code.ErrBranchMoved when a ref it moves moved meanwhile, and a *code.MergeError
+// when Cobranch refuses it.
+func (s *Server) recordMerge(ctx context.Context, push git.Push) error {
+	answer, err := s.recorder.Record(ctx, push)
+	switch {
+	case err != nil:
+		return fmt.Errorf("recording the merge: %w", err)
+	case answer.Stale:
+		return code.ErrBranchMoved
+	case !answer.Accepted:
+		return &code.MergeError{Code: code.MergeRefused, Message: answer.Message}
+	}
+	return nil
+}
+
 // mergeTips returns the commit req's base is at in the repository at dir, once its branch proves to be at req's head:
-// code.ErrBranchMoved when it isn't, or the branch or its base is gone.
+// code.ErrBranchMoved when it isn't, or the branch is gone. A repository with no main yet, whose branches were pushed
+// before any main, returns git.ZeroSHA: the merge creates main. Cobranch never deletes main, so a missing main is
+// always one that never was.
 func (s *Server) mergeTips(ctx context.Context, dir string, req code.MergeRequest) (string, error) {
 	listing, err := s.read(ctx, dir, nil, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/")
 	if err != nil {
@@ -175,15 +186,23 @@ func (s *Server) mergeTips(ctx context.Context, dir string, req code.MergeReques
 		}
 	}
 	base, head := tips["refs/heads/"+req.Base], tips["refs/heads/"+req.Branch]
-	if base == "" || head != req.Head {
+	switch {
+	case head != req.Head:
 		return "", code.ErrBranchMoved
+	case base == "":
+		return git.ZeroSHA, nil
 	}
 	return base, nil
 }
 
 // mergeCommit returns the commit req's merge moves its base to, from base: for a fast-forward, the head, once base
-// proves to be in it; otherwise a new merge commit of the two, authored and committed by req's principal now.
+// proves to be in it; otherwise a new merge commit of the two, authored and committed by req's principal now. A base
+// that doesn't exist yet (git.ZeroSHA) starts at the head, whatever the method: there is nothing to merge the head
+// with, and the branch's commits keep their SHAs.
 func (s *Server) mergeCommit(ctx context.Context, dir string, req code.MergeRequest, base string) (string, error) {
+	if base == git.ZeroSHA {
+		return req.Head, nil
+	}
 	merged, err := s.isAncestor(ctx, dir, req.Head, base)
 	switch {
 	case err != nil:
@@ -247,10 +266,11 @@ func (s *Server) mergeTree(ctx context.Context, dir string, req code.MergeReques
 		": merge " + req.Base + " into " + req.Branch + ", resolve them, and push it again"}
 }
 
-// mergePush is the push that records req's merge, update: its commit, what its refs say of the branches, and its
-// pack, uploaded; a merge whose base's new /cobranch.yaml doesn't parse is a *code.MergeError.
-func (s *Server) mergePush(ctx context.Context, dir string, repo repos.Repository, req code.MergeRequest, update git.RefUpdate) (git.Push, error) {
-	updates := []git.RefUpdate{update}
+// mergePush is the push that records req's merge of its head into base, commit, by updates: its commit, what its refs
+// say of the branches, and its pack, uploaded; a merge whose base's new /cobranch.yaml doesn't parse is a
+// *code.MergeError.
+func (s *Server) mergePush(ctx context.Context, dir string, repo repos.Repository, req code.MergeRequest, base, commit string,
+	updates ...git.RefUpdate) (git.Push, error) {
 	commits, err := s.newCommits(ctx, dir, nil, updates)
 	if err != nil {
 		return git.Push{}, err
@@ -264,14 +284,18 @@ func (s *Server) mergePush(ctx context.Context, dir string, repo repos.Repositor
 	}
 	var pack *git.Pack
 	if len(commits) > 0 {
-		if pack, err = s.mergePack(ctx, dir, repo.ID, update.New, update.Old, req.Head); err != nil {
+		parents := []string{req.Head}
+		if base != git.ZeroSHA {
+			parents = append(parents, base)
+		}
+		if pack, err = s.mergePack(ctx, dir, repo.ID, commit, parents...); err != nil {
 			return git.Push{}, err
 		}
 	}
 	return git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: repo.ID, OrgID: repo.OrgID, PusherID: req.By.ID, Transport: git.TransportAPI, Updates: updates,
 		Pack: pack, Commits: commits, ReceivedAt: time.Now(), Requirements: branches.requirements, Facts: branches.facts,
 		Tips: branches.tips, Brought: branches.brought, Bypass: req.Bypass, MergeHead: &git.Head{Branch: req.Branch, SHA: req.Head},
-		Settings: branches.settings, Peeled: branches.peeled, ReviewSettings: branches.reviewSettings}, nil
+		Settings: branches.settings, Peeled: branches.peeled, Changes: branches.changes, MayMerge: true, AutoMergeVersion: req.AutoMergeVersion}, nil
 }
 
 // mergePack packs the objects merge commit brings that its parents lack, and uploads the pack.

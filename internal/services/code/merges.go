@@ -17,7 +17,7 @@ type Incoming struct {
 }
 
 // Violations lists what a push's move of target breaks of target's merge requirements, as the client sees each
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By a push"): commits
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "By a push"): commits
 // that no branch it brings holds, merge commits with changes of their own, any merge commit where target requires
 // linear history, and each branch it brings that isn't Ready at the head it brings. Deleting target, brought nil,
 // breaks them whole. live holds the branches it brings, by name, as they stand.
@@ -85,44 +85,38 @@ func blockedBy(b Incoming) string {
 			return c.Name + " isn't on " + short
 		case c.Kind == CheckAnnotation:
 			return c.Name + " failed on " + short
-		case c.Kind == CheckLinearHistory && c.Count == 0:
-			return "its merge commits aren't counted yet"
-		case c.Kind == CheckLinearHistory:
-			return plural(c.Count, "merge commit") + " among its commits"
 		case c.Kind == CheckApprovals:
 			return fmt.Sprintf("%s of %d on %s", plural(c.Count, "approval"), c.Required, short)
-		case c.Kind == CheckChangesRequested:
-			return c.Name + " requested changes on " + short
-		case c.Kind == CheckAI:
-			return aiBlocked(c, short)
-		case c.Kind == CheckUpToDate:
-			return "it is " + plural(c.Count, "commit") + " behind " + b.Base
+		case c.Kind == CheckReviewer:
+			return reviewerBlocked(c, short)
+		case c.Kind == CheckThreads && c.Count == 1:
+			return "1 review comment is open"
+		case c.Kind == CheckThreads:
+			return fmt.Sprintf("%d review comments are open", c.Count)
 		}
 	}
 	return "it is Blocked"
 }
 
-// aiBlocked says why the AI reviewer's check holds a branch at head short back.
-func aiBlocked(c Check, short string) string {
-	switch c.AI {
-	case AIChangesRequested:
-		return "the AI reviewer requested changes on " + short
-	case AIUnreviewed:
-		return "the AI reviewer hasn't reviewed " + short
-	case AIFailed:
-		return "the AI review of " + short + " failed: " + c.Reason
-	case AICancelled:
-		return "the AI review of " + short + " was cancelled: " + c.Reason
-	case AINoModel:
-		return "the AI reviewer has no model"
-	case AISuspended:
-		return "the AI reviewer is suspended"
-	case AIOff:
-		return "main's /cobranch-review.yaml leaves it out of the AI reviewer's reviews"
-	case AIMissing:
-		return "the organization has no AI reviewer"
+// reviewerBlocked says why a required reviewer's check holds a branch at head short back.
+func reviewerBlocked(c Check, short string) string {
+	switch c.Reviewer {
+	case ReviewerChangesRequested:
+		return c.Name + " requested changes on " + short
+	case ReviewerUnreviewed:
+		return c.Name + " hasn't reviewed " + short
+	case ReviewerFailed:
+		return c.Name + "'s review of " + short + " failed: " + c.Reason
+	case ReviewerCancelled:
+		return c.Name + "'s review of " + short + " was cancelled: " + c.Reason
+	case ReviewerNotReviewing:
+		return "none of " + c.Name + "'s reviewers takes " + short
+	case ReviewerMissing:
+		return "no one has the username " + c.Name
+	case ReviewerCannotApprove:
+		return c.Name + " can't approve " + short + ": " + c.Reason
 	}
-	return "the AI reviewer didn't approve " + short
+	return c.Name + " didn't approve " + short
 }
 
 // plural counts n of a word, which takes an s for more than one.

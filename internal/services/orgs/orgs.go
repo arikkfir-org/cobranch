@@ -1,7 +1,7 @@
 // Package orgs is the domain of organizations: creating one, its settings, its members, and the invitations and join
 // requests that make members. It knows nothing of HTTP or PostgreSQL: adapters bring those through its port, Store,
 // and every permission check goes through sign-in's authorizer
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md, "Organizations").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx, "Organizations").
 package orgs
 
 import (
@@ -139,6 +139,7 @@ var RolePermissionLabels = []PermissionLabel{
 	{ID: "agents.create", Group: "Agents", Label: "Create agents"},
 	{ID: "secrets.read", Group: "Secrets", Label: "Read secrets"},
 	{ID: "secrets.manage", Group: "Secrets", Label: "Manage secrets"},
+	{ID: "webhooks.manage", Group: "Webhooks", Label: "Manage webhooks"},
 	{ID: "artifacts.create", Group: "Artifacts", Label: "Create artifacts"},
 	{ID: "artifacts.list", Group: "Artifacts", Label: "List artifacts"},
 	{ID: "artifacts.read", Group: "Artifacts", Label: "Read artifacts"},
@@ -185,6 +186,13 @@ type APIKey struct {
 	CreatedAt time.Time
 	Roles     []Role
 	Secrets   []Secret
+}
+
+// ConnectedApp is an app that acts in the organization as one of its members, who let it: their grant, whose OrgIDs
+// name the organization alone when they picked organizations, and the member.
+type ConnectedApp struct {
+	Grant  auth.OAuthGrant
+	Person auth.Principal
 }
 
 // LiveSecrets counts the key's secrets that act at now.
@@ -264,6 +272,8 @@ func ValidateAPIKey(in APIKeyInput) (APIKeyInput, error) {
 type Member struct {
 	UserID      uuid.UUID
 	DisplayName string
+	// Username is their username.
+	Username string
 	// Email is an email of theirs, a verified one first, for a viewer who manages the organization's members; empty
 	// for anyone else, and for a member who holds none.
 	Email    string
@@ -307,12 +317,13 @@ type JoinRequest struct {
 	// OrgSlug and OrgName name the organization, for the requester.
 	OrgSlug, OrgName string
 	UserID           uuid.UUID
-	// UserName is the requester's display name, for the managers.
-	UserName  string
-	Note      string
-	State     State
-	CreatedAt time.Time
-	ExpiresAt time.Time
+	// UserName is the requester's display name, and UserUsername their username, for the managers.
+	UserName     string
+	UserUsername string
+	Note         string
+	State        State
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
 }
 
 // The errors the domain answers; an adapter maps each to its status.
@@ -343,6 +354,9 @@ var (
 	ErrBuiltInRole = errors.New("a built-in role can't be changed")
 	// ErrRoleInUse is a custom role somebody still holds, or that the organization gives everyone who joins.
 	ErrRoleInUse = errors.New("the role is still granted, or is the membership role")
+	// ErrAgentSeesOrganization is a change that would leave an agent without a role at its organization that reads it:
+	// every agent sees its organization, so the conversations it is asked in stay readable to it.
+	ErrAgentSeesOrganization = errors.New("an agent keeps a role that reads its organization")
 	// ErrGranted is a role the member already holds.
 	ErrGranted = errors.New("the member already holds this role")
 	// ErrTwoSecrets is an API key that already holds two live secrets, the most a rotation overlaps.
@@ -361,7 +375,7 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 // ReservedSlugs are the Console's own paths, which no organization may take.
 var ReservedSlugs = []string{
 	"api", "auth", "graphql", "new", "settings", "sign-in", "sign-out", "sign-up", "join", "invitations", "me", "admin", "back-office",
-	"about", "help", "docs", "static", "assets", "healthz", "readyz", "connect",
+	"about", "help", "docs", "static", "assets", "healthz", "readyz", "connect", "mcp", "authorize",
 }
 
 // ValidateSlug reports whether slug may name an organization.

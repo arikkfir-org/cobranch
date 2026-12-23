@@ -29,7 +29,7 @@ const PermRunJobs = "jobs.run"
 const MaxRunsPage = 100
 
 // Run is one run of a repository's job: at a commit and ref, for the event that queued it, of the job's definition as
-// it was then (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A run's life").
+// it was then (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "A run's life").
 type Run struct {
 	ID uuid.UUID
 	// RepoID is its repository's, and OrgID that repository's organization's, in whose job namespace its pod runs.
@@ -58,6 +58,9 @@ type Run struct {
 	State      jobs.State
 	// Reason says why it waits, failed or was cancelled.
 	Reason string
+	// StartProblem is its start, which the controller tried and failed and tries again, while it is queued; nil
+	// without one.
+	StartProblem *jobs.StartProblem
 	// StartedBy is who started it from Waiting, or re-ran it; nil for any other run.
 	StartedBy *Principal
 	// CausedBy is who caused it, with their kind: StartedBy, or else its trigger's actor; nil for a schedule's run, or
@@ -66,6 +69,11 @@ type Run struct {
 	QueuedAt  time.Time
 	StartedAt *time.Time
 	EndedAt   *time.Time
+	// IDTokensIssued counts the ID tokens it was issued.
+	IDTokensIssued int32
+	// IDTokenAudiences are the audiences it was issued ID tokens for, in order, where one run is read by someone who
+	// reads more than a visitor does; nil in a list, and for a visitor.
+	IDTokenAudiences []string
 	// Version counts its changes from 1: its ETag.
 	Version int64
 }
@@ -124,6 +132,14 @@ type RunStore interface {
 	CountRuns(ctx context.Context, repoID uuid.UUID, q RunsQuery) (int, error)
 	// Run finds one of the repository's runs by number, or repos.ErrNotFound.
 	Run(ctx context.Context, repoID uuid.UUID, number int64) (Run, error)
+	// IssueIDToken issues the run numbered number an ID token for audience, in one transaction that holds the run:
+	// repos.ErrNotFound without the run, ErrIDTokenLimit when it was issued limit tokens since since; otherwise it has
+	// sign sign the token of the run it found, counts it on the run and appends event run.id_token_issued, as the
+	// run's job, with the audience and the token's ID sign answered. What sign refuses, it answers, and records nothing.
+	IssueIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string, limit int, since time.Time,
+		sign func(run IDTokenRun) (uuid.UUID, error)) error
+	// RunIDTokenAudiences lists the audiences a run was issued ID tokens for, in order.
+	RunIDTokenAudiences(ctx context.Context, repoID, runID uuid.UUID) ([]string, error)
 	// RunSteps lists the steps the controller kept of an ended run, in the order they ran; none when it kept none.
 	RunSteps(ctx context.Context, runID uuid.UUID) ([]jobs.Step, error)
 	// CancelRun cancels a run that hasn't ended, for actor, in one transaction that sets its job's annotation Failed,
@@ -253,7 +269,12 @@ func (s *Service) Run(ctx context.Context, v Viewer, repoID uuid.UUID, number in
 		return Run{}, recordFailure(span, "reading the run", err)
 	}
 	if visiting {
-		r = visitorRun(r)
+		return visitorRun(r), nil
+	}
+	if r.IDTokensIssued > 0 {
+		if r.IDTokenAudiences, err = s.store.RunIDTokenAudiences(ctx, repoID, r.ID); err != nil {
+			return Run{}, recordFailure(span, "reading the run", err)
+		}
 	}
 	return r, nil
 }

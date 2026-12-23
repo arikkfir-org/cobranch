@@ -1,12 +1,16 @@
 import { annotationStatuses } from "../../lib/annotations.js";
+import { plainText } from "../../lib/ansi.js";
 import { api, apiPage } from "../../lib/api.js";
+import { copyBranchName } from "../../lib/code.js";
 import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
+import { foldedFiles } from "../../lib/folds.js";
 import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
-import { authorAvatar, icon } from "../../lib/icons.js";
+import { icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
 import { visiting } from "../../lib/organization.js";
+import { author, principal } from "../../lib/principal.js";
 import { commitReviews } from "../../lib/reviews.js";
 import { render } from "../../lib/router.js";
 import { me } from "../../lib/state.js";
@@ -18,7 +22,8 @@ export default ({ org, path, at, rest, can, fail, follow }) => repositoryCommit(
 
 // repositoryCommit is a commit's page, as the Commit screens draw it: its subject beside Browse files and its SHA,
 // its message's body, who wrote, committed and pushed it, the branch that brought it, and its parents, the annotations
-// principals set on it and its jobs, then its changes, and the reviews of it, which a reviewer submits on its branch.
+// principals set on it and its jobs, then its changes, whose files its viewer collapses (kept in this browser for the
+// commit), and the reviews of it, which a reviewer submits on its branch.
 // It follows its annotations and its reviews with follow(path, tag). A visitor reads only the commits a live branch or
 // tag reaches, so one the API answers 404 for is not public to them, as far as they can tell.
 async function repositoryCommit(org, path, at, sha, can, fail, follow) {
@@ -36,15 +41,23 @@ async function repositoryCommit(org, path, at, sha, can, fail, follow) {
   }
   const [first, ...rest] = c.message.split("\n");
   const body = rest.filter((line) => !coAuthor.test(line)).join("\n").trim();
+  const jobs = commitJobs(path, at, c, can, fail);
   const header = h("header", { class: "commit-header" },
     h("div", { class: "commit-title-line" }, h("h1", { class: "commit-title" }, first || "(no message)"),
       h("a", { class: "btn", href: at.tree(c.sha, ""), "data-nav": "" }, icon("folder"), "Browse files"), shaButton(c.sha)),
-    body ? h("p", { class: "commit-body" }, body) : null, commitMeta(at, c), commitJobs(path, at, c, can, fail));
+    body ? h("p", { class: "commit-body" }, body) : null, commitMeta(at, c), jobs.line);
   const branch = (c.push.branches || [])[0]; // a REST server of the release before answers none, mid-upgrade
   const reviews = c.reviews.length ? commitReviews(path, c, (p) => p !== "reviews.submit" && can(p), fail, null) : null;
   if (reviews && branch) reviews.querySelector(".card-header").append(h("a", { class: "card-meta", href: at.changes(branch), "data-nav": "" }, "Review on " + branch));
-  return [header, ...await diffView(path + "/commits/" + c.sha + "/diff", at), reviews].filter(Boolean);
+  const folds = foldedFiles(foldsKeyPrefix + path + "/commits/" + c.sha);
+  // The page draws once its jobs are counted too, so its jobs line draws with them.
+  const [diff] = await Promise.all([diffView(path + "/commits/" + c.sha + "/diff", at, null, null, null, null, folds), jobs.counted]);
+  return [header, ...diff, reviews].filter(Boolean);
 }
+
+// foldsKeyPrefix starts the key under which this browser keeps the files its viewer collapsed on a commit's page,
+// before the commit's API path, which names its organization, its repository and its SHA.
+const foldsKeyPrefix = "cobranch.diff.folded:";
 
 // noCommit is the Empty state a commit's page shows in place of a commit it can't read.
 const noCommit = (glyph, title, text) => h("section", { class: "card empty-centred" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon(glyph)),
@@ -69,35 +82,35 @@ function shaButton(sha) {
 // live or archived, its parents, who committed it when someone else did, who pushed it and how, whether it is signed,
 // and the people its message names as co-authors.
 function commitMeta(at, c) {
-  const name = (p) => (p.principal ? p.principal.displayName : p.name);
   const samePerson = (a, b) => (a.principal && b.principal ? a.principal.id === b.principal.id : a.name === b.name && a.email === b.email);
   const parents = c.parents.map((p, i) => [i ? ", " : null, h("a", { href: at.commit(p), "data-nav": "" }, shortSHA(p))]);
-  const pusher = c.push.pusher ? c.push.pusher.displayName : "a user since gone";
+  const pusher = c.push.pusher ? principal(c.push.pusher) : "a user since gone";
   const how = c.push.transport === "api" ? " through the API" : " over " + c.push.transport.toUpperCase();
   const coAuthors = c.message.split("\n").map((line) => line.match(coAuthor)).filter((m) => m && m[1]).map((m) => m[1]);
   const clause = (...parts) => h("span", { class: "commit-meta-part" }, ...parts);
   return h("p", { class: "commit-meta" },
-    clause(authorAvatar(c.author, 20), h("strong", { title: c.author.email }, name(c.author)),
+    clause(author(c.author),
       h("span", { title: "Written " + whenExactly(c.author.at) + ", committed " + whenExactly(c.committer.at) }, "committed " + fromNow(c.committer.at) + (c.branch ? " on" : "")),
       c.branch ? broughtBy(at, c.branch) : null),
     parents.length ? clause(h("span", {}, c.parents.length > 1 ? "· parents" : "· parent"), h("span", { class: "commit-meta-shas" }, parents)) : null,
-    samePerson(c.author, c.committer) ? null : clause(h("span", { title: c.committer.email }, "· committed by " + name(c.committer))),
-    clause(h("span", { title: "Pushed " + whenExactly(c.push.at) }, "· pushed by " + pusher + how,
+    samePerson(c.author, c.committer) ? null : clause(h("span", {}, "· committed by "), author(c.committer)),
+    clause(h("span", { title: "Pushed " + whenExactly(c.push.at) }, "· pushed by ", pusher, how,
       c.signature ? h("span", { title: "Cobranch doesn't check signatures yet" }, ", signed") : null)),
     coAuthors.length ? clause(h("span", {}, "· Co-authored-by " + coAuthors.join(", "))) : null);
 }
 
 // broughtBy is b, the branch that brought a commit, on its meta line: icon/git-branch and its name, which links its
 // page, or for an archived branch icon/archive, its name, which links its archived page, and Archived.
-const broughtBy = (at, b) => b.archived ? [icon("archive"), h("a", { href: at.archived(b.id), "data-nav": "" }, b.name), h("span", { class: "tag" }, "Archived")]
-  : [icon("git-branch"), h("a", { href: at.branchPage(b.name), "data-nav": "" }, b.name)];
+// Copy branch name follows the name.
+const broughtBy = (at, b) => b.archived ? [icon("archive"), h("a", { href: at.archived(b.id), "data-nav": "" }, b.name), copyBranchName(b.name), h("span", { class: "tag" }, "Archived")]
+  : [icon("git-branch"), h("a", { href: at.branchPage(b.name), "data-nav": "" }, b.name), copyBranchName(b.name)];
 
 // annotationWords are what a commit's Jobs line says of each annotation's status, after its name.
 const annotationWords = { pending: "pending", in_progress: "running", failed: "failed", successful: "passed" };
 
 // commitJobs is the line of a commit's annotations, each a badge whose menu opens its details and deletes it for a
 // viewer who may (its principal with annotations.write, anyone with annotations.delete_any), then the jobs that ran
-// on it, once counted; with neither, it hides.
+// on it, once counted; with neither, it hides. It answers the line and the promise of its count, which never rejects.
 function commitJobs(path, at, c, can, fail) {
   const deletable = (a) => can("annotations.delete_any") || (can("annotations.write") && a.principal && a.principal.id === me.id);
   // It deletes the version it shows: one changed meanwhile is refused, saying so.
@@ -106,7 +119,7 @@ function commitJobs(path, at, c, can, fail) {
   const badge = (a) => {
     const s = annotationStatuses[a.status];
     const label = a.name + " " + annotationWords[a.status];
-    const title = (a.summary ? a.summary + " · " : "") + (a.principal ? "Set by " + a.principal.displayName : "Set by a principal since gone");
+    const title = (a.summary ? plainText(a.summary) + " · " : "") + (a.principal ? "Set by " + a.principal.displayName : "Set by a principal since gone");
     if (!a.link && !deletable(a)) return h("span", { class: "badge-quiet tone-" + s.tone, title }, label);
     const button = h("button", { class: "badge-quiet commit-annotation tone-" + s.tone, type: "button", title, "aria-haspopup": "menu" }, label);
     button.onclick = () => popover(button, "start", (close) => [
@@ -119,12 +132,12 @@ function commitJobs(path, at, c, can, fail) {
   const jobs = h("a", { class: "commit-jobs-link", href: at.runs(c.sha), "data-nav": "", hidden: true });
   const line = h("div", { class: "commit-jobs", hidden: !c.annotations.length }, c.annotations.map(badge), jobs);
   // A count that fails to arrive leaves the line without one.
-  apiPage(path + "/runs?" + new URLSearchParams({ sha: c.sha })).then((page) => {
+  const counted = apiPage(path + "/runs?" + new URLSearchParams({ sha: c.sha })).then((page) => {
     const n = page.data.runs.length;
     if (!n) return;
     jobs.textContent = (page.next ? n + "+ jobs" : plural(n, "job")) + " on this commit";
     jobs.hidden = false;
     line.hidden = false;
   }, () => {});
-  return line;
+  return { line, counted };
 }

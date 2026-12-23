@@ -1,5 +1,5 @@
 -- Custom roles: a role an organization defines for itself, beside the built-in ones
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md, "Roles and
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx, "Roles and
 -- grants"). A custom role carries its organization's org_id and is granted there alone; a built-in role carries none.
 -- +goose Up
 

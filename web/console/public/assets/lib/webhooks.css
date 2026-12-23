@@ -1,0 +1,32 @@
+/* Settings · Webhooks, an organization's and a repository's: the table's columns at the widths the screen draws them,
+   Receiver taking the rest, the line of what a webhook watches, the signing secret shown once, the Add and Change
+   dialog's fields, and the lines of the Deliveries dialog. Layout only: the table, tags, badges, card, segmented control and dialog are components.css's. */
+.webhooks-table { table-layout: fixed; }
+.webhooks-table th:nth-child(2) { width: 296px; }
+.webhooks-table th:nth-child(3) { width: 176px; }
+.webhooks-table th:nth-child(4) { width: 244px; }
+.webhooks-table td.cell-actions > * + * { margin-left: var(--space-4); }
+.webhooks-table td.cell-two-lines > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.webhook-events { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.webhook-watch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-top: var(--space-6); }
+.webhook-last { display: grid; justify-items: start; gap: var(--space-2); }
+.webhook-last > .cell-muted { font: var(--text-body-small); }
+
+.webhook-secret-title { display: flex; align-items: center; gap: var(--space-8); margin: 0; color: var(--color-fg-default); font: var(--text-body-medium-strong); }
+.webhook-secret-title > .icon { color: var(--tone-fg); }
+.webhook-secret-note { margin: 0; color: var(--color-fg-muted); font: var(--text-body-small); }
+
+/* The Add and Change dialog is the Dialog component at the width its screens draw it. */
+.webhook-dialog { --dialog-width: 560px; }
+.webhook-kinds { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, auto); grid-auto-flow: column; gap: var(--space-12) var(--space-24); }
+.webhook-watches { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-16); }
+.webhook-format { justify-self: start; }
+.webhook-headers { display: grid; gap: var(--space-8); }
+.webhook-headers:empty { display: none; }
+.webhook-header { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; align-items: center; gap: var(--space-8); }
+.webhook-header-buttons { display: flex; gap: var(--space-8); }
+
+.webhook-deliveries { display: grid; gap: var(--space-12); color: var(--color-fg-muted); font: var(--text-body-small); }
+.webhook-deliveries p { margin: 0; color: inherit; }
+.webhook-delivery { display: grid; gap: var(--space-4); }
+.webhook-delivery-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }

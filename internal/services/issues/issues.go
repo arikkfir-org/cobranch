@@ -1,7 +1,7 @@
 // Package issues is the domain of an organization's issues: the work its members create, assign and move through six
 // states, each named by the organization's issue key and a number, such as ACME-42. It knows nothing of HTTP or
 // PostgreSQL: adapters bring those through its port, Store, and every permission check goes through sign-in's
-// authorizer (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md).
+// authorizer (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx).
 package issues
 
 import (
@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
 )
 
@@ -80,6 +81,8 @@ func ParsePriority(name string) (Priority, error) {
 type Principal struct {
 	ID          uuid.UUID
 	DisplayName string
+	// Username is its username; empty for a principal that holds none.
+	Username string
 	// IsAgent is whether it is one of the organization's agents, whom assigning the issue hands it as a task.
 	IsAgent bool
 }
@@ -238,7 +241,9 @@ type Event struct {
 	ID   uuid.UUID
 	Kind string
 	// Actor is who did it; nil once they are gone.
-	Actor   *Principal
+	Actor *Principal
+	// App is the app Actor acted through, if any: an app a person let act as them; zero for none.
+	App     auth.OAuthClient
 	At      time.Time
 	Changes []Change
 	// Branch is the branch a link or an unlink names; nil for the other kinds.

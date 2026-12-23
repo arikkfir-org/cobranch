@@ -50,7 +50,8 @@ func (q *Queries) ArchiveBranch(ctx context.Context, arg ArchiveBranchParams) (A
 }
 
 const claimPush = `-- name: ClaimPush :one
-SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged_heads, ref_updates, peeled FROM pushes
+SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged_heads, ref_updates, peeled,
+    tag_settings_blobs FROM pushes
 WHERE processed_at IS NULL AND retry_at <= now()
 ORDER BY retry_at, committed_at
 LIMIT 1
@@ -58,17 +59,18 @@ FOR UPDATE SKIP LOCKED
 `
 
 type ClaimPushRow struct {
-	ID          uuid.UUID
-	OrgID       uuid.UUID
-	RepoID      uuid.UUID
-	PusherID    *uuid.UUID
-	ReceivedAt  time.Time
-	CommittedAt time.Time
-	Attempts    int32
-	Traceparent string
-	MergedHeads []byte
-	RefUpdates  []byte
-	Peeled      []byte
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	RepoID           uuid.UUID
+	PusherID         *uuid.UUID
+	ReceivedAt       time.Time
+	CommittedAt      time.Time
+	Attempts         int32
+	Traceparent      string
+	MergedHeads      []byte
+	RefUpdates       []byte
+	Peeled           []byte
+	TagSettingsBlobs []byte
 }
 
 // ClaimPush locks the push that has waited longest for the push worker and may be tried now, skipping those another
@@ -88,15 +90,17 @@ func (q *Queries) ClaimPush(ctx context.Context) (ClaimPushRow, error) {
 		&i.MergedHeads,
 		&i.RefUpdates,
 		&i.Peeled,
+		&i.TagSettingsBlobs,
 	)
 	return i, err
 }
 
 const crowdedRepositories = `-- name: CrowdedRepositories :many
-SELECT repo_id FROM packs WHERE state = 'active' GROUP BY repo_id HAVING count(*) >= $1::bigint ORDER BY repo_id
+SELECT p.repo_id FROM packs p JOIN repositories r ON r.id = p.repo_id AND r.deleting_at IS NULL
+WHERE p.state = 'active' GROUP BY p.repo_id HAVING count(*) >= $1::bigint ORDER BY p.repo_id
 `
 
-// CrowdedRepositories lists the repositories that have at least threshold active packs, for compaction.
+// CrowdedRepositories lists the live repositories that have at least threshold active packs, for compaction.
 func (q *Queries) CrowdedRepositories(ctx context.Context, threshold int64) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, crowdedRepositories, threshold)
 	if err != nil {
@@ -115,6 +119,17 @@ func (q *Queries) CrowdedRepositories(ctx context.Context, threshold int64) ([]u
 		return nil, err
 	}
 	return items, nil
+}
+
+const deleteHiddenBranch = `-- name: DeleteHiddenBranch :exec
+DELETE FROM branches WHERE repo_id = $1 AND name = $2 AND archived_at IS NULL AND starts_with(name, 'cobranch/')
+`
+
+// DeleteHiddenBranch deletes the live hidden branch of a name, such as a merge queue's candidate, whose ref a push
+// removed: Cobranch keeps no archive of it.
+func (q *Queries) DeleteHiddenBranch(ctx context.Context, repoID uuid.UUID, name string) error {
+	_, err := q.db.Exec(ctx, deleteHiddenBranch, repoID, name)
+	return err
 }
 
 const deleteRef = `-- name: DeleteRef :exec
@@ -225,22 +240,25 @@ func (q *Queries) InsertPack(ctx context.Context, arg InsertPackParams) error {
 }
 
 const insertPush = `-- name: InsertPush :exec
-INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged_heads, peeled)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged_heads, peeled,
+    tag_settings_blobs)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+    $12)
 `
 
 type InsertPushParams struct {
-	ID          uuid.UUID
-	OrgID       uuid.UUID
-	RepoID      uuid.UUID
-	PusherID    *uuid.UUID
-	Transport   string
-	RefUpdates  []byte
-	Pack        string
-	ReceivedAt  time.Time
-	Traceparent string
-	MergedHeads []byte
-	Peeled      []byte
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	RepoID           uuid.UUID
+	PusherID         *uuid.UUID
+	Transport        string
+	RefUpdates       []byte
+	Pack             string
+	ReceivedAt       time.Time
+	Traceparent      string
+	MergedHeads      []byte
+	Peeled           []byte
+	TagSettingsBlobs []byte
 }
 
 func (q *Queries) InsertPush(ctx context.Context, arg InsertPushParams) error {
@@ -256,6 +274,7 @@ func (q *Queries) InsertPush(ctx context.Context, arg InsertPushParams) error {
 		arg.Traceparent,
 		arg.MergedHeads,
 		arg.Peeled,
+		arg.TagSettingsBlobs,
 	)
 	return err
 }
@@ -271,10 +290,11 @@ func (q *Queries) ListenPushes(ctx context.Context) error {
 }
 
 const lockRepository = `-- name: LockRepository :one
-SELECT org_id FROM repositories WHERE id = $1 FOR UPDATE
+SELECT org_id FROM repositories WHERE id = $1 AND deleting_at IS NULL FOR UPDATE
 `
 
-// LockRepository locks a repository's row for a push, so pushes into one repository apply one at a time.
+// LockRepository locks a repository's row for a push, so pushes into one repository apply one at a time: no row once
+// it is being deleted, which waits for the push it holds.
 func (q *Queries) LockRepository(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, lockRepository, id)
 	var org_id uuid.UUID
@@ -323,6 +343,18 @@ SELECT pg_notify('cobranch_pushes', $1::text)
 func (q *Queries) NotifyPush(ctx context.Context, pushID string) error {
 	_, err := q.db.Exec(ctx, notifyPush, pushID)
 	return err
+}
+
+const packUploadListed = `-- name: PackUploadListed :one
+SELECT EXISTS (SELECT 1 FROM packs WHERE repo_id = $1 AND upload_id = $2)
+`
+
+// PackUploadListed reports whether a pack's row, whatever its state, names a repository's upload.
+func (q *Queries) PackUploadListed(ctx context.Context, repoID uuid.UUID, uploadID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, packUploadListed, repoID, uploadID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const packUploads = `-- name: PackUploads :many

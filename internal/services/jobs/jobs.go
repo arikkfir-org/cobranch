@@ -1,7 +1,7 @@
 // Package jobs is the domain of a repository's jobs: what /cobranch.yaml declares under jobs, the events that trigger
 // them, and the runs they queue. It holds the types every part of Cobranch reads jobs and runs through, and the pure
 // rules that match a job to an event; parsing the file is package code's, keeping runs is a store's
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx).
 package jobs
 
 import (
@@ -58,7 +58,63 @@ type Job struct {
 	// Queue names the queue of the repository the job's runs wait their turn in, one run of the queue at a time, in
 	// the order they joined it, never superseding or superseded; empty for a job whose newer run supersedes its older.
 	Queue string `json:"queue,omitempty"`
+	// Artifacts are the directories a run keeps, by name.
+	Artifacts []Artifact `json:"artifacts,omitempty"`
+	// Takes are the artifacts of the file's other jobs a run receives before it starts.
+	Takes []TakenArtifact `json:"takes,omitempty"`
+	// Cloud is the clouds a run's containers find themselves signed in to; nil for none.
+	Cloud *Cloud `json:"cloud,omitempty"`
 }
+
+// Cloud is the clouds a job's runs sign in to, each by the trust its owner gave the installation's ID tokens.
+type Cloud struct {
+	Google *GoogleCloud `json:"google,omitempty"`
+}
+
+// GoogleCloud is the Google Cloud identity a job's runs take, with no key: a workload identity pool's provider that
+// trusts the installation's issuer, and the service account they act as, if any.
+type GoogleCloud struct {
+	// Provider is the provider's resource name: projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.
+	Provider string `json:"provider"`
+	// ServiceAccount is the email of the service account the runs impersonate; empty to act as the federated identity.
+	ServiceAccount string `json:"serviceAccount,omitempty"`
+}
+
+// Audience is the audience of the ID token the provider takes, and of its exchange at Google's token service.
+func (g GoogleCloud) Audience() string { return "//iam.googleapis.com/" + g.Provider }
+
+// TakenArtifact is another job's artifact a run receives, unpacked into a directory of its own.
+type TakenArtifact struct {
+	Name string `json:"name"`
+	// Job is the file's job that keeps it.
+	Job string `json:"job"`
+	// Target is the directory, where Cobranch mounts a volume that holds the artifact's files.
+	Target string `json:"target"`
+	// Required fails the run when Job's run of the commit kept none.
+	Required bool `json:"required"`
+	// RunNumber is the run that kept it and Size its archive's bytes, once the run starts: 0 when none was kept.
+	RunNumber int64 `json:"runNumber,omitempty"`
+	Size      int64 `json:"size,omitempty"`
+}
+
+// Artifact is a directory a job's run keeps as one archive, named among its repository's jobs' artifacts.
+type Artifact struct {
+	Name string `json:"name"`
+	// Source is the directory, where Cobranch mounts an empty volume of Size bytes: the installation's default when 0.
+	// One in the workspace gets no volume, and its archive is held to Size.
+	Source string `json:"source"`
+	Size   int64  `json:"sizeBytes,omitempty"`
+	// SaveOnFailures keeps it when the run fails too.
+	SaveOnFailures bool `json:"saveOnFailures,omitempty"`
+	// Retention is how long it is kept, from MinArtifactRetention up; the installation's default when 0.
+	Retention Duration `json:"retention,omitempty"`
+	// Required fails the run when it can't be kept: its directory ends empty, or its upload fails.
+	Required bool `json:"required"`
+}
+
+// MinArtifactRetention is the shortest a job may keep an artifact: long enough for the commit's jobs and deliveries
+// that take it to start.
+const MinArtifactRetention = time.Hour
 
 // Kind is the kind of work the job does.
 func (j Job) Kind() Kind {
@@ -222,6 +278,20 @@ type Event struct {
 	Data json.RawMessage `json:"data,omitempty"`
 	// Slot is the minute a schedule fired for.
 	Slot time.Time `json:"slot,omitzero"`
+	// Candidate is the merge queue's candidate that an event on its hidden branch is on; nil for any other event.
+	Candidate *Candidate `json:"candidate,omitempty"`
+}
+
+// Candidate is a merge queue's candidate, as a run on it reads it in event.json: its number, the queued branch and the
+// head it was queued at, and the default branch's tip that the candidate merges it into. A job's triggers match the
+// queued branch's name, so a candidate runs what a push of its branch runs
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.mdx, "What runs on a
+// candidate").
+type Candidate struct {
+	Number int64  `json:"number"`
+	Branch string `json:"branch"`
+	Head   string `json:"head"`
+	Base   string `json:"base"`
 }
 
 // MaxEventData is the most a posted event's data may take, in bytes.
@@ -277,6 +347,14 @@ const (
 	StepSucceeded StepState = "succeeded"
 	StepFailed    StepState = "failed"
 )
+
+// LogLine is one whole line of a container's log, as a running job's page receives it while the container writes it.
+type LogLine struct {
+	// Text is the line, without its newline.
+	Text string
+	// At is when the cluster logged it. It is zero for a log whose lines carry no times.
+	At time.Time
+}
 
 // Stamp splits a line of a run's log into the time it was logged and its text, as the controller keeps them: the time in
 // RFC 3339 and a space before the text, as Kubernetes reads a container's log with timestamps. ok is false for a line

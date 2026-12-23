@@ -53,6 +53,21 @@ func (l live) Logs(_ context.Context, orgID, runID uuid.UUID, limit int64) (map[
 	return l.logs[runID], l.fail
 }
 
+// errNotFollowed is what live answers when a test follows a log or watches a pod: pod does that.
+var errNotFollowed = errors.New("live reads logs and steps; pod follows them")
+
+func (l live) Masked(context.Context, uuid.UUID, uuid.UUID) ([]string, error) {
+	return nil, errNotFollowed
+}
+
+func (l live) FollowLog(context.Context, uuid.UUID, uuid.UUID, string, []string, int, int64) (<-chan jobs.LogLine, error) {
+	return nil, errNotFollowed
+}
+
+func (l live) WatchPod(context.Context, uuid.UUID, uuid.UUID) (<-chan []jobs.Step, error) {
+	return nil, errNotFollowed
+}
+
 func TestRunLogs(t *testing.T) {
 	started, down := now, errors.New("down")
 	script := jobs.Job{Script: "make"}
@@ -96,7 +111,7 @@ func TestRunLogs(t *testing.T) {
 			if tt.stranger {
 				v = f.nia
 			}
-			logs, err := f.service.RunLogs(t.Context(), v, f.repo, r.Number)
+			logs, err := f.service.RunLogs(t.Context(), v, f.repo, r.Number, code.LineRange{})
 			if err != nil || tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) {
 					t.Fatalf("RunLogs() error = %v, want %v", err, tt.wantErr)
@@ -137,13 +152,13 @@ func TestRunLog(t *testing.T) {
 	started := now
 	r := f.store.AddRun(f.repo, code.Run{State: jobs.StateSucceeded, StartedAt: &started, Definition: jobs.Job{Script: "make"}})
 	f.service.WithRunLogs(archived{repo: f.repo, logs: map[uuid.UUID]map[string][]byte{r.ID: {"main": []byte("built")}}}, nil, 0)
-	if l, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "main"); err != nil || string(l.Text) != "built" || l.Live {
+	if l, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "main", code.LineRange{}); err != nil || string(l.Text) != "built" || l.Live {
 		t.Errorf("RunLog(main) = %+v, %v, want its archived log", l, err)
 	}
-	if _, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "cobranch-checkout"); !errors.Is(err, repos.ErrNotFound) {
+	if _, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "cobranch-checkout", code.LineRange{}); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("RunLog() of a container that kept none: error = %v, want not found", err)
 	}
-	if _, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number+1, "main"); !errors.Is(err, repos.ErrNotFound) {
+	if _, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number+1, "main", code.LineRange{}); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("RunLog() of a run that isn't there: error = %v, want not found", err)
 	}
 }
@@ -171,7 +186,7 @@ func TestRunLogTimes(t *testing.T) {
 			started := now
 			r := f.store.AddRun(f.repo, code.Run{State: jobs.StateSucceeded, StartedAt: &started, Definition: jobs.Job{Script: "make"}})
 			f.service.WithRunLogs(archived{repo: f.repo, logs: map[uuid.UUID]map[string][]byte{r.ID: {"main": []byte(tt.log)}}}, nil, 0)
-			l, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "main")
+			l, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "main", code.LineRange{})
 			if err != nil || string(l.Text) != tt.wantText || !slices.EqualFunc(l.Times, tt.wantTimes, time.Time.Equal) {
 				t.Errorf("RunLog() = %q at %v, %v, want %q at %v", l.Text, l.Times, err, tt.wantText, tt.wantTimes)
 			}

@@ -39,20 +39,24 @@ func (q *Queries) AgentConversationSubject(ctx context.Context, orgID uuid.UUID,
 }
 
 const archivedChatSubject = `-- name: ArchivedChatSubject :one
-SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug,
+    c.author_id AS head_author_id, p.pusher_id AS head_pusher_id
 FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+LEFT JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head LEFT JOIN pushes p ON p.id = c.first_push_id
 WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL
 `
 
 type ArchivedChatSubjectRow struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	RepoID   uuid.UUID
-	Name     string
-	Head     string
-	Archived bool
-	RepoSlug string
-	OrgSlug  string
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	Name         string
+	Head         string
+	Archived     bool
+	RepoSlug     string
+	OrgSlug      string
+	HeadAuthorID *uuid.UUID
+	HeadPusherID *uuid.UUID
 }
 
 // ArchivedChatSubject finds one of a repository's archived branches by its ID, as the subject of its chat, as
@@ -69,6 +73,8 @@ func (q *Queries) ArchivedChatSubject(ctx context.Context, repoID uuid.UUID, iD 
 		&i.Archived,
 		&i.RepoSlug,
 		&i.OrgSlug,
+		&i.HeadAuthorID,
+		&i.HeadPusherID,
 	)
 	return i, err
 }
@@ -85,16 +91,45 @@ func (q *Queries) BranchArchived(ctx context.Context, id uuid.UUID) (bool, error
 	return archived, err
 }
 
-const branchHead = `-- name: BranchHead :one
-SELECT head FROM branches WHERE id = $1
+const branchChatSubject = `-- name: BranchChatSubject :one
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug,
+    c.author_id AS head_author_id, p.pusher_id AS head_pusher_id
+FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+LEFT JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head LEFT JOIN pushes p ON p.id = c.first_push_id
+WHERE b.id = $1
 `
 
-// BranchHead finds the object a branch is at, deleted or not.
-func (q *Queries) BranchHead(ctx context.Context, id uuid.UUID) (string, error) {
-	row := q.db.QueryRow(ctx, branchHead, id)
-	var head string
-	err := row.Scan(&head)
-	return head, err
+type BranchChatSubjectRow struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	Name         string
+	Head         string
+	Archived     bool
+	RepoSlug     string
+	OrgSlug      string
+	HeadAuthorID *uuid.UUID
+	HeadPusherID *uuid.UUID
+}
+
+// BranchChatSubject finds a branch by its ID, live or archived, as the subject of its chat, as ChatSubject finds one by
+// name.
+func (q *Queries) BranchChatSubject(ctx context.Context, id uuid.UUID) (BranchChatSubjectRow, error) {
+	row := q.db.QueryRow(ctx, branchChatSubject, id)
+	var i BranchChatSubjectRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.Name,
+		&i.Head,
+		&i.Archived,
+		&i.RepoSlug,
+		&i.OrgSlug,
+		&i.HeadAuthorID,
+		&i.HeadPusherID,
+	)
+	return i, err
 }
 
 const chatArtifact = `-- name: ChatArtifact :one
@@ -167,18 +202,21 @@ func (q *Queries) ChatEvents(ctx context.Context, subjectID *uuid.UUID, after in
 }
 
 const chatMessagesByID = `-- name: ChatMessagesByID :many
-SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, a.display_name AS author_name, d.display_name AS deleter_name, ar.title AS artifact_title, ar.kind AS artifact_kind
+SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, m.review_id, a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
+    d.username AS deleter_username, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
 WHERE m.id = ANY ($1::uuid[])
 `
 
 type ChatMessagesByIDRow struct {
-	ChatMessage   ChatMessage
-	AuthorName    *string
-	DeleterName   *string
-	ArtifactTitle *string
-	ArtifactKind  *string
+	ChatMessage     ChatMessage
+	AuthorName      *string
+	AuthorUsername  *string
+	DeleterName     *string
+	DeleterUsername *string
+	ArtifactTitle   *string
+	ArtifactKind    *string
 }
 
 // ChatMessagesByID finds the messages that ids name, with the display names of their authors and deleters, and the
@@ -206,8 +244,11 @@ func (q *Queries) ChatMessagesByID(ctx context.Context, ids []uuid.UUID) ([]Chat
 			&i.ChatMessage.TaskID,
 			&i.ChatMessage.ArtifactID,
 			&i.ChatMessage.AskedTaskID,
+			&i.ChatMessage.ReviewID,
 			&i.AuthorName,
+			&i.AuthorUsername,
 			&i.DeleterName,
+			&i.DeleterUsername,
 			&i.ArtifactTitle,
 			&i.ArtifactKind,
 		); err != nil {
@@ -222,7 +263,8 @@ func (q *Queries) ChatMessagesByID(ctx context.Context, ids []uuid.UUID) ([]Chat
 }
 
 const chatMessagesOf = `-- name: ChatMessagesOf :many
-SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, a.display_name AS author_name, d.display_name AS deleter_name, ar.title AS artifact_title, ar.kind AS artifact_kind
+SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, m.review_id, a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
+    d.username AS deleter_username, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
 WHERE m.thread_id = ANY ($1::uuid[])
@@ -230,11 +272,13 @@ ORDER BY m.thread_id, m.created_at, m.id
 `
 
 type ChatMessagesOfRow struct {
-	ChatMessage   ChatMessage
-	AuthorName    *string
-	DeleterName   *string
-	ArtifactTitle *string
-	ArtifactKind  *string
+	ChatMessage     ChatMessage
+	AuthorName      *string
+	AuthorUsername  *string
+	DeleterName     *string
+	DeleterUsername *string
+	ArtifactTitle   *string
+	ArtifactKind    *string
 }
 
 // ChatMessagesOf lists the messages of the threads that thread_ids name, by thread and then in the order they were
@@ -263,8 +307,11 @@ func (q *Queries) ChatMessagesOf(ctx context.Context, threadIds []uuid.UUID) ([]
 			&i.ChatMessage.TaskID,
 			&i.ChatMessage.ArtifactID,
 			&i.ChatMessage.AskedTaskID,
+			&i.ChatMessage.ReviewID,
 			&i.AuthorName,
+			&i.AuthorUsername,
 			&i.DeleterName,
+			&i.DeleterUsername,
 			&i.ArtifactTitle,
 			&i.ArtifactKind,
 		); err != nil {
@@ -279,25 +326,30 @@ func (q *Queries) ChatMessagesOf(ctx context.Context, threadIds []uuid.UUID) ([]
 }
 
 const chatSubject = `-- name: ChatSubject :one
-SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug,
+    c.author_id AS head_author_id, p.pusher_id AS head_pusher_id
 FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+LEFT JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head LEFT JOIN pushes p ON p.id = c.first_push_id
 WHERE b.repo_id = $1 AND b.name = $2
 ORDER BY b.archived_at DESC NULLS FIRST LIMIT 1
 `
 
 type ChatSubjectRow struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	RepoID   uuid.UUID
-	Name     string
-	Head     string
-	Archived bool
-	RepoSlug string
-	OrgSlug  string
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	Name         string
+	Head         string
+	Archived     bool
+	RepoSlug     string
+	OrgSlug      string
+	HeadAuthorID *uuid.UUID
+	HeadPusherID *uuid.UUID
 }
 
 // ChatSubject finds a repository's branch by name, as the subject of its chat: the live one, or else the one of that
-// name archived last, with the commit it is at, whether it is archived and the slugs of the repository and its organization.
+// name archived last, with the commit it is at, who is behind that commit (its author and the pusher who first brought it),
+// whether it is archived and the slugs of the repository and its organization.
 func (q *Queries) ChatSubject(ctx context.Context, repoID uuid.UUID, name string) (ChatSubjectRow, error) {
 	row := q.db.QueryRow(ctx, chatSubject, repoID, name)
 	var i ChatSubjectRow
@@ -310,21 +362,24 @@ func (q *Queries) ChatSubject(ctx context.Context, repoID uuid.UUID, name string
 		&i.Archived,
 		&i.RepoSlug,
 		&i.OrgSlug,
+		&i.HeadAuthorID,
+		&i.HeadPusherID,
 	)
 	return i, err
 }
 
 const chatTasks = `-- name: ChatTasks :many
-SELECT t.id, t.number, t.agent_id, ag.name AS agent_name
-FROM agent_tasks t LEFT JOIN agents ag ON ag.principal_id = t.agent_id
+SELECT t.id, t.number, t.agent_id, ag.name AS agent_name, agp.username AS agent_username
+FROM agent_tasks t LEFT JOIN agents ag ON ag.principal_id = t.agent_id LEFT JOIN principals agp ON agp.id = t.agent_id
 WHERE t.id = ANY ($1::uuid[])
 `
 
 type ChatTasksRow struct {
-	ID        uuid.UUID
-	Number    int64
-	AgentID   uuid.UUID
-	AgentName *string
+	ID            uuid.UUID
+	Number        int64
+	AgentID       uuid.UUID
+	AgentName     *string
+	AgentUsername *string
 }
 
 // ChatTasks finds the tasks that ids name, as messages name those they came from and asked for: each one's number and
@@ -343,6 +398,7 @@ func (q *Queries) ChatTasks(ctx context.Context, ids []uuid.UUID) ([]ChatTasksRo
 			&i.Number,
 			&i.AgentID,
 			&i.AgentName,
+			&i.AgentUsername,
 		); err != nil {
 			return nil, err
 		}
@@ -355,7 +411,8 @@ func (q *Queries) ChatTasks(ctx context.Context, ids []uuid.UUID) ([]ChatTasksRo
 }
 
 const chatThreads = `-- name: ChatThreads :many
-SELECT t.id, t.org_id, t.repo_id, t.branch_id, t.sha, t.path, t.start_line, t.end_line, t.created_by, t.created_at, t.resolved_at, t.resolved_by, t.version, t.review_id, t.issue_id, t.conversation_id, s.display_name AS starter_name, rb.display_name AS resolver_name, rv.sha AS reviewed_sha
+SELECT t.id, t.org_id, t.repo_id, t.branch_id, t.sha, t.path, t.start_line, t.end_line, t.created_by, t.created_at, t.resolved_at, t.resolved_by, t.version, t.review_id, t.issue_id, t.conversation_id, s.display_name AS starter_name, s.username AS starter_username, rb.display_name AS resolver_name,
+    rb.username AS resolver_username, rv.sha AS reviewed_sha
 FROM chat_threads t LEFT JOIN principals s ON s.id = t.created_by LEFT JOIN principals rb ON rb.id = t.resolved_by
 LEFT JOIN reviews rv ON rv.id = t.review_id
 WHERE t.org_id = $1 AND (t.branch_id = $2::uuid OR t.issue_id = $2::uuid OR t.conversation_id = $2::uuid)
@@ -371,10 +428,12 @@ type ChatThreadsParams struct {
 }
 
 type ChatThreadsRow struct {
-	ChatThread   ChatThread
-	StarterName  *string
-	ResolverName *string
-	ReviewedSha  *string
+	ChatThread       ChatThread
+	StarterName      *string
+	StarterUsername  *string
+	ResolverName     *string
+	ResolverUsername *string
+	ReviewedSha      *string
 }
 
 // ChatThreads lists at most lim of the chat threads of an organization's subject, a branch, an issue or a conversation,
@@ -412,7 +471,9 @@ func (q *Queries) ChatThreads(ctx context.Context, arg ChatThreadsParams) ([]Cha
 			&i.ChatThread.IssueID,
 			&i.ChatThread.ConversationID,
 			&i.StarterName,
+			&i.StarterUsername,
 			&i.ResolverName,
+			&i.ResolverUsername,
 			&i.ReviewedSha,
 		); err != nil {
 			return nil, err
@@ -426,17 +487,20 @@ func (q *Queries) ChatThreads(ctx context.Context, arg ChatThreadsParams) ([]Cha
 }
 
 const chatThreadsByID = `-- name: ChatThreadsByID :many
-SELECT t.id, t.org_id, t.repo_id, t.branch_id, t.sha, t.path, t.start_line, t.end_line, t.created_by, t.created_at, t.resolved_at, t.resolved_by, t.version, t.review_id, t.issue_id, t.conversation_id, s.display_name AS starter_name, rb.display_name AS resolver_name, rv.sha AS reviewed_sha
+SELECT t.id, t.org_id, t.repo_id, t.branch_id, t.sha, t.path, t.start_line, t.end_line, t.created_by, t.created_at, t.resolved_at, t.resolved_by, t.version, t.review_id, t.issue_id, t.conversation_id, s.display_name AS starter_name, s.username AS starter_username, rb.display_name AS resolver_name,
+    rb.username AS resolver_username, rv.sha AS reviewed_sha
 FROM chat_threads t LEFT JOIN principals s ON s.id = t.created_by LEFT JOIN principals rb ON rb.id = t.resolved_by
 LEFT JOIN reviews rv ON rv.id = t.review_id
 WHERE t.org_id = $1 AND (t.branch_id = $2::uuid OR t.issue_id = $2::uuid OR t.conversation_id = $2::uuid) AND t.id = ANY ($3::uuid[])
 `
 
 type ChatThreadsByIDRow struct {
-	ChatThread   ChatThread
-	StarterName  *string
-	ResolverName *string
-	ReviewedSha  *string
+	ChatThread       ChatThread
+	StarterName      *string
+	StarterUsername  *string
+	ResolverName     *string
+	ResolverUsername *string
+	ReviewedSha      *string
 }
 
 // ChatThreadsByID finds those of the chat threads of an organization's subject, a branch, an issue or a conversation,
@@ -468,7 +532,9 @@ func (q *Queries) ChatThreadsByID(ctx context.Context, orgID uuid.UUID, subjectI
 			&i.ChatThread.IssueID,
 			&i.ChatThread.ConversationID,
 			&i.StarterName,
+			&i.StarterUsername,
 			&i.ResolverName,
+			&i.ResolverUsername,
 			&i.ReviewedSha,
 		); err != nil {
 			return nil, err
@@ -484,7 +550,7 @@ func (q *Queries) ChatThreadsByID(ctx context.Context, orgID uuid.UUID, subjectI
 const deleteChatMessage = `-- name: DeleteChatMessage :one
 UPDATE chat_messages SET body = '', deleted_at = now(), deleted_by = $1
 WHERE id = $2 AND deleted_at IS NULL AND ($3::bigint < 0 OR version = $3::bigint)
-RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id
+RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id, review_id
 `
 
 // DeleteChatMessage empties a live message and marks who deleted it, when it is at version, or at any version when
@@ -506,6 +572,7 @@ func (q *Queries) DeleteChatMessage(ctx context.Context, deletedBy *uuid.UUID, i
 		&i.TaskID,
 		&i.ArtifactID,
 		&i.AskedTaskID,
+		&i.ReviewID,
 	)
 	return i, err
 }
@@ -513,7 +580,7 @@ func (q *Queries) DeleteChatMessage(ctx context.Context, deletedBy *uuid.UUID, i
 const editChatMessage = `-- name: EditChatMessage :one
 UPDATE chat_messages SET body = $1, edited_at = now()
 WHERE id = $2 AND deleted_at IS NULL AND ($3::bigint < 0 OR version = $3::bigint)
-RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id
+RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id, review_id
 `
 
 // EditChatMessage changes a live message's body, when it is at version, or at any version when version is negative:
@@ -535,6 +602,7 @@ func (q *Queries) EditChatMessage(ctx context.Context, body string, iD uuid.UUID
 		&i.TaskID,
 		&i.ArtifactID,
 		&i.AskedTaskID,
+		&i.ReviewID,
 	)
 	return i, err
 }
@@ -604,10 +672,10 @@ func (q *Queries) HoldIssue(ctx context.Context, id uuid.UUID) (uuid.UUID, error
 }
 
 const insertChatMessage = `-- name: InsertChatMessage :one
-INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id, review_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (id) DO NOTHING
-RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id
+RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id, review_id
 `
 
 type InsertChatMessageParams struct {
@@ -619,10 +687,11 @@ type InsertChatMessageParams struct {
 	TaskID      *uuid.UUID
 	AskedTaskID *uuid.UUID
 	ArtifactID  *uuid.UUID
+	ReviewID    *uuid.UUID
 }
 
 // InsertChatMessage posts a message, perhaps from an agent's task, perhaps asking an agent for a task, perhaps naming
-// an artifact: none when one of its ID is there already.
+// an artifact, perhaps a reply a review sends: none when one of its ID is there already.
 func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessageParams) (ChatMessage, error) {
 	row := q.db.QueryRow(ctx, insertChatMessage,
 		arg.ID,
@@ -633,6 +702,7 @@ func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessagePa
 		arg.TaskID,
 		arg.AskedTaskID,
 		arg.ArtifactID,
+		arg.ReviewID,
 	)
 	var i ChatMessage
 	err := row.Scan(
@@ -649,6 +719,7 @@ func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessagePa
 		&i.TaskID,
 		&i.ArtifactID,
 		&i.AskedTaskID,
+		&i.ReviewID,
 	)
 	return i, err
 }

@@ -8,17 +8,15 @@ import (
 	"cobranch.dev/internal/services/agents"
 )
 
-// withProvider has Olivia add anthropic to Acme, its key in providerKey, and its a-model to Acme's models, at $3 and $15
-// a million tokens.
+// withProvider has Olivia add anthropic to Acme, its key in providerKey, with the catalog listing its a-model at $3 a
+// million fresh tokens read, $0.30 read from the cache, $3.75 written to it and $15 written.
 func (f *orgFixture) withProvider(t *testing.T) {
 	t.Helper()
 	if _, _, err := f.agents.SetModelProvider(t.Context(), f.olivia.User, f.acme.ID, "anthropic", f.providerKey, agents.NoVersion); err != nil {
 		t.Fatal(err)
 	}
-	in := agents.ModelInput{InputPrice: 3_000_000, OutputPrice: 15_000_000}
-	if _, _, err := f.agents.PutModel(t.Context(), f.olivia.User, f.acme.ID, "anthropic", "a-model", in, agents.NoVersion); err != nil {
-		t.Fatal(err)
-	}
+	f.agentStore.AddModel(agents.Model{Provider: "anthropic", Name: "a-model",
+		Prices: agents.ListPrices{Input: 3_000_000, CacheRead: 300_000, CacheWrite: 3_750_000, Output: 15_000_000}, MaxInputTokens: 200_000})
 }
 
 // onProvider is a path with anthropic added first.
@@ -129,6 +127,8 @@ func TestAgentModel(t *testing.T) {
 			wantStatus: 400, wantCode: "agent.provider_invalid"},
 		{name: "pick a model without a provider", viewer: olivia, method: "PUT", path: model, header: matchHeader("*"), body: `{"model":"a-model"}`,
 			wantStatus: 400, wantCode: "agent.model_invalid"},
+		{name: "pick a model the catalog doesn't list", viewer: olivia, method: "PUT", path: onProvider(t, model), header: matchHeader("*"),
+			body: `{"provider":"anthropic","model":"b-model"}`, wantStatus: 400, wantCode: "agent.model_unknown"},
 		{name: "pick without If-Match", viewer: olivia, method: "PUT", path: onProvider(t, model), body: `{"provider":"anthropic","model":"a-model"}`,
 			wantStatus: 428, wantCode: "precondition.required"},
 		{name: "pick from a stale version", viewer: olivia, method: "PUT", path: onProvider(t, model), header: matchHeader(`"2"`),

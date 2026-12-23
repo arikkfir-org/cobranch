@@ -54,7 +54,7 @@ func (q *Queries) DeleteRepositoryGrantsAt(ctx context.Context, principalID uuid
 }
 
 const grantee = `-- name: Grantee :one
-SELECT p.id, p.kind, p.display_name,
+SELECT p.id, p.kind, p.display_name, p.username,
     EXISTS (SELECT 1 FROM agents a WHERE a.principal_id = p.id AND a.repo_id IS NOT NULL) AS declared
 FROM principals p
 WHERE p.id = $1 AND (p.org_id = $2::uuid
@@ -65,6 +65,7 @@ type GranteeRow struct {
 	ID          uuid.UUID
 	Kind        string
 	DisplayName string
+	Username    *string
 	Declared    bool
 }
 
@@ -77,6 +78,7 @@ func (q *Queries) Grantee(ctx context.Context, principalID uuid.UUID, orgID uuid
 		&i.ID,
 		&i.Kind,
 		&i.DisplayName,
+		&i.Username,
 		&i.Declared,
 	)
 	return i, err
@@ -87,7 +89,7 @@ SELECT r.id, o.slug AS org_slug, o.name AS org_name, r.slug, r.name, r.descripti
 FROM repositories r
 JOIN organizations o ON o.id = r.org_id
 JOIN pushes lp ON lp.id = (SELECT p.id FROM pushes p WHERE p.repo_id = r.id ORDER BY p.committed_at DESC, p.id DESC LIMIT 1)
-WHERE r.public AND o.public AND o.deleting_at IS NULL AND r.id <> ALL ($1::uuid[])
+WHERE r.public AND o.public AND o.deleting_at IS NULL AND r.deleting_at IS NULL AND r.id <> ALL ($1::uuid[])
   AND (NOT $2::boolean
     OR lp.committed_at < $3::timestamptz
     OR (lp.committed_at = $3::timestamptz AND (o.slug, r.slug) > ($4::text, $5::text)))
@@ -186,7 +188,7 @@ func (q *Queries) InsertRepository(ctx context.Context, arg InsertRepositoryPara
 
 const publicRepositoriesWith = `-- name: PublicRepositoriesWith :many
 SELECT rp.id FROM repositories rp
-WHERE rp.org_id = $1::uuid AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+WHERE rp.org_id = $1::uuid AND rp.deleting_at IS NULL AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
   AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = rp.org_id)
   AND EXISTS (SELECT 1 FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
               WHERE g.scope = 'repository' AND g.scope_id = rp.id
@@ -219,7 +221,7 @@ func (q *Queries) PublicRepositoriesWith(ctx context.Context, orgID uuid.UUID, p
 const publicRepositoryPermissions = `-- name: PublicRepositoryPermissions :many
 SELECT DISTINCT unnest(r.permissions)::text AS permission FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
 JOIN repositories rp ON rp.id = g.scope_id
-WHERE g.scope = 'repository' AND g.scope_id = $1::uuid
+WHERE g.scope = 'repository' AND g.scope_id = $1::uuid AND rp.deleting_at IS NULL
   AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
   AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = rp.org_id)
 ORDER BY 1
@@ -250,10 +252,10 @@ func (q *Queries) PublicRepositoryPermissions(ctx context.Context, repoID uuid.U
 }
 
 const repositoriesAmong = `-- name: RepositoriesAmong :many
-SELECT id, org_id, slug, name, description, object_format, created_by, created_at, public FROM repositories WHERE org_id = $1 AND id = ANY ($2::uuid[]) ORDER BY slug
+SELECT id, org_id, slug, name, description, object_format, created_by, created_at, public, deleting_at, deleted_by FROM repositories WHERE org_id = $1 AND id = ANY ($2::uuid[]) AND deleting_at IS NULL ORDER BY slug
 `
 
-// RepositoriesAmong lists those of ids that are the organization's repositories, by slug.
+// RepositoriesAmong lists those of ids that are the organization's live repositories, by slug.
 func (q *Queries) RepositoriesAmong(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) ([]Repository, error) {
 	rows, err := q.db.Query(ctx, repositoriesAmong, orgID, ids)
 	if err != nil {
@@ -273,6 +275,8 @@ func (q *Queries) RepositoriesAmong(ctx context.Context, orgID uuid.UUID, ids []
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.Public,
+			&i.DeletingAt,
+			&i.DeletedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -285,7 +289,7 @@ func (q *Queries) RepositoriesAmong(ctx context.Context, orgID uuid.UUID, ids []
 }
 
 const repositoriesWith = `-- name: RepositoriesWith :many
-SELECT rp.id FROM repositories rp WHERE rp.org_id = $1 AND (
+SELECT rp.id FROM repositories rp WHERE rp.org_id = $1 AND rp.deleting_at IS NULL AND (
     EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
             WHERE g.principal_id = $2 AND g.scope = 'organization' AND g.scope_id = rp.org_id
               AND $3::text = ANY (r.permissions))
@@ -300,7 +304,7 @@ ORDER BY rp.slug
 
 // RepositoriesWith lists the IDs of the organization's repositories where the principal holds the permission,
 // through a grant on the repository, a role at the organization, or what a repository's agent declares there: every
-// one of them when a role at the organization holds it.
+// one of them when a role at the organization holds it. A repository being deleted is none of them.
 func (q *Queries) RepositoriesWith(ctx context.Context, orgID uuid.UUID, principalID uuid.UUID, permission string) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, repositoriesWith, orgID, principalID, permission)
 	if err != nil {
@@ -322,7 +326,7 @@ func (q *Queries) RepositoriesWith(ctx context.Context, orgID uuid.UUID, princip
 }
 
 const repositoryByID = `-- name: RepositoryByID :one
-SELECT id, org_id, slug, name, description, object_format, created_by, created_at, public FROM repositories WHERE id = $1
+SELECT id, org_id, slug, name, description, object_format, created_by, created_at, public, deleting_at, deleted_by FROM repositories WHERE id = $1
 `
 
 func (q *Queries) RepositoryByID(ctx context.Context, id uuid.UUID) (Repository, error) {
@@ -338,12 +342,14 @@ func (q *Queries) RepositoryByID(ctx context.Context, id uuid.UUID) (Repository,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.Public,
+		&i.DeletingAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
 
 const repositoryByPath = `-- name: RepositoryByPath :one
-SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at, r.public FROM repositories r
+SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at, r.public, r.deleting_at, r.deleted_by FROM repositories r
 JOIN repository_slugs rs ON rs.repo_id = r.id
 JOIN organization_slugs os ON os.org_id = r.org_id
 WHERE os.slug = $1 AND rs.slug = $2
@@ -368,12 +374,14 @@ func (q *Queries) RepositoryByPath(ctx context.Context, orgSlug string, repoSlug
 		&i.Repository.CreatedBy,
 		&i.Repository.CreatedAt,
 		&i.Repository.Public,
+		&i.Repository.DeletingAt,
+		&i.Repository.DeletedBy,
 	)
 	return i, err
 }
 
 const repositoryBySlug = `-- name: RepositoryBySlug :one
-SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at, r.public FROM repositories r JOIN repository_slugs s ON s.repo_id = r.id WHERE s.org_id = $1 AND s.slug = $2
+SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at, r.public, r.deleting_at, r.deleted_by FROM repositories r JOIN repository_slugs s ON s.repo_id = r.id WHERE s.org_id = $1 AND s.slug = $2
 `
 
 type RepositoryBySlugRow struct {
@@ -394,12 +402,14 @@ func (q *Queries) RepositoryBySlug(ctx context.Context, orgID uuid.UUID, slug st
 		&i.Repository.CreatedBy,
 		&i.Repository.CreatedAt,
 		&i.Repository.Public,
+		&i.Repository.DeletingAt,
+		&i.Repository.DeletedBy,
 	)
 	return i, err
 }
 
 const repositoryGrants = `-- name: RepositoryGrants :many
-SELECT g.principal_id, p.kind, p.display_name, g.scope, g.created_at, r.id, r.scope, r.name, r.description, r.permissions, r.built_in, r.org_id FROM grants g JOIN roles r ON r.id = g.role_id
+SELECT g.principal_id, p.kind, p.display_name, p.username, g.scope, g.created_at, r.id, r.scope, r.name, r.description, r.permissions, r.built_in, r.org_id FROM grants g JOIN roles r ON r.id = g.role_id
 JOIN principals p ON p.id = g.principal_id
 WHERE (g.scope = 'repository' AND g.scope_id = $1::uuid)
    OR (g.scope = 'organization' AND g.scope_id = (SELECT rp.org_id FROM repositories rp WHERE rp.id = $1::uuid))
@@ -410,6 +420,7 @@ type RepositoryGrantsRow struct {
 	PrincipalID uuid.UUID
 	Kind        string
 	DisplayName string
+	Username    *string
 	Scope       string
 	CreatedAt   time.Time
 	Role        Role
@@ -431,6 +442,7 @@ func (q *Queries) RepositoryGrants(ctx context.Context, repoID uuid.UUID) ([]Rep
 			&i.PrincipalID,
 			&i.Kind,
 			&i.DisplayName,
+			&i.Username,
 			&i.Scope,
 			&i.CreatedAt,
 			&i.Role.ID,
@@ -462,13 +474,14 @@ SELECT DISTINCT p.permission::text AS permission FROM (
     SELECT unnest(a.permissions) FROM agents a
     WHERE a.principal_id = $1 AND a.repo_id = $2::uuid AND a.retired_at IS NULL
 ) p WHERE p.permission = ANY ($3::text[])
+  AND EXISTS (SELECT 1 FROM repositories l WHERE l.id = $2::uuid AND l.deleting_at IS NULL)
 ORDER BY 1
 `
 
 // RepositoryPermissions lists the permissions the principal holds at the repository: those of the roles its grants
 // there give, those of its roles at the repository's organization, and, for an agent the repository's main
 // /cobranch.yaml declares, those it declares there until it is retired, each kept to the repository's own, which
-// repo_permissions lists.
+// repo_permissions lists. A repository being deleted gives nobody anything.
 func (q *Queries) RepositoryPermissions(ctx context.Context, principalID uuid.UUID, repoID uuid.UUID, repoPermissions []string) ([]string, error) {
 	rows, err := q.db.Query(ctx, repositoryPermissions, principalID, repoID, repoPermissions)
 	if err != nil {
@@ -532,12 +545,16 @@ SELECT r.id AS repo_id,
     (SELECT CASE WHEN count(a.id) = 0 THEN 'none' WHEN bool_or(a.status = 'failed') THEN 'failing'
             WHEN bool_or(a.status IN ('pending', 'in_progress')) THEN 'running' ELSE 'passing' END
         FROM branches m JOIN annotations a ON a.repo_id = m.repo_id AND a.sha = m.head
-        WHERE m.repo_id = r.id AND m.name = 'main' AND m.archived_at IS NULL)::text AS main_status
+        WHERE m.repo_id = r.id AND m.name = 'main' AND m.archived_at IS NULL)::text AS main_status,
+    (EXISTS (SELECT 1 FROM job_runs jr WHERE jr.repo_id = r.id AND jr.state = 'running')
+        OR EXISTS (SELECT 1 FROM deliveries d WHERE d.repo_id = r.id AND d.state IN ('rendering', 'applying', 'deleting')))::boolean AS working,
+    coalesce(i.icon, '')::text AS icon
 FROM repositories r
-LEFT JOIN branches b ON b.repo_id = r.id AND b.archived_at IS NULL
+LEFT JOIN branches b ON b.repo_id = r.id AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
 LEFT JOIN pushes lp ON lp.id = (SELECT p.id FROM pushes p WHERE p.repo_id = r.id ORDER BY p.committed_at DESC LIMIT 1)
+LEFT JOIN repository_icons i ON i.repo_id = r.id
 WHERE r.org_id = $1 AND r.id = ANY ($2::uuid[])
-GROUP BY r.id, lp.committed_at
+GROUP BY r.id, lp.committed_at, i.icon
 `
 
 type RepositorySummariesRow struct {
@@ -546,12 +563,16 @@ type RepositorySummariesRow struct {
 	ReadyBranches int32
 	LastPushAt    *time.Time
 	MainStatus    string
+	Working       bool
+	Icon          string
 }
 
 // RepositorySummaries sums up each of those of ids that are the organization's repositories: its open branches (the
 // live ones but main and those merged already) and how many of them are Ready, when its last push was recorded, and
 // how its main's head stands by its annotations: failing when one failed, running when one is pending or in
 // progress, passing when every one succeeded, none without any.
+// Working says whether one of its job runs or deliveries is running now, on any branch. Its icon is the name of the
+// Console icon its organization's default model picked from its README on main; ” before or without one.
 func (q *Queries) RepositorySummaries(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) ([]RepositorySummariesRow, error) {
 	rows, err := q.db.Query(ctx, repositorySummaries, orgID, ids)
 	if err != nil {
@@ -567,6 +588,8 @@ func (q *Queries) RepositorySummaries(ctx context.Context, orgID uuid.UUID, ids 
 			&i.ReadyBranches,
 			&i.LastPushAt,
 			&i.MainStatus,
+			&i.Working,
+			&i.Icon,
 		); err != nil {
 			return nil, err
 		}
@@ -589,7 +612,7 @@ SELECT v.id, v.public FROM (
                  AND ((g.scope = 'repository' AND g.scope_id = rp.id) OR (g.scope = 'organization' AND g.scope_id = rp.org_id))
                  AND NOT EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = g.principal_id AND o.role_id = $1
                                    AND o.scope = 'organization' AND o.scope_id = rp.org_id)) AS shared
-    FROM repositories rp WHERE rp.org_id = $2
+    FROM repositories rp WHERE rp.org_id = $2 AND rp.deleting_at IS NULL
 ) v WHERE v.public OR v.shared
 `
 
@@ -601,8 +624,8 @@ type RepositoryVisibilitiesRow struct {
 // RepositoryVisibilities lists the IDs of the organization's repositories that aren't Private, each with whether it is
 // public: Anonymous holds a role on it and at the organization, whatever the installation allows. Any other is
 // Internal, which a user besides its creator and the organization's Owners reads, through a grant on the repository or
-// a role at the organization. Agents and API keys don't count, so the AI reviewer, which reads every repository,
-// leaves them Private.
+// a role at the organization. Agents and API keys don't count, so an agent that reads every repository leaves
+// them Private.
 func (q *Queries) RepositoryVisibilities(ctx context.Context, ownerRoleID uuid.UUID, orgID uuid.UUID) ([]RepositoryVisibilitiesRow, error) {
 	rows, err := q.db.Query(ctx, repositoryVisibilities, ownerRoleID, orgID)
 	if err != nil {
@@ -625,7 +648,7 @@ func (q *Queries) RepositoryVisibilities(ctx context.Context, ownerRoleID uuid.U
 
 const updateRepository = `-- name: UpdateRepository :execrows
 UPDATE repositories SET slug = $1, name = $2, description = $3
-WHERE id = $4
+WHERE id = $4 AND deleting_at IS NULL
 `
 
 type UpdateRepositoryParams struct {

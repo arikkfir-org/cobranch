@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -22,6 +23,19 @@ func TestDiffQueries(t *testing.T) {
 			document: repo(`branchDiff(name: "feature") { files { path hunks { oldStart oldLines newStart newLines section lines { kind oldLine newLine text noNewline } } } }`),
 			want: []string{`{"path":"README.md","hunks":[{"oldStart":1,"oldLines":1,"newStart":1,"newLines":1,"section":"","lines":[` +
 				`{"kind":"REMOVED","oldLine":1,"newLine":null,"text":"# Website","noNewline":false},{"kind":"ADDED","oldLine":null,"newLine":1,"text":"# First","noNewline":false}]}]}`}},
+		{name: "a file whose change is whitespace alone is left out when whitespace is ignored",
+			document: repo(`shown: branchDiff(name: "spaced") { files { path } } ignored: branchDiff(name: "spaced", whitespace: IGNORE) { files { path } }`),
+			viewer: oliviaAfter(func(f *orgFixture) {
+				files := maps.Clone(f.objects.Files[shaOf("c")])
+				files["README.md"] = "#  Website\n"
+				files["feature.txt"] = "New\n"
+				f.objects.Commit(shaOf("f"), files, "spaced")
+				f.codeStore.SetBranch(f.website.ID, "spaced", shaOf("f"))
+				f.codeStore.UpdateBranch(f.website.ID, "spaced", func(b *code.Branch) { b.Base = "main" })
+			}),
+			want: []string{`"shown":{"files":[{"path":"README.md"},{"path":"feature.txt"}]}`, `"ignored":{"files":[{"path":"feature.txt"}]}`}},
+		{name: "a whitespace the API doesn't know", viewer: olivia, document: repo(`branchDiff(name: "feature", whitespace: ALL) { head }`),
+			wantCode: "GRAPHQL_VALIDATION_FAILED"},
 		{name: "a branch that doesn't live is null", viewer: olivia, document: repo(`branchDiff(name: "gone") { head }`), want: []string{`"branchDiff":null`}},
 		{name: "main merges into nothing", viewer: olivia, document: repo(`branchDiff(name: "main") { head }`), wantCode: badUserInput, wantReason: "branch.default"},
 		{name: "a branch's counts, without its files", viewer: olivia, document: repo(`branchDiffCounts(name: "feature") { base baseTip head fileCount additions deletions }`),

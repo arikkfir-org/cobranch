@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -9,8 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/delivery"
+	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -26,6 +29,9 @@ func (s *CodeStore) Environments(ctx context.Context, repoID uuid.UUID, branch s
 		out = append(out, environmentView(r.Environment, r.TargetName))
 	}
 	if err := s.withLatest(ctx, out); err != nil {
+		return nil, err
+	}
+	if err := s.withCandidates(ctx, repoID, out); err != nil {
 		return nil, err
 	}
 	return out, s.withPlans(ctx, repoID, out)
@@ -45,10 +51,38 @@ func (s *CodeStore) Environment(ctx context.Context, repoID, id uuid.UUID) (code
 	if err := s.withLatest(ctx, out); err != nil {
 		return code.Environment{}, err
 	}
+	if err := s.withCandidates(ctx, repoID, out); err != nil {
+		return code.Environment{}, err
+	}
 	if err := s.withPlans(ctx, repoID, out); err != nil {
 		return code.Environment{}, err
 	}
 	return out[0], nil
+}
+
+// withCandidates sets the merge queue's candidate of each environment of a candidate's hidden branch, for a member: a
+// visitor's role may not read the candidates.
+func (s *CodeStore) withCandidates(ctx context.Context, repoID uuid.UUID, envs []code.Environment) error {
+	if auth.Visiting(ctx) {
+		return nil
+	}
+	var numbers []int64
+	for _, e := range envs {
+		if n, ok := git.CandidateNumber(e.Branch); ok {
+			numbers = append(numbers, n)
+		}
+	}
+	candidates, err := candidatesOf(ctx, s.db.Of(Repositories, repoID).Queries, repoID, numbers)
+	if err != nil {
+		return err
+	}
+	for i := range envs {
+		n, _ := git.CandidateNumber(envs[i].Branch)
+		if c, ok := candidates[n]; ok {
+			envs[i].Candidate = &code.CandidateRef{Number: c.Number, Branch: c.Branch}
+		}
+	}
+	return nil
 }
 
 // withPlans sets each environment's URL, and the roots its branch's head renders for it, as a delivery of that head
@@ -74,22 +108,33 @@ func (s *CodeStore) withPlans(ctx context.Context, repoID uuid.UUID, envs []code
 			continue // its target is gone, and its teardown comes
 		}
 		tip, ok := tips[e.Branch]
-		if !ok {
-			if tip, err = tipOf(ctx, s.db.Of(Repositories, repoID).Queries, repoID, e.Branch); err != nil {
+		if !ok || e.Branch == "" {
+			if tip, err = headOf(ctx, s.db.Of(Repositories, repoID).Queries, repoID, e.ID, e.Branch); err != nil {
 				return err
 			}
 			tips[e.Branch] = tip
 		}
-		c := delivery.Context{Branch: e.Branch, Commit: tip.head, Repository: slugs.RepoSlug, Organization: slugs.OrgSlug}
+		c := delivery.Context{Branch: e.Branch, Tag: tip.tag, Commit: tip.head, Repository: slugs.RepoSlug, Organization: slugs.OrgSlug}
 		envs[i].URL, _ = delivery.URLFor(target, c, e.Namespace) // a URL that doesn't expand opens nothing
-		target.Namespace = e.Namespace
+		target.Namespace, target.NamespaceOmitted = e.Namespace, false
 		if plan, err := delivery.PlanFor(tip.roots, target, c); err == nil && tip.settingsProblem == "" {
-			for _, r := range plan.Roots {
-				envs[i].Renders = append(envs[i].Renders, code.Render{Kind: string(r.Kind), Path: r.Path})
-			}
+			envs[i].Renders = rendersOf(plan)
 		}
 	}
 	return nil
+}
+
+// rendersOf is what plan's roots render: each one's kind, and its path or the chart that isn't the commit's.
+func rendersOf(plan delivery.Plan) []code.Render {
+	var renders []code.Render
+	for _, r := range plan.Roots {
+		render := code.Render{Kind: string(r.Kind), Path: r.Path}
+		if r.Chart != "" {
+			render.Chart = &code.RenderChart{Name: r.Chart, Repository: r.Repository, Version: r.Version}
+		}
+		renders = append(renders, render)
+	}
+	return renders
 }
 
 // EnvironmentObjects lists what a live environment holds, in order, or repos.ErrNotFound without it (code.Store).
@@ -106,7 +151,7 @@ func (s *CodeStore) EnvironmentObjects(ctx context.Context, repoID, environmentI
 	out := make([]code.EnvironmentObject, 0, len(rows))
 	for _, r := range rows {
 		o := code.EnvironmentObject{Group: r.ApiGroup, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name,
-			Health: code.Health(r.Health), Message: r.Message, Ready: r.Readiness, CreatedAt: r.CreatedAt}
+			Health: code.Health(r.Health), Message: r.Message, Ready: r.Readiness, CreatedAt: r.CreatedAt, Root: r.Root}
 		if r.DeliveryNumber != nil {
 			o.DeliveryNumber = *r.DeliveryNumber
 		}
@@ -152,7 +197,7 @@ func (s *CodeStore) withLatest(ctx context.Context, envs []code.Environment) err
 	}
 	latest := make(map[uuid.UUID]code.Delivery, len(rows))
 	for _, r := range rows {
-		latest[r.Delivery.EnvironmentID] = deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.Subject)
+		latest[r.Delivery.EnvironmentID] = deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.StartedByUsername, r.Subject)
 	}
 	for i := range envs {
 		if d, ok := latest[envs[i].ID]; ok {
@@ -181,7 +226,7 @@ func (s *CodeStore) Deliveries(ctx context.Context, repoID, environmentID uuid.U
 	}
 	out := make([]code.Delivery, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.Subject))
+		out = append(out, deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.StartedByUsername, r.Subject))
 	}
 	return out, nil
 }
@@ -203,7 +248,7 @@ func (s *CodeStore) ArchivedBranchDeliveries(ctx context.Context, repoID, branch
 	}
 	out := make([]code.Delivery, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.Subject))
+		out = append(out, deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.StartedByUsername, r.Subject))
 	}
 	return out, nil
 }
@@ -217,7 +262,35 @@ func (s *CodeStore) Delivery(ctx context.Context, repoID uuid.UUID, number int64
 	if err != nil {
 		return code.Delivery{}, fmt.Errorf("finding delivery #%d: %w", number, err)
 	}
-	return deliveryView(row.Delivery, row.TargetName, row.Branch, row.StartedByName, row.Subject), nil
+	return deliveryView(row.Delivery, row.TargetName, row.Branch, row.StartedByName, row.StartedByUsername, row.Subject), nil
+}
+
+// DeliveryRoots lists the roots of the repository's delivery with the number, in the order it planned them
+// (code.EnvironmentStore).
+func (s *CodeStore) DeliveryRoots(ctx context.Context, repoID uuid.UUID, number int64) ([]code.DeliveryRoot, error) {
+	rows, err := s.db.Of(Repositories, repoID).DeliveryRootsByNumber(ctx, repoID, number)
+	if err != nil {
+		return nil, fmt.Errorf("listing delivery #%d's roots: %w", number, err)
+	}
+	roots := make([]code.DeliveryRoot, 0, len(rows))
+	for _, r := range rows {
+		release, err := deliveryRelease(r.ReleaseName, r.ReleaseNamespace, r.Dropped, r.Report)
+		if err != nil {
+			return nil, fmt.Errorf("reading delivery #%d's root %s: %w", number, r.Name, err)
+		}
+		root := code.DeliveryRoot{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Kind: code.DeliveryRootKind(r.Kind),
+			DependsOn: r.DependsOn, State: code.DeliveryRootState(r.State), Reason: r.Reason, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
+			Release: release}
+		if err := json.Unmarshal(r.Objects, &root.Objects); err != nil {
+			return nil, fmt.Errorf("reading the objects of delivery #%d's root %s: %w", number, r.Name, err)
+		}
+		if root.State == code.RootWaiting || root.State == code.RootRunning {
+			// One that ended keeps what its last start failed with, and it is no problem of its any more.
+			root.StartProblem = startProblem(r.Reason, r.StartFailedAt, r.StartAttemptCount, r.StartRetryAt, r.StartStalledAt)
+		}
+		roots = append(roots, root)
+	}
+	return roots, nil
 }
 
 // Redeliver queues, for actor, a delivery of the head of a live environment's branch, superseding its deliveries
@@ -233,7 +306,7 @@ func (s *CodeStore) Redeliver(ctx context.Context, actor uuid.UUID, repoID, envi
 		if row.Environment.Paused {
 			return code.ErrEnvironmentPaused
 		}
-		if number, err = deliverHead(ctx, q, row, actor, code.TriggeredByRedeliver); err != nil {
+		if number, err = redeliver(ctx, q, row, actor); err != nil {
 			return err
 		}
 		return orgEvent(ctx, q, &row.Environment.OrgID, actor, "delivery.redelivered", environmentID,
@@ -290,7 +363,7 @@ func (s *CodeStore) ResumeEnvironment(ctx context.Context, actor uuid.UUID, repo
 		if err := q.SetEnvironmentPaused(ctx, false, environmentID); err != nil {
 			return fmt.Errorf("resuming environment %s: %w", environmentID, err)
 		}
-		number, err := deliverHead(ctx, q, row, actor, code.TriggeredByResume)
+		number, err := deliverHead(ctx, q, row, &actor, code.TriggeredByResume)
 		if err != nil {
 			return err
 		}
@@ -333,14 +406,15 @@ func (s *CodeStore) StartDelivery(ctx context.Context, actor uuid.UUID, repoID u
 	return s.Delivery(ctx, repoID, number)
 }
 
-// deliverHead queues, for actor, a delivery of the head of the environment's branch, superseding every one of its
+// deliverHead queues, for actor, or for nobody when the schedule tries again, a delivery of the head of the environment's branch,
+// or of the tag it was last given, superseding every one of its
 // deliveries that hasn't started applying, and works out the status of the branches at the head again; it answers the
 // delivery's number. A head whose /cobranch.yaml doesn't parse fails its delivery with the file's error, as a push
 // of it does. A branch that is gone is repos.ErrNotFound. Its caller holds the repository's delivery queue, as
-// environmentForUpdate takes it, so the head it reads is the one the last push queued.
-func deliverHead(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, actor uuid.UUID, trigger code.DeliveryTrigger) (int64, error) {
+// environmentForUpdate takes it, which a push takes to queue its deliveries, not to move the head: the head may be one whose push is yet to be processed, and its delivery waits for that (awaitJobs).
+func deliverHead(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, actor *uuid.UUID, trigger code.DeliveryTrigger) (int64, error) {
 	env := row.Environment
-	head, err := tipOf(ctx, q, env.RepoID, env.Branch)
+	head, err := headOf(ctx, q, env.RepoID, env.ID, derefString(env.Branch))
 	if err != nil {
 		return 0, err
 	}
@@ -352,11 +426,25 @@ func deliverHead(ctx context.Context, q *queries.Queries, row queries.Environmen
 		state, reason = code.DeliveryFailed, head.settingsProblem
 	}
 	number, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.DeliverCommit, sha: head.head, trigger: trigger,
-		startedBy: &actor, state: state, reason: reason})
+		startedBy: actor, state: state, reason: reason})
 	if err != nil {
 		return 0, err
 	}
 	return number, restatusAt(ctx, q, env.RepoID, head.head)
+}
+
+// redeliver queues, for actor, a delivery of the head of the branch of row's environment, or its teardown when the
+// environment has no branch to deliver any more: one whose teardown's destroy failed midway waits for this.
+func redeliver(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, actor uuid.UUID) (int64, error) {
+	wanted, err := stillWanted(ctx, q, row, true)
+	if err != nil {
+		return 0, err
+	}
+	if wanted {
+		return deliverHead(ctx, q, row, &actor, code.TriggeredByRedeliver)
+	}
+	return enqueue(ctx, q, queuedDelivery{env: row.Environment, target: row.TargetName, kind: code.Teardown, trigger: code.TriggeredByRedeliver,
+		startedBy: &actor, state: code.DeliveryQueued})
 }
 
 // environmentForUpdate finds a live environment and locks it, or answers repos.ErrNotFound. It first takes the
@@ -379,31 +467,50 @@ func environmentForUpdate(ctx context.Context, q *queries.Queries, repoID, id uu
 
 // environmentView is the domain's view of an environments row, its target named target.
 func environmentView(e queries.Environment, target string) code.Environment {
-	out := code.Environment{ID: e.ID, Target: code.Principal{ID: e.TargetID, DisplayName: target}, Branch: e.Branch,
-		ClusterSecretID: e.ClusterSecretID, Namespace: e.Namespace, SyncedAt: e.SyncedAt, Sync: code.Sync(e.SyncStatus), Health: code.Health(e.Health),
-		Paused: e.Paused, CreatedAt: e.CreatedAt, Version: e.Version}
+	sync := code.Sync(e.SyncStatus)
+	out := code.Environment{ID: e.ID, Target: code.Principal{ID: e.TargetID, DisplayName: target}, Branch: derefString(e.Branch), Tag: derefString(e.Tag),
+		ClusterSecretID: e.ClusterSecretID, Namespace: e.Namespace, SyncedAt: e.SyncedAt, Sync: sync, State: code.StateOf(sync, e.Paused),
+		RetryAt: e.RetryAt, ObservedAt: e.ObservedAt, Health: code.Health(e.Health), Paused: e.Paused, DryRun: e.DryRun,
+		CreatedAt: e.CreatedAt, Version: e.Version}
+	if sync == code.SyncError {
+		// Whoever reads Sync alone reads an environment that isn't in sync.
+		out.Sync = code.OutOfSync
+	}
+	if sync != code.Synced {
+		out.FailureReason = e.FailureReason
+	}
 	if e.Revision != nil {
 		out.Revision = *e.Revision
 	}
 	return out
 }
 
-// deliveryView is the domain's view of a deliveries row, of target's environment of branch, started by who
-// startedBy names, if anyone, delivering a commit of subject.
-func deliveryView(d queries.Delivery, target, branch string, startedBy *string, subject string) code.Delivery {
-	out := code.Delivery{ID: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: target, Branch: branch,
+// deliveryView is the domain's view of a deliveries row, of target's environment of branch, started by who startedBy
+// and startedByUsername name, if anyone, delivering a commit of subject.
+func deliveryView(d queries.Delivery, target string, branch, startedBy, startedByUsername *string, subject string) code.Delivery {
+	out := code.Delivery{ID: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: target, Branch: derefString(branch), Tag: derefString(d.Tag),
 		Subject: subject, Kind: code.DeliveryKind(d.Kind), Trigger: code.DeliveryTrigger(d.Trigger), PushID: d.PushID,
-		State: code.DeliveryState(d.State), Reason: d.Reason, StartedBy: principalOf(d.StartedBy, startedBy),
-		QueuedAt: d.QueuedAt, StartedAt: d.StartedAt, EndedAt: d.EndedAt, Version: d.Version}
+		State: code.DeliveryState(d.State), Reason: d.Reason, StartedBy: principalOf(d.StartedBy, startedBy, startedByUsername),
+		QueuedAt: d.QueuedAt, StartedAt: d.StartedAt, EndedAt: d.EndedAt, Version: d.Version, DryRun: d.DryRun,
+		StartProblem: startProblem(d.Reason, d.StartFailedAt, d.StartAttemptCount, d.LeaseUntil, d.StartStalledAt)}
 	if d.Sha != nil {
 		out.SHA = *d.Sha
 	}
 	return out
 }
 
-// KeepRender keeps a rendering delivery's render, once (code.EnvironmentStore).
-func (s *CodeStore) KeepRender(ctx context.Context, deliveryID uuid.UUID, manifests []byte) error {
-	keptCount, err := s.db.Of(Deliveries, deliveryID).InsertDeliveryRender(ctx, manifests, deliveryID)
+// KeepRender keeps a rendering delivery's render, once, or with root that of the one of its roots root names
+// (code.EnvironmentStore).
+func (s *CodeStore) KeepRender(ctx context.Context, deliveryID uuid.UUID, root string, manifests []byte) error {
+	keep := func() (int64, error) {
+		return s.db.Of(Deliveries, deliveryID).InsertDeliveryRender(ctx, manifests, deliveryID)
+	}
+	if root != "" {
+		keep = func() (int64, error) {
+			return s.db.Of(Deliveries, deliveryID).KeepRootRender(ctx, manifests, deliveryID, root)
+		}
+	}
+	keptCount, err := keep()
 	switch {
 	case err != nil:
 		return fmt.Errorf("keeping delivery %s's render: %w", deliveryID, err)

@@ -1,5 +1,5 @@
 # Cobranch's Admin API, which the Back-office calls, written first: internal/adapters/adminapi generates its server from
-# it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.md). Every operation checks
+# it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.mdx). Every operation checks
 # ordinary permissions at the installation, as the other APIs check theirs.
 openapi: 3.1.0
 info:
@@ -95,6 +95,7 @@ paths:
                   description: 2 to 39 lowercase letters, digits and single hyphens, unique among organizations and their old slugs.
                 name:
                   type: string
+                  description: The name people read, such as Acme Inc.
                 ownerEmail:
                   type: string
                   description: A verified email of the user who becomes its Owner.
@@ -264,6 +265,43 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /start-problems:
+    get:
+      operationId: listStartProblems
+      summary: >-
+        What the controller tried and failed to start and tries again, in every organization, oldest first, a page at a
+        time; takes installation.manage. A queued run, a queued delivery or a waiting root of a delivery stays as it is
+        and is tried again, 15 seconds after it first failed, then twice as long after each failure, up to an hour. Its
+        members read only the step that failed; each entry here has the error itself. A running run's pod, a running
+        root's or an agent's task's, that the cluster took and hasn't started is listed too, with the cluster's own
+        message as its error and no attempts. One leaves the list once it starts, ends or is cancelled.
+      parameters:
+        - $ref: "#/components/parameters/cursor"
+        - $ref: "#/components/parameters/limit"
+      responses:
+        "200":
+          description: A page of start problems. Link names the next page, when there is one.
+          headers:
+            Link:
+              $ref: "#/components/headers/Link"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [startProblems]
+                properties:
+                  startProblems:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StartProblem"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -550,6 +588,104 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /id-token-keys:
+    get:
+      operationId: listIDTokenKeys
+      summary: >-
+        The keys every organization's issuer publishes for verifying job runs' ID tokens, the first to sign first, with
+        which signs now and when the next takes over; takes installation.manage. A key's halves are never shown: the
+        issuers publish the public ones.
+      responses:
+        "200":
+          description: The keys.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IDTokenKeys"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: replaceIDTokenKeys
+      summary: >-
+        Publishes a new key that signs at once and removes every other, for a key that leaked: tokens the removed keys
+        signed stop verifying as clouds refresh the issuers' keys, and running jobs' next tokens are signed with the
+        new one within a minute. Takes installation.manage. 409 secrets_key.missing for an installation without a
+        secrets key, which has no keys.
+      responses:
+        "201":
+          description: The keys as that leaves them.
+          headers:
+            Location:
+              description: The keys' URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IDTokenKeys"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /model-catalog:
+    get:
+      operationId: getModelCatalog
+      summary: >-
+        The installation's model catalog, read from LiteLLM's catalog file: where its content came from and when, the
+        last sync's failure, and how many models it holds of each provider. Takes installation.manage.
+      responses:
+        "200":
+          description: The catalog's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelCatalog"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /model-catalog/sync:
+    post:
+      operationId: syncModelCatalog
+      summary: >-
+        Syncs the catalog from the installation's URL now, as maintenance does every hour: replaces it with the file's
+        models, unless the file is what the catalog holds already. Takes installation.manage. 409
+        model_catalog.sync_off for an installation that syncs none. 502 model_catalog.sync_failed for a file that
+        didn't arrive or isn't a catalog: the catalog stays as it was, and its state records why.
+      responses:
+        "201":
+          description: The catalog's state after the sync.
+          headers:
+            Location:
+              description: The catalog's URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelCatalog"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "502":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     q:
@@ -601,6 +737,9 @@ components:
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide; absent for one who holds none.
         emails:
           type: array
           items:
@@ -621,7 +760,7 @@ components:
     Organization:
       type: object
       description: An organization as an administrator sees it, never its content.
-      required: [id, slug, name, createdAt, visibility, members, repositories, gitData]
+      required: [id, slug, name, createdAt, visibility, members, repositories, gitData, runArtifacts]
       properties:
         id:
           type: string
@@ -644,6 +783,8 @@ components:
         repositories:
           $ref: "#/components/schemas/Usage"
         gitData:
+          $ref: "#/components/schemas/Usage"
+        runArtifacts:
           $ref: "#/components/schemas/Usage"
     Usage:
       type: object
@@ -673,6 +814,52 @@ components:
           type: string
         reason:
           type: string
+    StartProblem:
+      type: object
+      description: A start the controller tried and failed, and tries again, or a running run's, root's or task's pod the cluster hasn't started, as an operator reads it.
+      required: [id, subject, organization, repository, number, name, reason, error, since, attemptCount, retryAt, stalled]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The run's, the delivery's, the root's or the task's.
+        subject:
+          type: string
+          description: What couldn't start; a root is one of a delivery's, and a task one of an agent's.
+          enum: [run, delivery, root, task]
+        organization:
+          type: string
+          description: Its organization's slug.
+        repository:
+          type: string
+          description: Its repository's slug; empty for a task that works in none.
+        number:
+          type: integer
+          format: int64
+          description: The run's number in its repository, or the delivery's, a root's delivery's too, or the task's in its organization.
+        name:
+          type: string
+          description: The run's job, the delivery's target, the root's name, or the task's agent.
+        reason:
+          type: string
+          description: What its organization's members read of it, the step that failed or what its pod waits for, in Cobranch's words.
+        error:
+          type: string
+          description: The error itself, as the controller logged it, or the cluster's own message of a pod that waits; either may name what only the installation knows.
+        since:
+          type: string
+          format: date-time
+          description: When the start first failed, of the failures in a row, or when its pod was first seen waiting.
+        attemptCount:
+          type: integer
+          description: How many times it failed in a row; 0 for a pod that waits, which the cluster starts by itself.
+        retryAt:
+          type: string
+          format: date-time
+          description: When it is tried again, or when a pod that still waits fails its run, root or task.
+        stalled:
+          type: boolean
+          description: Whether it has failed, or its pod has waited, for ten minutes, which is when its members' lists and events say so.
     User:
       type: object
       description: A user as an administrator sees them.
@@ -683,6 +870,9 @@ components:
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide; absent for one who holds none.
         emails:
           type: array
           items:
@@ -714,10 +904,10 @@ components:
       description: >-
         The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else
         its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories and 1 GiB
-        of Git data per organization; mirrors allowed on any host, 5 a repository; public access forbidden; no GitHub
-        App).
+        of Git data per organization; run artifacts uncapped; mirrors allowed on any host, 5 a repository; public
+        access forbidden; no GitHub App).
       required: [signUp, signUpDomains, selfServe, organizationsPerUser, repositoriesPerOrganization, gitDataPerOrganization,
-        mirrors, mirrorHosts, mirrorsPerRepository, publicAccess, locked, updatedAt]
+        runArtifactsPerOrganization, runArtifactsTotal, mirrors, mirrorHosts, mirrorsPerRepository, publicAccess, locked, updatedAt]
       properties:
         signUp:
           $ref: "#/components/schemas/SignUpPolicy"
@@ -741,6 +931,14 @@ components:
           type: integer
           format: int64
           description: The most bytes of Git data an organization without its own limit stores; 0 caps nothing.
+        runArtifactsPerOrganization:
+          type: integer
+          format: int64
+          description: The most bytes of run artifacts an organization without its own limit keeps; 0 caps nothing.
+        runArtifactsTotal:
+          type: integer
+          format: int64
+          description: The most bytes of run artifacts the organizations keep together; 0 caps nothing.
         mirrors:
           $ref: "#/components/schemas/MirrorsPolicy"
         mirrorHosts:
@@ -761,7 +959,8 @@ components:
           description: The settings the chart's values set, which only they change.
           items:
             type: string
-            enum: [signUp, selfServe, organizationsPerUser, repositoriesPerOrganization, gitDataPerOrganization]
+            enum: [signUp, selfServe, organizationsPerUser, repositoriesPerOrganization, gitDataPerOrganization, runArtifactsPerOrganization,
+              runArtifactsTotal]
         updatedAt:
           type: string
           format: date-time
@@ -783,6 +982,7 @@ components:
             type: string
         selfServe:
           type: boolean
+          description: Whether every new user may create organizations (Installation user).
         organizationsPerUser:
           type: integer
           format: int64
@@ -794,6 +994,16 @@ components:
           minimum: 0
           description: 0 caps nothing.
         gitDataPerOrganization:
+          type: integer
+          format: int64
+          minimum: 0
+          description: In bytes; 0 caps nothing.
+        runArtifactsPerOrganization:
+          type: integer
+          format: int64
+          minimum: 0
+          description: In bytes; 0 caps nothing.
+        runArtifactsTotal:
           type: integer
           format: int64
           minimum: 0
@@ -810,6 +1020,7 @@ components:
           format: int64
           minimum: 1
           maximum: 50
+          description: The most mirrors a repository keeps.
         publicAccess:
           $ref: "#/components/schemas/PublicAccessPolicy"
         githubApp:
@@ -871,9 +1082,9 @@ components:
     OrganizationLimits:
       type: object
       description: >-
-        An organization's limits: for its repositories and its Git data, its own where an administrator set one, which
+        An organization's limits: for its repositories, its Git data and its run artifacts, its own where an administrator set one, which
         wins over the installation's.
-      required: [orgID, slug, name, repositories, gitData]
+      required: [orgID, slug, name, repositories, gitData, runArtifacts]
       properties:
         orgID:
           type: string
@@ -886,6 +1097,8 @@ components:
           $ref: "#/components/schemas/OrganizationLimit"
         gitData:
           $ref: "#/components/schemas/OrganizationLimit"
+        runArtifacts:
+          $ref: "#/components/schemas/OrganizationLimit"
         updatedAt:
           type: string
           format: date-time
@@ -896,7 +1109,7 @@ components:
           description: Who last changed them; absent when nobody has, or they're gone.
     OrganizationLimit:
       type: object
-      description: One of an organization's limits, 0 capping nothing; Git data's in bytes.
+      description: One of an organization's limits, 0 capping nothing; Git data's and run artifacts' in bytes.
       required: [installation, effective]
       properties:
         own:
@@ -921,9 +1134,17 @@ components:
           type: [integer, "null"]
           format: int64
           minimum: 0
+          description: The most repositories it holds.
           x-go-type: LimitChange
           x-go-type-skip-optional-pointer: true
         gitData:
+          type: [integer, "null"]
+          format: int64
+          minimum: 0
+          description: In bytes.
+          x-go-type: LimitChange
+          x-go-type-skip-optional-pointer: true
+        runArtifacts:
           type: [integer, "null"]
           format: int64
           minimum: 0
@@ -994,6 +1215,7 @@ components:
           enum: [google]
         clientID:
           type: string
+          description: The client ID the provider gave the installation.
         clientSecret:
           type: string
           description: Written once, sealed, never shown again.
@@ -1005,16 +1227,101 @@ components:
       properties:
         name:
           type: string
+          description: 1 to 100 characters.
         issuer:
           type: string
+          description: An https URL whose /.well-known/openid-configuration answers.
         preset:
           type: string
+          description: A known provider instead of an issuer.
           enum: [google]
         clientID:
           type: string
+          description: The client ID the provider gave the installation.
         clientSecret:
           type: string
           description: A new client secret, sealed, never shown again.
+    IDTokenKeys:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/IDTokenKey"
+        nextSignsFrom:
+          description: >-
+            When the next key starts signing: a published one that waits its turn, or one yet to be made. An
+            installation that uploads its keys to a cloud repeats the upload by then. Absent while there is no key.
+          type: string
+          format: date-time
+    IDTokenKey:
+      type: object
+      required: [id, publishedAt, signsFrom, signing]
+      properties:
+        id:
+          description: What a token names the key by (kid).
+          type: string
+          format: uuid
+        publishedAt:
+          description: When the issuers started publishing it.
+          type: string
+          format: date-time
+        signsFrom:
+          description: When it starts, or started, signing.
+          type: string
+          format: date-time
+        signing:
+          description: Whether tokens are signed with it now.
+          type: boolean
+    ModelCatalog:
+      type: object
+      required: [url, providers]
+      properties:
+        url:
+          description: >-
+            Where the installation syncs the catalog from, as the chart's models.catalog.url names it; empty when it
+            syncs none and stays on its release's snapshot.
+          type: string
+        source:
+          description: >-
+            Where the catalog's content came from: the URL it last synced from, or "bundled" for the snapshot its
+            release carries. Absent before the catalog was first seeded.
+          type: string
+        liteLLMCommit:
+          description: The commit of LiteLLM's repository the bundled snapshot was read from; absent for a synced one.
+          type: string
+        syncedAt:
+          description: >-
+            When the catalog's content was read from LiteLLM: when the last sync that found it current or replaced it
+            started, or when the bundled snapshot was taken.
+          type: string
+          format: date-time
+        failedAt:
+          description: When the last sync failed, until one succeeds.
+          type: string
+          format: date-time
+        failure:
+          description: Why the last sync failed, until one succeeds.
+          type: string
+        providers:
+          description: How many models the catalog holds of each provider, by provider.
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelCatalogProvider"
+    ModelCatalogProvider:
+      type: object
+      required: [provider, listedCount, unlistedCount]
+      properties:
+        provider:
+          description: Cobranch's name for the provider, such as anthropic or google.
+          type: string
+        listedCount:
+          description: Its models LiteLLM's file lists.
+          type: integer
+        unlistedCount:
+          description: Its models LiteLLM's file dropped that agents still run on, which stay until none does.
+          type: integer
     Problem:
       type: object
       description: Problem details (RFC 9457), with Cobranch's stable error code and the request's ID.

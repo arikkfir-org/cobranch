@@ -130,7 +130,7 @@ func checkDeleted(t *testing.T, s *stack, tt apiDeleteCase, refs int, feature st
 	case !tt.merge && mergedHead != nil:
 		t.Errorf("feature's merge = %s, want none", *mergedHead)
 	}
-	bypassed := query[int](t, s.pool, "SELECT count(*) FROM events WHERE kind = 'branch.bypassed' AND subject_id = $1", website)
+	bypassed := query[int](t, s.pool, "SELECT count(*) FROM events WHERE kind = 'branch.bypassed' AND subject_id = $1 AND details->>'branch' <> 'main'", website)
 	if want := map[bool]int{true: 1, false: 0}[tt.settings != ""]; bypassed != want {
 		t.Errorf("%d bypasses recorded, want %d", bypassed, want)
 	}
@@ -142,16 +142,16 @@ func apiDeleteRepo(t *testing.T, tt apiDeleteCase) (*stack, *gitinternal.Client,
 	t.Helper()
 	s, client, feature, _ := apiMergeRepo(t, apiMergeCase{})
 	if tt.settings != "" {
-		dir := clone(t, s.websiteURL(s.base, olivia))
+		dir := clone(t, s.bypassURL())
 		mustGit(t, dir, "checkout", "-q", "main")
 		commit(t, dir, "cobranch.yaml", tt.settings)
 		mustGit(t, dir, "push", "-q", "origin", "main")
 		s.process()
 	}
 	if tt.merge {
-		asker := auth.WithToken(t.Context(), s.token(olivia, "repo.read", "repo.merge"))
+		asker := auth.WithToken(t.Context(), s.token(olivia, "repo.read", "repo.merge", "repo.bypass"))
 		if _, err := client.Merge(asker, website, code.MergeRequest{Branch: "feature", Head: feature, Base: "main", Method: code.MethodFastForward,
-			By: code.Merger{ID: olivia, Name: "Olivia", Email: "olivia@example.com"}}); err != nil {
+			By: code.Merger{ID: olivia, Name: "Olivia", Email: "olivia@example.com"}, Bypass: true}); err != nil {
 			t.Fatalf("merging feature: %v", err)
 		}
 		if !tt.mergeLate {

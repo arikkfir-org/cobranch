@@ -9,6 +9,7 @@ import (
 	"cobranch.dev/internal/adapters/secrets"
 	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/system/config"
 )
 
@@ -52,6 +53,23 @@ func sealer(key string) (auth.Sealer, error) {
 		return nil, fmt.Errorf("%s_SECRETS_KEY: %w", config.Prefix, err)
 	}
 	return box, nil
+}
+
+// idTokenSealer is box as the ID tokens' domain seals with it: none for an installation without a secrets key, whose
+// box is a nil interface the domain couldn't tell from one.
+func idTokenSealer(box auth.Sealer) idtokens.Sealer {
+	if box == nil {
+		return nil
+	}
+	return box
+}
+
+// publicURL is u as text, or nothing for a workload that has no public URL.
+func publicURL(u config.URL) string {
+	if u.URL == nil {
+		return ""
+	}
+	return u.String()
 }
 
 // adminService is the Admin server's domain: the installation's administration under the values' sign-up settings,

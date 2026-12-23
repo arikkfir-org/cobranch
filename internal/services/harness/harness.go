@@ -82,6 +82,9 @@ type Cobranch interface {
 	// ArchivedBranch reads one of the repository's archived branches by its ID, with its issue; ErrNotFound for none,
 	// a live branch's ID included.
 	ArchivedBranch(ctx context.Context, org, repo string, id uuid.UUID) (Branch, error)
+	// DescribeBranch replaces the description of one of the repository's live branches with markdown, whatever it holds
+	// now; ErrNotFound for no such branch.
+	DescribeBranch(ctx context.Context, org, repo, name, markdown string) error
 	// Commit reads one of the repository's commits by its full name, with its first push and the branch that brought
 	// it; ErrNotFound for none.
 	Commit(ctx context.Context, org, repo, sha string) (Commit, error)
@@ -126,6 +129,9 @@ type Branch struct {
 	Merge  *BranchMerge
 	// Issue is the issue it works on, which a branch read alone carries; nil for none, or in a list.
 	Issue *BranchIssue
+	// Description is what its people wrote it changes and why, in Markdown, which a branch read alone carries; empty
+	// for none, or in a list.
+	Description string
 }
 
 // BranchMerge is a branch's last merge into its base: the head it brought, by whom, nil once gone, and when.
@@ -303,8 +309,8 @@ type Tool interface {
 	Run(ctx context.Context, c Call) (string, error)
 }
 
-// Kind fits the harness to one kind of task, such as the AI reviewer's reviews: what its tasks get beside the agent's
-// own tools and instructions, and what one must have done before it succeeds.
+// Kind fits the harness to one kind of task, such as the reviews of the agents that reviewers name: what its tasks get
+// beside the agent's own tools and instructions, and what one must have done before it succeeds.
 type Kind interface {
 	// Prepare readies the task w, as each pod starts it, and answers the kit it works with; or, through Kit.End, how it
 	// ends without asking the model at all. An error is one a restart may get past.
@@ -315,6 +321,9 @@ type Kind interface {
 type Kit struct {
 	// Tools are offered beside the agent's own.
 	Tools []Tool
+	// Lead precedes the agent's own instructions in the system prompt: what the kind asks of every task of it, which the
+	// agent's own refine.
+	Lead string
 	// Instructions follow the agent's own in the system prompt.
 	Instructions string
 	// End, when set, ends the task as it says before the model is asked: its kind did the task itself.

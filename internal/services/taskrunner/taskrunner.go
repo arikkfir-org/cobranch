@@ -3,7 +3,7 @@
 // token while the task runs; starts a pod that died again, at most three times; stops the pod of a task that waited
 // too long for an answer, and starts its next once one comes; and fails a task whose pods keep dying or that outlives
 // its timeout. It reaches the tasks, the cluster and the secrets only through its ports
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "The agent's pod").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "The agent's pod").
 package taskrunner
 
 import (
@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -40,6 +41,8 @@ type Task struct {
 	OrgSlug            string
 	// Provider and Model are its agent's model; empty until an admin picks one.
 	Provider, Model string
+	// Cataloged is whether the installation's model catalog holds that model, which the task's calls are priced from.
+	Cataloged bool
 	// Image is its agent's container image; empty for the installation's.
 	Image string
 	// KeyID is the organization secret that holds the provider's key; uuid.Nil when the organization has no such
@@ -70,6 +73,8 @@ type ActiveTask struct {
 	Stops   int
 	// Answered says someone posted in its thread since StateAt.
 	Answered bool
+	// PodWait is what is kept of its newest pod waiting for the cluster; nil for nothing.
+	PodWait *jobs.StartProblem
 }
 
 // Store keeps the tasks: postgres's.
@@ -93,6 +98,8 @@ type Store interface {
 	// Stop records that the task's pod numbered pod stops while the task waits; false when it no longer waits, its pod
 	// stopped already, or a newer pod took its place.
 	Stop(ctx context.Context, taskID uuid.UUID, pod int) (bool, error)
+	// KeepPodWait keeps what the task's pod numbered pod waits for, nil to forget it.
+	KeepPodWait(ctx context.Context, taskID uuid.UUID, pod int, failed *jobs.FailedStart) error
 	// Fail ends a task that hasn't ended Failed, for reason, recording the change in its transcript; false when it had
 	// ended already.
 	Fail(ctx context.Context, taskID uuid.UUID, reason string) (bool, error)

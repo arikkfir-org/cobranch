@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -23,15 +24,25 @@ import (
 var diffArgs = []string{"--find-renames", "--no-color", "--no-ext-diff", "--no-textconv"}
 
 // readDiff answers the change to the request's commit from the commit its base names, or from the empty tree without
-// one, or, when it asks for the merge base, from the merge base of the two: the files Git's raw output lists, with
-// their counts, and their hunks up to the limits of a diff; or, when it asks for counts, no files, each counted as
-// left out, which reads git diff's numstat output alone.
+// one, or, when it asks for the merge base, from the merge base of the two, held to the paths it names, if any, and,
+// when it asks to ignore whitespace, to changes of more than whitespace: the files Git's raw output lists, with their
+// counts, and their hunks up to the limits of a diff; or, when it asks for counts, no files, each counted as left out,
+// which reads git diff's numstat output alone.
 func (s *Server) readDiff(w http.ResponseWriter, r *http.Request, o objects) error {
 	ctx := r.Context()
 	baseRef, mergeBase := r.URL.Query().Get("base"), r.URL.Query().Get("mergeBase") == "true"
-	countsOnly := r.URL.Query().Get("counts") == "true"
+	countsOnly, paths := r.URL.Query().Get("counts") == "true", r.URL.Query()["path"]
+	whitespace := r.URL.Query().Get("whitespace")
 	if (baseRef != "" && code.ValidateRef(baseRef) != nil) || (mergeBase && baseRef == "") {
 		problem(w, http.StatusBadRequest, gitinternal.Problem{Message: "base must be a ref the API takes, and mergeBase needs one"})
+		return nil
+	}
+	if whitespace != "" && whitespace != "ignore" {
+		problem(w, http.StatusBadRequest, gitinternal.Problem{Message: "whitespace must be ignore, or left out"})
+		return nil
+	}
+	if !validDiffPaths(paths) {
+		problem(w, http.StatusBadRequest, gitinternal.Problem{Message: fmt.Sprintf("path must be at most %d paths the API takes", code.MaxDiffPaths)})
 		return nil
 	}
 	d, err := s.diffEnds(ctx, o, baseRef, mergeBase)
@@ -44,7 +55,8 @@ func (s *Server) readDiff(w http.ResponseWriter, r *http.Request, o objects) err
 			return err
 		}
 	}
-	if d, err = s.diffOf(ctx, o.dir, d, from, countsOnly); err != nil {
+	between := diffRange{from: from, to: d.Head, paths: paths, whitespaceIgnored: whitespace == "ignore"}
+	if d, err = s.diffOf(ctx, o.dir, d, between, countsOnly); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -52,22 +64,64 @@ func (s *Server) readDiff(w http.ResponseWriter, r *http.Request, o objects) err
 	return nil
 }
 
-// diffOf is d, which runs from from, with its counts and, unless countsOnly, its files and their hunks.
-func (s *Server) diffOf(ctx context.Context, dir string, d code.Diff, from string, countsOnly bool) (code.Diff, error) {
+// validDiffPaths says whether paths, which a diff is to be held to, are what the API takes: at most
+// code.MaxDiffPaths, each a path from the repository's root.
+func validDiffPaths(paths []string) bool {
+	if len(paths) > code.MaxDiffPaths {
+		return false
+	}
+	for _, path := range paths {
+		if path == "" || code.ValidatePath(path) != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// diffRange is what a git diff compares: commit or tree from with commit to, held to paths when it names any, and,
+// when whitespaceIgnored, comparing lines as if they held no whitespace.
+type diffRange struct {
+	from, to          string
+	paths             []string
+	whitespaceIgnored bool
+}
+
+// args are the range as git diff takes them after its options: its two ends, then, after --, its paths, which git
+// takes literally (objectsGit), so a directory's holds every file under it and nothing else is a pattern.
+func (between diffRange) args() []string {
+	ends := []string{between.from, between.to}
+	if len(between.paths) == 0 {
+		return ends
+	}
+	return append(append(ends, "--"), between.paths...)
+}
+
+// compared are the range's options for the git diffs that compare lines, its numstat and its patch: diffArgs, and
+// --ignore-all-space when it ignores whitespace, with which both leave out a file whose change is whitespace alone.
+// The raw listing compares objects, not lines, and lists such a file all the same.
+func (between diffRange) compared() []string {
+	if !between.whitespaceIgnored {
+		return diffArgs
+	}
+	return append(slices.Clone(diffArgs), "--ignore-all-space")
+}
+
+// diffOf is d, which runs over between, with its counts and, unless countsOnly, its files and their hunks.
+func (s *Server) diffOf(ctx context.Context, dir string, d code.Diff, between diffRange, countsOnly bool) (code.Diff, error) {
 	if countsOnly {
-		totals, err := s.diffCounts(ctx, dir, nil, true, from, d.Head)
+		_, totals, err := s.diffCounts(ctx, dir, nil, true, between)
 		if err != nil {
 			return code.Diff{}, err
 		}
 		d.Additions, d.Deletions, d.FilesLeftOut = totals.additions, totals.deletions, totals.files
 		return d, nil
 	}
-	files, totals, err := s.diffFiles(ctx, dir, from, d.Head)
+	files, totals, err := s.diffFiles(ctx, dir, between)
 	if err != nil {
 		return code.Diff{}, err
 	}
 	d.Additions, d.Deletions, d.FilesLeftOut = totals.additions, totals.deletions, totals.files-len(files)
-	if d.Files, err = s.diffHunks(ctx, dir, from, d.Head, files); err != nil {
+	if d.Files, err = s.diffHunks(ctx, dir, between, files); err != nil {
 		return code.Diff{}, err
 	}
 	return d, nil
@@ -98,8 +152,12 @@ func (s *Server) diffEnds(ctx context.Context, o objects, baseRef string, mergeB
 // mergeBase is the best common ancestor of commits a and b, or "" when they share no history, which git merge-base
 // answers by exiting 1 and printing nothing.
 func (s *Server) mergeBase(ctx context.Context, dir, a, b string) (string, error) {
+	return mergeBaseOf(s.objectsGit(ctx, dir, "merge-base", a, b))
+}
+
+// mergeBaseOf runs cmd, a git merge-base of two commits, and answers what it prints, or "" when they share no history.
+func mergeBaseOf(cmd *exec.Cmd) (string, error) {
 	var stdout, stderr bytes.Buffer
-	cmd := s.objectsGit(ctx, dir, "merge-base", a, b)
 	cmd.Stdout, cmd.Stderr = &stdout, &limited{buf: &stderr, n: 4096}
 	err := cmd.Run()
 	var exit *exec.ExitError
@@ -126,15 +184,16 @@ type diffTotals struct {
 	files, additions, deletions int
 }
 
-// diffFiles lists the first code.MaxDiffFiles of the files that change from commit or tree from to commit to, in Git's
-// order, with their statuses, paths, modes and counts, and counts every file and line the diff changes. It reads git
-// diff's raw and numstat outputs, which list the same files in the same order, as git prints them: the raw output only
+// diffFiles lists the first code.MaxDiffFiles of the files that change over between, in Git's order, with their
+// statuses, paths, modes and counts, and counts every file and line the diff changes. It reads git diff's raw and
+// numstat outputs, which list the same files in the same order, as git prints them: the raw output only
 // as far as the files listed, and the numstat output to its end, keeping its totals but no file past the limit, so a
-// diff of any size costs the same memory.
-func (s *Server) diffFiles(ctx context.Context, dir, from, to string) ([]code.FileDiff, diffTotals, error) {
+// diff of any size costs the same memory. A range that ignores whitespace lists only the files its numstat output
+// does: those whose change is more than whitespace.
+func (s *Server) diffFiles(ctx context.Context, dir string, between diffRange) ([]code.FileDiff, diffTotals, error) {
 	var files []code.FileDiff
 	var limited bool
-	raw := append(append([]string{"diff", "--raw", "--no-abbrev", "-z"}, diffArgs...), from, to)
+	raw := append(append([]string{"diff", "--raw", "--no-abbrev", "-z"}, diffArgs...), between.args()...)
 	if err := s.stream(ctx, dir, func(r *bufio.Reader) (bool, error) {
 		var err error
 		files, limited, err = readRaw(&nulTokens{r: r}, code.MaxDiffFiles)
@@ -142,27 +201,24 @@ func (s *Server) diffFiles(ctx context.Context, dir, from, to string) ([]code.Fi
 	}, raw...); err != nil {
 		return nil, diffTotals{}, err
 	}
-	totals, err := s.diffCounts(ctx, dir, files, limited, from, to)
-	if err != nil {
+	return s.diffCounts(ctx, dir, files, limited, between)
+}
+
+// diffCounts counts every file and line that change over between, from git diff's numstat output, and answers files,
+// the first of them that the raw output listed, with their counts; limited says the raw output stopped short of the
+// end. When between ignores whitespace, the files the numstat output leaves out, whose change is whitespace alone,
+// are left out of those answered.
+func (s *Server) diffCounts(ctx context.Context, dir string, files []code.FileDiff, limited bool, between diffRange) ([]code.FileDiff, diffTotals, error) {
+	var totals diffTotals
+	numstat := append(append([]string{"diff", "--numstat", "-z"}, between.compared()...), between.args()...)
+	if err := s.stream(ctx, dir, func(r *bufio.Reader) (bool, error) {
+		var err error
+		files, totals, err = addCounts(&nulTokens{r: r}, files, limited, between.whitespaceIgnored)
+		return false, err
+	}, numstat...); err != nil {
 		return nil, diffTotals{}, err
 	}
 	return files, totals, nil
-}
-
-// diffCounts counts every file and line that change from commit or tree from to commit to, from git diff's numstat
-// output, and gives files, the first of them that the raw output listed, their counts; limited says the raw output
-// stopped short of the end.
-func (s *Server) diffCounts(ctx context.Context, dir string, files []code.FileDiff, limited bool, from, to string) (diffTotals, error) {
-	var totals diffTotals
-	numstat := append(append([]string{"diff", "--numstat", "-z"}, diffArgs...), from, to)
-	if err := s.stream(ctx, dir, func(r *bufio.Reader) (bool, error) {
-		var err error
-		totals, err = addCounts(&nulTokens{r: r}, files, limited)
-		return false, err
-	}, numstat...); err != nil {
-		return diffTotals{}, err
-	}
-	return totals, nil
 }
 
 // stream runs git with args over the repository at dir and hands consume its output as git prints it. When consume
@@ -290,69 +346,97 @@ func object(o string) string {
 
 // addCounts reads git diff --numstat -z's records to their end, one per file in the order --raw lists them, each
 // "<added>\t<removed>\t<path>\0", or "<added>\t<removed>\t\0<old path>\0<new path>\0" for a rename, with "-" for a
-// binary file's counts. It adds their counts to the files listed, which are the first of them, and counts every file
-// and line; it lists more files than those only when the listing was limited.
-func addCounts(t *nulTokens, files []code.FileDiff, limited bool) (diffTotals, error) {
+// binary file's counts. It adds their counts to the files listed, which are the first of them, answers those files,
+// and counts every file and line; it lists more files than those only when the listing was limited. When sparse, the
+// records skip some of the files listed, which it matches to them by path and leaves out of those it answers.
+func addCounts(t *nulTokens, files []code.FileDiff, limited, sparse bool) ([]code.FileDiff, diffTotals, error) {
 	var totals diffTotals
+	counted := make([]code.FileDiff, 0, len(files))
+	next := 0 // the first of files no record has reached yet
 	for {
 		record, ok, err := t.next()
 		if err != nil {
-			return diffTotals{}, err
+			return nil, diffTotals{}, err
 		}
 		if !ok {
 			break
 		}
 		f, err := numstatRecord(t, record)
 		if err != nil {
-			return diffTotals{}, err
+			return nil, diffTotals{}, err
 		}
-		if n := totals.files; n < len(files) {
-			files[n].Additions, files[n].Deletions, files[n].Binary = f.Additions, f.Deletions, f.Binary
+		if i := recordFile(files, next, f.Path, sparse); i < len(files) {
+			files[i].Additions, files[i].Deletions, files[i].Binary = f.Additions, f.Deletions, f.Binary
+			counted = append(counted, files[i])
+			next = i + 1
+		} else {
+			next = len(files)
+			if !limited {
+				return nil, diffTotals{}, fmt.Errorf("git diff --numstat listed %q, which --raw didn't", f.Path)
+			}
 		}
 		totals.files++
 		totals.additions += f.Additions
 		totals.deletions += f.Deletions
 	}
-	if totals.files < len(files) || (totals.files > len(files) && !limited) {
-		return diffTotals{}, fmt.Errorf("git diff --numstat listed %d files, and --raw %d", totals.files, len(files))
+	if !sparse && len(counted) < len(files) {
+		return nil, diffTotals{}, fmt.Errorf("git diff --numstat listed %d files, and --raw %d", totals.files, len(files))
 	}
-	return totals, nil
+	return counted, totals, nil
 }
 
-// numstatRecord reads the counts of one of git diff --numstat -z's records, reading past a rename's two paths, which
-// the raw record gave.
+// recordFile is the index in files of the file a numstat record of path counts, from next on: the next file, or, when
+// sparse, the first with the path; len(files) for a record past them.
+func recordFile(files []code.FileDiff, next int, path string, sparse bool) int {
+	if !sparse {
+		return next
+	}
+	for i := next; i < len(files); i++ {
+		if files[i].Path == path {
+			return i
+		}
+	}
+	return len(files)
+}
+
+// numstatRecord reads the counts and path of one of git diff --numstat -z's records, a rename's new one, which comes
+// after its old one.
 func numstatRecord(t *nulTokens, record string) (code.FileDiff, error) {
 	fields := strings.SplitN(record, "\t", 3)
 	if len(fields) != 3 {
 		return code.FileDiff{}, fmt.Errorf("git diff --numstat printed %q", record)
 	}
-	if fields[2] == "" {
+	f := code.FileDiff{Path: fields[2]}
+	if f.Path == "" {
 		for range 2 {
-			if _, err := t.must(record); err != nil {
+			var err error
+			if f.Path, err = t.must(record); err != nil {
 				return code.FileDiff{}, err
 			}
 		}
 	}
 	if fields[0] == "-" {
-		return code.FileDiff{Binary: true}, nil
+		f.Binary = true
+		return f, nil
 	}
 	addedLines, errAdded := strconv.Atoi(fields[0])
 	removedLines, errRemoved := strconv.Atoi(fields[1])
 	if errAdded != nil || errRemoved != nil {
 		return code.FileDiff{}, fmt.Errorf("git diff --numstat printed %q", record)
 	}
-	return code.FileDiff{Additions: addedLines, Deletions: removedLines}, nil
+	f.Additions, f.Deletions = addedLines, removedLines
+	return f, nil
 }
 
-// diffHunks adds to files, which git diff lists from from to to in this order, their hunks, read from its patch as it
+// diffHunks adds to files, which git diff lists over between in this order, their hunks, read from its patch as it
 // prints it, up to the limits of a diff: past them, the files keep their counts but not their hunks. Git prints a
 // path whose kind changed as two patches, its deletion and its creation, whose hunks it joins.
-func (s *Server) diffHunks(ctx context.Context, dir, from, to string, files []code.FileDiff) ([]code.FileDiff, error) {
+func (s *Server) diffHunks(ctx context.Context, dir string, between diffRange, files []code.FileDiff) ([]code.FileDiff, error) {
 	p := &patch{files: files}
 	if err := s.stream(ctx, dir, func(r *bufio.Reader) (bool, error) {
 		err := p.read(r)
 		return p.done, err
-	}, append(append([]string{"diff", "--patch", "--unified=3"}, diffArgs...), from, to)...); err != nil {
+	}, append(append([]string{"diff", "--patch", "--unified=3"}, between.compared()...), between.args()...)...); err != nil {
 		return nil, err
 	}
 	p.leaveOut()

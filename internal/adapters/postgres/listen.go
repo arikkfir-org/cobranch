@@ -26,6 +26,15 @@ func ListenPushes(ctx context.Context, pool *pgxpool.Pool) <-chan struct{} {
 	return wake
 }
 
+// ListenAutoMerges returns a channel that receives soon after a transaction queues a branch's auto-merge, until ctx
+// ends: the Git servers' wake to make it. It listens as ListenPushes does.
+func ListenAutoMerges(ctx context.Context, pool *pgxpool.Pool) <-chan struct{} {
+	wake := make(chan struct{}, 1)
+	go listen(ctx, pool.Config().ConnConfig, "auto-merges", (*queries.Queries).ListenAutoMerges,
+		func() { notify(wake) }, func(*pgconn.Notification) { notify(wake) })
+	return wake
+}
+
 // Hub tells a server's followers when what they follow may have changed (chats.Notifier, orgs.Notifier, live.Notifier):
 // a connection of its own listens for the notifications each change's transaction sends, naming an ID (a chat's
 // subject; a principal or an organization), and wakes those who watch that ID. After losing its connection it takes another, waking every

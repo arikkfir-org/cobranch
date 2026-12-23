@@ -57,7 +57,8 @@ func (s *RunStore) Claim(ctx context.Context, leaseUntil time.Time) (runner.Run,
 		return runner.Run{}, false, fmt.Errorf("decoding run %s's definition: %w", row.ID, err)
 	}
 	return runner.Run{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, JobID: row.JobID, Number: row.Number, JobName: row.JobName,
-		OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug, SHA: row.Sha, Ref: row.Ref, Event: row.Trigger, Definition: job, QueuedAt: row.QueuedAt}, true, nil
+		OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug, SHA: row.Sha, Ref: row.Ref, Event: row.Trigger, Definition: job, QueuedAt: row.QueuedAt,
+		StartFailedAt: row.StartFailedAt, StartAttemptCount: int(row.StartAttemptCount)}, true, nil
 }
 
 // Token records the run's token by its hash and hint, until expiresAt, replacing one made before (runner.Store).
@@ -80,6 +81,50 @@ func (s *RunStore) Defer(ctx context.Context, runID uuid.UUID, until time.Time, 
 			return fmt.Errorf("putting run %s off: %w", runID, err)
 		}
 		in := code.AnnotationInput{Status: code.AnnotationPending, Summary: capitalize(reason)}
+		return annotateRun(ctx, q, runRef(row), in, false)
+	})
+}
+
+// FailStart keeps a queued run's failed start and puts the run off until it is tried again; once stalled, its job's
+// annotation says it can't start yet (runner.Store).
+func (s *RunStore) FailStart(ctx context.Context, runID uuid.UUID, failed jobs.FailedStart) error {
+	return s.db.Everywhere(controllerQueues).Transact(ctx, "keeping the run's failed start", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.LockRunQueueOfRun(ctx, runID); err != nil {
+			return fmt.Errorf("locking run %s's repository's runs: %w", runID, err)
+		}
+		row, err := q.FailRunStart(ctx, queries.FailRunStartParams{ID: runID, RetryAt: failed.RetryAt, Reason: failed.Reason, Since: failed.Since,
+			AttemptCount: int32(failed.AttemptCount), Error: failed.Error, Stalled: failed.Stalled})
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !failed.Stalled) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("keeping run %s's failed start: %w", runID, err)
+		}
+		in := code.AnnotationInput{Status: code.AnnotationPending, Summary: "Can't start yet: " + failed.Reason}
+		return annotateRun(ctx, q, runRef(row), in, false)
+	})
+}
+
+// KeepPodWait keeps what a running run's pod waits for, nil to forget it; once stalled, its job's annotation says it
+// can't start yet, and In progress again once forgotten (runner.Store).
+func (s *RunStore) KeepPodWait(ctx context.Context, runID uuid.UUID, failed *jobs.FailedStart) error {
+	params, in := queries.KeepRunPodWaitParams{ID: runID}, annotationOfState(jobs.StateRunning, "")
+	if failed != nil {
+		params = queries.KeepRunPodWaitParams{ID: runID, RetryAt: &failed.RetryAt, Reason: failed.Reason, Since: &failed.Since, Error: failed.Error,
+			Stalled: failed.Stalled}
+		in = code.AnnotationInput{Status: code.AnnotationPending, Summary: "Can't start yet: " + failed.Reason}
+	}
+	return s.db.Everywhere(controllerQueues).Transact(ctx, "keeping what the run's pod waits for", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.LockRunQueueOfRun(ctx, runID); err != nil {
+			return fmt.Errorf("locking run %s's repository's runs: %w", runID, err)
+		}
+		row, err := q.KeepRunPodWait(ctx, params)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && failed != nil && !failed.Stalled) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("keeping what run %s's pod waits for: %w", runID, err)
+		}
 		return annotateRun(ctx, q, runRef(row), in, false)
 	})
 }
@@ -175,7 +220,7 @@ func runningOf(rows []queries.RunningRunsRow) ([]runner.Running, error) {
 			return nil, fmt.Errorf("decoding run %s's definition: %w", r.ID, err)
 		}
 		out = append(out, runner.Running{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, Number: r.Number, StartedAt: orZero(r.StartedAt),
-			Timeout: time.Duration(job.Timeout)})
+			Timeout: time.Duration(job.Timeout), PodWait: startProblem(r.Reason, r.StartFailedAt, 0, nil, r.StartStalledAt)})
 	}
 	return out, nil
 }

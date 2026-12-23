@@ -124,6 +124,12 @@ func (c *Client) Diff(ctx context.Context, repoID uuid.UUID, req code.DiffReques
 	if req.CountsOnly {
 		query.Set("counts", "true")
 	}
+	if req.WhitespaceIgnored {
+		query.Set("whitespace", "ignore")
+	}
+	if len(req.Paths) > 0 {
+		query["path"] = req.Paths
+	}
 	var d Diff
 	if err := c.getJSON(ctx, repoID, "diff", query, &d); err != nil {
 		return code.Diff{}, err

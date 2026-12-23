@@ -1,6 +1,6 @@
 // Package checkout fetches a run's commit into its workspace: the init container that every run of a job that checks
 // out runs first, with Cobranch's own image, over the Git server's HTTPS URL and the run's token
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Pods and scripts").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Pods and scripts").
 package checkout
 
 import (

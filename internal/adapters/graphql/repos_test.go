@@ -17,13 +17,20 @@ func TestRepositoryQueries(t *testing.T) {
 					`"grants":[{"role":{"name":"Maintainer"},"through":"repository"},{"role":{"name":"Owner"},"through":"organization"}]}]`,
 				`{"name":"Reader"},{"name":"Developer"}`}},
 		{name: "a repository summed up", viewer: func(f *orgFixture) *auth.Authentication {
-			f.repoStore.RepoSummaries[f.website.ID] = repos.Summary{OpenBranches: 4, ReadyBranches: 2, LastPushAt: time.Date(2026, 11, 5, 1, 2, 3, 0, time.UTC), Main: repos.MainFailing}
+			f.repoStore.RepoSummaries[f.website.ID] = repos.Summary{OpenBranches: 4, ReadyBranches: 2, LastPushAt: time.Date(2026, 11, 5, 1, 2, 3, 0, time.UTC), Main: repos.MainFailing,
+				Working: true}
 			return &f.olivia
 		},
-			document: fixed(`{ organization(slug: "acme") { repositories { slug summary { openBranches readyBranches lastPushAt mainStatus } } } }`),
-			want:     []string{`"summary":{"openBranches":4,"readyBranches":2,"lastPushAt":"2026-11-05T01:02:03Z","mainStatus":"FAILING"}`}},
-		{name: "one never pushed", viewer: olivia, document: fixed(`{ organization(slug: "acme") { repositories { summary { lastPushAt mainStatus } } } }`),
-			want: []string{`"summary":{"lastPushAt":null,"mainStatus":"NONE"}`}},
+			document: fixed(`{ organization(slug: "acme") { repositories { slug summary { openBranches readyBranches lastPushAt mainStatus working } } } }`),
+			want:     []string{`"summary":{"openBranches":4,"readyBranches":2,"lastPushAt":"2026-11-05T01:02:03Z","mainStatus":"FAILING","working":true}`}},
+		{name: "one never pushed", viewer: olivia, document: fixed(`{ organization(slug: "acme") { repositories { summary { lastPushAt mainStatus icon } } } }`),
+			want: []string{`"summary":{"lastPushAt":null,"mainStatus":"NONE","icon":null}`}},
+		{name: "one with an icon", viewer: func(f *orgFixture) *auth.Authentication {
+			f.repoStore.RepoSummaries[f.website.ID] = repos.Summary{Main: repos.MainPassing, Icon: "rocket"}
+			return &f.olivia
+		},
+			document: fixed(`{ organization(slug: "acme") { repositories { summary { icon } } } }`),
+			want:     []string{`"summary":{"icon":"rocket"}`}},
 		{name: "one alone carries no summary", viewer: olivia, document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { summary { mainStatus } } } }`),
 			want: []string{`"repository":{"summary":null}`}},
 		{name: "a Member reads none", viewer: maxim, document: fixed(`{ organization(slug: "acme") { repositories { slug } } }`),
@@ -87,5 +94,31 @@ func TestRepositoryMutations(t *testing.T) {
 				return `mutation { revokeRepositoryRole(repositoryID: "` + f.website.ID.String() + `", principalID: "` + f.olivia.User.ID.String() + `", roleID: "` + auth.RoleMaintainer.String() + `") }`
 			},
 			want: []string{`"revokeRepositoryRole":true`}},
+	})
+}
+
+func TestRepositoryDeletion(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "a Maintainer deletes it", viewer: olivia,
+			document: func(f *orgFixture) string {
+				return `mutation { deleteRepository(id: "` + f.website.ID.String() + `") }`
+			},
+			want: []string{`"deleteRepository":true`},
+			check: func(t *testing.T, f *orgFixture, _ string) {
+				if _, ok := f.repoStore.Repos[f.website.ID]; ok {
+					t.Error("website is still there")
+				}
+			}},
+		{name: "delete while its environments hold Terraform roots", viewer: olivia,
+			before: func(f *orgFixture) { f.repoStore.TerraformEnvironments[f.website.ID] = 1 },
+			document: func(f *orgFixture) string {
+				return `mutation { deleteRepository(id: "` + f.website.ID.String() + `") }`
+			},
+			wantCode: "CONFLICT", wantReason: "repository.terraform_environments"},
+		{name: "a Member may not see it to delete it", viewer: maxim,
+			document: func(f *orgFixture) string {
+				return `mutation { deleteRepository(id: "` + f.website.ID.String() + `") }`
+			},
+			wantCode: notFound, wantReason: "repository.not_found"},
 	})
 }

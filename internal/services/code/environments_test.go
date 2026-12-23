@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -16,8 +17,21 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// TestUploadRender keeps a delivery's render only from its own render pod's token, once, while it renders, and
-// within 16 MiB.
+// renderingRoot adds an environment and its delivery in state, which runs root crds, and with kept a render kept
+// for the delivery and for the root already.
+func (f *fixture) renderingRoot(state code.DeliveryState, kept bool) (code.Environment, code.Delivery) {
+	env := f.store.AddEnvironment(f.repo, code.Environment{Target: code.Principal{ID: uuid.New(), DisplayName: "preview"},
+		Branch: "feature/x", Namespace: "website-feature-x"})
+	d := f.store.AddDelivery(f.repo, code.Delivery{EnvironmentID: env.ID, Kind: code.DeliverCommit, SHA: sha(6), State: state})
+	f.store.RootNames[d.ID] = []string{"crds"}
+	if kept {
+		f.store.Renders[d.ID], f.store.RootRenders[d.ID] = []byte("before"), map[string][]byte{"crds": []byte("before")}
+	}
+	return env, d
+}
+
+// TestUploadRender keeps a delivery's render, or that of one of its roots, only from its own pod's token, once,
+// while it renders, and within 16 MiB.
 func TestUploadRender(t *testing.T) {
 	render := []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: site\n")
 	tests := []struct {
@@ -27,9 +41,15 @@ func TestUploadRender(t *testing.T) {
 		state     code.DeliveryState
 		number    int64
 		manifests []byte
+		root      string
 		kept      bool
 		wantErr   error
 	}{
+		{name: "the render of one of its roots", as: "its", state: code.DeliveryRendering, number: 1, root: "crds", manifests: render},
+		{name: "a root's second upload", as: "its", state: code.DeliveryRendering, number: 1, root: "crds", manifests: render, kept: true,
+			wantErr: code.ErrDeliveryNotRendering},
+		{name: "a root it doesn't run", as: "its", state: code.DeliveryRendering, number: 1, root: "other", manifests: render,
+			wantErr: code.ErrDeliveryNotRendering},
 		{name: "its render pod's token, while it renders", as: "its", state: code.DeliveryRendering, number: 1, manifests: render},
 		{name: "an empty render", as: "its", state: code.DeliveryRendering, number: 1, manifests: []byte{}},
 		{name: "a second upload", as: "its", state: code.DeliveryRendering, number: 1, manifests: render, kept: true,
@@ -47,12 +67,7 @@ func TestUploadRender(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFixture()
-			env := f.store.AddEnvironment(f.repo, code.Environment{Target: code.Principal{ID: uuid.New(), DisplayName: "preview"},
-				Branch: "feature/x", Namespace: "website-feature-x"})
-			d := f.store.AddDelivery(f.repo, code.Delivery{EnvironmentID: env.ID, Kind: code.DeliverCommit, SHA: sha(6), State: tt.state})
-			if tt.kept {
-				f.store.Renders[d.ID] = []byte("before")
-			}
+			env, d := f.renderingRoot(tt.state, tt.kept)
 			ctx, v := context.Background(), f.max
 			if tt.as != "member" {
 				target := auth.Principal{ID: env.Target.ID, Kind: auth.KindTarget, DisplayName: "preview"}
@@ -66,11 +81,11 @@ func TestUploadRender(t *testing.T) {
 				}
 				ctx, v = auth.WithViewer(ctx, auth.Authentication{User: auth.User{Principal: target}, Credential: c}), code.Viewer{Principal: target}
 			}
-			err := f.service.UploadRender(ctx, v, f.repo, tt.number, tt.manifests)
+			err := f.service.UploadRender(ctx, v, f.repo, tt.number, tt.root, tt.manifests)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("UploadRender() = %v, want %v", err, tt.wantErr)
 			}
-			got, ok := f.store.Renders[d.ID]
+			got, ok := f.store.Render(d.ID, tt.root)
 			if want := tt.wantErr == nil; ok != (want || tt.kept) || want && !bytes.Equal(got, tt.manifests) {
 				t.Errorf("kept %q (%t), want %q", got, ok, tt.manifests)
 			}
@@ -233,6 +248,53 @@ func TestEnvironmentObjects(t *testing.T) {
 			got, err := f.service.EnvironmentObjects(context.Background(), tt.viewer(f), f.repo, id)
 			if !errors.Is(err, tt.wantErr) || len(got) != tt.want {
 				t.Errorf("EnvironmentObjects() = %d objects, %v, want %d, %v", len(got), err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestEnvironmentReleases(t *testing.T) {
+	tests := []struct {
+		name    string
+		viewer  func(*fixture) code.Viewer
+		other   bool
+		public  bool
+		want    []string
+		wantErr error
+	}{
+		{name: "a reader", viewer: func(f *fixture) code.Viewer { return f.max }, want: []string{"api 3 deployed", "web 1 failed"}},
+		{name: "another environment", viewer: func(f *fixture) code.Viewer { return f.max }, other: true, wantErr: repos.ErrNotFound},
+		{name: "a viewer who doesn't read the repository", viewer: func(f *fixture) code.Viewer { return f.nia }, wantErr: repos.ErrNotFound},
+		{name: "a visitor of a public repository reads none", viewer: func(*fixture) code.Viewer { return anonymous }, public: true},
+		{name: "a visitor of another environment", viewer: func(*fixture) code.Viewer { return anonymous }, public: true, other: true,
+			wantErr: repos.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture()
+			if tt.public {
+				f = publicFixture()
+			}
+			env := f.store.AddEnvironment(f.repo, code.Environment{Branch: "main", Namespace: "website"})
+			f.store.Releases[env.ID] = []code.EnvironmentRelease{
+				{Name: "api", Namespace: "website", Root: "api", Revision: 3, Status: "deployed", Chart: "api", ChartVersion: "1.2.0",
+					Notes: "Visit https://api.example.com", DeliveryNumber: 4},
+				{Name: "web", Namespace: "website", Root: "web", Revision: 1, Status: "failed", Chart: "web", ChartVersion: "0.1.0", DeliveryNumber: 2}}
+			id := env.ID
+			if tt.other {
+				id = uuid.New()
+			}
+			ctx := context.Background()
+			if tt.public {
+				ctx = auth.AsVisitor(ctx) // as the APIs serve a visitor, whose role reads no releases
+			}
+			got, err := f.service.EnvironmentReleases(ctx, tt.viewer(f), f.repo, id)
+			var names []string
+			for _, r := range got {
+				names = append(names, fmt.Sprintf("%s %d %s", r.Name, r.Revision, r.Status))
+			}
+			if !errors.Is(err, tt.wantErr) || !slices.Equal(names, tt.want) {
+				t.Errorf("EnvironmentReleases() = %q, %v, want %q, %v", names, err, tt.want, tt.wantErr)
 			}
 		})
 	}

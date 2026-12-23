@@ -60,7 +60,7 @@ func validRestoreName(name string) error {
 // RestoreBranch brings one of the repository's archived branches back for v as the same branch, live again under
 // name, or under the name it was archived with for "", and answers that name once the Git server recorded a push that
 // creates its ref at the head it was archived at
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Restoring"). It takes
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Restoring"). It takes
 // repo.read to find the branch, repos.ErrNotFound for an ID no archived branch of the repository has, and repo.push to
 // restore it; the push passes merge requirements only for a requester who holds repo.bypass. A restoring Cobranch
 // won't make is a *RestoreError: under a name a live branch has, RestoreNameTaken, unless that branch is the one

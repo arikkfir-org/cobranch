@@ -14,8 +14,8 @@ VALUES (@id, @org_id, @number, @title, @description, @state, @priority, sqlc.nar
 -- is assigned to, who created it and the repository it is about, and its labels by name and the live branch linked to
 -- it last.
 -- name: IssueByNumber :one
-SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.kind AS assignee_kind,
-       c.display_name AS creator_name, r.slug AS repo_slug, r.name AS repo_name,
+SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+       c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
@@ -34,8 +34,8 @@ WHERE i.org_id = $1 AND i.number = $2;
 -- labels, whose title or description matches the pattern or whose number the text names (any for an empty pattern),
 -- and numbered below below (any for 0).
 -- name: ListIssues :many
-SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.kind AS assignee_kind,
-       c.display_name AS creator_name, r.slug AS repo_slug, r.name AS repo_name,
+SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+       c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
@@ -97,9 +97,10 @@ FROM issues i JOIN agent_tasks t ON t.issue_id = i.id AND t.agent_id = i.assigne
 WHERE i.id = ANY (@issue_ids::uuid[])
 ORDER BY i.id, t.created_at DESC, t.id DESC;
 
--- IssueEvents lists an issue's activity, oldest first, with the display names of those who acted.
+-- IssueEvents lists an issue's activity, oldest first, with the display names of those who acted and the apps they
+-- acted through.
 -- name: IssueEvents :many
-SELECT e.id, e.kind, e.at, e.details, e.actor_id, p.display_name AS actor_name
+SELECT e.id, e.kind, e.at, e.details, e.actor_id, p.display_name AS actor_name, p.username AS actor_username, e.client_id, e.client_name
 FROM events e LEFT JOIN principals p ON p.id = e.actor_id
 WHERE e.subject_id = @issue_id AND e.kind LIKE 'issue.%'
 ORDER BY e.seq;
@@ -107,7 +108,7 @@ ORDER BY e.seq;
 -- IssueTaskStarts lists the tasks an issue's assignments gave agents that have started, oldest first: each with its
 -- number, its agent and the agent's display name, when it started, the repository it works in and its branch's name.
 -- name: IssueTaskStarts :many
-SELECT t.id, t.number, t.started_at::timestamptz AS started_at, t.agent_id, p.display_name AS agent_name, t.repo_id, b.name AS branch_name
+SELECT t.id, t.number, t.started_at::timestamptz AS started_at, t.agent_id, p.display_name AS agent_name, p.username AS agent_username, t.repo_id, b.name AS branch_name
 FROM agent_tasks t
 JOIN principals p ON p.id = t.agent_id
 LEFT JOIN branches b ON b.id = t.branch_id
@@ -117,7 +118,7 @@ ORDER BY t.started_at, t.id;
 -- IssueAssignee finds whom an organization's issue may be assigned to, by their principal, with their display name and
 -- kind: one of its members, or one of its agents.
 -- name: IssueAssignee :one
-SELECT p.id, p.display_name, p.kind FROM principals p
+SELECT p.id, p.display_name, p.username, p.kind FROM principals p
 WHERE p.id = @principal_id
   AND (EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = @org_id AND m.user_id = p.id)
        OR EXISTS (SELECT 1 FROM agents ag WHERE ag.org_id = @org_id AND ag.principal_id = p.id));

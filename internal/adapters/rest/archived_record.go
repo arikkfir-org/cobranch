@@ -10,11 +10,15 @@ func (a api) GetArchivedBranchDiff(ctx context.Context, req GetArchivedBranchDif
 	if err != nil {
 		return nil, err
 	}
-	d, err := a.code.ArchivedBranchDiff(ctx, v, repo.ID, req.Id)
+	filter, err := diffFilter(req.Params.Path, (*string)(req.Params.Whitespace))
+	if err != nil {
+		return nil, err
+	}
+	d, err := a.code.ArchivedBranchDiff(ctx, v, repo.ID, req.ArchivedBranchID, filter)
 	if err != nil {
 		return nil, diffFail(err, "branch")
 	}
-	tag := diffTag(d)
+	tag := diffTag(d, filter)
 	if matches(req.Params.IfNoneMatch, tag) {
 		return GetArchivedBranchDiff304Response{Headers: GetArchivedBranchDiff304ResponseHeaders{ETag: tag}}, nil
 	}
@@ -28,7 +32,7 @@ func (a api) GetArchivedBranchDiffCounts(ctx context.Context, req GetArchivedBra
 	if err != nil {
 		return nil, err
 	}
-	c, err := a.code.ArchivedBranchDiffCounts(ctx, v, repo.ID, req.Id)
+	c, err := a.code.ArchivedBranchDiffCounts(ctx, v, repo.ID, req.ArchivedBranchID)
 	if err != nil {
 		return nil, diffFail(err, "branch")
 	}
@@ -51,7 +55,7 @@ func (a api) ListArchivedBranchDeliveries(ctx context.Context, req ListArchivedB
 	if err != nil {
 		return nil, err
 	}
-	page, err := a.code.ArchivedBranchDeliveries(ctx, v, repo.ID, req.Id, kinds, before, limit)
+	page, err := a.code.ArchivedBranchDeliveries(ctx, v, repo.ID, req.ArchivedBranchID, kinds, before, limit)
 	if err != nil {
 		return nil, fail(err, "branch")
 	}

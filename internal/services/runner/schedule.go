@@ -19,7 +19,7 @@ const slotsKept = 24 * time.Hour
 
 // Schedule queues a run for each schedule slot that fell due within ScheduleLate, at its repository's default branch's
 // head, each slot once whichever replica gets to it first
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Triggers"). A slot it fails to
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Triggers"). A slot it fails to
 // queue is tried again on the next pass while it is due; Schedule goes on with the rest and answers what failed.
 func (s *Service) Schedule(ctx context.Context) (err error) {
 	ctx, span := tracer.Start(ctx, "runner.Service.Schedule")

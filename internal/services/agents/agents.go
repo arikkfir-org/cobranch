@@ -1,10 +1,11 @@
 // Package agents holds an organization's agents and their tasks: an agent is a principal its organization owns, which
 // members create and assign tasks to, and a task does no more than both its agent and its assigner may
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Agents" and "Tasks").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "Agents" and "Tasks").
 package agents
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 )
 
@@ -49,6 +51,9 @@ var (
 	ErrEnded = errors.New("the task has ended")
 	// ErrChanged is a change from a version that is no longer the latest.
 	ErrChanged = errors.New("it changed since it was read")
+	// ErrSeesOrganization is a revocation that would leave an agent without a role that reads its organization; it is
+	// the organizations' own error, which an edit of a role that does so answers too.
+	ErrSeesOrganization = orgs.ErrAgentSeesOrganization
 )
 
 // AnyVersion changes whichever version is there (If-Match: *).
@@ -71,6 +76,8 @@ func Email(id uuid.UUID) string {
 type Principal struct {
 	ID          uuid.UUID
 	DisplayName string
+	// Username is its username; empty for a principal that holds none.
+	Username string
 }
 
 // Grant is a role an agent holds: at its organization, or on one of the organization's repositories.
@@ -90,17 +97,17 @@ type Agent struct {
 	OrgID uuid.UUID
 	// RepoID is the repository whose main /cobranch.yaml declares it, and RepoSlug its slug; uuid.Nil and empty for an
 	// organization's agent.
-	RepoID      uuid.UUID
-	RepoSlug    string
-	Name        string
+	RepoID   uuid.UUID
+	RepoSlug string
+	Name     string
+	// Username names it installation-wide, a repository's agent by its name in main's /cobranch.yaml; empty for a
+	// repository's agent whose name another principal held first, which doesn't resolve until the file renames it.
+	Username    string
 	Description string
 	// Instructions are the standing instructions, in Markdown, that every task of it starts from.
 	Instructions string
 	// BuiltIn is whether Cobranch made it for the organization: it is never deleted.
 	BuiltIn bool
-	// Purpose is what Cobranch made a built-in agent for, such as PurposeReview: the organization has one agent for
-	// each. Empty for the agents people make.
-	Purpose string
 	// CreatedBy is who created it; nil for a built-in agent, and once its creator is gone.
 	CreatedBy *Principal
 	CreatedAt time.Time
@@ -135,9 +142,12 @@ func (a Agent) Declared() bool {
 	return a.RepoID != uuid.Nil
 }
 
-// Input is what a new agent holds: its name, description, instructions and first grants.
+// Input is what a new agent holds: its name, username, description, instructions and first grants.
 type Input struct {
-	Name         string
+	Name string
+	// Username is the username it takes, which nobody may hold; empty for its name shaped to fit, after its
+	// organization's slug when taken, numbered when that is taken too.
+	Username     string
 	Description  string
 	Instructions string
 	// Grants are the roles it starts with, each one its creator holds every permission of where it applies.
@@ -146,7 +156,9 @@ type Input struct {
 
 // Change is a change to an agent: each field that isn't nil replaces its own.
 type Change struct {
-	Name         *string
+	Name *string
+	// Username is a new username for it; its old one is free at once.
+	Username     *string
 	Description  *string
 	Instructions *string
 	// Cap is the agent's own cap; 0 for none.
@@ -182,10 +194,12 @@ func (s TaskState) Active() bool {
 
 // Task is a task of one of the organization's agents, which its organization numbers.
 type Task struct {
-	ID     uuid.UUID
-	OrgID  uuid.UUID
-	Number int64
-	Agent  Principal
+	ID    uuid.UUID
+	OrgID uuid.UUID
+	// OrgSlug is its organization's slug, which its rendered Markdown's relative links resolve under.
+	OrgSlug string
+	Number  int64
+	Agent   Principal
 	// Kind is what the task is for: KindAssigned, or the kind of a task Cobranch starts itself.
 	Kind string
 	// AssignedBy is its assigner, whose permissions cap it: the agent itself for a task Cobranch starts, and nil once
@@ -214,8 +228,13 @@ type Task struct {
 	State   TaskState
 	// Reason says why it failed or was cancelled; empty otherwise.
 	Reason string
-	// Summary is what the agent said it did, once it ended.
+	// StartProblem is what its newest pod, which the cluster took and hasn't started, waits for while the task runs or
+	// waits; nil otherwise.
+	StartProblem *jobs.StartProblem
+	// Summary is what the agent said it did, once it ended, in Markdown, and SummaryHTML that rendered (Markdown);
+	// empty for none, or where the service renders no Markdown.
 	Summary     string
+	SummaryHTML string
 	CancelledBy *Principal
 	CreatedAt   time.Time
 	// StartedAt and EndedAt are zero until it starts, and until it ends.
@@ -228,6 +247,9 @@ type Task struct {
 	Spent        USD
 	InputTokens  int64
 	OutputTokens int64
+	// CacheReadTokens and CacheWriteTokens are those of InputTokens read from the provider's cache and written to it.
+	CacheReadTokens  int64
+	CacheWriteTokens int64
 	// Cap is the most it may spend, as its agent now caps it; 0 for none.
 	Cap USD
 }
@@ -246,7 +268,7 @@ func (t Task) HiddenFrom(viewer uuid.UUID) bool {
 // Redacted is the task as others than its assigner see a private one: its number, agent, kind, state and times, which
 // place it in its agent's queue, and nothing of who asked for it, what it is, where it works or how it went.
 func (t Task) Redacted() Task {
-	return Task{ID: t.ID, OrgID: t.OrgID, Number: t.Number, Agent: t.Agent, Kind: t.Kind, Private: true, State: t.State,
+	return Task{ID: t.ID, OrgID: t.OrgID, OrgSlug: t.OrgSlug, Number: t.Number, Agent: t.Agent, Kind: t.Kind, Private: true, State: t.State,
 		CreatedAt: t.CreatedAt, StartedAt: t.StartedAt, EndedAt: t.EndedAt, Version: t.Version}
 }
 
@@ -288,6 +310,16 @@ func invalid(field, code, message string) error {
 	return &orgs.ValidationError{Field: field, Code: code, Message: message}
 }
 
+// username reads an agent's username as auth.ParseUsername reads anyone's, refusing it with a *ValidationError of
+// field username.
+func username(s string) (string, error) {
+	name, err := auth.ParseUsername("username", s)
+	if err != nil {
+		return "", fmt.Errorf("reading the username: %w", err)
+	}
+	return name, nil
+}
+
 // text trims s and refuses it when it runs past most characters, or is empty while required.
 func text(s string, required bool, most int, field, code, message string) (string, error) {
 	s = strings.TrimSpace(s)
@@ -310,6 +342,11 @@ func ValidateInput(in Input) (Input, error) {
 	if in.Instructions, err = text(in.Instructions, false, MaxInstructions, "instructions", "agent.instructions_invalid", "an agent's instructions are at most 20000 characters"); err != nil {
 		return in, err
 	}
+	if in.Username != "" {
+		if in.Username, err = username(in.Username); err != nil {
+			return in, err
+		}
+	}
 	if len(in.Grants) > MaxGrants {
 		return in, invalid("grants", "agent.grants_invalid", "an agent starts with at most 20 grants")
 	}
@@ -329,6 +366,13 @@ func ValidateChange(c Change) (Change, error) {
 	}
 	if c.Name != nil {
 		c.Name = &in.Name
+	}
+	if c.Username != nil {
+		name, err := username(*c.Username)
+		if err != nil {
+			return c, err
+		}
+		c.Username = &name
 	}
 	if c.Description != nil {
 		c.Description = &in.Description

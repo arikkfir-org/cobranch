@@ -2,7 +2,7 @@
 // listing the installation's organizations and users, creating an organization for a user, and entering one. It
 // knows nothing of HTTP or PostgreSQL: adapters bring those through its port, Store, and every permission check goes
 // through sign-in's authorizer, at the installation
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.mdx).
 package admin
 
 import (
@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/orgs"
 )
@@ -46,7 +47,9 @@ type Organization struct {
 type User struct {
 	ID          uuid.UUID
 	DisplayName string
-	Emails      []auth.Email
+	// Username is their username; empty for one who never signed in.
+	Username string
+	Emails   []auth.Email
 	// Issuers are the identity providers' issuers the user signs in with.
 	Issuers []string
 	// Roles names the roles the user holds at the installation.
@@ -108,4 +111,21 @@ func validateReason(reason string) error {
 		return &orgs.ValidationError{Field: "reason", Code: "reason.invalid", Message: "say why you enter, in 1 to 500 characters"}
 	}
 	return nil
+}
+
+// StartProblem is a start the controller tried and failed and tries again, as an operator reads it: what couldn't
+// start, what its organization's members read of it, and the error itself, which may name what only the installation
+// knows (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "A start that fails").
+type StartProblem struct {
+	// ID is the run's, the delivery's, the root's or the task's.
+	ID uuid.UUID
+	// Subject is what couldn't start: run, delivery, root or task.
+	Subject string
+	// OrgSlug and RepoSlug name where it is, RepoSlug empty for a task that works in no repository, and Number its run,
+	// its delivery or its task there.
+	OrgSlug, RepoSlug string
+	Number            int64
+	// Name is the run's job, the delivery's target, the root's name or the task's agent.
+	Name string
+	jobs.FailedStart
 }

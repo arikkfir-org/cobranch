@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	contract "cobranch.dev/api"
 	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/auth"
 )
@@ -37,13 +38,14 @@ const (
 var outsidersReach = []string{"requestToJoin"}
 
 // costlyReads are the operations visitors reach that take the most of a server and of what it calls, which draw on
-// their address's costly reads besides its requests (server.CostlyReads): diffs, blame, a tree's last commits and runs'
-// logs.
+// their address's costly reads besides its requests (server.CostlyReads): diffs, a Markdown file's rendered change,
+// blame, a tree's last commits and runs' and deliveries' logs.
 var costlyReads = []string{"getBranchDiff", "getBranchDiffCounts", "getArchivedBranchDiff", "getArchivedBranchDiffCounts", "getCommitDiff",
-	"getBlame", "getTreeCommits", "getRunLogs", "getRunLog"}
+	"getMarkdownDiff", "getBlame", "getTreeCommits", "getRunLogs", "getRunLog", "getRunLogStream", "getDeliveryLogs", "getDeliveryLog",
+	"getDeliveryLogStream"}
 
 // operationAdmissions is what each operation of api/openapi.yaml admits (readAdmissions), read once: every handler
-// the server builds holds its operations to the same document, which takes a tenth of a second to decode.
+// the server builds holds its operations to the same document, which takes a tenth of a second to read.
 var operationAdmissions = sync.OnceValues(readAdmissions)
 
 // costlyPatterns are the patterns the operations in costlyReads are served at, read once, as operationAdmissions.
@@ -51,7 +53,7 @@ var costlyPatterns = sync.OnceValues(readCostlyPatterns)
 
 // readCostlyPatterns reads the patterns of the operations in costlyReads from api/openapi.yaml.
 func readCostlyPatterns() (map[string]bool, error) {
-	spec, err := GetSwagger()
+	spec, err := contract.REST()
 	if err != nil {
 		return nil, fmt.Errorf("reading the OpenAPI document: %w", err)
 	}
@@ -70,7 +72,7 @@ func readCostlyPatterns() (map[string]bool, error) {
 // ("GET /v1/orgs/{org}", as http.Request.Pattern names it): those it leaves out admit a caller with a credential
 // alone.
 func readAdmissions() (map[string]admission, error) {
-	spec, err := GetSwagger()
+	spec, err := contract.REST()
 	if err != nil {
 		return nil, fmt.Errorf("reading the OpenAPI document: %w", err)
 	}
@@ -105,7 +107,9 @@ func handlerName(operationID string) string {
 // credential gets 404 from every other operation there, but asking to join, as if it weren't there: a visitor reads
 // what is public and changes nothing. A visitor's request draws on its address's allowances (drawVisitor), and answers
 // 429 past them. A caller who asks for a preview (server.PreviewHeader) reads as preview lets them or refuses them
-// (previewed). Without the OpenAPI document every operation takes a credential.
+// (previewed). An app its person let only read gets 403 from every operation that changes anything
+// (auth.RefuseReadOnlyApps), but asking for a Git credential, which it gets to read with alone. Without the OpenAPI
+// document every operation takes a credential.
 func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 	admissions, err := operationAdmissions()
 	if err != nil {
@@ -123,6 +127,8 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 				ctx, err = previewed(r.Context(), admissions[r.Pattern], scope, preview)
 			} else if ctx, err = a.admitted(r.Context(), r, admissions[r.Pattern]); err == nil && auth.Visiting(ctx) {
 				err = drawVisitor(ctx, costly[r.Pattern])
+			} else if err == nil && isChange(r) && r.Pattern != gitCredentialPattern {
+				err = auth.RefuseReadOnlyApps(ctx)
 			}
 			var limited *server.RateLimitedError
 			switch {
@@ -130,6 +136,8 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 				w.Header().Set("Retry-After", strconv.Itoa(limited.RetryAfterSeconds()))
 				writeProblem(w, r, http.StatusTooManyRequests, "rate.limited", "Too many "+limited.Allowance.String()+
 					" from this address: try again in "+strconv.Itoa(limited.RetryAfterSeconds())+" seconds.")
+			case errors.Is(err, auth.ErrReadOnlyApp):
+				writeProblem(w, r, http.StatusForbidden, "app.read_only", "The app may only read: its person let it read, not change.")
 			case err != nil:
 				internalError(w, r, err)
 			default:
@@ -137,6 +145,11 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 			}
 		})
 	}
+}
+
+// isChange reports whether r asks for a change: any method but GET, HEAD and OPTIONS.
+func isChange(r *http.Request) bool {
+	return r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
 }
 
 // drawVisitor takes a visitor's request from its address's requests, and a costly read from its costly reads too, or

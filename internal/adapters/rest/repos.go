@@ -22,8 +22,10 @@ type Repositories interface {
 	Visitor(ctx context.Context, v repos.Viewer, orgSlug, slug string) (bool, error)
 	FollowRepository(ctx context.Context, v repos.Viewer, orgID uuid.UUID, slug string) (<-chan repos.View, error)
 	Locate(ctx context.Context, v repos.Viewer, orgSlug, slug string) (repos.Repository, []string, error)
+	OfRun(ctx context.Context, orgSlug, slug string) (repos.Repository, error)
 	ByID(ctx context.Context, v repos.Viewer, repoID uuid.UUID) (repos.Repository, []string, error)
 	Update(ctx context.Context, v repos.Viewer, repoID uuid.UUID, in repos.Input) (repos.Repository, error)
+	Delete(ctx context.Context, v repos.Viewer, repoID uuid.UUID) error
 	SetVisibility(ctx context.Context, v repos.Viewer, repoID uuid.UUID, visibility repos.Visibility) (repos.Repository, error)
 	Preview(ctx context.Context, v repos.Viewer, repoID uuid.UUID) (auth.Preview, error)
 	Access(ctx context.Context, v repos.Viewer, repoID uuid.UUID) ([]repos.Access, error)
@@ -31,6 +33,7 @@ type Repositories interface {
 	Roles(ctx context.Context, v repos.Viewer, repoID uuid.UUID) ([]orgs.Role, error)
 	Grant(ctx context.Context, v repos.Viewer, repoID, principalID, roleID uuid.UUID) error
 	Revoke(ctx context.Context, v repos.Viewer, repoID, principalID, roleID uuid.UUID) error
+	CreateGitCredential(ctx context.Context, v repos.Viewer, repoID uuid.UUID, access auth.GitAccess) (auth.GitCredential, string, error)
 }
 
 // repository is r as the API shows it, with what the viewer holds there.
@@ -46,16 +49,20 @@ func repository(r repos.Repository, permissions []string) Repository {
 
 // summary is s as the API shows it.
 func summary(s repos.Summary) *RepositorySummary {
-	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, MainStatus: RepositorySummaryMainStatus(s.Main)}
+	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, MainStatus: RepositorySummaryMainStatus(s.Main),
+		Working: s.Working}
 	if !s.LastPushAt.IsZero() {
 		out.LastPushAt = &s.LastPushAt
+	}
+	if s.Icon != "" {
+		out.Icon = &s.Icon
 	}
 	return out
 }
 
 func access(a repos.Access) RepositoryAccess {
 	return RepositoryAccess{PrincipalID: a.Principal.ID, Kind: RepositoryAccessKind(a.Principal.Kind), DisplayName: a.Principal.DisplayName,
-		Roles: mapAll(a.Roles, role), Grants: mapAll(a.Grants, repositoryGrant)}
+		Username: optional(a.Principal.Username), Roles: mapAll(a.Roles, role), Grants: mapAll(a.Grants, repositoryGrant)}
 }
 
 // repositoryGrant is a role that reaches a repository as the API answers it.
@@ -187,6 +194,29 @@ func (a api) UpdateRepository(ctx context.Context, req UpdateRepositoryRequestOb
 		return nil, fail(err, "repository")
 	}
 	return UpdateRepository200JSONResponse(repository(updatedRepository, permissions)), nil
+}
+
+// DeleteRepository deletes the repository the slugs name, once If-Match names its ETag as the caller reads it, or *.
+func (a api) DeleteRepository(ctx context.Context, req DeleteRepositoryRequestObject) (DeleteRepositoryResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, permissions, err := a.repo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	current, err := bodyTag("repository", repository(repo, permissions), nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := tagMatch(req.Params.IfMatch, current, "repository"); err != nil {
+		return nil, err
+	}
+	if err := a.repos.Delete(ctx, v, repo.ID); err != nil {
+		return nil, fail(err, "repository")
+	}
+	return DeleteRepository204Response{}, nil
 }
 
 // ListRepositoryRoles lists the roles the repository grants.

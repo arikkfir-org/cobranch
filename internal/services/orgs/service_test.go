@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,7 +36,7 @@ type fixture struct {
 }
 
 func user(name, email string) orgs.Viewer {
-	return orgs.Viewer{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name}, Emails: []auth.Email{{Email: email, Verified: true}}}
+	return orgs.Viewer{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name, Username: strings.ToLower(name)}, Emails: []auth.Email{{Email: email, Verified: true}}}
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -447,7 +448,7 @@ func TestJoinRequests(t *testing.T) {
 	runCases(t, []testCase{
 		{name: "a user asks to join", run: func(ctx context.Context, f *fixture) error {
 			req, err := f.service.RequestToJoin(ctx, f.gwen, "globex", " Let me in ")
-			if err == nil && (req.OrgID != f.globex.ID || req.Note != "Let me in" || req.UserName != "Gwen" || req.ExpiresAt != now.Add(orgs.JoinRequestLifetime)) {
+			if err == nil && (req.OrgID != f.globex.ID || req.Note != "Let me in" || req.UserName != "Gwen" || req.UserUsername != "gwen" || req.ExpiresAt != now.Add(orgs.JoinRequestLifetime)) {
 				t.Errorf("RequestToJoin() = %+v", req)
 			}
 			return got(err)
@@ -667,6 +668,8 @@ func TestValidation(t *testing.T) {
 		{name: "reserved", check: func() error { return orgs.ValidateSlug("sign-in") }, wantErr: true},
 		{name: "the Back-office's path", check: func() error { return orgs.ValidateSlug("back-office") }, wantErr: true},
 		{name: "the Console's modules' path", check: func() error { return orgs.ValidateSlug("assets") }, wantErr: true},
+		{name: "the MCP server's path", check: func() error { return orgs.ValidateSlug("mcp") }, wantErr: true},
+		{name: "the consent page's path", check: func() error { return orgs.ValidateSlug("authorize") }, wantErr: true},
 		{name: "an email", check: func() error { return orgs.ValidateEmail("a@b.example") }},
 		{name: "no @", check: func() error { return orgs.ValidateEmail("ab.example") }, wantErr: true},
 		{name: "an uppercase email", check: func() error { return orgs.ValidateEmail("A@b.example") }, wantErr: true},

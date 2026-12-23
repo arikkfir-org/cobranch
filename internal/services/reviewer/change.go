@@ -6,69 +6,131 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/harness"
-	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/reviewers"
 )
 
-// settingsPath is main's /cobranch-review.yaml as the reviewer names it.
-const settingsPath = git.DefaultBranch + "'s /" + git.ReviewSettingsFile
+// reviewPermissions are what a review takes of its agent on the repository.
+var reviewPermissions = []string{"repo.read", "reviews.submit"}
 
-// settings reads the repository's settings from main's /cobranch-review.yaml, the defaults without one, and ends a
-// task whose branch they no longer have the reviewer review: main took a file since the task was queued.
-func (rv *review) settings(ctx context.Context) (git.ReviewSettings, *harness.Kit, error) {
-	f, err := rv.api.File(ctx, rv.org, rv.task.RepoSlug, git.DefaultBranch, git.ReviewSettingsFile)
-	if errors.Is(err, ErrNotFound) {
-		return git.DefaultReviewSettings(), nil, nil
+// permitted checks that the task's agent may review in its repository, before anything else is read. It ends a task
+// whose agent may not read the repository, or may not submit reviews there, saying what a review takes.
+func (rv *review) permitted(ctx context.Context) (*harness.Kit, error) {
+	held, err := rv.api.Permissions(ctx, rv.org, rv.task.RepoSlug)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, fmt.Errorf("reading the agent's permissions on the repository: %w", err)
 	}
-	if err != nil {
-		return git.ReviewSettings{}, nil, fmt.Errorf("reading %s: %w", settingsPath, err)
+	var missing []string
+	for _, p := range reviewPermissions {
+		if !slices.Contains(held, p) {
+			missing = append(missing, p)
+		}
 	}
-	s, err := code.ParseReviewSettings([]byte(f.Text))
-	if f.Binary || f.Truncated {
-		err = errors.New("it isn't a text file of at most 1 MiB")
+	if len(missing) == 0 {
+		return nil, nil
 	}
-	if err != nil {
-		endKit := ending(agents.TaskFailed, settingsPath+" doesn't parse: "+err.Error())
-		return git.ReviewSettings{}, &endKit, nil
-	}
-	if !s.Enabled || !slices.ContainsFunc(s.Branches, func(p string) bool { return jobs.Match(p, rv.task.Branch) }) {
-		endKit := ending(agents.TaskFailed, settingsPath+" no longer has the AI reviewer review branch "+rv.task.Branch+".")
-		return git.ReviewSettings{}, &endKit, nil
-	}
-	return s, nil, nil
+	endKit := forbidden(rv.task, strings.Join(missing, " and "))
+	return &endKit, nil
 }
 
-// read reads the branch's change, leaving out the files the settings ignore. It ends a task whose branch is gone or
-// moved on, and reviews a change it may not read as neutral, saying why: one that changes nothing, or nothing the
-// settings don't ignore, and one larger than their maxDiffLines.
-func (rv *review) read(ctx context.Context, s git.ReviewSettings) (*harness.Kit, error) {
+// forbidden is the kit that fails task, whose agent lacks missing on its repository, saying what a review takes.
+func forbidden(task agents.Task, missing string) harness.Kit {
+	return ending(agents.TaskFailed, task.Agent.DisplayName+" lacks "+missing+" on repository "+task.RepoSlug+
+		": a review takes repo.read and reviews.submit there, which an organization agent holds through a grant such as Automation, "+
+		"and a repository's agent through its permissions.")
+}
+
+// reviewers reads every reviewer of the repository's pushes. It ends a task whose agent may not read the repository,
+// saying what a review takes.
+func (rv *review) reviewers(ctx context.Context) ([]reviewers.RepositoryReviewer, *harness.Kit, error) {
+	list, err := rv.api.RepositoryReviewers(ctx, rv.org, rv.task.RepoSlug)
+	if errors.Is(err, ErrForbidden) || errors.Is(err, ErrNotFound) {
+		endKit := forbidden(rv.task, "repo.read")
+		return nil, &endKit, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading the repository's reviewers: %w", err)
+	}
+	return list, nil, nil
+}
+
+// change reads the branch's change. It ends a task whose branch is gone or moved on.
+func (rv *review) change(ctx context.Context) (code.Diff, *harness.Kit, error) {
 	d, err := rv.api.BranchDiff(ctx, rv.org, rv.task.RepoSlug, rv.task.Branch)
 	if errors.Is(err, ErrNotFound) {
 		endKit := ending(agents.TaskFailed, "Branch "+rv.task.Branch+" is gone.")
-		return &endKit, nil
+		return code.Diff{}, &endKit, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading the branch's diff: %w", err)
+		return code.Diff{}, nil, fmt.Errorf("reading the branch's diff: %w", err)
 	}
 	if d.Head != rv.task.SHA {
 		endKit := ending(agents.TaskFailed, "Branch "+rv.task.Branch+" moved on from "+short(rv.task.SHA)+" to "+short(d.Head)+
 			", which a review task of its own reviews.")
-		return &endKit, nil
+		return code.Diff{}, &endKit, nil
 	}
-	rv.diff, rv.ignoredFileCount = kept(d, s.Ignore)
+	return d, nil, nil
+}
+
+// changedPaths lists the paths change d touches, a renamed file's by both, which the push worker picks reviewers by too:
+// nil when d leaves files out, so that they aren't all known.
+func changedPaths(d code.Diff) []string {
+	if d.FilesLeftOut > 0 {
+		return nil
+	}
+	paths := []string{}
+	for _, f := range d.Files {
+		paths = append(paths, f.Path)
+		if f.OldPath != "" {
+			paths = append(paths, f.OldPath)
+		}
+	}
+	return paths
+}
+
+// rules joins the rules of those of list that name the task's agent and take its branch and its change, which touches
+// paths, the organization's first. It ends a task that none of them takes any more: one changed since the task was
+// queued, or one queued while the change's paths weren't known. A change of nothing is left to read, which says so.
+func (rv *review) rules(list []reviewers.RepositoryReviewer, paths []string) (reviewers.Joined, *harness.Kit) {
+	var rules []reviewers.Rules
+	takesBranch := false
+	for _, r := range list {
+		if r.Agent == nil || r.Agent.ID != rv.task.Agent.ID || !r.TakesBranch(rv.task.Branch) {
+			continue
+		}
+		takesBranch = true
+		if len(paths) == 0 || r.TakesChange(paths) {
+			rules = append(rules, r.Rules)
+		}
+	}
+	switch {
+	case !takesBranch:
+		endKit := ending(agents.TaskFailed, "No reviewer of "+rv.task.Agent.DisplayName+"'s takes branch "+rv.task.Branch+" any more.")
+		return reviewers.Joined{}, &endKit
+	case len(rules) == 0:
+		endKit := ending(agents.TaskFailed, "No reviewer of "+rv.task.Agent.DisplayName+"'s that takes branch "+rv.task.Branch+
+			" reads a file this change touches any more.")
+		return reviewers.Joined{}, &endKit
+	}
+	return reviewers.Join(rules), nil
+}
+
+// read keeps the files of change d that the joined reviewers read. It reviews a change it may not read as neutral,
+// saying why: one that changes nothing, and one larger than the reviewers' maxDiffLines.
+func (rv *review) read(ctx context.Context, d code.Diff, j reviewers.Joined) (*harness.Kit, error) {
+	rv.diff, rv.ignoredFileCount = kept(d, j.Reads)
 	lines := rv.diff.Additions + rv.diff.Deletions
 	switch {
 	case len(d.Files) == 0 && d.FilesLeftOut == 0:
 		return rv.neutral(ctx, "This change changes nothing against "+git.DefaultBranch+", so there is nothing to review.")
-	case len(rv.diff.Files) == 0 && rv.diff.FilesLeftOut == 0:
-		return rv.neutral(ctx, "Every file this change touches is one that "+settingsPath+" leaves out (`paths.ignore`), so I reviewed none of it.")
-	case lines > s.MaxDiffLines:
-		return rv.neutral(ctx, "This change has "+strconv.Itoa(lines)+" changed lines, more than the "+strconv.Itoa(s.MaxDiffLines)+
-			" that "+settingsPath+" lets me review (`maxDiffLines`), so I reviewed none of it.")
+	case lines > j.MaxDiffLines:
+		return rv.neutral(ctx, "This change has "+strconv.Itoa(lines)+" changed lines in the files my reviewers' paths pick, more than the "+
+			strconv.Itoa(j.MaxDiffLines)+" they let me review (`maxDiffLines`), so I reviewed none of it.")
 	}
 	return nil, nil
 }
@@ -82,13 +144,13 @@ func (rv *review) neutral(ctx context.Context, why string) (*harness.Kit, error)
 	return &endKit, nil
 }
 
-// kept is d without the files whose paths match one of the patterns, and how many it left out: its counts are those of
-// the files it keeps, and of the files d itself left out, which no pattern was matched against.
-func kept(d code.Diff, ignore []string) (code.Diff, int) {
+// kept is d with the files whose paths reads takes alone, a renamed file's by either path, and how many it left out:
+// its counts are those of the files it keeps, and of the files d itself left out, which reads wasn't asked of.
+func kept(d code.Diff, reads func(path string) bool) (code.Diff, int) {
 	out := d
 	out.Files, out.Additions, out.Deletions = nil, d.Additions, d.Deletions
 	for _, f := range d.Files {
-		if !slices.ContainsFunc(ignore, func(p string) bool { return jobs.Match(p, f.Path) }) {
+		if reads(f.Path) || (f.OldPath != "" && reads(f.OldPath)) {
 			out.Files = append(out.Files, f)
 			continue
 		}

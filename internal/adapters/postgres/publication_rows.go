@@ -33,7 +33,7 @@ var rowReaders = map[publication.Source][]rowReader{
 	publication.SourceAnnotations:  {annotationRows},
 	publication.SourceJobs:         {runRows},
 	publication.SourceIssues:       {issueRows, labelRows, issueCommentRows},
-	publication.SourceReviews:      {reviewRows, branchCommentRows},
+	publication.SourceReviews:      {reviewRows, branchCommentRows, branchDescriptionRows},
 	publication.SourceDeliveries:   {deliveryRows, environmentRows},
 	publication.SourceArtifacts:    {artifactRows, artifactVersionRows},
 }
@@ -213,6 +213,20 @@ func branchCommentRows(ctx context.Context, q Scope, repoID uuid.UUID, visit fun
 	}, visit)
 }
 
+// branchDescriptionRows reads the branches' descriptions: a live branch's by its name, an archived one's by its ID
+// alone, as archivedBranchRows reads its name.
+func branchDescriptionRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error {
+	return paged(ctx, func(ctx context.Context, after uuid.UUID) ([]queries.PublishedBranchDescriptionsRow, error) {
+		return q.PublishedBranchDescriptions(ctx, repoID, after, rowPage)
+	}, func(r queries.PublishedBranchDescriptionsRow) uuid.UUID { return r.ID }, func(r queries.PublishedBranchDescriptionsRow) publication.Row {
+		row := publication.Row{Kind: publication.ObjectBranch, ID: r.ID, Fields: fields("description", r.Description)}
+		if !r.Archived {
+			row.Path = r.Name
+		}
+		return row
+	}, visit)
+}
+
 func reviewRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error {
 	return paged(ctx, func(ctx context.Context, after uuid.UUID) ([]queries.PublishedReviewsRow, error) {
 		return q.PublishedReviews(ctx, repoID, after, rowPage)
@@ -233,8 +247,8 @@ func environmentRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(
 	return paged(ctx, func(ctx context.Context, after uuid.UUID) ([]queries.PublishedEnvironmentsRow, error) {
 		return q.PublishedEnvironments(ctx, repoID, after, rowPage)
 	}, func(r queries.PublishedEnvironmentsRow) uuid.UUID { return r.ID }, func(r queries.PublishedEnvironmentsRow) publication.Row {
-		return publication.Row{Kind: publication.ObjectEnvironment, ID: r.ID, Path: r.Branch,
-			Fields: fields("branch", r.Branch, "namespace", r.Namespace, "revision", r.Revision, "objects", r.Objects)}
+		return publication.Row{Kind: publication.ObjectEnvironment, ID: r.ID, Path: derefString(r.Branch),
+			Fields: fields("branch", derefString(r.Branch), "namespace", r.Namespace, "revision", r.Revision, "objects", r.Objects)}
 	}, visit)
 }
 

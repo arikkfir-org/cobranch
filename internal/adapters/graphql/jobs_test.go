@@ -3,14 +3,18 @@ package graphql
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/code/codetest"
 	"cobranch.dev/internal/services/jobs"
 )
 
@@ -19,14 +23,19 @@ import (
 func withRuns(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
 		build := jobs.Job{Name: "ci/build", Script: "make test", Permissions: jobs.DefaultPermissions,
-			On: jobs.Triggers{Push: &jobs.PushTrigger{Branches: []string{"main"}}}, Timeout: jobs.Duration(30 * time.Minute)}
+			On: jobs.Triggers{Push: &jobs.PushTrigger{Branches: []string{"main"}}}, Timeout: jobs.Duration(30 * time.Minute),
+			Artifacts: []jobs.Artifact{{Name: "dist", Source: "/app/dist", Required: true}, {Name: "report", Source: "/report", Size: 3 << 30, SaveOnFailures: true}},
+			Takes:     []jobs.TakenArtifact{{Name: "image", Job: "ci/image", Target: "/in", Required: true}},
+			Cloud:     &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}}
 		deploy := jobs.Job{Name: "deploy", Pod: json.RawMessage(`{"containers":[{"name":"main","image":"alpine"}]}`),
 			Permissions: jobs.DefaultPermissions, Secrets: map[string]uuid.UUID{"TOKEN": uuid.MustParse("6f1d5c1e-8a8b-4f6e-9a57-1d6e0b9c2f10")}, Queue: "deploy"}
 		actor := f.max.User.ID
 		for _, r := range []code.Run{
 			{SHA: shaOf("b"), Definition: build, State: jobs.StateSucceeded},
 			{SHA: shaOf("c"), Definition: build, State: jobs.StateWaiting, Reason: "waits for a member to start it"},
-			{SHA: shaOf("c"), Definition: deploy, State: jobs.StateQueued},
+			{SHA: shaOf("c"), Definition: deploy, State: jobs.StateQueued, Reason: jobs.CouldNotPrepareNamespace,
+				StartProblem: &jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: time.Date(2026, 11, 1, 6, 50, 0, 0, time.UTC), AttemptCount: 7,
+					RetryAt: time.Date(2026, 11, 1, 7, 16, 0, 0, time.UTC), Stalled: true}},
 		} {
 			r.Job, r.Ref = code.Principal{ID: uuid.New(), DisplayName: r.Definition.Name}, "refs/heads/main"
 			r.QueuedAt = time.Date(2026, 11, 1, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
@@ -34,6 +43,16 @@ func withRuns(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *au
 			r.CausedBy = &code.Actor{ID: actor, DisplayName: "Max", Kind: "user"}
 			f.codeStore.AddRun(f.website.ID, r)
 		}
+		return next(f)
+	}
+}
+
+// withIDTokens has run #3 issued two ID tokens, for sts.example and iam.example, before next's setup.
+func withIDTokens(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		r := &f.codeStore.RunList[f.website.ID][2]
+		r.IDTokensIssued = 2
+		f.codeStore.IDTokens = map[uuid.UUID][]codetest.IssuedIDToken{r.ID: {{Audience: "sts.example"}, {Audience: "iam.example"}}}
 		return next(f)
 	}
 }
@@ -61,6 +80,20 @@ func TestAgentRunQueries(t *testing.T) {
 				`"logs":[]`, `"steps":[]`}},
 		{name: "a script's run names no task", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 1) { taskNumber definition { agent } }`),
 			want: []string{`"taskNumber":null`, `"definition":{"agent":null}`}},
+	})
+}
+
+// TestRunStartProblemQuery reads the failed start a queued run keeps, and none of a run that keeps none.
+func TestRunStartProblemQuery(t *testing.T) {
+	repo := func(fields string) func(*orgFixture) string {
+		return fixed(`{ organization(slug: "acme") { repository(slug: "website") { ` + fields + ` } } }`)
+	}
+	runOrgCases(t, []orgCase{
+		{name: "one that can't start, and one that can", viewer: withRuns(maxHolding(auth.RoleReader)),
+			document: repo(`run(number: 3) { state reason startProblem { reason since attemptCount retryAt stalled } } waits: run(number: 2) { startProblem { reason } }`),
+			want: []string{`"run":{"state":"QUEUED","reason":"Cobranch couldn't prepare this organization's job namespace","startProblem":{` +
+				`"reason":"Cobranch couldn't prepare this organization's job namespace","since":"2026-11-01T06:50:00Z","attemptCount":7,` +
+				`"retryAt":"2026-11-01T07:16:00Z","stalled":true}}`, `"waits":{"startProblem":null}`}},
 	})
 }
 
@@ -95,8 +128,25 @@ func TestRunQueries(t *testing.T) {
 			want: []string{`"reason":"waits for a member to start it","queuedAt":"2026-11-01T07:00:00Z"`,
 				`"trigger":{"kind":"push","ref":"refs/heads/main","name":"","state":""}`,
 				`"definition":{"name":"ci/build","kind":"script","on":{"push":{"branches":["main"]}},"script":"make test","pod":null,"timeout":"30m0s","permissions":["annotations.write","repo.read"],"checkout":false,"queue":null}`}},
-		{name: "a pod's", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 3) { definition { kind pod secrets script queue } }`),
-			want: []string{`"definition":{"kind":"pod","pod":{"containers":[{"image":"alpine","name":"main"}]},"secrets":{"TOKEN":"6f1d5c1e-8a8b-4f6e-9a57-1d6e0b9c2f10"},"script":null,"queue":"deploy"}`}},
+		{name: "a pod's", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 3) { definition { kind pod secrets script queue artifacts { name } } }`),
+			want: []string{`"definition":{"kind":"pod","pod":{"containers":[{"image":"alpine","name":"main"}]},"secrets":{"TOKEN":"6f1d5c1e-8a8b-4f6e-9a57-1d6e0b9c2f10"},"script":null,"queue":"deploy","artifacts":[]}`}},
+		{name: "the artifacts a job keeps", viewer: withRuns(maxHolding(auth.RoleReader)),
+			document: repo(`run(number: 2) { definition { artifacts { name source sizeBytes saveOnFailures required } } }`),
+			want: []string{`"artifacts":[{"name":"dist","source":"/app/dist","sizeBytes":null,"saveOnFailures":false,"required":true},` +
+				`{"name":"report","source":"/report","sizeBytes":3221225472,"saveOnFailures":true,"required":false}]`}},
+		{name: "the artifacts a job takes", viewer: withRuns(maxHolding(auth.RoleReader)),
+			document: repo(`run(number: 2) { definition { takes { name job target required } } } other: run(number: 3) { definition { takes { name } } }`),
+			want:     []string{`"takes":[{"name":"image","job":"ci/image","target":"/in","required":true}]`, `"other":{"definition":{"takes":[]}}`}},
+		{name: "the cloud a job signs in to", viewer: withRuns(maxHolding(auth.RoleReader)),
+			document: repo(`run(number: 2) { definition { cloud { google { provider serviceAccount } } } } other: run(number: 3) { definition { cloud { google { provider } } } }`),
+			want: []string{`"cloud":{"google":{"provider":"projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch","serviceAccount":null}}`,
+				`"other":{"definition":{"cloud":null}}`}},
+		{name: "the ID tokens one was issued, and for whom", viewer: withRuns(withIDTokens(maxHolding(auth.RoleReader))),
+			document: repo(`run(number: 3) { idTokensIssued idTokenAudiences } runs(first: 1) { runs { idTokensIssued idTokenAudiences } }`),
+			want: []string{`"run":{"idTokensIssued":2,"idTokenAudiences":["iam.example","sts.example"]}`,
+				`"runs":{"runs":[{"idTokensIssued":2,"idTokenAudiences":null}]}`}},
+		{name: "one issued none", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 1) { idTokensIssued idTokenAudiences }`),
+			want: []string{`"run":{"idTokensIssued":0,"idTokenAudiences":null}`}},
 		{name: "one that isn't there", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 9) { number }`), want: []string{`"run":null`}},
 		{name: "a cursor of nothing", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`runs(after: "next") { nextCursor }`),
 			wantCode: badUserInput, wantReason: "cursor.invalid"},
@@ -186,7 +236,7 @@ func withLogs(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *au
 		first.StartedAt = &started
 		f.codeStore.Steps[first.ID] = []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepSucceeded, StartedAt: &started},
 			{Name: "main", State: jobs.StepFailed, ExitCode: 2, Reason: "OOMKilled"}}
-		f.code.WithRunLogs(logArchive{first.ID: {"main": []byte("built \xff"), "cobranch-checkout": []byte("2026-11-01T07:00:03.5Z checked out")}}, nil, 0)
+		f.code.WithRunLogs(logArchive{first.ID: {"main": []byte("go build\nbuilt \xff"), "cobranch-checkout": []byte("2026-11-01T07:00:03.5Z checked out")}}, nil, 0)
 		return next(f)
 	})
 }
@@ -199,7 +249,16 @@ func TestRunLogs(t *testing.T) {
 		{name: "a Reader reads an ended run's, the checkout's first", viewer: withLogs(maxHolding(auth.RoleReader)),
 			document: repo(`run(number: 1) { logs { container text times live } }`),
 			want: []string{`"logs":[{"container":"cobranch-checkout","text":"checked out","times":["2026-11-01T07:00:03.5Z"],"live":false},` +
-				`{"container":"main","text":"built �","times":null,"live":false}]`}},
+				`{"container":"main","text":"go build\nbuilt �","times":null,"live":false}]`}},
+		{name: "each log's last line", viewer: withLogs(maxHolding(auth.RoleReader)),
+			document: repo(`run(number: 1) { logs(lineCount: 1) { container text times } }`),
+			want: []string{`"logs":[{"container":"cobranch-checkout","text":"checked out","times":["2026-11-01T07:00:03.5Z"]},` +
+				`{"container":"main","text":"built �","times":null}]`}},
+		{name: "each log's lines from the first", viewer: withLogs(maxHolding(auth.RoleReader)),
+			document: repo(`run(number: 1) { logs(fromLine: 1, lineCount: 1) { container text } }`),
+			want:     []string{`"logs":[{"container":"cobranch-checkout","text":"checked out"},{"container":"main","text":"go build\n"}]`}},
+		{name: "no lines", viewer: withLogs(maxHolding(auth.RoleReader)), document: repo(`run(number: 1) { logs(lineCount: 0) { container } }`),
+			wantCode: "BAD_USER_INPUT", wantReason: "lines.invalid"},
 		{name: "a Reader reads an ended run's steps, as they were kept", viewer: withLogs(maxHolding(auth.RoleReader)),
 			document: repo(`run(number: 1) { steps { name state exitCode reason endedAt } }`),
 			want: []string{`"steps":[{"name":"cobranch-checkout","state":"SUCCEEDED","exitCode":0,"reason":"","endedAt":null},` +
@@ -210,4 +269,76 @@ func TestRunLogs(t *testing.T) {
 			document: repo(`runs { runs { number logs { container } } }`),
 			want:     []string{`{"number":3,"logs":[]},{"number":2,"logs":[]},{"number":1,"logs":[{"container":"cobranch-checkout"},{"container":"main"}]}`}},
 	})
+}
+
+func TestRunLogSubscription(t *testing.T) {
+	reader := withRuns(maxHolding(auth.RoleReader))
+	tests := []struct {
+		name   string
+		viewer func(*orgFixture) *auth.Authentication
+		number int
+		after  string
+		// noStreams holds every caller to no streams at all.
+		noStreams bool
+		// want are the messages the server sends, each its type and a part of its payload.
+		want []string
+	}{
+		{name: "an ended run's state, then its end", viewer: reader, number: 1,
+			want: []string{`next {"data":{"runLog":{"kind":"STATE","cursor":null,"run":{"number":1,"state":"SUCCEEDED"}`,
+				`next {"data":{"runLog":{"kind":"END","cursor":null,"run":{"number":1,"state":"SUCCEEDED"}`, "complete"}},
+		{name: "after the lines a client has", viewer: reader, number: 1, after: "cobranch-checkout:1,main:2",
+			want: []string{`next {"data":{"runLog":{"kind":"STATE"`, `next {"data":{"runLog":{"kind":"END"`, "complete"}},
+		{name: "after a cursor the stream never sends", viewer: reader, number: 1, after: "main", want: []string{`"reason":"cursor.invalid"`}},
+		{name: "past the caller's limit of streams", viewer: reader, number: 1, noStreams: true, want: []string{`"code":"RATE_LIMITED","reason":"log_stream.limit"`}},
+		{name: "a run that isn't there", viewer: reader, number: 9, want: []string{`"code":"NOT_FOUND"`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newOrgFixture()
+			c := openSubscription(t, f, tt.viewer(f), tt.noStreams)
+			c.subscribe(`subscription { runLog(repositoryID: "` + f.website.ID.String() + `", number: ` + strconv.Itoa(tt.number) + afterCursor(tt.after) +
+				`) { kind cursor run { number state } steps { name } lines { container fromLine lines } } }`)
+			c.expect(tt.want)
+		})
+	}
+}
+
+// openSubscription connects a WebSocket client to the GraphQL handler of f, as viewer. With noStreams, every caller
+// may hold no streams at all. The test closes the connection once it ends.
+func openSubscription(t *testing.T, f *orgFixture, viewer *auth.Authentication, noStreams bool) *wsClient {
+	t.Helper()
+	handler := NewHandler("v1", "https://console.example.com", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets,
+		f.mirrors, f.publication, f.artifacts, f.overview)
+	if noStreams {
+		handler = server.LimitStreams(server.NewStreamLimits(0), handler)
+	}
+	srv := httptest.NewServer(as(viewer, handler))
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+	conn, err := dialWS(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), "https://console.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.CloseNow() }) // the test is done with it
+	return &wsClient{t: t, ctx: ctx, conn: conn}
+}
+
+// afterCursor is the argument that subscribes after cursor, or none for no cursor.
+func afterCursor(cursor string) string {
+	if cursor == "" {
+		return ""
+	}
+	return `, after: "` + cursor + `"`
+}
+
+// expect reads one message for each of want and fails the test unless its type and payload hold that part.
+func (c *wsClient) expect(want []string) {
+	c.t.Helper()
+	for _, w := range want {
+		m := c.read()
+		if got := strings.TrimSpace(m.Type + " " + string(m.Payload)); !strings.Contains(got, w) {
+			c.t.Fatalf("message = %s, want %s", got, w)
+		}
+	}
 }

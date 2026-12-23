@@ -1,5 +1,5 @@
 -- Branches linked to issues: a branch works on at most one issue, linked by its name or by hand
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "Branches").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "Branches").
 -- +goose Up
 
 -- A branch's link to its issue, keyed by the branch, so a branch has at most one. linked_by says how: by its name,

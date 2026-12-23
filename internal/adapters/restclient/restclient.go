@@ -1,6 +1,6 @@
 // Package restclient calls Cobranch's REST API as an agent's harness does, as its task's own token, through the client
 // oapi-codegen generates from api/openapi.yaml (restclient.gen.go). It implements the harness's Cobranch port, and the
-// AI reviewer's API.
+// review harness's API.
 package restclient
 
 import (

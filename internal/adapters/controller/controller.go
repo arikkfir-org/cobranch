@@ -2,9 +2,9 @@
 // on each poll it starts every queued one it can claim, then follows those that work to their end; every minute it
 // queues the schedules' runs, and every sweep it cleans up after what ended otherwise. Any number of replicas may run
 // it: each claims under a lease, and ending one twice ends it once
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A run's life",
-// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "The agent's pod", and
-// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "A delivery's life").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "A run's life",
+// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.mdx, "The agent's pod", and
+// https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "A delivery's life").
 package controller
 
 import (
@@ -27,6 +27,32 @@ type Runner interface {
 	Follow(ctx context.Context) error
 	Sweep(ctx context.Context) error
 }
+
+// Sweeper is a Runner that only sweeps: upkeep the controller does on its sweeps, with nothing to start or follow,
+// such as rotating the ID token keys.
+type Sweeper func(ctx context.Context) error
+
+// Dispatch starts nothing.
+func (Sweeper) Dispatch(context.Context) (bool, error) { return false, nil }
+
+// Follow follows nothing.
+func (Sweeper) Follow(context.Context) error { return nil }
+
+// Sweep runs s.
+func (s Sweeper) Sweep(ctx context.Context) error { return s(ctx) }
+
+// Follower is a Runner that only follows: work the controller does on every poll of a loop of its own, with nothing
+// to start or sweep, such as the look at Helm roots' version ranges.
+type Follower func(ctx context.Context) error
+
+// Dispatch starts nothing.
+func (Follower) Dispatch(context.Context) (bool, error) { return false, nil }
+
+// Follow runs f.
+func (f Follower) Follow(ctx context.Context) error { return f(ctx) }
+
+// Sweep sweeps nothing.
+func (Follower) Sweep(context.Context) error { return nil }
 
 // Scheduler is a Runner that also queues the schedules' runs: runner.Service.
 type Scheduler interface {

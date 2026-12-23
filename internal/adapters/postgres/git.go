@@ -20,6 +20,7 @@ import (
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/limits"
 )
@@ -61,13 +62,18 @@ func (s *GitStore) Snapshot(ctx context.Context, repoID uuid.UUID) (git.Snapshot
 }
 
 // Record applies the push in one transaction that acts for its pusher (git.Store), or for nobody when Cobranch pushes,
-// as Cobranch's own changes do.
+// as Cobranch's own changes do. Once it commits, a transaction of its own works out again the status of the branches,
+// in any organization, that require a username the repository's agents left or took: that transaction locks them as
+// every other that changes branches' statuses does, in one statement by ID, which the push's transaction, holding its
+// repository's branches already, can't. When that fails, the push stays recorded, and those branches as they were.
 func (s *GitStore) Record(ctx context.Context, push git.Push) error {
 	actor := push.PusherID
 	if actor == auth.CobranchID {
 		actor = uuid.Nil
 	}
-	return s.db.Of(Repositories, push.RepoID).Transact(ctx, "recording the push", actor, func(ctx context.Context, q *queries.Queries) error {
+	var moved []string
+	err := s.db.Of(Repositories, push.RepoID).Transact(ctx, "recording the push", actor, func(ctx context.Context, q *queries.Queries) error {
+		moved = nil
 		orgID, err := q.LockRepository(ctx, push.RepoID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return git.ErrNotFound
@@ -82,60 +88,79 @@ func (s *GitStore) Record(ctx context.Context, push git.Push) error {
 		if recorded {
 			return nil
 		}
-		return s.apply(ctx, q, orgID, push)
+		moved, err = s.apply(ctx, q, orgID, push)
+		return err
 	})
+	if err != nil {
+		return err
+	}
+	return restatusNamingApart(ctx, s.db, actor, moved...)
 }
 
 // apply records a push no transaction recorded before: once its refs prove to be where it found them, and the
 // branches its facts were counted from leave facts that hold, it locks the repository's branches and checks the push
-// against their merge requirements, stores the push, moves its refs, stores its commits with the branches it brought
-// them to, marks the repository's mirrors behind and stores the branches' facts, then tells the push workers.
-func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
+// against their merge requirements, stores the push, ends the auto-merges it ends, moves its refs, stores its commits with the branches it brought
+// them to, marks the repository's mirrors behind and stores the branches' facts, then tells the push workers. It
+// returns the usernames the repository's agents left or took.
+func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) ([]string, error) {
 	after, err := checkRefs(ctx, q, push)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if push.Facts, err = freshFacts(push, after); err != nil {
-		return err
+		return nil, err
 	}
 	if err := q.LockLiveBranches(ctx, push.RepoID); err != nil {
-		return fmt.Errorf("locking the branches: %w", err)
+		return nil, fmt.Errorf("locking the branches: %w", err)
+	}
+	if push.Queue != nil {
+		// A queue's push whose auto-merge changed meanwhile is the queue's to look at again, before its checks refuse it.
+		if err := checkAutoMergeWaits(ctx, q, push); err != nil {
+			return nil, err
+		}
 	}
 	violations, err := checkMerges(ctx, q, push)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.insertPush(ctx, q, orgID, push); err != nil {
-		return err
+		return nil, err
+	}
+	if err := recordQueue(ctx, q, orgID, push); err != nil {
+		return nil, err
 	}
 	if err := recordBypasses(ctx, q, orgID, push, violations); err != nil {
-		return err
+		return nil, err
+	}
+	if err := endAutoMerges(ctx, q, orgID, push, after); err != nil {
+		return nil, err
 	}
 	if err := moveRefs(ctx, q, orgID, push, after[git.DefaultBranch]); err != nil {
-		return err
+		return nil, err
 	}
 	if err := insertCommits(ctx, q, orgID, push); err != nil {
-		return err
+		return nil, err
 	}
 	if err := q.WantMirrors(ctx, push.RepoID); err != nil {
-		return fmt.Errorf("marking the repository's mirrors: %w", err)
+		return nil, fmt.Errorf("marking the repository's mirrors: %w", err)
 	}
 	if err := recordSettings(ctx, q, orgID, push); err != nil {
-		return err
+		return nil, err
 	}
-	if err := syncAgents(ctx, q, orgID, push); err != nil {
-		return err
+	moved, err := syncAgents(ctx, q, orgID, push)
+	if err != nil {
+		return nil, err
 	}
 	if err := recordFacts(ctx, q, orgID, push); err != nil {
-		return err
+		return nil, err
 	}
 	if err := orgEvent(ctx, q, &orgID, push.PusherID, "repo.pushed", push.RepoID, pushedDetails(push)); err != nil {
-		return err
+		return nil, err
 	}
 	if err := q.NotifyPush(ctx, push.ID.String()); err != nil {
-		return fmt.Errorf("notifying the push workers: %w", err)
+		return nil, fmt.Errorf("notifying the push workers: %w", err)
 	}
-	return nil
+	return moved, nil
 }
 
 // pushedDetails are what event repo.pushed says of the push: its refs, how many commits it brought, and the archived
@@ -210,6 +235,7 @@ func freshFacts(push git.Push, after map[string]string) ([]git.Facts, error) {
 }
 
 // movedBranch names the first branch, by name, that tips and after disagree on, or "" when they agree on every one.
+// Hidden branches have no facts, so they never count.
 func movedBranch(tips, after map[string]string) string {
 	names := slices.Collect(maps.Keys(tips))
 	for name := range after {
@@ -219,7 +245,7 @@ func movedBranch(tips, after map[string]string) string {
 	}
 	slices.Sort(names)
 	for _, name := range names {
-		if tips[name] != after[name] {
+		if tips[name] != after[name] && !git.Hidden(name) {
 			return name
 		}
 	}
@@ -251,10 +277,20 @@ func (s *GitStore) insertPush(ctx context.Context, q *queries.Queries, orgID uui
 	if err != nil {
 		return fmt.Errorf("encoding the push's tags: %w", err)
 	}
+	tagSettingsBlobs := map[string]string{}
+	for _, tip := range push.Settings {
+		if tip.TagRef != "" && tip.Blob != "" {
+			tagSettingsBlobs[tip.TagRef] = tip.Blob
+		}
+	}
+	tagSettings, err := json.Marshal(tagSettingsBlobs)
+	if err != nil {
+		return fmt.Errorf("encoding the settings of the push's tags: %w", err)
+	}
 	if err := q.InsertPush(ctx, queries.InsertPushParams{
 		ID: push.ID, OrgID: orgID, RepoID: push.RepoID, PusherID: &push.PusherID, Transport: string(push.Transport),
 		RefUpdates: updates, Pack: pack, ReceivedAt: push.ReceivedAt, Traceparent: traceparent(ctx), MergedHeads: mergedHeadsJSON,
-		Peeled: peeled,
+		Peeled: peeled, TagSettingsBlobs: tagSettings,
 	}); err != nil {
 		return fmt.Errorf("recording the push: %w", err)
 	}
@@ -372,10 +408,10 @@ func (s *GitStore) Process(ctx context.Context, retry func(attempts int) time.Du
 	return push.ID, err
 }
 
-// follow attributes the claimed push's commits and does what the push brings (followPush), unless its organization is
-// being deleted: the push then brings nothing, since its organization's work is cancelled.
+// follow attributes the claimed push's commits and does what the push brings (followPush), unless its repository or
+// organization is being deleted: the push then brings nothing, since their work is cancelled.
 func (s *GitStore) follow(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
-	live, err := liveOrganization(ctx, q, push.RepoID)
+	live, err := liveRepository(ctx, q, push.RepoID)
 	if err != nil || !live {
 		return err
 	}
@@ -387,9 +423,10 @@ func (s *GitStore) follow(ctx context.Context, q *queries.Queries, push queries.
 
 // followPush does, in the push worker's transaction, what the claimed push brings once its commits are attributed:
 // takes the repository's delivery queue when it delivers and then its run queue, before it locks a branch, links its
-// branches to their issues, records its merges and finishes their issues, queues its jobs' runs and deliveries, ends
-// the work on the branches it archived, queues its heads' reviews, and works out the status of the branches waiting on
-// it.
+// branches to their issues, records its merges and finishes their issues, ends the work on the branches it archived,
+// queues its jobs' runs and deliveries, queues its heads' reviews, and works out the status of the branches waiting on
+// it. It ends the archived branches' runs first: a push that lands a merge queue's candidate deletes its hidden branch
+// and moves main to the same commit, and a job still running for the candidate would otherwise stand for main's run.
 func followPush(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	if err := lockDeliveries(ctx, q, push.RepoID); err != nil {
 		return err
@@ -397,8 +434,8 @@ func followPush(ctx context.Context, q *queries.Queries, push queries.ClaimPushR
 	if err := q.LockRunQueue(ctx, push.RepoID); err != nil {
 		return fmt.Errorf("locking the repository's runs: %w", err)
 	}
-	for _, step := range []func(context.Context, *queries.Queries, queries.ClaimPushRow) error{linkPushed, recordMerges, finishMerged, queuePushRuns,
-		endArchivedWork, queueReviews} {
+	for _, step := range []func(context.Context, *queries.Queries, queries.ClaimPushRow) error{linkPushed, recordMerges, finishMerged, endArchivedWork,
+		queuePushRuns, queueReviews} {
 		if err := step(ctx, q, push); err != nil {
 			return err
 		}
@@ -552,11 +589,16 @@ func moveRefs(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git
 	return nil
 }
 
-// moveBranch creates or moves the branch u updates, or archives the one whose ref u removes.
+// moveBranch creates or moves the branch u updates, or archives the one whose ref u removes. A hidden branch, such as
+// a merge queue's candidate, is deleted instead: Cobranch keeps no archive of it.
 func moveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name string, u git.RefUpdate, at time.Time,
 	defaultTip string) error {
 	repoID := push.RepoID
 	switch {
+	case u.New == git.ZeroSHA && git.Hidden(name):
+		if err := q.DeleteHiddenBranch(ctx, repoID, name); err != nil {
+			return fmt.Errorf("deleting branch %s: %w", name, err)
+		}
 	case u.Old == git.ZeroSHA && push.RestoredBranchID != uuid.Nil:
 		return restoreBranch(ctx, q, orgID, push, name, u.New, at)
 	case u.Old == git.ZeroSHA:
@@ -580,7 +622,7 @@ func moveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push g
 // archiveBranch archives the live branch of name, whose ref the push removed: its row stays, at the head it was at,
 // naming the pusher, the push's cause or else the one its transport tells, and defaultTip, the default branch's tip,
 // and event branch.archived says so
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Archiving a branch"). A ref
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Archiving a branch"). A ref
 // no branch's row stood for archives nothing.
 func archiveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name string, at time.Time, defaultTip string) error {
 	cause := cmp.Or(push.ArchiveCause, git.ArchiveCauseOf(push.Transport))
@@ -595,6 +637,10 @@ func archiveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pus
 	if err != nil {
 		return fmt.Errorf("archiving branch %s: %w", name, err)
 	}
+	if err := endAutoMerge(ctx, q, orgID, push.RepoID, archived.ID, name, push.PusherID,
+		autoMergeEndedJSON{Reason: code.AutoMergeArchived, At: at, By: &push.PusherID, Head: archived.Head}); err != nil {
+		return err
+	}
 	return orgEvent(ctx, q, &orgID, push.PusherID, "branch.archived", push.RepoID, map[string]any{
 		"push": push.ID, "branch": name, "branchID": archived.ID, "head": archived.Head, "cause": cause,
 	})
@@ -602,7 +648,7 @@ func archiveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pus
 
 // restoreBranch brings the archived branch the push restores back as the live branch of name, at head, the head it
 // was archived at, and event branch.restored says so, with the name it was archived under
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Restoring"). A branch
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Restoring"). A branch
 // that isn't archived at head any more refuses the push.
 func restoreBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name, head string, at time.Time) error {
 	archivedName, err := q.RestoreBranch(ctx, queries.RestoreBranchParams{Name: name, At: at, ID: push.RestoredBranchID, RepoID: push.RepoID, Head: head})

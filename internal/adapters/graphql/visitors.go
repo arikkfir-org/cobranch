@@ -25,10 +25,11 @@ var anyoneReaches = []string{"Query.version", "Query.viewer"}
 const visitorDirective = "visitor"
 
 // costlyReads are the fields visitors read that take the most of a server and of what it calls, by their object and
-// name, each of which draws on its address's costly reads (server.CostlyReads): diffs, blame, a tree's last commits and
-// runs' logs.
+// name, each of which draws on its address's costly reads (server.CostlyReads): diffs, a Markdown file's rendered
+// change, blame, a tree's last commits and runs' and deliveries' logs.
 var costlyReads = []string{"Repository.branchDiff", "Repository.branchDiffCounts", "Repository.archivedBranchDiff",
-	"Repository.archivedBranchDiffCounts", "Repository.commitDiff", "Repository.blame", "Repository.treeCommits", "Run.logs"}
+	"Repository.archivedBranchDiffCounts", "Repository.commitDiff", "Repository.blame", "Repository.markdownDiff",
+	"Repository.treeCommits", "Run.logs", "Subscription.runLog", "Subscription.deliveryLog"}
 
 // rateLimited is the code of the error that refuses a visitor's field past their address's allowances.
 const rateLimited = "RATE_LIMITED"
@@ -38,11 +39,15 @@ const rateLimited = "RATE_LIMITED"
 // (auth.AsVisitor), and those named in anyoneReaches; a signed-in caller who visits where the field reads (visits) reads
 // the marked fields as a visitor and finds every other there missing; anyone else reaches every field as themselves,
 // and its services answer them. A field's children run in the context its middleware passes on, so that a visitor's
-// read stays a visitor's below it. A field that runs no resolver shows what its parent read.
+// read stays a visitor's below it. A field that runs no resolver shows what its parent read. An app its person let only
+// read is refused every mutation, FORBIDDEN (auth.RefuseReadOnlyApps).
 func (r *Resolver) admit(ctx context.Context, next graphql.Resolver) (any, error) {
 	fc := graphql.GetFieldContext(ctx)
 	if fc == nil || !fc.IsResolver {
 		return next(ctx)
+	}
+	if fc.Object == "Mutation" && auth.RefuseReadOnlyApps(ctx) != nil {
+		return nil, refuse(ctx, forbidden, "app.read_only", "the app may only read: its person let it read, not change")
 	}
 	ctx, err := r.admitted(ctx, fc)
 	if err == nil {

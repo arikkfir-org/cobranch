@@ -1,7 +1,7 @@
 -- Artifacts belong to people: each has an owner, the person who asked for it, and is attached to a repository or, when
 -- asked for in an issue's or the organization's conversation, to none. artifacts.list joins the artifact permissions,
 -- and a grant may name a person, whose artifacts it reaches
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/artifacts.md#access).
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/artifacts.mdx#access).
 -- +goose Up
 
 -- An artifact's owner: the person who asked for it, or the agent of a task Cobranch started. One already there belongs

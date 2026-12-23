@@ -14,7 +14,7 @@ import (
 	"cobranch.dev/internal/services/publication"
 )
 
-// Publication is what the API needs of the publication checks' service.
+// Publication is what the API needs of the publication checks' service, and of the findings in run logs it keeps.
 type Publication interface {
 	Start(ctx context.Context, v publication.Viewer, orgID, repoID uuid.UUID) (publication.Check, bool, error)
 	List(ctx context.Context, v publication.Viewer, orgID, repoID uuid.UUID, before publication.Cursor, limit int) (publication.Page, error)
@@ -22,6 +22,11 @@ type Publication interface {
 	Get(ctx context.Context, v publication.Viewer, orgID, repoID, id uuid.UUID) (publication.Report, error)
 	Follow(ctx context.Context, v publication.Viewer, orgID, repoID, id uuid.UUID) (<-chan publication.Report, error)
 	Decide(ctx context.Context, v publication.Viewer, orgID, repoID, checkID, id uuid.UUID, version int64, d publication.Decision) (publication.Finding, error)
+	LogFindings(ctx context.Context, v publication.Viewer, orgID, repoID uuid.UUID, runNumber int64, before publication.Cursor, limit int) (publication.LogPage, error)
+	FollowLogFindings(ctx context.Context, v publication.Viewer, orgID, repoID uuid.UUID, runNumber int64, before publication.Cursor, limit int) (
+		<-chan publication.LogPage, error)
+	DecideLogFinding(ctx context.Context, v publication.Viewer, orgID, repoID, id uuid.UUID, version int64, d publication.Decision, reason string) (
+		publication.LogFinding, error)
 }
 
 // publicationCheck is c as the API shows it.

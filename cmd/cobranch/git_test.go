@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	gocloudblob "gocloud.dev/blob"
 	"golang.org/x/crypto/ssh"
 
@@ -31,7 +33,7 @@ func TestRunGitWorkloads(t *testing.T) {
 	t.Setenv("COBRANCH_GIT_SSH_HOST_KEY", string(pem.EncodeToMemory(hostKey.block)))
 	t.Setenv("COBRANCH_HTTP_ADDR", worker)
 	start(t, "push-worker", runPushWorker)
-	if status, _ := waitReady(t, worker, func(status int) bool { return status != 0 }); status != 503 {
+	if status, _ := waitReady(t, worker, func(status int, _ string) bool { return status != 0 }); status != 503 {
 		t.Fatalf("the push worker's /readyz before cobranch migrate = %d, want 503", status)
 	}
 	t.Setenv("COBRANCH_HTTP_ADDR", gitServer)
@@ -40,7 +42,7 @@ func TestRunGitWorkloads(t *testing.T) {
 		t.Fatalf("runMigrate() = %v", err)
 	}
 	for name, addr := range map[string]string{"push worker": worker, "Git server": gitServer} {
-		if status, body := waitReady(t, addr, func(status int) bool { return status == 200 }); status != 200 {
+		if status, body := waitReady(t, addr, func(status int, _ string) bool { return status == 200 }); status != 200 {
 			t.Errorf("the %s's /readyz after cobranch migrate = %d %q, want 200", name, status, body)
 		}
 	}
@@ -121,7 +123,7 @@ func TestWorkloadsStopWhenTheyCantServe(t *testing.T) {
 	}
 	defer func() { _ = held.Close() }()
 	key := string(pem.EncodeToMemory(hostKeyPEM(t).block))
-	database := postgrestest.Database(t)
+	database, store := postgrestest.Database(t), t.TempDir()
 	tests := []struct {
 		name    string
 		run     func(ctx context.Context, logs io.Writer) error
@@ -142,6 +144,9 @@ func TestWorkloadsStopWhenTheyCantServe(t *testing.T) {
 		{name: "maintenance moving its store to itself", run: runMaintenance,
 			env:     map[string]string{"COBRANCH_BLOB_URL": "postgres://", "COBRANCH_BLOB_MOVE_FROM_URL": "postgres://"},
 			wantErr: "objects can't move from the database to itself"},
+		{name: "maintenance deleting from the store objects are in", run: runMaintenance,
+			env:     map[string]string{"COBRANCH_BLOB_URL": "file://" + store, "COBRANCH_BLOB_RETIRED_URL": "file://" + store + "/"},
+			wantErr: "holds the objects: it is no store they moved from"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -173,8 +178,57 @@ func checkStops(t *testing.T, run func(ctx context.Context, logs io.Writer) erro
 	}
 }
 
+// TestRunMaintenanceDeletesFromTheDatabase runs maintenance once packs moved out of the database into a directory: it
+// deletes them from the database and gives their disk back, past an object it fails to delete, which fails the run.
+func TestRunMaintenanceDeletesFromTheDatabase(t *testing.T) {
+	ctx := context.Background()
+	databaseURL := postgrestest.Database(t)
+	t.Setenv("COBRANCH_DATABASE_URL", databaseURL)
+	if err := runMigrate(ctx, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := postgres.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	dir := t.TempDir()
+	current, err := blob.Open(ctx, "file://"+dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = current.Close() }()
+	pack := make([]byte, 1<<20)
+	_, _ = rand.Read(pack) // never fails
+	for _, store := range []*gocloudblob.Bucket{postgres.Bucket(pool), current} {
+		if err := store.WriteAll(ctx, blob.PackKey(uuid.New(), uuid.Nil, "pack-1.pack"), pack, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A row whose large object is gone: deleting it fails.
+	if _, err := pool.Exec(ctx, "INSERT INTO blobs (key, content_oid, size, md5) VALUES ($1, 4000000000, 1, '\\x00')",
+		[]byte(blob.PackKey(uuid.New(), uuid.New(), "pack-2.pack"))); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COBRANCH_BLOB_URL", "file://"+dir)
+	t.Setenv("COBRANCH_BLOB_RETIRED_URL", "postgres://")
+	t.Setenv("COBRANCH_BLOB_RETIRED_DELETES", "unreferenced")
+	t.Setenv("COBRANCH_GIT_DATA_DIR", t.TempDir())
+	t.Setenv("COBRANCH_LOG_FORMAT", "text") // inside a pod, as in CI, it would be json
+	var logs bytes.Buffer
+	if err := runMaintenance(ctx, &logs); err == nil || !strings.Contains(err.Error(), "pack-2.pack") {
+		t.Errorf("runMaintenance() = %v, want it to fail on pack-2.pack", err)
+	}
+	for _, want := range []string{"deletedCount=1 leftCount=1", "failedCount=1", "Gave back the disk deleted large objects held"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("maintenance logged %s; want %s", logs.String(), want)
+		}
+	}
+}
+
 // TestRunMaintenanceMoves runs maintenance while packs move from a directory into the database: it copies them over
-// and leaves the directory as it was.
+// and leaves the directory as it was. Once the move is over, it deletes from the directory what the database holds and
+// what nothing needs, and logs what it deleted and what is left.
 func TestRunMaintenanceMoves(t *testing.T) {
 	ctx := context.Background()
 	databaseURL := postgrestest.Database(t)
@@ -205,5 +259,24 @@ func TestRunMaintenanceMoves(t *testing.T) {
 		if got, err := store.ReadAll(ctx, "git/repo/upload/pack-1.pack"); string(got) != "PACK" || err != nil {
 			t.Errorf("%s holds %q, %v; want PACK", name, got, err)
 		}
+	}
+	for _, key := range []string{blob.LogKey(uuid.New(), uuid.New(), "main"), "notes/readme"} {
+		if err := old.WriteAll(ctx, key, []byte("left behind"), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("COBRANCH_BLOB_MOVE_FROM_URL", "")
+	t.Setenv("COBRANCH_BLOB_RETIRED_URL", "file://"+dir)
+	t.Setenv("COBRANCH_BLOB_RETIRED_DELETES", "unreferenced")
+	t.Setenv("COBRANCH_LOG_FORMAT", "text") // inside a pod, as in CI, it would be json
+	var logs bytes.Buffer
+	if err := runMaintenance(ctx, &logs); err != nil {
+		t.Fatalf("runMaintenance() = %v", err)
+	}
+	if want := "deletedCount=2 leftCount=1 identicalCount=1 unreferencedCount=1 differentCount=0 neededCount=0 unknownCount=1"; !strings.Contains(logs.String(), want) {
+		t.Errorf("maintenance logged %s; want %s", logs.String(), want)
+	}
+	if ok, err := old.Exists(ctx, "notes/readme"); !ok || err != nil {
+		t.Errorf("the directory holds notes/readme: %t, %v; want it kept, as Cobranch doesn't write it", ok, err)
 	}
 }

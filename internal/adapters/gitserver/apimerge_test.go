@@ -48,15 +48,16 @@ func apiMergeCases() []apiMergeCase {
 		{name: "a merge commit past a branch behind main", mainFile: "main.txt", method: code.MethodMerge, bypass: true, wantParents: 2},
 		{name: "a branch behind main, which is Blocked, without repo.bypass", mainFile: "main.txt", method: code.MethodMerge,
 			wantErr: refused(code.MergeRefused)},
-		{name: "a merge commit of a branch main is in", method: code.MethodMerge, wantParents: 2},
-		{name: "a fast-forward", method: code.MethodFastForward},
+		{name: "a merge commit of a branch main is in", method: code.MethodMerge, bypass: true, wantParents: 2},
+		{name: "a fast-forward", method: code.MethodFastForward, bypass: true},
 		{name: "a fast-forward of a branch behind main", mainFile: "main.txt", method: code.MethodFastForward, wantErr: refused(code.MergeNotFastForward)},
 		{name: "a merge commit of changes Git can't merge", featureFile: "README.md", mainFile: "README.md", method: code.MethodMerge,
 			wantErr: refused(code.MergeConflict)},
 		{name: "a head the branch moved from", method: code.MethodMerge, head: func(string) string { return strings.Repeat("a", 40) },
 			wantErr: code.ErrBranchMoved},
 		{name: "a branch main requires to be Ready", settings: requireAnnotation, method: code.MethodMerge, wantErr: refused(code.MergeRefused)},
-		{name: "a Ready branch main has requirements of", settings: requireAnnotation, annotate: true, method: code.MethodFastForward},
+		{name: "a Ready branch without repo.bypass, which only the merge queue merges", settings: requireAnnotation, annotate: true,
+			method: code.MethodFastForward, wantErr: refused(code.MergeRefused)},
 		{name: "repo.bypass past main's requirements", settings: requireAnnotation, method: code.MethodMerge, bypass: true, wantParents: 2},
 		{name: "a viewer without repo.merge", method: code.MethodMerge, perms: []string{"repo.read"}, wantErr: auth.ErrForbidden},
 		{name: "past main's requirements without repo.bypass", settings: requireAnnotation, method: code.MethodMerge, bypass: true,
@@ -161,17 +162,81 @@ func apiMergeRepo(t *testing.T, tt apiMergeCase) (*stack, *gitinternal.Client, s
 	if tt.mainFile != "" {
 		mustGit(t, dir, "checkout", "-q", "main")
 		commit(t, dir, tt.mainFile, "main's\n")
-		mustGit(t, dir, "push", "-q", s.url(s.base, s.token(olivia, "repo.read", "repo.push", "repo.bypass"), "acme/website.git"), "main")
+		mustGit(t, dir, "push", "-q", s.bypassURL(), "main")
 	}
 	s.process()
+	before := query[string](t, s.pool, "SELECT sha FROM refs WHERE repo_id = $1 AND name = 'refs/heads/main'", website)
+	return s, internalClient(t, s), feature, before
+}
+
+// internalClient is a client of a Git server's internal call over s.
+func internalClient(t *testing.T, s *stack) *gitinternal.Client {
+	t.Helper()
 	internal := httptest.NewServer(s.server(t.TempDir()).InternalHandler())
 	t.Cleanup(internal.Close)
 	base, err := url.Parse(internal.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := query[string](t, s.pool, "SELECT sha FROM refs WHERE repo_id = $1 AND name = 'refs/heads/main'", website)
-	return s, gitinternal.NewClient(base), feature, before
+	return gitinternal.NewClient(base)
+}
+
+// TestMergeIntoNoMain checks that a merge of a branch into a repository with no main yet, as an import leaves it,
+// creates main at the branch's head by either method, with no merge commit, so its commits keep their SHAs, and
+// records the branch Merged onto no tip; and that a merge of a head the branch moved from leaves main absent.
+func TestMergeIntoNoMain(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		method  code.MergeMethod
+		moved   bool
+		wantErr error
+	}{
+		{name: "a merge commit creates main at the branch's head", method: code.MethodMerge},
+		{name: "a fast-forward creates main at the branch's head", method: code.MethodFastForward},
+		{name: "a head the branch moved from", method: code.MethodMerge, moved: true, wantErr: code.ErrBranchMoved},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s, feature := noMainRepo(t)
+			head := feature
+			if tt.moved {
+				head = strings.Repeat("a", 40)
+			}
+			by := code.Merger{ID: olivia, Name: "Olivia", Email: "olivia@example.com"}
+			got, err := internalClient(t, s).Merge(auth.WithToken(t.Context(), s.token(olivia, "repo.read", "repo.merge")), website,
+				code.MergeRequest{Branch: "feature", Head: head, Base: "main", Method: tt.method, By: by})
+			if !sameRefusal(err, tt.wantErr) {
+				t.Fatalf("Merge = %v, want %v", err, tt.wantErr)
+			}
+			if tt.wantErr != nil {
+				if mains := query[int](t, s.pool, "SELECT count(*) FROM refs WHERE repo_id = $1 AND name = 'refs/heads/main'", website); mains != 0 {
+					t.Errorf("main was created by a refused merge")
+				}
+				return
+			}
+			main := query[string](t, s.pool, "SELECT sha FROM refs WHERE repo_id = $1 AND name = 'refs/heads/main'", website)
+			checkMerge(t, s, apiMergeCase{method: tt.method}, got, main, "", feature)
+			if base := query[*string](t, s.pool, "SELECT merged_base FROM branches WHERE repo_id = $1 AND name = 'feature'", website); base != nil {
+				t.Errorf("feature was merged onto %s, want onto no tip", *base)
+			}
+		})
+	}
+}
+
+// noMainRepo sets up a repository with no main and branch feature of two commits, processed, as pushing an imported
+// history to a branch of its own leaves it; it returns the stack and feature's head.
+func noMainRepo(t *testing.T) (*stack, string) {
+	t.Helper()
+	s := newStack(t)
+	dir := clone(t, s.websiteURL(s.base, olivia))
+	mustGit(t, dir, "checkout", "-q", "-b", "feature")
+	commit(t, dir, "README.md", "# Website\n")
+	feature := commit(t, dir, "feature.txt", "a feature\n")
+	mustGit(t, dir, "push", "-q", "origin", "feature")
+	s.process()
+	return s, feature
 }
 
 // sameRefusal reports whether err is want: a *code.MergeError of the same code, or the same error.

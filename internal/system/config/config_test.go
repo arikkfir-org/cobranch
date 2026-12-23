@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"maps"
 	"os"
 	"reflect"
@@ -10,7 +11,7 @@ import (
 )
 
 // every names every variable the loaders read, to unset before each test.
-var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_URL", "SHUTDOWN_TIMEOUT", "CONSOLE_URL", "REST_URL", "GRAPHQL_URL",
+var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_URL", "BLOB_RETIRED_URL", "BLOB_RETIRED_DELETES", "BACKUP_URL", "BACKUP_PG_DUMP_PATH", "SHUTDOWN_TIMEOUT", "CONSOLE_URL", "REST_URL", "GRAPHQL_URL",
 	"AUTH_URL", "ADMIN_URL", "BACK_OFFICE_URL", "AUTH_PROVIDERS", "AUTH_SIGN_UP_POLICY", "AUTH_SIGN_UP_DOMAINS", "AUTH_ADMINS", "ORGANIZATIONS_SELF_SERVE", "SEED", "SECRETS_KEY",
 	"AUTH_CLIENT_SECRET_GOOGLE", "AUTH_CLIENT_SECRET_MY_IDP", "PUSH_POLL_INTERVAL", "GIT_DATA_DIR", "GIT_CACHE_SIZE",
 	"GIT_MAX_PUSH_SIZE", "GIT_COMPACT_MIN_PACKS", "GIT_SSH_ADDR", "GIT_SSH_HOST_KEY", "HOOK_URL", "HOOK_TOKEN",
@@ -18,11 +19,11 @@ var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_UR
 	"JOBS_POLL_INTERVAL", "JOBS_SWEEP_INTERVAL", "JOBS_PODS_ENABLED", "JOBS_LEASE", "JOBS_ROOM_RETRY", "JOBS_TIMEOUT", "JOBS_MAX_TIMEOUT", "JOBS_VANISH_GRACE",
 	"JOBS_SCRIPT_IMAGE", "JOBS_CHECKOUT_IMAGE", "JOBS_REST_URL", "JOBS_GIT_URL", "JOBS_LOGS_MAX_BYTES", "JOBS_NAMESPACE_PREFIX",
 	"JOBS_INSTALLATION", "JOBS_POD_SECURITY", "JOBS_NAMESPACE_LABELS", "JOBS_RELEASE_NAMESPACE", "JOBS_SERVICE_ACCOUNT", "JOBS_RELEASE",
-	"JOBS_RUNNER_ROLE", "JOBS_OWNER_ROLE", "JOBS_LOGS_ROLE", "JOBS_LOGS_READER", "JOBS_LOGS_RETENTION", "JOBS_WEBHOOKS_ALLOWED_CIDRS", "JOBS_EGRESS_EXCEPT", "JOBS_EGRESS_DNS", "JOBS_RESOURCES", "JOBS_QUOTA", "JOBS_NODE_SELECTOR", "JOBS_TOLERATIONS", "JOBS_AFFINITY",
+	"JOBS_RUNNER_ROLE", "JOBS_OWNER_ROLE", "JOBS_LOGS_ROLE", "JOBS_LOGS_READER", "JOBS_LOGS_RETENTION", "JOBS_WEBHOOKS_ALLOWED_CIDRS", "JOBS_EGRESS_EXCEPT", "JOBS_EGRESS_DNS", "JOBS_EGRESS_GATEWAY", "JOBS_RESOURCES", "JOBS_QUOTA", "JOBS_NODE_SELECTOR", "JOBS_TOLERATIONS", "JOBS_AFFINITY",
 	"JOBS_IMAGE_PULL_SECRETS", "REST_URL", "GIT_URL", "TOKEN", "SHA", "WORKSPACE", "TOKEN_FILE", "MODEL_PROVIDER", "MODEL", "MODEL_KEY_FILE", "MODEL_URL",
 	"MODEL_MAX_TOKENS", "MAX_TURNS", "SHELL_TIMEOUT", "AGENTS_IMAGE", "AGENTS_RESOURCES", "AGENTS_TIMEOUT", "AGENTS_IDLE_TIMEOUT", "AGENTS_MAX_TURNS",
 	"AGENTS_SHELL_TIMEOUT", "AGENTS_MODEL_MAX_TOKENS", "AGENTS_PROVIDER_URLS", "VISITORS_REQUESTS_PER_MINUTE", "VISITORS_COSTLY_READS_PER_MINUTE",
-	"VISITORS_TRUSTED_PROXY_COUNT"}
+	"VISITORS_TRUSTED_PROXY_COUNT", "MODEL_CATALOG_URL", "GIT_SSH_URL"}
 
 // clean unsets every variable, then sets env.
 func clean(t *testing.T, env map[string]string) {
@@ -47,7 +48,7 @@ func mustURL(t *testing.T, s string) URL {
 
 // serverDefaults is the server's configuration when no variable is set.
 func serverDefaults(*testing.T) Server {
-	return Server{HTTPAddr: ":8080", ShutdownTimeout: 20 * time.Second, RunLogs: RunLogs{JobsLogsMaxBytes: 10 << 20},
+	return Server{HTTPAddr: ":8080", ShutdownTimeout: 20 * time.Second, RunLogs: RunLogs{JobsLogsMaxBytes: 10 << 20, JobsArtifactsMaxSize: 10 << 30},
 		Visitors: Visitors{RequestsPerMinute: 300, CostlyReadsPerMinute: 30}}
 }
 
@@ -80,7 +81,7 @@ func TestLoadServer(t *testing.T) {
 				"COBRANCH_BLOB_URL":                 "gs://objects",
 				"COBRANCH_JOBS_PODS_ENABLED":        "true",
 				"COBRANCH_JOBS_NAMESPACE_PREFIX":    "cobranch-jobs-",
-				"COBRANCH_JOBS_LOGS_MAX_BYTES":      "1Mi",
+				"COBRANCH_JOBS_LOGS_MAX_BYTES":      "1Mi", "COBRANCH_JOBS_ARTIFACTS_MAX_SIZE": "2Gi",
 			},
 			want: func(t *testing.T) Server {
 				return Server{
@@ -91,7 +92,7 @@ func TestLoadServer(t *testing.T) {
 					SignUpSettings: SignUpSettings{SignUpPolicy: "domains", SignUpDomains: []string{"example.com"}, SelfServe: &no},
 					Providers:      Providers{{ID: "google", Name: "Google", Preset: "google", ClientID: "c1"}}, SecretsKey: "a secrets key of at least 32 characters",
 					GitInternalURL: mustURL(t, "http://cobranch-git-server-internal"),
-					RunLogs:        RunLogs{BlobURL: "gs://objects", JobsPodsEnabled: true, JobsNamespacePrefix: "cobranch-jobs-", JobsLogsMaxBytes: 1 << 20},
+					RunLogs:        RunLogs{BlobURL: "gs://objects", JobsPodsEnabled: true, JobsNamespacePrefix: "cobranch-jobs-", JobsLogsMaxBytes: 1 << 20, JobsArtifactsMaxSize: 2 << 30},
 					Visitors:       Visitors{RequestsPerMinute: 300, CostlyReadsPerMinute: 30},
 				}
 			},
@@ -109,6 +110,61 @@ func TestLoadServer(t *testing.T) {
 			}
 			if want := tt.want; err == nil && !reflect.DeepEqual(got, want(t)) {
 				t.Errorf("LoadServer() = %+v, want %+v", got, want(t))
+			}
+		})
+	}
+}
+
+func TestLoadServerModelCatalog(t *testing.T) {
+	catalogURL := "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    func(t *testing.T) URL
+		wantErr bool
+	}{
+		{name: "unset", env: map[string]string{}, want: func(*testing.T) URL { return URL{} }},
+		{name: "a URL", env: map[string]string{"COBRANCH_MODEL_CATALOG_URL": catalogURL},
+			want: func(t *testing.T) URL { return mustURL(t, catalogURL) }},
+		{name: "not a URL", env: map[string]string{"COBRANCH_MODEL_CATALOG_URL": "litellm.json"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t, tt.env)
+			got, err := LoadServer()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("LoadServer() error = %v, want error %t", err, tt.wantErr)
+			}
+			if err == nil && !reflect.DeepEqual(got.ModelCatalogURL, tt.want(t)) {
+				t.Errorf("LoadServer().ModelCatalogURL = %v, want %v", got.ModelCatalogURL, tt.want(t))
+			}
+		})
+	}
+}
+
+func TestLoadServerGitSSHURL(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    string
+		wantErr bool
+	}{
+		{name: "unset", env: map[string]string{}},
+		{name: "an ssh URL", env: map[string]string{"COBRANCH_GIT_SSH_URL": "ssh://git@git.example.com"}, want: "ssh://git@git.example.com"},
+		{name: "with a port", env: map[string]string{"COBRANCH_GIT_SSH_URL": "ssh://git@example.com:2222"}, want: "ssh://git@example.com:2222"},
+		{name: "an https URL", env: map[string]string{"COBRANCH_GIT_SSH_URL": "https://git.example.com"}, wantErr: true},
+		{name: "scp's form", env: map[string]string{"COBRANCH_GIT_SSH_URL": "git@git.example.com"}, wantErr: true},
+		{name: "no host", env: map[string]string{"COBRANCH_GIT_SSH_URL": "ssh:///repos"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t, tt.env)
+			got, err := LoadServer()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("LoadServer() error = %v, want error %t", err, tt.wantErr)
+			}
+			if err == nil && got.GitSSHURL != tt.want {
+				t.Errorf("LoadServer().GitSSHURL = %q, want %q", got.GitSSHURL, tt.want)
 			}
 		})
 	}
@@ -152,8 +208,9 @@ func TestLoadServerLimits(t *testing.T) {
 	}{
 		{name: "none", env: map[string]string{}},
 		{name: "every limit", env: map[string]string{"COBRANCH_LIMITS_ORGANIZATIONS_PER_USER": "3", "COBRANCH_LIMITS_REPOSITORIES_PER_ORGANIZATION": "0",
-			"COBRANCH_LIMITS_GIT_DATA_PER_ORGANIZATION": "5Gi"},
-			want: Limits{OrganizationsPerUser: ptr[int64](3), RepositoriesPerOrganization: ptr[int64](0), GitDataPerOrganization: Quota{Bytes: ptr[int64](5 << 30)}}},
+			"COBRANCH_LIMITS_GIT_DATA_PER_ORGANIZATION": "5Gi", "COBRANCH_LIMITS_RUN_ARTIFACTS_PER_ORGANIZATION": "20Gi", "COBRANCH_LIMITS_RUN_ARTIFACTS_TOTAL": "0"},
+			want: Limits{OrganizationsPerUser: ptr[int64](3), RepositoriesPerOrganization: ptr[int64](0), GitDataPerOrganization: Quota{Bytes: ptr[int64](5 << 30)},
+				RunArtifactsPerOrganization: Quota{Bytes: ptr[int64](20 << 30)}, RunArtifactsTotal: Quota{Bytes: ptr[int64](0)}}},
 		{name: "no Git data limit", env: map[string]string{"COBRANCH_LIMITS_GIT_DATA_PER_ORGANIZATION": "0"},
 			want: Limits{GitDataPerOrganization: Quota{Bytes: ptr[int64](0)}}},
 		{name: "a limit below 0", env: map[string]string{"COBRANCH_LIMITS_ORGANIZATIONS_PER_USER": "-1"}, wantErr: true},
@@ -346,6 +403,7 @@ func TestLoadMigrate(t *testing.T) {
 }
 
 func TestLoadMaintenance(t *testing.T) {
+	catalogURL := "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 	tests := []struct {
 		name    string
 		env     map[string]string
@@ -360,18 +418,84 @@ func TestLoadMaintenance(t *testing.T) {
 			want: Maintenance{BlobURL: "gs://objects", GitDataDir: "/data", CompactMinPacks: 4}},
 		{name: "the packs moving into the database", env: map[string]string{"COBRANCH_BLOB_MOVE_FROM_URL": "gs://objects", "COBRANCH_GIT_COMPACT_MIN_PACKS": "8"},
 			want: Maintenance{BlobMoveFromURL: "gs://objects", GitDataDir: "/var/lib/cobranch/git", CompactMinPacks: 8}},
+		{name: "the packs moved out of the database", env: map[string]string{"COBRANCH_BLOB_URL": "gs://objects", "COBRANCH_BLOB_RETIRED_URL": "postgres://"},
+			want: Maintenance{BlobURL: "gs://objects", BlobRetiredURL: "postgres://", GitDataDir: "/var/lib/cobranch/git"}},
+		{name: "deleting the unreferenced objects too",
+			env:  map[string]string{"COBRANCH_BLOB_URL": "gs://objects", "COBRANCH_BLOB_RETIRED_URL": "postgres://", "COBRANCH_BLOB_RETIRED_DELETES": "unreferenced"},
+			want: Maintenance{BlobURL: "gs://objects", BlobRetiredURL: "postgres://", BlobRetiredDeletes: "unreferenced", GitDataDir: "/var/lib/cobranch/git"}},
+		{name: "a dry run", env: map[string]string{"COBRANCH_BLOB_RETIRED_URL": "gs://objects", "COBRANCH_BLOB_RETIRED_DELETES": "none"},
+			want: Maintenance{BlobRetiredURL: "gs://objects", BlobRetiredDeletes: "none", GitDataDir: "/var/lib/cobranch/git"}},
+		{name: "deleting what no value names", env: map[string]string{"COBRANCH_BLOB_RETIRED_URL": "gs://objects", "COBRANCH_BLOB_RETIRED_DELETES": "all"},
+			wantErr: true},
+		{name: "deleting from a store while objects move", env: map[string]string{"COBRANCH_BLOB_MOVE_FROM_URL": "gs://objects", "COBRANCH_BLOB_RETIRED_URL": "gs://objects"},
+			wantErr: true},
 		{name: "logs kept 30 days", env: map[string]string{"COBRANCH_JOBS_LOGS_RETENTION": "720h"},
 			want: Maintenance{GitDataDir: "/var/lib/cobranch/git", LogsRetention: 720 * time.Hour}},
 		{name: "a retention below 0", env: map[string]string{"COBRANCH_JOBS_LOGS_RETENTION": "-1h"}, wantErr: true},
+		{name: "artifacts kept a day", env: map[string]string{"COBRANCH_JOBS_ARTIFACTS_RETENTION": "24h"},
+			want: Maintenance{GitDataDir: "/var/lib/cobranch/git", ArtifactsRetention: ArtifactsRetention{JobsArtifactsRetention: 24 * time.Hour}}},
+		{name: "artifacts kept a day, a week at most, where runs execute pods",
+			env: map[string]string{"COBRANCH_JOBS_ARTIFACTS_RETENTION": "24h", "COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION": "168h", "COBRANCH_JOBS_PODS_ENABLED": "true"},
+			want: Maintenance{GitDataDir: "/var/lib/cobranch/git", JobsPodsEnabled: true,
+				ArtifactsRetention: ArtifactsRetention{JobsArtifactsRetention: 24 * time.Hour, JobsArtifactsMaxRetention: 168 * time.Hour}}},
+		{name: "artifacts kept longer than the longest",
+			env: map[string]string{"COBRANCH_JOBS_ARTIFACTS_RETENTION": "48h", "COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION": "24h"}, wantErr: true},
+		{name: "artifacts kept for ever, with a longest", env: map[string]string{"COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION": "24h"}, wantErr: true},
+		{name: "a longest below 0", env: map[string]string{"COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION": "-1h"}, wantErr: true},
+		{name: "an artifacts' retention below 0", env: map[string]string{"COBRANCH_JOBS_ARTIFACTS_RETENTION": "-1h"}, wantErr: true},
 		{name: "a threshold that compacts nothing", env: map[string]string{"COBRANCH_GIT_COMPACT_MIN_PACKS": "1"}, wantErr: true},
 		{name: "a threshold that isn't a number", env: map[string]string{"COBRANCH_GIT_COMPACT_MIN_PACKS": "eight"}, wantErr: true},
+		{name: "the model catalog's URL", env: map[string]string{"COBRANCH_MODEL_CATALOG_URL": catalogURL},
+			want: Maintenance{GitDataDir: "/var/lib/cobranch/git", ModelCatalogURL: mustURL(t, catalogURL)}},
+		{name: "a model catalog that isn't a URL", env: map[string]string{"COBRANCH_MODEL_CATALOG_URL": "ftp://example.com/litellm.json"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			clean(t, tt.env)
+			if !tt.wantErr {
+				tt.want.BlobRetiredDeletes = cmp.Or(tt.want.BlobRetiredDeletes, "identical") // the default
+			}
 			got, err := LoadMaintenance()
-			if (err != nil) != tt.wantErr || got != tt.want {
+			if (err != nil) != tt.wantErr || !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("LoadMaintenance() = %+v, %v, want %+v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadBackup(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    Backup
+		wantErr bool
+	}{
+		{name: "the database alone", env: map[string]string{"COBRANCH_BACKUP_URL": "gs://backups"},
+			want: Backup{BackupURL: "gs://backups"}},
+		{name: "a bucket of objects", env: map[string]string{"COBRANCH_BACKUP_URL": "s3://backups?region=eu-west-1",
+			"COBRANCH_DATABASE_URL": "postgres://db/cobranch", "COBRANCH_BLOB_URL": "gs://objects"},
+			want: Backup{BackupURL: "s3://backups?region=eu-west-1", DatabaseURL: "postgres://db/cobranch", BlobURL: "gs://objects"}},
+		{name: "objects moving, and pg_dump of its own", env: map[string]string{"COBRANCH_BACKUP_URL": "file:///backups",
+			"COBRANCH_BLOB_MOVE_FROM_URL": "gs://objects", "COBRANCH_BACKUP_PG_DUMP_PATH": "/usr/lib/postgresql/18/bin/pg_dump"},
+			want: Backup{BackupURL: "file:///backups", BlobMoveFromURL: "gs://objects", PgDumpPath: "/usr/lib/postgresql/18/bin/pg_dump"}},
+		{name: "nowhere to back up to", env: map[string]string{}, wantErr: true},
+		{name: "into the database", env: map[string]string{"COBRANCH_BACKUP_URL": "postgres://"}, wantErr: true},
+		{name: "into the bucket it backs up", env: map[string]string{"COBRANCH_BACKUP_URL": "gs://objects?prefix=backups/",
+			"COBRANCH_BLOB_URL": "gs://objects"}, wantErr: true},
+		{name: "into the bucket objects move from", env: map[string]string{"COBRANCH_BACKUP_URL": "gs://objects",
+			"COBRANCH_BLOB_MOVE_FROM_URL": "gs://objects"}, wantErr: true},
+		{name: "into the directory it backs up", env: map[string]string{"COBRANCH_BACKUP_URL": "file:///data/blob/backups",
+			"COBRANCH_BLOB_URL": "file:///data/blob"}, wantErr: true},
+		{name: "beside the directory it backs up", env: map[string]string{"COBRANCH_BACKUP_URL": "file:///data/blob-backups",
+			"COBRANCH_BLOB_URL": "file:///data/blob"},
+			want: Backup{BackupURL: "file:///data/blob-backups", BlobURL: "file:///data/blob"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t, tt.env)
+			got, err := LoadBackup()
+			if (err != nil) != tt.wantErr || !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("LoadBackup() = %+v, %v, want %+v", got, err, tt.want)
 			}
 		})
 	}
@@ -425,6 +549,9 @@ func TestLoadGitServer(t *testing.T) {
 		{name: "a Git data limit", env: with(map[string]string{"COBRANCH_LIMITS_GIT_DATA_PER_ORGANIZATION": "512Mi"}),
 			want: GitServer{HTTPAddr: ":8080", DataDir: "/var/lib/cobranch/git", CacheSize: 10 << 30, MaxPushSize: 2 << 30, InternalAddr: ":8081",
 				ShutdownTimeout: 20 * time.Second, Limits: Limits{GitDataPerOrganization: Quota{Bytes: ptr[int64](512 << 20)}}}},
+		{name: "a secrets key", env: with(map[string]string{"COBRANCH_SECRETS_KEY": "a secrets key of at least 32 characters"}),
+			want: GitServer{HTTPAddr: ":8080", DataDir: "/var/lib/cobranch/git", CacheSize: 10 << 30, MaxPushSize: 2 << 30, InternalAddr: ":8081",
+				ShutdownTimeout: 20 * time.Second, SecretsKey: "a secrets key of at least 32 characters"}},
 		{name: "a limit below 0", env: with(map[string]string{"COBRANCH_LIMITS_ORGANIZATIONS_PER_USER": "-1"}), wantErr: true},
 	}
 	for _, tt := range tests {
@@ -600,6 +727,35 @@ func TestLoadModelProxy(t *testing.T) {
 			got, err := LoadModelProxy()
 			if (err != nil) != tt.wantErr || (!tt.wantErr && !reflect.DeepEqual(got, tt.want)) {
 				t.Errorf("LoadModelProxy() = %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestLoadMCPServer(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    MCPServer
+		wantErr bool
+	}{
+		{name: "defaults", env: map[string]string{"COBRANCH_REST_URL": "http://rest"},
+			want: MCPServer{HTTPAddr: ":8080", REST: mustURL(t, "http://rest"), ShutdownTimeout: 20 * time.Second}},
+		{name: "with a Git server", env: map[string]string{"COBRANCH_REST_URL": "http://rest", "COBRANCH_GIT_URL": "https://git.example.com/"},
+			want: MCPServer{HTTPAddr: ":8080", REST: mustURL(t, "http://rest"), Git: mustURL(t, "https://git.example.com"), ShutdownTimeout: 20 * time.Second}},
+		{name: "with the Admin server", env: map[string]string{"COBRANCH_REST_URL": "http://rest", "COBRANCH_ADMIN_URL": "http://admin"},
+			want: MCPServer{HTTPAddr: ":8080", REST: mustURL(t, "http://rest"), Admin: mustURL(t, "http://admin"), ShutdownTimeout: 20 * time.Second}},
+		{name: "no REST API to call", env: map[string]string{}, wantErr: true},
+		{name: "an empty REST URL", env: map[string]string{"COBRANCH_REST_URL": ""}, wantErr: true},
+		{name: "an Admin URL that isn't one", env: map[string]string{"COBRANCH_REST_URL": "http://rest", "COBRANCH_ADMIN_URL": "admin"}, wantErr: true},
+		{name: "a Git URL that isn't one", env: map[string]string{"COBRANCH_REST_URL": "http://rest", "COBRANCH_GIT_URL": "git"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t, tt.env)
+			got, err := LoadMCPServer()
+			if (err != nil) != tt.wantErr || (!tt.wantErr && !reflect.DeepEqual(got, tt.want)) {
+				t.Errorf("LoadMCPServer() = %+v, %v", got, err)
 			}
 		})
 	}

@@ -34,7 +34,8 @@ type Store interface {
 	// worker, and its commits and merges; moves the refs; creates, moves and deletes the branches; replaces the merge
 	// requirements when it moves the default branch; stores the branches' facts, and has every branch whose facts or
 	// requirements it changed wait for it; records event repo.pushed; and notifies the push workers. ErrNotFound when
-	// the repository is gone.
+	// the repository is gone. Once that commits, it works out again, apart, the status of the branches that require a
+	// username the repository's agents left or took; an error there leaves the push recorded.
 	Record(ctx context.Context, push Push) error
 	// Process claims the push that has waited longest for the push worker and may be tried now, skipping any another
 	// push worker holds, and processes it in one transaction: it resolves its commits' authors and committers to
@@ -135,7 +136,7 @@ func (s *Service) Record(ctx context.Context, push Push) (Answer, error) {
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.push.id", push.ID.String()), attribute.String("cobranch.repository.id", push.RepoID.String()),
 		attribute.Int("cobranch.push.refs", len(push.Updates)), attribute.Int("cobranch.push.commits", len(push.Commits)))
-	if why := Refusal(push.Updates); why != "" {
+	if why := push.Refusal(); why != "" {
 		return Answer{Message: why}, nil
 	}
 	if len(push.Updates) == 0 {

@@ -1,8 +1,8 @@
 // Package jobcluster runs the job controller's runs, and its deliveries' render pods, in Kubernetes: runner.Cluster
 // and deliverer.Pods on client-go. Each organization's runs and renders execute in a namespace of their own, which the controller creates with the organization's first run, with no
-// ingress, egress only to DNS, the internet and the installation's own servers, the operator's defaults and quota, and
+// ingress, egress only to DNS, the internet, the installation's own servers and the operator's gateway, the operator's defaults and quota, and
 // a RoleBinding that lets the controller run pods there
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Job namespaces").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "Job namespaces").
 package jobcluster
 
 import (
@@ -81,6 +81,9 @@ type Config struct {
 	// DNS are the peers the runs may ask DNS, on port 53; any address on that port without them, which reaches the
 	// cluster's DNS however it is set up.
 	DNS []networkingv1.NetworkPolicyPeer
+	// Gateway are the egress rules to the operator's ingress or gateway, which serves the installation's public URLs:
+	// most clusters send a pod's connection to its public address straight to its pods, which EgressExcept holds.
+	Gateway []networkingv1.NetworkPolicyEgressRule
 	// Resources are a container's defaults, its requests and limits, where it names none.
 	Resources corev1.ResourceRequirements
 	// Quota is the most the runs of one organization take at once; none without it.
@@ -93,8 +96,13 @@ type Config struct {
 	// a delivery's: Cobranch's own. An agent task's pod copies the cobranch binary from it, and runs its model proxy in
 	// it.
 	CheckoutImage string
+	// ArtifactStorageClass is the StorageClass of the volumes runs keep artifacts in; the cluster's default when empty.
+	ArtifactStorageClass string
 	// RenderResources are a render pod's container's requests and limits.
 	RenderResources corev1.ResourceRequirements
+	// TerraformResources are the requests and limits of the container of a delivery's pod that runs its Terraform
+	// roots.
+	TerraformResources corev1.ResourceRequirements
 	// AgentImage is the image an agent's harness runs in, with the tools its agents use; AgentResources are its
 	// requests and limits, the namespace's defaults where it names none.
 	AgentImage     string
@@ -110,14 +118,18 @@ type Config struct {
 // workload is what a pod the controller starts in a job namespace is: a run, or a delivery's render. Each names its
 // pods, and labels them, by its own ID.
 type workload struct {
-	// prefix starts its pods' and Secrets' names, which its ID ends; label names its ID on them; attr in spans.
-	prefix, label, attr string
+	// kind is what its pods say they are (labelWorkload); prefix starts its pods' and Secrets' names, which its ID ends;
+	// label names its ID on them; attr in spans.
+	kind, prefix, label, attr string
+	// keepsEarlier is whether a pod already there for its ID is kept rather than started again: a delivery's root runs
+	// once, whichever controller starts it, while a run's pod from an earlier attempt may hold an older token.
+	keepsEarlier bool
 }
 
 // The workloads of a job namespace.
 var (
-	runs    = workload{prefix: "run-", label: labelRun, attr: "cobranch.run.id"}
-	renders = workload{prefix: "render-", label: labelDelivery, attr: "cobranch.delivery.id"}
+	runs    = workload{kind: "run", prefix: "run-", label: labelRun, attr: "cobranch.run.id"}
+	renders = workload{kind: "delivery", prefix: "render-", label: labelDelivery, attr: "cobranch.delivery.id", keepsEarlier: true}
 )
 
 // name is the name of the pod, and of the Secret, of the workload's id.
@@ -128,6 +140,8 @@ type Cluster struct {
 	client kubernetes.Interface
 	cfg    Config
 	now    func() time.Time
+	// logStream opens a container's log, as FollowLog follows it.
+	logStream openLog
 
 	mu         sync.Mutex
 	preparedAt map[uuid.UUID]time.Time
@@ -140,7 +154,7 @@ var (
 
 // New returns a Cluster that runs pods through client, as cfg says.
 func New(client kubernetes.Interface, cfg Config) *Cluster {
-	return &Cluster{client: client, cfg: cfg, now: time.Now, preparedAt: map[uuid.UUID]time.Time{}}
+	return &Cluster{client: client, cfg: cfg, now: time.Now, logStream: clientLog(client.CoreV1()), preparedAt: map[uuid.UUID]time.Time{}}
 }
 
 // namespace is the name of the organization's job namespace.

@@ -4,7 +4,7 @@ import { icon } from "../../lib/icons.js";
 import { pageHeading } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { banner } from "../../lib/forms.js";
-import { visibilityTag, visiting } from "../../lib/organization.js";
+import { visibilities, visibilityIcon, visibilityTag, visiting } from "../../lib/organization.js";
 import { base, me } from "../../lib/state.js";
 
 // mainStatuses are how a repository's main stands by the annotations on its head, as its Status and its sidebar dot say it:
@@ -16,15 +16,25 @@ export const mainStatuses = {
   none: { word: "No pipelines", tone: "neutral" },
 };
 
-// nav puts Repositories in the sidebar, with the repositories the viewer may read under it, each with main's status as
-// its dot, and follows them.
-export const nav = { label: "Repositories", order: 20, icon: "folder-git-2",
+// nav puts Repositories in the sidebar, with the repositories the viewer may read under it in alphabetical order, ten of
+// them around the one the page shows, each with main's status as its dot, and follows them.
+export const nav = { label: "Repositories", order: 20, icon: "folder-git-2", windowItemCount: 10,
   items: ({ org }) => readTagged(reposPath(org)).then(({ data: d, tag }) => ({ whole: true, count: d.repositories.length,
-    items: d.repositories.map((r) => {
-      const main = mainStatuses[r.summary?.mainStatus] || mainStatuses.none;
-      return { key: r.slug, label: r.slug, href: base + org.slug + "/" + r.slug, code: true, icon: "folder-git-2",
-        dot: main === mainStatuses.none ? null : main.tone, dotLabel: "main " + main.word.toLowerCase() };
-    }), follow: [[reposPath(org), tag]] })) };
+    items: [...d.repositories].sort((a, b) => a.slug.localeCompare(b.slug)).map((r) => repoItem(org, r)), follow: [[reposPath(org), tag]] })) };
+
+// repoItem is repository r as a sub item of the sidebar's Repositories: its icon, the one its organization's default
+// model picked from its README, or else a folder; main's status as its dot, which pulses while the repository is working; and its visibility as a small icon
+// after the dot, which its title says in words. A working repository whose main has no status shows the dot of a run.
+export function repoItem(org, r) {
+  const main = mainStatuses[r.summary?.mainStatus] || mainStatuses.none;
+  const working = !!r.summary?.working;
+  const dot = main !== mainStatuses.none ? main.tone : working ? mainStatuses.running.tone : null;
+  const labels = [main !== mainStatuses.none ? "main " + main.word.toLowerCase() : "", working ? "a job or delivery running" : ""].filter(Boolean);
+  const visibility = visibilities[r.visibility];
+  return { key: r.slug, label: r.slug, href: base + org.slug + "/" + r.slug, code: true, icon: r.summary?.icon || "folder-git-2",
+    badge: visibilityIcon(r.visibility), badgeLabel: visibility ? visibility.name : null, title: visibility ? r.slug + " · " + visibility.name : r.slug,
+    dot, dotLabel: labels.join(", ") || null, pulsing: working };
+}
 
 // reposPath is the API's path of the organization's repositories.
 const reposPath = (org) => "/orgs/" + org.slug + "/repos";

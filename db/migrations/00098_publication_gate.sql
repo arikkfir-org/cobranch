@@ -1,5 +1,5 @@
 -- Making an organization or a repository public waits for a clean publication check that is current: one that read
--- what is there now (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md,
+-- what is there now (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx,
 -- "Who asks for one"). A check of an organization reads its own content, and an organization has at most one
 -- unfinished check of its own, as a repository has.
 -- +goose Up

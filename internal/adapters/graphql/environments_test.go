@@ -8,6 +8,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 )
 
 // Two environments of website: production of main and previews of feature/login, by these IDs.
@@ -29,7 +30,8 @@ func withEnvironments(next func(*orgFixture) *auth.Authentication) func(*orgFixt
 			Branch: "feature/login", ClusterSecretID: &cluster, Namespace: "shop-feature-login", Sync: code.OutOfSync, Health: code.Unknown, CreatedAt: at})
 		for _, d := range []code.Delivery{
 			{EnvironmentID: productionID, SHA: shaOf("b"), State: code.DeliverySucceeded, EndedAt: &at},
-			{EnvironmentID: productionID, SHA: shaOf("c"), State: code.DeliveryQueued},
+			{EnvironmentID: productionID, SHA: shaOf("c"), State: code.DeliveryQueued, Reason: jobs.CouldNotPrepareNamespace,
+				StartProblem: &jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: at, AttemptCount: 7, RetryAt: at.Add(26 * time.Minute), Stalled: true}},
 			{EnvironmentID: previewID, SHA: shaOf("c"), State: code.DeliveryWaiting, Reason: "waits for a member to start it"},
 		} {
 			d.Kind, d.Trigger, d.QueuedAt = code.DeliverCommit, code.TriggeredByPush, at
@@ -65,6 +67,10 @@ func TestEnvironmentQueries(t *testing.T) {
 		{name: "an ID that isn't one", viewer: reader, document: repo(`environment(id: "production") { id }`), want: []string{`"environment":null`}},
 		{name: "a delivery by number", viewer: reader, document: repo(`delivery(number: 3) { number state reason branch startedBy { displayName } }`),
 			want: []string{`"delivery":{"number":3,"state":"WAITING","reason":"waits for a member to start it","branch":"feature/login","startedBy":null}`}},
+		{name: "a delivery that can't start, and one that can", viewer: reader,
+			document: repo(`delivery(number: 2) { state startProblem { reason since attemptCount retryAt stalled } } waits: delivery(number: 3) { startProblem { reason } }`),
+			want: []string{`"delivery":{"state":"QUEUED","startProblem":{"reason":"Cobranch couldn't prepare this organization's job namespace",` +
+				`"since":"2026-11-02T07:00:00Z","attemptCount":7,"retryAt":"2026-11-02T07:26:00Z","stalled":true}}`, `"waits":{"startProblem":null}`}},
 		{name: "a delivery that isn't there", viewer: reader, document: repo(`delivery(number: 9) { number }`), want: []string{`"delivery":null`}},
 		{name: "a cursor of nothing", viewer: reader, document: repo(`environment(id: "` + productionID.String() + `") { deliveries(after: "next") { nextCursor } }`),
 			wantCode: badUserInput, wantReason: "cursor.invalid"},
@@ -115,18 +121,23 @@ func paused(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth
 	}
 }
 
-// withPlans gives withEnvironments' preview its URL and what it renders, production what it holds and a resync, and
-// website its targets, before next's setup; the preview's cluster is website's secret previews-gke.
+// withPlans gives withEnvironments' preview its URL and what it renders, production what it holds, its Helm releases
+// and a resync, and website its targets, before next's setup; the preview's cluster is website's secret previews-gke.
 func withPlans(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 	return withEnvironments(func(f *orgFixture) *auth.Authentication {
 		created := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		e := &f.codeStore.EnvironmentList[f.website.ID][1]
-		e.URL, e.Renders = "https://feature-login.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"}, {Kind: "kustomize", Path: "deploy/previews"}}
+		e.URL, e.Renders = "https://feature-login.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"}, {Kind: "kustomize", Path: "deploy/previews"},
+			{Kind: "helm", Chart: &code.RenderChart{Name: "traefik", Repository: "https://traefik.github.io/charts", Version: "42.0.0"}},
+			{Kind: "helm", Chart: &code.RenderChart{Name: "oci://ghcr.io/example/charts/metrics", Version: "1.0.0"}}}
 		f.codeStore.Clusters = []code.ClusterSecret{{ID: *e.ClusterSecretID, OrgID: f.acme.ID, RepoID: &f.website.ID, Name: "previews-gke"}}
 		f.codeStore.Objects[productionID] = []code.EnvironmentObject{
 			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Progressing, Message: "Ready: 1/2",
-				Ready: "1/2", CreatedAt: &created, DeliveryNumber: 1},
+				Ready: "1/2", CreatedAt: &created, DeliveryNumber: 1, Root: "app"},
 			{Version: "v1", Kind: "Service", Namespace: "shop", Name: "api", Health: code.Healthy}}
+		f.codeStore.Releases[productionID] = []code.EnvironmentRelease{
+			{Name: "api", Namespace: "shop", Root: "api", Revision: 3, Status: "deployed", Chart: "api", ChartVersion: "1.2.0", Notes: "Visit the shop.", DeliveryNumber: 1},
+			{Name: "web", Namespace: "shop", Root: "web", Revision: 1}}
 		f.codeStore.Targets[f.website.ID] = []code.Target{{Name: "previews", Branches: []string{"feature/**"}, ClusterSecretID: e.ClusterSecretID,
 			Namespace: "shop-${branch.slug}", URL: "https://${branch.slug}.example.com"}}
 		f.codeStore.AddDelivery(f.website.ID, code.Delivery{EnvironmentID: productionID, Kind: code.Resync, SHA: shaOf("b"),
@@ -142,17 +153,24 @@ func TestEnvironmentPlanQueries(t *testing.T) {
 	reader, maintainer := withPlans(maxHolding(auth.RoleReader)), withPlans(maxHolding(auth.RoleMaintainer))
 	preview, production := `environment(id: "`+previewID.String()+`")`, `environment(id: "`+productionID.String()+`")`
 	runOrgCases(t, []orgCase{
-		{name: "a Maintainer sees its URL, renders and cluster's name", viewer: maintainer, document: repo(preview + ` { url clusterName renders { kind path } }`),
+		{name: "a Maintainer sees its URL, renders and cluster's name", viewer: maintainer, document: repo(preview + ` { url clusterName renders { kind path chart { name repository version } } }`),
 			want: []string{`"environment":{"url":"https://feature-login.example.com","clusterName":"previews-gke",` +
-				`"renders":[{"kind":"HELM","path":"deploy/chart"},{"kind":"KUSTOMIZE","path":"deploy/previews"}]}`}},
+				`"renders":[{"kind":"HELM","path":"deploy/chart","chart":null},{"kind":"KUSTOMIZE","path":"deploy/previews","chart":null},` +
+				`{"kind":"HELM","path":"","chart":{"name":"traefik","repository":"https://traefik.github.io/charts","version":"42.0.0"}},` +
+				`{"kind":"HELM","path":"","chart":{"name":"oci://ghcr.io/example/charts/metrics","repository":null,"version":"1.0.0"}}]}`}},
 		{name: "a Reader sees no cluster's name", viewer: reader, document: repo(preview + ` { clusterSecretID clusterName }`),
 			want: []string{`"environment":{"clusterSecretID":"6f1c2b8e-3d4a-4e5f-9a1b-2c3d4e5f6a7b","clusterName":null}`}},
 		{name: "one without a URL or renders", viewer: reader, document: repo(production + ` { url renders { path } }`),
 			want: []string{`"environment":{"url":null,"renders":[]}`}},
-		{name: "what it holds", viewer: reader, document: repo(production + ` { objects { group version kind namespace name health message readiness createdAt delivery } }`),
+		{name: "what it holds", viewer: reader, document: repo(production + ` { objects { group version kind namespace name health message readiness createdAt delivery root } }`),
 			want: []string{`"objects":[{"group":"apps","version":"v1","kind":"Deployment","namespace":"shop","name":"api","health":"PROGRESSING",` +
-				`"message":"Ready: 1/2","readiness":"1/2","createdAt":"2026-11-02T07:00:00Z","delivery":1},` +
-				`{"group":"","version":"v1","kind":"Service","namespace":"shop","name":"api","health":"HEALTHY","message":"","readiness":null,"createdAt":null,"delivery":null}]`}},
+				`"message":"Ready: 1/2","readiness":"1/2","createdAt":"2026-11-02T07:00:00Z","delivery":1,"root":"app"},` +
+				`{"group":"","version":"v1","kind":"Service","namespace":"shop","name":"api","health":"HEALTHY","message":"","readiness":null,"createdAt":null,"delivery":null,"root":null}]`}},
+		{name: "its Helm releases", viewer: reader,
+			document: repo(production + ` { releases { name namespace root revision status chart chartVersion notes delivery } }`),
+			want: []string{`"releases":[{"name":"api","namespace":"shop","root":"api","revision":3,"status":"deployed","chart":"api","chartVersion":"1.2.0",` +
+				`"notes":"Visit the shop.","delivery":1},{"name":"web","namespace":"shop","root":"web","revision":1,"status":"","chart":null,` +
+				`"chartVersion":null,"notes":null,"delivery":null}]`}},
 		{name: "its deliveries of some kinds", viewer: reader,
 			document: repo(production + ` { commits: deliveries(kinds: [DELIVER, TEARDOWN]) { deliveries { number } } resyncs: deliveries(kinds: [RESYNC]) { deliveries { number kind } } }`),
 			want:     []string{`"commits":{"deliveries":[{"number":2},{"number":1}]}`, `"resyncs":{"deliveries":[{"number":4,"kind":"RESYNC"}]}`}},

@@ -27,6 +27,8 @@ func (r *mutationResolver) RevokeSession(ctx context.Context, id string) (bool, 
 	}
 	err = r.Sessions.Revoke(ctx, v.User.ID, sessionID)
 	switch {
+	case errors.Is(err, auth.ErrForbidden):
+		return false, refuse(ctx, forbidden, "app.forbidden", "an app never manages its person's sessions or tokens")
 	case errors.Is(err, auth.ErrNotFound):
 		return false, nil
 	case err != nil:
@@ -46,6 +48,11 @@ func (r *mutationResolver) RevokePersonalToken(ctx context.Context, id string) (
 	return r.revokePersonalToken(ctx, id)
 }
 
+// EndConnectedApp is the resolver for the endConnectedApp field.
+func (r *mutationResolver) EndConnectedApp(ctx context.Context, id string) (bool, error) {
+	return r.endConnectedApp(ctx, id)
+}
+
 // AddSSHKey is the resolver for the addSSHKey field.
 func (r *mutationResolver) AddSSHKey(ctx context.Context, input SSHKeyInput) (*SSHKey, error) {
 	return r.addSSHKey(ctx, input)
@@ -59,6 +66,11 @@ func (r *mutationResolver) DeleteSSHKey(ctx context.Context, id string) (bool, e
 // UpdatePreferences is the resolver for the updatePreferences field.
 func (r *mutationResolver) UpdatePreferences(ctx context.Context, input PreferencesPatch, expectedVersion *int) (*Preferences, error) {
 	return r.updatePreferences(ctx, input, expectedVersion)
+}
+
+// ChangeUsername is the resolver for the changeUsername field.
+func (r *mutationResolver) ChangeUsername(ctx context.Context, username string, expectedVersion *int) (*User, error) {
+	return r.changeUsername(ctx, username, expectedVersion)
 }
 
 // CreateOrganization is the resolver for the createOrganization field.
@@ -466,6 +478,11 @@ func (r *organizationResolver) APIKeys(ctx context.Context, obj *Organization) (
 	return mapAll(keys, apiKey), nil
 }
 
+// ConnectedApps is the resolver for the connectedApps field.
+func (r *organizationResolver) ConnectedApps(ctx context.Context, obj *Organization) ([]*ConnectedApp, error) {
+	return r.organizationConnectedApps(ctx, obj)
+}
+
 // Version is the resolver for the version field.
 func (r *queryResolver) Version(ctx context.Context) (string, error) {
 	return r.Resolver.Version, nil
@@ -478,6 +495,16 @@ func (r *queryResolver) Viewer(ctx context.Context) (*User, error) {
 		return nil, nil
 	}
 	return user(v.User), nil
+}
+
+// UsernameCheck is the resolver for the usernameCheck field.
+func (r *queryResolver) UsernameCheck(ctx context.Context, username string) (*UsernameCheck, error) {
+	return r.usernameCheck(ctx, username)
+}
+
+// Principal is the resolver for the principal field.
+func (r *queryResolver) Principal(ctx context.Context, username string) (*Profile, error) {
+	return r.principal(ctx, username)
 }
 
 // Installation is the resolver for the installation field.
@@ -559,6 +586,11 @@ func (r *userResolver) Sessions(ctx context.Context, obj *User) ([]*Session, err
 // PersonalTokens is the resolver for the personalTokens field.
 func (r *userResolver) PersonalTokens(ctx context.Context, obj *User) ([]*PersonalToken, error) {
 	return r.personalTokens(ctx)
+}
+
+// ConnectedApps is the resolver for the connectedApps field.
+func (r *userResolver) ConnectedApps(ctx context.Context, obj *User) ([]*ConnectedApp, error) {
+	return r.connectedApps(ctx)
 }
 
 // SSHKeys is the resolver for the sshKeys field.

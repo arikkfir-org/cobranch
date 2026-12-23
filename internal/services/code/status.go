@@ -1,16 +1,16 @@
 package code
 
 import (
-	"errors"
 	"slices"
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
 )
 
 // BranchStatus is where a branch stands as a request to merge into its base
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Branch status").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Branch status").
 type BranchStatus string
 
 // The five statuses of a branch, in the order Evaluate tries them.
@@ -35,85 +35,102 @@ type CheckKind string
 const (
 	// CheckAnnotation is an annotation the base requires on the branch's head, Successful.
 	CheckAnnotation CheckKind = "annotation"
-	// CheckLinearHistory is the base requiring that no commit to merge is a merge.
-	CheckLinearHistory CheckKind = "linear_history"
-	// CheckApprovals is the base requiring people's approvals of the branch's head.
+	// CheckApprovals is the base requiring approvals of the branch's head, people's, agents' and API keys'.
 	CheckApprovals CheckKind = "approvals"
-	// CheckChangesRequested is a reviewer whose latest review of the branch's head requests changes, where the base
-	// requires reviews.
-	CheckChangesRequested CheckKind = "changes_requested"
-	// CheckAI is the base requiring the AI reviewer's approval of the branch's head.
-	CheckAI CheckKind = "ai"
-	// CheckUpToDate is the base's tip being in the branch.
-	CheckUpToDate CheckKind = "up_to_date"
+	// CheckReviewer is a person or an agent whose own approval of the branch's head is required: its base names their
+	// username, or an organization's required reviewer of the agent takes the head.
+	CheckReviewer CheckKind = "reviewer"
+	// CheckThreads is the base requiring every review comment of the branch resolved: Count is how many threads that
+	// reviews' comments started in its chat are open.
+	CheckThreads CheckKind = "threads"
 )
 
-// AIState is how the AI reviewer's check of a branch's head stands.
-type AIState string
+// ReviewerState is how a reviewer's check of a branch's head stands, or what holds an approvals check pending.
+type ReviewerState string
 
-// The states of the AI reviewer's check.
+// The states of a reviewer's check.
 const (
-	// AIWaiting is its review task waiting for a member to start it.
-	AIWaiting AIState = "waiting"
-	// AIQueued is its review task waiting to run.
-	AIQueued AIState = "queued"
-	// AIRunning is the reviewer at work.
-	AIRunning AIState = "running"
-	// AIApproved is its latest review approving the head, the one state that meets the check.
-	AIApproved AIState = "approved"
-	// AIChangesRequested is its latest review requesting changes.
-	AIChangesRequested AIState = "changes_requested"
-	// AINotApproved is its review of the head ending without approving it.
-	AINotApproved AIState = "not_approved"
-	// AIUnreviewed is a head with neither a review task nor a review of the reviewer's.
-	AIUnreviewed AIState = "unreviewed"
-	// AIFailed is its review task failing, for the check's Reason.
-	AIFailed AIState = "failed"
-	// AICancelled is its review task cancelled, for the check's Reason.
-	AICancelled AIState = "cancelled"
-	// AINoModel is a reviewer that no admin gave a model.
-	AINoModel AIState = "no_model"
-	// AISuspended is a suspended reviewer.
-	AISuspended AIState = "suspended"
-	// AIOff is main's /cobranch-review.yaml turning the reviewer off, or leaving the branch out.
-	AIOff AIState = "off"
-	// AIMissing is an organization without its reviewer.
-	AIMissing AIState = "missing"
+	// ReviewerWaiting is its review task waiting for a member to start it.
+	ReviewerWaiting ReviewerState = "waiting"
+	// ReviewerQueued is its review task waiting to run.
+	ReviewerQueued ReviewerState = "queued"
+	// ReviewerRunning is the agent at work.
+	ReviewerRunning ReviewerState = "running"
+	// ReviewerApproved is its latest review approving the head, the one state that meets the check.
+	ReviewerApproved ReviewerState = "approved"
+	// ReviewerChangesRequested is its latest review requesting changes.
+	ReviewerChangesRequested ReviewerState = "changes_requested"
+	// ReviewerNotApproved is its review of the head ending without approving it.
+	ReviewerNotApproved ReviewerState = "not_approved"
+	// ReviewerUnreviewed is a head with neither a review task nor a review of the agent's.
+	ReviewerUnreviewed ReviewerState = "unreviewed"
+	// ReviewerFailed is its review task failing, for the check's Reason.
+	ReviewerFailed ReviewerState = "failed"
+	// ReviewerCancelled is its review task cancelled, for the check's Reason.
+	ReviewerCancelled ReviewerState = "cancelled"
+	// ReviewerNotReviewing is an agent none of whose reviewers takes the branch's head.
+	ReviewerNotReviewing ReviewerState = "not_reviewing"
+	// ReviewerMissing is a username nobody holds.
+	ReviewerMissing ReviewerState = "missing"
+	// ReviewerCannotApprove is a reviewer whose approval of the head can't count, for the check's Reason: they wrote or
+	// pushed it, are suspended, or lack reviews.submit on the repository.
+	ReviewerCannotApprove ReviewerState = "cannot_approve"
 )
 
-// pending reports whether the AI reviewer's check waits for its review task.
-func (s AIState) pending() bool {
-	return s == AIWaiting || s == AIQueued || s == AIRunning
+// Why a required reviewer can't approve a head, as a reviewer check's Reason says it.
+const (
+	// BarredAuthor is a reviewer who wrote or pushed the head, whose approval of it never counts.
+	BarredAuthor = "wrote or pushed this head"
+	// BarredSuspended is a suspended reviewer.
+	BarredSuspended = "suspended"
+	// BarredPermission is a reviewer who lacks reviews.submit on the repository.
+	BarredPermission = "lacks reviews.submit on this repository"
+)
+
+// pending reports whether a check in this state waits for a review task.
+func (s ReviewerState) pending() bool {
+	return s == ReviewerWaiting || s == ReviewerQueued || s == ReviewerRunning
 }
 
 // Check is one of a branch's requirements and how it stands: for an annotation, its name and status, "" while the head
-// carries none; for linear history, the merges among its commits to merge; for approvals, the approvals that count
-// and the Required ones; for changes requested, its reviewer's name; for the AI reviewer, its state and why its review
-// task failed or was cancelled; for up to date, the base's commits it lacks.
+// carries none; for approvals, the approvals that count
+// and the Required ones, and, while they fall short, the state of an open review task of the head; for a reviewer, the
+// username as it is required, the person or agent who holds it (uuid.Nil when nobody does) and their kind, their state
+// and why they can't approve, or why their review task failed or was cancelled.
 type Check struct {
-	Kind     CheckKind
-	Name     string
-	Status   AnnotationStatus
-	Count    int
-	Required int
-	AI       AIState
-	Reason   string
-	Met      bool
+	Kind         CheckKind
+	Name         string
+	PrincipalID  uuid.UUID
+	ReviewerKind auth.Kind
+	Status       AnnotationStatus
+	Count        int
+	Required     int
+	Reviewer     ReviewerState
+	Reason       string
+	Met          bool
 }
 
-// AIReviewer is what the AI reviewer's check of a branch follows from: the reviewer, why it reviews none of the
-// branch's pushes (ErrNoReviewer, ErrReviewerNoModel, ErrReviewerSuspended or ErrReviewOff; nil when it reviews
-// them), and its latest review task of the branch's head, nil without one.
-type AIReviewer struct {
-	ID     uuid.UUID
-	OffErr error
-	Task   *AIReview
+// RequiredReviewer is a person or an agent whose own approval of a branch's head is required, and what its check
+// follows from: the username as required; the principal who holds it (uuid.Nil when nobody does, or when an agent of
+// another organization does, which only Barred tells apart) and their kind; why they can't approve in the repository
+// (Barred, "" when they can); and, for an agent, whether any of its reviewers takes the head and its latest review
+// task of the head, nil without one.
+type RequiredReviewer struct {
+	Name        string
+	PrincipalID uuid.UUID
+	Kind        auth.Kind
+	Barred      string
+	Reviews     bool
+	Task        *ReviewTask
 }
 
 // Standing is what a branch's status follows from: whether it waits for the push worker, its base's requirements,
 // what Git's objects say of it against its base, the annotations on its head, the reviews of its head in the order
 // they were submitted and who is behind it (its author and the pusher who first brought it, whose approvals don't
-// count), the AI reviewer where its base requires its approval, and whether a merge took its head into its base.
+// count), the people and agents whose approval of its head is required (Required: those whose usernames its base
+// names, then the agents of the organization's required reviewers that take the head), each agent's latest review
+// task of its head (Tasks), how many threads that reviews' comments started in its chat are open (OpenThreads), and
+// whether a merge took its head into its base.
 type Standing struct {
 	Waiting      bool
 	Requirements git.Requirements
@@ -121,18 +138,21 @@ type Standing struct {
 	Annotations  []Annotation
 	Reviews      []Review
 	Authors      []uuid.UUID
-	Reviewer     AIReviewer
+	Required     []RequiredReviewer
+	Tasks        []ReviewTask
+	OpenThreads  int
 	Merged       bool
 }
 
 // Evaluate is a branch's status, the first of the five that holds, and the checks behind it: each annotation its base
-// requires, linear history and reviews when required, and being up to date. A required annotation that runs, or the
-// AI reviewer's open review task where its approval is required, keeps the branch Processing.
+// requires, and reviews when required. A required annotation that runs, a
+// required reviewer's open review task, or any open review task while approvals fall short keeps the branch
+// Processing.
 func Evaluate(s Standing) (BranchStatus, []Check) {
 	checks := Checks(s)
 	running := slices.ContainsFunc(checks, func(c Check) bool {
 		return (c.Kind == CheckAnnotation && (c.Status == AnnotationPending || c.Status == AnnotationInProgress)) ||
-			(c.Kind == CheckAI && c.AI.pending())
+			((c.Kind == CheckReviewer || c.Kind == CheckApprovals) && c.Reviewer.pending())
 	})
 	blocked := slices.ContainsFunc(checks, func(c Check) bool { return !c.Met })
 	switch {
@@ -148,12 +168,10 @@ func Evaluate(s Standing) (BranchStatus, []Check) {
 	return StatusReady, checks
 }
 
-// Checks lists how a branch meets its base's requirements: each required annotation on its head, Successful; no merge
-// among its commits to merge, when linear history is required, which a branch with none to merge meets; when reviews
-// are, the approvals required of its head, the AI reviewer's when required, and each reviewer requesting changes of
-// it; and its base's tip in it.
+// Checks lists how a branch meets its base's requirements: each required annotation on its head, Successful; the
+// approvals required of its head, each required reviewer's approval, and its review comments, resolved.
 func Checks(s Standing) []Check {
-	checks := make([]Check, 0, len(s.Requirements.Annotations)+3)
+	checks := make([]Check, 0, len(s.Requirements.Annotations)+len(s.Required)+2)
 	for _, name := range s.Requirements.Annotations {
 		c := Check{Kind: CheckAnnotation, Name: name}
 		if i := slices.IndexFunc(s.Annotations, func(a Annotation) bool { return a.Name == name }); i >= 0 {
@@ -162,91 +180,101 @@ func Checks(s Standing) []Check {
 		c.Met = c.Status == AnnotationSuccessful
 		checks = append(checks, c)
 	}
-	if s.Requirements.LinearHistory {
-		c := Check{Kind: CheckLinearHistory, Met: s.Facts.Ahead == 0}
-		if s.Facts.Merges != nil {
-			c.Count = *s.Facts.Merges
-			c.Met = c.Count == 0
-		}
-		checks = append(checks, c)
+	latest := Latest(s.Reviews)
+	if r := s.Requirements.Reviews; r != nil && r.Approvals > 0 {
+		checks = append(checks, approvalsCheck(r.Approvals, latest, s.Authors, s.Tasks))
 	}
-	if s.Requirements.Reviews != nil {
-		checks = append(checks, reviewChecks(*s.Requirements.Reviews, s.Reviews, s.Authors, s.Reviewer)...)
+	for _, r := range s.Required {
+		checks = append(checks, reviewerCheck(latest, s.Authors, r))
 	}
-	return append(checks, Check{Kind: CheckUpToDate, Count: s.Facts.Behind, Met: s.Facts.Behind == 0})
+	if s.Requirements.ResolvedThreads {
+		checks = append(checks, Check{Kind: CheckThreads, Count: s.OpenThreads, Met: s.OpenThreads == 0})
+	}
+	return checks // not its base's tip: the merge queue brings that in itself
 }
 
-// reviewChecks lists how a head's reviews meet required: its approvals, when it requires any, counting each person's
-// latest review that approves it, besides those of authors; the AI reviewer's approval, when it requires it; then each
-// other reviewer whose latest review requests changes, in the order they first reviewed it.
-func reviewChecks(requirements git.ReviewRequirements, reviews []Review, authors []uuid.UUID, reviewer AIReviewer) []Check {
-	latest := Latest(reviews)
-	var checks []Check
-	if requirements.Approvals > 0 {
-		approvals := 0
-		for _, r := range latest {
-			if r.State == ReviewApproved && r.ByPerson && !slices.Contains(authors, r.Reviewer.ID) {
-				approvals++
-			}
-		}
-		checks = append(checks, Check{Kind: CheckApprovals, Count: approvals, Required: requirements.Approvals, Met: approvals >= requirements.Approvals})
-	}
-	if requirements.AI {
-		checks = append(checks, aiCheck(latest, reviewer))
-	}
+// approvalsCheck is how a head's approvals meet required, counting each latest review that approves it by a person,
+// an agent or an API key, besides those of authors: an approval is an approval. Jobs' don't count, since a job runs
+// the branch's own code. While the approvals fall short, an open review task of the head keeps the check pending, with
+// the task's state.
+func approvalsCheck(required int, latest []Review, authors []uuid.UUID, tasks []ReviewTask) Check {
+	approvals := 0
 	for _, r := range latest {
-		if r.State == ReviewChangesRequested && (!requirements.AI || !isReviewer(r, reviewer.ID)) {
-			checks = append(checks, Check{Kind: CheckChangesRequested, Name: r.Reviewer.DisplayName})
+		if approvesAsOther(r, authors) {
+			approvals++
 		}
 	}
-	return checks
-}
-
-// aiCheck is how the AI reviewer's approval of a head stands: pending while its review task for the head is open; then
-// met where its latest review approves the head; otherwise why not, the review's verdict first, then its task's end,
-// then the reviewer's own state.
-func aiCheck(latest []Review, reviewer AIReviewer) Check {
-	c := Check{Kind: CheckAI}
-	task := reviewer.Task
-	if task != nil && task.State.Open() {
-		c.AI = AIState(task.State)
-		return c
-	}
-	verdict := ReviewState("")
-	if i := slices.IndexFunc(latest, func(r Review) bool { return isReviewer(r, reviewer.ID) }); i >= 0 {
-		verdict = latest[i].State
-	}
-	switch {
-	case verdict == ReviewApproved:
-		c.AI, c.Met = AIApproved, true
-	case verdict == ReviewChangesRequested:
-		c.AI = AIChangesRequested
-	case task != nil && (task.State == ReviewFailed || task.State == ReviewCancelled):
-		c.AI, c.Reason = AIState(task.State), task.Reason
-	case reviewer.OffErr != nil:
-		c.AI = offState(reviewer.OffErr)
-	case verdict != "" || task != nil:
-		c.AI = AINotApproved
-	default:
-		c.AI = AIUnreviewed
+	c := Check{Kind: CheckApprovals, Count: approvals, Required: required, Met: approvals >= required}
+	if i := slices.IndexFunc(tasks, func(t ReviewTask) bool { return t.State.Open() }); !c.Met && i >= 0 {
+		c.Reviewer = ReviewerState(tasks[i].State)
 	}
 	return c
 }
 
-// isReviewer reports whether r is the AI reviewer's review.
-func isReviewer(r Review, reviewer uuid.UUID) bool {
-	return r.Reviewer != nil && reviewer != uuid.Nil && r.Reviewer.ID == reviewer
+// reviewerCheck is how a required reviewer's approval of a head stands: missing without anyone holding the username;
+// unable to approve for an author of the head, or for one barred from approving who hasn't approved it already, such
+// as an agent of another organization, which it names by username alone; pending
+// while an agent's review task for the head is open; then met where their latest review approves the head; otherwise
+// why not: their review's verdict first, then an agent's task's end, then whether any of an agent's reviewers takes the
+// head. A person never holds a branch Processing: nothing runs while they are awaited.
+func reviewerCheck(latest []Review, authors []uuid.UUID, r RequiredReviewer) Check {
+	c := Check{Kind: CheckReviewer, Name: r.Name, PrincipalID: r.PrincipalID, ReviewerKind: r.Kind}
+	if r.PrincipalID == uuid.Nil {
+		c.Reviewer, c.Reason = ReviewerMissing, ""
+		if r.Barred != "" {
+			c.Reviewer, c.Reason = ReviewerCannotApprove, r.Barred
+		}
+		return c
+	}
+	verdict := ReviewState("")
+	if i := slices.IndexFunc(latest, func(rv Review) bool { return rv.Reviewer != nil && rv.Reviewer.ID == r.PrincipalID }); i >= 0 {
+		verdict = latest[i].State
+	}
+	task := r.Task
+	switch {
+	case slices.Contains(authors, r.PrincipalID):
+		c.Reviewer, c.Reason = ReviewerCannotApprove, BarredAuthor
+	case r.Barred != "" && verdict != ReviewApproved:
+		c.Reviewer, c.Reason = ReviewerCannotApprove, r.Barred
+	case task != nil && task.State.Open():
+		c.Reviewer = ReviewerState(task.State)
+	default:
+		c.Reviewer, c.Reason = verdictState(verdict, r)
+		c.Met = c.Reviewer == ReviewerApproved
+	}
+	return c
 }
 
-// offState is the AI reviewer's check for why it reviews none of a branch's pushes.
-func offState(err error) AIState {
+// verdictState is how a required reviewer's approval stands once nothing bars it and no review task of theirs is open:
+// approved, or changes requested, by their latest review of the head (verdict, "" without one); then, for an agent,
+// its task's failure or cancellation, with the task's reason, and none of its reviewers taking the head; then not
+// approved after a review or a task, and unreviewed otherwise.
+func verdictState(verdict ReviewState, r RequiredReviewer) (ReviewerState, string) {
+	task := r.Task
+	agent := r.Kind == auth.KindAgent
 	switch {
-	case errors.Is(err, ErrReviewerNoModel):
-		return AINoModel
-	case errors.Is(err, ErrReviewerSuspended):
-		return AISuspended
-	case errors.Is(err, ErrReviewOff):
-		return AIOff
+	case verdict == ReviewApproved:
+		return ReviewerApproved, ""
+	case verdict == ReviewChangesRequested:
+		return ReviewerChangesRequested, ""
+	case agent && task != nil && (task.State == ReviewFailed || task.State == ReviewCancelled):
+		return ReviewerState(task.State), task.Reason
+	case agent && !r.Reviews:
+		return ReviewerNotReviewing, ""
+	case verdict != "" || task != nil:
+		return ReviewerNotApproved, ""
 	}
-	return AIMissing
+	return ReviewerUnreviewed, ""
+}
+
+// approvesAsOther reports whether r approves its head and counts toward its required approvals: by a person, an agent
+// or an API key, none of authors.
+func approvesAsOther(r Review, authors []uuid.UUID) bool {
+	return r.State == ReviewApproved && r.Reviewer != nil && approves(r.ReviewerKind) && !slices.Contains(authors, r.Reviewer.ID)
+}
+
+// approves reports whether an approval by a principal of kind counts towards a branch's required approvals: a
+// person's, an agent's or an API key's does.
+func approves(kind auth.Kind) bool {
+	return kind == auth.KindUser || kind == auth.KindAgent || kind == auth.KindAPIKey
 }

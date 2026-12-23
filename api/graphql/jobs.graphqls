@@ -1,5 +1,5 @@
 # A repository's runs of the jobs its /cobranch.yaml declares, each at a commit for the event that queued it, and what
-# a member does to them (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A run's
+# a member does to them (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.mdx, "A run's
 # life").
 
 "A JSON object, such as a Kubernetes pod spec."
@@ -57,11 +57,19 @@ type Run {
   rerunOf: Int
   "The job as it was declared when the run was queued."
   definition: Job!
+  "The merge queue's candidate it runs on; null for any other run."
+  candidate: CandidateRef
   "The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; null for any other run, until its task is assigned, and to a visitor, who reads no agent's work."
   taskNumber: Int
+  "How many ID tokens it was issued."
+  idTokensIssued: Int!
+  "The audiences it was issued ID tokens for, in order; null in a list of runs, for a run issued none, and to a visitor."
+  idTokenAudiences: [String!]
   state: RunState!
   "Why it waits, failed or was cancelled; empty otherwise. A visitor reads it without the secrets it names, nor the repository a grant on one may be made on."
   reason: String!
+  "Its start, which the controller tried and failed, and tries again, while the run is queued, or its pod, which the cluster hasn't started, while it runs; null without one."
+  startProblem: StartProblem
   "Who started it from WAITING, or re-ran it; null for any other run."
   startedBy: PrincipalRef
   "Who caused it, with their kind: who started or re-ran it, or else who pushed, annotated, reviewed or posted the event that queued it, such as a person, an agent, a job or an API key; null for a schedule's run, or once they are gone."
@@ -74,15 +82,30 @@ type Run {
   """
   Its logs, the checkout's first and then by container, with the values the run masks hidden: as the controller kept
   them once it ended, from its pod while it runs, when they are live and grow. None for a run that never started a pod,
-  such as a webhook's or an agent's.
+  such as a webhook's or an agent's. Each is held to lineCount lines from fromLine, counted from 1, or to its last
+  lineCount lines without fromLine, or to every line from fromLine without lineCount.
   """
-  logs: [RunLog!]! @visitor
+  logs(fromLine: Int, lineCount: Int): [RunLog!]! @visitor
   """
   Its steps, its pod's containers in the order they run (the checkout's, the job's init containers', then its
   containers'): as the controller kept them once it ended, from its pod while it runs. None for a run that never started
   a pod, such as a webhook's or an agent's.
   """
   steps: [RunStep!]! @visitor
+  "The artifacts the run kept, by name; none until it ends."
+  artifacts: [RunArtifact!]! @visitor
+}
+
+"A directory a run kept, as one tar archive, which the REST API's getRunArtifactContent answers."
+type RunArtifact {
+  name: String!
+  "The archive's size."
+  sizeBytes: Int64!
+  createdAt: Time!
+  "When Cobranch deletes it; null while a delivery holds it, and in an installation that keeps it for ever."
+  expiresAt: Time
+  "Whether a delivery uses it, which keeps it past its retention."
+  held: Boolean!
 }
 
 "One of a run's containers' logs, with the values the run masks hidden."
@@ -110,6 +133,51 @@ type RunStep {
   reason: String!
   startedAt: Time
   endedAt: Time
+}
+
+extend type Subscription {
+  """
+  Streams one of the repository's runs while it runs; takes repo.read. Event STATE holds the run: the subscription sends
+  it at once, and again each time the run changes. Event STEPS holds the run's steps: once its pod is there, and again
+  each time a container starts or ends. Event LINES holds new lines of one log, at most every tenth of a second for each
+  log, with a cursor that counts the lines sent of each log. Event END holds the run as it ended, and the subscription
+  ends after it. A run that already ended sends STATE and END at once: read its logs with Run.logs. To carry on after an
+  end that came too soon, subscribe again after the last LINES event's cursor: the lines it counts are skipped. A caller
+  holds 10 streams open at most (RATE_LIMITED, log_stream.limit). Over WebSocket (graphql-transport-ws).
+  """
+  runLog(repositoryID: ID!, number: Int!, after: String): RunLogEvent! @visitor
+}
+
+"One event of a run's stream (Subscription.runLog)."
+type RunLogEvent {
+  kind: RunLogEventKind!
+  "The run as it stands, in STATE, or as it ended, in END."
+  run: Run
+  "The run's steps, in STEPS."
+  steps: [RunStep!]
+  "New lines of one of the run's logs, in LINES."
+  lines: RunLogLines
+  "In LINES: the lines sent of each log, this event's included, such as cobranch-checkout:14,main:120."
+  cursor: String
+}
+
+"What one event of a run's stream holds."
+enum RunLogEventKind {
+  STATE
+  STEPS
+  LINES
+  END
+}
+
+"New lines of one of a run's logs, with the values the run masks hidden."
+type RunLogLines {
+  container: String!
+  "The number of the first of lines in the log, counted from 1."
+  fromLine: Int!
+  "The new lines, each whole and without its newline, their bytes that aren't UTF-8 replaced."
+  lines: [String!]!
+  "When each of lines was logged, one per line."
+  times: [Time!]!
 }
 
 "Where a run's step stands; one still waiting once its run ended never ran."
@@ -183,6 +251,67 @@ type Job {
   timeout: String
   "Whether a run's pod fetches its commit into /workspace first."
   checkout: Boolean!
+  "The directories a run keeps as run artifacts, for a pod or a script."
+  artifacts: [JobArtifact!]!
+  "The run artifacts of the file's other jobs a run takes, for a pod or a script."
+  takes: [JobTakenArtifact!]!
+  "The clouds a run finds itself signed in to, for a pod or a script; null for none."
+  cloud: JobCloud
   "The queue of the repository its runs wait their turn in, one run of the queue at a time; null for a job whose newer run supersedes its older."
   queue: String
+}
+
+"The clouds a job's runs find themselves signed in to: Cobranch keeps one of the run's ID tokens fresh in its pod, with the cloud's own credential file."
+type JobCloud {
+  google: JobGoogleCloud
+}
+
+"The Google Cloud identity a job's runs take, with no key."
+type JobGoogleCloud {
+  "The workload identity pool provider that trusts the installation's ID tokens, by its resource name."
+  provider: String!
+  "The email of the service account the runs act as; null to act as the federated identity."
+  serviceAccount: String
+}
+
+"A run artifact a job's run takes: the run waits for the latest run of the job that keeps it at the same commit."
+type JobTakenArtifact {
+  "The artifact's name."
+  name: String!
+  "The job that keeps it."
+  job: String!
+  "The directory, an absolute path, where the run's pod mounts a volume that holds its files."
+  target: String!
+  "Whether the run fails when no run kept it; otherwise it starts with an empty directory."
+  required: Boolean!
+}
+
+"A directory a job's run keeps as one archive, a run artifact."
+type JobArtifact {
+  "Its name, one among its repository's jobs' artifacts."
+  name: String!
+  "The directory, an absolute path, where the run's pod mounts an empty volume, or a directory of the workspace, kept as the run leaves it."
+  source: String!
+  "The volume's size, or the most the archive of a directory of the workspace may be; null for the installation's default."
+  sizeBytes: Int64
+  "Whether it is kept when the run fails too."
+  saveOnFailures: Boolean!
+  "How long it is kept, such as 72h0m0s; null for the installation's default."
+  retention: String
+  "Whether the run fails when it can't be kept, its directory empty or its upload failed."
+  required: Boolean!
+}
+
+"A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read. A running run's pod, a running root's or a running or waiting task's, that the cluster took and hasn't started (no node for it, an image it can't pull, a container it can't create) says so the same way, with attemptCount 0 and retryAt when it fails if its pod still waits."
+type StartProblem {
+  "The step that failed, or what its pod waits for, in Cobranch's words; a run's, a delivery's or a root's reason says the same."
+  reason: String!
+  "When the start first failed, of the failures in a row, or when its pod was first seen waiting."
+  since: Time!
+  "How many times it failed in a row; 0 for a pod that waits, which the cluster starts by itself."
+  attemptCount: Int!
+  "When it is tried again, or when a pod that still waits fails its run, root or task."
+  retryAt: Time!
+  "Whether it has failed, or its pod has waited, for ten minutes, which is when event run.stalled, delivery.stalled or task.stalled says so, once, and when a list says it can't start."
+  stalled: Boolean!
 }

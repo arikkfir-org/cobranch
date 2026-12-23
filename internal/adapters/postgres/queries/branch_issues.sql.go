@@ -66,8 +66,8 @@ func (q *Queries) IssueBranches(ctx context.Context, issueID *uuid.UUID) ([]Issu
 }
 
 const issueByID = `-- name: IssueByID :one
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.kind AS assignee_kind,
-       c.display_name AS creator_name, r.slug AS repo_slug, r.name AS repo_name,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+       c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
@@ -82,16 +82,18 @@ WHERE i.id = $1
 `
 
 type IssueByIDRow struct {
-	Issue        Issue
-	OrgSlug      string
-	IssueKey     string
-	AssigneeName *string
-	AssigneeKind *string
-	CreatorName  *string
-	RepoSlug     *string
-	RepoName     *string
-	Labels       []byte
-	Branch       []byte
+	Issue            Issue
+	OrgSlug          string
+	IssueKey         string
+	AssigneeName     *string
+	AssigneeUsername *string
+	AssigneeKind     *string
+	CreatorName      *string
+	CreatorUsername  *string
+	RepoSlug         *string
+	RepoName         *string
+	Labels           []byte
+	Branch           []byte
 }
 
 // IssueByID finds an issue by its ID, as IssueByNumber answers it.
@@ -116,8 +118,10 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (IssueByIDRow, er
 		&i.OrgSlug,
 		&i.IssueKey,
 		&i.AssigneeName,
+		&i.AssigneeUsername,
 		&i.AssigneeKind,
 		&i.CreatorName,
+		&i.CreatorUsername,
 		&i.RepoSlug,
 		&i.RepoName,
 		&i.Labels,
@@ -365,7 +369,7 @@ FROM branches b
     JOIN pushed ON pushed.name = b.name
     JOIN repositories r ON r.id = b.repo_id
     JOIN organizations o ON o.id = b.org_id
-WHERE b.repo_id = $1 AND b.archived_at IS NULL
+WHERE b.repo_id = $1 AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
   AND NOT EXISTS (SELECT 1 FROM branch_issues l WHERE l.branch_id = b.id)
 ORDER BY b.name
 `

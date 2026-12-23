@@ -5,10 +5,13 @@ import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
 import { fromNow, plural, shortSHA, size, subject, whenExactly } from "./format.js";
 import { failure, field, input, textarea } from "./forms.js";
-import { authorAvatar, icon, principalAvatar } from "./icons.js";
+import { icon } from "./icons.js";
+import { followingBranch } from "./listchange.js";
 import { readTagged } from "./live.js";
 import { renderedFrame } from "./markdown.js";
+import { mentionMenu } from "./mentionmenu.js";
 import { popover } from "./menu.js";
+import { author, authorFace, authorParts, principal } from "./principal.js";
 import { go } from "./router.js";
 import { base, config } from "./state.js";
 
@@ -17,7 +20,8 @@ import { base, config } from "./state.js";
 // or a file's card, with its lines, its rendered Markdown, its image, or why it isn't shown. Its URL's parts after
 // tree/ or blob/ are a ref, then a path: the longest branch or tag name they start with, or else their first part, a
 // commit's full name. A repository nothing was pushed to says so, with the command that clones it. On a branch, it
-// follows the branches with follow(path, tag), so that a push to it shows.
+// follows the branches with follow(path, tag, same), so that a push to it shows; a push to another branch only
+// brings the ref picker's branches up to date, and draws nothing again.
 export async function repositoryFiles(org, repo, path, at, isFile, rest, can, follow) {
   const { branches, tags, tag } = await refs(path);
   if (!branches.length) return [noFiles(org, repo)];
@@ -25,7 +29,7 @@ export async function repositoryFiles(org, repo, path, at, isFile, rest, can, fo
   const toolbar = h("div", { class: "files-toolbar" }, refPicker(branches, tags, ref, (r) => (isFile ? at.blob(r, file) : at.tree(r, file))),
     filePath(repo, at, ref, file), goToFile(path, at, ref, isFile ? file.split("/").slice(0, -1).join("/") : file));
   const onBranch = branches.some((b) => b.name === ref) ? ref : null;
-  if (onBranch) follow(path + "/branches", tag);
+  if (onBranch) follow(path + "/branches", tag, followingBranch(branches, ref));
   const content = isFile ? await repositoryFile(repo, path, at, ref, file, onBranch, can) : await repositoryTree(repo, path, at, ref, file);
   return [toolbar, ...content];
 }
@@ -242,6 +246,12 @@ export function copyIcon(text, label) {
   return button;
 }
 
+// copyBranchName is Copy branch name: a ghost icon button beside a branch's name that copies the name.
+export const copyBranchName = (name) => copyIcon(name, "Copy branch name " + name);
+
+// copyTagName is Copy tag name: the same button beside a tag's name.
+export const copyTagName = (name) => copyIcon(name, "Copy tag name " + name);
+
 // empty is B's Empty state: an icon, a title, what it means, and an action, if any.
 export const empty = (glyph, title, description, action) => h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon(glyph)),
   h("h2", { class: "empty-title" }, title), h("p", { class: "empty-description" }, description), action);
@@ -260,9 +270,6 @@ function unreadable(err, repo, ref, path, isFile) {
   return isFile ? empty("circle-x", "Can't read this file", path.split("/").pop() + " couldn't be read from the repository just now. Try again, or clone the repository and open it there.", again)
     : empty("circle-x", "Can't read this directory", [repo.slug, path].filter(Boolean).join("/") + " couldn't be read from the repository just now. Try again, or clone the repository and read it there.", again);
 }
-
-// by is who made a commit, as a sentence names them: the user behind its author, or the name it gives.
-const by = (person) => (person.principal ? person.principal.displayName : person.name);
 
 // repositoryTree lists the directory at dir of ref: the latest commit that changed it, with how many did, which
 // links to their history; then its entries, directories first, each beside the commit that last changed it; then
@@ -298,10 +305,11 @@ function latestCommit(at, ref, dir, commit, last, commits) {
   const c = last && last.latestSHA ? commits.get(last.latestSHA) : undefined;
   const historyLink = h("a", { class: "last-commit-history", href: at.history(ref, false, dir), "data-nav": "" }, icon("clock"),
     last ? plural(last.count, "commit") : "History");
+  const who = c ? authorParts(c.author, { size: 24 }) : null;
   const text = c ? h("div", { class: "last-commit-text" }, h("a", { class: "last-commit-title", href: at.commit(c.sha), "data-nav": "" }, subject(c.message)),
-    h("span", { class: "last-commit-meta", title: whenExactly(c.author.at) }, by(c.author) + " committed " + fromNow(c.author.at)))
+    h("span", { class: "last-commit-meta" }, who.name, h("span", { title: whenExactly(c.author.at) }, " committed " + fromNow(c.author.at))))
     : h("div", { class: "last-commit-text" }, h("span", { class: "last-commit-meta" }, "At commit ", h("a", { href: at.commit(commit), "data-nav": "" }, shortSHA(commit))));
-  return h("section", { class: "card last-commit" }, h("div", { class: "last-commit-row" }, c ? authorAvatar(c.author, 24) : null, text,
+  return h("section", { class: "card last-commit" }, h("div", { class: "last-commit-row" }, c ? who.avatar : null, text,
     c ? h("a", { class: "last-commit-sha", href: at.commit(c.sha), "data-nav": "" }, shortSHA(c.sha)) : null, historyLink));
 }
 
@@ -454,7 +462,7 @@ function annotate(code, blame, at) {
 // the subject; on the rest, nothing. A commit no push recorded shows the run's short SHA alone.
 function blameCells(at, run, c, i) {
   if (!c) return i ? [] : [h("a", { class: "blame-title", href: at.commit(run.sha), "data-nav": "" }, shortSHA(run.sha))];
-  if (i === 0) return [authorAvatar(c.author), h("a", { class: "blame-title", href: at.commit(c.sha), "data-nav": "", title: subject(c.message) }, subject(c.message)),
+  if (i === 0) return [authorFace(c.author), h("a", { class: "blame-title", href: at.commit(c.sha), "data-nav": "", title: subject(c.message) }, subject(c.message)),
     c.branch && run.lines === 1 ? broughtByLink(at, c.branch, false) : null, h("span", { class: "blame-when", title: whenExactly(c.author.at) }, fromNow(c.author.at))];
   return i === 1 && c.branch ? [h("span", { class: "blame-indent" }), broughtByLink(at, c.branch)] : [];
 }
@@ -563,7 +571,7 @@ async function threadsCard(path, at, branch, f, can, start, end) {
     h("span", { class: "file-thread-title" }, firstWords(t)),
     t.anchor.sha !== f.commitSHA ? h("span", { class: "badge-quiet tone-neutral" }, "at " + shortSHA(t.anchor.sha)) : null,
     t.resolvedAt ? h("span", { class: "badge-quiet tone-success" }, "Resolved") : null,
-    t.startedBy ? h("span", { class: "file-thread-by" }, principalAvatar(t.startedBy), t.startedBy.displayName) : null,
+    t.startedBy ? principal(t.startedBy) : null,
     h("span", { class: "file-thread-when", title: whenExactly(t.createdAt) }, fromNow(t.createdAt)));
   let form = null;
   if (can("messages.post")) {
@@ -577,7 +585,7 @@ async function threadsCard(path, at, branch, f, can, start, end) {
         .catch((err) => { button.disabled = false; fail(err); });
     };
     form = h("form", { class: "file-thread-form", onsubmit: startThread }, field("From line", start), field("To line", end),
-      field("Message", markCode(body), "Everyone who can see the branch reads it; @mention an agent to bring it in."), h("div", { class: "file-thread-form-footer" }, button));
+      field("Message", markCode(mentionMenu(body)), "Everyone who can see the branch reads it; @mention an agent to bring it in."), h("div", { class: "file-thread-form-footer" }, button));
   }
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Threads on this file"),
     h("span", { class: "card-meta" }, threads.length ? threads.length + " on this branch" : "Shift-click two lines to pick a range")), error,

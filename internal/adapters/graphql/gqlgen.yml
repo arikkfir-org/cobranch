@@ -28,6 +28,7 @@ models:
       usage: { resolver: true }
       sessions: { resolver: true }
       personalTokens: { resolver: true }
+      connectedApps: { resolver: true }
       sshKeys: { resolver: true }
       preferences: { resolver: true }
       permissions: { resolver: true }
@@ -45,6 +46,7 @@ models:
       joinRequests: { resolver: true }
       roles: { resolver: true }
       apiKeys: { resolver: true }
+      connectedApps: { resolver: true }
       repositories: { resolver: true }
       repository: { resolver: true }
       usage: { resolver: true }
@@ -56,6 +58,8 @@ models:
       task: { resolver: true }
       labels: { resolver: true }
       secrets: { resolver: true }
+      webhooks: { resolver: true }
+      reviewers: { resolver: true }
       artifact: { resolver: true }
       artifacts: { resolver: true }
       modelProviders: { resolver: true }
@@ -77,11 +81,13 @@ models:
     fields:
       issue: { resolver: true }
       environments: { resolver: true }
+      description: { resolver: true }
   # code.go's, which knows the repository its issue resolves from.
   ArchivedBranch:
     model: cobranch.dev/internal/adapters/graphql.ArchivedBranch
     fields:
       issue: { resolver: true }
+      description: { resolver: true }
   # jobs.go's, which knows the repository its logs resolve from.
   Run:
     model: cobranch.dev/internal/adapters/graphql.Run
@@ -93,6 +99,13 @@ models:
     fields:
       assigneeID: { omittable: true }
       repositoryID: { omittable: true }
+  # A null list takes everything again; a field left out keeps it.
+  ReviewerPatch:
+    fields:
+      repositories: { omittable: true }
+      branches: { omittable: true }
+      paths: { omittable: true }
+      include: { omittable: true }
   # A null clears an agent's own cap; a field left out keeps it.
   AgentPatch:
     fields:
@@ -104,6 +117,7 @@ models:
       roles: { resolver: true }
       branches: { resolver: true }
       branch: { resolver: true }
+      mergeQueue: { resolver: true }
       archivedBranches: { resolver: true }
       archivedBranch: { resolver: true }
       deletedBranch: { resolver: true }
@@ -115,6 +129,7 @@ models:
       treeCommits: { resolver: true }
       paths: { resolver: true }
       blame: { resolver: true }
+      markdownDiff: { resolver: true }
       blob: { resolver: true }
       runs: { resolver: true }
       run: { resolver: true }
@@ -129,15 +144,20 @@ models:
       environments: { resolver: true }
       environment: { resolver: true }
       delivery: { resolver: true }
+      deliveryRoots: { resolver: true }
+      deliveryLogs: { resolver: true }
       archivedBranchDeliveries: { resolver: true }
       deliveryTargets: { resolver: true }
       secrets: { resolver: true }
       jobPrincipals: { resolver: true }
+      webhooks: { resolver: true }
+      reviewers: { resolver: true }
       mirrors: { resolver: true }
       mirror: { resolver: true }
       mirrorConnection: { resolver: true }
       publicationChecks: { resolver: true }
       publicationCheck: { resolver: true }
+      logFindings: { resolver: true }
       artifacts: { resolver: true }
   Mirror:
     fields:
@@ -150,10 +170,14 @@ models:
   PublicationFindingPatch:
     fields:
       decision: { omittable: true }
+  LogFindingPatch:
+    fields:
+      decision: { omittable: true }
   Environment:
     fields:
       deliveries: { resolver: true }
       objects: { resolver: true }
+      releases: { resolver: true }
     extraFields:
       RepositoryID:
         description: The ID of the environment's repository, which its deliveries read.
@@ -168,6 +192,9 @@ models:
   Secret:
     fields:
       access: { resolver: true }
+  Webhook:
+    fields:
+      deliveries: { resolver: true }
   Artifact:
     fields:
       versions: { resolver: true }

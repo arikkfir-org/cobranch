@@ -1,0 +1,281 @@
+---
+title: ID Tokens for Runs
+description: "A job’s run asks Cobranch for a short-lived, signed ID token that says which organization, repository, job, ref and commit it is."
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Proposed 2026-12-07" variant="caution" /> · [ENG-354](https://linear.app/arikkfir/issue/ENG-354) · Builds what [principals and permissions](./principals-and-permissions.mdx#jobs) agreed for [jobs](./jobs.mdx#who-a-run-is) · Extends the REST server and the controller; no new workload · Built by [ENG-354](https://linear.app/arikkfir/issue/ENG-354), in three pull requests
+
+A job’s run asks Cobranch for a short-lived, signed ID token that says which organization, repository, job, ref and commit it is. A cloud told to trust the organization’s issuer exchanges it for its own credentials, and can refuse by claim, so an identity can be held to `main` even while a branch may redefine the job. Nobody stores a secret.
+
+## Scope
+
+How a job's run proves who it is to a system outside Cobranch ([ENG-354](https://linear.app/arikkfir/issue/ENG-354)). A run already reaches Cobranch with its [run token](./jobs.mdx#who-a-run-is), but a job that changes a cloud (applies Terraform, pushes an image, writes a bucket) can authenticate there only with a long-lived key kept as a [secret](./principals-and-permissions.mdx#secrets). A run's pod may name no ServiceAccount and its [namespace](./jobs.mdx#job-namespaces) can't reach a cloud's metadata server, so the cluster's own workload identity is out of reach, as it should be: it would be the installation's identity, not the job's. [Principals and permissions](./principals-and-permissions.mdx#jobs) agreed that a run reaches other clouds with an ID token; this page builds it.
+
+<Flow
+  id="fig-trust"
+  title="Today a job holds a cloud’s key; with an ID token nobody stores a secret"
+  label="Today a member creates a long-lived key in the cloud and stores it as a Cobranch secret, which every run of the job receives, on any branch. With an ID token, the cloud is told once to trust the organization’s issuer for runs that match a condition; each run asks Cobranch for a short-lived token and the cloud exchanges it for its own short-lived credentials."
+  groups={[
+      { x: 8, y: 8, w: 744, h: 124, label: 'Today: a stored key' },
+      { x: 8, y: 148, w: 744, h: 124, label: 'With an ID token: trust set up once, no secret anywhere', tone: 'accent' },
+    ]}
+  nodes={[
+      { id: 'k1', x: 24, y: 48, w: 216, h: 64, title: 'A member', lines: ['creates a key in the cloud', 'and renews it'] },
+      { id: 'k2', kind: 'store', x: 272, y: 44, w: 216, h: 72, title: 'A Cobranch secret', lines: ['long-lived; every run of', 'the job gets it, on any branch'], tone: 'danger' },
+      { id: 'k3', x: 520, y: 48, w: 216, h: 64, title: 'The cloud', lines: ['can’t tell which run,', 'or branch, holds the key'] },
+      { id: 't1', x: 24, y: 188, w: 216, h: 64, title: 'A member, once', lines: ['tells the cloud which runs', 'of this organization to trust'] },
+      { id: 't2', x: 272, y: 188, w: 216, h: 64, title: 'Each run', lines: ['asks Cobranch for a token', 'that says what it is'], tone: 'accent' },
+      { id: 't3', x: 520, y: 188, w: 216, h: 64, title: 'The cloud', lines: ['checks the claims, and gives', 'its own short-lived credentials'], tone: 'success' },
+    ]}
+  edges={[
+      { from: 'k1', to: 'k2' },
+      { from: 'k2', to: 'k3' },
+      { from: 't1', to: 't3', points: [[132, 252], [132, 262], [628, 262], [628, 252]], dashed: true },
+      { from: 't2', to: 't3' },
+    ]}
+>
+  The token lasts ten minutes and is good for one audience. Neither Cobranch nor the cloud stores a secret for it.
+</Flow>
+
+- **Out of scope:** tokens for agents' tasks (a delivery's are in [delivery reconciliation](./delivery-reconciliation.mdx#id-tokens)); the opposite direction, an outside workload trading its platform's token for a Cobranch one ([workload identities](./principals-and-permissions.mdx#workload-identities)); pinning which branches may redefine a job ([phase 2](./product.mdx#phase-2)).
+
+## A run gets cloud credentials
+
+<Sequence
+  id="fig-exchange"
+  title="A run trades its run token for an ID token, and the ID token for the cloud’s credentials"
+  label="The run’s container asks the REST server for an ID token for an audience, with its run token. The REST server checks that the token is that run’s and that the run hasn’t ended, builds the claims from the run’s row and signs them. The run sends the ID token to the cloud’s token service, which fetches the issuer’s keys, verifies the signature, the audience and its own conditions on the claims, and answers with its own credentials, which the run uses on the cloud’s APIs."
+  number
+  actors={[
+      { id: 'run', name: 'The run' },
+      { id: 'rest', name: 'REST server', tone: 'accent' },
+      { id: 'pg', name: 'PostgreSQL' },
+      { id: 'sts', name: 'Cloud token service' },
+      { id: 'api', name: 'Cloud APIs' },
+    ]}
+  steps={[
+      { from: 'run', to: 'rest', text: '`GET …/runs/42/id-token?audience=…` with the run token', wrap: 220 },
+      { from: 'rest', to: 'pg', text: 'the run, its job, ref and commit; the signing key', wrap: 200 },
+      { from: 'rest', to: 'rest', text: 'build the claims from the run’s row; sign', wrap: 200 },
+      { from: 'rest', to: 'run', text: 'the ID token, valid ten minutes', reply: true },
+      { from: 'run', to: 'sts', text: 'the ID token' },
+      { from: 'sts', to: 'rest', text: 'the issuer’s discovery document and keys (cached)', wrap: 220 },
+      { from: 'sts', to: 'sts', text: 'verify the signature, the audience and its conditions on the claims', wrap: 200 },
+      { frame: 'alt', label: 'the claims meet the conditions' },
+      { from: 'sts', to: 'run', text: 'the cloud’s own short-lived credentials', reply: true, tone: 'success' },
+      { from: 'run', to: 'api', text: 'plan, apply, push, write' },
+      { else: 'another organization, repository or ref' },
+      { from: 'sts', to: 'run', text: 'refused', reply: true, tone: 'danger' },
+      { end: true },
+    ]}
+>
+  Steps 5 to 9 are the cloud’s own SDK at work: given a file that names the URL of step 1, it fetches and exchanges tokens by itself, and again when its credentials expire.
+</Sequence>
+
+- **One request, with the run token.** `GET {COBRANCH_URL}/v1/orgs/{org}/repos/{repo}/runs/{number}/id-token?audience=…`, authorized by `COBRANCH_TOKEN`, answers `{"token": "…", "expiresAt": "…"}` with `Cache-Control: no-store`. A run reads only its own: any other run's number answers 404.
+- **A `GET`, so cloud SDKs fetch it themselves.** Google's, AWS's and Azure's credential files can name a URL and a header to read a token from; a job writes such a file once and Terraform, the cloud's CLI and its libraries refresh their credentials through it with no helper of Cobranch's.
+- **Every container gets `COBRANCH_ID_TOKEN_URL`,** the URL above without the audience, beside the variables it [already gets](./jobs.mdx#pods-and-scripts).
+- **The audience is required** and the caller's to choose, up to 255 characters: it names who the token is for, and a cloud refuses a token made for another audience. No default, so a token is never valid somewhere its job didn't mean.
+- **Ten minutes.** A cloud exchanges the token at once for its own credentials, whose lifetime is the cloud's; a run that needs another asks again. Tokens end with the run: the run token that fetches them does.
+- **Any pod or script run may ask.** The token grants nothing by itself: it states facts about the run, and only a cloud that was told to trust them acts on it. An opt-in in the job's definition would protect nothing while [a branch may redefine a job](./jobs.mdx#branches-and-main) ([question 2](#open-questions)).
+- **Limited** to 60 tokens an hour per run, 429 past it: enough for every SDK's refresh, too few to hammer the signing key.
+
+## What a token says
+
+A JSON Web Token, signed with RS256, which every cloud's federation accepts.
+
+| Claim                             | Holds                                                                                                                         | Example                                                    |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `iss`                             | The organization's issuer ([below](#the-issuer))                                                                              | `https://api.cobranch.example.com/v1/oidc/orgs/0193a8c2-…` |
+| `sub`                             | The repository's ID, the ref and the job, for systems that match on the subject alone                                         | `repo:0193b7…:ref:refs/heads/main:job:deploy`              |
+| `aud`                             | The audience the run asked for                                                                                                | `//iam.googleapis.com/projects/…/providers/cobranch`       |
+| `iat`, `nbf`, `exp`, `jti`        | Issued now, valid for ten minutes, a unique ID                                                                                |                                                            |
+| `org_id`, `org`                   | The organization's ID, which never changes, and its slug                                                                      | `0193a8c2-…`, `acme`                                       |
+| `repo_id`, `repo`                 | The repository's ID and its name                                                                                              | `0193b7…`, `api`                                           |
+| `job`, `job_id`                   | The job's name and its principal's ID                                                                                         | `deploy`, `0193c1…`                                        |
+| `ref`, `ref_type`, `sha`          | Where the run's commit is: the full ref, `branch` or `tag`, and the commit                                                    | `refs/heads/main`, `branch`, `4f2a…`                       |
+| `definition_ref`                  | The ref whose `/cobranch.yaml` defined the job: the run's own for a push, `refs/heads/main` for a tag, a schedule or an event | `refs/heads/main`                                          |
+| `event`                           | What triggered the run                                                                                                        | `push`                                                     |
+| `run_id`, `run_number`, `attempt` | The run                                                                                                                       | `0193d4…`, `42`, `1`                                       |
+| `outside_push`                    | Whether the ref's tip was pushed from outside the organization                                                                | `false`                                                    |
+
+- **Cobranch sets every claim from the run's row;** the run chooses only the audience. A job can't say it runs on `main`.
+- **Match on IDs.** A slug or a repository's name can be renamed and reused by someone else; `org_id`, `repo_id` and `sub` can't.
+
+<Flow
+  id="fig-refuse"
+  title="A branch can redefine a job, but not what its token says"
+  label="Two runs of job deploy ask for a token. The run on main gets a token whose ref is refs/heads/main, which the cloud’s condition accepts. The run on branch pr-7, whose cobranch.yaml redefined the job, gets a token whose ref is refs/heads/pr-7, which the same condition refuses."
+  nodes={[
+      { id: 'm', x: 16, y: 16, w: 200, h: 64, title: 'Run of `deploy` on `main`', lines: ['after a merge'] },
+      { id: 'b', x: 16, y: 120, w: 200, h: 64, title: 'Run of `deploy` on `pr-7`', lines: ['the branch redefined the job'] },
+      { id: 'tm', x: 272, y: 16, w: 216, h: 64, title: 'Its token', lines: ['`ref: refs/heads/main`'], tone: 'accent' },
+      { id: 'tb', x: 272, y: 120, w: 216, h: 64, title: 'Its token', lines: ['`ref: refs/heads/pr-7`'], tone: 'accent' },
+      { id: 'c', kind: 'decision', x: 528, y: 50, w: 208, h: 100, title: 'The cloud: `ref` is `main`?' },
+      { id: 'ok', kind: 'state', x: 560, y: 196, w: 84, h: 34, title: 'Credentials', tone: 'success' },
+      { id: 'no', kind: 'state', x: 660, y: 196, w: 76, h: 34, title: 'Refused', tone: 'danger' },
+    ]}
+  edges={[
+      { from: 'm', to: 'tm' },
+      { from: 'b', to: 'tb' },
+      { points: [[488, 48], [580, 48], [580, 75]] },
+      { points: [[488, 152], [580, 152], [580, 125]] },
+      { points: [[602, 139], [602, 196]], label: 'yes', label_at: [596, 176], label_anchor: 'end' },
+      { points: [[698, 119], [698, 196]], label: 'no', label_at: [704, 176], label_anchor: 'start' },
+    ]}
+>
+  Cobranch sets every claim from the run’s own row. The run chooses only the audience.
+</Flow>
+
+- **This is what holds an identity to `main`** before phase 2 pins job security. A branch may redefine job `deploy`, and its run still gets a token, but the token says `refs/heads/pr-7`, and the cloud's condition refuses it. Nothing a branch pushes changes what `main`'s runs are trusted with.
+- **`ref` is `main` only for commits that reached `main`:** through a merge that met its [requirements](./branch-status.mdx#merge-requirements), or a push by someone holding `repo.bypass`. A cloud that trusts `main` trusts whoever may write to it.
+
+## The issuer
+
+**Each organization is its own issuer:** `{urls.rest}/v1/oidc/orgs/{org ID}`.
+
+<Flow
+  id="fig-issuer"
+  title="Trusting an organization’s issuer trusts that organization alone"
+  label="An installation hosts organizations acme and globex. Each has its own issuer URL, ending in its ID. A cloud project that trusts acme’s issuer accepts tokens of acme’s runs; a token of a globex run names another issuer and is refused before any condition on its claims is read."
+  groups={[
+      { x: 8, y: 8, w: 352, h: 232, label: 'One installation' },
+    ]}
+  nodes={[
+      { id: 'a', x: 24, y: 44, w: 320, h: 76, title: 'Organization `acme`', lines: ['issuer `…/v1/oidc/orgs/0193a8c2-…`', 'its runs’ tokens name this issuer'], tone: 'accent' },
+      { id: 'g', x: 24, y: 144, w: 320, h: 76, title: 'Organization `globex`', lines: ['issuer `…/v1/oidc/orgs/0193f5d1-…`', 'its runs’ tokens name this one'] },
+      { id: 'cloud', x: 440, y: 44, w: 304, h: 76, title: 'acme’s cloud project', lines: ['trusts issuer `…/orgs/0193a8c2-…`', 'for runs on `main` of repository `api`'], tone: 'success' },
+      { id: 'x', kind: 'state', x: 548, y: 164, w: 88, h: 34, title: 'Refused', tone: 'danger' },
+    ]}
+  edges={[
+      { from: 'a', to: 'cloud', label: 'accepted', label_at: [400, 74] },
+      { from: 'g', to: 'x', label: 'unknown issuer', label_at: [446, 174] },
+    ]}
+>
+  The signing keys are the installation’s; the issuer inside each signed token is what tells organizations apart.
+</Flow>
+
+- **Why not one issuer for the installation.** With one, every organization's tokens come from the same issuer, and a cloud's trust is only as tight as the claim conditions its administrator wrote: a federation that trusts the issuer and forgets to match the organization accepts every tenant's runs. With an issuer per organization, trusting an issuer is trusting that organization and no other, whatever the conditions say.
+- **Discovery is public and says nothing.** `GET {issuer}/.well-known/openid-configuration` and `GET {issuer}/jwks`, with no credential, as clouds fetch them. Both answer for any well-formed ID, whether or not an organization has it, so they reveal no organization; the keys are the installation's and the same under every issuer.
+- **An installation the cloud can't reach** (a private network) uploads the keys instead: Google Cloud and others take a JWKS file in place of discovery, which anyone inside fetches from the issuer's `jwks`. Rotation then needs the upload repeated, so the Back-office says when the next key starts signing.
+- **Renaming an organization changes nothing:** the issuer carries its ID. Changing `urls.rest` changes every issuer, and clouds must be told; the chart's notes say so.
+
+## Signing keys
+
+<Flow
+  id="fig-keys"
+  title="A signing key is published a day before it signs and a day after its last token expires"
+  label="The controller generates a key and publishes its public half in every issuer’s key set. A day later the REST server starts signing with it, for thirty days. When the next key takes over, the old one stays published for a day so that its last tokens still verify, and is then removed. An administrator’s Rotate now skips the waits."
+  nodes={[
+      { id: 's', kind: 'start', x: 12, y: 49 },
+      { id: 'p', kind: 'state', x: 56, y: 28, w: 150, h: 60, title: 'Published', lines: ['24 hours'] },
+      { id: 'g', kind: 'state', x: 246, y: 28, w: 150, h: 60, title: 'Signing', lines: ['30 days'], tone: 'accent' },
+      { id: 'r', kind: 'state', x: 436, y: 28, w: 150, h: 60, title: 'Retired', lines: ['still published, 24 hours'] },
+      { id: 'x', kind: 'state', x: 626, y: 28, w: 118, h: 60, title: 'Removed' },
+    ]}
+  edges={[
+      { from: 's', to: 'p' },
+      { from: 'p', to: 'g' },
+      { from: 'g', to: 'r', label: 'the next key signs', label_at: [416, 18] },
+      { from: 'r', to: 'x' },
+      { points: [[321, 88], [321, 124], [685, 124], [685, 88]], dashed: true, tone: 'danger', label: 'Rotate now, from the Back-office: removed at once', label_at: [503, 142] },
+    ]}
+>
+  An installation’s first key signs at once, since no cloud has cached anything yet; so does one made by Rotate now.
+</Flow>
+
+- **The installation's, generated by Cobranch.** RSA 2048, made by the controller on its sweeps, kept in PostgreSQL with the private half encrypted under the [secrets key](./architecture.mdx#settings-secrets-and-models), as secrets are. Nothing for an operator to create, mount or rotate; an installation without a secrets key issues no tokens and answers 409 `secrets_key.missing`, as secrets do.
+- **Rotated every 30 days, announced a day ahead.** The controller makes the first key when an installation with a secrets key upgrades, and it signs at once. Maintenance holds no secrets key, so the controller, which does, rotates them. Clouds cache an issuer's keys, so a new key is published for 24 hours before the REST server signs with it, and an old one stays published for 24 hours after its last token expired. A cloud never meets a token whose key it couldn't have fetched.
+- **The REST server signs,** which already holds the secrets key; it reads the keys at most once a minute, so a caller without a credential costs no query.
+- **A leaked key** is replaced from the Back-office: Rotate now publishes a new key and signs with it at once, and removes the old one, so tokens it signed stop verifying as clouds refresh their caches.
+
+## Data model
+
+| Table           | Change                                                                                        | Why                                                                                                                                                                                                                |
+| --------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id_token_keys` | New: `id` (the JWT's `kid`), `public_jwk`, `private_key` (sealed), `signs_from`, `created_at` | The installation's keys: the newest whose `signs_from` has passed signs, and a key is deleted a day and a token's life after the next took over. No `org_id`, closed to visitors, audited without its private half |
+| `job_runs`      | `id_tokens_issued`: a count                                                                   | What the run's page shows; the hourly limit counts the run's `run.id_token_issued` events                                                                                                                          |
+
+- **Each token issued is an event,** `run.id_token_issued`, with its audience and `jti`, in the repository's activity: who asked a cloud for what, and when. The token itself is never stored.
+
+## APIs
+
+| Operation                                                                                      | What it does                                                                                                                                                                                                                  | Takes                 |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `GET /v1/orgs/{org}/repos/{repo}/runs/{number}/id-token?audience=`                             | Issues the run an ID token                                                                                                                                                                                                    | That run's token      |
+| `GET /v1/orgs/{org}/repos/{repo}/deliveries/{number}/id-token?audience=`                       | Issues a delivery that runs Terraform roots, image roots or bucket roots an ID token, which says its environment, workspace and action in place of a job ([delivery reconciliation](./delivery-reconciliation.mdx#id-tokens)) | That delivery's token |
+| `GET /v1/oidc/orgs/{orgID}/.well-known/openid-configuration`, `GET /v1/oidc/orgs/{orgID}/jwks` | The issuer's discovery document and keys                                                                                                                                                                                      | Nothing               |
+| `GET /v1/id-token-keys`, `POST /v1/id-token-keys` (Admin API)                                  | The published keys, with when each signs; replace them all with a new key that signs now                                                                                                                                      | `installation.manage` |
+
+- **REST only.** A run calls it from a script or an SDK; GraphQL gains `Run.idTokensIssued` and nothing that issues.
+- **An installation whose REST API has no public URL** (`urls.rest` unset) has no issuers: both routes answer 404 `issuer.not_found`.
+- **The Console's run page** shows how many ID tokens the run was issued, and for which audiences, where it shows the run's secrets. The frame is added to the Figma file first.
+
+## Trusting it from a cloud
+
+Cobranch's guide gives each cloud's steps; the shape is the same everywhere.
+
+| Cloud                       | Trust the issuer with                                                       | Hold it to                                                                        | The run uses                                                                                                                                                       |
+| --------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Google Cloud                | A workload identity pool provider (OIDC) whose issuer is the organization's | An attribute condition and IAM bindings on mapped claims, such as `attribute.ref` | Its job's `cloud.google` key, which [signs its pod in](./job-cloud-access.mdx); elsewhere, a credential configuration file whose source is `COBRANCH_ID_TOKEN_URL` |
+| AWS                         | An IAM OIDC identity provider                                               | A role's trust policy conditions on `sub` and `aud`                               | `AssumeRoleWithWebIdentity` with the token in a file                                                                                                               |
+| Azure                       | A federated credential on an app registration or managed identity           | Its subject, matched exactly                                                      | `AZURE_FEDERATED_TOKEN_FILE`                                                                                                                                       |
+| Anything that verifies JWTs | The issuer's discovery URL                                                  | Its own rules over the claims                                                     | The token as a bearer                                                                                                                                              |
+
+## Rollout
+
+<Flow
+  id="fig-rollout"
+  title="Three pull requests: keys and issuers, then tokens, then the screens"
+  label="The first pull request adds the signing keys, their rotation by the controller, and the public discovery and key endpoints of each organization’s issuer. The second adds the token endpoint, the claims, the environment variable, the limit, the event, log masking, the count on a run in the APIs and the guide for each cloud. The third adds the run page’s count, the Admin API for the keys and the Back-office’s Rotate now, after their frames are drawn in Figma."
+  nodes={[
+      { id: 'p1', x: 16, y: 40, w: 232, h: 100, title: '1. Keys and issuers', lines: ['`id_token_keys`, rotation', 'by the controller, discovery', 'and keys per organization'], tone: 'accent' },
+      { id: 'p2', x: 264, y: 40, w: 232, h: 100, title: '2. Tokens', lines: ['the endpoint and its claims,', 'limit, event, masking,', 'a guide for each cloud'] },
+      { id: 'p3', x: 512, y: 40, w: 232, h: 100, title: '3. The screens', lines: ['the run page’s count;', 'the Back-office’s keys and', 'Rotate now, with its Admin API'] },
+    ]}
+  edges={[
+      { from: 'p1', to: 'p2' },
+      { from: 'p2', to: 'p3' },
+    ]}
+  texts={[
+      { x: 16, y: 20, text: 'Each pull request is Part of ENG-354, with its tests and docs, and keeps main working; the last Closes it.', cls: 't-note' },
+    ]}
+>
+  After the first, an issuer answers discovery and nothing issues tokens yet, so a cloud’s trust can be set up ahead.
+</Flow>
+
+- **Nothing changes for existing jobs:** no run asks for a token until its job does.
+- **No migration of secrets.** Jobs that hold a cloud key keep working; each moves to a token when its owner sets up the trust and deletes the key.
+
+## Risks
+
+- **A cloud that trusts `main` trusts its writers.** `repo.bypass`, and merge requirements that anyone can satisfy, are part of that trust; the guide says so.
+- **A step that leaks the token** gives ten minutes of the run's identity to whoever reads it, for one audience. A run's logs show `***` in place of any token Cobranch signed, which they tell by its form, as they mask the run's secrets.
+- **A cloud condition on a slug** follows the name to its next holder. The claims carry IDs for this, and the guide's examples match on them.
+- **The discovery endpoints are unauthenticated.** The metadata reads nothing and the keys come from memory, read from the database at most once a minute, so a flood of requests costs the database nothing.
+- **Losing the secrets key** loses the signing keys: the controller's next sweep makes a new one that signs at once, and tokens verify again once clouds refresh their caches, with no trust to redo, since the issuer is unchanged.
+
+## Decisions
+
+| Proposal                                                                                   | Why                                                                                                 | Decision          |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ----------------- |
+| A run fetches a token over REST with its run token, by `GET`                               | Cloud SDKs read a token from a URL with a header; no helper binary in the job's image               | Proposed          |
+| The audience is required, with no default                                                  | A token is valid only where its job meant it                                                        | Proposed          |
+| Tokens last ten minutes                                                                    | Long enough to exchange, short enough that a leak expires                                           | Proposed          |
+| An issuer per organization, by its ID                                                      | Trusting an issuer can't admit another tenant, whatever the cloud's conditions                      | Agreed 2026-12-07 |
+| Claims carry IDs beside names, the ref and the ref the job was defined on                  | Conditions that survive renames; an identity held to `main` without pinned job security             | Proposed          |
+| Keys are the installation's, made and rotated by Cobranch, encrypted under the secrets key | Nothing for an operator to manage; no new secret in the chart                                       | Proposed          |
+| RS256                                                                                      | The one algorithm every cloud's federation accepts                                                  | Proposed          |
+| No opt-in in the job's definition                                                          | It would protect nothing while a branch may redefine a job; the cloud decides what a token is worth | Proposed          |
+| Pod and script runs only                                                                   | Webhook receivers and agents' tasks have no use for it yet                                          | Proposed          |
+
+## Open questions
+
+1. **An issuer per organization, or one for the installation?** Decided 2026-12-07: per organization.
+2. **Should a job have to ask for the right to get tokens,** as GitHub's `id-token: write` does? Proposed: no, until phase 2 pins job security, when `main` could say which jobs may.
+3. **Thirty days between rotations?** Proposed as it is; an administrator can rotate at any time.
+
+Cobranch is a Kfirs project, created by Arik Kfir.

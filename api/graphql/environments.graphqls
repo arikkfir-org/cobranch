@@ -1,6 +1,6 @@
 # A repository's environments: a target of main's /cobranch.yaml and a live branch it delivers, with the deliveries that
 # pushes and members queue for each, and what a member does to them
-# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "The Console and APIs").
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "The Console and APIs").
 
 extend type Repository {
   "The repository's environments, by target and then branch, each with its newest delivery; takes repo.read."
@@ -9,6 +9,10 @@ extend type Repository {
   environment(id: ID!): Environment @visitor
   "One of the repository's deliveries by number: null unless it is there; takes repo.read."
   delivery(number: Int!): Delivery @visitor
+  "The roots one of the repository's deliveries runs, each in a pod of its own, in the order it planned them: null unless the delivery is there, empty before it planned them, and to a visitor, since a root's reason says what its command, or the target's cluster, answered; takes repo.read."
+  deliveryRoots(number: Int!): [DeliveryRoot!] @visitor
+  "The logs of one of the repository's deliveries' roots, by root in the order the delivery planned them, each root's preparation first and its own container last, with the values the delivery masks hidden and the escape sequences a terminal reads as the command wrote them: as the controller kept them once the root ended, from its pod while it runs, when they are live and grow, each held to lineCount lines from fromLine, counted from 1, or to its last lineCount lines without fromLine, or to every line from fromLine without lineCount. Null unless the delivery is there; empty for one whose roots started no pod, and to a visitor; takes repo.read."
+  deliveryLogs(number: Int!, fromLine: Int, lineCount: Int): [DeliveryLog!] @visitor
   "A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read."
   archivedBranchDeliveries(id: ID!, first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage @visitor
   "The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read."
@@ -21,11 +25,11 @@ extend type Branch {
 }
 
 extend type Mutation {
-  "Queues a delivery of the head of one of the repository's environments' branch for the viewer, superseding its deliveries that haven't started applying, and answers it; takes delivery.run. A paused environment is refused (CONFLICT, environment.paused)."
+  "Queues a delivery of the head of one of the repository's environments' branch, or of the tag an environment of tags was last given, for the viewer, superseding its deliveries that haven't started applying, and answers it; takes delivery.run. A paused environment is refused (CONFLICT, environment.paused)."
   redeliver(repositoryID: ID!, environmentID: ID!): Delivery!
   "Pauses one of the repository's environments for the viewer, which then takes no delivery until resumed, cancelling those that haven't started applying, and answers it as it now is; takes delivery.run. A paused one is refused (CONFLICT, environment.paused)."
   pauseEnvironment(repositoryID: ID!, environmentID: ID!): Environment!
-  "Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head, and answers it as it now is; takes delivery.run. One that isn't paused is refused (CONFLICT, environment.not_paused)."
+  "Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head, or of the tag it was last given, and answers it as it now is; takes delivery.run. One that isn't paused is refused (CONFLICT, environment.not_paused)."
   resumeEnvironment(repositoryID: ID!, environmentID: ID!): Environment!
   "Queues one of the repository's deliveries that waits for a member, its tip pushed from outside the organization, for the viewer, and answers it as it now is; takes delivery.run. One that doesn't wait is refused (CONFLICT, delivery.not_waiting)."
   startDelivery(repositoryID: ID!, number: Int!): Delivery!
@@ -36,8 +40,10 @@ type Environment {
   id: ID!
   "The target's principal, named as the target."
   target: PrincipalRef!
-  "The branch's short name."
-  branch: String!
+  "The branch's short name; null for an environment that delivers tags, which has no branch."
+  branch: String
+  "The tag an environment that delivers tags was last given, which its next delivery runs; null for a branch's environment. An environment has exactly one of branch and tag."
+  tag: String
   "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private."
   clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
@@ -45,18 +51,32 @@ type Environment {
   namespace: String!
   "Where it answers, its target's url in the default branch's /cobranch.yaml with its variables expanded; null when the target has none."
   url: String
-  "The roots its branch's head renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned."
+  "The roots its branch's head, or the commit of its tag, renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned."
   renders: [Render!]!
   "What it holds, in the order its last apply applied it, each with its health as last read."
   objects: [EnvironmentObject!]! @visitor
+  "The Helm releases it holds, by namespace and name, each as the delivery that last installed or upgraded it recorded it; empty to a visitor, since a chart's notes may print what its values hold."
+  releases: [EnvironmentRelease!]! @visitor
   "The commit of its last successful delivery; null before one."
   revision: String
   "When a delivery last succeeded; null before one."
   syncedAt: Time
   sync: EnvironmentSync!
+  "Where its reconciliation stands."
+  state: EnvironmentState!
+  "Why its last delivery failed, while it is in drift after a failure or in error; null otherwise, and to a visitor."
+  failureReason: String
+  "When the controller tries its failed delivery again; null unless one waits for its next try."
+  retryAt: Time
+  "When the controller last compared its cluster with its render, or delivered to it; null before either."
+  observedAt: Time
   health: EnvironmentHealth!
   "A paused environment takes no delivery until resumed."
   paused: Boolean!
+  "Whether it is in dry mode, as its target's dryRun in the default branch's /cobranch.yaml last had it: its deliveries observe its roots and apply nothing."
+  dryRun: Boolean!
+  "The merge queue's candidate it delivers; null for any other environment."
+  candidate: CandidateRef
   "Its newest delivery; null before one."
   latestDelivery: Delivery
   "A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100."
@@ -69,8 +89,20 @@ type Environment {
 "A root a delivery renders."
 type Render {
   kind: RenderKind!
-  "The directory, relative to the repository, with its variables expanded."
+  "The directory, relative to the repository, with its variables expanded. Empty for a Helm root whose chart isn't the commit's."
   path: String!
+  "The chart a Helm root installs when it isn't the commit's, but a chart repository's or an OCI registry's."
+  chart: RenderChart
+}
+
+"A chart of a chart repository or an OCI registry that a Helm root installs."
+type RenderChart {
+  "The chart's name in its chart repository, or its oci:// address in a registry."
+  name: String!
+  "The chart repository's https:// address. Null for a registry's chart, whose address names its registry."
+  repository: String
+  "The chart's version as the file names it: an exact version, or a range of versions that Helm resolves to the newest it admits."
+  version: String!
 }
 
 "How a root renders."
@@ -101,13 +133,40 @@ type EnvironmentObject {
   createdAt: Time
   "The number of the delivery whose apply recorded it; null once that delivery is gone."
   delivery: Int
+  "The name of the root whose apply last held it, * for the one root of a delivery to a target that lists none; null for one applied before roots applied apart."
+  root: String
+}
+
+"A Helm release an environment holds, as the delivery that last installed or upgraded it recorded it."
+type EnvironmentRelease {
+  name: String!
+  "The namespace Helm keeps it in."
+  namespace: String!
+  "The root of /cobranch.yaml that delivers it."
+  root: String!
+  "The revision the delivery made or found deployed."
+  revision: Int!
+  "Helm's status of that revision, such as deployed; empty for a release recorded before deliveries reported it."
+  status: String!
+  "The name of the chart that revision was made from; null for a release recorded before deliveries reported it."
+  chart: String
+  "The version of that chart."
+  chartVersion: String
+  "What Helm rendered from that chart's NOTES.txt for the revision; null when empty."
+  notes: String
+  "The number of the delivery that recorded it; null once that delivery is gone."
+  delivery: Int
 }
 
 "A target the default branch's /cobranch.yaml declares under delivery. Its namespace and url keep their variables."
 type DeliveryTarget {
   name: String!
-  "The branch patterns it delivers."
+  "The branch patterns it delivers; empty for a target that delivers tags."
   branches: [String!]!
+  "The tag patterns it delivers, to its one environment; empty for a target that delivers branches."
+  tags: [String!]!
+  "The branch that must reach a tag's commit for the target to deliver the tag; null when any tag's commit is delivered."
+  reachableFrom: String
   "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private."
   clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
@@ -117,11 +176,23 @@ type DeliveryTarget {
   url: String
 }
 
-"Whether an environment's cluster holds its branch's newest commit."
+"Whether an environment's cluster holds its branch's newest commit, or its tag's."
 enum EnvironmentSync {
   SYNCED
   "A newer commit waits, or its last delivery failed."
   OUT_OF_SYNC
+}
+
+"Where an environment's reconciliation stands."
+enum EnvironmentState {
+  "Its cluster holds its branch's newest commit, or its tag's, as rendered."
+  SYNC
+  "A newer commit waits, its cluster differs from the render, or a failed delivery waits for its next try."
+  DRIFT
+  "Its deliveries failed until the controller gave up: only a new commit or a redelivery tries again."
+  ERROR
+  "It takes no delivery until resumed."
+  PAUSED
 }
 
 "The worst of an environment's objects' health."
@@ -151,8 +222,10 @@ type Delivery {
   environmentID: ID!
   "Its environment's target's name."
   target: String!
-  "Its environment's branch."
-  branch: String!
+  "Its environment's branch; null for a delivery of a tag."
+  branch: String
+  "The tag it delivers, for an environment that delivers tags; null for a branch's delivery. A delivery has exactly one of branch and tag."
+  tag: String
   kind: DeliveryKind!
   "The commit it delivers; null for a teardown."
   sha: String
@@ -162,8 +235,12 @@ type Delivery {
   "The push that queued it; null for any other."
   push: ID
   state: DeliveryState!
-  "Why it waits, failed or was cancelled; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
+  "Why it waits, failed or was cancelled; while it renders, what its roots are doing where that isn't rendering, such as publishing files or copying images; and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
   reason: String!
+  "Its start, which the controller tried and failed, and tries again, while the delivery is queued; null without one, once it starts, and to a visitor."
+  startProblem: StartProblem
+  "Whether it observes its roots and applies nothing, as its environment's dry mode had it when it started."
+  dryRun: Boolean!
   "Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited."
   startedBy: PrincipalRef
   queuedAt: Time!
@@ -173,11 +250,161 @@ type Delivery {
   version: Int!
 }
 
+"One of the roots a delivery runs, each in a pod of its own: a root of its commit's /cobranch.yaml; or, after them, a root of the environment's that the delivery didn't run but pruned the objects of, as its commit dropped it or its render no longer holds it, a KUBERNETES root that SUCCEEDED without starting."
+type DeliveryRoot {
+  "Its name in /cobranch.yaml; * for the one root of a delivery to a target that lists none."
+  name: String!
+  kind: DeliveryRootKind!
+  "The names of the roots that must succeed before it starts."
+  dependsOn: [String!]!
+  state: DeliveryRootState!
+  "Why it failed or was skipped, or what it waits for; empty otherwise."
+  reason: String!
+  "Its start, which the controller tried and failed, and tries again, while the root waits, or its pod, which the cluster hasn't started, while it runs; null without one."
+  startProblem: StartProblem
+  startedAt: Time
+  endedAt: Time
+  "A Helm root's release; null for another root."
+  release: DeliveryRootRelease
+  "The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last, or those a Helm root's uninstall, or a teardown's Kubernetes root, deleted; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing."
+  objects: [DeliveryRootObject!]!
+}
+
+"An object one of a delivery's roots touched, and what its apply did to it."
+type DeliveryRootObject {
+  "Its API group; empty for the core group."
+  group: String!
+  version: String!
+  kind: String!
+  "Its namespace; empty for an object of the cluster's."
+  namespace: String!
+  name: String!
+  action: DeliveryObjectAction!
+}
+
+"What a delivery's apply did to an object. A Kubernetes root's apply says what the cluster answered; a Helm root's compares its release's manifest with the revision before, as Helm applies every object of a revision."
+enum DeliveryObjectAction {
+  "It made it."
+  CREATED
+  "It changed it."
+  CONFIGURED
+  "It found it as the render holds it."
+  UNCHANGED
+  "It deleted it, or found it gone, once the render held it no longer, Helm uninstalled its release or the environment was torn down."
+  PRUNED
+}
+
+"The Helm release a Helm root installs, upgrades or uninstalls, with what its pod reported of it once Helm was done. Before its pod reports, and when it ended without reporting, it has only its name, namespace and uninstalled."
+type DeliveryRootRelease {
+  name: String!
+  "The namespace Helm keeps it in."
+  namespace: String!
+  "Whether the delivery uninstalls it, as its commit no longer declares the root."
+  uninstalled: Boolean!
+  "The revision Helm reached, or for an uninstall or a dry run the one it was at; null when there is none."
+  revision: Int
+  "Helm's status of that revision, such as deployed, failed or uninstalled."
+  status: String
+  "The name of the chart that revision was made from."
+  chart: String
+  "The version of that chart."
+  chartVersion: String
+  "What Helm rendered from that chart's NOTES.txt for the revision, as Helm stores it with the revision; null when empty."
+  notes: String
+  "What a dry run found an install, upgrade or uninstall would change; empty when nothing."
+  changes: [String!]!
+}
+
+"What runs a root."
+enum DeliveryRootKind {
+  "Terraform, in the root's directory."
+  TERRAFORM
+  "A render of Kubernetes manifests."
+  KUBERNETES
+  "Helm, which installs the root's chart as a release."
+  HELM
+  "A copy of an image to the environment's registry."
+  IMAGE
+  "An upload of an artifact's files to the environment's bucket."
+  BUCKET
+}
+
+"Where a delivery's root stands."
+enum DeliveryRootState {
+  "It waits for the roots it depends on, or for room."
+  WAITING
+  RUNNING
+  "A Kubernetes root whose render is in is applied."
+  APPLYING
+  SUCCEEDED
+  FAILED
+  "A root it depends on didn't succeed."
+  SKIPPED
+}
+
+"The log of one container of a delivery's root's pod, with the values the delivery masks hidden and the escape sequences a terminal reads as the command wrote them."
+type DeliveryLog {
+  "The root's name."
+  root: String!
+  container: String!
+  "The log, its bytes that aren't UTF-8 replaced."
+  text: String!
+  "Whether it was read from the running pod, and grows until the root ends."
+  live: Boolean!
+}
+
+extend type Subscription {
+  """
+  Streams one of the repository's deliveries while it runs; takes repo.read. Event STATE holds the delivery: the
+  subscription sends it at once, and again each time the delivery changes. Event ROOTS holds the delivery's roots, as
+  Repository.deliveryRoots answers them: at once, and again each time a root changes. Event LINES holds new lines of
+  one log of one root, at most every tenth of a second for each log, with a cursor that counts the lines sent of each
+  log. A root that ended before the stream followed it sends the lines kept of its logs, past the cursor. Event END
+  holds the delivery as it ended, and the subscription ends after it. A delivery that already ended sends STATE and END
+  at once: read its logs with Repository.deliveryLogs. A visitor gets STATE and END alone. To carry on after an end
+  that came too soon, subscribe again after the last LINES event's cursor: the lines it counts are skipped. A caller
+  holds 10 streams open at most (RATE_LIMITED, log_stream.limit). Over WebSocket (graphql-transport-ws).
+  """
+  deliveryLog(repositoryID: ID!, number: Int!, after: String): DeliveryLogEvent! @visitor
+}
+
+"One event of a delivery's stream (Subscription.deliveryLog)."
+type DeliveryLogEvent {
+  kind: DeliveryLogEventKind!
+  "The delivery as it stands, in STATE, or as it ended, in END."
+  delivery: Delivery
+  "The delivery's roots, in ROOTS."
+  roots: [DeliveryRoot!]
+  "New lines of one log of one of the delivery's roots, in LINES."
+  lines: DeliveryLogLines
+  "In LINES: the lines sent of each log, this event's included, such as network/cobranch-checkout:14,network/terraform:120."
+  cursor: String
+}
+
+"What one event of a delivery's stream holds."
+enum DeliveryLogEventKind {
+  STATE
+  ROOTS
+  LINES
+  END
+}
+
+"New lines of one log of a delivery's root, with the values the delivery masks hidden."
+type DeliveryLogLines {
+  "The root's name."
+  root: String!
+  container: String!
+  "The number of the first of lines in the log, counted from 1."
+  fromLine: Int!
+  "The new lines, each whole and without its newline, their bytes that aren't UTF-8 replaced."
+  lines: [String!]!
+}
+
 "What a delivery does."
 enum DeliveryKind {
   "Render a commit and apply it."
   DELIVER
-  "Apply the last render again."
+  "Apply the last render again, once the cluster drifted from it."
   RESYNC
   "Delete what the environment holds."
   TEARDOWN
@@ -188,8 +415,12 @@ enum DeliveryTrigger {
   PUSH
   REDELIVER
   RESUME
-  "The controller's own: it resyncs each environment every while, and tears down one whose branch is gone."
+  "The controller's own: the teardown of an environment whose branch or target is gone."
   SCHEDULE
+  "The controller's own: it found the environment's cluster differing from its render."
+  DRIFT
+  "The controller's own: the next try of a failed delivery."
+  RETRY
 }
 
 "Where a delivery stands."

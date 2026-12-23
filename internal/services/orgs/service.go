@@ -35,8 +35,11 @@ type Store interface {
 	SetVisibility(ctx context.Context, actor, orgID uuid.UUID, visibility Visibility, version int64) (int64, error)
 	// PublicAccess reads what the installation allows of public access.
 	PublicAccess(ctx context.Context) (PublicAccess, error)
-	// OrganizationsOf lists the organizations user belongs to, by name.
-	OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]Organization, error)
+	// OrganizationsOf lists the organizations a principal belongs to, by name: a user's memberships, and the one
+	// that owns a principal of an organization's, such as an API key.
+	OrganizationsOf(ctx context.Context, principalID uuid.UUID) ([]Organization, error)
+	// PrincipalNamed finds the person or the agent that holds username, wherever it belongs, or ErrNotFound.
+	PrincipalNamed(ctx context.Context, username string) (auth.Principal, error)
 	// CreatedCount counts the organizations the user created for themselves, those that still exist.
 	CreatedCount(ctx context.Context, userID uuid.UUID) (int64, error)
 	// Members lists the organization's members with the roles they hold there, by display name.
@@ -93,6 +96,8 @@ type Store interface {
 	RevokeRole(ctx context.Context, actor uuid.UUID, orgID, userID, roleID uuid.UUID) error
 	// APIKeys lists the organization's API keys with their roles and secrets, by name.
 	APIKeys(ctx context.Context, orgID uuid.UUID) ([]APIKey, error)
+	// ConnectedApps lists the apps that act in the organization as its members, newest first.
+	ConnectedApps(ctx context.Context, orgID uuid.UUID) ([]ConnectedApp, error)
 	// APIKey finds one of the organization's API keys with its roles and secrets, or ErrNotFound.
 	APIKey(ctx context.Context, orgID, id uuid.UUID) (APIKey, error)
 	// CreateAPIKey makes the key's principal, grants it key.Roles at the organization, records its first secret
@@ -443,7 +448,8 @@ func (s *Service) customRole(ctx context.Context, orgID, roleID uuid.UUID) (Role
 }
 
 // UpdateRole redefines one of the organization's own roles, and with it every grant of it; it takes
-// org.grants.manage and every permission the role listed or lists.
+// org.grants.manage and every permission the role listed or lists. An edit that would leave an agent without a role
+// at the organization that reads it is refused (ErrAgentSeesOrganization).
 func (s *Service) UpdateRole(ctx context.Context, v Viewer, orgID, roleID uuid.UUID, in RoleInput) (Role, error) {
 	_, permissions, err := s.require(ctx, v, orgID, PermGrantsManage)
 	if err != nil {
@@ -648,7 +654,7 @@ func (s *Service) pendingInvitation(ctx context.Context, id uuid.UUID) (Invitati
 	return inv, nil
 }
 
-// MyInvitations lists the pending invitations to v's verified emails.
+// MyInvitations lists the pending invitations to v's verified emails, from the organizations the request may act in.
 func (s *Service) MyInvitations(ctx context.Context, v Viewer) ([]Invitation, error) {
 	emails := verifiedEmails(v)
 	if len(emails) == 0 {
@@ -658,16 +664,17 @@ func (s *Service) MyInvitations(ctx context.Context, v Viewer) ([]Invitation, er
 	if err != nil {
 		return nil, fmt.Errorf("listing the invitations: %w", err)
 	}
-	return invitations, nil
+	return slices.DeleteFunc(invitations, func(inv Invitation) bool { return !auth.ActsIn(ctx, v.ID, inv.OrgID) }), nil
 }
 
-// myInvitation finds pending invitation id if it names one of v's verified emails; ErrNotFound otherwise.
+// myInvitation finds pending invitation id if it names one of v's verified emails, from an organization the request
+// may act in; ErrNotFound otherwise.
 func (s *Service) myInvitation(ctx context.Context, v Viewer, id uuid.UUID) (Invitation, error) {
 	inv, err := s.pendingInvitation(ctx, id)
 	if err != nil {
 		return Invitation{}, err
 	}
-	if !slices.Contains(verifiedEmails(v), inv.Email) {
+	if !slices.Contains(verifiedEmails(v), inv.Email) || !auth.ActsIn(ctx, v.ID, inv.OrgID) {
 		return Invitation{}, ErrNotFound
 	}
 	return inv, nil
@@ -715,13 +722,13 @@ func (s *Service) DeclineInvitation(ctx context.Context, v Viewer, id uuid.UUID)
 }
 
 // RequestToJoin asks to join the organization slug names, with a note for its managers. An organization that takes
-// no join requests answers like one that doesn't exist.
+// no join requests, or that the request may not act in, answers like one that doesn't exist.
 func (s *Service) RequestToJoin(ctx context.Context, v Viewer, slug, note string) (JoinRequest, error) {
 	org, err := s.store.BySlug(ctx, slug)
 	if err != nil {
 		return JoinRequest{}, wrap("finding the organization", err)
 	}
-	if !org.AcceptsJoinRequests {
+	if !org.AcceptsJoinRequests || !auth.ActsIn(ctx, v.ID, org.ID) {
 		return JoinRequest{}, ErrNotFound
 	}
 	if _, err := s.store.Member(ctx, org.ID, v.ID); err == nil {
@@ -739,20 +746,20 @@ func (s *Service) RequestToJoin(ctx context.Context, v Viewer, slug, note string
 	}
 	now := s.now()
 	req := JoinRequest{ID: id, OrgID: org.ID, OrgSlug: org.Slug, OrgName: org.Name, UserID: v.ID, UserName: v.DisplayName,
-		Note: note, State: StatePending, CreatedAt: now, ExpiresAt: now.Add(JoinRequestLifetime)}
+		UserUsername: v.Username, Note: note, State: StatePending, CreatedAt: now, ExpiresAt: now.Add(JoinRequestLifetime)}
 	if err := s.store.Request(ctx, v.ID, req); err != nil {
 		return JoinRequest{}, wrap("recording the request", err)
 	}
 	return req, nil
 }
 
-// MyJoinRequests lists v's pending requests.
+// MyJoinRequests lists v's pending requests to the organizations the request may act in.
 func (s *Service) MyJoinRequests(ctx context.Context, v Viewer) ([]JoinRequest, error) {
 	requests, err := s.store.JoinRequestsOf(ctx, v.ID, s.now())
 	if err != nil {
 		return nil, fmt.Errorf("listing the requests: %w", err)
 	}
-	return requests, nil
+	return slices.DeleteFunc(requests, func(req JoinRequest) bool { return !auth.ActsIn(ctx, v.ID, req.OrgID) }), nil
 }
 
 // JoinRequests lists the organization's pending requests; it takes org.members.manage.
@@ -874,6 +881,19 @@ func (s *Service) APIKeys(ctx context.Context, v Viewer, orgID uuid.UUID) ([]API
 		return nil, fmt.Errorf("listing the API keys: %w", err)
 	}
 	return keys, nil
+}
+
+// ConnectedApps lists the apps that act in the organization as its members, who let them, newest first; it takes
+// org.principals.manage, as its API keys do. Only the member who let an app in ends its access, from their account.
+func (s *Service) ConnectedApps(ctx context.Context, v Viewer, orgID uuid.UUID) ([]ConnectedApp, error) {
+	if _, _, err := s.require(ctx, v, orgID, PermPrincipalsManage); err != nil {
+		return nil, err
+	}
+	apps, err := s.store.ConnectedApps(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the connected apps: %w", err)
+	}
+	return apps, nil
 }
 
 // apiKeyRoles finds the roles a key will hold, each an organization role the viewer, holding held, may grant: the
@@ -1053,7 +1073,7 @@ func wrap(what string, err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrSlugTaken), errors.Is(err, ErrInvited), errors.Is(err, ErrRequested),
 		errors.Is(err, ErrAlreadyMember), errors.Is(err, ErrLastOwner), errors.Is(err, ErrRoleNameTaken),
-		errors.Is(err, ErrRoleInUse), errors.Is(err, ErrGranted), errors.Is(err, ErrTwoSecrets), errors.Is(err, ErrChanged):
+		errors.Is(err, ErrRoleInUse), errors.Is(err, ErrGranted), errors.Is(err, ErrAgentSeesOrganization), errors.Is(err, ErrTwoSecrets), errors.Is(err, ErrChanged):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)

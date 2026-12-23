@@ -1,5 +1,5 @@
 # Cobranch's GraphQL schema, written first: internal/adapters/graphql generates its resolvers' types from it. It is the
-# Console's surface (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/architecture.md, "API conventions").
+# Console's surface (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/architecture.mdx, "API conventions").
 
 "An instant, as RFC 3339."
 scalar Time
@@ -12,6 +12,10 @@ type Query {
   version: String!
   "Who the request's credential signs in, or null for Anonymous."
   viewer: User
+  "Whether a person or an agent holds a username, without saying who, for a person picking one as they type it; takes signing in. A username compares in lower case: one of the wrong shape is refused (BAD_USER_INPUT, username.invalid), and so is one nobody is given (BAD_USER_INPUT, username.reserved)."
+  usernameCheck(username: String!): UsernameCheck!
+  "Who holds a username, as its address in the Console shows them (/@username), with the organizations it belongs to that the viewer reads; takes signing in. The viewer finds themselves, and the people and agents of the organizations where they hold org.read; anyone else is NOT_FOUND, as a username nobody holds is, so nobody learns of a person or an agent outside their organizations."
+  principal(username: String!): Profile!
 }
 
 type Mutation {
@@ -21,24 +25,66 @@ type Mutation {
   createPersonalToken(input: PersonalTokenInput!): PersonalTokenCreated!
   "Revokes one of the viewer's personal tokens; the next request with it fails. False when the viewer has no such token."
   revokePersonalToken(id: ID!): Boolean!
+  "Ends the access the viewer gave an app; its tokens stop working at once. An app's own token ends none (FORBIDDEN, app.forbidden): an app ends its own access by revoking its token. False when the viewer gave no such app access."
+  endConnectedApp(id: ID!): Boolean!
   "Adds an SSH key that acts as the viewer over SSH, as their session would; only from a session, never from a token or an API key."
   addSSHKey(input: SSHKeyInput!): SSHKey!
   "Deletes one of the viewer's SSH keys; the next connection with it fails; only from a session, never from a token or an API key. False when the viewer has no such key."
   deleteSSHKey(id: ID!): Boolean!
   "Changes the viewer's preferences input names and answers them as they now are; only a person has them, never an agent, a job or an API key (FORBIDDEN, preferences.people_only). With expectedVersion, 0 before the first change, preferences at another version are refused (CONFLICT, precondition.failed)."
   updatePreferences(input: PreferencesPatch!, expectedVersion: Int): Preferences!
+  "Changes the viewer's username, which frees their old one at once for anyone to take; only a person changes theirs here, an agent's with updateAgent (FORBIDDEN otherwise). One another person or agent holds is refused (CONFLICT, username.taken); with expectedVersion, so is a viewer at another version (CONFLICT, precondition.failed)."
+  changeUsername(username: String!, expectedVersion: Int): User!
+}
+
+"A person or an agent as a username's address shows them (Query.principal)."
+type Profile {
+  id: ID!
+  "USER for a person, AGENT for an agent."
+  kind: ProfileKind!
+  "The username, in lower case."
+  username: String!
+  displayName: String!
+  "The organizations it belongs to where the viewer holds org.read, by name: a person's memberships, and the one an agent works for. Empty only for the viewer's own address, when they belong to none."
+  organizations: [ProfileOrganization!]!
+}
+
+enum ProfileKind {
+  USER
+  AGENT
+}
+
+"An organization a profile's person or agent belongs to."
+type ProfileOrganization {
+  id: ID!
+  slug: String!
+  name: String!
+}
+
+"Whether a username is taken."
+type UsernameCheck {
+  "The username as it compares, in lower case."
+  username: String!
+  "Whether a person or an agent holds it, the caller included."
+  taken: Boolean!
 }
 
 "A person: a principal of kind user."
 type User {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other credential."
+  username: String
+  "Counts the user's changes from 1."
+  version: Int!
   "The emails the user holds; the sign-up's verified one today, several later."
   emails: [Email!]!
   "The user's live sessions, newest first."
   sessions: [Session!]!
   "The user's personal tokens that are not revoked, expired ones included, newest first."
   personalTokens: [PersonalToken!]!
+  "The apps the user let act as them through OAuth, newest first."
+  connectedApps: [ConnectedApp!]!
   "The user's SSH keys, newest first."
   sshKeys: [SSHKey!]!
   "How Cobranch looks to the user, wherever they sign in: the defaults, at version 0, until they first change one."
@@ -94,6 +140,42 @@ type PersonalToken {
   "When the token stops working."
   expiresAt: Time!
   lastUsedAt: Time
+}
+
+"An app a person let act as them through OAuth, as its client document names it."
+type App {
+  "The URL of the app's client document, which is its client ID."
+  id: String!
+  "The name its client document gave it."
+  name: String!
+}
+
+"An app a person let act as them through OAuth: what it may do, where, when they approved it and when it last acted."
+type ConnectedApp {
+  "The person's grant to the app."
+  id: ID!
+  app: App!
+  "Where the app has the person sent back after they approve it; a loopback address for an app on their own computer."
+  redirectURI: String!
+  access: ConnectedAppAccess!
+  "The organizations the app acts in, when the person picked them; null for every organization of theirs. An organization's list names only that organization."
+  organizationIDs: [ID!]
+  "The person who let the app in; null in their own list."
+  person: Actor
+  "When the person approved the app."
+  createdAt: Time!
+  "When the app last acted, to within a minute; null until it first does."
+  lastUsedAt: Time
+}
+
+"What a person let an app do as them."
+enum ConnectedAppAccess {
+  "Read alone."
+  READ
+  "Read and write."
+  WRITE
+  "Read, write and run the installation, which only an administrator gives."
+  ADMINISTER
 }
 
 "What makes a personal token."
@@ -266,6 +348,8 @@ type Organization {
   roles: [Role!]!
   "The API keys, with their roles and secrets, by name; takes org.principals.manage."
   apiKeys: [APIKey!]!
+  "The apps that act here as its members, who let them, newest first, each with its member; takes org.principals.manage. Only the member who let an app in ends its access, from their account."
+  connectedApps: [ConnectedApp!]!
 }
 
 "An API key: a principal of the organization that a script acts as, with the roles it holds there and its secrets."
@@ -349,6 +433,8 @@ input RoleInput {
 type Member {
   userID: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
   joinedAt: Time!
   roles: [Role!]!
 }
@@ -375,6 +461,8 @@ type JoinRequest {
   organizationName: String!
   userID: ID!
   userName: String!
+  "The requester's username; null for one who holds none."
+  userUsername: String
   note: String!
   createdAt: Time!
   expiresAt: Time!

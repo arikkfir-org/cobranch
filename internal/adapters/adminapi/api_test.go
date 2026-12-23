@@ -17,6 +17,7 @@ import (
 	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/auth/authtest"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/orgs/orgstest"
 )
@@ -30,10 +31,14 @@ type fixture struct {
 	ada, olivia, max auth.Authentication
 	acme, globex     orgs.Organization
 	handler          http.Handler
+	// keys are the installation's ID token keys: none at first.
+	keys *fakeIDTokenKeys
+	// catalog is the installation's model catalog: never synced at first.
+	catalog *fakeModelCatalog
 }
 
 func viewerOf(name, email string) auth.Authentication {
-	return auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name},
+	return auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name, Username: strings.ToLower(strings.Fields(name)[0])},
 		Emails: []auth.Email{{Email: email, Verified: true}}}}
 }
 
@@ -58,7 +63,11 @@ func newFixtureWith(t *testing.T, values auth.Settings) *fixture {
 			return nil
 		},
 	})
-	f := &fixture{store: s, handler: NewHandler("v1", service)}
+	keys := &fakeIDTokenKeys{}
+	service.SetIDTokenKeys(keys)
+	catalog := &fakeModelCatalog{}
+	service.SetModelCatalog(catalog)
+	f := &fixture{store: s, handler: NewHandler("v1", service), keys: keys, catalog: catalog}
 	f.ada, f.olivia, f.max = viewerOf("Ada Admin", "ada@example.com"), viewerOf("Olivia", "olivia@example.com"), viewerOf("Max", "max@example.com")
 	for _, v := range []auth.Authentication{f.ada, f.olivia, f.max} {
 		s.AddUser(v.User.ID, v.User.DisplayName, v.User.Emails[0].Email)
@@ -172,7 +181,7 @@ func TestVersionAndMe(t *testing.T) {
 		{name: "an administrator", viewer: ada, method: "GET", path: fixed("/v1/me"), wantStatus: 200,
 			check: func(t *testing.T, f *fixture, rec *httptest.ResponseRecorder) {
 				me := decode[Me](t, rec.Body.Bytes())
-				if me.Id != f.ada.User.ID || !slices.Contains(me.Permissions, admin.PermManage) || len(me.Emails) != 1 {
+				if me.Id != f.ada.User.ID || !slices.Contains(me.Permissions, admin.PermManage) || len(me.Emails) != 1 || me.Username == nil || *me.Username == "" {
 					t.Errorf("me = %+v", me)
 				}
 			}},
@@ -284,6 +293,48 @@ func TestEnterOrganization(t *testing.T) {
 	})
 }
 
+func TestListStartProblems(t *testing.T) {
+	since := time.Date(2026, 12, 20, 18, 16, 0, 0, time.UTC)
+	failing := func(f *fixture) {
+		f.store.StartProblems = []admin.StartProblem{
+			{ID: uuid.MustParse("00000000-0000-7000-8000-000000000001"), Subject: "run", OrgSlug: "acme", RepoSlug: "website", Number: 7, Name: "ci/build",
+				FailedStart: jobs.FailedStart{Error: `namespaces "cobranch-jobs-acme" is forbidden`, StartProblem: jobs.StartProblem{
+					Reason: jobs.CouldNotPrepareNamespace, Since: since, AttemptCount: 7, RetryAt: since.Add(26 * time.Minute), Stalled: true}}},
+			{ID: uuid.MustParse("00000000-0000-7000-8000-000000000002"), Subject: "root", OrgSlug: "acme", RepoSlug: "website", Number: 3, Name: "app",
+				FailedStart: jobs.FailedStart{Error: "connection refused", StartProblem: jobs.StartProblem{Reason: jobs.CouldNotCreatePod, Since: since,
+					AttemptCount: 1, RetryAt: since.Add(15 * time.Second)}}},
+		}
+	}
+	runCases(t, []apiCase{
+		{name: "what can't start, with the error itself", viewer: ada, method: "GET", path: fixed("/v1/start-problems"), before: failing, wantStatus: 200,
+			check: func(t *testing.T, _ *fixture, rec *httptest.ResponseRecorder) {
+				got := decode[struct {
+					StartProblems []StartProblem `json:"startProblems"`
+				}](t, rec.Body.Bytes())
+				want := StartProblem{Id: uuid.MustParse("00000000-0000-7000-8000-000000000001"), Subject: "run", Organization: "acme", Repository: "website", Number: 7,
+					Name: "ci/build", Reason: jobs.CouldNotPrepareNamespace, Error: `namespaces "cobranch-jobs-acme" is forbidden`, Since: since, AttemptCount: 7,
+					RetryAt: since.Add(26 * time.Minute), Stalled: true}
+				if len(got.StartProblems) != 2 || got.StartProblems[0] != want || got.StartProblems[1].Subject != "root" || got.StartProblems[1].Stalled {
+					t.Errorf("start problems = %s, want the run, stalled, then the root", rec.Body)
+				}
+			}},
+		{name: "none is an empty list", viewer: ada, method: "GET", path: fixed("/v1/start-problems"), wantStatus: 200,
+			check: func(t *testing.T, _ *fixture, rec *httptest.ResponseRecorder) {
+				if got := strings.TrimSpace(rec.Body.String()); got != `{"startProblems":[]}` {
+					t.Errorf("start problems = %s, want an empty list", got)
+				}
+			}},
+		{name: "a first page names the next", viewer: ada, method: "GET", path: fixed("/v1/start-problems?limit=1"), before: failing, wantStatus: 200,
+			check: func(t *testing.T, _ *fixture, rec *httptest.ResponseRecorder) {
+				if !strings.HasPrefix(rec.Header().Get("Link"), "<?cursor=") {
+					t.Errorf("Link = %q, want the next page", rec.Header().Get("Link"))
+				}
+			}},
+		{name: "not without installation.manage", viewer: olivia, method: "GET", path: fixed("/v1/start-problems"), before: failing, wantStatus: 403,
+			wantCode: "auth.forbidden"},
+	})
+}
+
 func TestListUsers(t *testing.T) {
 	runCases(t, []apiCase{
 		{name: "a search by email", viewer: ada, method: "GET", path: fixed("/v1/users?q=olivia@"), wantStatus: 200,
@@ -291,8 +342,9 @@ func TestListUsers(t *testing.T) {
 				got := decode[struct {
 					Users []User `json:"users"`
 				}](t, rec.Body.Bytes())
-				if len(got.Users) != 1 || got.Users[0].Id != f.olivia.User.ID || got.Users[0].Organizations != 2 || got.Users[0].Roles == nil || got.Users[0].Issuers == nil {
-					t.Errorf("users = %s, want Olivia in two organizations, with lists never null", rec.Body)
+				if len(got.Users) != 1 || got.Users[0].Id != f.olivia.User.ID || got.Users[0].Organizations != 2 || got.Users[0].Roles == nil || got.Users[0].Issuers == nil ||
+					got.Users[0].Username == nil || *got.Users[0].Username == "" {
+					t.Errorf("users = %s, want Olivia in two organizations, with her username and lists never null", rec.Body)
 				}
 			}},
 		{name: "a first page names the next", viewer: ada, method: "GET", path: fixed("/v1/users?limit=1"), wantStatus: 200,

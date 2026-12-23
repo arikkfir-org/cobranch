@@ -1,6 +1,6 @@
 -- Deleting an organization: an Owner marks it Deleting, which frees its slugs and ends everything of it at once, and
 -- maintenance purges its rows once its environments' teardowns end
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md, "Deleting
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx, "Deleting
 -- one"). Its version is its ETag, which the deletion names.
 -- +goose Up
 ALTER TABLE organizations ADD COLUMN version bigint NOT NULL DEFAULT 1;

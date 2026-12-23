@@ -1,11 +1,13 @@
 package code
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"go.yaml.in/yaml/v3"
@@ -14,53 +16,134 @@ import (
 // DeliverySettings are the delivery key of a SettingsFile: the targets that map branch patterns to a cluster and a namespace,
 // which count only at the default branch's tip, and the roots each branch renders for its environments, which count
 // at the tip being delivered
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "/cobranch.yaml"). Its JSON
-// form is how a push records it.
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "/cobranch.yaml"). The file
+// declares them as environments, each a target that delivers every root, with the options they share, or
+// as targets and a list of roots, the shape it had before (parseEnvironmentsShape, parseTargetsShape). Its JSON form
+// is how a push records it.
 type DeliverySettings struct {
 	Targets []Target `json:"targets,omitempty"`
 	Roots   []Root   `json:"roots,omitempty"`
 }
 
 // Target is where the branches its patterns match deliver: a cluster, by the ID of the secret that holds its
-// kubeconfig, or the installation's own cluster when Cluster is nil, and a namespace, which may name Variables. URL,
-// when set, is where its environments answer, which may name Variables too, and which the Console opens.
-// NamespaceLabels, which only a target with a cluster may set, label each namespace Cobranch makes for its
+// kubeconfig, or the installation's own cluster when Cluster is nil, and a namespace, which may name Variables;
+// NamespaceOmitted is whether the file names none for a target that delivers Kubernetes roots, whose environments then
+// take one named after their organization, repository, target and branch. ServiceAccount is the account Cobranch makes
+// in each environment's namespace of the installation's own cluster and delivers as there; empty for the repository's
+// slug. URL, when set, is where its environments answer, which may name Variables too, and which the Console opens.
+// NamespaceLabels label each namespace Cobranch makes for its
 // environments, beside Cobranch's own labels, so the namespace meets the cluster's conventions (its pod security
-// level, the labels its gateway admits routes by).
+// level, the labels its gateway admits routes by). EveryRoot is whether the file declares it as an environment, which
+// delivers every root the commit declares, each after the roots it depends on; a target without it delivers every
+// root that doesn't name other targets, in the file's order. DriftInterval is how often its environments are compared
+// with their clusters; zero leaves it to the installation.
 type Target struct {
-	Name            string            `json:"name"`
-	Branches        []string          `json:"branches"`
-	ClusterSecretID *uuid.UUID        `json:"cluster,omitempty"`
-	Namespace       string            `json:"namespace"`
-	URL             string            `json:"url,omitempty"`
-	NamespaceLabels map[string]string `json:"namespaceLabels,omitempty"`
+	Name     string   `json:"name"`
+	Branches []string `json:"branches"`
+	// Tags, when set, makes it an environment that delivers tags rather than branches: each pushed tag its patterns
+	// match delivers the commit it names to the target's one environment. ReachableFrom, when set, is the branch that
+	// must reach that commit.
+	Tags             []string          `json:"tags,omitempty"`
+	ReachableFrom    string            `json:"reachableFrom,omitempty"`
+	ClusterSecretID  *uuid.UUID        `json:"cluster,omitempty"`
+	Namespace        string            `json:"namespace"`
+	NamespaceOmitted bool              `json:"namespaceOmitted,omitempty"`
+	ServiceAccount   string            `json:"serviceAccount,omitempty"`
+	URL              string            `json:"url,omitempty"`
+	NamespaceLabels  map[string]string `json:"namespaceLabels,omitempty"`
+	EveryRoot        bool              `json:"everyRoot,omitempty"`
+	DriftInterval    time.Duration     `json:"driftInterval,omitempty"`
+	Terraform        *TerraformOptions `json:"terraform,omitempty"`
+	// Image is where its environments publish the file's image roots; nil in a file that declares none.
+	Image *ImageOptions `json:"image,omitempty"`
+	// Buckets is where its environments publish the file's bucket roots, by name, of which each root names one;
+	// empty in a file that declares none.
+	Buckets map[string]BucketOptions `json:"buckets,omitempty"`
+	// DryRun is whether the environment is in dry mode: its deliveries observe its roots and apply nothing.
+	DryRun bool `json:"dryRun,omitempty"`
+}
+
+// UnmarshalJSON reads a target as a push recorded it. One recorded while environments listed the roots they
+// delivered is an environment too: it reads as one that delivers every root, until the next push records it again.
+func (t *Target) UnmarshalJSON(data []byte) error {
+	type recordedTarget Target
+	recorded := struct {
+		*recordedTarget
+		Roots []string `json:"roots"`
+	}{recordedTarget: (*recordedTarget)(t)}
+	if err := json.Unmarshal(data, &recorded); err != nil {
+		return fmt.Errorf("reading a target: %w", err)
+	}
+	if recorded.Roots != nil {
+		t.EveryRoot = true
+	}
+	return nil
 }
 
 // Root is a directory of the commit that a delivery renders: a Helm chart when Helm is set, a kustomization when
-// Kustomize is, and otherwise every manifest under it. Targets, when set, limits it to those targets; Substitute
-// replaces Variables in its files too.
+// Kustomize is, and otherwise every manifest under it. Name is what the file declares it by, and DependsOn the names
+// of the roots a delivery ends before it starts this one, in a file that declares environments; Targets, when set,
+// limits it to those targets, which a file that declares environments writes as the root's environments; Substitute replaces Variables in its files too, and
+// Adopt lets it take objects that already exist in the cluster and aren't any environment's.
 type Root struct {
-	Path       string         `json:"path"`
-	Helm       *HelmRoot      `json:"helm,omitempty"`
-	Kustomize  *KustomizeRoot `json:"kustomize,omitempty"`
-	Targets    []string       `json:"targets,omitempty"`
-	Substitute bool           `json:"substitute,omitempty"`
+	Name      string         `json:"name,omitempty"`
+	DependsOn []string       `json:"dependsOn,omitempty"`
+	Path      string         `json:"path"`
+	Helm      *HelmRoot      `json:"helm,omitempty"`
+	Kustomize *KustomizeRoot `json:"kustomize,omitempty"`
+	Terraform *TerraformRoot `json:"terraform,omitempty"`
+	// Image, when set, makes it an image root, which copies an image to its environment's registry and has no path.
+	Image *ImageRoot `json:"image,omitempty"`
+	// Bucket, when set, makes it a bucket root, which publishes an artifact's files to its environment's bucket and
+	// has no path.
+	Bucket     *BucketRoot `json:"bucket,omitempty"`
+	Targets    []string    `json:"targets,omitempty"`
+	Substitute bool        `json:"substitute,omitempty"`
+	Adopt      bool        `json:"adopt,omitempty"`
 }
 
-// HelmRoot renders a chart: its release's name (the root directory's own name when empty), the values files it reads
-// in order, relative to the chart, and the values set last.
-type HelmRoot struct {
-	Release     string         `json:"release,omitempty"`
-	ValuesFiles []string       `json:"valuesFiles,omitempty"`
-	Values      map[string]any `json:"values,omitempty"`
+// DeliveredTo reports whether the target named name delivers r: any target, unless r names its own.
+func (r Root) DeliveredTo(name string) bool {
+	return len(r.Targets) == 0 || slices.Contains(r.Targets, name)
 }
+
+// HelmRoot installs a chart as a Helm release: its release's name (the root directory's own name when empty), the
+// values files it reads in order, relative to the chart, and the values set last. In a file that declares
+// environments it also takes the release's namespace (the environment's when empty), which may name Variables but
+// the commit's, whether Helm makes that namespace, and how long Helm waits for the release (DefaultHelmTimeout when
+// zero).
+type HelmRoot struct {
+	Release         string         `json:"release,omitempty"`
+	ValuesFiles     []string       `json:"valuesFiles,omitempty"`
+	Values          map[string]any `json:"values,omitempty"`
+	Namespace       string         `json:"namespace,omitempty"`
+	CreateNamespace bool           `json:"createNamespace,omitempty"`
+	Timeout         time.Duration  `json:"timeout,omitempty"`
+	// Chart, when set, is a chart that isn't the commit's, at Version, an exact version or a range of versions as Helm
+	// reads one: the chart of that name in the chart repository at Repository, or, when it is an oci:// address, the
+	// chart there. Its root then has no path, its
+	// release is the root's own name when Release is empty, and its values files are relative to the repository.
+	Chart      string `json:"chart,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	Version    string `json:"version,omitempty"`
+}
+
+// OCIScheme starts the address of a chart in an OCI registry, as Helm writes one.
+const OCIScheme = "oci://"
+
+// DefaultHelmTimeout is how long Helm waits for a release's objects and hooks when its root sets no timeout, as
+// Helm's own --timeout does; MaxHelmTimeout is the longest a root may set.
+const (
+	DefaultHelmTimeout = 5 * time.Minute
+	MaxHelmTimeout     = time.Hour
+)
 
 // KustomizeRoot builds a kustomization; it takes no settings yet.
 type KustomizeRoot struct{}
 
 // Variables are the names a delivery's strings may use as ${name}, and that a root with Substitute may use in its
 // files.
-var Variables = []string{"target", "branch", "branch.slug", "commit", "commit.short", "namespace", "repository", "organization"}
+var Variables = []string{"environment", "target", "branch", "branch.slug", "tag", "commit", "commit.short", "namespace", "repository", "organization"}
 
 // ErrUnknownVariable is a ${name} that Variables doesn't list, or that has no value where it is expanded.
 var ErrUnknownVariable = errors.New("unknown variable")
@@ -86,13 +169,13 @@ func Expand(s string, values map[string]string) (string, error) {
 	return out, bad
 }
 
-// namespaceForbiddenVariables are the Variables a namespace takes none of: itself, and the commit, since an environment keeps
-// one namespace whatever commit it delivers.
-var namespaceForbiddenVariables = []string{"namespace", "commit", "commit.short"}
+// namespaceForbiddenVariables are the Variables a namespace takes none of: itself, and the commit and the tag, since an
+// environment keeps one namespace whatever commit or tag it delivers.
+var namespaceForbiddenVariables = []string{"namespace", "commit", "commit.short", "tag"}
 
-// urlRefuses are the Variables a target's URL takes none of: the commit, since an environment keeps one URL whatever
-// commit it delivers.
-var urlRefuses = []string{"commit", "commit.short"}
+// urlRefuses are the Variables a target's URL takes none of: the commit and the tag, since an environment keeps one
+// URL whatever commit or tag it delivers.
+var urlRefuses = []string{"commit", "commit.short", "tag"}
 
 // checkVariables reports a ${name} in s that Variables doesn't list or that refuses lists, for what s is.
 func checkVariables(s, what string, refuses []string) error {
@@ -119,9 +202,22 @@ func parseDelivery(node *yaml.Node) (DeliverySettings, error) {
 	if node == nil || isNull(node) {
 		return d, nil
 	}
-	if err := onlyKeys(node, "delivery", "targets", "roots"); err != nil {
+	if err := onlyKeys(node, "delivery", "options", "environments", "targets", "roots"); err != nil {
 		return d, err
 	}
+	declaresEnvironments, err := environmentsShape(node)
+	if err != nil {
+		return d, err
+	}
+	if declaresEnvironments {
+		return parseEnvironmentsShape(node)
+	}
+	return parseTargetsShape(node)
+}
+
+// parseTargetsShape reads a delivery key that declares targets and a list of roots.
+func parseTargetsShape(node *yaml.Node) (DeliverySettings, error) {
+	var d DeliverySettings
 	if n := valueOf(node, "targets"); n != nil && !isNull(n) {
 		targets, err := parseTargets(n)
 		if err != nil {
@@ -135,6 +231,9 @@ func parseDelivery(node *yaml.Node) (DeliverySettings, error) {
 			return d, err
 		}
 		d.Roots = roots
+	}
+	if used := usedVariable(valueOf(node, "roots"), []string{"tag"}); used != nil {
+		return d, &SettingsError{Line: used.Line, Message: "${tag} is set only in a tag's delivery, which only environments make: declare environments rather than targets"}
 	}
 	return d, nil
 }
@@ -167,44 +266,79 @@ func parseTargets(node *yaml.Node) ([]Target, error) {
 func parseTarget(name string, node *yaml.Node) (Target, error) {
 	t := Target{Name: name}
 	if isNull(node) {
-		return t, &SettingsError{Line: node.Line, Message: name + " needs branches and a namespace"}
+		return t, &SettingsError{Line: node.Line, Message: name + " needs branches"}
 	}
-	if err := onlyKeys(node, name, "branches", "clusterSecretID", "namespace", "url", "namespaceLabels"); err != nil {
+	if err := onlyKeys(node, name, "branches", "clusterSecretID", "namespace", "serviceAccount", "url", "namespaceLabels"); err != nil {
 		return t, err
 	}
 	branches := valueOf(node, "branches")
 	if branches == nil {
 		return t, &SettingsError{Line: node.Line, Message: name + " needs branches"}
 	}
-	patterns, err := distinctList(branches, "branches", "branches must list one or more branch patterns", anyText)
+	patterns, err := patternList(branches, "branches", "branches must list one or more branch patterns")
 	if err != nil {
 		return t, err
 	}
 	t.Branches = patterns
-	if n := valueOf(node, "clusterSecretID"); n != nil && !isNull(n) {
-		id, err := uuid.Parse(n.Value)
-		if n.Kind != yaml.ScalarNode || n.Tag != "!!str" || err != nil {
-			return t, &SettingsError{Line: n.Line, Message: "clusterSecretID must be the ID of the secret that holds its kubeconfig"}
-		}
-		t.ClusterSecretID = &id
-	}
-	namespace := valueOf(node, "namespace")
-	if namespace == nil || isNull(namespace) {
-		return t, &SettingsError{Line: node.Line, Message: name + " needs a namespace"}
-	}
-	if t.Namespace, err = templated(namespace, "namespace", namespaceForbiddenVariables); err != nil {
+	if t.ClusterSecretID, err = clusterSecretID(valueOf(node, "clusterSecretID")); err != nil {
 		return t, err
+	}
+	return t, parsePlace(node, &t)
+}
+
+// clusterSecretID reads the ID of the secret that holds a cluster's kubeconfig from node, or none without it.
+func clusterSecretID(node *yaml.Node) (*uuid.UUID, error) {
+	if node == nil || isNull(node) {
+		return nil, nil
+	}
+	id, err := uuid.Parse(node.Value)
+	if node.Kind != yaml.ScalarNode || node.Tag != "!!str" || err != nil {
+		return nil, &SettingsError{Line: node.Line, Message: "clusterSecretID must be the ID of the secret that holds its kubeconfig"}
+	}
+	return &id, nil
+}
+
+// parsePlace reads where t's environments live from node, the mapping that holds them: its namespace, the
+// default without one, the account Cobranch delivers as, its URL and its namespace's labels. t's cluster is read
+// already: an account is the installation's own cluster's alone.
+func parsePlace(node *yaml.Node, t *Target) error {
+	var err error
+	if namespace := valueOf(node, "namespace"); namespace == nil || isNull(namespace) {
+		t.NamespaceOmitted = true
+	} else if t.Namespace, err = templated(namespace, "namespace", namespaceForbiddenVariables); err != nil {
+		return err
+	}
+	if t.ServiceAccount, err = serviceAccount(valueOf(node, "serviceAccount"), t.ClusterSecretID != nil); err != nil {
+		return err
 	}
 	if n := valueOf(node, "url"); n != nil && !isNull(n) {
 		if t.URL, err = templated(n, "URL", urlRefuses); err != nil {
-			return t, err
+			return err
 		}
 		if !strings.HasPrefix(t.URL, "https://") && !strings.HasPrefix(t.URL, "http://") {
-			return t, &SettingsError{Line: n.Line, Message: "a URL starts with https:// or http://"}
+			return &SettingsError{Line: n.Line, Message: "a URL starts with https:// or http://"}
 		}
 	}
-	t.NamespaceLabels, err = namespaceLabels(valueOf(node, "namespaceLabels"), t.ClusterSecretID)
-	return t, err
+	t.NamespaceLabels, err = namespaceLabels(valueOf(node, "namespaceLabels"))
+	return err
+}
+
+// accountName is a ServiceAccount's name as a target gives it: a DNS label.
+var accountName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// serviceAccount reads a target's serviceAccount, node: a DNS label, literal, since an environment keeps delivering as
+// the account its target names now, whatever commit it delivers. None without the key. A target of another cluster
+// takes none: Cobranch delivers there as the kubeconfig's identity.
+func serviceAccount(node *yaml.Node, otherCluster bool) (string, error) {
+	switch {
+	case node == nil || isNull(node):
+		return "", nil
+	case otherCluster:
+		return "", &SettingsError{Line: node.Line, Message: "serviceAccount is for this installation's own cluster: a target with a clusterSecretID delivers as its kubeconfig's identity"}
+	case node.Kind != yaml.ScalarNode || node.Tag != "!!str" || !accountName.MatchString(node.Value):
+		return "", &SettingsError{Line: node.Line, Message: "serviceAccount must be a ServiceAccount's name: 1 to 63 lowercase letters, digits and '-', starting and ending with a letter or digit"}
+	}
+	return node.Value, nil
 }
 
 // labelKey is a Kubernetes label's key: a name of up to 63 characters, after an optional DNS subdomain prefix and '/'.
@@ -226,14 +360,10 @@ func reserved(key string) bool {
 }
 
 // namespaceLabels reads a target's namespaceLabels, node: a mapping of label keys to their values, each a string, or
-// none without the key. Only a target with a cluster takes them: in the installation's own cluster they would let a
-// repository lift the Pod Security level the installation sets on its namespace.
-func namespaceLabels(node *yaml.Node, cluster *uuid.UUID) (map[string]string, error) {
+// none without the key.
+func namespaceLabels(node *yaml.Node) (map[string]string, error) {
 	if node == nil || isNull(node) {
 		return nil, nil
-	}
-	if cluster == nil {
-		return nil, &SettingsError{Line: node.Line, Message: "namespaceLabels needs a clusterSecretID: the installation's own cluster labels its namespaces itself"}
 	}
 	if node.Kind != yaml.MappingNode || len(node.Content) == 0 {
 		return nil, &SettingsError{Line: node.Line, Message: "namespaceLabels must map one or more label keys to their values"}
@@ -275,10 +405,11 @@ func parseRoots(node *yaml.Node) ([]Root, error) {
 	return roots, nil
 }
 
-// parseRoot reads one root: its path, how it renders, the targets it serves and whether its files take variables.
+// parseRoot reads one root: its path, how it renders, the targets it serves, whether its files take variables and
+// whether it adopts.
 func parseRoot(node *yaml.Node) (Root, error) {
 	var r Root
-	if err := onlyKeys(node, "a root", "path", "helm", "kustomize", "targets", "substitute"); err != nil {
+	if err := onlyKeys(node, "a root", "path", "helm", "kustomize", "targets", "substitute", "adopt"); err != nil {
 		return r, err
 	}
 	path := valueOf(node, "path")
@@ -297,12 +428,23 @@ func parseRoot(node *yaml.Node) (Root, error) {
 			return r, err
 		}
 	}
-	if n := valueOf(node, "substitute"); n != nil && !isNull(n) {
-		if n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(&r.Substitute) != nil {
-			return r, &SettingsError{Line: n.Line, Message: "substitute must be true or false"}
-		}
+	if r.Substitute, err = flag(valueOf(node, "substitute"), "substitute"); err != nil {
+		return r, err
 	}
-	return r, nil
+	r.Adopt, err = flag(valueOf(node, "adopt"), "adopt")
+	return r, err
+}
+
+// flag reads a root's setting key, true or false, from node: false without it.
+func flag(node *yaml.Node, key string) (bool, error) {
+	var on bool
+	if node == nil || isNull(node) {
+		return false, nil
+	}
+	if node.Kind != yaml.ScalarNode || node.Tag != "!!bool" || node.Decode(&on) != nil {
+		return false, &SettingsError{Line: node.Line, Message: key + " must be true or false"}
+	}
+	return on, nil
 }
 
 // parseRenderer reads how a root renders: with Helm, with Kustomize, or neither, as plain manifests.
@@ -334,23 +476,66 @@ func parseHelm(node *yaml.Node) (*HelmRoot, error) {
 	if err := onlyKeys(node, "helm", "release", "valuesFiles", "values"); err != nil {
 		return nil, err
 	}
-	var err error
-	if n := valueOf(node, "release"); n != nil && !isNull(n) {
-		if h.Release, err = templated(n, "release", nil); err != nil {
-			return nil, err
-		}
+	return h, helmSettings(node, h)
+}
+
+// helmSettings reads a chart's release, values files and values from node, the mapping that holds them, into h, and
+// its namespace, whether Helm makes it, and its timeout, which only a file that declares environments takes.
+func helmSettings(node *yaml.Node, h *HelmRoot) error {
+	if err := releaseSettings(node, h); err != nil {
+		return err
 	}
+	var err error
 	if n := valueOf(node, "valuesFiles"); n != nil && !isNull(n) {
 		if h.ValuesFiles, err = valuesFiles(n); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if n := valueOf(node, "values"); n != nil && !isNull(n) {
 		if h.Values, err = values(n); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return h, nil
+	return nil
+}
+
+// releaseSettings reads a chart's release, its namespace, whether Helm makes it, and its timeout from node into h.
+func releaseSettings(node *yaml.Node, h *HelmRoot) error {
+	var err error
+	if n := valueOf(node, "release"); n != nil && !isNull(n) {
+		if h.Release, err = templated(n, "release", nil); err != nil {
+			return err
+		}
+	}
+	if n := valueOf(node, "namespace"); n != nil && !isNull(n) {
+		// A release stays in one namespace whatever commit or tag it delivers.
+		if h.Namespace, err = templated(n, "namespace", []string{"commit", "commit.short", "tag"}); err != nil {
+			return err
+		}
+	}
+	if h.CreateNamespace, err = flag(valueOf(node, "createNamespace"), "createNamespace"); err != nil {
+		return err
+	}
+	if n := valueOf(node, "timeout"); n != nil && !isNull(n) {
+		if h.Timeout, err = helmTimeout(n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// helmTimeout reads how long Helm waits for a release: a duration such as 5m, at most MaxHelmTimeout.
+func helmTimeout(node *yaml.Node) (time.Duration, error) {
+	const message = "timeout must be a duration such as 5m or 10m30s, at most 1h"
+	s, err := stringOf(node, message)
+	if err != nil {
+		return 0, err
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 || d > MaxHelmTimeout {
+		return 0, &SettingsError{Line: node.Line, Message: message}
+	}
+	return d, nil
 }
 
 // valuesFiles reads a chart's values files: a list of paths, which may name Variables.

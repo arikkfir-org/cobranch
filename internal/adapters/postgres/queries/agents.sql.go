@@ -25,18 +25,22 @@ func (q *Queries) ActiveThreadTask(ctx context.Context, threadID *uuid.UUID) (in
 }
 
 const agent = `-- name: Agent :one
-SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.declaration_line, a.retired_at, c.display_name AS creator_name, rp.slug AS repo_slug
-FROM agents a LEFT JOIN principals c ON c.id = a.created_by LEFT JOIN repositories rp ON rp.id = a.repo_id
+SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.declaration_line, a.retired_at, p.username, c.display_name AS creator_name, c.username AS creator_username, rp.slug AS repo_slug
+FROM agents a JOIN principals p ON p.id = a.principal_id LEFT JOIN principals c ON c.id = a.created_by
+    LEFT JOIN repositories rp ON rp.id = a.repo_id
 WHERE a.principal_id = $1 AND a.org_id = $2
 `
 
 type AgentRow struct {
-	Agent       Agent
-	CreatorName *string
-	RepoSlug    *string
+	Agent           Agent
+	Username        *string
+	CreatorName     *string
+	CreatorUsername *string
+	RepoSlug        *string
 }
 
-// Agent finds one of an organization's agents, with the display name of its creator and the slug of its repository.
+// Agent finds one of an organization's agents, with its username, the display name and username of its creator and the
+// slug of its repository.
 func (q *Queries) Agent(ctx context.Context, iD uuid.UUID, orgID uuid.UUID) (AgentRow, error) {
 	row := q.db.QueryRow(ctx, agent, iD, orgID)
 	var i AgentRow
@@ -61,7 +65,9 @@ func (q *Queries) Agent(ctx context.Context, iD uuid.UUID, orgID uuid.UUID) (Age
 		&i.Agent.Permissions,
 		&i.Agent.DeclarationLine,
 		&i.Agent.RetiredAt,
+		&i.Username,
 		&i.CreatorName,
+		&i.CreatorUsername,
 		&i.RepoSlug,
 	)
 	return i, err
@@ -110,20 +116,38 @@ func (q *Queries) AgentGrants(ctx context.Context, ids []uuid.UUID) ([]AgentGran
 	return items, nil
 }
 
+const agentSeesOrganization = `-- name: AgentSeesOrganization :one
+SELECT EXISTS (
+    SELECT FROM grants g JOIN roles r ON r.id = g.role_id
+    WHERE g.principal_id = $1 AND g.scope = 'organization' AND g.scope_id = $2::uuid AND 'org.read' = ANY (r.permissions)
+)
+`
+
+// AgentSeesOrganization says whether an agent holds a role at its organization that reads the organization.
+func (q *Queries) AgentSeesOrganization(ctx context.Context, iD uuid.UUID, orgID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, agentSeesOrganization, iD, orgID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const agents = `-- name: Agents :many
-SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.declaration_line, a.retired_at, c.display_name AS creator_name, rp.slug AS repo_slug
-FROM agents a LEFT JOIN principals c ON c.id = a.created_by LEFT JOIN repositories rp ON rp.id = a.repo_id
+SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.declaration_line, a.retired_at, p.username, c.display_name AS creator_name, c.username AS creator_username, rp.slug AS repo_slug
+FROM agents a JOIN principals p ON p.id = a.principal_id LEFT JOIN principals c ON c.id = a.created_by
+    LEFT JOIN repositories rp ON rp.id = a.repo_id
 WHERE a.org_id = $1 ORDER BY lower(a.name), a.repo_id NULLS FIRST, a.principal_id
 `
 
 type AgentsRow struct {
-	Agent       Agent
-	CreatorName *string
-	RepoSlug    *string
+	Agent           Agent
+	Username        *string
+	CreatorName     *string
+	CreatorUsername *string
+	RepoSlug        *string
 }
 
-// Agents lists an organization's agents by name, its own and its repositories', with the display names of their
-// creators and the slugs of their repositories.
+// Agents lists an organization's agents by name, its own and its repositories', with their usernames, the display names
+// and usernames of their creators and the slugs of their repositories.
 func (q *Queries) Agents(ctx context.Context, orgID uuid.UUID) ([]AgentsRow, error) {
 	rows, err := q.db.Query(ctx, agents, orgID)
 	if err != nil {
@@ -154,7 +178,9 @@ func (q *Queries) Agents(ctx context.Context, orgID uuid.UUID) ([]AgentsRow, err
 			&i.Agent.Permissions,
 			&i.Agent.DeclarationLine,
 			&i.Agent.RetiredAt,
+			&i.Username,
 			&i.CreatorName,
+			&i.CreatorUsername,
 			&i.RepoSlug,
 		); err != nil {
 			return nil, err
@@ -272,7 +298,9 @@ func (q *Queries) CancelTask(ctx context.Context, arg CancelTaskParams) (AgentTa
 }
 
 const defaultModel = `-- name: DefaultModel :one
-SELECT provider, model FROM models WHERE org_id = $1 AND is_default
+SELECT c.provider, c.model FROM organizations o JOIN model_providers p ON p.org_id = o.id AND p.provider = o.default_provider
+    JOIN model_catalog c ON c.provider = o.default_provider AND c.model = o.default_model AND c.listed
+WHERE o.id = $1
 `
 
 type DefaultModelRow struct {
@@ -280,7 +308,7 @@ type DefaultModelRow struct {
 	Model    string
 }
 
-// DefaultModel finds the organization's default model.
+// DefaultModel finds the organization's default model, when the catalog lists it and the organization has its provider.
 func (q *Queries) DefaultModel(ctx context.Context, orgID uuid.UUID) (DefaultModelRow, error) {
 	row := q.db.QueryRow(ctx, defaultModel, orgID)
 	var i DefaultModelRow
@@ -301,21 +329,20 @@ func (q *Queries) DeleteAgentPrincipal(ctx context.Context, iD uuid.UUID, orgID 
 	return result.RowsAffected(), nil
 }
 
-const hasModel = `-- name: HasModel :one
-SELECT EXISTS (SELECT 1 FROM models WHERE org_id = $1 AND provider = $2 AND model = $3)
+const freeUsernames = `-- name: FreeUsernames :exec
+UPDATE principals SET username = NULL WHERE id = ANY ($1::uuid[]) AND kind = 'agent' AND username IS NOT NULL
 `
 
-// HasModel reports whether the organization has the model of the provider.
-func (q *Queries) HasModel(ctx context.Context, orgID uuid.UUID, provider string, model string) (bool, error) {
-	row := q.db.QueryRow(ctx, hasModel, orgID, provider, model)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+// FreeUsernames takes the usernames of the agents ids names, which a repository's main /cobranch.yaml no longer declares,
+// so that anyone may take them.
+func (q *Queries) FreeUsernames(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, freeUsernames, ids)
+	return err
 }
 
 const insertAgent = `-- name: InsertAgent :exec
-INSERT INTO agents (principal_id, org_id, name, description, instructions, built_in, purpose, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO agents (principal_id, org_id, name, description, instructions, built_in, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertAgentParams struct {
@@ -325,11 +352,10 @@ type InsertAgentParams struct {
 	Description  string
 	Instructions string
 	BuiltIn      bool
-	Purpose      *string
 	CreatedBy    *uuid.UUID
 }
 
-// InsertAgent records an agent of its organization, perhaps a built-in one made for a purpose.
+// InsertAgent records an agent of its organization.
 func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) error {
 	_, err := q.db.Exec(ctx, insertAgent,
 		arg.ID,
@@ -338,19 +364,20 @@ func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) error 
 		arg.Description,
 		arg.Instructions,
 		arg.BuiltIn,
-		arg.Purpose,
 		arg.CreatedBy,
 	)
 	return err
 }
 
 const insertAgentPrincipal = `-- name: InsertAgentPrincipal :exec
-INSERT INTO principals (id, kind, display_name, org_id, created_by) VALUES ($1, 'agent', $2, $3, $4)
+INSERT INTO principals (id, kind, display_name, username, org_id, created_by)
+VALUES ($1, 'agent', $2, $3, $4, $5)
 `
 
 type InsertAgentPrincipalParams struct {
 	ID        uuid.UUID
 	Name      string
+	Username  *string
 	OrgID     *uuid.UUID
 	CreatedBy *uuid.UUID
 }
@@ -360,6 +387,7 @@ func (q *Queries) InsertAgentPrincipal(ctx context.Context, arg InsertAgentPrinc
 	_, err := q.db.Exec(ctx, insertAgentPrincipal,
 		arg.ID,
 		arg.Name,
+		arg.Username,
 		arg.OrgID,
 		arg.CreatedBy,
 	)
@@ -482,6 +510,20 @@ func (q *Queries) NextTaskNumber(ctx context.Context, orgID uuid.UUID) (int64, e
 	return last, err
 }
 
+const pickableModel = `-- name: PickableModel :one
+SELECT EXISTS (SELECT FROM model_catalog c JOIN model_providers p ON p.org_id = $1 AND p.provider = c.provider
+    WHERE c.provider = $2 AND c.model = $3 AND c.listed)
+`
+
+// PickableModel reports whether an agent of the organization may newly run on the model of the provider: the catalog
+// lists it, and the organization has the provider.
+func (q *Queries) PickableModel(ctx context.Context, orgID uuid.UUID, provider string, model string) (bool, error) {
+	row := q.db.QueryRow(ctx, pickableModel, orgID, provider, model)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const renameAgentPrincipal = `-- name: RenameAgentPrincipal :exec
 UPDATE principals SET display_name = $1 WHERE id = $2 AND kind = 'agent'
 `
@@ -493,16 +535,21 @@ func (q *Queries) RenameAgentPrincipal(ctx context.Context, name string, iD uuid
 }
 
 const repositoryAgents = `-- name: RepositoryAgents :many
-SELECT principal_id, name, retired_at FROM agents WHERE repo_id = $1 ORDER BY name
+SELECT a.principal_id, a.name, a.retired_at, p.username, a.provider, a.model FROM agents a JOIN principals p ON p.id = a.principal_id
+WHERE a.repo_id = $1 ORDER BY a.name
 `
 
 type RepositoryAgentsRow struct {
 	PrincipalID uuid.UUID
 	Name        string
 	RetiredAt   *time.Time
+	Username    *string
+	Provider    *string
+	Model       *string
 }
 
-// RepositoryAgents lists the agents a repository's main /cobranch.yaml declares or declared, the retired ones too.
+// RepositoryAgents lists the agents a repository's main /cobranch.yaml declares or declared, the retired ones too,
+// with their usernames and the models they run on.
 func (q *Queries) RepositoryAgents(ctx context.Context, repoID *uuid.UUID) ([]RepositoryAgentsRow, error) {
 	rows, err := q.db.Query(ctx, repositoryAgents, repoID)
 	if err != nil {
@@ -512,7 +559,14 @@ func (q *Queries) RepositoryAgents(ctx context.Context, repoID *uuid.UUID) ([]Re
 	var items []RepositoryAgentsRow
 	for rows.Next() {
 		var i RepositoryAgentsRow
-		if err := rows.Scan(&i.PrincipalID, &i.Name, &i.RetiredAt); err != nil {
+		if err := rows.Scan(
+			&i.PrincipalID,
+			&i.Name,
+			&i.RetiredAt,
+			&i.Username,
+			&i.Provider,
+			&i.Model,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -565,37 +619,53 @@ func (q *Queries) RetireRepositoryAgents(ctx context.Context, repoID *uuid.UUID,
 }
 
 const task = `-- name: Task :one
-SELECT t.id, t.org_id, t.number, t.agent_id, t.kind, t.assigned_by, t.title, t.instructions, t.repo_id, t.branch_id, t.thread_id, t.state, t.reason, t.summary, t.cancelled_by, t.created_at, t.started_at, t.ended_at, t.version, t.issue_id, t.sha, t.private, t.cap_reached, t.run_id, ag.name AS agent_name, asg.display_name AS assigner_name, cn.display_name AS canceller_name,
-    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens,
-    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number
-FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id
+SELECT t.id, t.org_id, t.number, t.agent_id, t.kind, t.assigned_by, t.title, t.instructions, t.repo_id, t.branch_id, t.thread_id, t.state, t.reason, t.summary, t.cancelled_by, t.created_at, t.started_at, t.ended_at, t.version, t.issue_id, t.sha, t.private, t.cap_reached, t.run_id, ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
+    cn.display_name AS canceller_name, cn.username AS canceller_username,
+    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens, sp.cache_read_tokens, sp.cache_write_tokens,
+    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number, o.slug AS org_slug,
+    tp.wait_since, tp.wait_reason, tp.wait_fails_at, tp.wait_stalled_at
+FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
+    JOIN organizations o ON o.id = t.org_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
-    LEFT JOIN job_runs jr ON jr.id = t.run_id
+    LEFT JOIN job_runs jr ON jr.id = t.run_id LEFT JOIN agent_task_pods tp ON tp.task_id = t.id
     CROSS JOIN LATERAL (
         SELECT coalesce(sum(s.cost), 0)::bigint AS spent, coalesce(sum(s.input_tokens), 0)::bigint AS input_tokens,
-            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens
+            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens,
+            coalesce(sum(s.cache_read_tokens), 0)::bigint AS cache_read_tokens,
+            coalesce(sum(s.cache_write_tokens), 0)::bigint AS cache_write_tokens
         FROM task_spend s WHERE s.task_id = t.id
     ) sp
 WHERE t.org_id = $1 AND t.number = $2
 `
 
 type TaskRow struct {
-	AgentTask     AgentTask
-	AgentName     string
-	AssignerName  *string
-	CancellerName *string
-	RepoSlug      *string
-	BranchName    *string
-	Spent         int64
-	InputTokens   int64
-	OutputTokens  int64
-	Cap           int64
-	RunNumber     *int64
+	AgentTask         AgentTask
+	AgentName         string
+	AgentUsername     *string
+	AssignerName      *string
+	AssignerUsername  *string
+	CancellerName     *string
+	CancellerUsername *string
+	RepoSlug          *string
+	BranchName        *string
+	Spent             int64
+	InputTokens       int64
+	OutputTokens      int64
+	CacheReadTokens   int64
+	CacheWriteTokens  int64
+	Cap               int64
+	RunNumber         *int64
+	OrgSlug           string
+	WaitSince         *time.Time
+	WaitReason        *string
+	WaitFailsAt       *time.Time
+	WaitStalledAt     *time.Time
 }
 
 // Task finds one of an organization's tasks by its number, with the names of its agent, assigner, canceller,
-// repository and branch, its run's number, what it spent and the most it may spend: its agent's cap, or 0 for none.
+// repository and branch, its run's number, what it spent and the most it may spend: its agent's cap, or 0 for none;
+// what its pod waits for; and its organization's slug.
 func (q *Queries) Task(ctx context.Context, orgID uuid.UUID, number int64) (TaskRow, error) {
 	row := q.db.QueryRow(ctx, task, orgID, number)
 	var i TaskRow
@@ -625,15 +695,25 @@ func (q *Queries) Task(ctx context.Context, orgID uuid.UUID, number int64) (Task
 		&i.AgentTask.CapReached,
 		&i.AgentTask.RunID,
 		&i.AgentName,
+		&i.AgentUsername,
 		&i.AssignerName,
+		&i.AssignerUsername,
 		&i.CancellerName,
+		&i.CancellerUsername,
 		&i.RepoSlug,
 		&i.BranchName,
 		&i.Spent,
 		&i.InputTokens,
 		&i.OutputTokens,
+		&i.CacheReadTokens,
+		&i.CacheWriteTokens,
 		&i.Cap,
 		&i.RunNumber,
+		&i.OrgSlug,
+		&i.WaitSince,
+		&i.WaitReason,
+		&i.WaitFailsAt,
+		&i.WaitStalledAt,
 	)
 	return i, err
 }
@@ -657,16 +737,21 @@ func (q *Queries) TaskBranch(ctx context.Context, repoID uuid.UUID, iD *uuid.UUI
 }
 
 const tasks = `-- name: Tasks :many
-SELECT t.id, t.org_id, t.number, t.agent_id, t.kind, t.assigned_by, t.title, t.instructions, t.repo_id, t.branch_id, t.thread_id, t.state, t.reason, t.summary, t.cancelled_by, t.created_at, t.started_at, t.ended_at, t.version, t.issue_id, t.sha, t.private, t.cap_reached, t.run_id, ag.name AS agent_name, asg.display_name AS assigner_name, cn.display_name AS canceller_name,
-    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens,
-    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number
-FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id
+SELECT t.id, t.org_id, t.number, t.agent_id, t.kind, t.assigned_by, t.title, t.instructions, t.repo_id, t.branch_id, t.thread_id, t.state, t.reason, t.summary, t.cancelled_by, t.created_at, t.started_at, t.ended_at, t.version, t.issue_id, t.sha, t.private, t.cap_reached, t.run_id, ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
+    cn.display_name AS canceller_name, cn.username AS canceller_username,
+    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens, sp.cache_read_tokens, sp.cache_write_tokens,
+    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number, o.slug AS org_slug,
+    tp.wait_since, tp.wait_reason, tp.wait_fails_at, tp.wait_stalled_at
+FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
+    JOIN organizations o ON o.id = t.org_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
-    LEFT JOIN job_runs jr ON jr.id = t.run_id
+    LEFT JOIN job_runs jr ON jr.id = t.run_id LEFT JOIN agent_task_pods tp ON tp.task_id = t.id
     CROSS JOIN LATERAL (
         SELECT coalesce(sum(s.cost), 0)::bigint AS spent, coalesce(sum(s.input_tokens), 0)::bigint AS input_tokens,
-            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens
+            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens,
+            coalesce(sum(s.cache_read_tokens), 0)::bigint AS cache_read_tokens,
+            coalesce(sum(s.cache_write_tokens), 0)::bigint AS cache_write_tokens
         FROM task_spend s WHERE s.task_id = t.id
     ) sp
 WHERE t.org_id = $1
@@ -693,23 +778,34 @@ type TasksParams struct {
 }
 
 type TasksRow struct {
-	AgentTask     AgentTask
-	AgentName     string
-	AssignerName  *string
-	CancellerName *string
-	RepoSlug      *string
-	BranchName    *string
-	Spent         int64
-	InputTokens   int64
-	OutputTokens  int64
-	Cap           int64
-	RunNumber     *int64
+	AgentTask         AgentTask
+	AgentName         string
+	AgentUsername     *string
+	AssignerName      *string
+	AssignerUsername  *string
+	CancellerName     *string
+	CancellerUsername *string
+	RepoSlug          *string
+	BranchName        *string
+	Spent             int64
+	InputTokens       int64
+	OutputTokens      int64
+	CacheReadTokens   int64
+	CacheWriteTokens  int64
+	Cap               int64
+	RunNumber         *int64
+	OrgSlug           string
+	WaitSince         *time.Time
+	WaitReason        *string
+	WaitFailsAt       *time.Time
+	WaitStalledAt     *time.Time
 }
 
 // Tasks lists at most lim of an organization's tasks, newest first, numbered below before when it isn't null, of the
 // agent, the states and the repository when they're given, naming no repository or one of readable_repo_ids, and of none of
 // the kinds in hidden_kinds, with the names of their agents, assigners, cancellers, repositories and branches, their runs'
-// numbers, what each spent and the most it may spend: its agent's cap, or 0 for none.
+// numbers, what each spent and the most it may spend: its agent's cap, or 0 for none; what its pod waits for; and the
+// organization's slug.
 func (q *Queries) Tasks(ctx context.Context, arg TasksParams) ([]TasksRow, error) {
 	rows, err := q.db.Query(ctx, tasks,
 		arg.OrgID,
@@ -755,15 +851,25 @@ func (q *Queries) Tasks(ctx context.Context, arg TasksParams) ([]TasksRow, error
 			&i.AgentTask.CapReached,
 			&i.AgentTask.RunID,
 			&i.AgentName,
+			&i.AgentUsername,
 			&i.AssignerName,
+			&i.AssignerUsername,
 			&i.CancellerName,
+			&i.CancellerUsername,
 			&i.RepoSlug,
 			&i.BranchName,
 			&i.Spent,
 			&i.InputTokens,
 			&i.OutputTokens,
+			&i.CacheReadTokens,
+			&i.CacheWriteTokens,
 			&i.Cap,
 			&i.RunNumber,
+			&i.OrgSlug,
+			&i.WaitSince,
+			&i.WaitReason,
+			&i.WaitFailsAt,
+			&i.WaitStalledAt,
 		); err != nil {
 			return nil, err
 		}
@@ -846,14 +952,15 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (Agent
 }
 
 const updateRepositoryAgent = `-- name: UpdateRepositoryAgent :execrows
-UPDATE agents SET description = $1, instructions = $2, image = $3, provider = $4,
-    model = $5, permissions = $6::text[], secrets = $7, declaration_line = $8, retired_at = NULL, updated_at = now()
-WHERE principal_id = $9 AND repo_id = $10
-    AND (description, instructions, image, provider, model, permissions, secrets, declaration_line, retired_at IS NULL)
-        IS DISTINCT FROM ($1, $2, $3, $4, $5, $6::text[], $7, $8, true)
+UPDATE agents SET name = $1, description = $2, instructions = $3, image = $4, provider = $5,
+    model = $6, permissions = $7::text[], secrets = $8, declaration_line = $9, retired_at = NULL, updated_at = now()
+WHERE principal_id = $10 AND repo_id = $11
+    AND (name, description, instructions, image, provider, model, permissions, secrets, declaration_line, retired_at IS NULL)
+        IS DISTINCT FROM ($1, $2, $3, $4, $5, $6, $7::text[], $8, $9, true)
 `
 
 type UpdateRepositoryAgentParams struct {
+	Name            string
 	Description     string
 	Instructions    string
 	Image           string
@@ -866,10 +973,11 @@ type UpdateRepositoryAgentParams struct {
 	RepoID          *uuid.UUID
 }
 
-// UpdateRepositoryAgent records what a repository's main /cobranch.yaml now says of one of its agents, bringing it back
-// when retired, and answers whether anything changed: a row unchanged keeps its version.
+// UpdateRepositoryAgent records what a repository's main /cobranch.yaml now says of one of its agents, under the name it
+// now writes, bringing it back when retired, and answers whether anything changed: a row unchanged keeps its version.
 func (q *Queries) UpdateRepositoryAgent(ctx context.Context, arg UpdateRepositoryAgentParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateRepositoryAgent,
+		arg.Name,
 		arg.Description,
 		arg.Instructions,
 		arg.Image,

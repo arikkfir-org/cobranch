@@ -42,9 +42,9 @@ type Claimed struct {
 	RemoteRefs map[string]string
 	// OrgSlug and RepoSlug name its repository in the Console's paths, which a GitHub mirror's description points to.
 	OrgSlug, RepoSlug string
-	// OrgDeleting is whether its organization is being deleted, with the repository: a GitHub mirror being deleted
-	// then archives its repository, rather than only let it go.
-	OrgDeleting bool
+	// RepoDeleting is whether its repository is being deleted, by itself or with its organization: a GitHub mirror
+	// being deleted then archives its repository, rather than only let it go.
+	RepoDeleting bool
 }
 
 // Trigger is what made a mirror due its sync.
@@ -459,6 +459,7 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 	if err != nil {
 		return s.failed(ctx, c, false, fmt.Errorf("reading the repository: %w", err))
 	}
+	snapshot.Refs = mirrored(snapshot.Refs)
 	listed, err := s.remotes.List(ctx, target)
 	if err != nil {
 		return s.failed(ctx, c, false, err)
@@ -491,6 +492,14 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 		o.Protection, o.ProtectionReason = s.protect(ctx, c, wanted)
 	}
 	return o
+}
+
+// mirrored is refs without the hidden branches, such as a merge queue's candidates, which a mirror never copies.
+func mirrored(refs []git.Ref) []git.Ref {
+	return slices.DeleteFunc(slices.Clone(refs), func(r git.Ref) bool {
+		name, isBranch := git.Branch(r.Name)
+		return isBranch && git.Hidden(name)
+	})
 }
 
 // news is refs when it isn't what c already knows its remote to hold, and nil when it is.

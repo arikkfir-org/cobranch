@@ -2,6 +2,7 @@ package rest
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -18,7 +19,7 @@ const defaultTranscriptPage = 100
 // transcriptEntry is e as the API shows it, with its ETag: an entry never changes, so its first version is its only
 // one.
 func transcriptEntry(e agents.Entry) (TranscriptEntry, string, error) {
-	body := TranscriptEntry{Seq: e.Seq, Kind: TranscriptEntryKind(e.Kind), Body: e.Body, CreatedAt: e.CreatedAt.UTC()}
+	body := TranscriptEntry{Seq: e.Seq, Kind: TranscriptEntryKind(e.Kind), Body: e.Body, Html: optional(e.HTML), CreatedAt: e.CreatedAt.UTC()}
 	tag, err := versionTag(1, body)
 	return body, tag, err
 }
@@ -146,4 +147,63 @@ func (a api) GetTranscriptEntry(ctx context.Context, req GetTranscriptEntryReque
 		return GetTranscriptEntry304Response{Headers: GetTranscriptEntry304ResponseHeaders{ETag: tag}}, nil
 	}
 	return GetTranscriptEntry200JSONResponse{Body: body, Headers: GetTranscriptEntry200ResponseHeaders{ETag: tag}}, nil
+}
+
+// GetTranscriptStream streams one of the organization's tasks and its transcript while the task works, as server-sent
+// events (agents.FollowTranscript).
+func (a api) GetTranscriptStream(ctx context.Context, req GetTranscriptStreamRequestObject) (GetTranscriptStreamResponseObject, error) {
+	v, orgID, _, err := a.transcriptOrg(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	after := 0
+	if req.Params.LastEventID != nil && *req.Params.LastEventID != "" {
+		// An entry's number is a PostgreSQL integer, which holds 32 bits.
+		seq, err := strconv.ParseInt(*req.Params.LastEventID, 10, 32)
+		if err != nil || seq < 0 {
+			return nil, refuse(http.StatusBadRequest, "cursor.invalid", "Send the ID of the last entries event the stream sent.")
+		}
+		after = int(seq)
+	}
+	streamCtx, closeStream, err := openStream(ctx, "log_stream.limit")
+	if err != nil {
+		return nil, err
+	}
+	events, err := a.agents.FollowTranscript(streamCtx, v, orgID, req.Number, after)
+	if err != nil {
+		closeStream()
+		return nil, fail(err, "task")
+	}
+	return transcriptStream{eventStream{frames: eventFrames(streamCtx, events, transcriptEvent), keepAlive: streamKeepAlive, close: closeStream}}, nil
+}
+
+// transcriptStream answers a task's stream.
+type transcriptStream struct{ eventStream }
+
+func (s transcriptStream) VisitGetTranscriptStreamResponse(w http.ResponseWriter) error {
+	return s.write(w)
+}
+
+// transcriptEvent is one event of a task's stream as the API writes it: the task as getTask answers it, or new
+// entries of its transcript, whose ID is the number of the last one.
+func transcriptEvent(e agents.TranscriptEvent) (serverEvent, error) {
+	switch e.Kind {
+	case agents.TranscriptEventState, agents.TranscriptEventEnd:
+		return serverEvent{name: string(e.Kind), data: task(e.Task)}, nil
+	case agents.TranscriptEventEntries:
+		out := TranscriptEntries{Entries: make([]TranscriptEntry, 0, len(e.Entries))}
+		for _, entry := range e.Entries {
+			apiTranscriptEntry, _, err := transcriptEntry(entry)
+			if err != nil {
+				return serverEvent{}, err
+			}
+			out.Entries = append(out.Entries, apiTranscriptEntry)
+		}
+		var id string
+		if n := len(e.Entries); n > 0 {
+			id = strconv.Itoa(e.Entries[n-1].Seq)
+		}
+		return serverEvent{name: string(e.Kind), id: id, data: out}, nil
+	}
+	return serverEvent{}, fmt.Errorf("a task's stream has no event %q", e.Kind)
 }

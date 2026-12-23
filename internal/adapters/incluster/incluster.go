@@ -1,121 +1,149 @@
-// Package incluster delivers into the installation's own cluster: deliverer.Target on client-go. Each environment gets
-// a namespace the controller makes, labels as the installation's and the environment's, and fences with
-// NetworkPolicies, a LimitRange and an optional ResourceQuota; the controller then applies, prunes and reads health as
-// the delivery account, a ServiceAccount it impersonates, which a RoleBinding in that namespace alone lets do what the
-// delivery role allows (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "This
-// installation's cluster").
+// Package incluster delivers into the installation's own cluster, for the repositories its operator listed: each
+// environment into a namespace Cobranch owns, as a ServiceAccount Cobranch makes there. The controller, as itself,
+// makes the namespace, labelled as the environment's and enforcing the installation's Pod Security level, the account,
+// and two RoleBindings in it: the account to the account role, and the controller to the impersonation role, which
+// lets it act as the account there. It then applies, prunes, reads and tears down as the account, and deletes the
+// namespace, with all it holds, as the environment goes. It refuses a namespace that it didn't make for the
+// environment until an operator hands it over by labelling it, and the operator may grant an account more, such as
+// cluster-wide rights, with bindings of their own
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "This installation's
+// cluster").
 package incluster
 
 import (
-	"context"
+	"errors"
 	"fmt"
+	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
-	corev1 "k8s.io/api/core/v1"
-	networkingv1 "k8s.io/api/networking/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
 	"cobranch.dev/internal/adapters/cluster"
+	"cobranch.dev/internal/adapters/remote"
 	"cobranch.dev/internal/services/deliverer"
 )
 
 var tracer = otel.Tracer("cobranch.dev/internal/adapters/incluster")
 
-// fieldManager is the controller's name in what it applies to fence a namespace; what a render holds it applies as
-// cluster.FieldManager.
-const fieldManager = "cobranch-controller"
+// kept is the most accounts Cluster keeps a client of; it forgets them all past it.
+const kept = 256
 
-// Config is the installation's settings for its environments' namespaces, from the chart's delivery.inCluster values.
+// Config is how the controller owns the environments' namespaces and accounts in its cluster.
 type Config struct {
-	// Installation labels the namespaces as this installation's.
+	// Installation labels the namespaces as this installation's, and JobsPrefix starts its job namespaces' names, which
+	// no environment's namespace may take.
 	Installation string
-	// JobsPrefix starts the job namespaces' names, which an environment's namespace never takes: the controller tells
-	// a job namespace by its name.
-	JobsPrefix string
-	// PodSecurity is the Pod Security Standard level the namespaces enforce: restricted, baseline or privileged.
+	JobsPrefix   string
+	// PodSecurity is the Pod Security Standard level every environment's namespace enforces.
 	PodSecurity string
-	// Labels are more labels the namespaces carry, the operator's.
-	Labels map[string]string
-	// Home is the installation's namespace, where the controller's ServiceAccount, Controller, is, and the delivery
-	// account, Account, which the controller impersonates to apply.
-	Home, Controller, Account string
-	// DeliveryRole is the ClusterRole each namespace's RoleBinding grants the delivery account: what a render may
-	// hold. FenceRole is the one another grants the controller there: the namespace's NetworkPolicies, LimitRange and
-	// ResourceQuota, which the delivery role leaves out.
-	DeliveryRole, FenceRole string
-	// IngressFrom selects the namespaces whose pods may reach an environment's, such as the Gateway's; the
-	// environment's own always may.
-	IngressFrom []metav1.LabelSelector
-	// EgressExcept are the address ranges an environment may not reach, as the jobs may not; DNS the peers it may ask
-	// DNS, on port 53, any address without them.
-	EgressExcept []string
-	DNS          []networkingv1.NetworkPolicyPeer
-	// Resources are a container's defaults, its requests and limits, where it names none.
-	Resources corev1.ResourceRequirements
-	// Quota is the most one environment takes at once; none without it.
-	Quota corev1.ResourceList
+	// Home and Controller are the controller's own ServiceAccount's namespace and name, which each environment's
+	// namespace binds to ImpersonationRole; AccountRole is the ClusterRole each environment's account gets there.
+	Home              string
+	Controller        string
+	ImpersonationRole string
+	AccountRole       string
+	// Repositories are the repositories the operator lets deliver into the cluster.
+	Repositories []uuid.UUID
 }
 
-// Target is deliverer.Target in the cluster the controller runs in: what it applies, prunes, reads and tears down, the
-// embedded cluster.Target does through the delivery account's configuration.
-type Target struct {
-	*cluster.Target
-	// client is the controller's own, which makes, fences and deletes the namespaces; account the delivery account's.
-	client, account kubernetes.Interface
-	cfg             Config
-	now             func() time.Time
+// Cluster is the installation's own cluster, as the repositories its operator listed deliver into it
+// (deliverer.OwnCluster).
+type Cluster struct {
+	kube   *rest.Config
+	client kubernetes.Interface
+	// self is the cluster as the controller, which reads what it serves.
+	self   *cluster.Target
+	cfg    Config
+	listed map[uuid.UUID]bool
+	now    func() time.Time
+
+	mu sync.Mutex
+	// accounts are the clients of the accounts the controller acts as, by namespace and name, and bound the accounts
+	// whose bindings it made since it started.
+	accounts map[string]*account
+	bound    map[string]bool
 }
 
-var _ deliverer.Target = (*Target)(nil)
+var _ deliverer.OwnCluster = (*Cluster)(nil)
 
-// New returns the Target that kube, the controller's configuration, reaches, applying as cfg's delivery account.
-func New(kube *rest.Config, cfg Config) (*Target, error) {
+// account is the cluster as an environment's account, which the controller impersonates.
+type account struct {
+	target *remote.Target
+	client kubernetes.Interface
+}
+
+// New is the cluster kube reaches as the controller, where the repositories cfg lists deliver.
+func New(kube *rest.Config, cfg Config) (*Cluster, error) {
+	switch {
+	case cfg.Installation == "" || cfg.JobsPrefix == "" || cfg.PodSecurity == "":
+		return nil, errors.New("delivering into this installation's cluster needs the installation's label, its job namespaces' prefix and a Pod Security level")
+	case cfg.Home == "" || cfg.Controller == "" || cfg.ImpersonationRole == "" || cfg.AccountRole == "":
+		return nil, errors.New("delivering into this installation's cluster needs the controller's ServiceAccount, the impersonation role and the account role")
+	}
 	client, err := kubernetes.NewForConfig(kube)
 	if err != nil {
 		return nil, fmt.Errorf("making the cluster's client: %w", err)
 	}
+	self, err := cluster.New(kube)
+	if err != nil {
+		return nil, fmt.Errorf("reaching the cluster: %w", err)
+	}
+	listed := make(map[uuid.UUID]bool, len(cfg.Repositories))
+	for _, id := range cfg.Repositories {
+		listed[id] = true
+	}
+	return &Cluster{kube: kube, client: client, self: &cluster.Target{Cluster: self}, cfg: cfg, listed: listed, now: time.Now,
+		accounts: map[string]*account{}, bound: map[string]bool{}}, nil
+}
+
+// Lists is whether the operator listed repository repoID (deliverer.OwnCluster).
+func (c *Cluster) Lists(repoID uuid.UUID) bool {
+	return c.listed[repoID]
+}
+
+// Target is the cluster as env delivers into it: in its namespace, as its account (deliverer.OwnCluster).
+func (c *Cluster) Target(env deliverer.Environment) (deliverer.Target, error) {
+	if env.ServiceAccount == "" {
+		return nil, fmt.Errorf("environment %s names no ServiceAccount to deliver as", env.ID)
+	}
+	a, err := c.account(env.Namespace, env.ServiceAccount)
+	if err != nil {
+		return nil, err
+	}
+	return &target{cluster: c, account: a, env: env}, nil
+}
+
+// account is the cluster as ServiceAccount name of namespace, kept for the next environment that delivers as it.
+func (c *Cluster) account(namespace, name string) (*account, error) {
+	key := namespace + "/" + name
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if a, ok := c.accounts[key]; ok {
+		return a, nil
+	}
+	cfg := impersonating(c.kube, namespace, name)
+	t, err := remote.NewTarget(cfg, c.cfg.Installation)
+	if err != nil {
+		return nil, fmt.Errorf("reaching the cluster as ServiceAccount %s: %w", key, err)
+	}
+	client, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("making a client of the cluster as ServiceAccount %s: %w", key, err)
+	}
+	if len(c.accounts) >= kept {
+		clear(c.accounts)
+	}
+	a := &account{target: t, client: client}
+	c.accounts[key] = a
+	return a, nil
+}
+
+// impersonating is kube with every request made as ServiceAccount name of namespace.
+func impersonating(kube *rest.Config, namespace, name string) *rest.Config {
 	accountConfig := rest.CopyConfig(kube)
-	accountConfig.Impersonate = rest.ImpersonationConfig{UserName: "system:serviceaccount:" + cfg.Home + ":" + cfg.Account}
-	account, err := kubernetes.NewForConfig(accountConfig)
-	if err != nil {
-		return nil, fmt.Errorf("making the delivery account's client: %w", err)
-	}
-	c, err := cluster.New(accountConfig)
-	if err != nil {
-		return nil, fmt.Errorf("reaching the cluster as the delivery account: %w", err)
-	}
-	return &Target{Target: &cluster.Target{Cluster: c, Own: true, Guard: guarded}, client: client, account: account, cfg: cfg,
-		now: time.Now}, nil
-}
-
-// Release deletes env's namespace, which the controller made, and answers whether it is gone (deliverer.Target).
-func (t *Target) Release(ctx context.Context, env deliverer.Environment) (_ bool, err error) {
-	ctx, span := tracer.Start(ctx, "incluster.Target.Release", envAttrs(env))
-	defer span.End()
-	defer func() { record(span, err) }()
-	gone, err := cluster.Release(ctx, t.client.CoreV1().Namespaces(), env.Namespace, env.ID.String())
-	if err != nil {
-		return false, fmt.Errorf("releasing namespace %s: %w", env.Namespace, err)
-	}
-	return gone, nil
-}
-
-// record marks span failed with err, if any.
-func record(span trace.Span, err error) {
-	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-	}
-}
-
-// envAttrs are the attributes of a span about env.
-func envAttrs(env deliverer.Environment) trace.SpanStartOption {
-	return trace.WithAttributes(attribute.String("cobranch.environment.id", env.ID.String()),
-		attribute.String("cobranch.org.id", env.OrgID.String()), attribute.String("k8s.namespace.name", env.Namespace))
+	accountConfig.Impersonate = rest.ImpersonationConfig{UserName: "system:serviceaccount:" + namespace + ":" + name}
+	return accountConfig
 }

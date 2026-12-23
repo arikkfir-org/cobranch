@@ -1,5 +1,5 @@
 -- Issues handed to agents: assigning an issue to an agent gives it a task of kind 'issue' that names the issue
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "Agents"). A deleted issue
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "Agents"). A deleted issue
 -- leaves its tasks, which name none then.
 -- +goose Up
 INSERT INTO task_kinds (kind) VALUES ('issue') ON CONFLICT DO NOTHING;

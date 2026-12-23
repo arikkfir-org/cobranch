@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -15,8 +16,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/repos"
@@ -28,6 +31,8 @@ type Code interface {
 	FollowBranches(ctx context.Context, v code.Viewer, repoID uuid.UUID) (<-chan []code.Branch, error)
 	Branch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.Branch, error)
 	FollowBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (<-chan code.Branch, error)
+	MergeQueue(ctx context.Context, v code.Viewer, repoID uuid.UUID) (code.MergeQueue, error)
+	FollowMergeQueue(ctx context.Context, v code.Viewer, repoID uuid.UUID) (<-chan code.MergeQueue, error)
 	History(ctx context.Context, v code.Viewer, repoID uuid.UUID, q code.HistoryQuery) (code.Page, error)
 	FollowHistory(ctx context.Context, v code.Viewer, repoID uuid.UUID, q code.HistoryQuery) (<-chan code.Page, error)
 	Commit(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string) (code.Commit, code.Push, error)
@@ -39,27 +44,32 @@ type Code interface {
 	FollowReviews(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string, q code.ReviewQuery) (<-chan code.ReviewPage, error)
 	Review(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.Review, error)
 	SubmitReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string, in code.ReviewInput) (code.Review, error)
-	RequestReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.AIReview, error)
+	RequestReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, agent string) (code.ReviewTask, error)
 	Tags(ctx context.Context, v code.Viewer, repoID uuid.UUID) ([]code.Tag, error)
 	Tree(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.Tree, error)
 	TreeCommits(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.TreeCommits, error)
 	Paths(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref string) (code.Paths, error)
 	Blame(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.FileBlame, error)
+	MarkdownDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, base, head, oldPath, path string) (code.MarkdownDiff, error)
 	File(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.File, error)
 	Raw(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.Raw, error)
 	Merge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, in code.MergeInput) (code.MergeResult, error)
-	BranchDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.Diff, error)
+	BranchDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string, filter code.DiffFilter) (code.Diff, error)
 	BranchDiffCounts(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.DiffCounts, error)
-	CommitDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string) (code.Diff, error)
+	CommitDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string, filter code.DiffFilter) (code.Diff, error)
 	Viewed(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) ([]code.ViewedFile, error)
 	UpdateViewed(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, tag string, changes []code.ViewedChange) ([]code.ViewedFile, error)
+	Describe(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64, markdown string) (code.BranchDescription, error)
+	AutoMergeOf(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.AutoMerge, error)
+	EnableAutoMerge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64, method code.MergeMethod) (code.AutoMerge, code.AutoMergeAction, error)
+	DisableAutoMerge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64) error
 	ArchiveBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string, cancelTasks bool) (uuid.UUID, error)
 	RestoreBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, name string) (string, error)
 	DeleteArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, head string) error
 	ArchivedBranchNamed(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.ArchivedBranch, error)
 	ArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.ArchivedBranch, error)
 	FollowArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (<-chan code.ArchivedBranch, error)
-	ArchivedBranchDiff(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.Diff, error)
+	ArchivedBranchDiff(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, filter code.DiffFilter) (code.Diff, error)
 	ArchivedBranchDiffCounts(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.DiffCounts, error)
 	ArchivedBranchDeliveries(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, kinds []code.DeliveryKind, before int64,
 		limit int) (code.DeliveryPage, error)
@@ -68,10 +78,22 @@ type Code interface {
 	Runs(ctx context.Context, v code.Viewer, repoID uuid.UUID, q code.RunsQuery) (code.RunPage, error)
 	FollowRuns(ctx context.Context, v code.Viewer, repoID uuid.UUID, q code.RunsQuery) (<-chan code.RunPage, error)
 	Run(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
-	RunLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.RunLog, error)
+	RunLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, lines code.LineRange) ([]code.RunLog, error)
 	RunSteps(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]jobs.Step, error)
-	RunLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, container string) (code.RunLog, error)
+	RunArtifacts(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.RunArtifact, error)
+	RegisterRunArtifact(ctx context.Context, repoID uuid.UUID, number int64, name string, size int64) (string, error)
+	WriteRunArtifact(ctx context.Context, repoID uuid.UUID, number int64, name string, body io.Reader) error
+	RunArtifact(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, name string) (code.RunArtifact, string, error)
+	OpenRunArtifact(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, name string) (code.RunArtifact, io.ReadCloser, error)
+	RunLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, container string, lines code.LineRange) (code.RunLog, error)
+	FollowRunLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, after code.LineCounts) (<-chan code.RunLogEvent, error)
+	DeliveryRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.DeliveryRoot, error)
+	DeliveryLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, lines code.LineRange) ([]code.DeliveryLog, error)
+	DeliveryLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, root, container string, lines code.LineRange) (code.DeliveryLog, error)
+	FollowDeliveryLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, after code.LineCounts) (<-chan code.DeliveryLogEvent, error)
 	CancelRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
+	RunIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string) (idtokens.Token, error)
+	DeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string) (idtokens.Token, error)
 	StartRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	Environments(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) ([]code.Environment, error)
 	FollowEnvironments(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (<-chan []code.Environment, error)
@@ -79,6 +101,8 @@ type Code interface {
 	FollowEnvironment(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (<-chan code.Environment, error)
 	EnvironmentObjects(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) ([]code.EnvironmentObject, error)
 	FollowEnvironmentObjects(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) (<-chan []code.EnvironmentObject, error)
+	EnvironmentReleases(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) ([]code.EnvironmentRelease, error)
+	FollowEnvironmentReleases(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) (<-chan []code.EnvironmentRelease, error)
 	DeliveryTargets(ctx context.Context, v code.Viewer, repoID uuid.UUID) ([]code.DeliveryTarget, error)
 	FollowDeliveryTargets(ctx context.Context, v code.Viewer, repoID uuid.UUID) (<-chan []code.DeliveryTarget, error)
 	Deliveries(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID, kinds []code.DeliveryKind, before int64,
@@ -90,7 +114,14 @@ type Code interface {
 	PauseEnvironment(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) (code.Environment, error)
 	ResumeEnvironment(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) (code.Environment, error)
 	StartDelivery(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Delivery, error)
-	UploadRender(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, manifests []byte) error
+	UploadRender(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, root string, manifests []byte) error
+	ReportTerraformRoot(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, report code.TerraformRootReport) error
+	TerraformRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.TerraformRootReport, error)
+	ReportImageRoot(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, report code.ImageRootReport) error
+	ImageRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.ImageRootReport, error)
+	ReportBucketRoot(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, report code.BucketRootReport) error
+	BucketRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.BucketRootReport, error)
+	ReportRelease(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, report code.ReleaseReport) error
 	RerunRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	RunJob(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, job string) (code.Run, error)
 	PostEvent(ctx context.Context, v code.Viewer, repoID uuid.UUID, in code.EventInput) ([]code.Run, error)
@@ -104,7 +135,7 @@ func principal(p *code.Principal) *Principal {
 	if p == nil {
 		return nil
 	}
-	return &Principal{Id: p.ID, DisplayName: p.DisplayName}
+	return &Principal{Id: p.ID, DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // actor is who did something, with their kind, as the API shows them; nil for nobody.
@@ -112,7 +143,7 @@ func actor(a *code.Actor) *Actor {
 	if a == nil {
 		return nil
 	}
-	return &Actor{Id: a.ID, DisplayName: a.DisplayName, Kind: a.Kind}
+	return &Actor{Id: a.ID, DisplayName: a.DisplayName, Username: optional(a.Username), Kind: a.Kind}
 }
 
 func person(p code.Person) Person {
@@ -131,8 +162,8 @@ func commit(c code.Commit) Commit {
 }
 
 func review(r code.Review) Review {
-	return Review{Id: r.ID, Sha: r.SHA, State: ReviewState(r.State), Body: r.Body, Html: r.HTML, Reviewer: principal(r.Reviewer), ByPerson: r.ByPerson,
-		SubmittedAt: r.SubmittedAt.UTC()}
+	return Review{Id: r.ID, Sha: r.SHA, State: ReviewState(r.State), Body: r.Body, Html: r.HTML, Reviewer: principal(r.Reviewer),
+		ByPerson: r.ReviewerKind == auth.KindUser, ReviewerKind: string(r.ReviewerKind), SubmittedAt: r.SubmittedAt.UTC()}
 }
 
 func annotation(a code.Annotation) Annotation {
@@ -161,9 +192,12 @@ func branch(b code.Branch) Branch {
 		out.Ahead, out.Behind = &b.Facts.Ahead, &b.Facts.Behind
 	}
 	if r := b.Requirements; r != nil {
-		out.Requirements = &MergeRequirements{Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory}
+		out.Requirements = &MergeRequirements{Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory, ResolvedThreads: r.ResolvedThreads}
 		if r.Reviews != nil {
-			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, RequiresAIReview: r.Reviews.AI}
+			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, Reviewers: nonNil(r.Reviews.Reviewers)}
+		}
+		if q := r.MergeQueue; q != nil {
+			out.Requirements.MergeQueue = &MergeQueueRequirement{TimeoutSeconds: int(q.Timeout / time.Second)}
 		}
 	}
 	if m := b.Merge; m != nil {
@@ -178,12 +212,30 @@ func branch(b code.Branch) Branch {
 	if p := b.ArchivePolicy; p != nil {
 		out.ArchivePolicy = &ArchivePolicy{MergedAfterSeconds: p.MergedAfterSeconds, InactiveAfterSeconds: p.InactiveAfterSeconds}
 	}
-	if b.AIReview != nil {
-		r := aiReview(*b.AIReview)
-		out.AiReview = &r
+	if b.ReviewTasks != nil {
+		tasks := make([]ReviewTask, 0, len(b.ReviewTasks))
+		for _, t := range b.ReviewTasks {
+			tasks = append(tasks, reviewTask(t))
+		}
+		out.ReviewTasks = &tasks
+	}
+	if b.AutoMerge != nil {
+		am := autoMerge(*b.AutoMerge)
+		out.AutoMerge = &am
+	}
+	if b.AutoMergeEnded != nil {
+		ended := autoMergeEnded(*b.AutoMergeEnded)
+		out.AutoMergeEnded = &ended
 	}
 	return out
 }
+
+// The kinds of check Cobranch works out no more, which a branch's stored checks hold until its status is worked out
+// again: kind changes_requested named its reviewer, and kind ai stated nothing more that a client can still read.
+const (
+	checkRetired   code.CheckKind = "changes_requested"
+	checkRetiredAI code.CheckKind = "ai"
+)
 
 // check is one of a branch's checks as the API shows it, each field only where its kind has it.
 func check(c code.Check) BranchCheck {
@@ -195,18 +247,30 @@ func check(c code.Check) BranchCheck {
 			status := AnnotationStatus(c.Status)
 			out.Status = &status
 		}
-	case code.CheckChangesRequested:
-		out.Name = &c.Name
 	case code.CheckApprovals:
 		out.Count, out.Required = &c.Count, &c.Required
-	case code.CheckAI:
-		state := AICheckState(c.AI)
-		out.AiState = &state
+		if c.Reviewer != "" {
+			state := ReviewerCheckState(c.Reviewer)
+			out.ReviewerState = &state
+		}
+	case code.CheckReviewer:
+		out.Name = &c.Name
+		if c.PrincipalID != uuid.Nil {
+			kind := BranchCheckReviewerKind(c.ReviewerKind)
+			out.PrincipalID, out.ReviewerKind = &c.PrincipalID, &kind
+		}
+		if c.PrincipalID != uuid.Nil && c.ReviewerKind == auth.KindAgent {
+			out.AgentID = &c.PrincipalID
+		}
+		state := ReviewerCheckState(c.Reviewer)
+		out.ReviewerState = &state
 		if c.Reason != "" {
 			out.Reason = &c.Reason
 		}
-	default:
+	case code.CheckThreads:
 		out.Count = &c.Count
+	case checkRetired:
+		out.Name = &c.Name
 	}
 	return out
 }
@@ -283,6 +347,10 @@ func (a api) GetBranch(ctx context.Context, req GetBranchRequestObject) (GetBran
 			issue := branchIssue(*branchView.link)
 			out.Issue = &issue
 		}
+		if branchView.branch.Base != "" {
+			description := branchDescription(branchView.branch.Description)
+			out.Description = &description
+		}
 		digest, err := bodyTag("branch", out, nil)
 		if err != nil {
 			return nil, false, err
@@ -333,6 +401,7 @@ func (a api) MergeBranch(ctx context.Context, req MergeBranchRequestObject) (Mer
 		if req.Body.Method != nil {
 			in.Method = code.MergeMethod(*req.Body.Method)
 		}
+		in.SkipQueue = req.Body.SkipQueue != nil && *req.Body.SkipQueue
 	}
 	mergeResult, err := a.code.Merge(ctx, v, repo.ID, req.BranchName, in)
 	if err != nil {
@@ -599,8 +668,9 @@ func (a api) SubmitReview(ctx context.Context, req SubmitReviewRequestObject) (S
 	return SubmitReview201JSONResponse{Body: review(r), Headers: SubmitReview201ResponseHeaders{Location: &location}}, nil
 }
 
-// RequestReview asks the organization's AI reviewer for another review of the branch's head: 202 with the review,
-// whose task Location names.
+// RequestReview asks one of the agents reviewing the branch's head, by name, or without one the only one, for another
+// review of it: 202 with the review, whose task Location names; 404 agent.not_found for a name no agent has, and 400
+// review.agent_required without a name for a head that more than one agent reviews.
 func (a api) RequestReview(ctx context.Context, req RequestReviewRequestObject) (RequestReviewResponseObject, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -610,19 +680,30 @@ func (a api) RequestReview(ctx context.Context, req RequestReviewRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	r, err := a.code.RequestReview(ctx, v, repo.ID, string(req.BranchName))
+	var agent string
+	if req.Body != nil {
+		agent = orEmpty(req.Body.Agent)
+	}
+	r, err := a.code.RequestReview(ctx, v, repo.ID, string(req.BranchName), agent)
+	if errors.Is(err, code.ErrNoReviewAgent) {
+		return nil, notFound("agent")
+	}
+	if errors.Is(err, code.ErrSeveralReviewAgents) {
+		return nil, refuse(http.StatusBadRequest, "review.agent_required", "Several agents review this branch: name one.")
+	}
 	if err != nil {
 		return nil, fail(err, "branch")
 	}
 	location := "/v1/orgs/" + url.PathEscape(req.Org) + "/tasks/" + strconv.FormatInt(r.TaskNumber, 10)
-	return RequestReview202JSONResponse{Body: aiReview(r), Headers: RequestReview202ResponseHeaders{Location: location}}, nil
+	return RequestReview202JSONResponse{Body: reviewTask(r), Headers: RequestReview202ResponseHeaders{Location: location}}, nil
 }
 
-// aiReview is the AI reviewer's task for a branch's head as the API shows it.
-func aiReview(r code.AIReview) AIReview {
-	out := AIReview{TaskNumber: r.TaskNumber, State: AIReviewState(r.State)}
-	if r.Reason != "" {
-		out.Reason = &r.Reason
+// reviewTask is an agent's review task for a branch's head as the API shows it.
+func reviewTask(t code.ReviewTask) ReviewTask {
+	out := ReviewTask{Agent: Principal{Id: t.Agent.ID, DisplayName: t.Agent.DisplayName, Username: optional(t.Agent.Username)},
+		TaskNumber: t.TaskNumber, State: ReviewTaskState(t.State)}
+	if t.Reason != "" {
+		out.Reason = &t.Reason
 	}
 	return out
 }
@@ -641,6 +722,12 @@ func reviewInput(body *SubmitReviewJSONRequestBody) code.ReviewInput {
 		for i, c := range *body.Comments {
 			in.Comments[i] = code.ReviewComment{Anchor: code.Anchor{SHA: c.Anchor.Sha, Path: c.Anchor.Path, StartLine: c.Anchor.StartLine,
 				EndLine: c.Anchor.EndLine}, Body: c.Body}
+		}
+	}
+	if body.Replies != nil {
+		in.Replies = make([]code.ReviewReply, len(*body.Replies))
+		for i, r := range *body.Replies {
+			in.Replies[i] = code.ReviewReply{ThreadID: r.ThreadID, Body: r.Body}
 		}
 	}
 	return in
@@ -749,7 +836,7 @@ func setPrecondition(ifMatchHeader, ifNoneMatch *string) (int64, error) {
 	return match, nil
 }
 
-// ifMatch is the version of an annotation that If-Match names: 0 without the header, code.AnyVersion for *, and a
+// ifMatch is the version of what a change names in If-Match: 0 without the header, code.AnyVersion for *, and a
 // refusal with 412 for a tag that names no version, a weak one included, since If-Match compares strongly.
 func ifMatch(header *string) (int64, error) {
 	if header == nil || strings.TrimSpace(*header) == "" {
@@ -761,7 +848,7 @@ func ifMatch(header *string) (int64, error) {
 	}
 	version, err := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(tag, `"`), `"`), 10, 64)
 	if err != nil || version < 1 {
-		return 0, refuse(http.StatusPreconditionFailed, "precondition.failed", "If-Match names no version of the annotation.")
+		return 0, refuse(http.StatusPreconditionFailed, "precondition.failed", "If-Match names no version of it: send the ETag it was read with, or *.")
 	}
 	return version, nil
 }

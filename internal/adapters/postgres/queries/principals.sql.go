@@ -13,12 +13,12 @@ import (
 )
 
 const adoptPrincipal = `-- name: AdoptPrincipal :execrows
-UPDATE principals SET display_name = $2 WHERE id = $1 AND kind = 'user'
+UPDATE principals SET display_name = $1, username = $2 WHERE id = $3 AND kind = 'user'
 `
 
-// AdoptPrincipal names a login-less user whom a new identity signs in as.
-func (q *Queries) AdoptPrincipal(ctx context.Context, iD uuid.UUID, displayName string) (int64, error) {
-	result, err := q.db.Exec(ctx, adoptPrincipal, iD, displayName)
+// AdoptPrincipal names a login-less user whom a new identity signs in as, and gives them username, as signing up does.
+func (q *Queries) AdoptPrincipal(ctx context.Context, displayName string, username *string, iD uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, adoptPrincipal, displayName, username, iD)
 	if err != nil {
 		return 0, err
 	}
@@ -84,13 +84,14 @@ func (q *Queries) InsertEmail(ctx context.Context, email string, principalID uui
 }
 
 const insertPrincipal = `-- name: InsertPrincipal :exec
-INSERT INTO principals (id, kind, display_name, created_at) VALUES ($1, $2, $3, $4)
+INSERT INTO principals (id, kind, display_name, username, created_at) VALUES ($1, $2, $3, $4, $5)
 `
 
 type InsertPrincipalParams struct {
 	ID          uuid.UUID
 	Kind        string
 	DisplayName string
+	Username    *string
 	CreatedAt   time.Time
 }
 
@@ -99,6 +100,7 @@ func (q *Queries) InsertPrincipal(ctx context.Context, arg InsertPrincipalParams
 		arg.ID,
 		arg.Kind,
 		arg.DisplayName,
+		arg.Username,
 		arg.CreatedAt,
 	)
 	return err
@@ -116,6 +118,116 @@ func (q *Queries) LoginlessHolder(ctx context.Context, email string) (uuid.UUID,
 	var principal_id uuid.UUID
 	err := row.Scan(&principal_id)
 	return principal_id, err
+}
+
+const mentionablePrincipals = `-- name: MentionablePrincipals :many
+SELECT p.id, p.kind, p.username::text AS username, p.display_name FROM principals p
+WHERE p.username = ANY ($1::text[])
+  AND ((p.kind = 'agent' AND p.org_id = $2::uuid) OR (p.kind = 'user' AND member_of_current_org(p.id)))
+`
+
+type MentionablePrincipalsRow struct {
+	ID          uuid.UUID
+	Kind        string
+	Username    string
+	DisplayName string
+}
+
+// MentionablePrincipals finds who of usernames, each lower case, the pinned organization's texts mention: its members
+// and its agents, an organization's or a repository's. A member's transaction and a visitor's answer alike, through
+// member_of_current_org, since a visitor reads no membership.
+func (q *Queries) MentionablePrincipals(ctx context.Context, usernames []string, orgID uuid.UUID) ([]MentionablePrincipalsRow, error) {
+	rows, err := q.db.Query(ctx, mentionablePrincipals, usernames, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MentionablePrincipalsRow
+	for rows.Next() {
+		var i MentionablePrincipalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Username,
+			&i.DisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const principal = `-- name: Principal :one
+SELECT id, kind, display_name, suspended, created_at, org_id, created_by, username, version FROM principals WHERE id = $1
+`
+
+func (q *Queries) Principal(ctx context.Context, id uuid.UUID) (Principal, error) {
+	row := q.db.QueryRow(ctx, principal, id)
+	var i Principal
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.DisplayName,
+		&i.Suspended,
+		&i.CreatedAt,
+		&i.OrgID,
+		&i.CreatedBy,
+		&i.Username,
+		&i.Version,
+	)
+	return i, err
+}
+
+const principalNamed = `-- name: PrincipalNamed :one
+SELECT id, kind, display_name, suspended, created_at, org_id, created_by, username, version FROM principals WHERE username = $1::text
+`
+
+// PrincipalNamed finds the person or the agent that holds username, wherever it belongs.
+func (q *Queries) PrincipalNamed(ctx context.Context, username string) (Principal, error) {
+	row := q.db.QueryRow(ctx, principalNamed, username)
+	var i Principal
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.DisplayName,
+		&i.Suspended,
+		&i.CreatedAt,
+		&i.OrgID,
+		&i.CreatedBy,
+		&i.Username,
+		&i.Version,
+	)
+	return i, err
+}
+
+const setUsername = `-- name: SetUsername :one
+UPDATE principals SET username = $1 WHERE id = $2 AND ($3::bigint < 0 OR version = $3::bigint) RETURNING version
+`
+
+// SetUsername gives principal id username, when it is at version, or at any version when version is negative, and
+// answers its new version; no row otherwise.
+func (q *Queries) SetUsername(ctx context.Context, username *string, iD uuid.UUID, version int64) (int64, error) {
+	row := q.db.QueryRow(ctx, setUsername, username, iD, version)
+	var version_2 int64
+	err := row.Scan(&version_2)
+	return version_2, err
+}
+
+const usernameTaken = `-- name: UsernameTaken :one
+SELECT username_taken($1::text)::boolean AS taken
+`
+
+// UsernameTaken reports whether a person or an agent anywhere in the installation holds username, whichever
+// organization the transaction is pinned to.
+func (q *Queries) UsernameTaken(ctx context.Context, username string) (bool, error) {
+	row := q.db.QueryRow(ctx, usernameTaken, username)
+	var taken bool
+	err := row.Scan(&taken)
+	return taken, err
 }
 
 const verifyEmail = `-- name: VerifyEmail :execrows

@@ -24,7 +24,7 @@ func TestIssueChats(t *testing.T) {
 		{name: "a comment points at no file", viewer: maxim, method: "POST", path: "/threads", body: `{"body":"Here",` + anchor + `}`,
 			wantStatus: 400, wantCode: "anchor.not_allowed"},
 		{name: "an Owner replies", viewer: olivia, method: "POST", path: "/threads/{thread}/messages", body: `{"body":"On it"}`,
-			wantStatus: 201, want: []string{`"author":{"displayName":"Olivia"`}, wantTag: `"1-`,
+			wantStatus: 201, want: []string{`"author":{"displayName":"Olivia"`, `"url":"https://cobranch.test/acme/issues/ACME-7#message-{message}"`}, wantTag: `"1-`,
 			wantHeader: map[string]string{"Location": chat + "/threads/{thread}/messages/{message}"}},
 		{name: "a Member reads the comments", viewer: maxim, method: "GET", path: "", wantStatus: 200,
 			want: []string{`"updatesCursor":"2"`, `"id":"{thread}"`, `"body":"On it"`}},

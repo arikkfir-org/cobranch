@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/limits"
 )
 
@@ -47,7 +48,8 @@ func (s *OrgStore) AllOrganizations(ctx context.Context, page admin.Page) ([]adm
 	for _, r := range rows {
 		o := r.Organization
 		out = append(out, admin.Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, MemberCount: int(r.Members),
-			Usage: limits.Usage{Repositories: r.Repositories, GitData: r.GitData}, Own: limits.Overrides{Repositories: r.OwnRepositories, GitData: r.OwnGitData},
+			Usage:      limits.Usage{Repositories: r.Repositories, GitData: r.GitData, RunArtifacts: r.RunArtifacts},
+			Own:        limits.Overrides{Repositories: r.OwnRepositories, GitData: r.OwnGitData, RunArtifacts: r.OwnRunArtifacts},
 			Visibility: organization(o, r.Public).Visibility})
 	}
 	return out, nil
@@ -61,12 +63,27 @@ func (s *OrgStore) AllUsers(ctx context.Context, page admin.Page) ([]admin.User,
 	}
 	out := make([]admin.User, 0, len(rows))
 	for _, r := range rows {
-		u := admin.User{ID: r.ID, DisplayName: r.DisplayName, Issuers: r.Issuers, Roles: r.Roles, OrganizationCount: int(r.Organizations),
+		u := admin.User{ID: r.ID, DisplayName: r.DisplayName, Username: orEmpty(r.Username), Issuers: r.Issuers, Roles: r.Roles, OrganizationCount: int(r.Organizations),
 			Suspended: r.Suspended, CreatedAt: r.CreatedAt, LastSignInAt: r.LastSignInAt}
 		for i, e := range r.Emails {
 			u.Emails = append(u.Emails, auth.Email{Email: e, Verified: i < len(r.Verified) && r.Verified[i]})
 		}
 		out = append(out, u)
+	}
+	return out, nil
+}
+
+// AllStartProblems lists a page of what the controller tried and failed to start, in every organization, oldest first.
+func (s *OrgStore) AllStartProblems(ctx context.Context, page admin.Page) ([]admin.StartProblem, error) {
+	rows, err := s.db.Everywhere(adminAPI).AdminStartProblems(ctx, after(page.After), int32(page.Limit))
+	if err != nil {
+		return nil, fmt.Errorf("listing what can't start: %w", err)
+	}
+	out := make([]admin.StartProblem, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, admin.StartProblem{ID: r.ID, Subject: r.Subject, OrgSlug: r.OrgSlug, RepoSlug: r.RepoSlug, Number: r.Number, Name: r.Name,
+			FailedStart: jobs.FailedStart{Error: r.Error, StartProblem: jobs.StartProblem{Reason: r.Reason, Since: r.Since,
+				AttemptCount: int(r.AttemptCount), RetryAt: r.RetryAt, Stalled: r.Stalled}}})
 	}
 	return out, nil
 }
@@ -121,8 +138,8 @@ func (s *OrgStore) Enter(ctx context.Context, actor, orgID uuid.UUID, reason str
 
 // ownLimits is the Back-office's view of an organization_limits row.
 func ownLimits(row queries.OrganizationLimit) admin.OwnLimits {
-	out := admin.OwnLimits{Overrides: limits.Overrides{Repositories: row.MaxRepositories, GitData: row.MaxGitDataBytes}, Version: row.Version,
-		UpdatedAt: row.UpdatedAt}
+	out := admin.OwnLimits{Overrides: limits.Overrides{Repositories: row.MaxRepositories, GitData: row.MaxGitDataBytes, RunArtifacts: row.MaxRunArtifactsBytes},
+		Version: row.Version, UpdatedAt: row.UpdatedAt}
 	if row.UpdatedBy != nil {
 		out.UpdatedBy = *row.UpdatedBy
 	}
@@ -154,10 +171,12 @@ func (s *OrgStore) ChangeOwnLimits(ctx context.Context, actor, orgID uuid.UUID, 
 		var err error
 		if own.Version == 0 {
 			row, err = q.InsertOwnLimits(ctx, queries.InsertOwnLimitsParams{OrgID: orgID, MaxRepositories: own.Repositories, MaxGitDataBytes: own.GitData,
-				UpdatedAt: at, UpdatedBy: &actor})
+				MaxRunArtifactsBytes: own.RunArtifacts,
+				UpdatedAt:            at, UpdatedBy: &actor})
 		} else {
 			row, err = q.ChangeOwnLimits(ctx, queries.ChangeOwnLimitsParams{MaxRepositories: own.Repositories, MaxGitDataBytes: own.GitData,
-				UpdatedAt: at, UpdatedBy: &actor, OrgID: orgID, Version: own.Version})
+				MaxRunArtifactsBytes: own.RunArtifacts,
+				UpdatedAt:            at, UpdatedBy: &actor, OrgID: orgID, Version: own.Version})
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return admin.ErrStale
@@ -167,7 +186,7 @@ func (s *OrgStore) ChangeOwnLimits(ctx context.Context, actor, orgID uuid.UUID, 
 		}
 		writtenLimits = ownLimits(row)
 		return orgEvent(ctx, q, &orgID, actor, "org.limits_changed", orgID,
-			map[string]any{"repositories": own.Repositories, "gitData": own.GitData})
+			map[string]any{"repositories": own.Repositories, "gitData": own.GitData, "runArtifacts": own.RunArtifacts})
 	})
 	if err != nil {
 		return admin.OwnLimits{}, err

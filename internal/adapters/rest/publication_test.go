@@ -211,7 +211,7 @@ func TestPublicationAPIDecide(t *testing.T) {
 			wantStatus: 200, wantHeader: http.Header{"Etag": []string{`"2"`}},
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				got := decode[PublicationFinding](t, body)
-				if got.Decision == nil || *got.Decision != Fixed || got.DecidedByID == nil || *got.DecidedByID != f.olivia.User.ID ||
+				if got.Decision == nil || *got.Decision != PublicationFindingDecisionFixed || got.DecidedByID == nil || *got.DecidedByID != f.olivia.User.ID ||
 					got.DecidedAt == nil {
 					t.Errorf("decided %s", body)
 				}

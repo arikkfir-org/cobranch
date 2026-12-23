@@ -23,25 +23,27 @@ const maxSettings = 1 << 20
 // branches it was counted from.
 type pushFacts struct {
 	requirements []git.Requirements
-	// reviewSettings are the AI reviewer's settings when the push moves the default branch; nil otherwise.
-	reviewSettings *git.ReviewSettings
-	facts          []git.Facts
-	tips           map[string]string
-	brought        []git.Brought
-	settings       []git.TipSettings
-	peeled         map[string]string
+	facts        []git.Facts
+	tips         map[string]string
+	brought      []git.Brought
+	changes      []git.Change
+	settings     []git.TipSettings
+	peeled       map[string]string
 }
 
 // branchFacts works out what the push's transaction stores of the repository's branches once the push applies: the
-// merge requirements of /cobranch.yaml and the AI reviewer's settings of /cobranch-review.yaml at the default branch's
-// new tip when the push moves that branch, and, when it
+// merge requirements of /cobranch.yaml at the default branch's new tip when the push moves that branch, and, when it
 // moves any branch, every other live branch's facts against the default branch, with the tips they were counted from
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Graph facts"), and what
-// each move brings into its branch; the /cobranch.yaml at each branch tip it moves; and the commit each tag it moves
-// names. A /cobranch.yaml or a /cobranch-review.yaml that doesn't parse at the default branch's new tip refuses the
-// push: refusal says why.
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "Graph facts"), what
+// each move brings into its branch and the paths it changes; the /cobranch.yaml at each branch tip it moves and at each
+// tag's commit; and the commit each tag it moves names. A /cobranch.yaml that doesn't parse at the default branch's
+// new tip, or that states
+// what Cobranch no longer takes there, refuses the push: refusal says why.
 func (s *Server) branchFacts(ctx context.Context, dir string, env []string, updates []git.RefUpdate) (out pushFacts, refusal string, err error) {
 	if out.peeled, err = s.peelTags(ctx, dir, env, updates); err != nil {
+		return pushFacts{}, "", err
+	}
+	if out.settings, err = s.tipSettings(ctx, dir, env, updates, out.peeled); err != nil {
 		return pushFacts{}, "", err
 	}
 	moves := slices.ContainsFunc(updates, func(u git.RefUpdate) bool { _, ok := git.Branch(u.Name); return ok })
@@ -53,19 +55,10 @@ func (s *Server) branchFacts(ctx context.Context, dir string, env []string, upda
 		return pushFacts{}, "", err
 	}
 	out.tips = tips
-	if out.settings, err = s.tipSettings(ctx, dir, env, updates); err != nil {
-		return pushFacts{}, "", err
-	}
 	head, hasDefault := tips[git.DefaultBranch]
 	movesDefault := git.Push{Updates: updates}.MovesDefault()
 	if hasDefault {
 		out.requirements, refusal, err = s.settings(ctx, dir, env, head, movesDefault)
-		if refusal != "" || err != nil {
-			return pushFacts{}, refusal, err
-		}
-	}
-	if movesDefault {
-		out.reviewSettings, refusal, err = s.reviewSettings(ctx, dir, env, head, hasDefault)
 		if refusal != "" || err != nil {
 			return pushFacts{}, refusal, err
 		}
@@ -88,6 +81,9 @@ func (s *Server) branchFacts(ctx context.Context, dir string, env []string, upda
 		return pushFacts{}, "", err
 	}
 	if out.brought, err = s.brought(ctx, refs, dir, env, tips, protected, updates); err != nil {
+		return pushFacts{}, "", err
+	}
+	if out.changes, err = s.changes(ctx, dir, env, tips, updates); err != nil {
 		return pushFacts{}, "", err
 	}
 	return out, "", nil
@@ -121,9 +117,10 @@ func (s *Server) protected(ctx context.Context, dir string, env []string, tips m
 	return out, nil
 }
 
-// settings reads the merge requirements of /cobranch.yaml at the default branch's tip, head. One that doesn't parse
-// refuses a push that moves the default branch, saying why; any other push keeps the requirements as they were, which
-// named none, since Cobranch never read that file.
+// settings reads the merge requirements of /cobranch.yaml at the default branch's tip, head. One that doesn't parse,
+// or that states what the default branch's file no longer may (code.Settings.MainRefusal), refuses a push that moves
+// the default branch, saying why; any other push keeps the requirements as they were, which named none, since Cobranch
+// never read that file.
 func (s *Server) settings(ctx context.Context, dir string, env []string, head string, movesDefault bool) ([]git.Requirements, string, error) {
 	_, settings, err := s.settingsAt(ctx, dir, env, head)
 	var bad *code.SettingsError
@@ -135,20 +132,27 @@ func (s *Server) settings(ctx context.Context, dir string, env []string, head st
 	case err != nil:
 		return nil, "", err
 	}
+	if refusal := settings.MainRefusal(); refusal != nil && movesDefault {
+		return nil, refusal.Error(), nil
+	}
 	return settings.Branches, "", nil
 }
 
-// tipSettings reads the /cobranch.yaml at each branch tip updates move a branch to: its blob and what it says, or why
-// it doesn't parse, which the push's transaction records for the jobs of those tips.
-func (s *Server) tipSettings(ctx context.Context, dir string, env []string, updates []git.RefUpdate) ([]git.TipSettings, error) {
+// tipSettings reads the /cobranch.yaml at each branch tip updates move a branch to, and at the commit each tag they
+// create or move names, which peeled gives by ref: its blob and what it says, or why it doesn't parse, which the
+// push's transaction records for the jobs of those tips and the deliveries of those tags.
+func (s *Server) tipSettings(ctx context.Context, dir string, env []string, updates []git.RefUpdate, peeled map[string]string) ([]git.TipSettings, error) {
 	var out []git.TipSettings
 	for _, u := range updates {
-		name, ok := git.Branch(u.Name)
-		if !ok || u.New == git.ZeroSHA {
+		tip, commit := git.TipSettings{TagRef: u.Name}, peeled[u.Name]
+		if name, ok := git.Branch(u.Name); ok && u.New != git.ZeroSHA {
+			tip, commit = git.TipSettings{Branch: name}, u.New
+		}
+		if commit == "" {
 			continue
 		}
-		blob, settings, err := s.settingsAt(ctx, dir, env, u.New)
-		tip := git.TipSettings{Branch: name, Blob: blob}
+		blob, settings, err := s.settingsAt(ctx, dir, env, commit)
+		tip.Blob = blob
 		var bad *code.SettingsError
 		switch {
 		case errors.As(err, &bad):
@@ -157,7 +161,7 @@ func (s *Server) tipSettings(ctx context.Context, dir string, env []string, upda
 			return nil, err
 		case blob != "":
 			if tip.Settings, err = json.Marshal(settings); err != nil {
-				return nil, fmt.Errorf("encoding the settings at %s: %w", u.New, err)
+				return nil, fmt.Errorf("encoding the settings at %s: %w", commit, err)
 			}
 		}
 		out = append(out, tip)
@@ -257,7 +261,7 @@ func (s *Server) bringing(ctx context.Context, refs, dir string, env []string, t
 
 // mergesAdded counts the merge commits git rev-list lists for added, the commits a move adds, and lists those of
 // them that none of heads holds whose tree isn't what Git merges their parents into
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By a push"). A Ready
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.mdx, "By a push"). A Ready
 // branch's own merge commits count towards linear history, but its status already stands for their trees.
 func (s *Server) mergesAdded(ctx context.Context, dir string, env []string, addedRevs []string, heads []git.Head) (int, []string, error) {
 	all, err := s.mergeCommits(ctx, dir, env, addedRevs)
@@ -344,7 +348,9 @@ func linearHistory(reqs []git.Requirements) bool {
 	return i >= 0 && reqs[i].LinearHistory
 }
 
-// branchTips are the repository's live branches once the push applies, by name, each with the commit it names.
+// branchTips are the repository's live branches once the push applies, by name, each with the commit it names. Hidden
+// branches, such as a merge queue's candidates, aren't among them: they have no facts, and bring nothing into another
+// branch.
 func (s *Server) branchTips(ctx context.Context, dir string, updates []git.RefUpdate) (map[string]string, error) {
 	listing, err := s.output(ctx, nil, "", "--git-dir="+dir, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/")
 	if err != nil {
@@ -353,14 +359,14 @@ func (s *Server) branchTips(ctx context.Context, dir string, updates []git.RefUp
 	tips := map[string]string{}
 	for line := range strings.SplitSeq(strings.TrimSpace(listing), "\n") {
 		sha, ref, ok := strings.Cut(line, " ")
-		if name, isBranch := git.Branch(ref); ok && isBranch {
+		if name, isBranch := git.Branch(ref); ok && isBranch && !git.Hidden(name) {
 			tips[name] = sha
 		}
 	}
 	for _, u := range updates {
 		name, ok := git.Branch(u.Name)
 		switch {
-		case !ok:
+		case !ok || git.Hidden(name):
 		case u.New == git.ZeroSHA:
 			delete(tips, name)
 		default:
@@ -377,7 +383,7 @@ func (s *Server) settingsAt(ctx context.Context, dir string, env []string, commi
 	if err != nil {
 		return blob, code.Settings{}, err
 	}
-	settings, err := code.ParseSettings(content)
+	settings, err := code.ParseSettingsWithin(content, s.cfg.MaxArtifactRetention)
 	if err != nil {
 		return blob, code.Settings{}, fmt.Errorf("reading %s:%s: %w", commit, git.SettingsFile, err)
 	}
@@ -416,25 +422,57 @@ func (s *Server) fileAt(ctx context.Context, dir string, env []string, commit, f
 	return blob, []byte(content), nil
 }
 
-// reviewSettings reads the AI reviewer's settings of /cobranch-review.yaml at the default branch's tip, head, for a
-// push that moves that branch: the defaults when the push deletes it, live false. One that doesn't parse refuses the
-// push, saying why.
-func (s *Server) reviewSettings(ctx context.Context, dir string, env []string, head string, live bool) (*git.ReviewSettings, string, error) {
-	if !live {
-		settings := git.DefaultReviewSettings()
-		return &settings, "", nil
-	}
-	_, content, err := s.fileAt(ctx, dir, env, head, git.ReviewSettingsFile)
-	if err == nil {
-		var settings git.ReviewSettings
-		if settings, err = code.ParseReviewSettings(content); err == nil {
-			return &settings, "", nil
+// changes lists the paths that each of updates that moves a branch but the default or a hidden one to a commit changes
+// against the default branch's tip once the push applies, from their merge base, which the reviewers that take the
+// branch's new head read by. Without a default branch, or past git.MaxChangedPaths, a change lists none.
+func (s *Server) changes(ctx context.Context, dir string, env []string, tips map[string]string, updates []git.RefUpdate) ([]git.Change, error) {
+	main, hasDefault := tips[git.DefaultBranch]
+	var out []git.Change
+	for _, u := range updates {
+		name, ok := git.Branch(u.Name)
+		if !ok || u.New == git.ZeroSHA || name == git.DefaultBranch || git.Hidden(name) {
+			continue
 		}
+		c := git.Change{Branch: name}
+		if hasDefault {
+			paths, err := s.changedPaths(ctx, dir, env, main, u.New)
+			if err != nil {
+				return nil, err
+			}
+			c.Paths = paths
+		}
+		out = append(out, c)
 	}
-	if bad := (*code.SettingsError)(nil); errors.As(err, &bad) {
-		return nil, bad.Error(), nil
+	return out, nil
+}
+
+// changedPaths lists the paths that head changes from its merge base with main, a rename as both its paths, and every
+// path at head when they share no history, as a branch's diff then starts from nothing; nil for more than
+// git.MaxChangedPaths.
+func (s *Server) changedPaths(ctx context.Context, dir string, env []string, main, head string) ([]string, error) {
+	base, err := mergeBaseOf(s.git(ctx, env, "--git-dir="+dir, "merge-base", main, head))
+	if err != nil {
+		return nil, err
 	}
-	return nil, "", fmt.Errorf("reading %s:%s: %w", head, git.ReviewSettingsFile, err)
+	args := []string{"--git-dir=" + dir, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", base, head}
+	if base == "" {
+		args = []string{"--git-dir=" + dir, "ls-tree", "-r", "-z", "--name-only", "--full-tree", head}
+	}
+	listing, err := s.output(ctx, env, "", args...)
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{}
+	for p := range strings.SplitSeq(listing, "\x00") {
+		if p == "" {
+			continue
+		}
+		if len(paths) == git.MaxChangedPaths {
+			return nil, nil
+		}
+		paths = append(paths, p)
+	}
+	return paths, nil
 }
 
 // aheadBehind counts every live branch but the default against its tip, head, in one walk, as git for-each-ref's

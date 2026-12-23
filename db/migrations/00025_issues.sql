@@ -1,5 +1,5 @@
 -- Issues: an organization's Linear-like issues, each named by the organization's key and a number, such as ACME-42,
--- and the permissions that reach them (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md,
+-- and the permissions that reach them (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx,
 -- "Issues" and "Who may do what"). Branch links and labels come in later migrations.
 -- +goose Up
 

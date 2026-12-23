@@ -39,6 +39,9 @@ It answers through an HTTPRoute per workload, on your Gateway:
 {{- with .Values.urls.git }}
   Git       {{ . }}
 {{- end }}
+{{- with .Values.urls.mcp }}
+  MCP       {{ . }}
+{{- end }}
 {{- else }}
 
 No route reaches it yet: route each workload's Service from your Gateway, turn on httpRoute, or forward a port to
@@ -58,7 +61,8 @@ set postgresql.auth.existingSecret instead: such a render can't find the Secret 
 {{- if .Values.urls.git }}
 
 Git clients clone, fetch and push at {{ .Values.urls.git }}/<organization>/<repository>.git, with a personal token as
-the password, which each user makes in the Console's settings.
+the password, which each user makes in the Console's settings, or a Git credential for one repository, which any
+caller of the API asks for and which works for an hour.
 {{- with .Values.urls.gitSSH }}
 
 Over SSH, they do at {{ . }}/<organization>/<repository>.git, with an SSH key each
@@ -70,10 +74,19 @@ every render makes a new one.
 {{- end }}
 {{- end }}
 {{- end }}
+{{- with .Values.urls.rest }}
+
+Each organization's ID token issuer is {{ . }}/v1/oidc/orgs/<organization ID>, which the clouds its jobs prove
+themselves to trust by that URL: changing urls.rest changes every issuer, and each of those clouds must be told.
+{{- end }}
 {{- if .Values.jobs.podsEnabled }}
 
 The controller runs jobs' pods and scripts in a namespace per organization, named {{ include "cobranch.jobsPrefix" . }}<organization ID>.
 Their NetworkPolicies isolate runs only where your network plugin enforces NetworkPolicies: on a cluster whose plugin
 doesn't, a run reaches every Service in the cluster. Place job pods apart from your own workloads with
 jobs.nodeSelector and jobs.tolerations, and bound each organization with jobs.quota.
+{{- if not (dig "gateway" list .Values.jobs.egress) }}
+Jobs reach this installation's own public URLs only where jobs.egress.gateway names your ingress or gateway: most
+clusters send a pod's connection to a load balancer of their own straight to its pods, which job namespaces don't admit.
+{{- end }}
 {{- end }}

@@ -6,7 +6,7 @@ generate:
   models: true
   client: true
 output-options:
-  include-operation-ids: [getMyTask, listTranscript, appendTranscript, getChatThread, startChatThread, postChatMessage,
+  include-operation-ids: [getMyTask, listTranscript, appendTranscript, getChatThread, startChatThread, updateChatThread, postChatMessage,
     getIssueChatThread, startIssueChatThread, postIssueChatMessage, listChatThreads, listChatUpdates, listIssueChatThreads,
     listIssueChatUpdates, getOrganizationConversationThread, startOrganizationConversationThread,
     postOrganizationConversationMessage, listOrganizationConversationThreads, listOrganizationConversationUpdates,
@@ -16,5 +16,5 @@ output-options:
     listAgentConversationUpdates, getArchivedChatThread, startArchivedChatThread, postArchivedChatMessage,
     listArchivedChatThreads, listArchivedChatUpdates, listTasks, getBranchDiff, getBlob, getTree, listReviews, submitReview, recordMyTaskSpend, createArtifact,
     createOrganizationArtifact, getArtifact, getArtifactVersion, addArtifactVersion, listBranches, getBranch,
-    listArchivedBranches, getArchivedBranch, getCommit, listIssueBranches, listMembers]
+    listArchivedBranches, getArchivedBranch, describeBranch, getCommit, listIssueBranches, listMembers, listRepositoryReviewers, getRepository]
   nullable-type: true

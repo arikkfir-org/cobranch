@@ -1,6 +1,6 @@
 // Package mirrors keeps the exact, read-only copies a repository has of itself on other Git hosts: the remotes
 // Cobranch alone pushes to, so that the repository stays the one place anyone changes it
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md). A mirror is data of its
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx). A mirror is data of its
 // repository and a principal of its organization, which holds Secret reader on its credential and nothing else.
 package mirrors
 

@@ -4,9 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cobranch</title>
+  {{- /* The Console's root: the path of its URL, without its trailing slash, where its files are. */ -}}
+  {{- $root := regexReplaceAll "(?i)^[a-z][a-z0-9+.-]*://[^/]*|/$" (env "COBRANCH_CONSOLE_URL") "" }}
   <!-- The small mark (lib/brand.js) in the theme's colours, as the design system's tokens name them: gray/0 on
-       gray/900, and gray/950 on gray/50 in dark mode. -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><style>.g{fill:%231a1d20}.m{stroke:%23ffffff}@media (prefers-color-scheme:dark){.g{fill:%23f8f9fa}.m{stroke:%23131517}}</style><rect class='g' width='16' height='16' rx='4'/><g class='m' fill='none' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><circle cx='6' cy='4.857' r='1.086'/><circle cx='6' cy='11.143' r='1.086'/><circle cx='10.286' cy='6.286' r='1.086'/><path d='M6 5.943V10.057M10.286 7.371C10.286 9.086 6 8.8 6 10.514'/></g></svg>">
+       gray/900, and gray/950 on gray/50 in dark mode (favicon.svg); and in its light colours, at 16 to 64 pixels, for
+       whatever reads no SVG, such as the favicon services that show a site's icon beside a link to it (favicon.ico).
+       Files rather than a data: URL, which those services don't read. -->
+  <link rel="icon" href="{{ $root }}/favicon.ico" sizes="16x16 32x32 48x48 64x64">
+  <link rel="icon" href="{{ $root }}/favicon.svg" type="image/svg+xml">
   <!-- Until tokens.css draws the page, the browser's own colours follow the person's theme, as this browser last knew it
        (lib/theme.js), or the system's. -->
   <meta name="color-scheme" content="light dark">

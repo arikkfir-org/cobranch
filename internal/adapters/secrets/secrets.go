@@ -1,6 +1,6 @@
 // Package secrets seals the secrets Cobranch keeps in its database with the installation's secrets key: auth.Sealer
 // on AES-256-GCM, each secret bound to what it belongs to, so a sealed value copied to another row doesn't open
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.md, "Identity providers").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.mdx, "Identity providers").
 package secrets
 
 import (

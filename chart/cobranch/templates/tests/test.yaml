@@ -99,10 +99,10 @@ spec:
           {{- end }}
           {{- if .Values.urls.git }}
           # Olivia, who maintains Acme's website, makes a personal token from her session and clones the website with
-          # it. Her commit's push returns once the Git server recorded it, and a fresh clone, from any Git server,
+          # it. The token holds repo.bypass: besides the merge queue, only such a push moves main. Her commit's push returns once the Git server recorded it, and a fresh clone, from any Git server,
           # brings it.
           cookie=$(signIn owner)
-          token=$(wget -qO- --header "Cookie: $cookie" --header 'Content-Type: application/json' --post-data '{"name":"helm test"}' "$rest/v1/me/tokens" \
+          token=$(wget -qO- --header "Cookie: $cookie" --header 'Content-Type: application/json' --post-data '{"name":"helm test","permissions":["repo.read","repo.push","repo.bypass"]}' "$rest/v1/me/tokens" \
             | sed -n 's/.*"secret":"\([^"]*\)".*/\1/p')
           [ -n "$token" ]
           export HOME=/tmp/git GIT_TERMINAL_PROMPT=0

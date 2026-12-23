@@ -23,6 +23,8 @@ type Agents interface {
 	CreateAgent(ctx context.Context, v agents.Viewer, orgID uuid.UUID, in agents.Input) (agents.Agent, error)
 	UpdateAgent(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, version int64, c agents.Change) (agents.Agent, error)
 	DeleteAgent(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, version int64) error
+	GrantRole(ctx context.Context, v agents.Viewer, orgID, id, roleID uuid.UUID) error
+	RevokeRole(ctx context.Context, v agents.Viewer, orgID, id, roleID uuid.UUID) error
 	Tasks(ctx context.Context, v agents.Viewer, orgID uuid.UUID, f agents.TaskFilter, limit int) (agents.TaskPage, error)
 	FollowTasks(ctx context.Context, v agents.Viewer, orgID uuid.UUID, f agents.TaskFilter, limit int) (<-chan agents.TaskPage, error)
 	Task(ctx context.Context, v agents.Viewer, orgID uuid.UUID, number int64) (agents.Task, error)
@@ -30,6 +32,7 @@ type Agents interface {
 	CancelTask(ctx context.Context, v agents.Viewer, orgID uuid.UUID, number, version int64) (agents.Task, error)
 	Work(ctx context.Context, v agents.Viewer) (agents.Work, error)
 	Transcript(ctx context.Context, v agents.Viewer, orgID uuid.UUID, number int64, after, limit int) ([]agents.Entry, error)
+	FollowTranscript(ctx context.Context, v agents.Viewer, orgID uuid.UUID, number int64, after int) (<-chan agents.TranscriptEvent, error)
 	Append(ctx context.Context, v agents.Viewer, orgID uuid.UUID, number int64, e agents.Entry) (agents.Entry, bool, error)
 }
 
@@ -40,7 +43,7 @@ func agentPrincipal(p *agents.Principal) *Principal {
 	if p == nil {
 		return nil
 	}
-	return &Principal{Id: p.ID, DisplayName: p.DisplayName}
+	return &Principal{Id: p.ID, DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // optionalID is a pointer to id, or nil for uuid.Nil.
@@ -60,7 +63,7 @@ func orEmpty(s *string) string {
 }
 
 func agent(a agents.Agent) Agent {
-	out := Agent{Id: a.ID, Name: a.Name, Description: a.Description, Instructions: a.Instructions, BuiltIn: a.BuiltIn,
+	out := Agent{Id: a.ID, Name: a.Name, Username: optional(a.Username), Description: a.Description, Instructions: a.Instructions, BuiltIn: a.BuiltIn,
 		CreatedBy: agentPrincipal(a.CreatedBy), CreatedAt: a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC(), Version: a.Version,
 		Grants: make([]AgentGrant, 0, len(a.Grants))}
 	for _, g := range a.Grants {
@@ -90,7 +93,8 @@ func task(t agents.Task) Task {
 		Title: t.Title, Instructions: t.Instructions, RepositoryID: optionalID(t.RepoID), RepositorySlug: optional(t.RepoSlug),
 		BranchID: optionalID(t.BranchID), Branch: optional(t.Branch), ThreadID: optionalID(t.ThreadID), Sha: optional(t.SHA), State: TaskState(t.State),
 		Reason: t.Reason, Summary: t.Summary, CancelledBy: agentPrincipal(t.CancelledBy), SpentUSD: usd(t.Spent), InputTokens: t.InputTokens,
-		OutputTokens: t.OutputTokens, Cap: optionalUSD(t.Cap), CreatedAt: t.CreatedAt.UTC(), Version: t.Version, Private: &t.Private}
+		CacheReadTokens: t.CacheReadTokens, CacheWriteTokens: t.CacheWriteTokens, OutputTokens: t.OutputTokens, Cap: optionalUSD(t.Cap), CreatedAt: t.CreatedAt.UTC(), Version: t.Version, Private: &t.Private,
+		SummaryHTML: optional(t.SummaryHTML), StartProblem: startProblem(t.StartProblem)}
 	if t.RunNumber != 0 {
 		out.Run = &t.RunNumber
 	}
@@ -176,7 +180,8 @@ func (a api) CreateAgent(ctx context.Context, req CreateAgentRequestObject) (Cre
 	if err != nil {
 		return nil, err
 	}
-	in := agents.Input{Name: req.Body.Name, Description: orEmpty(req.Body.Description), Instructions: orEmpty(req.Body.Instructions)}
+	in := agents.Input{Name: req.Body.Name, Username: orEmpty(req.Body.Username), Description: orEmpty(req.Body.Description),
+		Instructions: orEmpty(req.Body.Instructions)}
 	if req.Body.Grants != nil {
 		for _, g := range *req.Body.Grants {
 			in.Grants = append(in.Grants, agents.Grant{RoleID: g.RoleID, RepoID: deref(g.RepositoryID)})
@@ -223,7 +228,7 @@ func (a api) UpdateAgent(ctx context.Context, req UpdateAgentRequestObject) (Upd
 	if err != nil {
 		return nil, err
 	}
-	c := agents.Change{Name: req.Body.Name, Description: req.Body.Description, Instructions: req.Body.Instructions}
+	c := agents.Change{Name: req.Body.Name, Username: req.Body.Username, Description: req.Body.Description, Instructions: req.Body.Instructions}
 	if c.Cap, err = capOrClear(req.Body.Cap); err != nil {
 		return nil, err
 	}
@@ -264,6 +269,30 @@ func (a api) DeleteAgent(ctx context.Context, req DeleteAgentRequestObject) (Del
 		return nil, fail(err, "agent")
 	}
 	return DeleteAgent204Response{}, nil
+}
+
+// GrantAgentRole gives one of the organization's agents another role at the organization.
+func (a api) GrantAgentRole(ctx context.Context, req GrantAgentRoleRequestObject) (GrantAgentRoleResponseObject, error) {
+	v, orgID, _, err := a.agentOrg(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.agents.GrantRole(ctx, v, orgID, req.AgentID, req.Body.RoleID); err != nil {
+		return nil, fail(err, "agent")
+	}
+	return GrantAgentRole204Response{}, nil
+}
+
+// RevokeAgentRole takes a role at the organization from one of its agents.
+func (a api) RevokeAgentRole(ctx context.Context, req RevokeAgentRoleRequestObject) (RevokeAgentRoleResponseObject, error) {
+	v, orgID, _, err := a.agentOrg(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.agents.RevokeRole(ctx, v, orgID, req.AgentID, req.RoleID); err != nil {
+		return nil, fail(err, "grant")
+	}
+	return RevokeAgentRole204Response{}, nil
 }
 
 // taskFilter reads a list's filter, page start and limit from its query.

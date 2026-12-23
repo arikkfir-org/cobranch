@@ -3,9 +3,13 @@ package graphql
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/issues"
@@ -87,4 +91,70 @@ func TestTranscriptMutations(t *testing.T) {
 			document: withScout(`mutation { appendTranscriptEntry(organizationID: "ACME", number: 1, input: {seq: 2, kind: TURN, body: {}}) { seq } }`),
 			wantCode: "BAD_USER_INPUT", wantReason: "transcript.seq_invalid"},
 	})
+}
+
+// endedWith is viewer with task 1's first n entries appended by its token, and the task then ended.
+func endedWith(n int, viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		appended(n, func(*orgFixture) string { return "" })(f)
+		f.agentStore.SetState(f.acme.ID, 1, agents.TaskSucceeded)
+		return viewer(f)
+	}
+}
+
+// subscribed subscribes to document as viewer over a WebSocket, in a fixture whose callers may each hold streams
+// streams. It answers the client, which reads what the server sends.
+func subscribed(t *testing.T, viewer func(*orgFixture) *auth.Authentication, streams int, document func(*orgFixture) string) *wsClient {
+	t.Helper()
+	f := newOrgFixture()
+	handler := server.LimitStreams(server.NewStreamLimits(streams), NewHandler("v1", "https://console.example.com", nil, f.service, f.repos, f.code,
+		f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview))
+	srv := httptest.NewServer(as(viewer(f), handler))
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+	conn, err := dialWS(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), "https://console.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.CloseNow() }) // the test is done with it
+	c := &wsClient{t: t, ctx: ctx, conn: conn}
+	c.subscribe(document(f))
+	return c
+}
+
+func TestTaskTranscriptSubscription(t *testing.T) {
+	ended := endedWith(2, maxim)
+	tests := []struct {
+		name    string
+		viewer  func(*orgFixture) *auth.Authentication
+		number  int
+		after   string
+		streams int
+		// want are the messages the server sends, each its type and a part of its payload.
+		want []string
+	}{
+		{name: "an ended task's state, its entries, then its end", viewer: ended, number: 1, streams: 10,
+			want: []string{`next {"data":{"taskTranscript":{"kind":"STATE","task":{"number":1,"state":"SUCCEEDED"},"entries":null}}}`,
+				`next {"data":{"taskTranscript":{"kind":"ENTRIES","task":null,"entries":[{"seq":1,"kind":"TURN"},{"seq":2,"kind":"TURN"}]}}}`,
+				`next {"data":{"taskTranscript":{"kind":"END","task":{"number":1,"state":"SUCCEEDED"},"entries":null}}}`, "complete"}},
+		{name: "after the entries a client has", viewer: ended, number: 1, after: ", after: 1", streams: 10,
+			want: []string{`"kind":"STATE"`, `"entries":[{"seq":2,"kind":"TURN"}]`, `"kind":"END"`, "complete"}},
+		{name: "past the caller's limit of streams", viewer: ended, number: 1, want: []string{`"code":"RATE_LIMITED","reason":"log_stream.limit"`}},
+		{name: "a task that isn't there", viewer: maxim, number: 9, streams: 10, want: []string{`"code":"NOT_FOUND"`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := subscribed(t, tt.viewer, tt.streams, func(f *orgFixture) string {
+				return `subscription { taskTranscript(organizationID: "` + f.acme.ID.String() + `", number: ` + strconv.Itoa(tt.number) + tt.after +
+					`) { kind task { number state } entries { seq kind } } }`
+			})
+			for _, want := range tt.want {
+				m := c.read()
+				if got := strings.TrimSpace(m.Type + " " + string(m.Payload)); !strings.Contains(got, want) {
+					t.Fatalf("message = %s, want %s", got, want)
+				}
+			}
+		})
+	}
 }

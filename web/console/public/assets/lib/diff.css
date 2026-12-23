@@ -1,43 +1,109 @@
-/* A diff (lib/diff.js): its counts and layout switch, a branch's card of its files, and each file's Diff card, its
-   lines unified or split, with threads and draft comments between them (lib/diffthreads.js). */
+/* A diff (lib/diff.js): its counts, Hide viewed, Hide whitespace and layout switch, a branch's card of its files, and each file's Diff card, its
+   lines unified or split, with more of the file around them on request, and threads and draft comments between them
+   (lib/diffthreads.js). */
+.diff-parts { display: contents; }
+.diff-stats .checkbox { flex: none; }
 .diff-stats { display: flex; align-items: center; gap: var(--space-8); min-height: 30px; color: var(--color-fg-default); font: var(--text-body-medium); }
-.diff-stats .spacer, .diff-card-header .spacer, .draft-comment-header .spacer, .diff-files-row .spacer, .diff-thread-resolved .spacer { flex: 1; }
+.diff-stats .spacer, .diff-card-header .spacer, .diff-files-row .spacer { flex: 1; }
 .diff-layout { flex: none; width: 240px; }
 .diff-added { color: var(--color-status-success-fg); font-variant-numeric: tabular-nums; }
 .diff-removed { color: var(--color-status-danger-fg); font-variant-numeric: tabular-nums; }
 .diff-cards { display: grid; gap: var(--space-24); }
 .diff-left-out { color: var(--color-fg-muted); font: var(--text-body-small); }
+/* Viewed X / Y: how many files a branch's viewer marked Viewed, in fg/muted, 8px past what the diff adds and removes.
+   Hide viewed hides the files they marked: their cards, and their rows in Files. */
+.diff-stats-viewed { margin-left: var(--space-8); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.diff-hide-viewed > .diff-card-viewed, .diff-hide-viewed .diff-files-row-viewed { display: none; }
+/* With Viewed marks, the stats row stays pinned under the top bar as the page scrolls: it spans the content's width on
+   the canvas, padded 8px, with Meter Share in Tone=Success along its bottom, the share of files viewed. Its margins
+   keep the page's layout as it was. The Files card and the file headers that stick below sit under it. */
+.app-content:has(.diff-stats-pinned) { --diff-pinned-height: calc(30px + 2 * var(--space-8) + var(--space-4)); }
+.diff-stats-pinned { position: sticky; top: calc(-1 * var(--app-content-padding)); z-index: 3;
+  margin: calc(-1 * var(--space-8)) calc(-1 * var(--app-content-padding)) calc(-1 * (var(--space-8) + var(--space-4)));
+  padding: var(--space-8) var(--app-content-padding) calc(var(--space-8) + var(--space-4)); background: var(--color-bg-canvas); }
+.diff-stats-meter { position: absolute; right: 0; bottom: 0; left: 0; }
 
 /* Files: a row a file, its file-code icon in fg/muted, its path a link in Code/Small, what it adds and removes at the
    row's end. */
 .diff-files-list { margin: 0; padding: 0; list-style: none; }
-.diff-files-row { display: flex; align-items: center; gap: var(--space-12); min-width: 0; padding: var(--space-8) var(--space-16); }
+/* Its header collapses it when clicked: a chevron in fg/muted, down while the list shows and right while it doesn't,
+   8px before the title. Collapsed, the card is its header alone, without the line under it. */
+.diff-files-header { cursor: pointer; }
+.diff-files-toggle { display: flex; align-items: center; gap: var(--space-8); width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.diff-files-toggle:focus-visible { outline: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-focus-ring); }
+.diff-files-toggle > .icon { flex: none; color: var(--color-fg-muted); }
+.diff-files-folded > :not(.card-header) { display: none; }
+.diff-files-folded > .card-header { border-bottom: 0; }
+.diff-files-row { display: flex; align-items: center; gap: var(--space-12); min-width: 0; padding: var(--space-2) var(--space-16); }
 .diff-files-row > .icon { color: var(--color-fg-muted); }
 .diff-files-path { min-width: 0; overflow: hidden; color: var(--color-fg-link); font: var(--text-code-small); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .diff-files-path:hover { text-decoration: underline; }
 .diff-files-row :is(.diff-added, .diff-removed) { flex: none; font: var(--text-code-small); }
+/* Beside the cards (Branch · Files changed · Files beside), where the diff is wide enough: the Files card is 280 px
+   wide, stays in view and scrolls on its own. Its header shows Collapse files, which narrows it to a 40 px strip with
+   Expand files. Rows drop Copy path and cut a long path at its start. Narrower, it stands above the cards. */
+.diff-body { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-24); }
+.diff-body > * { flex: 1 1 100%; min-width: 0; }
+.diff-files-title, .diff-files-side { display: none; }
+@container (min-width: 1000px) {
+  .diff-body > .diff-files { flex: 0 0 280px; position: sticky; top: 0; max-height: calc(100vh - var(--size-topbar) - 2 * var(--app-content-padding, 0px)); }
+  .app-content:has(.diff-stats-pinned) .diff-body > .diff-files { top: calc(var(--diff-pinned-height) + var(--space-16) - var(--app-content-padding));
+    max-height: calc(100vh - var(--size-topbar) - var(--diff-pinned-height) - var(--space-16) - var(--app-content-padding)); }
+  .diff-body > .diff-files-folded { flex-basis: 40px; }
+  .diff-body > .diff-cards { flex: 1 1 0; }
+  .diff-body > .diff-files > .diff-files-list { overflow-y: auto; }
+  .diff-body .diff-files-header { padding: var(--space-8) var(--space-16); cursor: default; }
+  .diff-body .diff-files-toggle { display: none; }
+  .diff-body .diff-files-title { display: inline; }
+  .diff-body .diff-files-side { display: inline-flex; }
+  .diff-body .diff-files-folded > .diff-files-header { justify-content: center; padding: var(--space-8) var(--space-4); }
+  .diff-body .diff-files-folded .card-title { display: none; }
+  .diff-body .diff-files-row { gap: var(--space-8); min-height: 32px; padding: var(--space-2) var(--space-12); }
+  .diff-body .diff-files-row > .icon-btn { display: none; }
+  .diff-body .diff-files-path { direction: rtl; text-align: left; }
+}
 .diff-files-binary { flex: none; color: var(--color-fg-muted); font: var(--text-caption); }
 .diff-files-path-viewed { color: var(--color-fg-muted); }
 .diff-files-viewed { display: inline-flex; flex: none; color: var(--color-fg-muted); }
 .diff-files-viewed[hidden] { display: none; }
 .diff-card { scroll-margin-top: var(--space-16); }
+/* Under the pinned stats row, a card brought to the top starts where its header pins, so that no line of it is under the header. */
+.app-content:has(.diff-stats-pinned) .diff-card { scroll-margin-top: var(--diff-pinned-height); }
 
-.diff-card-header { display: flex; align-items: center; gap: var(--space-8); min-width: 0; padding: var(--space-8) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); background: var(--color-bg-sunken); }
+/* A file's header stays at the top of the content, over its padding, while its lines scroll under it, until the card
+   ends and the next file's header takes its place. A card clips rather than hides what overflows it, which would make
+   it the header's scroll container and keep the header from sticking. */
+.card.diff-card { overflow: clip; }
+.diff-card-header { position: sticky; top: calc(var(--diff-pinned-height, 0px) - var(--app-content-padding, 0px)); z-index: 2; display: flex; align-items: center; gap: var(--space-8); min-width: 0; padding: var(--space-8) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); background: var(--color-bg-sunken); }
 .diff-card-header > .icon { color: var(--color-fg-muted); }
 .diff-card-path { min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-code-medium); text-overflow: ellipsis; white-space: nowrap; }
 .diff-card-header :is(.diff-added, .diff-removed) { flex: none; font: var(--text-code-small); }
 .diff-card-header .checkbox { flex: none; }
+/* The header of the file under the pointer uses bg/selected, one step above the usual bg/sunken, with a border/default
+   line below it. So it stands out from the headers around it. */
+.diff-card:hover > .diff-card-header { border-bottom-color: var(--color-border-default); background: var(--color-bg-selected); }
+/* View: a Markdown file's Source and Preview, a 160px segmented control before the header's buttons. */
+.diff-view { flex: none; width: 160px; }
+/* Preview: the rendered document's frame fills the card; its rows keep the card's sides themselves. */
+.diff-preview > .diff-note:not(:last-child) { border-bottom: 1px solid var(--color-border-subtle); }
+/* Split: the old document beside the new, a line down the card between them as between a split's lines. */
+.diff-preview-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: linear-gradient(var(--color-border-subtle), var(--color-border-subtle)) center / 1px 100% no-repeat; }
 /* A file marked Viewed folds to its header. */
 .diff-card-viewed > :not(.diff-card-header) { display: none; }
+/* A file its viewer collapsed folds to its header, which then ends the card without a line under it. */
+.diff-card-folded > :not(.diff-card-header) { display: none; }
+.diff-card-folded > .diff-card-header { border-bottom: 0; }
 .diff-note { display: flex; align-items: center; gap: var(--space-12); margin: 0; padding: var(--space-12) var(--space-16); color: var(--color-fg-muted); font: var(--text-body-small); }
 .diff-note + .diff-note { padding-top: 0; }
 
 /* Lines: 22px each in Code/Small, a hunk's header on bg/selected, numbers in fg/subtle (44px each in one column, 48px
-   a half in two), a 24px sign column, added lines on status/success and removed ones on status/danger. */
+   a half in two), a 24px sign column, added lines on status/success and removed ones on status/danger, what changed
+   inside a line on its status's border colour, 2px rounded. */
 .diff-lines { overflow-x: auto; font: var(--text-code-small); font-variant-ligatures: none; }
 .diff-rows { display: grid; width: max-content; min-width: 100%; }
 .diff-line, .diff-half { position: relative; display: flex; align-items: center; min-height: 22px; }
-.diff-hunk { padding-left: var(--space-16); background: var(--color-bg-selected); color: var(--color-fg-muted); }
+.diff-hunk { background: var(--color-bg-selected); color: var(--color-fg-muted); }
 .diff-hunk .diff-text { color: inherit; }
 .diff-num { flex: none; width: 44px; color: var(--color-fg-subtle); text-align: right; user-select: none; }
 .diff-sign { flex: none; width: 24px; color: var(--color-fg-subtle); text-align: center; user-select: none; }
@@ -48,9 +114,13 @@
 :is(.diff-line, .diff-half).diff-added .diff-sign { color: var(--color-status-success-fg); }
 :is(.diff-line, .diff-half).diff-removed .diff-sign { color: var(--color-status-danger-fg); }
 :is(.diff-line, .diff-half) .diff-added, :is(.diff-line, .diff-half) .diff-removed { color: inherit; }
+:is(.diff-line, .diff-half).diff-added .diff-change { border-radius: var(--radius-xs); background: var(--color-status-success-border); }
+:is(.diff-line, .diff-half).diff-removed .diff-change { border-radius: var(--radius-xs); background: var(--color-status-danger-border); }
 
 /* Split: the old half beside the new, a border/subtle between; a long line wraps within its half, so both stay in
-   step, a hunk's header is cut short, and the shorter side of a change pads with bg/sunken filler. */
+   step, and a hunk's header is cut short. A changed line shows on status/info on both sides, its removed words on
+   status/danger's border colour on the left and its new words on status/success's on the right. A removed line beside
+   an added one unlike it keep their own tints, and a line with none at its place has nothing on the other side. */
 .diff-split { display: grid; overflow-x: visible; }
 .diff-split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .diff-split-row > .diff-half:first-child { border-right: 1px solid var(--color-border-subtle); }
@@ -59,7 +129,20 @@
 .diff-split .diff-half > span { padding-block: 3px; }
 .diff-split .diff-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-split .diff-hunk .diff-text { overflow: hidden; white-space: pre; text-overflow: ellipsis; }
-.diff-filler { background: var(--color-bg-sunken); }
+.diff-split .diff-half.diff-changed { background: var(--color-status-info-bg); }
+
+/* Expand gutter: a hunk's header, and the row after a file's last hunk, hold over the number columns the buttons that
+   show more of the lines around the change, each an icon in fg/muted on the row's bg/selected, as wide as a number
+   column (44px), or half a split half's numbers and sign (36px); hovered, bg/hover and fg/default. The header's text
+   starts at the sign column. */
+.diff-expand { display: flex; flex: none; align-self: stretch; width: 88px; }
+.diff-split .diff-expand { width: 72px; }
+.diff-split .diff-half > .diff-expand { padding-block: 0; }
+.diff-expand-button { display: grid; place-items: center; width: 44px; min-height: 22px; padding: 0; border: 0; background: none; color: var(--color-fg-muted); cursor: pointer; }
+.diff-split .diff-expand-button { width: 36px; }
+.diff-expand-button:hover { background: var(--color-bg-hover); color: var(--color-fg-default); }
+.diff-expand-button:disabled { cursor: default; opacity: 0.4; }
+.diff-expand-button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--color-border-focus); }
 
 /* Drafting: a line's comment button over its gutter, shown on hover, and the drafts beneath their lines. */
 .diff-comment {
@@ -69,19 +152,23 @@
 .diff-comment .icon svg { width: var(--space-12); height: var(--space-12); }
 :is(.diff-line, .diff-half):hover > .diff-comment, .diff-comment:focus-visible { opacity: 1; }
 .diff-draft { padding: var(--space-8) var(--space-16); border-block: 1px solid var(--color-border-subtle); background: var(--color-bg-surface); font: var(--text-body-medium); }
-.draft-comment { display: grid; gap: var(--space-8); max-width: 72ch; }
-.draft-comment-header { display: flex; align-items: center; gap: var(--space-8); font: var(--text-body-small); }
-.draft-comment-text { margin: 0; color: var(--color-fg-default); white-space: pre-wrap; overflow-wrap: anywhere; }
-.draft-comment-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
+.draft-form { display: grid; gap: var(--space-8); max-width: 72ch; }
+.draft-form-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
 
-/* A thread under its line (Comment): a 560px box on bg/sunken, its messages with 24px avatars, then its actions as
-   small ghost buttons; resolved here, one row. */
+/* A thread under its line (Comment): a 560px box on bg/sunken that holds the conversation's thread (lib/chat.js), its
+   messages with 24px avatars, then its actions; folded, one row. Those on no line the diff shows head their file. */
 .diff-thread { padding: var(--space-12) var(--space-16); border-block: 1px solid var(--color-border-subtle); background: var(--color-bg-surface); font: var(--text-body-medium); white-space: normal; }
-.diff-thread-comment { display: flex; flex-direction: column; gap: var(--space-8); width: 560px; max-width: 100%; padding: var(--space-12); border-radius: var(--radius-lg); background: var(--color-bg-sunken); }
-.diff-thread-message { display: flex; align-items: flex-start; gap: var(--space-8); min-width: 0; }
-.diff-thread-text { display: flex; flex: 1; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.diff-thread-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); }
-.diff-thread-reply { display: grid; gap: var(--space-8); }
-.diff-thread-resolved { flex-direction: row; align-items: center; padding: var(--space-8) var(--space-12); color: var(--color-fg-muted); font: var(--text-body-small); }
-.diff-thread-resolved > .icon { color: var(--color-status-success-fg); }
+.diff-threads > .diff-thread { border-top: 0; }
+.diff-thread-comment { width: 560px; max-width: 100%; padding: var(--space-12); border-radius: var(--radius-lg); background: var(--color-bg-sunken); }
+.diff-thread-comment :is(.app-thread, .app-thread-messages) { display: flex; flex-direction: column; gap: var(--space-8); }
+.diff-thread-comment .chat-message { gap: var(--space-8); padding: 0; }
+.diff-thread-comment .chat-message-linked { padding: var(--space-4) var(--space-8); }
+.diff-thread-comment .chat-message-text-column { gap: var(--space-2); }
+.diff-thread-comment .chat-message-actions { top: calc(-1 * var(--space-4)); right: 0; }
+.diff-thread-comment :is(.app-thread-foot, .app-pane-form) { padding-inline: 0; }
+.diff-thread-comment .app-thread-resolved { padding-left: 0; }
+.diff-thread-comment .app-thread-status:empty { display: none; }
 .diff-thread > .alert { margin-top: var(--space-8); }
+/* Replies drafted to a thread (Draft comment), under its messages, as wide as they are, until the review sends them. */
+.diff-thread-drafts { display: grid; gap: var(--space-8); }
+.diff-thread-drafts :is(.draft-comment, .draft-form) { max-width: none; }

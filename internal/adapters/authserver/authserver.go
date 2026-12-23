@@ -1,6 +1,6 @@
 // Package authserver is the Auth server's HTTP surface: the only workload that sends browsers to identity providers
 // and sets the session cookie. It serves no data: the sign-in page is the Console's, which calls /providers and sends
-// the browser to /sign-in (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md, "Sign-in").
+// the browser to /sign-in (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx, "Sign-in").
 package authserver
 
 import (
@@ -28,6 +28,7 @@ import (
 //     user instead. The return is a Console path, or a Back-office URL (auth.Service.SafeReturn).
 //   - GET /callback: where the provider sends the browser back.
 //   - POST /sign-out: revokes the cookie's session, from the Console's or the Back-office's origin alone.
+//   - OAuth's endpoints, when service authorizes apps (oauthRoutes).
 //
 // An error on the way back sends the browser to the Console's /sign-in?error=<code>.
 func Handler(service *auth.Service, cookie auth.Cookie, console, backOffice *url.URL) http.Handler {
@@ -37,6 +38,10 @@ func Handler(service *auth.Service, cookie auth.Cookie, console, backOffice *url
 	mux.HandleFunc("GET /sign-in", h.signIn)
 	mux.HandleFunc("GET /callback", h.callback)
 	mux.HandleFunc("POST /sign-out", h.signOut)
+	if settings, ok := service.OAuthSettings(); ok {
+		h.settings = settings
+		h.oauthRoutes(mux)
+	}
 	return server.AllowOrigin([]string{origin(console), origin(backOffice)}, mux)
 }
 
@@ -52,6 +57,8 @@ type handler struct {
 	service             *auth.Service
 	cookie              auth.Cookie
 	console, backOffice *url.URL
+	// settings are the service's OAuth settings, when it authorizes apps.
+	settings auth.OAuthSettings
 }
 
 // provider is a provider as the sign-in page lists it.

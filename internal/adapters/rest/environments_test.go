@@ -11,6 +11,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 )
 
 // Two environments of website: production of main and previews of feature/login, by these IDs.
@@ -26,12 +27,13 @@ func withEnvironments(viewer func(*orgFixture) *auth.Authentication) func(*orgFi
 		at := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		f.codeStore.Now = at
 		f.codeStore.AddEnvironment(f.website.ID, code.Environment{ID: productionID, Target: code.Principal{ID: uuid.New(), DisplayName: "production"},
-			Branch: "main", Namespace: "shop", Revision: shaOf("b"), SyncedAt: &at, Sync: code.OutOfSync, Health: code.Healthy, CreatedAt: at})
+			Branch: "main", Namespace: "shop", Revision: shaOf("b"), SyncedAt: &at, Sync: code.OutOfSync, State: code.Drift, Health: code.Healthy, CreatedAt: at})
 		f.codeStore.AddEnvironment(f.website.ID, code.Environment{ID: previewID, Target: code.Principal{ID: uuid.New(), DisplayName: "previews"},
-			Branch: "feature/login", Namespace: "shop-feature-login", Sync: code.OutOfSync, Health: code.Unknown, CreatedAt: at})
+			Branch: "feature/login", Namespace: "shop-feature-login", Sync: code.OutOfSync, State: code.Drift, Health: code.Unknown, CreatedAt: at})
 		for _, d := range []code.Delivery{
 			{EnvironmentID: productionID, SHA: shaOf("b"), State: code.DeliverySucceeded, EndedAt: &at},
-			{EnvironmentID: productionID, SHA: shaOf("c"), State: code.DeliveryQueued},
+			{EnvironmentID: productionID, SHA: shaOf("c"), State: code.DeliveryQueued, Reason: jobs.CouldNotPrepareNamespace,
+				StartProblem: &jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: at, AttemptCount: 7, RetryAt: at.Add(26 * time.Minute), Stalled: true}},
 			{EnvironmentID: previewID, SHA: shaOf("c"), State: code.DeliveryWaiting, Reason: "waits for a member to start it"},
 		} {
 			d.Kind, d.Trigger, d.QueuedAt = code.DeliverCommit, code.TriggeredByPush, at
@@ -60,7 +62,7 @@ func TestListEnvironmentsAPI(t *testing.T) {
 					t.Fatalf("environments = %s", body)
 				}
 				e := got.Environments[1]
-				if e.Target.DisplayName != "production" || e.Branch != "main" || e.Namespace != "shop" || e.ClusterSecretID != nil ||
+				if e.Target.DisplayName != "production" || orEmpty(e.Branch) != "main" || e.Namespace != "shop" || e.ClusterSecretID != nil ||
 					e.Revision == nil || *e.Revision != shaOf("b") || e.Sync != "out_of_sync" || e.Health != "healthy" ||
 					e.SyncedAt == nil || e.SyncedAt.Location() != time.UTC || e.LatestDelivery == nil || e.LatestDelivery.Number != 2 ||
 					e.LatestDelivery.State != "queued" || e.Version != 1 {
@@ -114,7 +116,7 @@ func TestEnvironmentAPI(t *testing.T) {
 					t.Fatalf("deliveries = %s", body)
 				}
 				d := got.Deliveries[1]
-				if d.EnvironmentID != productionID || d.Target != "production" || d.Branch != "main" || d.Kind != "deliver" || d.Trigger != "push" ||
+				if d.EnvironmentID != productionID || d.Target != "production" || orEmpty(d.Branch) != "main" || d.Kind != "deliver" || d.Trigger != "push" ||
 					d.Sha == nil || *d.Sha != shaOf("b") || d.State != "succeeded" || d.EndedAt == nil || d.QueuedAt.Location() != time.UTC {
 					t.Errorf("delivery = %+v", d)
 				}
@@ -201,8 +203,18 @@ func TestDeliveryAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "one by number", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/3"), wantStatus: 200,
 			wantTag: `"1-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if d := decode[Delivery](t, body); d.Number != 3 || d.State != "waiting" || d.EnvironmentID != previewID || d.Branch != "feature/login" {
+				if d := decode[Delivery](t, body); d.Number != 3 || d.State != "waiting" || d.EnvironmentID != previewID || orEmpty(d.Branch) != "feature/login" ||
+					d.StartProblem != nil {
 					t.Errorf("delivery = %s", body)
+				}
+			}},
+		{name: "one that can't start says so, and since when", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/2"),
+			wantStatus: 200, wantTag: `"1-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				at := time.Date(2026, 11, 2, 7, 0, 0, 0, time.UTC)
+				want := StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: at, AttemptCount: 7, RetryAt: at.Add(26 * time.Minute), Stalled: true}
+				if d := decode[Delivery](t, body); d.State != "queued" || d.StartProblem == nil || *d.StartProblem != want ||
+					!strings.Contains(string(body), `"since":"2026-11-02T07:00:00Z"`) {
+					t.Errorf("delivery = %s, want it queued with %+v", body, want)
 				}
 			}},
 		{name: "one the caller holds", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/3"),
@@ -279,10 +291,11 @@ func withPlans(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) 
 	return withEnvironments(func(f *orgFixture) *auth.Authentication {
 		created := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		e := &f.codeStore.EnvironmentList[f.website.ID][0]
-		e.ClusterSecretID, e.URL, e.Renders = &clusterID, "https://shop.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"}}
+		e.ClusterSecretID, e.URL, e.Renders = &clusterID, "https://shop.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"},
+			{Kind: "helm", Chart: &code.RenderChart{Name: "oci://ghcr.io/example/charts/metrics", Version: "1.0.0"}}}
 		f.codeStore.Clusters = []code.ClusterSecret{{ID: clusterID, OrgID: f.acme.ID, RepoID: &f.website.ID, Name: "prod-gke"}}
 		f.codeStore.Objects[productionID] = []code.EnvironmentObject{
-			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Healthy, Ready: "2/2", CreatedAt: &created, DeliveryNumber: 1},
+			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Healthy, Ready: "2/2", CreatedAt: &created, DeliveryNumber: 1, Root: "app"},
 			{Version: "v1", Kind: "Service", Namespace: "shop", Name: "api", Health: code.Missing, Message: "it is gone"}}
 		f.codeStore.Targets[f.website.ID] = []code.Target{
 			{Name: "production", Branches: []string{"main"}, ClusterSecretID: &clusterID, Namespace: "shop", URL: "https://shop.example.com"},
@@ -298,9 +311,12 @@ func TestEnvironmentPlansAPI(t *testing.T) {
 		{name: "its URL, renders and, to an Owner, its cluster's name", viewer: withPlans(olivia), method: http.MethodGet, path: fixed(productionPath),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				e := decode[Environment](t, body)
-				if e.Url == nil || *e.Url != "https://shop.example.com" || len(e.Renders) != 1 || e.Renders[0] != (Render{Kind: "helm", Path: "deploy/chart"}) ||
+				if e.Url == nil || *e.Url != "https://shop.example.com" || len(e.Renders) != 2 || e.Renders[0] != (Render{Kind: "helm", Path: "deploy/chart"}) ||
 					e.ClusterSecretID == nil || *e.ClusterSecretID != clusterID || e.ClusterName == nil || *e.ClusterName != "prod-gke" {
 					t.Errorf("environment = %s", body)
+				}
+				if !strings.Contains(string(body), `{"chart":{"name":"oci://ghcr.io/example/charts/metrics","version":"1.0.0"},"kind":"helm","path":""}`) {
+					t.Errorf("environment = %s, want its registry's chart without a repository", body)
 				}
 			}},
 		{name: "a Reader sees no cluster's name", viewer: withPlans(maxReading), method: http.MethodGet, path: fixed(productionPath), wantStatus: 200,
@@ -324,10 +340,10 @@ func TestEnvironmentObjectsAPI(t *testing.T) {
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[struct{ Objects []EnvironmentObject }](t, body).Objects
 				if len(got) != 2 || got[0].Group == nil || *got[0].Group != "apps" || got[0].Readiness == nil || *got[0].Readiness != "2/2" ||
-					got[0].CreatedAt == nil || got[0].CreatedAt.Location() != time.UTC || got[0].Delivery == nil || *got[0].Delivery != 1 {
+					got[0].CreatedAt == nil || got[0].CreatedAt.Location() != time.UTC || got[0].Delivery == nil || *got[0].Delivery != 1 || got[0].Root == nil || *got[0].Root != "app" {
 					t.Fatalf("objects = %s", body)
 				}
-				if s := got[1]; s.Group != nil || s.Readiness != nil || s.CreatedAt != nil || s.Delivery != nil || s.Health != "missing" || s.Message != "it is gone" {
+				if s := got[1]; s.Group != nil || s.Readiness != nil || s.CreatedAt != nil || s.Delivery != nil || s.Root != nil || s.Health != "missing" || s.Message != "it is gone" {
 					t.Errorf("the Service = %+v", s)
 				}
 			}},

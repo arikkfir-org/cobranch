@@ -1,4 +1,4 @@
-# Task warm of .tekton/main.yaml: check out the commit, restore main's Go caches, compile what ci compiles as ci compiles
+# Task warm of .tekton/warm.yaml: check out the commit, restore main's Go caches, compile what ci compiles as ci compiles
 # it (build.task.yaml, lint.task.yaml, test.task.yaml) and the image build's static binary, each step in the cache ci's
 # step restores, then save the caches as main's, which every run restores. A step that fails costs later runs time,
 # never main its images: each continues. Octomaton inlines it, and the step it references, into the PipelineRun.
@@ -26,7 +26,7 @@ spec:
         value: local
       - name: GOFLAGS
         value: -mod=readonly
-      # Compiles and lint run this many at once, whatever the node's CPUs: their memory, which main.yaml reserves,
+      # Compiles and lint run this many at once, whatever the node's CPUs: their memory, which warm.yaml reserves,
       # grows with it.
       - name: GOMAXPROCS
         value: "4"

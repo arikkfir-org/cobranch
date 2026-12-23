@@ -18,6 +18,10 @@ SELECT b.head, f.settings, f.error
 FROM branches b LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
 WHERE b.repo_id = @repo_id AND b.name = @name AND b.archived_at IS NULL;
 
+-- SettingsFile reads a /cobranch.yaml a push recorded: what it says or why it doesn't parse.
+-- name: SettingsFile :one
+SELECT settings, error FROM settings_files WHERE repo_id = @repo_id AND blob = @blob;
+
 -- PrincipalStanding finds what a principal is and whether they are a member of an organization.
 -- name: PrincipalStanding :one
 SELECT p.kind, EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = @org_id AND m.user_id = p.id)::boolean AS member
@@ -106,11 +110,14 @@ SELECT EXISTS (SELECT 1 FROM chain WHERE chain.job_id = sqlc.arg(job)::uuid)::bo
 -- name: LiveBranchesAt :many
 SELECT name FROM branches WHERE repo_id = @repo_id AND head = @sha AND archived_at IS NULL ORDER BY name;
 
--- HeadPusher finds who pushed a branch to its head: the newest push of the repository that moved the ref there. No row
--- when none did; a null pusher when they are gone.
+-- HeadPusher finds who pushed a ref to its head: the newest push of the repository that moved the ref there, or, for
+-- an annotated tag, whose update is to the tag's own object, to a tag that names that commit. No row when none did; a
+-- null pusher when they are gone.
 -- name: HeadPusher :one
 SELECT pusher_id FROM pushes
-WHERE repo_id = @repo_id AND ref_updates @> jsonb_build_array(jsonb_build_object('name', @ref::text, 'new', @head::text))
+WHERE repo_id = @repo_id
+  AND (ref_updates @> jsonb_build_array(jsonb_build_object('name', @ref::text, 'new', @head::text))
+       OR (ref_updates @> jsonb_build_array(jsonb_build_object('name', @ref::text)) AND peeled ->> @ref::text = @head::text))
 ORDER BY committed_at DESC
 LIMIT 1;
 
@@ -118,12 +125,13 @@ LIMIT 1;
 -- name: NextAttempt :one
 SELECT (max(attempt) + 1)::integer FROM job_runs WHERE id = @first_run_id OR rerun_of = @first_run_id;
 
--- ScheduledSettings lists the repositories of live organizations whose default branch's /cobranch.yaml declares a job
--- with a schedule, with that branch's head and what the file says.
+-- ScheduledSettings lists the live repositories of live organizations whose default branch's /cobranch.yaml declares a
+-- job with a schedule, with that branch's head and what the file says.
 -- name: ScheduledSettings :many
 SELECT b.repo_id, b.org_id, b.head, f.settings
 FROM branches b JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
     JOIN organizations o ON o.id = b.org_id AND o.deleting_at IS NULL
+    JOIN repositories r ON r.id = b.repo_id AND r.deleting_at IS NULL
 WHERE b.name = @branch AND b.archived_at IS NULL AND jsonb_path_exists(f.settings, '$.jobs[*].on.schedule');
 
 -- InsertScheduleSlot records that a job's schedule fired for a slot, unless a controller recorded it first: no row
@@ -143,7 +151,8 @@ DELETE FROM schedule_slots WHERE slot < @before;
 -- those on its name queued since its creation and before another branch took the name, the states, and a query that the job's name or the branch or tag holds, ignoring
 -- case, or that the commit starts with.
 -- name: RunsOf :many
-SELECT sqlc.embed(r), j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
+SELECT sqlc.embed(r), j.name AS job_name, p.display_name AS started_by_name, p.username AS started_by_username, c.id AS caused_by_id,
+    c.display_name AS caused_by_name, c.username AS caused_by_username, c.kind AS caused_by_kind
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
 WHERE r.repo_id = @repo_id AND (@before::bigint = 0 OR r.number < @before::bigint)
@@ -180,7 +189,8 @@ WHERE r.repo_id = @repo_id
 
 -- RunByNumber finds one of a repository's runs by number, as RunsOf lists it.
 -- name: RunByNumber :one
-SELECT sqlc.embed(r), j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
+SELECT sqlc.embed(r), j.name AS job_name, p.display_name AS started_by_name, p.username AS started_by_username, c.id AS caused_by_id,
+    c.display_name AS caused_by_name, c.username AS caused_by_username, c.kind AS caused_by_kind
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
 WHERE r.repo_id = @repo_id AND r.number = @number;

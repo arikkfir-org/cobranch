@@ -1,10 +1,16 @@
 import { stateBadge, taskLink, taskTitle } from "./agent.js";
 import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
+import { markCode } from "./codemarks.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
+import { field, textarea } from "./forms.js";
 import { plural } from "./format.js";
 import { icon } from "./icons.js";
+import { renderedFrame } from "./markdown.js";
+import { mentionMenu } from "./mentionmenu.js";
+import { principal } from "./principal.js";
+import { reviewerState, reviewerStates, reviewingShort } from "./reviewerdata.js";
 
 // The branch statuses as the design system draws them, the same way.
 export const branchStatuses = {
@@ -13,6 +19,8 @@ export const branchStatuses = {
   empty: { word: "Empty", icon: "circle-dashed", tone: "neutral" },
   merged: { word: "Merged", icon: "git-merge", tone: "inverse" },
   ready: { word: "Ready", icon: "circle-check", tone: "success" },
+  // Not a status of its own: a Ready branch in its base's merge queue, as lib/mergequeue.js's shownStatus says it.
+  queued: { word: "In queue", icon: "list-ordered", tone: "info" },
 };
 // branchBadge is a branch's status as a badge, as annotationBadge draws an annotation's.
 export function branchBadge(status) {
@@ -20,40 +28,28 @@ export function branchBadge(status) {
   return h("span", { class: "badge tone-" + s.tone }, icon(s.icon), s.word);
 }
 
-// aiCheckStates are the states of the AI reviewer's check: a word for each, its icon and tone, and whether it is of
-// the head; why one blocks a branch, said in full; and the three that keep it Processing.
-export const aiCheckStates = {
-  waiting: { word: "Waits for a member to start its review", icon: "circle-pause", tone: "neutral", head: true, pending: true },
-  queued: { word: "Queued", icon: "clock", tone: "neutral", head: true, pending: true },
-  running: { word: "Reviewing", icon: "loader-circle", tone: "info", head: true, pending: true },
-  approved: { word: "Approved", icon: "circle-check", tone: "success", head: true },
-  changes_requested: { word: "Changes requested", icon: "circle-alert", tone: "warning", head: true, why: "The AI reviewer requested changes on its head." },
-  not_approved: { word: "Not approved", icon: "circle-x", tone: "danger", head: true, why: "The AI reviewer reviewed its head without approving it." },
-  unreviewed: { word: "Not reviewed", icon: "circle-x", tone: "danger", head: true, why: "The AI reviewer hasn't reviewed its head: ask for a review." },
-  failed: { word: "Failed", icon: "circle-x", tone: "danger", head: true, why: "The AI review failed: " },
-  cancelled: { word: "Cancelled", icon: "circle-x", tone: "danger", head: true, why: "The AI review was cancelled: " },
-  no_model: { word: "No model", icon: "circle-x", tone: "danger", why: "The AI reviewer has no model: an organization admin picks one on its agent's page." },
-  suspended: { word: "Suspended", icon: "circle-x", tone: "danger", why: "The AI reviewer is suspended." },
-  off: { word: "Off for this branch", icon: "circle-x", tone: "danger", why: "main's /cobranch-review.yaml leaves this branch out of the AI reviewer's reviews." },
-  missing: { word: "No reviewer", icon: "circle-x", tone: "danger", why: "The organization has no AI reviewer." },
-};
-
 // checkShort names an unmet check in a few words, as a merge card's title and a branch row say it.
-export function checkShort(b, c) {
+export function checkShort(c) {
   if (c.kind === "annotation") return c.name + (c.status ? " " + annotationStatuses[c.status].word.toLowerCase() : " missing");
-  if (c.kind === "linear_history") return "merge commits in its history";
   if (c.kind === "approvals") return c.count + " of " + plural(c.required, "approval");
-  if (c.kind === "changes_requested") return "changes requested";
-  if (c.kind === "ai") return "AI review " + (aiCheckStates[c.aiState] || aiCheckStates.unreviewed).word.toLowerCase();
-  return plural(c.count, "commit") + " behind " + b.base;
+  if (c.kind === "threads") return plural(c.count, "review comment") + " open";
+  return reviewerState(c.reviewerState).short(c.name);
 }
 
-// processingWhat names what keeps b Processing, in a few words.
+// reviewingCheck is b's check that waits for an agent's review of its head: a required reviewer's approval, first, or
+// approvals that fall short, which the agent's approval counts toward.
+export function reviewingCheck(b) {
+  const pending = (kind) => b.checks.find((c) => c.kind === kind && reviewerStates[c.reviewerState] && reviewerStates[c.reviewerState].pending);
+  return pending("reviewer") || pending("approvals");
+}
+
+// processingWhat names what keeps b Processing, in a few words: a job's annotation, the review of its head that a
+// check waits for, by its agent, or the push it is processing.
 export function processingWhat(b) {
   const running = b.checks.find((c) => c.kind === "annotation" && (c.status === "pending" || c.status === "in_progress"));
-  const reviewing = b.checks.find((c) => c.kind === "ai" && aiCheckStates[c.aiState] && aiCheckStates[c.aiState].pending);
   if (running) return running.name + " " + annotationStatuses[running.status].word.toLowerCase();
-  return reviewing ? "AI review " + aiCheckStates[reviewing.aiState].word.toLowerCase() : "processing its last push";
+  const reviewing = reviewingCheck(b);
+  return reviewing ? reviewingShort(b, reviewing) : "processing its last push";
 }
 
 // mayArchive reports whether the viewer may archive b: with repo.push, and repo.bypass too for a branch main's
@@ -77,7 +73,7 @@ export async function archiveDialog({ org, path }, b, onArchived) {
       " Its environments are torn down, and it moves to the archived branches with its conversation, changes, jobs and deliveries."),
     cancelTasks ? h("p", {}, (tasks.length === 1 ? "An agent task is" : plural(tasks.length, "agent task") + " are") + " at work on it. Archiving it cancels " + them + ":") : null,
     cancelTasks ? h("ul", { class: "branch-tasks" }, tasks.map((t) => h("li", { class: "branch-task" },
-      taskLink(org, t, "branch-task-title", "#" + t.number + " " + taskTitle(t)), h("span", { class: "branch-task-agent" }, t.agent.displayName), stateBadge(t.state)))) : null],
+      taskLink(org, t, "branch-task-title", "#" + t.number + " " + taskTitle(t)), principal(t.agent, { agent: true, org }), stateBadge(t.state)))) : null],
     submit: async () => {
       try {
         await archiveBranch(path, b, cancelTasks);
@@ -127,4 +123,31 @@ export function broughtByLink(at, b, named = true) {
   const said = "Came in with " + b.name + (b.archived ? ", since archived" : "");
   return h("a", { class: "row-branch", href: b.archived ? at.archived(b.id) : at.branchPage(b.name), "data-nav": "", title: said, "aria-label": named ? null : said },
     icon(b.archived ? "archive" : "git-branch"), named ? b.name : null);
+}
+
+// descriptionCard is the Description card of a branch's overview: what b says of itself, as a pull request's
+// description does, rendered, with Edit for a viewer who may push to the repository while b is live, which opens Edit
+// description and, once saved, onSaved. For that viewer a branch without one says what Edit adds; for any other it has
+// no card. Main merges into nothing and has none.
+export function descriptionCard(path, b, can, live, onSaved) {
+  const d = b.description;
+  const editable = live && can("repo.push");
+  if (!d || (!d.description && !editable)) return null;
+  const edit = editable ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => editDescription(path, b, onSaved) }, icon("pencil"), "Edit") : null;
+  return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Description"), edit),
+    h("div", { class: "card-body" }, d.description ? renderedFrame(d.descriptionHTML) : h("p", {}, "No description yet. Edit adds one: what this branch changes and why.")));
+}
+
+// editDescription opens Edit description, which replaces b's description with the one it holds, from the version
+// the page shows: a change someone made meanwhile refuses it, with the reason.
+function editDescription(path, b, onSaved) {
+  const description = textarea({ name: "description", rows: 10, maxlength: 65536 });
+  description.value = b.description.description;
+  openDialog({ title: "Edit description", action: "Save",
+    body: [field("Description", markCode(mentionMenu(description)), "Markdown. What this branch changes and why, for whoever reviews it.")],
+    submit: async () => {
+      await api("PUT", path + "/branches/" + encodeURIComponent(b.name) + "/description", { description: description.value },
+        { "If-Match": '"' + b.description.version + '"' });
+      onSaved();
+    } });
 }

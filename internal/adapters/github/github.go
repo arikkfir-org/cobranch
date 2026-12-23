@@ -1,5 +1,5 @@
 // Package github reaches GitHub as a Cobranch installation's GitHub App, over GitHub's REST API: mirrors.GitHub
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "Connecting GitHub").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx, "Connecting GitHub").
 // It signs as the App with its private key, learns who installed or authorized it from the code GitHub sends them back
 // with, and mints its installations' tokens for one repository at a time. Every call waits out GitHub's rate limits,
 // up to a bound, and tries again after GitHub's own failures.

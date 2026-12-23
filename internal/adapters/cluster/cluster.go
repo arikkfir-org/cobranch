@@ -2,12 +2,13 @@
 // before the first is applied, then server-side applied as Cobranch's field manager with its environment's label, CRDs
 // first and the rest in Helm's install order; what the previous inventory held and the new one doesn't is pruned; and
 // each object's health follows the kstatus rules
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Applying"). The controller
-// uses it with a client of the target: impersonating the delivery account in the installation's own cluster, or
-// through a target's kubeconfig in another.
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.mdx, "Applying"). The controller
+// uses it with a client of the target: impersonating a listed repository's account in the installation's own cluster,
+// or through a target's kubeconfig in another. Either way the cluster's RBAC for that identity bounds what applies.
 package cluster
 
 import (
+	"cobranch.dev/internal/services/code"
 	"context"
 	"errors"
 	"fmt"
@@ -46,17 +47,16 @@ const (
 	ManagedByLabel = "app.kubernetes.io/managed-by"
 )
 
-// ErrRefused is a render the cluster won't get: an object that names another namespace, a Namespace, a
-// cluster-scoped object in the installation's own cluster, an object something else owns, one the cluster serves no
-// kind for, or one rendered twice. Nothing of a refused render is applied.
+// ErrRefused is a render the cluster won't get: an object the delivery's credentials may not read or apply, one
+// another environment owns, or that nobody of Cobranch's does and no root adopts, one the cluster serves no kind for,
+// or one rendered twice. Nothing of a refused render is applied.
 var ErrRefused = errors.New("refused")
 
-// Environment is what an apply acts for: the environment's ID, which labels every object, its namespace, which every
-// namespaced object takes, and whether the cluster is the installation's own, which refuses cluster-scoped objects.
+// Environment is what an apply acts for: the environment's ID, which labels every object, and its namespace, which
+// every namespaced object that names none takes.
 type Environment struct {
 	ID        string
 	Namespace string
-	Own       bool
 }
 
 // Ref names an object an apply applied, as an environment's inventory records it.
@@ -67,6 +67,8 @@ type Ref struct {
 	Namespace string `json:"namespace,omitempty"`
 	Name      string `json:"name"`
 	UID       string `json:"uid"`
+	// Action is what the apply that answered the ref did to the object; empty from anything else.
+	Action code.ObjectAction `json:"-"`
 }
 
 // key is what makes an object the same one across renders: its group, kind, namespace and name, whatever its version.
@@ -103,8 +105,17 @@ type Cluster struct {
 	poll time.Duration
 }
 
+// Client rates are how many requests a second a cluster's client makes, and how many it makes at once, where its
+// configuration sets no rate of its own. Without them client-go makes 5 a second, and a look at an environment of 500
+// objects took five minutes. The API server's priority and fairness still limits what one client may ask.
+const (
+	clientQPS   = 50
+	clientBurst = 100
+)
+
 // New is the cluster cfg reaches, as cfg's credentials, or as the account cfg impersonates.
 func New(cfg *rest.Config) (*Cluster, error) {
+	cfg = withRate(cfg)
 	dyn, err := dynamic.NewForConfig(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("a client of the cluster at %s: %w", cfg.Host, err)
@@ -116,6 +127,18 @@ func New(cfg *rest.Config) (*Cluster, error) {
 	cached := memory.NewMemCacheClient(disc)
 	return &Cluster{dynamic: dyn, discovery: cached, mapper: restmapper.NewDeferredDiscoveryRESTMapper(cached),
 		Establish: time.Minute, poll: 500 * time.Millisecond}, nil
+}
+
+// withRate is a copy of cfg with clientQPS and clientBurst where cfg sets no rate.
+func withRate(cfg *rest.Config) *rest.Config {
+	out := rest.CopyConfig(cfg)
+	if out.QPS == 0 {
+		out.QPS = clientQPS
+	}
+	if out.Burst == 0 {
+		out.Burst = clientBurst
+	}
+	return out
 }
 
 // Capabilities are the cluster's Kubernetes version and the API versions it serves, each group version and each of

@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const artifactOrganization = `-- name: ArtifactOrganization :one
+SELECT org_id FROM artifacts WHERE id = $1
+`
+
+func (q *Queries) ArtifactOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, artifactOrganization, id)
+	var org_id uuid.UUID
+	err := row.Scan(&org_id)
+	return org_id, err
+}
+
 const bumpOrganizationVersion = `-- name: BumpOrganizationVersion :one
 UPDATE organizations SET version = version WHERE id = $1 AND deleting_at IS NULL RETURNING version
 `
@@ -222,9 +233,11 @@ WHERE r.id = $1
 FOR SHARE OF o
 `
 
-// HoldRepositoryOrganization holds the organization of a repository against its deletion until the transaction ends,
-// since a deletion takes its row FOR NO KEY UPDATE first, and answers whether it is live: false once it is being
-// deleted. A deletion that waited for the hold then cancels what was queued under it.
+// HoldRepositoryOrganization holds the organization of a repository against its deletion, and against the deletion of
+// any of its repositories, until the transaction ends, since either deletion takes the organization's row FOR NO KEY
+// UPDATE first, and answers whether it is live: false once it is being deleted. A deletion that waited for the hold
+// then cancels what was queued under it. RepositoryLive, a statement of its own, then sees a repository's deletion the
+// hold waited for.
 func (q *Queries) HoldRepositoryOrganization(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, holdRepositoryOrganization, id)
 	var live bool
@@ -386,7 +399,7 @@ func (q *Queries) MemberByEmail(ctx context.Context, orgID uuid.UUID, email stri
 }
 
 const members = `-- name: Members :many
-SELECT m.user_id, m.joined_at, p.display_name,
+SELECT m.user_id, m.joined_at, p.display_name, p.username,
        coalesce((SELECT e.email FROM principal_emails e WHERE e.principal_id = m.user_id
                  ORDER BY e.verified DESC, e.created_at, e.email LIMIT 1), '')::text AS email
 FROM memberships m JOIN principals p ON p.id = m.user_id
@@ -397,6 +410,7 @@ type MembersRow struct {
 	UserID      uuid.UUID
 	JoinedAt    time.Time
 	DisplayName string
+	Username    *string
 	Email       string
 }
 
@@ -415,6 +429,7 @@ func (q *Queries) Members(ctx context.Context, orgID uuid.UUID) ([]MembersRow, e
 			&i.UserID,
 			&i.JoinedAt,
 			&i.DisplayName,
+			&i.Username,
 			&i.Email,
 		); err != nil {
 			return nil, err
@@ -439,7 +454,7 @@ func (q *Queries) Membership(ctx context.Context, orgID uuid.UUID, userID uuid.U
 }
 
 const organizationByID = `-- name: OrganizationByID :one
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, o.default_provider, o.default_model, EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
 FROM organizations o WHERE o.id = $1 AND o.deleting_at IS NULL
 `
 
@@ -467,13 +482,15 @@ func (q *Queries) OrganizationByID(ctx context.Context, id uuid.UUID) (Organizat
 		&i.Organization.DeletingAt,
 		&i.Organization.DeletedBy,
 		&i.Organization.Public,
+		&i.Organization.DefaultProvider,
+		&i.Organization.DefaultModel,
 		&i.Public,
 	)
 	return i, err
 }
 
 const organizationBySlug = `-- name: OrganizationBySlug :one
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, o.default_provider, o.default_model, EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
 FROM organizations o JOIN organization_slugs s ON s.org_id = o.id WHERE s.slug = $1 AND o.deleting_at IS NULL
 `
 
@@ -501,6 +518,8 @@ func (q *Queries) OrganizationBySlug(ctx context.Context, slug string) (Organiza
 		&i.Organization.DeletingAt,
 		&i.Organization.DeletedBy,
 		&i.Organization.Public,
+		&i.Organization.DefaultProvider,
+		&i.Organization.DefaultModel,
 		&i.Public,
 	)
 	return i, err
@@ -547,9 +566,11 @@ func (q *Queries) OrganizationGrants(ctx context.Context, orgID uuid.UUID) ([]Or
 }
 
 const organizationsOf = `-- name: OrganizationsOf :many
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
-FROM organizations o JOIN memberships m ON m.org_id = o.id
-WHERE m.user_id = $2 AND o.deleting_at IS NULL ORDER BY o.name, o.slug
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, o.default_provider, o.default_model, EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+FROM organizations o
+WHERE (EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = o.id AND m.user_id = $2)
+    OR EXISTS (SELECT 1 FROM principals p WHERE p.id = $2 AND p.org_id = o.id))
+  AND o.deleting_at IS NULL ORDER BY o.name, o.slug
 `
 
 type OrganizationsOfRow struct {
@@ -557,10 +578,11 @@ type OrganizationsOfRow struct {
 	Public       bool
 }
 
-// OrganizationsOf lists the live organizations a user belongs to, by name, each with whether it is public, as
-// OrganizationBySlug says.
-func (q *Queries) OrganizationsOf(ctx context.Context, anonymousID uuid.UUID, userID uuid.UUID) ([]OrganizationsOfRow, error) {
-	rows, err := q.db.Query(ctx, organizationsOf, anonymousID, userID)
+// OrganizationsOf lists the live organizations a principal belongs to, by name, each with whether it is public, as
+// OrganizationBySlug says: those a user is a member of, and the one that owns a principal of an organization's, such
+// as an API key.
+func (q *Queries) OrganizationsOf(ctx context.Context, anonymousID uuid.UUID, principalID uuid.UUID) ([]OrganizationsOfRow, error) {
+	rows, err := q.db.Query(ctx, organizationsOf, anonymousID, principalID)
 	if err != nil {
 		return nil, err
 	}
@@ -582,6 +604,8 @@ func (q *Queries) OrganizationsOf(ctx context.Context, anonymousID uuid.UUID, us
 			&i.Organization.DeletingAt,
 			&i.Organization.DeletedBy,
 			&i.Organization.Public,
+			&i.Organization.DefaultProvider,
+			&i.Organization.DefaultModel,
 			&i.Public,
 		); err != nil {
 			return nil, err
@@ -710,6 +734,19 @@ func (q *Queries) PurgeOrganization(ctx context.Context, id uuid.UUID) (int64, e
 	return result.RowsAffected(), nil
 }
 
+const repositoryOrganization = `-- name: RepositoryOrganization :one
+SELECT org_id FROM repositories WHERE id = $1
+`
+
+// RepositoryOrganization, SecretOrganization and ArtifactOrganization name the organization a repository, a secret or
+// an artifact is in, for a credential held to some organizations.
+func (q *Queries) RepositoryOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, repositoryOrganization, id)
+	var org_id uuid.UUID
+	err := row.Scan(&org_id)
+	return org_id, err
+}
+
 const role = `-- name: Role :one
 SELECT id, scope, name, description, permissions, built_in, org_id FROM roles WHERE id = $1
 `
@@ -727,6 +764,17 @@ func (q *Queries) Role(ctx context.Context, id uuid.UUID) (Role, error) {
 		&i.OrgID,
 	)
 	return i, err
+}
+
+const secretOrganization = `-- name: SecretOrganization :one
+SELECT org_id FROM secrets WHERE id = $1
+`
+
+func (q *Queries) SecretOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, secretOrganization, id)
+	var org_id uuid.UUID
+	err := row.Scan(&org_id)
+	return org_id, err
 }
 
 const updateOrganization = `-- name: UpdateOrganization :one

@@ -31,7 +31,7 @@ func spendTasks(t *testing.T, f *taskPodFixture) (around, again, later agents.Ta
 		return task
 	}
 	around = run("Look around", false, agents.Usage{Model: "test-model", InputTokens: 100_000}, agents.Usage{Model: "other-model", OutputTokens: 20_000})
-	again = run("Look again", true, agents.Usage{Model: "test-model", InputTokens: 400_000})
+	again = run("Look again", true, agents.Usage{Model: "test-model", InputTokens: 400_000, CacheReadTokens: 300_000, CacheWriteTokens: 50_000})
 	later = f.assigned(t, "Look later", false, uuid.Nil)
 	return around, again, later, f.created(t, "Finder")
 }
@@ -56,19 +56,21 @@ type spendStep struct {
 func spendSteps(f *taskPodFixture, around, again, later agents.Task) []spendStep {
 	now := time.Now()
 	hour, earlier := now.Add(-time.Hour), now.AddDate(0, 0, -40)
-	scout := agents.AgentSpend{Agent: agents.Principal{ID: f.scout.ID, DisplayName: "Scout"}, Provider: "anthropic", Model: "test-model", Cap: 1_000_000,
+	scout := agents.AgentSpend{Agent: agents.Principal{ID: f.scout.ID, DisplayName: "Scout", Username: "scout"}, Provider: "anthropic", Model: "test-model", Cap: 1_000_000,
 		TaskCount: 3, FailedOnCap: 1, ActiveTaskCount: 2, Spent: 1_800_000, Costliest: &agents.TaskCost{Number: again.Number, Title: "Look again", Spent: 1_200_000}}
 	unread, hidden := scout, scout
 	unread.Costliest, hidden.Costliest = &agents.TaskCost{Number: around.Number, Title: "Look around", Spent: 600_000}, nil
 	models := []agents.ModelSpend{{Provider: "anthropic", Model: "other-model", TaskCount: 1, OutputTokens: 20_000, Spent: 300_000},
-		{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, Spent: 1_500_000}}
+		{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, CacheReadTokens: 300_000, CacheWriteTokens: 50_000,
+			Spent: 1_500_000}}
 	stayed := agents.AgentSpend{Agent: scout.Agent, Provider: "anthropic", Model: "test-model", Cap: 1_000_000, TaskCount: 2, FailedOnCap: 1, ActiveTaskCount: 1,
 		Spent: 1_500_000, Costliest: scout.Costliest}
 	raised := stayed
 	raised.Cap = 5_000_000
 	private := raised
 	private.Costliest = &agents.TaskCost{Number: around.Number, Title: "Look around", Spent: 600_000}
-	after := []agents.ModelSpend{{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, Spent: 1_500_000}}
+	after := []agents.ModelSpend{{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, CacheReadTokens: 300_000, CacheWriteTokens: 50_000,
+		Spent: 1_500_000}}
 	return []spendStep{
 		{name: "every task the viewer reads", since: hour, until: now.Add(time.Hour), readable: []uuid.UUID{f.website.ID}, wantScout: scout, wantModels: models},
 		{name: "the costliest on a repository the viewer doesn't read isn't named", since: hour, until: now.Add(time.Hour), wantScout: unread, wantModels: models},
@@ -82,7 +84,8 @@ func spendSteps(f *taskPodFixture, around, again, later agents.Task) []spendStep
 				Costliest: &agents.TaskCost{Number: later.Number, Title: "Look later"}},
 			wantModels: []agents.ModelSpend{{Provider: "anthropic", Model: "other-model", TaskCount: 1, OutputTokens: 20_000, Spent: 300_000}, {Provider: "anthropic", Model: "test-model"}}},
 		{name: "and no longer here", since: hour, until: now.Add(time.Hour), readable: []uuid.UUID{f.website.ID}, moved: true, wantScout: stayed,
-			wantModels: []agents.ModelSpend{{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, Spent: 1_500_000}}},
+			wantModels: []agents.ModelSpend{{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, CacheReadTokens: 300_000, CacheWriteTokens: 50_000,
+				Spent: 1_500_000}}},
 		{name: "a raised cap still counts the task that reached the old one", since: hour, until: now.Add(time.Hour), readable: []uuid.UUID{f.website.ID},
 			raised: true, wantScout: raised, wantModels: after},
 		{name: "another's private task counts but isn't named", since: hour, until: now.Add(time.Hour), readable: []uuid.UUID{f.website.ID},
@@ -108,7 +111,7 @@ func TestSpendStore(t *testing.T) {
 			bySpender[a.Agent.ID] = a
 		}
 		if !reflect.DeepEqual(bySpender[f.scout.ID], s.wantScout) || !reflect.DeepEqual(got.Models, s.wantModels) ||
-			!reflect.DeepEqual(bySpender[finder.ID], agents.AgentSpend{Agent: agents.Principal{ID: finder.ID, DisplayName: "Finder"}}) {
+			!reflect.DeepEqual(bySpender[finder.ID], agents.AgentSpend{Agent: agents.Principal{ID: finder.ID, DisplayName: "Finder", Username: "finder"}}) {
 			t.Errorf("%s: Spend() =\n%+v\nwant Scout %+v, Finder idle and models %+v", s.name, got, s.wantScout, s.wantModels)
 		}
 		for i := 1; i < len(got.Agents); i++ {

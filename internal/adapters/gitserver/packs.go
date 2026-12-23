@@ -14,6 +14,7 @@ import (
 	"gocloud.dev/blob"
 	"gocloud.dev/gcerrors"
 
+	objectstore "cobranch.dev/internal/adapters/blob"
 	"cobranch.dev/internal/services/git"
 )
 
@@ -57,7 +58,7 @@ func (p *Packs) Repack(ctx context.Context, repoID uuid.UUID, snapshot git.Snaps
 	packDir := filepath.Join(dir, "objects", "pack")
 	for _, pack := range snapshot.Packs {
 		for _, suffix := range packFiles {
-			if _, err := fetch(ctx, p.bucket, packKey(repoID, pack.UploadID, pack.Name+suffix), filepath.Join(packDir, pack.Name+suffix)); err != nil {
+			if _, err := fetch(ctx, p.bucket, objectstore.PackKey(repoID, pack.UploadID, pack.Name+suffix), filepath.Join(packDir, pack.Name+suffix)); err != nil {
 				return git.Pack{}, err
 			}
 		}
@@ -82,7 +83,7 @@ func (p *Packs) Repack(ctx context.Context, repoID uuid.UUID, snapshot git.Snaps
 func (p *Packs) Uploads(ctx context.Context) ([]git.Upload, error) {
 	var uploads []git.Upload
 	seen := map[uuid.UUID]int{}
-	it := p.bucket.List(&blob.ListOptions{Prefix: packsPrefix})
+	it := p.bucket.List(&blob.ListOptions{Prefix: objectstore.PacksPrefix})
 	for {
 		obj, err := it.Next(ctx)
 		if errors.Is(err, io.EOF) {
@@ -91,7 +92,7 @@ func (p *Packs) Uploads(ctx context.Context) ([]git.Upload, error) {
 		if err != nil {
 			return nil, fmt.Errorf("listing the bucket's packs: %w", err)
 		}
-		repoID, upload, ok := parsePackKey(obj.Key)
+		repoID, upload, ok := objectstore.ParsePackKey(obj.Key)
 		if !ok {
 			continue
 		}
@@ -108,7 +109,7 @@ func (p *Packs) Uploads(ctx context.Context) ([]git.Upload, error) {
 
 // Delete deletes every file of a repository's upload; a file already gone is no error (git.Packs).
 func (p *Packs) Delete(ctx context.Context, repoID, upload uuid.UUID) error {
-	it := p.bucket.List(&blob.ListOptions{Prefix: packKey(repoID, upload, "")})
+	it := p.bucket.List(&blob.ListOptions{Prefix: objectstore.PackKey(repoID, upload, "")})
 	for {
 		obj, err := it.Next(ctx)
 		if errors.Is(err, io.EOF) {

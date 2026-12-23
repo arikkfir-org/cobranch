@@ -5,11 +5,13 @@
 import { logo } from "./brand.js";
 import { app, h } from "./dom.js";
 import { avatar, icon } from "./icons.js";
+import { replaceKeeping } from "./keepstate.js";
 import { closeMenu, popover } from "./menu.js";
 import { converse, leave, paneElement, paneToggle } from "./pane.js";
 import { previewBanner, previewing } from "./preview.js";
 import { bareSidebar, sidebar } from "./sidebar.js";
 import { base, config, me } from "./state.js";
+import { showPage } from "./swap.js";
 import { setTheme, theme, themes } from "./theme.js";
 
 export function showCard(...children) {
@@ -69,8 +71,8 @@ export const pageHeader = ({ title, tag, description, actions }) => h("header", 
   actions ? h("div", { class: "page-header-actions" }, actions) : null);
 
 // crumb is one of the breadcrumbs: a link to its page, or the page shown, the last, in code type, as App/Top bar draws
-// it.
-const crumb = (c, last) => last ? h("li", { "aria-current": "page" }, h("code", {}, c.label))
+// it. The last crumb's copyButton, when it has one, follows its name: Copy branch name on a branch's page.
+const crumb = (c, last) => last ? h("li", { "aria-current": "page" }, h("code", {}, c.label), c.copyButton)
   : h("li", {}, c.href ? h("a", { href: c.href, "data-nav": "" }, c.label) : h("span", {}, c.label));
 
 // The shell's elements, which every page shown in it keeps, the pane above all: it keeps following its conversation
@@ -98,15 +100,16 @@ function build() {
 
 // recrumb draws the breadcrumbs, each { label, href }, the last the page shown, and names the browser's tab after it,
 // as frame does, and as a page does again once it has read what it shows.
+// The last crumb may carry a copyButton.
 export function recrumb(crumbs) {
   shell.crumbs.replaceChildren(...crumbs.map((c, i) => crumb(c, i === crumbs.length - 1)));
   document.title = (crumbs.length ? crumbs[crumbs.length - 1].label + " · " : "") + "Cobranch";
 }
 
 // nameCrumb names the page shown, the last of the breadcrumbs, and the browser's tab after it: what a page calls once
-// it has read the name of what it shows, which its address doesn't hold.
-export function nameCrumb(label) {
-  shell.crumbs.lastElementChild?.replaceWith(crumb({ label }, true));
+// it has read the name of what it shows, which its address doesn't hold. copyButton, when given, follows the name.
+export function nameCrumb(label, copyButton) {
+  shell.crumbs.lastElementChild?.replaceWith(crumb({ label, copyButton }, true));
   document.title = label + " · Cobranch";
 }
 
@@ -119,17 +122,19 @@ export function frame({ org, can, part, crumbs, subject, head }) {
   if (!shell) build();
   closeMenu();
   document.body.className = "app-body-shell";
-  if (!shell.root.isConnected) app.replaceChildren(shell.root);
+  const shown = shell.root.isConnected;
+  if (!shown) app.replaceChildren(shell.root);
   shell.root.classList.remove("app-sidebar-open");
   shell.root.querySelector(".app-sidebar-slot").replaceChildren(org ? sidebar(org, can, part) : bareSidebar());
   recrumb(crumbs);
   if (shell.signIn) shell.signIn.href = signInHref();
   const main = h("main", { class: "page" });
+  // A page that draws itself again keeps what its viewer did to it (lib/keepstate.js).
+  main.replaceChildren = (...nodes) => replaceKeeping(main, nodes);
   const banner = previewing() && org ? previewBanner(org) : null;
   const header = banner && head ? head.querySelector(".page-header") : null;
   if (header) header.after(banner);
-  shell.content.replaceChildren(...[head, header ? null : banner, main].filter(Boolean));
-  shell.content.scrollTop = 0;
+  showPage(shell.content, [head, header ? null : banner, main].filter(Boolean), main, shown);
   converse(subject, can("agents.assign"));
   return main;
 }

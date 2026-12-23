@@ -2,6 +2,7 @@ package jobcluster
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
@@ -56,11 +58,43 @@ func (c *Cluster) pods(ctx context.Context, orgID uuid.UUID, w workload) (_ map[
 func outcomeOf(pod *corev1.Pod) runner.Pod {
 	switch pod.Status.Phase {
 	case corev1.PodSucceeded:
+		// Kubernetes counts a sidecar's failure for nothing; a run whose artifacts weren't kept failed.
+		if reason := artifactsFailure(pod); reason != "" {
+			return runner.Pod{Outcome: runner.Failed, Reason: reason}
+		}
 		return runner.Pod{Outcome: runner.Succeeded}
 	case corev1.PodFailed:
 		return runner.Pod{Outcome: runner.Failed, Reason: failureOf(pod)}
 	}
-	return runner.Pod{Outcome: runner.Pending}
+	return runner.Pod{Outcome: runner.Pending, Wait: waitOf(pod)}
+}
+
+// unpulledReasons and unmadeReasons are the reasons a container waits that no time alone mends: its image can't be
+// pulled, or the kubelet can't create it.
+var (
+	unpulledReasons = []string{"ImagePullBackOff", "ErrImagePull", "InvalidImageName", "ErrImageNeverPull"}
+	unmadeReasons   = []string{"CreateContainerConfigError", "CreateContainerError", "RunContainerError"}
+)
+
+// waitOf is why the cluster hasn't started a pending pod: no node takes it, or the first of its containers whose image
+// can't be pulled or that can't be created; nil for a pod that starts or runs.
+func waitOf(pod *corev1.Pod) *jobs.PodWait {
+	for _, c := range pod.Status.Conditions {
+		if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse && c.Reason == corev1.PodReasonUnschedulable {
+			return &jobs.PodWait{Reason: jobs.PodUnscheduled, Message: c.Message}
+		}
+	}
+	for _, c := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+		w := c.State.Waiting
+		switch {
+		case w == nil:
+		case slices.Contains(unpulledReasons, w.Reason):
+			return &jobs.PodWait{Reason: jobs.PodImageUnpulled, Message: c.Name + ": " + w.Reason + ": " + w.Message}
+		case slices.Contains(unmadeReasons, w.Reason):
+			return &jobs.PodWait{Reason: jobs.PodContainerUnmade, Message: c.Name + ": " + w.Reason + ": " + w.Message}
+		}
+	}
+	return nil
 }
 
 // stepsOf is each of the pod's containers as a step of its run, in the order they run: its init containers', the
@@ -119,17 +153,34 @@ func failureOf(pod *corev1.Pod) string {
 	for _, s := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
 		t := s.State.Terminated
 		switch {
-		case t == nil || t.ExitCode == 0:
+		case t == nil || t.ExitCode == 0 || s.Name == runner.ArtifactsContainer || s.Name == runner.CloudContainer:
+		case s.Name == runner.ArtifactsCheckContainer && strings.TrimSpace(t.Message) != "":
+			// The check left why: the API or the store out of reach, or no room under a limit.
+			return strings.TrimSpace(t.Message)
 		case t.Reason != "" && t.Reason != "Error":
 			return fmt.Sprintf("container %s exited %d: %s", s.Name, t.ExitCode, t.Reason)
 		default:
 			return fmt.Sprintf("container %s exited %d", s.Name, t.ExitCode)
 		}
 	}
+	if reason := artifactsFailure(pod); reason != "" {
+		return reason
+	}
 	if pod.Status.Message != "" {
 		return "its pod failed: " + pod.Status.Message
 	}
 	return "its pod failed"
+}
+
+// artifactsFailure says that the container that keeps the run's artifacts failed, with the reason it left as its
+// termination message, or "" when it didn't fail.
+func artifactsFailure(pod *corev1.Pod) string {
+	for _, s := range pod.Status.InitContainerStatuses {
+		if t := s.State.Terminated; s.Name == runner.ArtifactsContainer && t != nil && t.ExitCode != 0 {
+			return "keeping its artifacts failed: " + cmp.Or(strings.TrimSpace(t.Message), fmt.Sprintf("container %s exited %d", s.Name, t.ExitCode))
+		}
+	}
+	return ""
 }
 
 // Logs reads each of the run's pod's containers' logs, at most limit bytes each, each line with its time before it
@@ -175,7 +226,7 @@ func (c *Cluster) logs(ctx context.Context, orgID uuid.UUID, w workload, id uuid
 	if err != nil {
 		return nil, fmt.Errorf("finding pod %s: %w", name, err)
 	}
-	masked, err := c.masked(ctx, pod)
+	masked, err := c.maskedValues(ctx, pod.Namespace, pod.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -193,18 +244,19 @@ func (c *Cluster) logs(ctx context.Context, orgID uuid.UUID, w workload, id uuid
 	return out, nil
 }
 
-// masked reads the values the run's logs never show from its Secret; none when it is gone.
-func (c *Cluster) masked(ctx context.Context, pod *corev1.Pod) ([]string, error) {
-	secret, err := c.client.CoreV1().Secrets(pod.Namespace).Get(ctx, pod.Name, metav1.GetOptions{})
+// maskedValues reads the values that a pod's logs never show. They are in the pod's Secret, which has the pod's name,
+// in namespace ns. A Secret that is gone holds none.
+func (c *Cluster) maskedValues(ctx context.Context, ns, name string) ([]string, error) {
+	secret, err := c.client.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading Secret %s: %w", pod.Name, err)
+		return nil, fmt.Errorf("reading Secret %s: %w", name, err)
 	}
 	var masked []string
 	if err := json.Unmarshal(secret.Data[keyMasked], &masked); err != nil && len(secret.Data[keyMasked]) > 0 {
-		return nil, fmt.Errorf("decoding Secret %s's masked values: %w", pod.Name, err)
+		return nil, fmt.Errorf("decoding Secret %s's masked values: %w", name, err)
 	}
 	return masked, nil
 }
@@ -227,8 +279,9 @@ func maskLines(log []byte, values []string, stamped bool) []byte {
 }
 
 // mask replaces each of values in log, and each line of a value of several, longest first so that none shows through
-// another's mask, with ***.
+// another's mask, with ***, and so each ID token Cobranch issued, which no run's Secret lists.
 func mask(log []byte, values []string) []byte {
+	log = idtokens.Mask(log)
 	var all []string
 	for _, v := range values {
 		all = append(all, v)
@@ -263,7 +316,9 @@ func (c *Cluster) RemoveRender(ctx context.Context, orgID, deliveryID uuid.UUID)
 
 // remove deletes pod name in namespace ns, and its Secret.
 func (c *Cluster) remove(ctx context.Context, ns, name string) error {
-	if err := c.client.CoreV1().Pods(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+	// The default grace, not the pod's own: a run that keeps artifacts has its timeout's, for the upload.
+	grace := metav1.DeleteOptions{GracePeriodSeconds: new(int64(corev1.DefaultTerminationGracePeriodSeconds))}
+	if err := c.client.CoreV1().Pods(ns).Delete(ctx, name, grace); err != nil && !apierrors.IsNotFound(err) {
 		return fmt.Errorf("deleting pod %s: %w", name, err)
 	}
 	if err := c.client.CoreV1().Secrets(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {

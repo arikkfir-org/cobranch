@@ -7,9 +7,23 @@ package queries
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const catalogModel = `-- name: CatalogModel :one
+SELECT listed FROM model_catalog WHERE provider = $1 AND model = $2
+`
+
+// CatalogModel answers whether the catalog lists a model of a provider: no row for a model it doesn't hold.
+func (q *Queries) CatalogModel(ctx context.Context, provider string, model string) (bool, error) {
+	row := q.db.QueryRow(ctx, catalogModel, provider, model)
+	var listed bool
+	err := row.Scan(&listed)
+	return listed, err
+}
 
 const countProviderAgents = `-- name: CountProviderAgents :one
 SELECT count(*) FROM agents WHERE org_id = $1 AND provider = $2
@@ -23,16 +37,6 @@ func (q *Queries) CountProviderAgents(ctx context.Context, orgID uuid.UUID, prov
 	return count, err
 }
 
-const deleteModel = `-- name: DeleteModel :exec
-DELETE FROM models WHERE org_id = $1 AND provider = $2 AND model = $3
-`
-
-// DeleteModel removes a model from an organization.
-func (q *Queries) DeleteModel(ctx context.Context, orgID uuid.UUID, provider string, model string) error {
-	_, err := q.db.Exec(ctx, deleteModel, orgID, provider, model)
-	return err
-}
-
 const deleteModelProvider = `-- name: DeleteModelProvider :exec
 DELETE FROM model_providers WHERE org_id = $1 AND provider = $2
 `
@@ -41,39 +45,6 @@ DELETE FROM model_providers WHERE org_id = $1 AND provider = $2
 func (q *Queries) DeleteModelProvider(ctx context.Context, orgID uuid.UUID, provider string) error {
 	_, err := q.db.Exec(ctx, deleteModelProvider, orgID, provider)
 	return err
-}
-
-const insertModel = `-- name: InsertModel :execrows
-INSERT INTO models (org_id, provider, model, input_price, output_price, is_default, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (org_id, provider, model) DO NOTHING
-`
-
-type InsertModelParams struct {
-	OrgID       uuid.UUID
-	Provider    string
-	Model       string
-	InputPrice  int64
-	OutputPrice int64
-	IsDefault   bool
-	CreatedBy   *uuid.UUID
-}
-
-// InsertModel adds a model to an organization, unless it has it.
-func (q *Queries) InsertModel(ctx context.Context, arg InsertModelParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertModel,
-		arg.OrgID,
-		arg.Provider,
-		arg.Model,
-		arg.InputPrice,
-		arg.OutputPrice,
-		arg.IsDefault,
-		arg.CreatedBy,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const insertModelProvider = `-- name: InsertModelProvider :execrows
@@ -102,18 +73,6 @@ func (q *Queries) InsertModelProvider(ctx context.Context, arg InsertModelProvid
 	return result.RowsAffected(), nil
 }
 
-const lockModel = `-- name: LockModel :one
-SELECT version FROM models WHERE org_id = $1 AND provider = $2 AND model = $3 FOR UPDATE
-`
-
-// LockModel holds one of an organization's models until the transaction ends, and answers its version.
-func (q *Queries) LockModel(ctx context.Context, orgID uuid.UUID, provider string, model string) (int64, error) {
-	row := q.db.QueryRow(ctx, lockModel, orgID, provider, model)
-	var version int64
-	err := row.Scan(&version)
-	return version, err
-}
-
 const lockModelProvider = `-- name: LockModelProvider :one
 SELECT version FROM model_providers WHERE org_id = $1 AND provider = $2 FOR UPDATE
 `
@@ -127,56 +86,55 @@ func (q *Queries) LockModelProvider(ctx context.Context, orgID uuid.UUID, provid
 }
 
 const model = `-- name: Model :one
-SELECT m.org_id, m.provider, m.model, m.input_price, m.output_price, m.is_default, m.created_by, m.created_at, m.updated_at, m.version, c.display_name AS creator_name
-FROM models m LEFT JOIN principals c ON c.id = m.created_by
-WHERE m.org_id = $1 AND m.provider = $2 AND m.model = $3
+SELECT c.provider, c.model, c.prices, c.max_input_tokens, c.max_output_tokens, c.deprecation_date, c.listed, c.updated_at,
+    c.version, (c.listed AND o.default_provider IS NOT DISTINCT FROM c.provider AND o.default_model IS NOT DISTINCT FROM c.model)::boolean AS is_default
+FROM model_catalog c JOIN model_providers p ON p.org_id = $1 AND p.provider = c.provider JOIN organizations o ON o.id = p.org_id
+WHERE c.provider = $2 AND c.model = $3
+    AND (c.listed OR EXISTS (SELECT FROM agents a WHERE a.org_id = p.org_id AND a.provider = c.provider AND a.model = c.model))
 `
 
 type ModelRow struct {
-	Model       Model
-	CreatorName *string
+	Provider        string
+	Model           string
+	Prices          []byte
+	MaxInputTokens  *int64
+	MaxOutputTokens *int64
+	DeprecationDate pgtype.Date
+	Listed          bool
+	UpdatedAt       time.Time
+	Version         int64
+	IsDefault       bool
 }
 
-// Model finds one of an organization's models, with the name of its creator.
+// Model finds one of the models Models lists.
 func (q *Queries) Model(ctx context.Context, orgID uuid.UUID, provider string, name string) (ModelRow, error) {
 	row := q.db.QueryRow(ctx, model, orgID, provider, name)
 	var i ModelRow
 	err := row.Scan(
-		&i.Model.OrgID,
-		&i.Model.Provider,
-		&i.Model.Model,
-		&i.Model.InputPrice,
-		&i.Model.OutputPrice,
-		&i.Model.IsDefault,
-		&i.Model.CreatedBy,
-		&i.Model.CreatedAt,
-		&i.Model.UpdatedAt,
-		&i.Model.Version,
-		&i.CreatorName,
+		&i.Provider,
+		&i.Model,
+		&i.Prices,
+		&i.MaxInputTokens,
+		&i.MaxOutputTokens,
+		&i.DeprecationDate,
+		&i.Listed,
+		&i.UpdatedAt,
+		&i.Version,
+		&i.IsDefault,
 	)
 	return i, err
 }
 
-const modelAgentCount = `-- name: ModelAgentCount :one
-SELECT count(*) FROM agents WHERE org_id = $1 AND provider = $2 AND model = $3
-`
-
-// ModelAgentCount counts an organization's agents that run on one of its models.
-func (q *Queries) ModelAgentCount(ctx context.Context, orgID uuid.UUID, provider *string, model *string) (int64, error) {
-	row := q.db.QueryRow(ctx, modelAgentCount, orgID, provider, model)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const modelAgents = `-- name: ModelAgents :many
-SELECT principal_id, name, provider::text AS provider, model::text AS model FROM agents
-WHERE org_id = $1 AND provider IS NOT NULL ORDER BY lower(name), principal_id
+SELECT a.principal_id, a.name, p.username, a.provider::text AS provider, a.model::text AS model
+FROM agents a JOIN principals p ON p.id = a.principal_id
+WHERE a.org_id = $1 AND a.provider IS NOT NULL ORDER BY lower(a.name), a.principal_id
 `
 
 type ModelAgentsRow struct {
 	PrincipalID uuid.UUID
 	Name        string
+	Username    *string
 	Provider    string
 	Model       string
 }
@@ -194,6 +152,7 @@ func (q *Queries) ModelAgents(ctx context.Context, orgID uuid.UUID) ([]ModelAgen
 		if err := rows.Scan(
 			&i.PrincipalID,
 			&i.Name,
+			&i.Username,
 			&i.Provider,
 			&i.Model,
 		); err != nil {
@@ -208,15 +167,16 @@ func (q *Queries) ModelAgents(ctx context.Context, orgID uuid.UUID) ([]ModelAgen
 }
 
 const modelProvider = `-- name: ModelProvider :one
-SELECT p.org_id, p.provider, p.secret_id, p.created_by, p.created_at, p.updated_at, p.version, s.name AS secret_name, c.display_name AS creator_name
+SELECT p.org_id, p.provider, p.secret_id, p.created_by, p.created_at, p.updated_at, p.version, s.name AS secret_name, c.display_name AS creator_name, c.username AS creator_username
 FROM model_providers p LEFT JOIN secrets s ON s.id = p.secret_id LEFT JOIN principals c ON c.id = p.created_by
 WHERE p.org_id = $1 AND p.provider = $2
 `
 
 type ModelProviderRow struct {
-	ModelProvider ModelProvider
-	SecretName    *string
-	CreatorName   *string
+	ModelProvider   ModelProvider
+	SecretName      *string
+	CreatorName     *string
+	CreatorUsername *string
 }
 
 // ModelProvider finds a provider an organization added, with the name of its secret.
@@ -233,20 +193,22 @@ func (q *Queries) ModelProvider(ctx context.Context, orgID uuid.UUID, provider s
 		&i.ModelProvider.Version,
 		&i.SecretName,
 		&i.CreatorName,
+		&i.CreatorUsername,
 	)
 	return i, err
 }
 
 const modelProviders = `-- name: ModelProviders :many
-SELECT p.org_id, p.provider, p.secret_id, p.created_by, p.created_at, p.updated_at, p.version, s.name AS secret_name, c.display_name AS creator_name
+SELECT p.org_id, p.provider, p.secret_id, p.created_by, p.created_at, p.updated_at, p.version, s.name AS secret_name, c.display_name AS creator_name, c.username AS creator_username
 FROM model_providers p LEFT JOIN secrets s ON s.id = p.secret_id LEFT JOIN principals c ON c.id = p.created_by
 WHERE p.org_id = $1 ORDER BY p.provider
 `
 
 type ModelProvidersRow struct {
-	ModelProvider ModelProvider
-	SecretName    *string
-	CreatorName   *string
+	ModelProvider   ModelProvider
+	SecretName      *string
+	CreatorName     *string
+	CreatorUsername *string
 }
 
 // ModelProviders lists the providers an organization added, by name, with the names of their secrets.
@@ -269,6 +231,7 @@ func (q *Queries) ModelProviders(ctx context.Context, orgID uuid.UUID) ([]ModelP
 			&i.ModelProvider.Version,
 			&i.SecretName,
 			&i.CreatorName,
+			&i.CreatorUsername,
 		); err != nil {
 			return nil, err
 		}
@@ -281,17 +244,28 @@ func (q *Queries) ModelProviders(ctx context.Context, orgID uuid.UUID) ([]ModelP
 }
 
 const models = `-- name: Models :many
-SELECT m.org_id, m.provider, m.model, m.input_price, m.output_price, m.is_default, m.created_by, m.created_at, m.updated_at, m.version, c.display_name AS creator_name
-FROM models m LEFT JOIN principals c ON c.id = m.created_by
-WHERE m.org_id = $1 ORDER BY m.provider, m.model
+SELECT c.provider, c.model, c.prices, c.max_input_tokens, c.max_output_tokens, c.deprecation_date, c.listed, c.updated_at,
+    c.version, (c.listed AND o.default_provider IS NOT DISTINCT FROM c.provider AND o.default_model IS NOT DISTINCT FROM c.model)::boolean AS is_default
+FROM model_catalog c JOIN model_providers p ON p.org_id = $1 AND p.provider = c.provider JOIN organizations o ON o.id = p.org_id
+WHERE c.listed OR EXISTS (SELECT FROM agents a WHERE a.org_id = p.org_id AND a.provider = c.provider AND a.model = c.model)
+ORDER BY c.provider, c.model
 `
 
 type ModelsRow struct {
-	Model       Model
-	CreatorName *string
+	Provider        string
+	Model           string
+	Prices          []byte
+	MaxInputTokens  *int64
+	MaxOutputTokens *int64
+	DeprecationDate pgtype.Date
+	Listed          bool
+	UpdatedAt       time.Time
+	Version         int64
+	IsDefault       bool
 }
 
-// Models lists an organization's models, by provider and name, with the names of their creators.
+// Models lists the catalog's models of the providers an organization connected: those the catalog lists, and those its
+// agents run on that it no longer does, by provider and name, each with whether it is the organization's default.
 func (q *Queries) Models(ctx context.Context, orgID uuid.UUID) ([]ModelsRow, error) {
 	rows, err := q.db.Query(ctx, models, orgID)
 	if err != nil {
@@ -302,17 +276,16 @@ func (q *Queries) Models(ctx context.Context, orgID uuid.UUID) ([]ModelsRow, err
 	for rows.Next() {
 		var i ModelsRow
 		if err := rows.Scan(
-			&i.Model.OrgID,
-			&i.Model.Provider,
-			&i.Model.Model,
-			&i.Model.InputPrice,
-			&i.Model.OutputPrice,
-			&i.Model.IsDefault,
-			&i.Model.CreatedBy,
-			&i.Model.CreatedAt,
-			&i.Model.UpdatedAt,
-			&i.Model.Version,
-			&i.CreatorName,
+			&i.Provider,
+			&i.Model,
+			&i.Prices,
+			&i.MaxInputTokens,
+			&i.MaxOutputTokens,
+			&i.DeprecationDate,
+			&i.Listed,
+			&i.UpdatedAt,
+			&i.Version,
+			&i.IsDefault,
 		); err != nil {
 			return nil, err
 		}
@@ -367,7 +340,7 @@ func (q *Queries) SetAgentImage(ctx context.Context, arg SetAgentImageParams) (i
 const setAgentModel = `-- name: SetAgentModel :one
 UPDATE agents SET provider = $1, model = $2, updated_at = now()
 WHERE principal_id = $3 AND org_id = $4 AND ($5::bigint < 0 OR version = $5::bigint)
-RETURNING version, purpose
+RETURNING version
 `
 
 type SetAgentModelParams struct {
@@ -378,14 +351,9 @@ type SetAgentModelParams struct {
 	Version  int64
 }
 
-type SetAgentModelRow struct {
-	Version int64
-	Purpose *string
-}
-
 // SetAgentModel puts an agent on a model of a provider, or on none with nulls, when it is at version, or at any
-// version when version is negative, and answers its version and what Cobranch made it for: none otherwise.
-func (q *Queries) SetAgentModel(ctx context.Context, arg SetAgentModelParams) (SetAgentModelRow, error) {
+// version when version is negative, and answers its version: none otherwise.
+func (q *Queries) SetAgentModel(ctx context.Context, arg SetAgentModelParams) (int64, error) {
 	row := q.db.QueryRow(ctx, setAgentModel,
 		arg.Provider,
 		arg.Model,
@@ -393,9 +361,9 @@ func (q *Queries) SetAgentModel(ctx context.Context, arg SetAgentModelParams) (S
 		arg.OrgID,
 		arg.Version,
 	)
-	var i SetAgentModelRow
-	err := row.Scan(&i.Version, &i.Purpose)
-	return i, err
+	var version int64
+	err := row.Scan(&version)
+	return version, err
 }
 
 const setAgentSecrets = `-- name: SetAgentSecrets :one
@@ -425,16 +393,37 @@ func (q *Queries) SetAgentSecrets(ctx context.Context, arg SetAgentSecretsParams
 	return version, err
 }
 
-const shareModel = `-- name: ShareModel :one
-SELECT version FROM models WHERE org_id = $1 AND provider = $2 AND model = $3 FOR SHARE
+const setDefaultModel = `-- name: SetDefaultModel :exec
+UPDATE organizations SET default_provider = $1, default_model = $2 WHERE id = $3
 `
 
-// ShareModel holds one of an organization's models against removal until the transaction ends.
-func (q *Queries) ShareModel(ctx context.Context, orgID uuid.UUID, provider string, model string) (int64, error) {
-	row := q.db.QueryRow(ctx, shareModel, orgID, provider, model)
-	var version int64
-	err := row.Scan(&version)
-	return version, err
+// SetDefaultModel makes a model of a provider the organization's default, which a new agent starts on.
+func (q *Queries) SetDefaultModel(ctx context.Context, provider *string, model *string, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setDefaultModel, provider, model, orgID)
+	return err
+}
+
+const shareDefaultModelProvider = `-- name: ShareDefaultModelProvider :exec
+SELECT p.version FROM model_providers p JOIN organizations o ON o.id = p.org_id AND p.provider = o.default_provider
+WHERE o.id = $1 FOR SHARE OF p
+`
+
+// ShareDefaultModelProvider holds the provider of an organization's default model against removal until the
+// transaction ends, when it has one.
+func (q *Queries) ShareDefaultModelProvider(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, shareDefaultModelProvider, orgID)
+	return err
+}
+
+const shareModelCatalog = `-- name: ShareModelCatalog :exec
+SELECT pg_advisory_xact_lock_shared(hashtextextended('cobranch.model_catalog', 0))
+`
+
+// ShareModelCatalog holds the installation's model catalog against a sync's replacing it until the transaction ends, so
+// that a model the transaction puts an agent on stays in the catalog: a sync keeps the models agents run on.
+func (q *Queries) ShareModelCatalog(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, shareModelCatalog)
+	return err
 }
 
 const shareModelProvider = `-- name: ShareModelProvider :one
@@ -450,51 +439,37 @@ func (q *Queries) ShareModelProvider(ctx context.Context, orgID uuid.UUID, provi
 }
 
 const startOnDefaultModel = `-- name: StartOnDefaultModel :exec
-UPDATE agents a SET provider = m.provider, model = m.model
-FROM models m WHERE a.principal_id = $1 AND m.org_id = a.org_id AND m.is_default
+UPDATE agents a SET provider = o.default_provider, model = o.default_model
+FROM organizations o JOIN model_providers p ON p.org_id = o.id AND p.provider = o.default_provider
+    JOIN model_catalog c ON c.provider = o.default_provider AND c.model = o.default_model AND c.listed
+WHERE a.principal_id = $1 AND o.id = a.org_id
 `
 
-// StartOnDefaultModel puts a new agent of an organization on the organization's default model, when it has one.
+// StartOnDefaultModel puts a new agent of an organization on the organization's default model, when it has one that the
+// catalog lists, of a provider it has.
 func (q *Queries) StartOnDefaultModel(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, startOnDefaultModel, id)
 	return err
 }
 
 const unsetDefaultModel = `-- name: UnsetDefaultModel :exec
-UPDATE models SET is_default = false, updated_at = now()
-WHERE org_id = $1 AND is_default AND NOT (provider = $2 AND model = $3)
+UPDATE organizations SET default_provider = NULL, default_model = NULL
+WHERE id = $1 AND default_provider = $2 AND default_model = $3
 `
 
-// UnsetDefaultModel makes none of an organization's models but the one named its default.
-func (q *Queries) UnsetDefaultModel(ctx context.Context, orgID uuid.UUID, provider string, model string) error {
+// UnsetDefaultModel leaves the organization with no default model, if the model of a provider is its default.
+func (q *Queries) UnsetDefaultModel(ctx context.Context, orgID uuid.UUID, provider *string, model *string) error {
 	_, err := q.db.Exec(ctx, unsetDefaultModel, orgID, provider, model)
 	return err
 }
 
-const updateModel = `-- name: UpdateModel :exec
-UPDATE models SET input_price = $1, output_price = $2, is_default = $3, updated_at = now()
-WHERE org_id = $4 AND provider = $5 AND model = $6
+const unsetDefaultProvider = `-- name: UnsetDefaultProvider :exec
+UPDATE organizations SET default_provider = NULL, default_model = NULL WHERE id = $1 AND default_provider = $2
 `
 
-type UpdateModelParams struct {
-	InputPrice  int64
-	OutputPrice int64
-	IsDefault   bool
-	OrgID       uuid.UUID
-	Provider    string
-	Model       string
-}
-
-// UpdateModel changes what one of an organization's models costs and whether it is the default.
-func (q *Queries) UpdateModel(ctx context.Context, arg UpdateModelParams) error {
-	_, err := q.db.Exec(ctx, updateModel,
-		arg.InputPrice,
-		arg.OutputPrice,
-		arg.IsDefault,
-		arg.OrgID,
-		arg.Provider,
-		arg.Model,
-	)
+// UnsetDefaultProvider leaves the organization with no default model, if its default is a model of a provider.
+func (q *Queries) UnsetDefaultProvider(ctx context.Context, orgID uuid.UUID, provider *string) error {
+	_, err := q.db.Exec(ctx, unsetDefaultProvider, orgID, provider)
 	return err
 }
 

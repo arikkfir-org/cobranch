@@ -87,6 +87,15 @@ func TestAttention(t *testing.T) {
 				f.branch(f.website, "wip/theirs", f.ann, code.StatusProcessing, 1)
 				f.branch(f.website, "broken/theirs", f.ann, code.StatusBlocked, 2, code.Check{Kind: code.CheckAnnotation, Name: "ci/test", Status: code.AnnotationFailed})
 			}},
+		{name: "a Ready branch in the merge queue waits for no one's merge",
+			setup: func(f *attentionFixture) {
+				f.branch(f.website, "queued/theirs", f.ann, code.StatusReady, 1)
+				f.store.UpdateBranch(f.website, "queued/theirs", func(b *code.Branch) {
+					b.AutoMerge = &code.AutoMerge{Queue: &code.QueuePlace{Position: 1}}
+				})
+				f.branch(f.website, "ready/theirs", f.ann, code.StatusReady, 2)
+			},
+			want: []string{"merge website ready/theirs"}},
 		{name: "a repository one only reads asks for no merge and no review",
 			setup: func(f *attentionFixture) {
 				f.branch(f.book, "ready/theirs", f.ann, code.StatusReady, 1)
@@ -96,10 +105,19 @@ func TestAttention(t *testing.T) {
 			setup: func(f *attentionFixture) {
 				head := f.branch(f.website, "feature/reviewed", f.ann, code.StatusBlocked, 1, unapproved)
 				f.store.ReviewList[f.website] = append(f.store.ReviewList[f.website],
-					code.Review{ID: uuid.New(), SHA: head, State: code.ReviewChangesRequested, Reviewer: &code.Principal{ID: f.max.ID}, ByPerson: true})
+					code.Review{ID: uuid.New(), SHA: head, State: code.ReviewChangesRequested, Reviewer: &code.Principal{ID: f.max.ID}, ReviewerKind: auth.KindUser})
 				f.branch(f.website, "feature/mine", f.max.ID, code.StatusProcessing, 2, unapproved)
 			},
 			want: []string{"watch website feature/mine"}},
+		{name: "a head that requires one's own review, but not one that requires another's",
+			setup: func(f *attentionFixture) {
+				requires := func(id uuid.UUID) code.Check {
+					return code.Check{Kind: code.CheckReviewer, Name: "someone", PrincipalID: id, ReviewerKind: auth.KindUser, Reviewer: code.ReviewerUnreviewed}
+				}
+				f.branch(f.website, "feature/asks-max", f.ann, code.StatusBlocked, 1, requires(f.max.ID))
+				f.branch(f.website, "feature/asks-another", f.ann, code.StatusBlocked, 2, requires(uuid.New()))
+			},
+			want: []string{"review website feature/asks-max"}},
 		{name: "merged and empty branches need no one",
 			setup: func(f *attentionFixture) {
 				f.branch(f.website, "done", f.ann, code.StatusMerged, 1)

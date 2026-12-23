@@ -1,4 +1,4 @@
--- Public access, the model (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md,
+-- Public access, the model (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.mdx,
 -- "How a read is answered"): permission org.view, which sees an organization without its members and principals and
 -- which every role that reads the organization holds too; the built-in roles Visitor and Public reader, which
 -- Anonymous alone holds, at an organization and on a repository; and the installation setting that allows public

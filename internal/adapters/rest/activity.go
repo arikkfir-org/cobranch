@@ -104,7 +104,8 @@ func pageCursor(cursor string) (time.Time, uuid.UUID, error) {
 // activity is x as the API shows it, with only what its kind names.
 func activity(x code.Activity) Activity {
 	out := Activity{Id: x.ID, At: x.At.UTC(), Kind: ActivityKind(x.Kind), Repository: x.Repo,
-		Actor: Actor{Id: x.Actor.ID, DisplayName: x.Actor.DisplayName, Kind: x.Actor.Kind}}
+		Actor: Actor{Id: x.Actor.ID, DisplayName: x.Actor.DisplayName, Username: optional(x.Actor.Username), Kind: x.Actor.Kind},
+		App:   appOf(x.Actor.App)}
 	switch x.Kind {
 	case code.ActivityPushed, code.ActivityMerged:
 		refs := mapAll(x.Refs, func(u git.RefUpdate) RefUpdate { return RefUpdate{Name: u.Name, OldSHA: u.Old, NewSHA: u.New} })
@@ -129,7 +130,7 @@ func activity(x code.Activity) Activity {
 			out.Sha = &x.SHA
 		}
 		d := x.Delivery
-		out.Delivery = &ActivityDelivery{Number: d.Number, Kind: string(d.Kind), EnvironmentBranch: d.Environment,
+		out.Delivery = &ActivityDelivery{Number: d.Number, Kind: string(d.Kind), EnvironmentBranch: optional(d.Environment), Tag: optional(d.Tag),
 			State: DeliveryState(d.State)}
 	case code.ActivityMirrorDrifted, code.ActivityMirrorFailed:
 		out.Mirror = activityMirror(x)

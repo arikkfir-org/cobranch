@@ -13,6 +13,7 @@ import (
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/taskrunner"
 )
@@ -42,13 +43,14 @@ type startRow struct {
 	Image       string
 	Secrets     []byte
 	KeySecretID *uuid.UUID
+	Cataloged   bool
 	Attempt     int32
 }
 
 // taskToStart is the domain's view of a startRow.
 func taskToStart(r startRow) (taskrunner.Task, error) {
 	t := taskrunner.Task{ID: r.ID, OrgID: r.OrgID, AgentID: r.AgentID, Number: r.Number, OrgSlug: r.OrgSlug, KeyID: orNil(r.KeySecretID),
-		Image: r.Image, PodCount: int(r.Attempt)}
+		Cataloged: r.Cataloged, Image: r.Image, PodCount: int(r.Attempt)}
 	if r.Provider != nil && r.Model != nil {
 		t.Provider, t.Model = *r.Provider, *r.Model
 	}
@@ -180,9 +182,18 @@ func (s *TaskPodStore) Active(ctx context.Context) ([]taskrunner.ActiveTask, err
 	for _, r := range rows {
 		out = append(out, taskrunner.ActiveTask{ID: r.ID, OrgID: r.OrgID, Number: r.Number, State: agents.TaskState(r.State), StartedAt: r.StartedAt,
 			Pod: int(r.Attempt), PodStartedAt: r.PodStartedAt, TokenAt: r.TokenAt, StateAt: r.StateAt, Stopped: r.Stopped, Stops: int(r.StopCount),
-			Answered: r.Answered})
+			Answered: r.Answered, PodWait: startProblem(r.WaitReason, r.WaitSince, 0, nil, r.WaitStalledAt)})
 	}
 	return out, nil
+}
+
+// KeepPodWait keeps what the task's pod numbered pod waits for, nil to forget it (taskrunner.Store).
+func (s *TaskPodStore) KeepPodWait(ctx context.Context, taskID uuid.UUID, pod int, failed *jobs.FailedStart) error {
+	params := queries.KeepTaskPodWaitParams{TaskID: taskID, Attempt: int32(pod)} //nolint:gosec // a task has far fewer pods
+	if failed != nil {
+		params.Since, params.Reason, params.Error, params.FailsAt, params.Stalled = &failed.Since, failed.Reason, failed.Error, &failed.RetryAt, failed.Stalled
+	}
+	return wrapIf(s.db.Everywhere(controllerQueues).KeepTaskPodWait(ctx, params), "keeping what task "+taskID.String()+"'s pod waits for")
 }
 
 // States answers the states of those of ids that are tasks (taskrunner.Store).

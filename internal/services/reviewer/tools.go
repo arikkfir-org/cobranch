@@ -61,7 +61,7 @@ func (rv *review) page(from int) string {
 	fmt.Fprintf(&b, "Branch %s at %s against %s: %d files, +%d -%d lines.", rv.task.Branch, short(d.Head), git.DefaultBranch,
 		len(d.Files)+d.FilesLeftOut, d.Additions, d.Deletions)
 	if rv.ignoredFileCount > 0 {
-		fmt.Fprintf(&b, " %s leaves %d more out (`paths.ignore`).", settingsPath, rv.ignoredFileCount)
+		fmt.Fprintf(&b, " Your reviewers' paths leave %d more out.", rv.ignoredFileCount)
 	}
 	if d.FilesLeftOut > 0 {
 		fmt.Fprintf(&b, " %d of them are past the most a diff lists: read them in your workspace.", d.FilesLeftOut)
@@ -158,7 +158,8 @@ type submitArgs struct {
 	} `json:"comments"`
 }
 
-// Run submits the review the call says, unless the task submitted one already (harness.Tool).
+// Run submits the review the call says, unless the task submitted one already, or left an open thread of its agent's
+// unsettled (harness.Tool).
 func (t submitReview) Run(ctx context.Context, c harness.Call) (string, error) {
 	rv := t.rv
 	if submittedReview, err := rv.submitted(ctx); err != nil || submittedReview != nil {
@@ -166,6 +167,9 @@ func (t submitReview) Run(ctx context.Context, c harness.Call) (string, error) {
 			return "", err
 		}
 		return "You submitted your review of " + short(rv.task.SHA) + " already: " + string(submittedReview.State) + ". Call finish now.", nil
+	}
+	if ids := rv.unsettled(); len(ids) > 0 {
+		return "", fmt.Errorf("settle your open threads with %s first, so your verdict counts what still stands: %s", settleName, strings.Join(ids, ", "))
 	}
 	in, err := rv.input(c.Arguments)
 	if err != nil {

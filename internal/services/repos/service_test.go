@@ -357,6 +357,39 @@ func TestLocate(t *testing.T) {
 	})
 }
 
+func TestOfRun(t *testing.T) {
+	// asRun is the token of a run in repo, of a job that declared no permission.
+	asRun := func(ctx context.Context, repoID uuid.UUID) context.Context {
+		return auth.WithViewer(ctx, auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindJob}},
+			Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialRunToken, RepoID: repoID}})
+	}
+	runCases(t, []testCase{
+		{name: "the run's repository, by an old slug, whatever its job may read", run: func(ctx context.Context, f *fixture) error {
+			repo, err := f.service.OfRun(asRun(ctx, f.website.ID), "acme", "site")
+			if err == nil && repo.ID != f.website.ID {
+				return fmt.Errorf("got %s", repo.Slug)
+			}
+			return got(err)
+		}},
+		{name: "another repository looks absent", run: func(ctx context.Context, f *fixture) error {
+			_, err := f.service.OfRun(asRun(ctx, f.website.ID), "acme", "secret")
+			return got(err)
+		}, wantErr: repos.ErrNotFound},
+		{name: "no such repository", run: func(ctx context.Context, f *fixture) error {
+			_, err := f.service.OfRun(asRun(ctx, f.website.ID), "acme", "nope")
+			return got(err)
+		}, wantErr: repos.ErrNotFound},
+		{name: "a member's session", run: func(ctx context.Context, f *fixture) error {
+			_, err := f.service.OfRun(auth.WithViewer(ctx, auth.Authentication{User: f.max}), "acme", "website")
+			return got(err)
+		}, wantErr: repos.ErrNotFound},
+		{name: "nobody", run: func(ctx context.Context, f *fixture) error {
+			_, err := f.service.OfRun(ctx, "acme", "website")
+			return got(err)
+		}, wantErr: repos.ErrNotFound},
+	})
+}
+
 // TestVisiting tells a visitor of website, made public, from a reader of its own: Anonymous, Nia, who belongs nowhere,
 // Gwen, a Guest with no grant on it, and Max under a token that lists no repo.read all read it as anyone may; Max and
 // Olivia, whose grants give repo.read there, don't. Anonymous and Nia, who hold nothing of their own there, are
@@ -660,9 +693,10 @@ func TestUsage(t *testing.T) {
 		wantErr error
 	}{
 		{name: "an Owner sees every repository's Git data", viewer: func(f *fixture) repos.Viewer { return f.olivia },
-			limits: &orgLimits{Limits: limits.Limits{RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30}},
+			limits: &orgLimits{Limits: limits.Limits{RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, RunArtifactsPerOrganization: 500, RunArtifactsTotal: 9}},
 			want: func(f *fixture) repos.Usage {
 				return repos.Usage{Repositories: limits.Quota{Used: 2, Limit: 100}, GitData: limits.Quota{Used: 3000, Limit: 1 << 30},
+					RunArtifacts: limits.Quota{Used: 70, Limit: 500},
 					ByRepository: []repos.RepositoryUsage{{Repository: f.secret, GitData: 2000}, {Repository: f.website, GitData: 1000}}}
 			}},
 		{name: "a member sees the totals, and only the repositories they read", viewer: func(f *fixture) repos.Viewer { return f.max },
@@ -690,6 +724,9 @@ func TestUsage(t *testing.T) {
 				f.service.WithLimits(*tt.limits)
 			}
 			f.store.GitData[f.website.ID], f.store.GitData[f.secret.ID] = 1000, 2000
+			if tt.limits != nil && tt.limits.RunArtifactsPerOrganization > 0 {
+				f.store.RunArtifacts = map[uuid.UUID]int64{f.acme.ID: 70}
+			}
 			got, err := f.service.Usage(t.Context(), tt.viewer(f), f.acme.ID)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Usage() = %v, want %v", err, tt.wantErr)
@@ -706,7 +743,7 @@ func TestUsage(t *testing.T) {
 
 // sameUsage compares usages by their quotas and their repositories' IDs and Git data.
 func sameUsage(a, b repos.Usage) bool {
-	return a.Repositories == b.Repositories && a.GitData == b.GitData &&
+	return a.Repositories == b.Repositories && a.GitData == b.GitData && a.RunArtifacts == b.RunArtifacts &&
 		slices.EqualFunc(a.ByRepository, b.ByRepository, func(x, y repos.RepositoryUsage) bool {
 			return x.Repository.ID == y.Repository.ID && x.GitData == y.GitData
 		})

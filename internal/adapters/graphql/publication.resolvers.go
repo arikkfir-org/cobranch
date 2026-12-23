@@ -36,7 +36,7 @@ func (r *mutationResolver) DecidePublicationFinding(ctx context.Context, organiz
 	if err != nil {
 		return nil, err
 	}
-	decision, err := publicationDecision(ctx, input)
+	decision, err := publicationDecision(ctx, input.Decision)
 	if err != nil {
 		return nil, err
 	}
@@ -45,6 +45,35 @@ func (r *mutationResolver) DecidePublicationFinding(ctx context.Context, organiz
 		return nil, publicationFail(ctx, err, "publication_finding", "deciding the finding")
 	}
 	return publicationFinding(finding), nil
+}
+
+// DecideLogFinding is the resolver for the decideLogFinding field.
+func (r *mutationResolver) DecideLogFinding(ctx context.Context, organizationID string, repositoryID string, id string, input LogFindingPatch, expectedVersion *int) (*LogFinding, error) {
+	target, err := publicationOf(ctx, organizationID, &repositoryID, "")
+	if err != nil {
+		return nil, err
+	}
+	findingID, err := parseID(ctx, id, "log_finding")
+	if err != nil {
+		return nil, err
+	}
+	version, err := findingVersion(ctx, expectedVersion)
+	if err != nil {
+		return nil, err
+	}
+	decision, err := publicationDecision(ctx, input.Decision)
+	if err != nil {
+		return nil, err
+	}
+	var reason string
+	if input.Reason != nil {
+		reason = *input.Reason
+	}
+	finding, err := r.Publication.DecideLogFinding(ctx, target.viewer, target.orgID, target.repoID, findingID, version, decision, reason)
+	if err != nil {
+		return nil, publicationFail(ctx, err, "log_finding", "deciding the finding")
+	}
+	return logFinding(finding), nil
 }
 
 // PublicationChecks is the resolver for the publicationChecks field.
@@ -97,6 +126,15 @@ func (r *repositoryResolver) PublicationCheck(ctx context.Context, obj *Reposito
 		return nil, err
 	}
 	return r.publicationCheckOf(ctx, target, id)
+}
+
+// LogFindings is the resolver for the logFindings field.
+func (r *repositoryResolver) LogFindings(ctx context.Context, obj *Repository, runNumber *int, first int, after *string) (*LogFindingPage, error) {
+	target, err := publicationOf(ctx, obj.OrganizationID, &obj.ID, "")
+	if err != nil {
+		return nil, err
+	}
+	return r.logFindings(ctx, target, runNumber, first, after)
 }
 
 // PublicationCheck returns PublicationCheckResolver implementation.

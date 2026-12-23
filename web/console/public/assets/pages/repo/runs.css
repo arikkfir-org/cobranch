@@ -1,5 +1,5 @@
 /* A run's page (Repository · Jobs · Run): its header, a title line in Heading/Medium over a line of what it ran and why
-   in Body/Small that wraps, and its banner; then its 300px Steps card beside the selected step's log, or under it beside
+   in Body/Small that wraps, and its banner; then its 300px Steps card, over its Artifacts card, beside the selected step's log, or under it beside
    the conversation pane. The components draw everything else. */
 .run-page { display: flex; flex-direction: column; gap: var(--space-24); container-type: inline-size; }
 .run-header { display: grid; gap: var(--space-6); min-width: 0; }
@@ -11,12 +11,15 @@
 .run-actions { display: flex; align-items: center; gap: var(--space-12); flex: none; margin-left: auto; }
 .run-meta { display: flex; align-items: flex-start; gap: var(--space-8); min-width: 0; margin: 0; color: var(--color-fg-muted); font: var(--text-body-small); }
 .run-meta > .icon { color: var(--color-fg-muted); }
+/* Copy branch name is taller than the meta line. It overflows the line evenly, so the line stays as tall as its text. */
+.run-meta > .icon-btn { font: inherit; margin-block: calc((1lh - var(--size-control-sm)) / 2); }
 .run-meta > a { padding-top: 1px; color: var(--color-fg-link); font: var(--text-code-small); white-space: nowrap; text-decoration: none; }
 .run-meta a:hover { text-decoration: underline; }
 .run-meta-sha { padding-top: 1px; font: var(--text-code-small); white-space: nowrap; }
 .run-meta-text { flex: 1; min-width: 0; }
 .run-meta-text a { color: var(--color-fg-link); text-decoration: none; }
 .run-columns { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: start; gap: var(--space-24); }
+.run-side { display: grid; gap: var(--space-16); min-width: 0; }
 @container (max-width: 760px) {
   .run-columns { grid-template-columns: minmax(0, 1fr); }
 }

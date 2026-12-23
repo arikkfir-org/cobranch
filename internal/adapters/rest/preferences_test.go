@@ -24,6 +24,9 @@ func TestMyPreferences(t *testing.T) {
 	agent := func(auth.Authentication) *auth.Authentication {
 		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAgent}}}
 	}
+	app := func(access auth.OAuthAccess) func(auth.Authentication) *auth.Authentication {
+		return func(alice auth.Authentication) *auth.Authentication { return signedInApp(alice, access) }
+	}
 	patch := func(tag string) http.Header {
 		h := http.Header{"Content-Type": {"application/merge-patch+json"}}
 		if tag != "" {
@@ -55,6 +58,11 @@ func TestMyPreferences(t *testing.T) {
 			wantStatus: 400, wantCode: "preferences.theme_invalid"},
 		{name: "change as an agent", viewer: agent, method: "PATCH", header: patch("*"), body: `{"theme":"dark"}`,
 			wantStatus: 403, wantCode: "preferences.people_only"},
+		{name: "read as an app that only reads", viewer: app(auth.OAuthRead), method: "GET", wantStatus: 200, wantTheme: System, wantTag: `"0"`},
+		{name: "change as an app that only reads", viewer: app(auth.OAuthRead), method: "PATCH", header: patch(`"0"`), body: `{"theme":"dark"}`,
+			wantStatus: 403, wantCode: "app.read_only"},
+		{name: "change as an app that writes", viewer: app(auth.OAuthWrite), method: "PATCH", header: patch(`"0"`), body: `{"theme":"dark"}`,
+			wantStatus: 200, wantTheme: Dark, wantTag: `"1"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { runPreferencesCase(t, tt) })

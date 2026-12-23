@@ -140,12 +140,16 @@ func (r *repositoryResolver) Run(ctx context.Context, obj *Repository, number in
 }
 
 // Logs is the resolver for the logs field.
-func (r *runResolver) Logs(ctx context.Context, obj *Run) ([]*RunLog, error) {
+func (r *runResolver) Logs(ctx context.Context, obj *Run, fromLine *int, lineCount *int) ([]*RunLog, error) {
 	v, err := viewer(ctx)
 	if err != nil {
 		return nil, err
 	}
-	logs, err := r.Code.RunLogs(ctx, v.User, obj.repoID, int64(obj.Number))
+	lines, err := code.NewLineRange(fromLine, lineCount)
+	if err != nil {
+		return nil, fail(ctx, err, "run", "reading the run's logs")
+	}
+	logs, err := r.Code.RunLogs(ctx, v.User, obj.repoID, int64(obj.Number), lines)
 	if err != nil {
 		return nil, fail(ctx, err, "run", "reading the run's logs")
 	}
@@ -163,6 +167,45 @@ func (r *runResolver) Steps(ctx context.Context, obj *Run) ([]*RunStep, error) {
 		return nil, fail(ctx, err, "run", "reading the run's steps")
 	}
 	return runSteps(steps), nil
+}
+
+// Artifacts is the resolver for the artifacts field.
+func (r *runResolver) Artifacts(ctx context.Context, obj *Run) ([]*RunArtifact, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	artifacts, err := r.Code.RunArtifacts(ctx, v.User, obj.repoID, int64(obj.Number))
+	if err != nil {
+		return nil, fail(ctx, err, "run", "reading the run's artifacts")
+	}
+	out := make([]*RunArtifact, len(artifacts))
+	for i, a := range artifacts {
+		out[i] = &RunArtifact{Name: a.Name, SizeBytes: a.Size, CreatedAt: a.CreatedAt.UTC(), ExpiresAt: utc(a.ExpiresAt), Held: a.Held}
+	}
+	return out, nil
+}
+
+// RunLog is the resolver for the runLog field.
+func (r *subscriptionResolver) RunLog(ctx context.Context, repositoryID string, number int, after *string) (<-chan *RunLogEvent, error) {
+	v, repoID, err := codeRepo(ctx, repositoryID)
+	if err != nil {
+		return nil, err
+	}
+	counts, err := streamCursor(ctx, after)
+	if err != nil {
+		return nil, err
+	}
+	streamCtx, closeStream, err := openStream(ctx)
+	if err != nil {
+		return nil, err
+	}
+	events, err := r.Code.FollowRunLog(streamCtx, v, repoID, int64(number), counts)
+	if err != nil {
+		closeStream()
+		return nil, fail(ctx, err, "run", "following the run")
+	}
+	return shownEvents(streamCtx, events, closeStream, runLogEvent, "run"), nil
 }
 
 // Run returns RunResolver implementation.

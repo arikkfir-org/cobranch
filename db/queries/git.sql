@@ -7,9 +7,10 @@ SELECT
     coalesce((SELECT array_agg(p.name ORDER BY p.created_at, p.name) FROM packs p WHERE p.repo_id = $1 AND p.state = 'active'), '{}')::text[] AS packs,
     coalesce((SELECT array_agg(p.upload_id ORDER BY p.created_at, p.name) FROM packs p WHERE p.repo_id = $1 AND p.state = 'active'), '{}')::uuid[] AS pack_uploads;
 
--- LockRepository locks a repository's row for a push, so pushes into one repository apply one at a time.
+-- LockRepository locks a repository's row for a push, so pushes into one repository apply one at a time: no row once
+-- it is being deleted, which waits for the push it holds.
 -- name: LockRepository :one
-SELECT org_id FROM repositories WHERE id = $1 FOR UPDATE;
+SELECT org_id FROM repositories WHERE id = $1 AND deleting_at IS NULL FOR UPDATE;
 
 -- name: PushRecorded :one
 SELECT EXISTS (SELECT 1 FROM pushes WHERE id = $1);
@@ -30,8 +31,10 @@ ON CONFLICT (repo_id, name) DO UPDATE SET upload_id = EXCLUDED.upload_id, state 
 WHERE packs.state <> 'active';
 
 -- name: InsertPush :exec
-INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged_heads, peeled)
-VALUES (@id, @org_id, @repo_id, @pusher_id, @transport, @ref_updates, @pack, @received_at, @traceparent, @merged_heads, @peeled);
+INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged_heads, peeled,
+    tag_settings_blobs)
+VALUES (@id, @org_id, @repo_id, @pusher_id, @transport, @ref_updates, @pack, @received_at, @traceparent, @merged_heads, @peeled,
+    @tag_settings_blobs);
 
 -- InsertCommit records a commit a push brought, with the branch it brought it to, unless another push brought it
 -- first; the push worker fills in its author's and committer's principals.
@@ -62,6 +65,11 @@ VALUES (@id, @org_id, @repo_id, @name, @head, @at, @at);
 -- name: MoveBranch :execrows
 UPDATE branches SET head = @head, updated_at = @at WHERE repo_id = @repo_id AND name = @name AND archived_at IS NULL;
 
+-- DeleteHiddenBranch deletes the live hidden branch of a name, such as a merge queue's candidate, whose ref a push
+-- removed: Cobranch keeps no archive of it.
+-- name: DeleteHiddenBranch :exec
+DELETE FROM branches WHERE repo_id = @repo_id AND name = @name AND archived_at IS NULL AND starts_with(name, 'cobranch/');
+
 -- ArchiveBranch archives a live branch for the principal whose push removed its ref, for the cause, keeping its row
 -- with the default branch's tip as the push leaves it, and answers the row's ID and the head it stays at.
 -- name: ArchiveBranch :one
@@ -91,7 +99,8 @@ LISTEN cobranch_pushes;
 -- ClaimPush locks the push that has waited longest for the push worker and may be tried now, skipping those another
 -- push worker holds.
 -- name: ClaimPush :one
-SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged_heads, ref_updates, peeled FROM pushes
+SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged_heads, ref_updates, peeled,
+    tag_settings_blobs FROM pushes
 WHERE processed_at IS NULL AND retry_at <= now()
 ORDER BY retry_at, committed_at
 LIMIT 1
@@ -112,9 +121,10 @@ UPDATE pushes SET processed_at = now(), error = '' WHERE id = $1;
 UPDATE pushes SET attempts = attempts + 1, error = @message, retry_at = now() + make_interval(secs => @delay::float8)
 WHERE id = @id AND processed_at IS NULL;
 
--- CrowdedRepositories lists the repositories that have at least threshold active packs, for compaction.
+-- CrowdedRepositories lists the live repositories that have at least threshold active packs, for compaction.
 -- name: CrowdedRepositories :many
-SELECT repo_id FROM packs WHERE state = 'active' GROUP BY repo_id HAVING count(*) >= @threshold::bigint ORDER BY repo_id;
+SELECT p.repo_id FROM packs p JOIN repositories r ON r.id = p.repo_id AND r.deleting_at IS NULL
+WHERE p.state = 'active' GROUP BY p.repo_id HAVING count(*) >= @threshold::bigint ORDER BY p.repo_id;
 
 -- SupersedePacks marks the repository's active packs named superseded, once compaction listed the pack that holds
 -- their objects.
@@ -133,3 +143,7 @@ DELETE FROM packs WHERE repo_id = @repo_id AND name = @name AND upload_id = @upl
 -- PackUploads lists every upload a pack's row names, whatever its state.
 -- name: PackUploads :many
 SELECT upload_id FROM packs;
+
+-- PackUploadListed reports whether a pack's row, whatever its state, names a repository's upload.
+-- name: PackUploadListed :one
+SELECT EXISTS (SELECT 1 FROM packs WHERE repo_id = @repo_id AND upload_id = @upload_id);

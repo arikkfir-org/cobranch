@@ -1,12 +1,14 @@
 import { api } from "../../../lib/api.js";
-import { agentPage, emptyState, providerName } from "../../../lib/agent.js";
+import { emptyState } from "../../../lib/agent.js";
 import { ask, openDialog } from "../../../lib/dialog.js";
 import { h } from "../../../lib/dom.js";
-import { checkbox, failure, field, input, selectBox } from "../../../lib/forms.js";
+import { failure, field, selectBox } from "../../../lib/forms.js";
 import { plural } from "../../../lib/format.js";
-import { avatar, icon } from "../../../lib/icons.js";
-import { followLists, readTagged } from "../../../lib/live.js";
+import { icon } from "../../../lib/icons.js";
+import { drawAgain, followLists, readTagged } from "../../../lib/live.js";
 import { popover } from "../../../lib/menu.js";
+import { dollars, providerLists, providerName, retires } from "../../../lib/modeldata.js";
+import { principal } from "../../../lib/principal.js";
 import { base } from "../../../lib/state.js";
 
 export const tab = { label: "Models", order: 60 };
@@ -29,10 +31,10 @@ function more(label, items) {
 }
 
 // showModels is Settings · Models: the providers the organization's agents reach, each through one of its secrets, those
-// the installation knows that it hasn't connected, and its models, which its agents pick from: their provider, the
-// agents on them and the default a new agent starts on, each priced per million tokens, from which Cobranch prices
-// every call. What a task may spend is its agent's cap, in Settings · Agents. It follows both lists while it shows, and
-// draws itself again once one changes, here or elsewhere.
+// the installation knows that it hasn't connected, and its models, which the installation's catalog lists of those
+// providers and its agents pick from: their prices, the agents on them and the default a new agent starts on. The
+// catalog prices every call. What a task may spend is its agent's cap, in Settings · Agents. It follows both lists while
+// it shows, and draws itself again once one changes, here or elsewhere, keeping what the viewer typed in its filter.
 async function showModels(org, main, can) {
   const error = failure();
   const refresh = () => showModels(org, main, can).catch(error.fail);
@@ -41,22 +43,20 @@ async function showModels(org, main, can) {
     can("secrets.manage") ? api("GET", "/orgs/" + org.slug + "/secrets").then((d) => d.secrets) : []]);
   const { modelProviders: providers, availableProviders } = providerList.data;
   const models = modelList.data.models;
-  const unconnected = availableProviders.filter((name) => !providers.some((p) => p.name === name));
+  const { all, unconnected } = providerLists(providers, availableProviders);
   const connect = (name) => connectProvider(org, keys, unconnected, name, null, refresh);
+  const providerRows = all.map(({ name, provider }) => provider ? providerRow(org, provider, models, keys, refresh) : unconnectedRow(name, connect));
   main.replaceChildren(error.el,
-    sectionHeader("Providers", "A provider is reached with one of the organization's secrets. Its models become available to every agent; pick the default each new agent starts with.",
+    sectionHeader("Providers", "A provider is reached with one of the organization's secrets. Connecting it brings its models from the installation's catalog, with their prices.",
       unconnected.length ? h("button", { class: "btn", type: "button", onclick: () => connect(unconnected[0]) }, icon("plus"), "Add provider") : ""),
-    providers.length || unconnected.length ? h("div", { class: "card" }, ...providers.map((p) => providerRow(org, p, models, keys, refresh)),
-      ...unconnected.map((name) => h("div", { class: "card-row" }, h("div", { class: "card-row-text" }, h("span", { class: "card-row-title" }, providerName(name)),
-        h("span", { class: "card-row-meta" }, "Secret — · not configured")), h("span", { class: "badge-quiet tone-neutral" }, "Not configured"),
-      h("button", { class: "btn btn-sm", type: "button", onclick: () => connect(name) }, "Connect"))))
+    providerRows.length ? h("div", { class: "card" }, ...providerRows)
       : h("div", { class: "card" }, emptyState("key-round", "No providers", "This installation knows no model providers, so its agents run on none.")),
-    sectionHeader("Models", "Agents pick from these. Spend is tokens times the model's prices; each agent's settings carry its own cap per task.",
-      providers.length ? h("button", { class: "btn", type: "button", onclick: () => modelDialog(org, providers, null, refresh) }, icon("plus"), "Add model") : ""),
-    models.length ? modelsTable(org, providers, models, refresh, error.fail)
-      : h("div", { class: "card" }, providers.length ? emptyState("sparkles", "No models yet", "Add the models the organization's agents may run on, with what they cost.")
-        : emptyState("sparkles", "No models until a provider is connected", "Each provider brings the models it serves; add them here with their prices.")));
-  followLists([[lists[0], providerList.tag], [lists[1], modelList.tag]], () => error.el.isConnected, refresh);
+    sectionHeader("Models", "Agents run only on these: the installation's catalog lists them for the providers above, with LiteLLM's prices per million tokens. The default is the model each new agent starts on."),
+    ...(models.length ? modelsTable(org, models, providers, refresh, error.fail)
+      : [h("div", { class: "card" }, providers.length ? emptyState("sparkles", "No models", "The installation's catalog lists no models of the connected providers.")
+        : emptyState("sparkles", "No models until a provider is connected", "Each provider brings its models from the installation's catalog, with their prices; pick the default here."))]));
+  followLists([[lists[0], providerList.tag], [lists[1], modelList.tag]], () => error.el.isConnected,
+    () => drawAgain(() => showModels(org, main, can), () => error.el.isConnected));
 }
 
 // providerRow is a provider the organization connected: the secret its key is in and how many models it has, whether
@@ -69,6 +69,14 @@ function providerRow(org, p, models, keys, refresh) {
       h("span", { class: "card-row-meta" }, "Secret ", secret, " · " + plural(count, "model"))),
     p.broken ? h("span", { class: "badge-quiet tone-danger" }, "Its key is gone") : h("span", { class: "badge-quiet tone-success" }, "Connected"),
     h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => connectProvider(org, keys, [], p.name, p, refresh) }, "Manage"));
+}
+
+// unconnectedRow is a provider the installation knows that the organization hasn't connected, with Connect, which
+// connects it.
+function unconnectedRow(name, connect) {
+  return h("div", { class: "card-row" }, h("div", { class: "card-row-text" }, h("span", { class: "card-row-title" }, providerName(name)),
+    h("span", { class: "card-row-meta" }, "Secret — · not configured")), h("span", { class: "badge-quiet tone-neutral" }, "Not configured"),
+    h("button", { class: "btn btn-sm", type: "button", onclick: () => connect(name) }, "Connect"));
 }
 
 // connectProvider asks for the secret that holds a provider's key: connecting one of left, the providers not yet
@@ -93,38 +101,34 @@ function removeProvider(org, p, refresh) {
     () => api("DELETE", providerPath(org, p.name), undefined, { "If-Match": `"${p.version}"` }).then(refresh));
 }
 
-// modelsTable is the organization's models: each one's provider, the agents on it, whether it is the default, and a
-// menu that changes its prices, makes it the default, or removes it once no agent runs on it; fail shows what failed.
-function modelsTable(org, providers, models, refresh, fail) {
+// modelsTable is the organization's models under a filter of their names (Filters), with how many there are: each one's
+// provider, what a million fresh input tokens, tokens read from its provider's cache and output tokens cost, the agents
+// on it, whether it is the default, and a tag on one its provider retires or the catalog no longer lists, which the
+// note under them explains; a listed one that isn't the default has a menu that makes it the default. fail shows what
+// failed.
+function modelsTable(org, models, providers, refresh, fail) {
   const usedBy = (m) => m.agents.length ? h("span", { class: "settings-models-agents" }, m.agents.map((a) =>
-    h("a", { class: "settings-models-agent", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.displayName, true), a.displayName))) : h("span", { class: "cell-muted" }, "No agent");
-  const row = (m) => h("tr", {}, h("td", { class: "cell-mono" }, m.name), h("td", {}, providerName(m.provider)), h("td", {}, usedBy(m)),
+    principal(a, { agent: true, org }))) : h("span", { class: "cell-muted" }, "No agent");
+  const tag = (m) => !m.listed ? h("span", { class: "tag tone-warning" }, "Unlisted")
+    : m.deprecationDate ? h("span", { class: "tag tone-warning" }, retires(m.deprecationDate)) : "";
+  const row = (m) => h("tr", { "data-filter": m.name.toLowerCase() },
+    h("td", {}, h("span", { class: "settings-models-name" }, h("code", {}, m.name), tag(m))), h("td", {}, providerName(m.provider)),
+    ...[m.inputPrice, m.cacheReadPrice, m.outputPrice].map((price) => h("td", {}, h("code", {}, dollars(price)))), h("td", {}, usedBy(m)),
     h("td", {}, m.default ? h("span", { class: "tag tone-info" }, icon("check"), "Default") : ""),
-    h("td", { class: "cell-actions" }, more("More for " + m.name, [
-      ["Change its prices", "pencil", () => modelDialog(org, providers, m, refresh)],
-      ...(m.default ? [] : [["Make it the default", "check", () => api("PUT", modelPath(org, m), { inputPrice: m.inputPrice, outputPrice: m.outputPrice, default: true },
-        { "If-Match": `"${m.version}"` }).then(refresh, fail)]]),
-      ["Remove " + m.name, "trash-2", () => ask("Remove " + m.name + "?", "Agents can no longer pick it. The API refuses while an agent runs on it.", "Remove",
-        () => api("DELETE", modelPath(org, m), undefined, { "If-Match": `"${m.version}"` }).then(refresh)), true]])));
-  return h("table", { class: "table settings-models" }, h("thead", {}, h("tr", {}, ["Model", "Provider", "Used by", "Default"].map((t) => h("th", {}, t)), h("th", { "aria-label": "Actions" }))),
-    h("tbody", {}, models.map(row)));
-}
-
-// modelDialog adds a model of one of the organization's providers, as the provider names it, with what a million
-// tokens it reads and writes cost, or changes model m's prices; either may make it the default a new agent starts on.
-function modelDialog(org, providers, m, refresh) {
-  const provider = h("select", { required: true, disabled: !!m }, providers.map((p) => h("option", { value: p.name, selected: m && p.name === m.provider }, providerName(p.name))));
-  const name = input({ required: true, maxlength: 200, value: m ? m.name : "", placeholder: "claude-opus-5-5", disabled: !!m });
-  const price = (value, placeholder) => input({ required: true, inputmode: "decimal", pattern: "\\d{1,5}(\\.\\d{1,6})?", value: value || "", placeholder });
-  const inputPrice = price(m && m.inputPrice, "3.00");
-  const outputPrice = price(m && m.outputPrice, "15.00");
-  const defaultInput = h("input", { type: "checkbox", checked: m ? m.default : false });
-  openDialog({ title: m ? m.name : "Add model", action: m ? "Save" : "Add model",
-    body: [field("Provider", selectBox(provider), "Connected in Providers above; its secret reaches the model."), field("Model", name, "As the provider names it."),
-      h("div", { class: "settings-models-prices" }, field("Input price", inputPrice, "$ per million input tokens"), field("Output price", outputPrice, "$ per million output tokens")),
-      checkbox(defaultInput, "Default model for new agents")],
-    submit: () => api("PUT", modelPath(org, { provider: provider.value, name: name.value.trim() }),
-      { inputPrice: inputPrice.value, outputPrice: outputPrice.value, ...(defaultInput.checked ? { default: true } : {}) },
-      m ? { "If-Match": `"${m.version}"` } : { "If-None-Match": "*" }).then(refresh) });
-  (m ? inputPrice : name).focus();
+    h("td", { class: "cell-actions" }, m.default || !m.listed ? "" : more("More for " + m.name, [
+      ["Make default", "check", () => api("PUT", modelPath(org, m), { default: true }, { "If-Match": `"${m.version}"` }).then(refresh, fail)]])));
+  const rows = models.map(row);
+  const table = h("table", { class: "table settings-models" }, h("thead", {}, h("tr", {}, ["Model", "Provider", "Input", "Cache read", "Output", "Used by", "Default"].map((t) => h("th", {}, t)),
+    h("th", { "aria-label": "Actions" }))), h("tbody", {}, rows));
+  const none = h("p", { class: "filters-count", hidden: true }, "No model matches.");
+  const filter = h("input", { type: "search", placeholder: "Filter models", "aria-label": "Filter models", oninput: () => {
+    const q = filter.value.trim().toLowerCase();
+    const visibleCount = rows.filter((r) => { r.hidden = !!q && !r.dataset.filter.includes(q); return !r.hidden; }).length;
+    table.hidden = !visibleCount;
+    none.hidden = !!visibleCount;
+  } });
+  const providerCount = new Set(models.map((m) => m.provider)).size;
+  return [h("div", { class: "filters" }, h("div", { class: "input" }, icon("search"), filter),
+    h("span", { class: "filters-count" }, plural(models.length, "model") + " · " + plural(providerCount || providers.length, "provider"))),
+    table, none, h("p", { class: "settings-models-note" }, "Unlisted: LiteLLM no longer lists it, so no agent newly picks it; it stays, at its last prices, while an agent runs on it.")];
 }

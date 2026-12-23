@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -51,15 +52,15 @@ func (f *jobsFixture) deliveries(t *testing.T, repoID uuid.UUID) []string {
 	slices.SortFunc(all, func(a, b code.Delivery) int { return int(a.Number - b.Number) })
 	out := make([]string, 0, len(all))
 	for _, d := range all {
-		out = append(out, deliveryLine(d.Number, d.Target, d.Branch, d.SHA, d.Kind, d.State, d.Reason))
+		out = append(out, deliveryLine(d.Number, d.Target, d.Branch+d.Tag, d.SHA, d.Kind, d.State, d.Reason))
 	}
 	return out
 }
 
-// deliveryLine is a delivery as "#n target branch@sha kind state: reason": its kind named unless it delivers a commit,
-// and no commit for a teardown, which has none.
-func deliveryLine(number int64, target, branch, sha string, kind code.DeliveryKind, state code.DeliveryState, reason string) string {
-	line := fmt.Sprintf("#%d %s %s", number, target, branch)
+// deliveryLine is a delivery as "#n target ref@sha kind state: reason", ref its branch or its tag: its kind named
+// unless it delivers a commit, and no commit for a teardown, which has none.
+func deliveryLine(number int64, target, ref, sha string, kind code.DeliveryKind, state code.DeliveryState, reason string) string {
+	line := fmt.Sprintf("#%d %s %s", number, target, ref)
 	if sha != "" {
 		line += "@" + sha[:1]
 	}
@@ -287,7 +288,7 @@ func TestCodeStoreWaitsForAQueueingPush(t *testing.T) {
 		{name: "a pause cancels the push's delivery",
 			push: func(t *testing.T, _ *jobsFixture, tx pgx.Tx, production code.Environment) {
 				q := queries.New(tx)
-				env, err := q.LiveEnvironment(context.Background(), production.Target.ID, "main")
+				env, err := q.LiveEnvironment(context.Background(), production.Target.ID, optional("main"))
 				if err == nil {
 					_, err = enqueue(context.Background(), q, queuedDelivery{env: env, target: "production", kind: code.DeliverCommit, sha: shaA,
 						trigger: code.TriggeredByPush, state: code.DeliveryQueued})
@@ -502,6 +503,42 @@ const plannedFile = `delivery:
       targets: [previews]
 `
 
+// chartFile delivers main to production: chart web of the commit, and chart traefik of a chart repository as root
+// proxy.
+const chartFile = `delivery:
+  roots:
+    helm:
+      web:
+        path: chart
+      proxy:
+        chart: traefik
+        repository: https://traefik.github.io/charts
+        version: 42.0.0
+  environments:
+    production:
+      branches: [main]
+      kubernetes:
+        namespace: shop
+`
+
+// TestCodeStorePlansChartRenders shows a Helm root whose chart is a chart repository's as that chart, with no path.
+func TestCodeStorePlansChartRenders(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	f.push(t, pushOf(f.website.ID, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, person("Olivia", "olivia@example.com"))),
+		tip(t, "main", "blob-1", chartFile))
+	envs, err := f.c.Environments(ctx, f.website.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []code.Render{{Kind: "helm", Path: "chart"},
+		{Kind: "helm", Chart: &code.RenderChart{Name: "traefik", Repository: "https://traefik.github.io/charts", Version: "42.0.0"}}}
+	if len(envs) != 1 || !reflect.DeepEqual(envs[0].Renders, want) {
+		t.Errorf("Environments() = %+v, want production rendering chart and traefik", envs)
+	}
+}
+
 // TestCodeStorePlansEnvironments gives each environment its target's URL and the roots its branch's head renders, in
 // the namespace the environment keeps, lists main's targets, finds the secrets they name as their clusters, and lists
 // an environment's deliveries of the kinds asked.
@@ -523,8 +560,8 @@ func TestCodeStorePlansEnvironments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"previews https://feature-login.website.acme.example.com [{helm deploy/chart} {kustomize deploy/overlays/previews/shop-feature-login}]",
-		"production https://shop.example.com [{helm deploy/chart}]"}
+	want := []string{"previews https://feature-login.website.acme.example.com [{helm deploy/chart <nil>} {kustomize deploy/overlays/previews/shop-feature-login <nil>}]",
+		"production https://shop.example.com [{helm deploy/chart <nil>}]"}
 	var got []string
 	for _, e := range envs {
 		got = append(got, fmt.Sprintf("%s %s %v", e.Target.DisplayName, e.URL, e.Renders))

@@ -6,6 +6,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,10 +60,14 @@ type Store struct {
 	Slugs       map[string]uuid.UUID
 	Memberships map[uuid.UUID][]uuid.UUID // org → users
 	Names       map[uuid.UUID]string      // user → display name
+	Usernames   map[uuid.UUID]string      // user or agent → username
+	AgentOrgs   map[uuid.UUID]uuid.UUID   // agent → its organization
 	Emails      map[uuid.UUID][]string    // user → verified emails
 	Grants      []Grant
 	Invites     map[uuid.UUID]orgs.Invitation
 	Reqs        map[uuid.UUID]orgs.JoinRequest
+	// StartProblems are what the controller can't start, oldest first: AllStartProblems' answer.
+	StartProblems []admin.StartProblem
 	// RoleList holds the organization roles, Roles' answer; installation holds the installation's, and anonymous the
 	// roles Anonymous holds, which no list names.
 	RoleList     []orgs.Role
@@ -82,6 +87,8 @@ type Store struct {
 	// Keys are the API keys by ID; Hashes the hash of each secret, by secret ID, so a test can tell what was kept.
 	Keys   map[uuid.UUID]orgs.APIKey
 	Hashes map[uuid.UUID][]byte
+	// Apps are the apps that act in each organization, as ConnectedApps answers them.
+	Apps   map[uuid.UUID][]orgs.ConnectedApp
 	Events []string
 	// Entered records each entry into an organization from the Back-office.
 	Entered []Entry
@@ -126,7 +133,7 @@ type Entry struct {
 func NewStore() *Store {
 	return &Store{
 		Orgs: map[uuid.UUID]orgs.Organization{}, Slugs: map[string]uuid.UUID{}, Memberships: map[uuid.UUID][]uuid.UUID{},
-		Names: map[uuid.UUID]string{}, Emails: map[uuid.UUID][]string{}, Invites: map[uuid.UUID]orgs.Invitation{},
+		Names: map[uuid.UUID]string{}, Usernames: map[uuid.UUID]string{}, AgentOrgs: map[uuid.UUID]uuid.UUID{}, Emails: map[uuid.UUID][]string{}, Invites: map[uuid.UUID]orgs.Invitation{},
 		Reqs: map[uuid.UUID]orgs.JoinRequest{}, RoleList: []orgs.Role{Owner, Member, Guest, Manager},
 		installation: []orgs.Role{installationAdmin, installationUser}, anonymous: []orgs.Role{Visitor, PublicReader}, RepositoryRoles: []orgs.Role{Reader, Developer, Maintainer, Automation, SecretReader,
 			ArtifactViewer, ArtifactEditor, ArtifactOwner, ArtifactLister},
@@ -138,9 +145,37 @@ func NewStore() *Store {
 	}
 }
 
-// AddUser registers a user's display name and verified emails.
+// AddUser registers a user's display name and verified emails, with the username sign-up suggests from the first
+// email, if any.
 func (s *Store) AddUser(id uuid.UUID, name string, emails ...string) {
 	s.Names[id], s.Emails[id] = name, emails
+	if len(emails) > 0 {
+		local, _, _ := strings.Cut(emails[0], "@")
+		s.Usernames[id] = auth.SuggestUsername(local, auth.MaxUsernameLength)
+	}
+}
+
+// AddAgent registers an agent of organization orgID, with its display name and username.
+func (s *Store) AddAgent(id, orgID uuid.UUID, name, username string) {
+	s.Names[id], s.Usernames[id], s.AgentOrgs[id] = name, username, orgID
+}
+
+// PrincipalNamed finds the user or the agent that holds username, or orgs.ErrNotFound.
+func (s *Store) PrincipalNamed(_ context.Context, username string) (auth.Principal, error) {
+	if s.Fail != nil {
+		return auth.Principal{}, s.Fail
+	}
+	for id, held := range s.Usernames {
+		if held != username {
+			continue
+		}
+		kind := auth.KindUser
+		if _, isAgent := s.AgentOrgs[id]; isAgent {
+			kind = auth.KindAgent
+		}
+		return auth.Principal{ID: id, Kind: kind, DisplayName: s.Names[id], Username: held}, nil
+	}
+	return auth.Principal{}, orgs.ErrNotFound
 }
 
 // Grant gives principal role at scope.
@@ -302,6 +337,26 @@ func (s *Store) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID)
 	return nil, nil
 }
 
+// OrganizationOf names the organization a repository, a secret or an artifact is in, as Repos, Secrets and Artifacts
+// hold them.
+func (s *Store) OrganizationOf(_ context.Context, scope auth.Scope, scopeID uuid.UUID) (uuid.UUID, error) {
+	switch scope {
+	case auth.ScopeRepository:
+		if orgID, ok := s.Repos[scopeID]; ok {
+			return orgID, nil
+		}
+	case auth.ScopeSecret:
+		if at, ok := s.Secrets[scopeID]; ok {
+			return at[0], nil
+		}
+	case auth.ScopeArtifact:
+		if at, ok := s.Artifacts[scopeID]; ok {
+			return at.OrgID, nil
+		}
+	}
+	return uuid.Nil, auth.ErrNotFound
+}
+
 // PublicArtifacts lists the organization's artifacts, the repository's for a repoID, that everyone lists and reads, as
 // Public answers, in no particular order.
 func (s *Store) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error) {
@@ -447,13 +502,19 @@ func (s *Store) Update(_ context.Context, _ uuid.UUID, org orgs.Organization, ve
 	return org.Version, nil
 }
 
-// OrganizationsOf lists a user's organizations.
-func (s *Store) OrganizationsOf(_ context.Context, user uuid.UUID) ([]orgs.Organization, error) {
+// OrganizationsOf lists a principal's organizations: a user's memberships, and an API key's or an agent's own.
+func (s *Store) OrganizationsOf(_ context.Context, principal uuid.UUID) ([]orgs.Organization, error) {
 	var out []orgs.Organization
 	for id, users := range s.Memberships {
-		if slices.Contains(users, user) {
+		if slices.Contains(users, principal) {
 			out = append(out, s.shown(s.Orgs[id]))
 		}
+	}
+	if key, found := s.Keys[principal]; found {
+		out = append(out, s.shown(s.Orgs[key.OrgID]))
+	}
+	if orgID, found := s.AgentOrgs[principal]; found {
+		out = append(out, s.shown(s.Orgs[orgID]))
 	}
 	slices.SortFunc(out, func(a, b orgs.Organization) int { return cmpStrings(a.Name, b.Name) })
 	return out, nil
@@ -484,7 +545,7 @@ func (s *Store) Member(_ context.Context, org, user uuid.UUID) (orgs.Member, err
 	if !slices.Contains(s.Memberships[org], user) {
 		return orgs.Member{}, orgs.ErrNotFound
 	}
-	m := orgs.Member{UserID: user, DisplayName: s.Names[user]}
+	m := orgs.Member{UserID: user, DisplayName: s.Names[user], Username: s.Usernames[user]}
 	if emails := s.Emails[user]; len(emails) > 0 {
 		m.Email = emails[0]
 	}
@@ -873,6 +934,11 @@ func (s *Store) APIKeys(_ context.Context, org uuid.UUID) ([]orgs.APIKey, error)
 	}
 	slices.SortFunc(out, func(a, b orgs.APIKey) int { return cmpStrings(a.Name, b.Name) })
 	return out, nil
+}
+
+// ConnectedApps lists the apps that act in the organization, as Apps holds them.
+func (s *Store) ConnectedApps(_ context.Context, org uuid.UUID) ([]orgs.ConnectedApp, error) {
+	return s.Apps[org], nil
 }
 
 // APIKey finds one of the organization's keys.

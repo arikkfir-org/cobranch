@@ -85,7 +85,10 @@ func parseJobs(node *yaml.Node) ([]jobs.Job, error) {
 		out = append(out, job)
 	}
 	slices.SortFunc(out, func(a, b jobs.Job) int { return strings.Compare(a.Name, b.Name) })
-	return out, nil
+	if err := uniqueArtifacts(node, out); err != nil {
+		return nil, err
+	}
+	return out, resolveTakes(node, out)
 }
 
 // parseJob reads one job under jobs, of name.
@@ -95,7 +98,7 @@ func parseJob(name string, node *yaml.Node) (jobs.Job, error) {
 	if isNull(node) {
 		return job, &SettingsError{Line: node.Line, Message: what + " needs on and one of pod, script, webhook or agent"}
 	}
-	if err := onlyKeys(node, what, "on", "pod", "script", "image", "webhook", "agent", "secrets", "permissions", "timeout", "checkout", "queue"); err != nil {
+	if err := onlyKeys(node, what, "on", "pod", "script", "image", "webhook", "agent", "secrets", "permissions", "timeout", "checkout", "artifacts", "cloud", "queue"); err != nil {
 		return job, err
 	}
 	var err error
@@ -123,8 +126,13 @@ func parseJob(name string, node *yaml.Node) (jobs.Job, error) {
 			return job, &SettingsError{Line: n.Line, Message: "checkout must be true or false"}
 		}
 	}
-	job.Queue, err = parseQueue(valueOf(node, "queue"))
-	return job, err
+	if job.Queue, err = parseQueue(valueOf(node, "queue")); err != nil {
+		return job, err
+	}
+	if err := parseCloud(&job, valueOf(node, "cloud")); err != nil {
+		return job, err
+	}
+	return job, parseArtifacts(&job, valueOf(node, "artifacts"))
 }
 
 // parseQueue reads the queue a job's runs wait their turn in, named as a job is; none when node is absent or null.
@@ -280,7 +288,7 @@ func parseSecrets(node *yaml.Node) (map[string]uuid.UUID, error) {
 }
 
 // parsePermissions reads what a job's runs may do: repository permissions, each once, sorted. A run reaches no
-// artifact, so a job declares no artifact permission.
+// agent's artifact, so a job declares no artifact permission.
 func parsePermissions(node *yaml.Node) ([]string, error) {
 	if node.Kind != yaml.SequenceNode {
 		return nil, &SettingsError{Line: node.Line, Message: "permissions must be a list of repository permissions"}
@@ -291,7 +299,7 @@ func parsePermissions(node *yaml.Node) ([]string, error) {
 			return nil, &SettingsError{Line: n.Line, Message: fmt.Sprintf("%q is no repository permission", n.Value)}
 		}
 		if n.Value == "artifacts.create" || slices.Contains(auth.ArtifactPermissions, n.Value) {
-			return nil, &SettingsError{Line: n.Line, Message: fmt.Sprintf("%q is no permission a job declares: its runs reach no artifact", n.Value)}
+			return nil, &SettingsError{Line: n.Line, Message: fmt.Sprintf("%q is no permission a job declares: its runs reach no agent's artifact", n.Value)}
 		}
 		if slices.Contains(out, n.Value) {
 			return nil, &SettingsError{Line: n.Line, Message: "permission " + n.Value + " is listed twice"}

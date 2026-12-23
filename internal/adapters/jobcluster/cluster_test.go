@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -21,10 +23,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
 	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -143,22 +147,10 @@ func checkPrepared(t *testing.T, client *fake.Clientset) {
 		t.Errorf("deny-ingress = %+v, %v", deny, err)
 	}
 	egress, err := client.NetworkingV1().NetworkPolicies(ns).Get(ctx, policyEgress, metav1.GetOptions{})
-	if err != nil || len(egress.Spec.Egress) != 3 {
+	if err != nil || len(egress.Spec.Egress) != 4 {
 		t.Fatalf("egress = %+v, %v", egress, err)
 	}
-	if dns := egress.Spec.Egress[0]; len(dns.Ports) != 2 || len(dns.To) != 1 || dns.To[0].PodSelector.MatchLabels["k8s-app"] != "kube-dns" {
-		t.Errorf("egress to DNS = %+v", dns)
-	}
-	blocks := egress.Spec.Egress[1].To
-	if len(blocks) != 2 || !slices.Equal(blocks[0].IPBlock.Except, []string{"10.0.0.0/8", "169.254.169.254/32"}) ||
-		!slices.Equal(blocks[1].IPBlock.Except, []string{"fc00::/7"}) {
-		t.Errorf("egress to the internet = %+v", blocks)
-	}
-	servers := egress.Spec.Egress[2].To[0]
-	if servers.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "cobranch" ||
-		servers.PodSelector.MatchLabels["app.kubernetes.io/instance"] != "cobranch" || egress.Spec.Egress[2].Ports[0].Port.IntValue() != 8080 {
-		t.Errorf("egress to the servers = %+v", egress.Spec.Egress[2])
-	}
+	checkEgress(t, egress.Spec.Egress)
 	limits, err := client.CoreV1().LimitRanges(ns).Get(ctx, limitRange, metav1.GetOptions{})
 	if err != nil || limits.Spec.Limits[0].DefaultRequest.Cpu().String() != "100m" || limits.Spec.Limits[0].Default.Memory().String() != "1Gi" {
 		t.Errorf("LimitRange = %+v, %v", limits, err)
@@ -166,6 +158,33 @@ func checkPrepared(t *testing.T, client *fake.Clientset) {
 	quota, err := client.CoreV1().ResourceQuotas(ns).Get(ctx, resourceQuota, metav1.GetOptions{})
 	if err != nil || quota.Spec.Hard.Pods().String() != "10" {
 		t.Errorf("ResourceQuota = %+v, %v", quota, err)
+	}
+}
+
+// checkEgress fails t unless rules let a job namespace's pods reach DNS, the internet but the ranges it excepts, the
+// servers on their port, and the controller on its cluster route's port alone.
+func checkEgress(t *testing.T, rules []networkingv1.NetworkPolicyEgressRule) {
+	t.Helper()
+	if dns := rules[0]; len(dns.Ports) != 2 || len(dns.To) != 1 || dns.To[0].PodSelector.MatchLabels["k8s-app"] != "kube-dns" {
+		t.Errorf("egress to DNS = %+v", dns)
+	}
+	blocks := rules[1].To
+	if len(blocks) != 2 || !slices.Equal(blocks[0].IPBlock.Except, []string{"10.0.0.0/8", "169.254.169.254/32"}) ||
+		!slices.Equal(blocks[1].IPBlock.Except, []string{"fc00::/7"}) {
+		t.Errorf("egress to the internet = %+v", blocks)
+	}
+	servers := rules[2].To[0]
+	if servers.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "cobranch" ||
+		servers.PodSelector.MatchLabels["app.kubernetes.io/instance"] != "cobranch" || rules[2].Ports[0].Port.IntValue() != 8080 ||
+		slices.Contains(servers.PodSelector.MatchExpressions[0].Values, "controller") {
+		t.Errorf("egress to the servers = %+v", rules[2])
+	}
+	route := rules[3]
+	if len(route.To) != 1 || route.To[0].NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "cobranch" ||
+		route.To[0].PodSelector.MatchLabels["app.kubernetes.io/instance"] != "cobranch" ||
+		route.To[0].PodSelector.MatchLabels["app.kubernetes.io/component"] != "controller" ||
+		len(route.Ports) != 1 || route.Ports[0].Port.IntValue() != 8090 || *route.Ports[0].Protocol != corev1.ProtocolTCP {
+		t.Errorf("egress to the controller = %+v", route)
 	}
 }
 
@@ -237,6 +256,62 @@ func TestPrepareRefusesABadRange(t *testing.T) {
 	}
 }
 
+func TestPrepareGateway(t *testing.T) {
+	traefik := networkingv1.NetworkPolicyPeer{
+		NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": "traefik"}},
+		PodSelector:       &metav1.LabelSelector{MatchLabels: map[string]string{"app.kubernetes.io/name": "traefik"}}}
+	internal := networkingv1.NetworkPolicyPeer{IPBlock: &networkingv1.IPBlock{CIDR: "10.128.0.5/32"}}
+	tcp, websecure, https := corev1.ProtocolTCP, intstr.FromInt32(8443), intstr.FromInt32(443)
+	tests := []struct {
+		name    string
+		gateway []networkingv1.NetworkPolicyEgressRule
+		wantErr string
+	}{
+		{name: "none"},
+		{name: "a gateway's pods on its public port", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{To: []networkingv1.NetworkPolicyPeer{traefik}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}}}},
+		{name: "a gateway's pods and a load balancer's address", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{To: []networkingv1.NetworkPolicyPeer{traefik}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}},
+			{To: []networkingv1.NetworkPolicyPeer{internal}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &https}}}}},
+		{name: "a rule without peers", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}}},
+			wantErr: "jobs' gateway rule 1 names no peer"},
+		{name: "a peer that names nothing", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{To: []networkingv1.NetworkPolicyPeer{traefik, {}}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}}},
+			wantErr: "jobs' gateway rule 1 names no peer"},
+		{name: "a later rule without ports", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{To: []networkingv1.NetworkPolicyPeer{traefik}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}}},
+			{To: []networkingv1.NetworkPolicyPeer{internal}}},
+			wantErr: "jobs' gateway rule 2 names no port"},
+		{name: "a port without its number", gateway: []networkingv1.NetworkPolicyEgressRule{
+			{To: []networkingv1.NetworkPolicyPeer{traefik}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &websecure}, {Protocol: &tcp}}}},
+			wantErr: "jobs' gateway rule 1 names no port"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			client := installed()
+			cfg := config()
+			cfg.Gateway = tt.gateway
+			err := New(client, cfg).Prepare(ctx, org)
+			egress, getErr := client.NetworkingV1().NetworkPolicies(ns).Get(ctx, policyEgress, metav1.GetOptions{})
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || !apierrors.IsNotFound(getErr) {
+					t.Errorf("Prepare() = %v, egress policy error = %v; want %q and no policy", err, getErr, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || getErr != nil {
+				t.Fatalf("Prepare() = %v, egress policy error = %v", err, getErr)
+			}
+			checkEgress(t, egress.Spec.Egress)
+			if got := egress.Spec.Egress[4:]; len(got) != len(tt.gateway) || len(got) > 0 && !reflect.DeepEqual(got, tt.gateway) {
+				t.Errorf("egress to the gateway = %+v, want %+v", got, tt.gateway)
+			}
+		})
+	}
+}
+
 // launch is a run of a script that checks its commit out, with a token and a secret.
 func launch(change func(*runner.Launch)) runner.Launch {
 	l := runner.Launch{Run: runner.Run{ID: run, OrgID: org, Event: json.RawMessage(`{"kind":"push"}`)}, Script: "make", Image: "bash:5",
@@ -288,6 +363,290 @@ func TestStart(t *testing.T) {
 	}
 }
 
+func TestStartKeepsArtifacts(t *testing.T) {
+	tests := []struct {
+		name        string
+		class       string
+		podSecurity string
+		wantClass   *string
+		// wantAs is who the sidecar runs as, and the capabilities it adds.
+		wantAs string
+	}{
+		{name: "the cluster's storage class, as root to read what any user wrote", podSecurity: "baseline", wantAs: "0 [DAC_OVERRIDE]"},
+		{name: "the installation's storage class", class: "fast", podSecurity: "privileged", wantClass: new("fast"), wantAs: "0 [DAC_OVERRIDE]"},
+		{name: "namespaces that refuse root", podSecurity: "restricted", wantAs: "pod's []"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			client := fake.NewClientset()
+			cfg := config()
+			cfg.ArtifactStorageClass, cfg.PodSecurity = tt.class, tt.podSecurity
+			l := launch(func(l *runner.Launch) {
+				l.Artifacts = []jobs.Artifact{{Name: "dist", Source: "/app/dist", Size: 2 << 30}, {Name: "report", Source: "/report", Size: 1 << 20},
+					{Name: "docs", Source: "/workspace/docs", Size: 1 << 20}}
+				l.ContainerEnv = map[string]map[string]string{runner.ArtifactsContainer: {runner.ArtifactsVariable: "[]"}}
+			})
+			if err := New(client, cfg).Start(ctx, l); err != nil {
+				t.Fatalf("Start() = %v", err)
+			}
+			pod, err := client.CoreV1().Pods(ns).Get(ctx, "run-"+run.String(), metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkArtifactsPod(t, pod.Spec, tt.wantClass)
+			if got := runsAs(pod.Spec.InitContainers[2]); got != tt.wantAs {
+				t.Errorf("the sidecar runs as %s, want %s", got, tt.wantAs)
+			}
+			if got := runsAs(pod.Spec.InitContainers[1]); got != "pod's []" {
+				t.Errorf("the check runs as %s, want the pod's user", got)
+			}
+		})
+	}
+}
+
+func TestStartSignsInToClouds(t *testing.T) {
+	const credentials = "/cobranch-cloud/google/credentials.json"
+	google := &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}
+	tests := []struct {
+		name        string
+		podSecurity string
+		cloud       *jobs.Cloud
+		// wantInit is the pod's init containers, and wantEnv the variables of the job's container that no Secret holds.
+		wantInit []string
+		wantEnv  []string
+	}{
+		{name: "no cloud", podSecurity: "baseline", wantInit: []string{"cobranch-checkout", "setup"}, wantEnv: []string{"GOOGLE_APPLICATION_CREDENTIALS=/my/key.json"}},
+		{name: "Google Cloud", podSecurity: "baseline", cloud: google, wantInit: []string{"cobranch-checkout", "cobranch-cloud-sign-in", "cobranch-cloud", "setup"},
+			wantEnv: []string{"GOOGLE_APPLICATION_CREDENTIALS=" + credentials, "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=" + credentials,
+				"CLOUDSDK_CONFIG=/cobranch-cloud-state/gcloud", "GOOGLE_APPLICATION_CREDENTIALS=/my/key.json"}},
+		{name: "Google Cloud where namespaces refuse root", podSecurity: "restricted", cloud: google,
+			wantInit: []string{"cobranch-checkout", "cobranch-cloud-sign-in", "cobranch-cloud", "setup"},
+			wantEnv: []string{"GOOGLE_APPLICATION_CREDENTIALS=" + credentials, "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=" + credentials,
+				"CLOUDSDK_CONFIG=/cobranch-cloud-state/gcloud", "GOOGLE_APPLICATION_CREDENTIALS=/my/key.json"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			client := fake.NewClientset()
+			cfg := config()
+			cfg.PodSecurity = tt.podSecurity
+			l := launch(func(l *runner.Launch) {
+				l.Cloud = tt.cloud
+				l.Pod = json.RawMessage(`{"initContainers":[{"name":"setup","image":"b"}],"containers":[{"name":"main","image":"b",` +
+					`"env":[{"name":"GOOGLE_APPLICATION_CREDENTIALS","value":"/my/key.json"}]}]}`)
+			})
+			if err := New(client, cfg).Start(ctx, l); err != nil {
+				t.Fatalf("Start() = %v", err)
+			}
+			pod, err := client.CoreV1().Pods(ns).Get(ctx, "run-"+run.String(), metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkCloudPod(t, pod.Spec, tt.cloud != nil, tt.wantInit, tt.wantEnv)
+		})
+	}
+}
+
+// checkCloudPod checks the pod of a run whose job has an init container, setup, and a container that names its own
+// credentials: Cobranch's containers for the clouds before the job's own, as the pod's user, with the volume to write
+// in and the job's clouds, and the job's containers with the volume to read and the variables before their own, so
+// that theirs win. None of it for a job that names no cloud.
+func checkCloudPod(t *testing.T, s corev1.PodSpec, signsIn bool, wantInit, wantEnv []string) {
+	t.Helper()
+	var init, env []string
+	for _, c := range s.InitContainers {
+		init = append(init, c.Name)
+	}
+	for _, e := range s.Containers[0].Env {
+		if e.ValueFrom == nil {
+			env = append(env, e.Name+"="+e.Value)
+		}
+	}
+	if !slices.Equal(init, wantInit) || !slices.Equal(env, wantEnv) {
+		t.Errorf("init containers = %v, the job's variables = %v, want %v and %v", init, env, wantInit, wantEnv)
+	}
+	i := slices.IndexFunc(s.Volumes, func(v corev1.Volume) bool { return v.Name == "cobranch-cloud" })
+	if !signsIn {
+		if i >= 0 || cloudMount(s.Containers[0]) != "" {
+			t.Errorf("volumes = %+v, the job's mounts = %+v, want none of the clouds'", s.Volumes, s.Containers[0].VolumeMounts)
+		}
+		return
+	}
+	checkCloudContainers(t, s, s.Volumes[i])
+}
+
+// checkCloudContainers checks Cobranch's containers for the clouds, their volume, and the job's containers' mounts.
+func checkCloudContainers(t *testing.T, s corev1.PodSpec, volume corev1.Volume) {
+	t.Helper()
+	if volume.EmptyDir == nil || volume.EmptyDir.Medium != corev1.StorageMediumMemory {
+		t.Errorf("the clouds' volume = %+v, want one in memory", volume)
+	}
+	signIn, sidecar, setup := s.InitContainers[1], s.InitContainers[2], s.InitContainers[3]
+	const clouds = `{"google":{"provider":"projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}`
+	for _, c := range []corev1.Container{signIn, sidecar} {
+		if c.Image != "cobranch:v1" || c.Env[0].Name != runner.CloudVariable || c.Env[0].Value != clouds || cloudMount(c) != "/cobranch-cloud" ||
+			runsAs(c) != "pod's []" || c.Resources.Requests.Memory().IsZero() {
+			t.Errorf("container %s = %+v, want Cobranch's, as the pod's user, with the clouds and their volume to write in", c.Name, c)
+		}
+	}
+	if !slices.Equal(signIn.Args, []string{"cloud-sign-in"}) || signIn.RestartPolicy != nil || !slices.Equal(sidecar.Args, []string{"cloud"}) ||
+		sidecar.RestartPolicy == nil || *sidecar.RestartPolicy != corev1.ContainerRestartPolicyAlways {
+		t.Errorf("sign-in = %+v, sidecar = %+v, want one that ends and a sidecar", signIn, sidecar)
+	}
+	for _, c := range []corev1.Container{setup, s.Containers[0]} {
+		state := slices.ContainsFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool {
+			return m.Name == "cobranch-cloud-state" && m.MountPath == "/cobranch-cloud-state" && !m.ReadOnly
+		})
+		if cloudMount(c) != "/cobranch-cloud read-only" || !state {
+			t.Errorf("container %s mounts %+v, want the clouds' volume, read-only, and their state's to write in", c.Name, c.VolumeMounts)
+		}
+	}
+}
+
+// cloudMount says where a container mounts the clouds' volume, and that it is read-only when it is; "" for none.
+func cloudMount(c corev1.Container) string {
+	for _, m := range c.VolumeMounts {
+		if m.Name == "cobranch-cloud" && m.ReadOnly {
+			return m.MountPath + " read-only"
+		} else if m.Name == "cobranch-cloud" {
+			return m.MountPath
+		}
+	}
+	return ""
+}
+
+// runsAs says who a container runs as, the pod's user unless it names one, and the capabilities it adds; it always
+// drops the rest and never escalates.
+func runsAs(c corev1.Container) string {
+	sc := c.SecurityContext
+	if !slices.Equal(sc.Capabilities.Drop, []corev1.Capability{"ALL"}) || *sc.AllowPrivilegeEscalation {
+		return fmt.Sprintf("unconfined: %+v", sc)
+	}
+	user := "pod's"
+	if sc.RunAsUser != nil && sc.RunAsNonRoot != nil && !*sc.RunAsNonRoot {
+		user = strconv.FormatInt(*sc.RunAsUser, 10)
+	}
+	return fmt.Sprintf("%s %v", user, sc.Capabilities.Add)
+}
+
+func TestStartTakesArtifacts(t *testing.T) {
+	for podSecurity, wantAs := range map[string]string{"baseline": "0 [CHOWN DAC_OVERRIDE FOWNER]", "restricted": "pod's []"} {
+		t.Run(podSecurity, func(t *testing.T) { startTakesArtifacts(t, podSecurity, wantAs) })
+	}
+}
+
+// startTakesArtifacts checks the pod of a run that takes artifacts, where the namespaces enforce podSecurity.
+func startTakesArtifacts(t *testing.T, podSecurity, wantAs string) {
+	ctx := context.Background()
+	client := fake.NewClientset()
+	l := launch(func(l *runner.Launch) {
+		l.Artifacts = []jobs.Artifact{{Name: "dist", Source: "/app/dist", Size: 2 << 30}}
+		l.Takes = []jobs.TakenArtifact{{Name: "image", Job: "build", Target: "/in/image", Required: true, RunNumber: 4, Size: 100 << 20}, {Name: "docs", Job: "build", Target: "/in/docs"}}
+		l.ContainerEnv = map[string]map[string]string{runner.ArtifactsRestoreContainer: {runner.TakesVariable: "[]"}}
+	})
+	cfg := config()
+	cfg.PodSecurity = podSecurity
+	if err := New(client, cfg).Start(ctx, l); err != nil {
+		t.Fatalf("Start() = %v", err)
+	}
+	pod, err := client.CoreV1().Pods(ns).Get(ctx, "run-"+run.String(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := pod.Spec
+	if got := runsAs(s.InitContainers[2]); got != wantAs {
+		t.Errorf("the restore runs as %s, want %s", got, wantAs)
+	}
+	var names []string
+	for _, c := range s.InitContainers {
+		names = append(names, c.Name)
+	}
+	if want := []string{"cobranch-checkout", runner.ArtifactsCheckContainer, runner.ArtifactsRestoreContainer, runner.ArtifactsContainer}; !slices.Equal(names, want) {
+		t.Fatalf("init containers = %q, want %q", names, want)
+	}
+	restore := s.InitContainers[2]
+	if got, want := mounts(restore), []string{"cobranch-take-0=/cobranch-takes/image", "cobranch-take-1=/cobranch-takes/docs"}; !slices.Equal(got, want) ||
+		!slices.Equal(restore.Args, []string{"artifacts-restore"}) || restore.Image != "cobranch:v1" || restore.RestartPolicy != nil {
+		t.Errorf("restore = %+v with mounts %q, want %q", restore, got, want)
+	}
+	if got, want := mounts(s.Containers[0]), []string{"cobranch-take-0=/in/image", "cobranch-take-1=/in/docs", "cobranch-artifact-0=/app/dist"}; !slices.Equal(got, want) {
+		t.Errorf("the job's mounts = %q, want %q", got, want)
+	}
+	// What the run takes is not what it keeps: the sidecar that uploads never sees it.
+	if got, want := mounts(s.InitContainers[3]), []string{"cobranch-artifact-0=/cobranch-artifacts/dist"}; !slices.Equal(got, want) {
+		t.Errorf("the sidecar's mounts = %q, want %q", got, want)
+	}
+	if !slices.ContainsFunc(restore.Env, func(e corev1.EnvVar) bool { return e.Name == runner.TakesVariable }) ||
+		slices.ContainsFunc(s.Containers[0].Env, func(e corev1.EnvVar) bool { return e.Name == runner.TakesVariable }) {
+		t.Errorf("only the restore gets %s: restore %+v, main %+v", runner.TakesVariable, restore.Env, s.Containers[0].Env)
+	}
+	var sizes []string
+	for _, v := range s.Volumes {
+		if strings.HasPrefix(v.Name, "cobranch-take-") {
+			size := v.Ephemeral.VolumeClaimTemplate.Spec.Resources.Requests[corev1.ResourceStorage]
+			sizes = append(sizes, v.Name+"="+size.String())
+		}
+	}
+	// The archive's size, a tenth more, and 64Mi; 64Mi alone for one no run kept.
+	if want := []string{"cobranch-take-0=174Mi", "cobranch-take-1=64Mi"}; !slices.Equal(sizes, want) {
+		t.Errorf("volumes = %q, want %q", sizes, want)
+	}
+}
+
+// mounts lists where a container finds the volumes of the run's artifacts, kept and taken.
+func mounts(c corev1.Container) []string {
+	var out []string
+	for _, m := range c.VolumeMounts {
+		if strings.HasPrefix(m.Name, "cobranch-take-") || strings.HasPrefix(m.Name, "cobranch-artifact-") {
+			out = append(out, m.Name+"="+m.MountPath)
+		}
+	}
+	return out
+}
+
+// checkArtifactsPod checks the pod of a run that keeps /app/dist as dist, in 2Gi of class, and /report as report: its
+// sidecar after the checkout, each artifact's volume where the job and the sidecar find it, and the list for the
+// sidecar alone.
+func checkArtifactsPod(t *testing.T, s corev1.PodSpec, class *string) {
+	t.Helper()
+	if check := s.InitContainers[1]; len(s.InitContainers) != 3 || s.InitContainers[0].Name != "cobranch-checkout" ||
+		check.Name != runner.ArtifactsCheckContainer || !slices.Equal(check.Args, []string{"artifacts-check"}) || check.RestartPolicy != nil {
+		t.Fatalf("init containers = %+v, want the checkout, the artifacts' check, then their sidecar", s.InitContainers)
+	}
+	sidecar := s.InitContainers[2]
+	if sidecar.Name != runner.ArtifactsContainer || sidecar.Image != "cobranch:v1" || !slices.Equal(sidecar.Args, []string{"artifacts"}) ||
+		*sidecar.RestartPolicy != corev1.ContainerRestartPolicyAlways || *s.TerminationGracePeriodSeconds != 3600 {
+		t.Errorf("sidecar = %+v, grace %v", sidecar, s.TerminationGracePeriodSeconds)
+	}
+	mounted := func(c corev1.Container, volume, path string) bool {
+		return slices.ContainsFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool { return m.Name == volume && m.MountPath == path })
+	}
+	if !mounted(s.Containers[0], "cobranch-artifact-0", "/app/dist") || !mounted(s.Containers[0], "cobranch-artifact-1", "/report") ||
+		!mounted(sidecar, "cobranch-artifact-0", "/cobranch-artifacts/dist") || !mounted(sidecar, "cobranch-artifact-1", "/cobranch-artifacts/report") ||
+		mounted(s.InitContainers[0], "cobranch-artifact-0", "/app/dist") {
+		t.Errorf("mounts: main %+v, sidecar %+v, checkout %+v", s.Containers[0].VolumeMounts, sidecar.VolumeMounts, s.InitContainers[0].VolumeMounts)
+	}
+	// docs is in the workspace: no volume hides the checkout's files there, and the sidecar reads them in place.
+	if slices.ContainsFunc(s.Volumes, func(v corev1.Volume) bool { return v.Name == "cobranch-artifact-2" }) ||
+		slices.ContainsFunc(s.Containers[0].VolumeMounts, func(m corev1.VolumeMount) bool { return m.MountPath == "/workspace/docs" }) ||
+		!mounted(sidecar, "cobranch-workspace", "/workspace") {
+		t.Errorf("an artifact in the workspace: volumes %+v, main %+v, sidecar %+v", s.Volumes, s.Containers[0].VolumeMounts, sidecar.VolumeMounts)
+	}
+	if !slices.ContainsFunc(sidecar.Env, func(e corev1.EnvVar) bool { return e.Name == runner.ArtifactsVariable }) ||
+		slices.ContainsFunc(s.Containers[0].Env, func(e corev1.EnvVar) bool { return e.Name == runner.ArtifactsVariable }) {
+		t.Errorf("only the sidecar gets %s: sidecar %+v, main %+v", runner.ArtifactsVariable, sidecar.Env, s.Containers[0].Env)
+	}
+	i := slices.IndexFunc(s.Volumes, func(v corev1.Volume) bool { return v.Name == "cobranch-artifact-0" })
+	if i < 0 || s.Volumes[i].Ephemeral == nil {
+		t.Fatalf("volumes = %+v, want an ephemeral one per artifact", s.Volumes)
+	}
+	claim := s.Volumes[i].Ephemeral.VolumeClaimTemplate.Spec
+	if size := claim.Resources.Requests[corev1.ResourceStorage]; size.Value() != 2<<30 || !reflect.DeepEqual(claim.StorageClassName, class) {
+		t.Errorf("claim = %+v, want 2Gi of class %v", claim, class)
+	}
+}
+
 func TestStartWithoutPullSecrets(t *testing.T) {
 	ctx := context.Background()
 	client := fake.NewClientset()
@@ -329,6 +688,21 @@ func TestStartRefusals(t *testing.T) {
 			launch: launch(func(l *runner.Launch) {
 				l.Pod = json.RawMessage(`{"containers":[{"name":"a","image":"b"}],"volumes":[{"name":"cobranch-run","emptyDir":{}}]}`)
 			})},
+		{name: "a volume named as the clouds'", want: runner.ErrRefused, says: "volume cobranch-cloud takes a name of Cobranch's own",
+			launch: launch(func(l *runner.Launch) {
+				l.Pod = json.RawMessage(`{"containers":[{"name":"a","image":"b"}],"volumes":[{"name":"cobranch-cloud","emptyDir":{}}]}`)
+			})},
+		{name: "a mount of the clouds' volume", want: runner.ErrRefused, says: "container a mounts a volume or a path of Cobranch's own, for its clouds",
+			launch: launch(func(l *runner.Launch) {
+				l.Cloud = &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "p"}}
+				l.Pod = json.RawMessage(`{"containers":[{"name":"a","image":"b","volumeMounts":[{"name":"cobranch-cloud","mountPath":"/tmp/x"}]}]}`)
+			})},
+		{name: "a mount at the clouds' path", want: runner.ErrRefused, says: "container a mounts a volume or a path of Cobranch's own, for its clouds",
+			launch: launch(func(l *runner.Launch) {
+				l.Cloud = &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "p"}}
+				l.Pod = json.RawMessage(`{"initContainers":[{"name":"a","image":"b","volumeMounts":[{"name":"mine","mountPath":"/cobranch-cloud-state"}]}],` +
+					`"containers":[{"name":"c","image":"b"}],"volumes":[{"name":"mine","emptyDir":{}}]}`)
+			})},
 		{name: "no room in the quota", launch: launch(nil), create: quota, want: runner.ErrNoRoom, says: "exceeded quota"},
 		{name: "a pod admission refuses", launch: launch(nil), create: security, want: runner.ErrRefused, says: "violates PodSecurity"},
 		{name: "a pod left by an earlier attempt", launch: launch(nil),
@@ -346,6 +720,11 @@ func TestStartRefusals(t *testing.T) {
 			}
 		})
 	}
+}
+
+// left is the status of a container that exited 1 and left message as its termination message.
+func left(name, message string) corev1.ContainerStatus {
+	return corev1.ContainerStatus{Name: name, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Reason: "Error", Message: message}}}
 }
 
 func TestPods(t *testing.T) {
@@ -372,6 +751,31 @@ func TestPods(t *testing.T) {
 			want: runner.Pod{Outcome: runner.Failed, Reason: "container main exited 137: OOMKilled"}},
 		{name: "evicted", status: corev1.PodStatus{Phase: corev1.PodFailed, Reason: "Evicted", Message: "The node was low on resource: memory."},
 			want: runner.Pod{Outcome: runner.Failed, Reason: "its pod failed: The node was low on resource: memory."}},
+		{name: "succeeded, its artifacts kept", status: corev1.PodStatus{Phase: corev1.PodSucceeded,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsContainer, 0, "Completed")}},
+			want: runner.Pod{Outcome: runner.Succeeded}},
+		{name: "succeeded, its artifacts not kept", status: corev1.PodStatus{Phase: corev1.PodSucceeded,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsContainer, 1, "Error")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "keeping its artifacts failed: container cobranch-artifacts exited 1"}},
+		{name: "succeeded, its artifacts not kept, for the reason the sidecar left", status: corev1.PodStatus{Phase: corev1.PodSucceeded, InitContainerStatuses: []corev1.ContainerStatus{left(runner.ArtifactsContainer, "artifact image wasn't kept: its directory is empty\n")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "keeping its artifacts failed: artifact image wasn't kept: its directory is empty"}},
+		{name: "artifacts it can't keep", status: corev1.PodStatus{Phase: corev1.PodFailed,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsCheckContainer, 1, "Error")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "container cobranch-artifacts-check exited 1"}},
+		{name: "artifacts it can't keep, for the reason the check left", status: corev1.PodStatus{Phase: corev1.PodFailed,
+			InitContainerStatuses: []corev1.ContainerStatus{left(runner.ArtifactsCheckContainer, "this run can't keep its artifacts: no room\n")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "this run can't keep its artifacts: no room"}},
+		{name: "a container that failed, and its artifacts not kept", status: corev1.PodStatus{Phase: corev1.PodFailed,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsContainer, 1, "Error")},
+			ContainerStatuses:     []corev1.ContainerStatus{exited("main", 2, "Error")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "container main exited 2"}},
+		{name: "a container that failed, and the cloud's sidecar killed", status: corev1.PodStatus{Phase: corev1.PodFailed,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.CloudContainer, 137, "Error")},
+			ContainerStatuses:     []corev1.ContainerStatus{exited("main", 2, "Error")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "container main exited 2"}},
+		{name: "a cloud it can't sign in to", status: corev1.PodStatus{Phase: corev1.PodFailed,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.CloudSignInContainer, 1, "Error")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "container cobranch-cloud-sign-in exited 1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -381,6 +785,42 @@ func TestPods(t *testing.T) {
 			pods, err := New(fake.NewClientset(pod, stray), config()).Pods(context.Background(), org)
 			if got := pods[run]; err != nil || len(pods) != 1 || got.Outcome != tt.want.Outcome || got.Reason != tt.want.Reason {
 				t.Errorf("Pods() = %+v, %v, want %+v", pods, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestWaitOf(t *testing.T) {
+	waits := func(name, reason, message string) corev1.ContainerStatus {
+		return corev1.ContainerStatus{Name: name, State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: reason, Message: message}}}
+	}
+	unscheduled := corev1.PodCondition{Type: corev1.PodScheduled, Status: corev1.ConditionFalse, Reason: corev1.PodReasonUnschedulable,
+		Message: "0/3 nodes are available: 3 Insufficient cpu."}
+	tests := []struct {
+		name   string
+		status corev1.PodStatus
+		want   *jobs.PodWait
+	}{
+		{name: "pending, nothing said yet", status: corev1.PodStatus{Phase: corev1.PodPending}},
+		{name: "scheduled and starting", status: corev1.PodStatus{Phase: corev1.PodPending,
+			Conditions:        []corev1.PodCondition{{Type: corev1.PodScheduled, Status: corev1.ConditionTrue}},
+			ContainerStatuses: []corev1.ContainerStatus{waits("main", "ContainerCreating", "")}}},
+		{name: "running", status: corev1.PodStatus{Phase: corev1.PodRunning,
+			ContainerStatuses: []corev1.ContainerStatus{{Name: "main", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}}}},
+		{name: "no node fits it", status: corev1.PodStatus{Phase: corev1.PodPending, Conditions: []corev1.PodCondition{unscheduled}},
+			want: &jobs.PodWait{Reason: jobs.PodUnscheduled, Message: "0/3 nodes are available: 3 Insufficient cpu."}},
+		{name: "an image it can't pull", status: corev1.PodStatus{Phase: corev1.PodPending,
+			ContainerStatuses: []corev1.ContainerStatus{waits("main", "ImagePullBackOff", `Back-off pulling image "example.com/none:1"`)}},
+			want: &jobs.PodWait{Reason: jobs.PodImageUnpulled, Message: `main: ImagePullBackOff: Back-off pulling image "example.com/none:1"`}},
+		{name: "a container the kubelet can't create", status: corev1.PodStatus{Phase: corev1.PodPending,
+			InitContainerStatuses: []corev1.ContainerStatus{waits("cobranch-checkout", "CreateContainerConfigError", `secret "x" not found`)}},
+			want: &jobs.PodWait{Reason: jobs.PodContainerUnmade, Message: `cobranch-checkout: CreateContainerConfigError: secret "x" not found`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := outcomeOf(&corev1.Pod{Status: tt.status}).Wait
+			if (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
+				t.Errorf("outcomeOf().Wait = %+v, want %+v", got, tt.want)
 			}
 		})
 	}
@@ -420,6 +860,7 @@ func TestMask(t *testing.T) {
 	}{
 		{name: "a token", log: "token cbr_abcd used", values: []string{"cbr_abcd"}, want: "token *** used"},
 		{name: "a short value", log: "abc and abc", values: []string{"abc"}, want: "abc and abc"},
+		{name: "an ID token, which no value lists", log: "got eyJhbGciOiJSUzI1NiIsImtpZCI6IjAxOTNhOGMyIiwidHlwIjoiSldUIn0.e30.c2ln ok", want: "got *** ok"},
 		{name: "a value inside another", log: "key=s3cret-s3cret", values: []string{"s3cret", "s3cret-s3cret"}, want: "key=***"},
 		{name: "a value of several lines", log: "line one\nother\nline two", values: []string{"line one\nline two"}, want: "***\nother\n***"},
 	}
@@ -509,6 +950,27 @@ func TestNamespacesAndDrop(t *testing.T) {
 	}
 }
 
+// TestRenderWithoutCheckout starts a delivery's pod that checks nothing out, as a Helm root's that uninstalls its
+// release does: its command alone, with no init container.
+func TestRenderWithoutCheckout(t *testing.T) {
+	ctx := context.Background()
+	delivery := uuid.MustParse("0193a8c0-0000-7000-8000-0000000000de")
+	client := fake.NewClientset()
+	c := New(client, config())
+	args := []string{"release", "--uninstall", "--root", "web"}
+	if err := c.StartRender(ctx, deliverer.Render{ID: delivery, OrgID: org, Args: args, Env: map[string]string{"COBRANCH_TOKEN": "cbd_token"},
+		MaskedValues: []string{"cbd_token"}, Timeout: 15 * time.Minute}); err != nil {
+		t.Fatalf("StartRender() = %v", err)
+	}
+	pod, err := client.CoreV1().Pods(ns).Get(ctx, "render-"+delivery.String(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := pod.Spec; len(s.InitContainers) != 0 || len(s.Containers) != 1 || !slices.Equal(s.Containers[0].Args, args) || *s.ActiveDeadlineSeconds != 900 {
+		t.Errorf("pod = %+v, want its command alone, nothing checked out", s)
+	}
+}
+
 // TestRenders starts a delivery's render pod beside a run's, and lists, reads and removes each apart from the other:
 // the runs never see a render pod, nor the renders a run's.
 func TestRenders(t *testing.T) {
@@ -521,7 +983,7 @@ func TestRenders(t *testing.T) {
 	if err := c.Start(ctx, launch(nil)); err != nil {
 		t.Fatalf("Start() = %v", err)
 	}
-	render := deliverer.Render{Delivery: deliverer.Delivery{ID: delivery, OrgID: org}, Args: []string{"--target", "preview"},
+	render := deliverer.Render{ID: delivery, OrgID: org, Args: []string{"render", "--target", "preview"}, Checkout: true,
 		Env: map[string]string{"COBRANCH_TOKEN": "cbd_token", "COBRANCH_UPLOAD_URL": "http://rest/v1/…"}, MaskedValues: []string{"cbd_token"},
 		Timeout: 10 * time.Minute}
 	if err := c.StartRender(ctx, render); err != nil {
@@ -560,4 +1022,110 @@ func TestRenders(t *testing.T) {
 	if runs, err := c.Pods(ctx, org); err != nil || len(runs) != 1 {
 		t.Errorf("Pods() after RemoveRender = %v, %v, want the run's still", runs, err)
 	}
+}
+
+// TestRenderAlreadyThere starts a root's pod that is there already, as a second controller working the same delivery
+// does: the pod and its Secret stay as they are, for the root runs once, and only a Secret the pod still waits for is
+// made, owned by the pod that is there (ENG-432).
+func TestRenderAlreadyThere(t *testing.T) {
+	ctx := context.Background()
+	for _, secretThere := range []bool{true, false} {
+		t.Run(fmt.Sprintf("its Secret there: %t", secretThere), func(t *testing.T) {
+			client := fake.NewClientset()
+			name := startTwice(ctx, t, New(client, config()), client, secretThere)
+			pod, err := client.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
+			if err != nil || pod.Annotations["started"] != "first" {
+				t.Fatalf("pod = %+v, %v, want the one that was there", pod, err)
+			}
+			want := map[bool]string{true: "cbd_first", false: "cbd_second"}[secretThere]
+			secret, err := client.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
+			if err != nil || string(secret.Data["COBRANCH_TOKEN"]) != want || len(secret.OwnerReferences) != 1 || secret.OwnerReferences[0].Name != name {
+				t.Errorf("Secret = %+v, %v, want %s's token, owned by the pod", secret, err, want)
+			}
+		})
+	}
+}
+
+// startTwice starts a root's pod, marks it as the first, deletes its Secret unless secretThere, and starts the root
+// again, with another token, as a second controller would. It answers the pod's name.
+func startTwice(ctx context.Context, t *testing.T, c *Cluster, client *fake.Clientset, secretThere bool) string {
+	t.Helper()
+	root := uuid.MustParse("0193a8c0-0000-7000-8000-0000000000df")
+	render := func(token string) deliverer.Render {
+		return deliverer.Render{ID: root, OrgID: org, Args: []string{"render", "--root", "web"}, Checkout: true,
+			Env: map[string]string{"COBRANCH_TOKEN": token}, MaskedValues: []string{token}, Timeout: 10 * time.Minute}
+	}
+	if err := c.StartRender(ctx, render("cbd_first")); err != nil {
+		t.Fatalf("StartRender() = %v", err)
+	}
+	name := "render-" + root.String()
+	first, err := client.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.Annotations = map[string]string{"started": "first"}
+	if _, err := client.CoreV1().Pods(ns).Update(ctx, first, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !secretThere {
+		if err := client.CoreV1().Secrets(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.StartRender(ctx, render("cbd_second")); err != nil {
+		t.Errorf("StartRender() of a pod that is there = %v, want it kept", err)
+	}
+	return name
+}
+
+// TestRenderWithArtifact gives the pod of an image root that takes an artifact a volume for it, sized for its
+// archive, at the artifact's directory in the root's container, and no container to restore it: the root's own
+// downloads it when it reads the image.
+func TestRenderWithArtifact(t *testing.T) {
+	tests := []struct {
+		name     string
+		artifact *jobs.TakenArtifact
+		want     string
+	}{
+		{name: "an artifact", artifact: &jobs.TakenArtifact{Name: "image", Target: "/cobranch-image/image", RunNumber: 4, Size: 1000 << 20},
+			want: "1164Mi at /cobranch-image/image"},
+		{name: "none", want: "none"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			root := uuid.MustParse("0193a8c0-0000-7000-8000-0000000000df")
+			client := fake.NewClientset()
+			if err := New(client, config()).StartRender(ctx, deliverer.Render{ID: root, OrgID: org, Args: []string{"image"}, Artifact: tt.artifact,
+				Env: map[string]string{"COBRANCH_TOKEN": "cbd_token"}, Timeout: 30 * time.Minute}); err != nil {
+				t.Fatalf("StartRender() = %v", err)
+			}
+			pod, err := client.CoreV1().Pods(ns).Get(ctx, "render-"+root.String(), metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := imageVolume(pod.Spec)
+			if got != tt.want || len(pod.Spec.InitContainers) != 0 {
+				t.Errorf("the artifact's volume = %s, with %d init containers, want %s and none", got, len(pod.Spec.InitContainers), tt.want)
+			}
+		})
+	}
+}
+
+// imageVolume says what volume s has for an image root's artifact, by its size and where its first container mounts
+// it to write: none without one.
+func imageVolume(s corev1.PodSpec) string {
+	got := "none"
+	for _, v := range s.Volumes {
+		if v.Name == "cobranch-image" && v.Ephemeral != nil {
+			size := v.Ephemeral.VolumeClaimTemplate.Spec.Resources.Requests[corev1.ResourceStorage]
+			got = size.String() + " at"
+		}
+	}
+	for _, m := range s.Containers[0].VolumeMounts {
+		if m.Name == "cobranch-image" && !m.ReadOnly {
+			got += " " + m.MountPath
+		}
+	}
+	return got
 }

@@ -1,6 +1,6 @@
 -- The branch that brought each commit: the one the push that first brought it brought it to, live or archived, which a
 -- commit's page, a file's blame and a line's history link, so a line of code leads to the conversation and the reviews
--- behind it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Finding
+-- behind it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.mdx, "Finding
 -- archived work"). The Git server writes it with the commit from now on; commits pushed before take it from their
 -- pushes here. A commit only a tag brought has none, and so does one whose branch is deleted for good.
 

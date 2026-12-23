@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 
 	"cobranch.dev/internal/adapters/server"
 )
@@ -43,6 +44,19 @@ type api struct {
 	artifacts Artifacts
 	// overview is the service of the organizations' figures.
 	overview Overview
+	// idTokens is the service of the organizations' issuers; nil serves none.
+	idTokens IDTokens
+	// webhooks is the service of the organizations' and repositories' webhooks; nil serves none.
+	webhooks Webhooks
+	// reviewers is the service of the organizations' and repositories' reviewers; nil serves none.
+	reviewers Reviewers
+	// gitURL is the Git server's public URL, which each Git credential's answer names its repository under; nil makes
+	// none.
+	gitURL *url.URL
+	// consoleURL is the Console's public URL and gitSSHURL the Git server's SSH address, which getInstallation answers
+	// with gitURL; nil and empty answer none.
+	consoleURL *url.URL
+	gitSSHURL  string
 	// pages records the Console's page views.
 	pages pageMetrics
 }
@@ -66,7 +80,8 @@ func NewHandler(version string, sessions Sessions, organizations Organizations, 
 		opt(&o)
 	}
 	a := api{version: version, sessions: sessions, orgs: organizations, repos: repositories, code: code, issues: issues, chats: chats, agents: agents,
-		secrets: secrets, mirrors: mirrors, publication: publication, artifacts: artifacts, overview: overview, pages: newPageMetrics(o.meter)}
+		secrets: secrets, mirrors: mirrors, publication: publication, artifacts: artifacts, overview: overview, idTokens: o.idTokens, webhooks: o.webhooks, reviewers: o.reviewers,
+		gitURL: o.gitURL, consoleURL: o.consoleURL, gitSSHURL: o.gitSSHURL, pages: newPageMetrics(o.meter)}
 	strict := NewStrictHandlerWithOptions(a, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  badRequest,
 		ResponseErrorHandlerFunc: internalError,

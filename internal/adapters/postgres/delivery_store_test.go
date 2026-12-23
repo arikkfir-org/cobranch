@@ -7,6 +7,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,10 +29,13 @@ type deliveryFixture struct {
 	auths *AuthStore
 }
 
+// testBackoff is how the fixture's store has failed deliveries tried again: twice, the first after 30 seconds.
+var testBackoff = deliverer.Backoff{Initial: 30 * time.Second, Retries: 2}
+
 func newDeliveryFixture(t *testing.T) *deliveryFixture {
 	t.Helper()
 	f := &deliveryFixture{jobsFixture: newJobsFixture(t)}
-	f.d, f.auths = NewDeliveryStore(f.pool), NewAuthStore(f.pool)
+	f.d, f.auths = NewDeliveryStore(f.pool, testBackoff), NewAuthStore(f.pool)
 	return f
 }
 
@@ -45,11 +49,17 @@ func (f *deliveryFixture) claim(t *testing.T) deliverer.Delivery {
 	return d
 }
 
-// token records a token for the delivery that expires at expiresAt, and answers its hash.
+// token records a token of no root's for the delivery that expires at expiresAt, and answers its hash.
 func (f *deliveryFixture) token(t *testing.T, deliveryID uuid.UUID, expiresAt time.Time) []byte {
 	t.Helper()
+	return f.rootToken(t, deliveryID, uuid.Nil, expiresAt)
+}
+
+// rootToken records a token for the pod of the delivery's root rootID that expires at expiresAt, and answers its hash.
+func (f *deliveryFixture) rootToken(t *testing.T, deliveryID, rootID uuid.UUID, expiresAt time.Time) []byte {
+	t.Helper()
 	secret := auth.NewSecret(auth.PrefixDeliveryToken)
-	if err := f.d.Token(context.Background(), deliveryID, auth.Hash(secret), auth.Hint(secret), expiresAt); err != nil {
+	if err := f.d.Token(context.Background(), deliveryID, rootID, auth.Hash(secret), auth.Hint(secret), expiresAt); err != nil {
 		t.Fatal(err)
 	}
 	return auth.Hash(secret)
@@ -59,7 +69,7 @@ func (f *deliveryFixture) token(t *testing.T, deliveryID uuid.UUID, expiresAt ti
 func inventory(health code.Health, names ...string) []deliverer.Object {
 	out := make([]deliverer.Object, 0, len(names))
 	for _, n := range names {
-		out = append(out, deliverer.Object{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: n, UID: "uid-" + n, Health: health})
+		out = append(out, deliverer.Object{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: n, UID: "uid-" + n, Health: health, Root: deliverer.EveryRoot})
 	}
 	return out
 }
@@ -91,10 +101,10 @@ func TestDeliveryStoreDelivers(t *testing.T) {
 	if _, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour)); ok || err != nil {
 		t.Errorf("TakeApply() before the render = %t, %v, want false", ok, err)
 	}
-	if err := f.c.KeepRender(ctx, d.ID, []byte("kind: ConfigMap\n")); err != nil {
+	if err := f.c.KeepRender(ctx, d.ID, "", []byte("kind: ConfigMap\n")); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.c.KeepRender(ctx, d.ID, []byte("kind: Secret\n")); !errors.Is(err, code.ErrDeliveryNotRendering) {
+	if err := f.c.KeepRender(ctx, d.ID, "", []byte("kind: Secret\n")); !errors.Is(err, code.ErrDeliveryNotRendering) {
 		t.Errorf("KeepRender() again = %v, want %v", err, code.ErrDeliveryNotRendering)
 	}
 	f.checkWorking(t, d.ID, true)
@@ -181,7 +191,7 @@ func (f *deliveryFixture) checkHealth(t *testing.T, d deliverer.Delivery) {
 	ctx := context.Background()
 	envs, err := f.d.Progressing(ctx)
 	want := deliverer.Environment{ID: d.EnvironmentID, OrgID: d.OrgID, RepoID: d.RepoID, TargetID: d.TargetID, Target: "production",
-		Namespace: "shop"}
+		Namespace: "shop", ServiceAccount: "website"}
 	if err != nil || len(envs) != 1 || !reflect.DeepEqual(envs[0], want) {
 		t.Fatalf("Progressing() = %+v, %v, want production", envs, err)
 	}
@@ -193,8 +203,8 @@ func (f *deliveryFixture) checkHealth(t *testing.T, d deliverer.Delivery) {
 	}
 	listed, err := f.c.EnvironmentObjects(ctx, d.RepoID, d.EnvironmentID)
 	if err != nil || len(listed) != 2 || listed[0].CreatedAt != nil || listed[1].Ready != "1/1" || listed[1].CreatedAt == nil ||
-		!listed[1].CreatedAt.Equal(created) || listed[1].DeliveryNumber != d.Number || listed[1].Health != code.Healthy {
-		t.Errorf("EnvironmentObjects() = %+v, %v, want settings ready 1/1, created at 09:00, applied by #%d", listed, err, d.Number)
+		!listed[1].CreatedAt.Equal(created) || listed[1].DeliveryNumber != d.Number || listed[1].Health != code.Healthy || listed[1].Root != deliverer.EveryRoot {
+		t.Errorf("EnvironmentObjects() = %+v, %v, want settings ready 1/1, created at 09:00, applied by root * of #%d", listed, err, d.Number)
 	}
 	if _, err := f.c.EnvironmentObjects(ctx, f.secret.ID, d.EnvironmentID); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("another repository's EnvironmentObjects() = %v, want %v", err, repos.ErrNotFound)
@@ -210,31 +220,21 @@ func (f *deliveryFixture) checkHealth(t *testing.T, d deliverer.Delivery) {
 	}
 }
 
-// TestDeliveryStoreFails puts a delivery off while the quota has no room, then fails it, its environment Out of sync
-// and its token dropped.
+// TestDeliveryStoreFails fails a claimed delivery, its environment Out of sync and its token dropped.
 func TestDeliveryStoreFails(t *testing.T) {
 	t.Parallel()
 	f := newDeliveryFixture(t)
 	ctx := context.Background()
 	f.pushTwoDeliveries(t)
 	d := f.claim(t)
-	if err := f.d.Defer(ctx, d.ID, time.Now().Add(-time.Second), "waits for room in the organization's quota"); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.note(t, d.RepoID, shaA, "delivery/production"); got != "pending: Waits for room in the organization's quota by production" {
-		t.Errorf("annotation of a delivery put off = %q", got)
-	}
-	if again := f.claim(t); again.ID != d.ID {
-		t.Errorf("Claim() after the delivery's put off until now = %s, want %s", again.ID, d.ID)
-	}
 	f.token(t, d.ID, time.Now().Add(time.Hour))
 	if n, err := f.d.DropTokens(ctx); n != 0 || err != nil {
 		t.Errorf("DropTokens() = %d, %v, want none: the delivery is queued", n, err)
 	}
-	if finished, err := f.d.Finish(ctx, d.ID, code.DeliveryFailed, "this installation delivers to no cluster of its own"); !finished || err != nil {
+	if finished, err := f.d.Finish(ctx, d.ID, code.DeliveryFailed, "this installation requires a clusterSecretID on every target"); !finished || err != nil {
 		t.Fatalf("Finish() = %t, %v", finished, err)
 	}
-	if got := f.note(t, d.RepoID, shaA, "delivery/production"); got != "failed: This installation delivers to no cluster of its own by production" {
+	if got := f.note(t, d.RepoID, shaA, "delivery/production"); got != "failed: This installation requires a clusterSecretID on every target by production" {
 		t.Errorf("annotation of a failed delivery = %q", got)
 	}
 	if got := f.environments(t, d.RepoID, "main"); !slices.Equal(got, []string{"production main shop out_of_sync"}) {
@@ -245,6 +245,39 @@ func TestDeliveryStoreFails(t *testing.T) {
 	}
 }
 
+// TestDeliveryStoreSaysDoing says what a rendering delivery's roots are doing on its target's annotation, and nothing
+// of a delivery that doesn't render.
+func TestDeliveryStoreSaysDoing(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	f.pushTwoDeliveries(t)
+	d := f.claim(t)
+	queued := f.note(t, d.RepoID, shaA, "delivery/production")
+	if err := f.d.SayDoing(ctx, d.ID, "publishing files"); err != nil {
+		t.Fatalf("SayDoing() of a queued delivery = %v", err)
+	}
+	if got := f.note(t, d.RepoID, shaA, "delivery/production"); got != queued {
+		t.Errorf("annotation of a queued delivery = %q, want it as it was, %q", got, queued)
+	}
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	for _, tt := range []struct{ name, doing, want string }{
+		{name: "what its roots do", doing: "publishing files", want: "in_progress: Publishing files by production"},
+		{name: "the same again", doing: "publishing files", want: "in_progress: Publishing files by production"},
+		{name: "something else", doing: "copying images, publishing files", want: "in_progress: Copying images, publishing files by production"},
+		{name: "rendering alone", doing: "", want: "in_progress: Rendering by production"},
+	} {
+		if err := f.d.SayDoing(ctx, d.ID, tt.doing); err != nil {
+			t.Fatalf("%s: SayDoing() = %v", tt.name, err)
+		}
+		if got := f.note(t, d.RepoID, shaA, "delivery/production"); got != tt.want {
+			t.Errorf("%s: annotation = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
 // deliverOnce takes the delivery that waited longest through its render, uploaded before it is marked rendering, as
 // a fast pod's may be, and its apply, which ends in state.
 func (f *deliveryFixture) deliverOnce(t *testing.T, state code.DeliveryState) deliverer.Delivery {
@@ -252,7 +285,7 @@ func (f *deliveryFixture) deliverOnce(t *testing.T, state code.DeliveryState) de
 	ctx := context.Background()
 	d := f.claim(t)
 	f.token(t, d.ID, time.Now().Add(time.Hour))
-	if err := f.c.KeepRender(ctx, d.ID, []byte("kind: ConfigMap\n")); err != nil {
+	if err := f.c.KeepRender(ctx, d.ID, "", []byte("kind: ConfigMap\n")); err != nil {
 		t.Fatalf("KeepRender() of a queued delivery = %v", err)
 	}
 	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
@@ -323,7 +356,7 @@ func TestDeliveryStoreLateRecord(t *testing.T) {
 	if _, err := f.d.MarkRendering(ctx, d.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.c.KeepRender(ctx, d.ID, []byte("kind: ConfigMap\n")); err != nil {
+	if err := f.c.KeepRender(ctx, d.ID, "", []byte("kind: ConfigMap\n")); err != nil {
 		t.Fatal(err)
 	}
 	slow, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(-time.Second))
@@ -377,7 +410,7 @@ func TestDeliveryStoreNamespaceLabels(t *testing.T) {
 		if _, err := f.d.MarkRendering(ctx, d.ID); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.c.KeepRender(ctx, d.ID, []byte("kind: ConfigMap\n")); err != nil {
+		if err := f.c.KeepRender(ctx, d.ID, "", []byte("kind: ConfigMap\n")); err != nil {
 			t.Fatal(err)
 		}
 		a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
@@ -392,5 +425,102 @@ func TestDeliveryStoreNamespaceLabels(t *testing.T) {
 			Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Healthy"}}); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// leavingClusterFile delivers main to production in namespace shop, through the cluster secret in the first %s when
+// it holds a line that names one, and to the targets in the second %s.
+const leavingClusterFile = `delivery:
+  targets:
+    production:
+      branches: [main]
+%s      namespace: shop
+%s  roots:
+    - path: deploy
+`
+
+// claimEach claims targetCount queued deliveries, one per target of a push to main, and answers production's. With
+// finish it ends each, so that the next push's can be claimed.
+func (f *deliveryFixture) claimEach(t *testing.T, targetCount int, finish bool) deliverer.Delivery {
+	t.Helper()
+	var production deliverer.Delivery
+	for range targetCount {
+		d := f.claim(t)
+		if d.Target == "production" {
+			production = d
+		} else if d.TargetNamesNoCluster {
+			t.Errorf("Claim() marked %s, which never named a secret", d.Target)
+		}
+		if !finish {
+			continue
+		}
+		if finished, err := f.d.Finish(context.Background(), d.ID, code.DeliveryFailed, "not this test's"); !finished || err != nil {
+			t.Fatalf("Finish(#%d) = %t, %v", d.Number, finished, err)
+		}
+	}
+	return production
+}
+
+// checkMoved checks whether environment id delivers into the installation's own cluster by now, in the namespace it
+// had.
+func (f *deliveryFixture) checkMoved(t *testing.T, id uuid.UUID, want bool, namespace string) {
+	t.Helper()
+	envs, err := f.c.Environments(context.Background(), f.website.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range envs {
+		if e.ID == id && ((e.ClusterSecretID == nil) != want || e.Namespace != namespace) {
+			t.Errorf("production after the move = %+v, want it moved: %t, in namespace %q", e, want, namespace)
+		}
+	}
+}
+
+// TestDeliveryStoreMovesToOwnCluster marks a claimed delivery whose target stopped naming its cluster secret on main
+// while its environment still delivers through one, and moves that environment to the installation's own cluster,
+// where it keeps its namespace; one whose namespace another environment holds there is refused and stays, and one
+// without a namespace, of Terraform roots alone, shares none with another such environment.
+func TestDeliveryStoreMovesToOwnCluster(t *testing.T) {
+	t.Parallel()
+	const twin = "    twin:\n      branches: [main]\n      namespace: shop\n"
+	tests := []struct {
+		name, otherTargets, wantRefusal, wantNamespace string
+		// withoutNamespaces takes the environments' namespaces away, as environments of Terraform roots alone have none.
+		withoutNamespaces bool
+	}{
+		{name: "a namespace nobody holds here", wantNamespace: "shop"},
+		{name: "no namespace, as another environment here", otherTargets: twin, withoutNamespaces: true},
+		{name: "a namespace another environment holds here", otherTargets: twin, wantNamespace: "shop",
+			wantRefusal: "Namespace shop is another environment's in this installation's cluster"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeliveryFixture(t)
+			ctx := context.Background()
+			repo, secret, targetCount := f.website.ID, uuid.New(), 1+strings.Count(tc.otherTargets, "branches")
+			exec(ctx, t, f.pool, "INSERT INTO secrets (id, org_id, repo_id, name, sealed_value) VALUES ($1, $2, $3, 'hub', '\\x00')", secret, f.acme.ID, repo)
+			named := fmt.Sprintf("      clusterSecretID: %s\n", secret)
+			f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+				commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", fmt.Sprintf(leavingClusterFile, named, tc.otherTargets)))
+			first := f.claimEach(t, targetCount, true)
+			if first.Cluster == nil || *first.Cluster != secret || first.TargetNamesNoCluster {
+				t.Fatalf("production's first delivery = %+v, want it through the secret its target names", first)
+			}
+			f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
+				commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "main", "blob-2", fmt.Sprintf(leavingClusterFile, "", tc.otherTargets)))
+			if second := f.claimEach(t, targetCount, false); !second.TargetNamesNoCluster || second.Cluster == nil {
+				t.Fatalf("production's second delivery = %+v, want it marked: its target dropped its secret", second)
+			}
+			if tc.withoutNamespaces {
+				exec(ctx, t, f.pool, "UPDATE environments SET namespace = '' WHERE repo_id = $1", repo)
+			}
+			for range 2 { // the second finds nothing left to move
+				if refusal, err := f.d.MoveToOwnCluster(ctx, first.EnvironmentID); err != nil || refusal != tc.wantRefusal {
+					t.Fatalf("MoveToOwnCluster() = %q, %v, want %q", refusal, err, tc.wantRefusal)
+				}
+			}
+			f.checkMoved(t, first.EnvironmentID, tc.wantRefusal == "", tc.wantNamespace)
+		})
 	}
 }

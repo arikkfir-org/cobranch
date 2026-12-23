@@ -1,5 +1,5 @@
-# Task lint of .tekton/ci.yaml: check out the commit, restore main's Go caches, then lint and vet it. Octomaton inlines
-# it, and the steps it references, into the PipelineRun.
+# Task lint of .tekton/ci.yaml: check out the commit, restore main's Go caches, then lint and vet it, and test the
+# Console's scripts. Octomaton inlines it, and the steps it references, into the PipelineRun.
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
@@ -55,3 +55,8 @@ spec:
     - name: vet
       image: docker.io/golangci/golangci-lint:v2.15.0
       command: [go, vet, ./...]
+    # The Console's scripts run in the browser, and the Claude Code plugin's mod in Claude Code, outside Go's tests:
+    # Node runs their tests (web/console/tests, claude/tests).
+    - name: scripts
+      image: docker.io/library/node:24.24.0-alpine
+      command: [node, --test, web/console/tests/*.test.js, claude/tests/*.test.js]

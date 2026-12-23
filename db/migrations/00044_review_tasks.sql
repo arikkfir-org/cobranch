@@ -1,6 +1,6 @@
 -- Review tasks on every push: the push worker queues the AI reviewer's review of each branch head a push brings, and
 -- cancels the review of a head the branch moved on from
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "The AI reviewer"). It needs
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.mdx, "The AI reviewer"). It needs
 -- nothing new of the schema, but every organization's reviewer: servers still on older code while 00040 rolled out
 -- created organizations without one, so this gives them theirs as 00040 did, skipping every organization that has it.
 -- +goose Up

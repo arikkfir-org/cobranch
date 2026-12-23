@@ -1,5 +1,5 @@
 # A repository's remote mirrors: the exact, read-only copies it keeps of itself on other Git hosts, which Cobranch alone
-# pushes to (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md).
+# pushes to (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.mdx).
 
 extend type Repository {
   "The repository's mirrors, by remote; takes repo.read."

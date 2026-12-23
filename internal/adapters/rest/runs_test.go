@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"bytes"
 	"net/http"
 	"slices"
 	"strings"
@@ -19,13 +20,18 @@ import (
 func withRuns(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
 		job := code.Principal{ID: uuid.New(), DisplayName: "ci/build"}
-		def := jobs.Job{Name: "ci/build", Script: "make test", Permissions: jobs.DefaultPermissions}
+		def := jobs.Job{Name: "ci/build", Script: "make test", Permissions: jobs.DefaultPermissions,
+			Artifacts: []jobs.Artifact{{Name: "report", Source: "/report", Size: 3 << 30, SaveOnFailures: true}},
+			Takes:     []jobs.TakenArtifact{{Name: "image", Job: "ci/image", Target: "/in", Required: true}},
+			Cloud:     &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}}
 		at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		for _, r := range []code.Run{
 			{SHA: shaOf("b"), State: jobs.StateSucceeded},
 			{SHA: shaOf("c"), State: jobs.StateWaiting, Reason: "waits for a member to start it",
 				CausedBy: &code.Actor{ID: uuid.New(), DisplayName: "ci/test", Kind: "job"}},
-			{SHA: shaOf("c"), State: jobs.StateQueued},
+			{SHA: shaOf("c"), State: jobs.StateQueued, Reason: jobs.CouldNotPrepareNamespace,
+				StartProblem: &jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: time.Date(2026, 11, 1, 6, 50, 0, 0, time.UTC), AttemptCount: 7,
+					RetryAt: time.Date(2026, 11, 1, 7, 16, 0, 0, time.UTC), Stalled: true}},
 		} {
 			r.Job, r.Ref, r.Definition, r.QueuedAt = job, "refs/heads/main", def, at
 			r.Trigger = jobs.Event{Kind: jobs.EventPush, SHA: r.SHA, Ref: r.Ref}
@@ -66,6 +72,16 @@ var webhookSecretID, webhookActorID = uuid.New(), uuid.New()
 
 const runsPath = "/v1/orgs/acme/repos/website/runs"
 
+// checkCantStart checks that r is withRuns' queued run, with the failed start it keeps.
+func checkCantStart(t *testing.T, r Run) {
+	t.Helper()
+	want := StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: time.Date(2026, 11, 1, 6, 50, 0, 0, time.UTC), AttemptCount: 7,
+		RetryAt: time.Date(2026, 11, 1, 7, 16, 0, 0, time.UTC), Stalled: true}
+	if p := r.StartProblem; p == nil || *p != want || r.State != RunStateQueued {
+		t.Errorf("the run that can't start = %+v with %+v, want it queued with %+v", r, p, want)
+	}
+}
+
 func TestListRunsAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a Reader lists them, newest first", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath), wantStatus: 200,
@@ -78,9 +94,10 @@ func TestListRunsAPI(t *testing.T) {
 				if r.State != RunStateWaiting || r.Reason != "waits for a member to start it" || r.Job.DisplayName != "ci/build" ||
 					r.Definition.Kind != "script" || r.Definition.Script == nil || *r.Definition.Script != "make test" || r.Definition.Queue != nil ||
 					r.Trigger.Kind != "push" || r.Trigger.Ref != "refs/heads/main" ||
-					r.QueuedAt.Location() != time.UTC || r.Version != 1 {
+					r.QueuedAt.Location() != time.UTC || r.Version != 1 || r.StartProblem != nil {
 					t.Errorf("run = %+v", r)
 				}
+				checkCantStart(t, got.Runs[0])
 			}},
 		{name: "at a commit", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "?sha=" + shaOf("b")), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -142,6 +159,11 @@ func listed(want []int64, total int) func(t *testing.T, f *orgFixture, body []by
 	}
 }
 
+// containsAll reports whether body holds each of parts.
+func containsAll(body []byte, parts ...string) bool {
+	return !slices.ContainsFunc(parts, func(part string) bool { return !bytes.Contains(body, []byte(part)) })
+}
+
 func TestRunAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "an agent's run, with its task", viewer: withAgentRun(maxReading), method: http.MethodGet, path: fixed(runsPath + "/4"), wantStatus: 200,
@@ -157,14 +179,20 @@ func TestRunAPI(t *testing.T) {
 				r := decode[Run](t, body)
 				if w := r.Definition.Webhook; r.Definition.Kind != "webhook" || w == nil || w.Url != "https://hooks.example.com/notify" ||
 					w.SigningSecretID != webhookSecretID || r.Definition.Queue == nil || *r.Definition.Queue != "notify" ||
-					r.Trigger.ActorID == nil || *r.Trigger.ActorID != webhookActorID {
-					t.Errorf("run = %s, want notify's webhook, signed with %s, in queue notify, caused by %s", body, webhookSecretID, webhookActorID)
+					r.Trigger.ActorID == nil || *r.Trigger.ActorID != webhookActorID || r.Definition.Cloud != nil {
+					t.Errorf("run = %s, want notify's webhook, signed with %s, in queue notify, caused by %s, and no cloud", body, webhookSecretID, webhookActorID)
 				}
 			}},
 		{name: "a script's run names no task", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if r := decode[Run](t, body); r.TaskNumber != nil || r.Definition.Agent != nil {
+				r := decode[Run](t, body)
+				if r.TaskNumber != nil || r.Definition.Agent != nil {
 					t.Errorf("run = %s, want no task and no agent", body)
+				}
+				if !containsAll(body, `"artifacts":[{"name":"report","required":false,"saveOnFailures":true,"sizeBytes":3221225472,"source":"/report"}]`,
+					`"takes":[{"job":"ci/image","name":"image","required":true,"target":"/in"}]`,
+					`"cloud":{"google":{"provider":"projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}`) {
+					t.Errorf("run = %s, want the artifact its job keeps, the one it takes and its cloud", body)
 				}
 			}},
 		{name: "one by number", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/2"), wantStatus: 200,

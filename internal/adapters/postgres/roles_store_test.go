@@ -94,7 +94,7 @@ func testGrantsAndDeletion(t *testing.T, f *orgFixture, release orgs.Role) {
 	if err := f.s.DeleteRole(ctx, f.olivia, f.acme.ID, auth.RoleGuest, now); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("DeleteRole(Guest) error = %v, want not found", err)
 	}
-	want := []string{"role.created", "org.created", "member.joined", "agent.created", "role.created", "role.updated", "role.granted", "role.revoked", "invitation.made",
+	want := []string{"role.created", "org.created", "member.joined", "role.created", "role.updated", "role.granted", "role.revoked", "invitation.made",
 		"invitation.cancelled", "role.deleted"}
 	if got := eventKinds(t, f.pool); len(got) < len(want) || !slices.Equal(got[len(got)-len(want):], want) {
 		t.Errorf("events = %v, want them to end with %v", got, want)
@@ -199,5 +199,45 @@ func TestCustomRolesRollback(t *testing.T) {
 	}
 	if err := f.s.CreateRole(ctx, f.olivia, release); err != nil {
 		t.Errorf("CreateRole() after the rollback and migration: %v", err)
+	}
+}
+
+// TestOrgStoreUpdateRoleKeepsAgentsSeeing edits a custom role an agent holds at its organization: dropping org.read is
+// refused while it is the agent's only role there that reads the organization, and allowed once another one is.
+func TestOrgStoreUpdateRoleKeepsAgentsSeeing(t *testing.T) {
+	t.Parallel()
+	f := newOrgFixture(t)
+	ctx := context.Background()
+	watcher := orgs.Role{ID: uuid.New(), Name: "Watcher", Permissions: []string{"org.view", "org.read"}, OrgID: f.acme.ID}
+	if err := f.s.CreateRole(ctx, f.olivia, watcher); err != nil {
+		t.Fatal(err)
+	}
+	agent := makeAgent(ctx, t, f.pool, f.acme.ID, "watcher", []uuid.UUID{watcher.ID})
+	blind := orgs.Role{ID: watcher.ID, Name: "Watcher", Permissions: []string{"org.view"}, OrgID: f.acme.ID}
+	cases := []struct {
+		name    string
+		setup   string
+		role    orgs.Role
+		wantErr error
+		want    []string
+	}{
+		{name: "renaming keeps org.read", role: orgs.Role{ID: watcher.ID, Name: "Observer", Permissions: watcher.Permissions, OrgID: f.acme.ID},
+			want: []string{"org.view", "org.read"}},
+		{name: "dropping the agent's only org.read", role: blind, wantErr: orgs.ErrAgentSeesOrganization, want: []string{"org.view", "org.read"}},
+		{name: "dropping it once Guest reads", setup: "INSERT INTO grants (principal_id, role_id, scope, scope_id, source) VALUES ($1, '" + auth.RoleGuest.String() + "', 'organization', $2, 'grant')",
+			role: blind, want: []string{"org.view"}},
+	}
+	for _, tc := range cases {
+		if tc.setup != "" {
+			if _, err := f.pool.Exec(ctx, tc.setup, agent, f.acme.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := f.s.UpdateRole(ctx, f.olivia, tc.role); !errors.Is(err, tc.wantErr) {
+			t.Errorf("%s: UpdateRole() error = %v, want %v", tc.name, err, tc.wantErr)
+		}
+		if r, err := f.s.Role(ctx, watcher.ID); err != nil || !slices.Equal(r.Permissions, tc.want) {
+			t.Errorf("%s: the role holds %v, %v, want %v", tc.name, r.Permissions, err, tc.want)
+		}
 	}
 }

@@ -7,8 +7,15 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/harness"
 	"cobranch.dev/internal/services/reviewer"
+	"cobranch.dev/internal/services/reviewers"
 )
 
 var _ reviewer.API = (*API)(nil)
@@ -26,6 +33,49 @@ func (c *API) BranchDiff(ctx context.Context, org, repo, branch string) (code.Di
 		return code.Diff{}, notFound(refused("reading branch "+branch+"'s diff", resp.StatusCode(), resp.Body), resp.StatusCode())
 	}
 	return diff(*resp.JSON200), nil
+}
+
+// RepositoryReviewers answers every reviewer of the repository's pushes, of both levels (reviewer.API):
+// reviewer.ErrForbidden when the token may not read the repository of its own.
+func (c *API) RepositoryReviewers(ctx context.Context, org, repo string) ([]reviewers.RepositoryReviewer, error) {
+	resp, err := c.api.ListRepositoryReviewersWithResponse(ctx, org, repo, nil)
+	if err != nil {
+		return nil, fmt.Errorf("listing the repository's reviewers: %w", err)
+	}
+	if resp.JSON200 == nil {
+		refusal := refused("listing the repository's reviewers", resp.StatusCode(), resp.Body)
+		if resp.StatusCode() == http.StatusForbidden {
+			return nil, fmt.Errorf("%w: %w", reviewer.ErrForbidden, refusal)
+		}
+		return nil, notFound(refusal, resp.StatusCode())
+	}
+	out := make([]reviewers.RepositoryReviewer, 0, len(resp.JSON200.Reviewers))
+	for _, r := range resp.JSON200.Reviewers {
+		entry := reviewers.RepositoryReviewer{Level: reviewers.Level(r.Level), AgentName: r.AgentName, Required: r.Required, Line: deref(r.Line, 0),
+			Rules: reviewers.Rules{Repositories: deref(r.Repositories, nil), Branches: r.Branches, Paths: r.Paths, Instructions: r.Instructions,
+				Include: r.Include, MaxDiffLines: r.MaxDiffLines}}
+		if r.Agent != nil {
+			entry.Agent = &agents.Principal{ID: r.Agent.Id, DisplayName: r.Agent.DisplayName}
+		}
+		if r.ReviewerID != nil {
+			entry.ReviewerID = *r.ReviewerID
+		}
+		out = append(out, entry)
+	}
+	return out, nil
+}
+
+// Permissions answers the permissions the token holds on the repository (reviewer.API): reviewer.ErrNotFound when it
+// may not read it.
+func (c *API) Permissions(ctx context.Context, org, repo string) ([]string, error) {
+	resp, err := c.api.GetRepositoryWithResponse(ctx, org, repo, nil)
+	if err != nil {
+		return nil, fmt.Errorf("reading the repository: %w", err)
+	}
+	if resp.JSON200 == nil {
+		return nil, notFound(refused("reading the repository", resp.StatusCode(), resp.Body), resp.StatusCode())
+	}
+	return resp.JSON200.ViewerPermissions, nil
 }
 
 // File answers the file at path of the commit ref names (reviewer.API).
@@ -111,6 +161,73 @@ func (c *API) SubmitReview(ctx context.Context, org, repo, sha string, in code.R
 	return review(*resp.JSON201), nil
 }
 
+// BranchThreads answers every thread of the branch's chat, newest first, with its messages, a page at a time (reviewer.API).
+func (c *API) BranchThreads(ctx context.Context, org, repo, branch string) ([]chats.Thread, error) {
+	var out []chats.Thread
+	params := &ListChatThreadsParams{Limit: new(reviewsPage)}
+	for {
+		resp, err := c.api.ListChatThreadsWithResponse(ctx, org, repo, branch, params)
+		if err != nil {
+			return nil, fmt.Errorf("listing branch %s's threads: %w", branch, err)
+		}
+		if resp.JSON200 == nil {
+			return nil, notFound(refused("listing branch "+branch+"'s threads", resp.StatusCode(), resp.Body), resp.StatusCode())
+		}
+		for _, t := range resp.JSON200.Threads {
+			out = append(out, chatThread(t))
+		}
+		next := nextCursor(resp.HTTPResponse.Header.Get("Link"))
+		if next == "" {
+			return out, nil
+		}
+		params.Cursor = &next
+	}
+}
+
+// chatThread is t as the reviewer reads it: who started and resolved it, the lines it is about and its messages.
+func chatThread(t ChatThread) chats.Thread {
+	out := chats.Thread{ID: t.Id, Outdated: t.Outdated, ReviewID: t.ReviewID, StartedBy: chatPrincipal(t.StartedBy), CreatedAt: t.CreatedAt,
+		ResolvedAt: t.ResolvedAt, ResolvedBy: chatPrincipal(t.ResolvedBy), Version: t.Version}
+	if a := t.Anchor; a != nil {
+		out.Anchor = &chats.Anchor{SHA: a.Sha, Path: a.Path, StartLine: a.StartLine, EndLine: a.EndLine}
+	}
+	if p := t.Position; p != nil {
+		out.Position = &chats.Position{Side: code.Side(p.Side), SHA: p.Sha, Path: p.Path, StartLine: p.StartLine, EndLine: p.EndLine, Changed: p.Changed}
+	}
+	for _, m := range deref(t.Messages, nil) {
+		out.Messages = append(out.Messages, chats.Message{ID: m.Id, ThreadID: m.ThreadID, Body: m.Body, Author: chatPrincipal(m.Author),
+			CreatedAt: m.CreatedAt, DeletedAt: m.DeletedAt})
+	}
+	return out
+}
+
+// chatPrincipal is p as a chat names who started, posted or resolved; nil for none.
+func chatPrincipal(p *Principal) *chats.Principal {
+	if p == nil {
+		return nil
+	}
+	return &chats.Principal{ID: p.Id, DisplayName: p.DisplayName}
+}
+
+// Reply posts message id to one of the branch's threads as the token; posting it again changes nothing (reviewer.API).
+func (c *API) Reply(ctx context.Context, org, repo, branch string, thread, id uuid.UUID, body string) error {
+	return c.Post(ctx, org, harness.Chat{Repo: repo, Branch: branch}, thread, id, body, uuid.Nil)
+}
+
+// Resolve resolves one of the branch's threads as the token, or opens it again, whatever its version (reviewer.API).
+func (c *API) Resolve(ctx context.Context, org, repo, branch string, thread uuid.UUID, resolved bool) error {
+	what := "resolving thread " + thread.String()
+	resp, err := c.api.UpdateChatThreadWithApplicationMergePatchPlusJSONBodyWithResponse(ctx, org, repo, branch, thread,
+		&UpdateChatThreadParams{IfMatch: new("*")}, ChatThreadPatch{Resolved: resolved})
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if resp.JSON200 == nil {
+		return refused(what, resp.StatusCode(), resp.Body)
+	}
+	return nil
+}
+
 // notFound is err, or reviewer.ErrNotFound beside it for a 404.
 func notFound(err error, status int) error {
 	if status == http.StatusNotFound {
@@ -138,7 +255,8 @@ func nextCursor(link string) string {
 
 // review is r as the code service names it.
 func review(r Review) code.Review {
-	out := code.Review{ID: r.Id, SHA: r.Sha, State: code.ReviewState(r.State), Body: r.Body, ByPerson: r.ByPerson, SubmittedAt: r.SubmittedAt}
+	out := code.Review{ID: r.Id, SHA: r.Sha, State: code.ReviewState(r.State), Body: r.Body, ReviewerKind: auth.Kind(r.ReviewerKind),
+		SubmittedAt: r.SubmittedAt}
 	if r.Reviewer != nil {
 		out.Reviewer = &code.Principal{ID: r.Reviewer.Id, DisplayName: r.Reviewer.DisplayName}
 	}

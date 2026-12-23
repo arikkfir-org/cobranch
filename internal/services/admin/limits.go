@@ -46,8 +46,9 @@ func (o OrganizationLimits) Applies() limits.Limits {
 // Fingerprint changes whenever what the limits show does: the organization's own, or the installation's. The Admin
 // API's ETag is made of it.
 func (o OrganizationLimits) Fingerprint() string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%s|%d|%s|%s|%d|%d", o.ID, o.Own.Version, optional(o.Own.Repositories),
-		optional(o.Own.GitData), o.Installation.RepositoriesPerOrganization, o.Installation.GitDataPerOrganization))
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s|%d|%s|%s|%s|%d|%d|%d", o.ID, o.Own.Version, optional(o.Own.Repositories),
+		optional(o.Own.GitData), optional(o.Own.RunArtifacts), o.Installation.RepositoriesPerOrganization, o.Installation.GitDataPerOrganization,
+		o.Installation.RunArtifactsPerOrganization))
 	return hex.EncodeToString(sum[:12])
 }
 
@@ -70,6 +71,7 @@ type LimitChange struct {
 type OwnLimitsChange struct {
 	Repositories LimitChange
 	GitData      LimitChange
+	RunArtifacts LimitChange
 }
 
 // OrganizationLimits reads the limits of the organization slug names; it takes installation.manage.
@@ -107,7 +109,8 @@ func (s *Service) ChangeOrganizationLimits(ctx context.Context, v auth.User, slu
 		field  string
 		change LimitChange
 		to     **int64
-	}{{"repositories", change.Repositories, &next.Repositories}, {"gitData", change.GitData, &next.GitData}} {
+	}{{"repositories", change.Repositories, &next.Repositories}, {"gitData", change.GitData, &next.GitData},
+		{"runArtifacts", change.RunArtifacts, &next.RunArtifacts}} {
 		if !l.change.Set {
 			continue
 		}

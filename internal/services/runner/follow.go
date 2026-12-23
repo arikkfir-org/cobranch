@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -67,13 +68,20 @@ func (s *Service) follow(ctx context.Context, r Running, pod Pod, ok bool) error
 	case elapsed > timeout+lateSlack:
 		return s.end(ctx, r, pod, jobs.StateFailed, "timed out after "+timeout.String()+" without its pod running")
 	}
-	return nil
+	failed, changed := jobs.NextPodWait(pod.Wait, r.PodWait, s.now(), r.StartedAt.Add(timeout+lateSlack))
+	if !changed {
+		return nil
+	}
+	return wrapIf(s.store.KeepPodWait(ctx, r.ID, failed), "keeping what run "+r.ID.String()+"'s pod waits for")
 }
 
 // end keeps the run's pod's steps and logs, ends the run in state with reason unless it ended already, and removes its
-// pod.
+// pod. It settles the run's artifacts before it ends the run.
 func (s *Service) end(ctx context.Context, r Running, pod Pod, state jobs.State, reason string) error {
 	if err := s.keep(ctx, r.OrgID, r.RepoID, r.ID, pod, s.now()); err != nil {
+		return err
+	}
+	if err := s.keepArtifacts(ctx, r.RepoID, r.ID, state == jobs.StateSucceeded); err != nil {
 		return err
 	}
 	if _, err := s.store.Finish(ctx, r.ID, state, reason); err != nil {
@@ -85,11 +93,11 @@ func (s *Service) end(ctx context.Context, r Running, pod Pod, state jobs.State,
 	return nil
 }
 
-// keep keeps what the run's pod leaves once it goes: each of its containers' logs, in the archive, and then its steps
-// as they stand at the run's end, in the store. A step still running then, as in a pod that outlived its run's timeout
-// or whose run a member cancelled, is kept as stopped (stopped). A pod that vanished leaves neither. The steps come
-// last because keeping them tells the repository's publication check that what it read changed: a check that began
-// before then goes stale, and one that begins after finds the logs in the archive.
+// keep keeps what the run's pod leaves once it goes: each of its containers' logs, in the archive, which the scanner
+// then searches, and then its steps as they stand at the run's end, in the store. A step still running then, as in a
+// pod that outlived its run's timeout or whose run a member cancelled, is kept as stopped (stopped). A pod that vanished
+// leaves neither. The steps come last because keeping them tells the repository's publication check that what it read
+// changed: a check that began before then goes stale, and one that begins after finds the logs in the archive.
 func (s *Service) keep(ctx context.Context, orgID, repoID, runID uuid.UUID, pod Pod, end time.Time) error {
 	logs, err := s.cluster.Logs(ctx, orgID, runID, s.settings.LogLimit)
 	if err != nil {
@@ -98,6 +106,12 @@ func (s *Service) keep(ctx context.Context, orgID, repoID, runID uuid.UUID, pod 
 	for _, container := range sortedKeys(logs) {
 		if err := s.archive.Put(ctx, repoID, runID, container, logs[container]); err != nil {
 			return fmt.Errorf("keeping run %s's %s log: %w", runID, container, err)
+		}
+	}
+	if s.scanner != nil {
+		if err := s.scanner.Scan(ctx, orgID, repoID, runID, logs); err != nil {
+			// The logs are kept whether or not they could be searched, and the run ends as its pod did.
+			slog.ErrorContext(ctx, "Searching a run's logs for secrets failed", "run", runID, "error", err)
 		}
 	}
 	if len(pod.Steps) > 0 {
@@ -145,7 +159,7 @@ func (s *Service) Sweep(ctx context.Context) (err error) {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, s.settleArtifacts(ctx))...)
 }
 
 // sweep removes the organization's pods of runs that ended or are gone, keeping the ended ones' steps and logs. A

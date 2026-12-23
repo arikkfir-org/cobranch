@@ -1,7 +1,7 @@
 -- IssueByID finds an issue by its ID, as IssueByNumber answers it.
 -- name: IssueByID :one
-SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.kind AS assignee_kind,
-       c.display_name AS creator_name, r.slug AS repo_slug, r.name AS repo_name,
+SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+       c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
@@ -73,7 +73,7 @@ FROM branches b
     JOIN pushed ON pushed.name = b.name
     JOIN repositories r ON r.id = b.repo_id
     JOIN organizations o ON o.id = b.org_id
-WHERE b.repo_id = @repo_id AND b.archived_at IS NULL
+WHERE b.repo_id = @repo_id AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
   AND NOT EXISTS (SELECT 1 FROM branch_issues l WHERE l.branch_id = b.id)
 ORDER BY b.name;
 

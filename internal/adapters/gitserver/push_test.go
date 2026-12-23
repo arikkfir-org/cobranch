@@ -20,10 +20,19 @@ func (s *stack) websiteURL(base string, user uuid.UUID) string {
 	return s.url(base, s.token(user), "acme/website.git")
 }
 
+// bypassURL is Acme's website on the stack's server, as a token of Olivia's that holds repo.bypass reaches it: besides
+// the merge queue, only such a push moves main.
+func (s *stack) bypassURL() string { return s.bypassURLOn(s.base) }
+
+// bypassURLOn is bypassURL on the server at base.
+func (s *stack) bypassURLOn(base string) string {
+	return s.url(base, s.token(olivia, "repo.read", "repo.push", "repo.bypass"), "acme/website.git")
+}
+
 func TestCloneAndPush(t *testing.T) {
 	t.Parallel()
 	s := newStack(t)
-	dir := clone(t, s.websiteURL(s.base, olivia))
+	dir := clone(t, s.bypassURL())
 	first := commit(t, dir, "README.md", "# Website\n")
 	mustGit(t, dir, "push", "-q", "origin", "HEAD:refs/heads/main")
 
@@ -89,7 +98,7 @@ func checkCommit(t *testing.T, s *stack, sha string) {
 func TestTagsAndDeletes(t *testing.T) {
 	t.Parallel()
 	s := newStack(t)
-	dir := clone(t, s.websiteURL(s.base, olivia))
+	dir := clone(t, s.bypassURL())
 	head := commit(t, dir, "README.md", "# Website\n")
 	mustGit(t, dir, "push", "-q", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/feature")
 	mustGit(t, dir, "tag", "-a", "v1", "-m", "The first")
@@ -115,7 +124,7 @@ func TestRefusedPushes(t *testing.T) {
 	moved := func(ctx context.Context, push git.Push, next git.Store) error {
 		// Another push moves main first, as one that commits between this push's snapshot and its record would.
 		if err := next.Record(ctx, git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: push.RepoID, PusherID: olivia, Transport: git.TransportHTTPS,
-			Updates: []git.RefUpdate{{Name: "refs/heads/main", Old: push.Updates[0].Old, New: strings.Repeat("a", 40)}}, ReceivedAt: time.Now()}); err != nil {
+			Updates: []git.RefUpdate{{Name: "refs/heads/main", Old: push.Updates[0].Old, New: strings.Repeat("a", 40)}}, ReceivedAt: time.Now(), Bypass: true}); err != nil {
 			return fmt.Errorf("moving main first: %w", err)
 		}
 		return next.Record(ctx, push)
@@ -138,7 +147,7 @@ func TestRefusedPushes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s := newStack(t)
-			dir := clone(t, s.websiteURL(s.base, olivia))
+			dir := clone(t, s.bypassURL())
 			commit(t, dir, "README.md", "# Website\n")
 			mustGit(t, dir, "push", "-q", "origin", "HEAD:refs/heads/main")
 			commit(t, dir, "index.html", "<h1>Acme</h1>\n")
@@ -167,7 +176,7 @@ func TestLostAnswer(t *testing.T) {
 		}
 		return errors.New("the push committed, and the answer is lost on the way") // as a connection that drops at COMMIT
 	}
-	dir := clone(t, s.websiteURL(s.base, olivia))
+	dir := clone(t, s.bypassURL())
 	commit(t, dir, "README.md", "# Website\n")
 	mustGit(t, dir, "push", "-q", "origin", "HEAD:refs/heads/main")
 	if got := calls.Load(); got != 2 {
@@ -181,10 +190,10 @@ func TestLostAnswer(t *testing.T) {
 func TestConcurrentPushes(t *testing.T) {
 	t.Parallel()
 	s := newStack(t)
-	base := clone(t, s.websiteURL(s.base, olivia))
+	base := clone(t, s.bypassURL())
 	commit(t, base, "README.md", "# Website\n")
 	mustGit(t, base, "push", "-q", "origin", "HEAD:refs/heads/main")
-	clones := []string{clone(t, s.websiteURL(s.base, olivia)), clone(t, s.websiteURL(s.base, olivia))}
+	clones := []string{clone(t, s.bypassURL()), clone(t, s.bypassURL())}
 	pushAll := func(ref func(i int) string) []error {
 		errs := make([]error, len(clones))
 		var wg sync.WaitGroup
@@ -222,7 +231,7 @@ func TestConcurrentPushes(t *testing.T) {
 func TestPushAgain(t *testing.T) {
 	t.Parallel()
 	s := newStack(t)
-	dir := clone(t, s.websiteURL(s.base, olivia))
+	dir := clone(t, s.bypassURL())
 	commit(t, dir, "README.md", "# Website\n")
 	mustGit(t, dir, "push", "-q", "origin", "HEAD:refs/heads/main")
 	feature := commit(t, dir, "index.html", "<h1>Acme</h1>\n")

@@ -1,5 +1,5 @@
 -- A mirror on a public remote publishes its repository, so it waits for a clean publication check of it
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md, "Who asks for one"):
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.mdx, "Who asks for one"):
 -- the mirror worker claims a public mirror only while its repository's newest check is clean. It follows the newest,
 -- so a check that failed, or found more than it records, gives way to the next one someone starts.
 -- +goose Up

@@ -12,7 +12,7 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 )
 
-// The AI reviewer's task for a branch's head, an agent task of kind review. Its review, once it submits one, is among the head's.
+// Deprecated with Branch.aiReview, which is always null: the built-in reviewer's task for a branch's head.
 type AIReview struct {
 	// The task's number among its organization's tasks.
 	TaskNumber int           `json:"taskNumber"`
@@ -68,6 +68,8 @@ type Activity struct {
 	At    time.Time    `json:"at"`
 	Kind  ActivityKind `json:"kind"`
 	Actor *Actor       `json:"actor"`
+	// The app the actor did it through, if they let one act as them; null for none.
+	App *App `json:"app,omitempty"`
 	// The repository's slug.
 	Repository string `json:"repository"`
 	// A push's refs, each with the object it was at and the one it is at; all zeros for none.
@@ -87,12 +89,15 @@ type Activity struct {
 	Mirror   *ActivityMirror   `json:"mirror,omitempty"`
 }
 
-// A delivery that ended: its number, what it did, the branch of its environment and how it ended, succeeded or failed.
+// A delivery that ended: its number, what it did, the branch of its environment or the tag it delivered, and how it ended, succeeded or failed.
 type ActivityDelivery struct {
-	Number            int           `json:"number"`
-	Kind              DeliveryKind  `json:"kind"`
-	EnvironmentBranch string        `json:"environmentBranch"`
-	State             DeliveryState `json:"state"`
+	Number int          `json:"number"`
+	Kind   DeliveryKind `json:"kind"`
+	// The branch of the environment it delivered to; null for a delivery of a tag.
+	EnvironmentBranch *string `json:"environmentBranch,omitempty"`
+	// The tag it delivered, for an environment that delivers tags; null otherwise. A delivery has exactly one of environmentBranch and tag.
+	Tag   *string       `json:"tag,omitempty"`
+	State DeliveryState `json:"state"`
 }
 
 // What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and how the sync that found them ended, or why it began to fail.
@@ -116,6 +121,8 @@ type ActivityPage struct {
 type Actor struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 	// The principal's kind, such as user, agent, job, api_key or target; empty once it is gone.
 	Kind string `json:"kind"`
 }
@@ -123,9 +130,11 @@ type Actor struct {
 // One of an organization's agents, a principal it owns that takes tasks, with the roles it holds.
 type Agent struct {
 	// Its principal's ID.
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// The username that names it installation-wide, a repository's agent's being its name in main's /cobranch.yaml; null for a repository's agent whose name another person or agent held first, which doesn't resolve until the file renames it, and for a retired one.
+	Username    *string `json:"username,omitempty"`
+	Description string  `json:"description"`
 	// The standing instructions, in Markdown, that every task of it starts from.
 	Instructions string `json:"instructions"`
 	// Whether Cobranch made it for the organization; it is never deleted.
@@ -183,6 +192,8 @@ type AgentGrantInput struct {
 type AgentInput struct {
 	// 1 to 100 characters, unique in any case among the organization's own agents; a repository's agent may share it.
 	Name string `json:"name"`
+	// 1 to 39 letters, digits and single hyphens, starting and ending with a letter or digit, compared in lower case, which no other person or agent holds (CONFLICT, username.taken) and isn't reserved. Left out, it is the name shaped to fit, or that after the organization's slug when taken, numbered when that is taken too.
+	Username *string `json:"username,omitempty"`
 	// At most 1000 characters.
 	Description *string `json:"description,omitempty"`
 	// At most 20000 characters of Markdown.
@@ -193,7 +204,9 @@ type AgentInput struct {
 
 // What changes about an agent; a field left out keeps its value.
 type AgentPatch struct {
-	Name         *string `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
+	// As a new agent's, which no other person or agent holds (CONFLICT, username.taken); the old one is free at once.
+	Username     *string `json:"username,omitempty"`
 	Description  *string `json:"description,omitempty"`
 	Instructions *string `json:"instructions,omitempty"`
 	// The most a task of it may spend, in US dollars such as 2.00, at most 1000000 (BAD_USER_INPUT, agent.cap_invalid); null for none.
@@ -262,6 +275,14 @@ type AnnotationInput struct {
 	Summary string `json:"summary"`
 	// Where its details are, an absolute http or https URL of at most 2048 bytes; none when empty.
 	Link string `json:"link"`
+}
+
+// An app a person let act as them through OAuth, as its client document names it.
+type App struct {
+	// The URL of the app's client document, which is its client ID.
+	ID string `json:"id"`
+	// The name its client document gave it.
+	Name string `json:"name"`
 }
 
 // When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait that is null is never. A branch an agent task works on waits for the task.
@@ -342,9 +363,11 @@ type ArtifactAccess struct {
 type ArtifactGrant struct {
 	PrincipalID string `json:"principalID"`
 	// user, api_key or agent.
-	Kind        string       `json:"kind"`
-	DisplayName string       `json:"displayName"`
-	Role        ArtifactRole `json:"role"`
+	Kind        string `json:"kind"`
+	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string      `json:"username,omitempty"`
+	Role     ArtifactRole `json:"role"`
 }
 
 // The fields of an artifact a change sets; those it leaves out stay as they are.
@@ -361,6 +384,8 @@ type ArtifactPatch struct {
 type ArtifactPrincipal struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // The repository an artifact is attached to.
@@ -400,6 +425,36 @@ type AttentionBranch struct {
 	Need       AttentionNeed `json:"need"`
 }
 
+// A branch's auto-merge while it is on: the branch joins main's merge queue the moment it is READY, and the queue merges it for its holder.
+type AutoMerge struct {
+	// Who turned it on, or took it over, whose merge it makes.
+	Holder *PrincipalRef `json:"holder"`
+	// How it merges; null for a merge commit, the only way the merge queue merges.
+	Method *MergeMethod `json:"method,omitempty"`
+	// When its holder turned it on, or took it over.
+	Since time.Time `json:"since"`
+	// Names it as it is now; enableAutoMerge and disableAutoMerge name it in expectedVersion. Versions never repeat, across an auto-merge turned off and on again.
+	Version int `json:"version"`
+	// The branch's place in its base's merge queue, while the base requires one and the branch stands READY; null otherwise.
+	Queue *QueuePlace `json:"queue,omitempty"`
+}
+
+// Why and when a branch's auto-merge last went off, until someone turns it on again.
+type AutoMergeEnded struct {
+	Reason AutoMergeEndedReason `json:"reason"`
+	At     time.Time            `json:"at"`
+	// Who stopped it: who turned it off, pushed, merged or archived it, or the holder whose merge it couldn't make; null once they are gone.
+	By *PrincipalRef `json:"by,omitempty"`
+	// The head the merge took in, the push moved the branch to, or the merge was refused or archived at; null otherwise.
+	Head *string `json:"head,omitempty"`
+	// The refusal, why the holder could not merge, or why the merge queue ejected the branch; null otherwise.
+	Message *string `json:"message,omitempty"`
+	// The merge queue's candidate of the branch that landed or was ejected; null when the queue built none, such as for a conflict.
+	Candidate *EndedCandidate `json:"candidate,omitempty"`
+	// The annotation that failed on the candidate, for an ejection it caused; null otherwise.
+	Annotation *string `json:"annotation,omitempty"`
+}
+
 // Which commit last changed each line of a file at a commit.
 type Blame struct {
 	// The commit the ref resolved to.
@@ -425,19 +480,37 @@ type BlameRange struct {
 // One of a branch's merge requirements and how it stands.
 type BranchCheck struct {
 	Kind BranchCheckKind `json:"kind"`
-	// The required annotation's name, for ANNOTATION; the reviewer's display name, for CHANGES_REQUESTED; null otherwise.
+	// The required annotation's name, for ANNOTATION; the username, as required, for REVIEWER; the reviewer's display name, for CHANGES_REQUESTED; null otherwise.
 	Name *string `json:"name,omitempty"`
+	// For REVIEWER, the person or agent who holds the username; null when nobody does, when an agent of another organization does, and otherwise.
+	PrincipalID *string `json:"principalID,omitempty"`
+	// For REVIEWER, the kind of principalID: user for a person, agent for an agent; null with it.
+	ReviewerKind *string `json:"reviewerKind,omitempty"`
+	// For REVIEWER, principalID again when it is an agent's; null for a person, and otherwise.
+	AgentID *string `json:"agentID,omitempty"`
 	// The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION.
 	Status *AnnotationStatus `json:"status,omitempty"`
-	// For LINEAR_HISTORY, the merges among its commits to merge; for APPROVALS, the approvals that count; for UP_TO_DATE, the commits of its base it lacks; null otherwise.
+	// For APPROVALS, the approvals that count; for THREADS, the review comments' threads that are open; null otherwise.
 	Count *int `json:"count,omitempty"`
 	// For APPROVALS, how many the base requires; null otherwise.
 	Required *int `json:"required,omitempty"`
-	// For AI, how the AI reviewer's approval stands; null otherwise.
+	// For REVIEWER, how the person's or agent's approval stands; for APPROVALS that fall short, the state of an open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise.
+	ReviewerState *ReviewerState `json:"reviewerState,omitempty"`
+	// Always null.
 	AiState *AICheckState `json:"aiState,omitempty"`
-	// For AI, why its review task for the head failed or was cancelled; null otherwise.
+	// For REVIEWER, why they can't approve the head (CANNOT_APPROVE), or why the agent's review task for the head failed or was cancelled; null otherwise.
 	Reason *string `json:"reason,omitempty"`
 	Met    bool    `json:"met"`
+}
+
+// What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown.
+type BranchDescription struct {
+	// The description as written, in Markdown; empty for none.
+	Description string `json:"description"`
+	// The description rendered and sanitized, its relative links leading to the branch's files; empty for none.
+	DescriptionHTML string `json:"descriptionHTML"`
+	// Counts its changes, 0 for a branch never described; describeBranch names it in expectedVersion.
+	Version int `json:"version"`
 }
 
 // The issue a branch works on, and how the branch was linked to it.
@@ -454,6 +527,13 @@ type BranchMerge struct {
 	By *PrincipalRef `json:"by,omitempty"`
 	// When Cobranch recorded the push.
 	At time.Time `json:"at"`
+}
+
+// The merge queue's candidate that a run or an environment on its hidden branch is of. Cobranch keeps it after the hidden branch is gone.
+type CandidateRef struct {
+	Number int `json:"number"`
+	// The name of the queued branch the candidate tests.
+	Branch string `json:"branch"`
 }
 
 // Lines startLine to endLine of the file at path of a commit, where a thread points; it stays there when the branch moves on.
@@ -491,6 +571,8 @@ type ChatArtifact struct {
 type ChatMessage struct {
 	ID       string `json:"id"`
 	ThreadID string `json:"threadID"`
+	// Where the Console opens it, to link it: the page of its chat, a branch's on Files changed for a comment on lines, then #message- and its ID. Under the installation's Console URL, or a path from the root of the Console's host when it names none.
+	URL string `json:"url"`
 	// Its Markdown; empty once it is deleted.
 	Body string `json:"body"`
 	// Its body rendered as GitHub-flavoured Markdown, sanitized as a README is, its relative links leading to the branch's files; empty once it is deleted, or where the installation renders no Markdown.
@@ -516,6 +598,8 @@ type ChatMessage struct {
 	AskedAgent *PrincipalRef `json:"askedAgent,omitempty"`
 	// The artifact it names, which the conversation draws as a card that opens it; null for none, and once the artifact is deleted.
 	Artifact *ChatArtifact `json:"artifact,omitempty"`
+	// The review that sent it as its reply to the thread; null for a message posted on its own, for a review's comment, whose thread carries the review instead, and once the review is gone.
+	ReviewID *string `json:"reviewID,omitempty"`
 	// Counts its changes from 1: an edit or a deletion names it as expectedVersion to refuse one made meanwhile.
 	Version int `json:"version"`
 }
@@ -542,6 +626,20 @@ type ChatPage struct {
 	UpdatesCursor string `json:"updatesCursor"`
 }
 
+// Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, to the file's new path when it was renamed, to where a change moved them within the file, and, once rewritten, to the lines that took their place.
+type ChatPosition struct {
+	Side DiffSide `json:"side"`
+	// The commit at that end, by its full name.
+	Sha string `json:"sha"`
+	// The file's path there, from the repository's root.
+	Path      string `json:"path"`
+	StartLine int    `json:"startLine"`
+	// The last line, at or after startLine.
+	EndLine int `json:"endLine"`
+	// Whether the lines were rewritten since the anchor's commit, so that these are the lines that took their place; false for lines that are as they were, but for the space around their text, wherever they are now.
+	Changed bool `json:"changed"`
+}
+
 // One of a branch's chat threads.
 type ChatThread struct {
 	ID string `json:"id"`
@@ -549,6 +647,8 @@ type ChatThread struct {
 	Anchor *ChatAnchor `json:"anchor,omitempty"`
 	// Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit the review reviewed, whose diff it may anchor at its base; false without an anchor.
 	Outdated bool `json:"outdated"`
+	// Where its anchor's lines are in the branch's diff now, or, once rewritten, the lines that took their place; null once the branch shows neither, the lines removed since the anchor's commit with nothing in their place or in a commit the repository lost, on the default branch, which has no diff, and without an anchor.
+	Position *ChatPosition `json:"position,omitempty"`
 	// The review the thread is a comment of, which opened it; null for a thread started in the chat, and once its review is gone.
 	ReviewID *string `json:"reviewID,omitempty"`
 	// Who started it; null once they are gone.
@@ -628,6 +728,24 @@ type CommitPage struct {
 	Total *int `json:"total,omitempty"`
 }
 
+// An app a person let act as them through OAuth: what it may do, where, when they approved it and when it last acted.
+type ConnectedApp struct {
+	// The person's grant to the app.
+	ID  string `json:"id"`
+	App *App   `json:"app"`
+	// Where the app has the person sent back after they approve it; a loopback address for an app on their own computer.
+	RedirectURI string             `json:"redirectURI"`
+	Access      ConnectedAppAccess `json:"access"`
+	// The organizations the app acts in, when the person picked them; null for every organization of theirs. An organization's list names only that organization.
+	OrganizationIDs []string `json:"organizationIDs,omitempty"`
+	// The person who let the app in; null in their own list.
+	Person *Actor `json:"person,omitempty"`
+	// When the person approved the app.
+	CreatedAt time.Time `json:"createdAt"`
+	// When the app last acted, to within a minute; null until it first does.
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+}
+
 // Which of the viewer's own conversations a change or a subscription names: the one about the organization, about one of its repositories, or with one of its agents; naming both a repository and an agent is refused (BAD_USER_INPUT, conversation.invalid).
 type ConversationScope struct {
 	OrganizationID string `json:"organizationID"`
@@ -662,9 +780,11 @@ type Delivery struct {
 	EnvironmentID string `json:"environmentID"`
 	// Its environment's target's name.
 	Target string `json:"target"`
-	// Its environment's branch.
-	Branch string       `json:"branch"`
-	Kind   DeliveryKind `json:"kind"`
+	// Its environment's branch; null for a delivery of a tag.
+	Branch *string `json:"branch,omitempty"`
+	// The tag it delivers, for an environment that delivers tags; null for a branch's delivery. A delivery has exactly one of branch and tag.
+	Tag  *string      `json:"tag,omitempty"`
+	Kind DeliveryKind `json:"kind"`
 	// The commit it delivers; null for a teardown.
 	Sha *string `json:"sha,omitempty"`
 	// The first line of that commit's message; empty for a teardown, and to a visitor while no live branch or tag reaches the commit.
@@ -673,8 +793,12 @@ type Delivery struct {
 	// The push that queued it; null for any other.
 	Push  *string       `json:"push,omitempty"`
 	State DeliveryState `json:"state"`
-	// Why it waits, failed or was cancelled; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
+	// Why it waits, failed or was cancelled; while it renders, what its roots are doing where that isn't rendering, such as publishing files or copying images; and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
 	Reason string `json:"reason"`
+	// Its start, which the controller tried and failed, and tries again, while the delivery is queued; null without one, once it starts, and to a visitor.
+	StartProblem *StartProblem `json:"startProblem,omitempty"`
+	// Whether it observes its roots and applies nothing, as its environment's dry mode had it when it started.
+	DryRun bool `json:"dryRun"`
 	// Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited.
 	StartedBy *PrincipalRef `json:"startedBy,omitempty"`
 	QueuedAt  time.Time     `json:"queuedAt"`
@@ -684,6 +808,41 @@ type Delivery struct {
 	Version int `json:"version"`
 }
 
+// The log of one container of a delivery's root's pod, with the values the delivery masks hidden and the escape sequences a terminal reads as the command wrote them.
+type DeliveryLog struct {
+	// The root's name.
+	Root      string `json:"root"`
+	Container string `json:"container"`
+	// The log, its bytes that aren't UTF-8 replaced.
+	Text string `json:"text"`
+	// Whether it was read from the running pod, and grows until the root ends.
+	Live bool `json:"live"`
+}
+
+// One event of a delivery's stream (Subscription.deliveryLog).
+type DeliveryLogEvent struct {
+	Kind DeliveryLogEventKind `json:"kind"`
+	// The delivery as it stands, in STATE, or as it ended, in END.
+	Delivery *Delivery `json:"delivery,omitempty"`
+	// The delivery's roots, in ROOTS.
+	Roots []*DeliveryRoot `json:"roots,omitempty"`
+	// New lines of one log of one of the delivery's roots, in LINES.
+	Lines *DeliveryLogLines `json:"lines,omitempty"`
+	// In LINES: the lines sent of each log, this event's included, such as network/cobranch-checkout:14,network/terraform:120.
+	Cursor *string `json:"cursor,omitempty"`
+}
+
+// New lines of one log of a delivery's root, with the values the delivery masks hidden.
+type DeliveryLogLines struct {
+	// The root's name.
+	Root      string `json:"root"`
+	Container string `json:"container"`
+	// The number of the first of lines in the log, counted from 1.
+	FromLine int `json:"fromLine"`
+	// The new lines, each whole and without its newline, their bytes that aren't UTF-8 replaced.
+	Lines []string `json:"lines"`
+}
+
 // A page of an environment's deliveries, newest first.
 type DeliveryPage struct {
 	Deliveries []*Delivery `json:"deliveries"`
@@ -691,11 +850,68 @@ type DeliveryPage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
+// One of the roots a delivery runs, each in a pod of its own: a root of its commit's /cobranch.yaml; or, after them, a root of the environment's that the delivery didn't run but pruned the objects of, as its commit dropped it or its render no longer holds it, a KUBERNETES root that SUCCEEDED without starting.
+type DeliveryRoot struct {
+	// Its name in /cobranch.yaml; * for the one root of a delivery to a target that lists none.
+	Name string           `json:"name"`
+	Kind DeliveryRootKind `json:"kind"`
+	// The names of the roots that must succeed before it starts.
+	DependsOn []string          `json:"dependsOn"`
+	State     DeliveryRootState `json:"state"`
+	// Why it failed or was skipped, or what it waits for; empty otherwise.
+	Reason string `json:"reason"`
+	// Its start, which the controller tried and failed, and tries again, while the root waits, or its pod, which the cluster hasn't started, while it runs; null without one.
+	StartProblem *StartProblem `json:"startProblem,omitempty"`
+	StartedAt    *time.Time    `json:"startedAt,omitempty"`
+	EndedAt      *time.Time    `json:"endedAt,omitempty"`
+	// A Helm root's release; null for another root.
+	Release *DeliveryRootRelease `json:"release,omitempty"`
+	// The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last, or those a Helm root's uninstall, or a teardown's Kubernetes root, deleted; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing.
+	Objects []*DeliveryRootObject `json:"objects"`
+}
+
+// An object one of a delivery's roots touched, and what its apply did to it.
+type DeliveryRootObject struct {
+	// Its API group; empty for the core group.
+	Group   string `json:"group"`
+	Version string `json:"version"`
+	Kind    string `json:"kind"`
+	// Its namespace; empty for an object of the cluster's.
+	Namespace string               `json:"namespace"`
+	Name      string               `json:"name"`
+	Action    DeliveryObjectAction `json:"action"`
+}
+
+// The Helm release a Helm root installs, upgrades or uninstalls, with what its pod reported of it once Helm was done. Before its pod reports, and when it ended without reporting, it has only its name, namespace and uninstalled.
+type DeliveryRootRelease struct {
+	Name string `json:"name"`
+	// The namespace Helm keeps it in.
+	Namespace string `json:"namespace"`
+	// Whether the delivery uninstalls it, as its commit no longer declares the root.
+	Uninstalled bool `json:"uninstalled"`
+	// The revision Helm reached, or for an uninstall or a dry run the one it was at; null when there is none.
+	Revision *int `json:"revision,omitempty"`
+	// Helm's status of that revision, such as deployed, failed or uninstalled.
+	Status *string `json:"status,omitempty"`
+	// The name of the chart that revision was made from.
+	Chart *string `json:"chart,omitempty"`
+	// The version of that chart.
+	ChartVersion *string `json:"chartVersion,omitempty"`
+	// What Helm rendered from that chart's NOTES.txt for the revision, as Helm stores it with the revision; null when empty.
+	Notes *string `json:"notes,omitempty"`
+	// What a dry run found an install, upgrade or uninstall would change; empty when nothing.
+	Changes []string `json:"changes"`
+}
+
 // A target the default branch's /cobranch.yaml declares under delivery. Its namespace and url keep their variables.
 type DeliveryTarget struct {
 	Name string `json:"name"`
-	// The branch patterns it delivers.
+	// The branch patterns it delivers; empty for a target that delivers tags.
 	Branches []string `json:"branches"`
+	// The tag patterns it delivers, to its one environment; empty for a target that delivers branches.
+	Tags []string `json:"tags"`
+	// The branch that must reach a tag's commit for the target to deliver the tag; null when any tag's commit is delivered.
+	ReachableFrom *string `json:"reachableFrom,omitempty"`
 	// The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private.
 	ClusterSecretID *string `json:"clusterSecretID,omitempty"`
 	// The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise.
@@ -756,6 +972,13 @@ type Email struct {
 	Verified bool   `json:"verified"`
 }
 
+// A merge queue's candidate whose test ended.
+type EndedCandidate struct {
+	Number int `json:"number"`
+	// The candidate's merge commit.
+	Commit string `json:"commit"`
+}
+
 // The latest commit that changed one of a directory's entries.
 type EntryCommit struct {
 	// The entry's name.
@@ -768,8 +991,10 @@ type Environment struct {
 	ID string `json:"id"`
 	// The target's principal, named as the target.
 	Target *PrincipalRef `json:"target"`
-	// The branch's short name.
-	Branch string `json:"branch"`
+	// The branch's short name; null for an environment that delivers tags, which has no branch.
+	Branch *string `json:"branch,omitempty"`
+	// The tag an environment that delivers tags was last given, which its next delivery runs; null for a branch's environment. An environment has exactly one of branch and tag.
+	Tag *string `json:"tag,omitempty"`
 	// The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private.
 	ClusterSecretID *string `json:"clusterSecretID,omitempty"`
 	// The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise.
@@ -777,18 +1002,32 @@ type Environment struct {
 	Namespace   string  `json:"namespace"`
 	// Where it answers, its target's url in the default branch's /cobranch.yaml with its variables expanded; null when the target has none.
 	URL *string `json:"url,omitempty"`
-	// The roots its branch's head renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned.
+	// The roots its branch's head, or the commit of its tag, renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned.
 	Renders []*Render `json:"renders"`
 	// What it holds, in the order its last apply applied it, each with its health as last read.
 	Objects []*EnvironmentObject `json:"objects"`
+	// The Helm releases it holds, by namespace and name, each as the delivery that last installed or upgraded it recorded it; empty to a visitor, since a chart's notes may print what its values hold.
+	Releases []*EnvironmentRelease `json:"releases"`
 	// The commit of its last successful delivery; null before one.
 	Revision *string `json:"revision,omitempty"`
 	// When a delivery last succeeded; null before one.
-	SyncedAt *time.Time        `json:"syncedAt,omitempty"`
-	Sync     EnvironmentSync   `json:"sync"`
-	Health   EnvironmentHealth `json:"health"`
+	SyncedAt *time.Time      `json:"syncedAt,omitempty"`
+	Sync     EnvironmentSync `json:"sync"`
+	// Where its reconciliation stands.
+	State EnvironmentState `json:"state"`
+	// Why its last delivery failed, while it is in drift after a failure or in error; null otherwise, and to a visitor.
+	FailureReason *string `json:"failureReason,omitempty"`
+	// When the controller tries its failed delivery again; null unless one waits for its next try.
+	RetryAt *time.Time `json:"retryAt,omitempty"`
+	// When the controller last compared its cluster with its render, or delivered to it; null before either.
+	ObservedAt *time.Time        `json:"observedAt,omitempty"`
+	Health     EnvironmentHealth `json:"health"`
 	// A paused environment takes no delivery until resumed.
 	Paused bool `json:"paused"`
+	// Whether it is in dry mode, as its target's dryRun in the default branch's /cobranch.yaml last had it: its deliveries observe its roots and apply nothing.
+	DryRun bool `json:"dryRun"`
+	// The merge queue's candidate it delivers; null for any other environment.
+	Candidate *CandidateRef `json:"candidate,omitempty"`
 	// Its newest delivery; null before one.
 	LatestDelivery *Delivery `json:"latestDelivery,omitempty"`
 	// A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100.
@@ -817,6 +1056,29 @@ type EnvironmentObject struct {
 	// When its cluster created it; null before a health read found it.
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 	// The number of the delivery whose apply recorded it; null once that delivery is gone.
+	Delivery *int `json:"delivery,omitempty"`
+	// The name of the root whose apply last held it, * for the one root of a delivery to a target that lists none; null for one applied before roots applied apart.
+	Root *string `json:"root,omitempty"`
+}
+
+// A Helm release an environment holds, as the delivery that last installed or upgraded it recorded it.
+type EnvironmentRelease struct {
+	Name string `json:"name"`
+	// The namespace Helm keeps it in.
+	Namespace string `json:"namespace"`
+	// The root of /cobranch.yaml that delivers it.
+	Root string `json:"root"`
+	// The revision the delivery made or found deployed.
+	Revision int `json:"revision"`
+	// Helm's status of that revision, such as deployed; empty for a release recorded before deliveries reported it.
+	Status string `json:"status"`
+	// The name of the chart that revision was made from; null for a release recorded before deliveries reported it.
+	Chart *string `json:"chart,omitempty"`
+	// The version of that chart.
+	ChartVersion *string `json:"chartVersion,omitempty"`
+	// What Helm rendered from that chart's NOTES.txt for the revision; null when empty.
+	Notes *string `json:"notes,omitempty"`
+	// The number of the delivery that recorded it; null once that delivery is gone.
 	Delivery *int `json:"delivery,omitempty"`
 }
 
@@ -875,6 +1137,8 @@ type Grantee struct {
 	// user, api_key, job or agent.
 	Kind        string `json:"kind"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // The installation's home as a viewer sees it. Each group is ordered by latest push, newest first, those never pushed to last, then by organization slug and repository slug.
@@ -1023,7 +1287,9 @@ type IssueEvent struct {
 	Kind string `json:"kind"`
 	// Who did it; null once they are gone.
 	Actor *IssuePrincipal `json:"actor,omitempty"`
-	At    time.Time       `json:"at"`
+	// The app the actor did it through, if they let one act as them; null for none.
+	App *App      `json:"app,omitempty"`
+	At  time.Time `json:"at"`
 	// The fields an issue.changed changed.
 	Changes []*IssueChange `json:"changes"`
 	// The branch an issue.branch_linked or issue.branch_unlinked names; null for the other kinds.
@@ -1123,6 +1389,8 @@ type IssuePatch struct {
 type IssuePrincipal struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // The repository an issue is about.
@@ -1166,21 +1434,70 @@ type Job struct {
 	Timeout *string `json:"timeout,omitempty"`
 	// Whether a run's pod fetches its commit into /workspace first.
 	Checkout bool `json:"checkout"`
+	// The directories a run keeps as run artifacts, for a pod or a script.
+	Artifacts []*JobArtifact `json:"artifacts"`
+	// The run artifacts of the file's other jobs a run takes, for a pod or a script.
+	Takes []*JobTakenArtifact `json:"takes"`
+	// The clouds a run finds itself signed in to, for a pod or a script; null for none.
+	Cloud *JobCloud `json:"cloud,omitempty"`
 	// The queue of the repository its runs wait their turn in, one run of the queue at a time; null for a job whose newer run supersedes its older.
 	Queue *string `json:"queue,omitempty"`
 }
 
+// A directory a job's run keeps as one archive, a run artifact.
+type JobArtifact struct {
+	// Its name, one among its repository's jobs' artifacts.
+	Name string `json:"name"`
+	// The directory, an absolute path, where the run's pod mounts an empty volume, or a directory of the workspace, kept as the run leaves it.
+	Source string `json:"source"`
+	// The volume's size, or the most the archive of a directory of the workspace may be; null for the installation's default.
+	SizeBytes *int64 `json:"sizeBytes,omitempty"`
+	// Whether it is kept when the run fails too.
+	SaveOnFailures bool `json:"saveOnFailures"`
+	// How long it is kept, such as 72h0m0s; null for the installation's default.
+	Retention *string `json:"retention,omitempty"`
+	// Whether the run fails when it can't be kept, its directory empty or its upload failed.
+	Required bool `json:"required"`
+}
+
+// The clouds a job's runs find themselves signed in to: Cobranch keeps one of the run's ID tokens fresh in its pod, with the cloud's own credential file.
+type JobCloud struct {
+	Google *JobGoogleCloud `json:"google,omitempty"`
+}
+
+// The Google Cloud identity a job's runs take, with no key.
+type JobGoogleCloud struct {
+	// The workload identity pool provider that trusts the installation's ID tokens, by its resource name.
+	Provider string `json:"provider"`
+	// The email of the service account the runs act as; null to act as the federated identity.
+	ServiceAccount *string `json:"serviceAccount,omitempty"`
+}
+
+// A run artifact a job's run takes: the run waits for the latest run of the job that keeps it at the same commit.
+type JobTakenArtifact struct {
+	// The artifact's name.
+	Name string `json:"name"`
+	// The job that keeps it.
+	Job string `json:"job"`
+	// The directory, an absolute path, where the run's pod mounts a volume that holds its files.
+	Target string `json:"target"`
+	// Whether the run fails when no run kept it; otherwise it starts with an empty directory.
+	Required bool `json:"required"`
+}
+
 // A user's request to join an organization, waiting for one of its member managers.
 type JoinRequest struct {
-	ID               string    `json:"id"`
-	OrganizationID   string    `json:"organizationID"`
-	OrganizationSlug string    `json:"organizationSlug"`
-	OrganizationName string    `json:"organizationName"`
-	UserID           string    `json:"userID"`
-	UserName         string    `json:"userName"`
-	Note             string    `json:"note"`
-	CreatedAt        time.Time `json:"createdAt"`
-	ExpiresAt        time.Time `json:"expiresAt"`
+	ID               string `json:"id"`
+	OrganizationID   string `json:"organizationID"`
+	OrganizationSlug string `json:"organizationSlug"`
+	OrganizationName string `json:"organizationName"`
+	UserID           string `json:"userID"`
+	UserName         string `json:"userName"`
+	// The requester's username; null for one who holds none.
+	UserUsername *string   `json:"userUsername,omitempty"`
+	Note         string    `json:"note"`
+	CreatedAt    time.Time `json:"createdAt"`
+	ExpiresAt    time.Time `json:"expiresAt"`
 }
 
 // One of an organization's labels, which its issues carry.
@@ -1214,30 +1531,113 @@ type LabelPatch struct {
 	Description *string     `json:"description,omitempty"`
 }
 
+// What looks like a secret in the log kept of a run of a public repository, and where: never the value. Cobranch searches each run's logs as it keeps them, once the run ended.
+type LogFinding struct {
+	ID    string `json:"id"`
+	RunID string `json:"runID"`
+	// The run's number in its repository.
+	RunNumber int `json:"runNumber"`
+	// The container of the run's pod whose log holds it, such as main or cobranch-checkout.
+	Container string                 `json:"container"`
+	Kind      PublicationFindingKind `json:"kind"`
+	// The rule whose pattern matched, such as private-key, for a PATTERN.
+	Rule *string `json:"rule,omitempty"`
+	// The stored secret whose value it is, for a SECRET; null once that secret is deleted.
+	SecretID *string `json:"secretID,omitempty"`
+	// The stored secret's name, as it is now or as it was found once the secret is gone, for a SECRET.
+	SecretName *string `json:"secretName,omitempty"`
+	// The line of the log that holds its first match, from 1.
+	Line int `json:"line"`
+	// What a person decided of it: FIXED, the secret was rotated, or DISMISSED, it is no secret; null while nobody has.
+	Decision *PublicationFindingDecision `json:"decision,omitempty"`
+	// Why they decided it, in their words; null while nobody has.
+	Reason *string `json:"reason,omitempty"`
+	// Who decided it; null while nobody has, or once they are gone.
+	DecidedByID *string    `json:"decidedByID,omitempty"`
+	DecidedAt   *time.Time `json:"decidedAt,omitempty"`
+	// When it was found, as the run's logs were kept.
+	CreatedAt time.Time `json:"createdAt"`
+	// Counts its changes from 1: a decision names it as expectedVersion to refuse one made meanwhile.
+	Version int `json:"version"`
+}
+
+// A page of the findings in a repository's run logs.
+type LogFindingPage struct {
+	Findings []*LogFinding `json:"findings"`
+	// Where the next page starts, as logFindings' after; null after the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// What a person decides of a finding in a run's log, and why.
+type LogFindingPatch struct {
+	// FIXED or DISMISSED, or null to take a decision back.
+	Decision graphql.Omittable[*PublicationFindingDecision] `json:"decision,omitempty"`
+	// Why, which FIXED and DISMISSED need and null takes back with the decision; at most 1000 characters.
+	Reason *string `json:"reason,omitempty"`
+}
+
+// The change of a Markdown file between two commits, rendered as one document: the new one, sanitized as a file's html, with what the change added, removed and changed marked by classes no document's own HTML keeps.
+type MarkdownDiff struct {
+	// The commit base resolved to; null when base was left out or its commit doesn't hold the file.
+	BaseSha *string `json:"baseSHA,omitempty"`
+	// The commit head resolved to; null when its commit doesn't hold the file.
+	HeadSha *string `json:"headSHA,omitempty"`
+	// The file's path at head from the repository's root.
+	Path string `json:"path"`
+	// The file's path at base; path's unless the change renamed the file.
+	OldPath string `json:"oldPath"`
+	// The document: class md-added on what only the new file holds (a block, or an ins around words), md-removed on what only the old one held (a block, or a del around words), and md-changed on a block whose words differ and on a link whose target does, its title naming the old one. A stretch of two or more blocks the change left alone, past the one beside each change, is folded in a details element of class md-fold, whose summary counts them. A file only one commit holds has no marks and no folds.
+	HTML string `json:"html"`
+	// Whether the rendered document changed: false when the change shows only in the file's source, such as rewrapped lines.
+	Changed bool `json:"changed"`
+}
+
 // A user who belongs to an organization, with the roles they hold there.
 type Member struct {
-	UserID      string    `json:"userID"`
-	DisplayName string    `json:"displayName"`
-	JoinedAt    time.Time `json:"joinedAt"`
-	Roles       []*Role   `json:"roles"`
+	UserID      string `json:"userID"`
+	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string   `json:"username,omitempty"`
+	JoinedAt time.Time `json:"joinedAt"`
+	Roles    []*Role   `json:"roles"`
 }
 
 // How to merge a branch into its base.
 type MergeInput struct {
 	// The head the requester saw; the merge is refused once the branch moved from it.
 	Head *string `json:"head,omitempty"`
-	// How the merge moves its base; left out, FAST_FORWARD where the base requires linear history, which allows only that, and MERGE otherwise.
+	// How the merge moves its base; left out, MERGE.
 	Method *MergeMethod `json:"method,omitempty"`
+	// Merges past main's merge queue, for a requester holding repo.bypass; a merge without it is refused (CONFLICT, merge.queue_required).
+	SkipQueue *bool `json:"skipQueue,omitempty"`
 }
 
-// What a merge into a branch needs, as main's /cobranch.yaml names it under branches.
+// A repository's merge queue.
+type MergeQueue struct {
+	// The branches whose auto-merge waits to merge into main, first in line first.
+	Branches []*QueuedBranch `json:"branches"`
+	// The candidate the queue tests; null while it tests none.
+	Candidate *QueueCandidate `json:"candidate,omitempty"`
+}
+
+// Main's merge queue.
+type MergeQueueRequirement struct {
+	// How long a candidate may take before the queue ejects its branch.
+	TimeoutSeconds int `json:"timeoutSeconds"`
+}
+
+// What a merge into a branch needs, as main's /cobranch.yaml names it under branches. main always has its merge queue.
 type MergeRequirements struct {
 	// The annotations the incoming head must carry, Successful.
 	Annotations []string `json:"annotations"`
-	// Whether no merge commit may come in.
+	// Whether no merge commit may come in by a push; never true of main, whose merge queue lands merge commits.
 	LinearHistory bool `json:"linearHistory"`
+	// Whether a merge waits for every thread that a review's comment started in the incoming branch's chat to be resolved; true unless the file's requires.resolvedThreads is false.
+	ResolvedThreads bool `json:"resolvedThreads"`
 	// The reviews a merge needs of the incoming head; null when it requires none.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
+	// Main's merge queue, which every merge into main goes through; null for every other branch. Only the queue, or a push by someone holding repo.bypass, moves main.
+	MergeQueue *MergeQueueRequirement `json:"mergeQueue,omitempty"`
 }
 
 // A merge Cobranch recorded as a push of its base.
@@ -1388,33 +1788,43 @@ type MirrorSyncPage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// One of an organization's models, of a provider it added, which its agents may run on: what the organization pays per million tokens it reads and writes, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00.
+// One of an organization's models: a model the installation's catalog lists, of a provider the organization added, which its agents may run on, with what the catalog says a million tokens of each kind cost, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00.
 type Model struct {
 	Provider string `json:"provider"`
-	// The model's name, as its provider gives it.
+	// The model's name, as its provider's API takes it.
 	Name string `json:"name"`
-	// What a million tokens it reads cost, such as 3.00.
+	// What a million fresh tokens it reads cost, such as 3.00.
 	InputPrice string `json:"inputPrice"`
+	// What a million tokens it reads from its provider's cache cost, such as 0.30; fresh input's where the catalog names none.
+	CacheReadPrice string `json:"cacheReadPrice"`
+	// What a million tokens it writes to its provider's cache, for its default few minutes, cost, such as 3.75; fresh input's where the catalog names none.
+	CacheWritePrice string `json:"cacheWritePrice"`
 	// What a million tokens it writes cost, such as 15.00.
 	OutputPrice string `json:"outputPrice"`
-	// Whether a new agent starts on it; the organization has at most one.
+	// The most tokens a call of it reads; null when the catalog doesn't say.
+	MaxInputTokens *int64 `json:"maxInputTokens,omitempty"`
+	// The most tokens a call of it writes; null when the catalog doesn't say.
+	MaxOutputTokens *int64 `json:"maxOutputTokens,omitempty"`
+	// The day its provider retires it, such as 2026-06-30; null when the catalog names none.
+	DeprecationDate *string `json:"deprecationDate,omitempty"`
+	// Whether the catalog's source still lists it. One it no longer does shows while the organization's agents run on it, at its last prices, and no agent newly picks it.
+	Listed bool `json:"listed"`
+	// Whether a new agent starts on it; the organization has at most one, which the catalog lists.
 	Default bool `json:"default"`
-	// The agents that run on it, by name.
-	Agents []*PrincipalRef `json:"agents"`
-	// Who added it; null for one Cobranch added for the agents already on it, and once its adder is gone.
-	CreatedBy *PrincipalRef `json:"createdBy,omitempty"`
-	CreatedAt time.Time     `json:"createdAt"`
-	UpdatedAt time.Time     `json:"updatedAt"`
-	// Counts its changes from 1: a change names it as expectedVersion to refuse one made meanwhile.
+	// The organization's agents that run on it, by name.
+	Agents    []*PrincipalRef `json:"agents"`
+	CreatedBy *PrincipalRef   `json:"createdBy,omitempty"`
+	CreatedAt time.Time       `json:"createdAt"`
+	// When the catalog last changed it.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Counts the changes of the catalog's row from 1: a change names it as expectedVersion to refuse one made from another version of it.
 	Version int `json:"version"`
 }
 
-// What a model costs and whether it is the default; it replaces what the model had.
+// Whether a model is the organization's default; the installation's catalog sets the rest.
 type ModelInput struct {
-	// What a million tokens it reads cost, 0 to 10000, such as 3.00.
-	InputPrice string `json:"inputPrice"`
-	// What a million tokens it writes cost, 0 to 10000, such as 15.00.
-	OutputPrice string `json:"outputPrice"`
+	InputPrice  *string `json:"inputPrice,omitempty"`
+	OutputPrice *string `json:"outputPrice,omitempty"`
 	// Whether a new agent starts on it; null for not.
 	Default *bool `json:"default,omitempty"`
 }
@@ -1439,12 +1849,17 @@ type ModelProvider struct {
 
 // What the calls of one model cost in a month, how many tasks made them, and the tokens it read and wrote.
 type ModelSpend struct {
-	Provider     string `json:"provider"`
-	Model        string `json:"model"`
-	Tasks        int    `json:"tasks"`
-	InputTokens  int64  `json:"inputTokens"`
-	OutputTokens int64  `json:"outputTokens"`
-	SpentUsd     string `json:"spentUSD"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Tasks    int    `json:"tasks"`
+	// The tokens it read, those read from or written to its provider's cache included.
+	InputTokens int64 `json:"inputTokens"`
+	// Those of its input tokens read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+	// Those of its input tokens written to its provider's cache.
+	CacheWriteTokens int64  `json:"cacheWriteTokens"`
+	OutputTokens     int64  `json:"outputTokens"`
+	SpentUsd         string `json:"spentUSD"`
 }
 
 type Mutation struct {
@@ -1529,12 +1944,48 @@ type NewMirror struct {
 	OnDrift *MirrorOnDrift `json:"onDrift,omitempty"`
 }
 
+// What makes one of the organization's reviewers; a list left out takes everything, and include left out is none.
+type NewReviewer struct {
+	// One of the organization's own agents, by its username in any case.
+	Agent string `json:"agent"`
+	// False without one.
+	Required *bool `json:"required,omitempty"`
+	// At most 100 distinct patterns.
+	Repositories []string `json:"repositories,omitempty"`
+	// At most 100 distinct patterns.
+	Branches []string `json:"branches,omitempty"`
+	// At most 100 distinct patterns.
+	Paths []string `json:"paths,omitempty"`
+	// At most 20000 characters.
+	Instructions *string `json:"instructions,omitempty"`
+	// At most 20 distinct paths or patterns, 256 KiB in all.
+	Include []string `json:"include,omitempty"`
+	// 1 to 20000; 5000 without one.
+	MaxDiffLines *int `json:"maxDiffLines,omitempty"`
+}
+
 // What makes a secret.
 type NewSecret struct {
 	// At most 100 characters, unique where the secret lives.
 	Name string `json:"name"`
 	// At most 64 KiB; sealed as it arrives and never shown again.
 	Value string `json:"value"`
+}
+
+// What makes a webhook.
+type NewWebhook struct {
+	// Where to post, over HTTPS, at most 2048 characters.
+	URL string `json:"url"`
+	// At least one kind of event.
+	Events []WebhookEventKind `json:"events"`
+	// The branches it watches, by exact name, at most 100. Left out or empty, and with no issues either, the webhook gets every event of its kinds.
+	Branches []string `json:"branches,omitempty"`
+	// The issues it watches, by number, at most 100.
+	Issues []int `json:"issues,omitempty"`
+	// EVENT without one.
+	BodyFormat *WebhookBodyFormat `json:"bodyFormat,omitempty"`
+	// At most 4.
+	Headers []*WebhookHeaderInput `json:"headers,omitempty"`
 }
 
 // An organization: a slug for its URLs, a name, and its settings.
@@ -1565,6 +2016,8 @@ type Organization struct {
 	Roles []*Role `json:"roles"`
 	// The API keys, with their roles and secrets, by name; takes org.principals.manage.
 	APIKeys []*APIKey `json:"apiKeys"`
+	// The apps that act here as its members, who let them, newest first, each with its member; takes org.principals.manage. Only the member who let an app in ends its access, from their account.
+	ConnectedApps []*ConnectedApp `json:"connectedApps"`
 	// The organization's agents by name, each with its grants; takes org.read.
 	Agents []*Agent `json:"agents"`
 	// One of the organization's agents by ID: null unless it is there; takes org.read.
@@ -1577,7 +2030,7 @@ type Organization struct {
 	ModelProviders []*ModelProvider `json:"modelProviders"`
 	// The model providers the installation knows, by name: those the organization may add.
 	AvailableModelProviders []string `json:"availableModelProviders"`
-	// The organization's models, by provider and name, each with what it costs and the agents on it; each agent caps its own tasks. Takes org.read.
+	// The organization's models, by provider and name: those the installation's catalog lists of the providers it added, and those its agents still run on that the catalog no longer lists, each with what it costs and the agents on it; each agent caps its own tasks. Takes org.read.
 	Models []*Model `json:"models"`
 	// What the organization's agents spent in month, such as 2026-11, this month when absent, in zone, an IANA time zone, UTC when absent: each agent's tasks queued then and what its calls then cost, with the costliest of those tasks that the viewer sees, and what each model's calls then read, wrote and cost. Takes org.read. The counts and amounts count every task of the organization, those on repositories the viewer doesn't read too. A month or zone that isn't one is refused (BAD_USER_INPUT, spend.month_invalid or spend.zone_invalid).
 	Spend *OrganizationSpend `json:"spend"`
@@ -1607,12 +2060,16 @@ type Organization struct {
 	Repositories []*Repository `json:"repositories"`
 	// A repository by its slug, current or former: null unless the viewer reads it.
 	Repository *Repository `json:"repository,omitempty"`
+	// The organization's reviewers, oldest first; takes org.read of the viewer's own.
+	Reviewers []*Reviewer `json:"reviewers"`
 	// The organization's own secrets, which its repositories' jobs share, by name and never with their values; takes secrets.manage at the organization.
 	Secrets []*Secret `json:"secrets"`
 	// What the organization takes of what its limits cap, with the Git data of each of its repositories the viewer reads; takes org.read. The totals count every repository, those the viewer doesn't read too.
 	Usage *OrganizationUsage `json:"usage"`
 	// How the organization's work stands, and what it did over the days from from to to, both included, written as 2026-11-01, in the IANA time zone zone: to is today there when absent, from the first day of to's month, and zone UTC. At most 92 days; takes org.read. Branches and repositories are those the viewer reads, issues show only to a viewer holding issues.read, and the days count every task and job run of the organization, as its usage counts every repository.
 	Overview *OrganizationOverview `json:"overview"`
+	// The organization's own webhooks, which get its repositories' events too, never with their headers' values or signing secrets; takes webhooks.manage at the organization.
+	Webhooks []*Webhook `json:"webhooks"`
 }
 
 // How an organization's work stands, and what it did over a period of days in a time zone. Amounts are US dollars, as decimals such as 42.18.
@@ -1668,7 +2125,7 @@ type OrganizationSpend struct {
 	Until time.Time `json:"until"`
 	// Every agent of the organization, by name.
 	Agents []*AgentSpend `json:"agents"`
-	// Every model of the organization, and every other model its tasks' calls asked in the month, by provider and name.
+	// Every model the organization's agents run on, and every other model its tasks' calls asked in the month, by provider and name.
 	Models []*ModelSpend `json:"models"`
 }
 
@@ -1678,6 +2135,8 @@ type OrganizationUsage struct {
 	Repositories *Usage `json:"repositories"`
 	// The bytes of its repositories' active packs, as the object store keeps them.
 	GitData *Usage `json:"gitData"`
+	// The bytes of the archives its runs registered, kept or about to be, until they expire.
+	RunArtifacts *Usage `json:"runArtifacts"`
 	// The repositories the viewer reads, by slug, each with its Git data.
 	ByRepository []*RepositoryUsage `json:"byRepository"`
 }
@@ -1789,6 +2248,27 @@ type PreferencesPatch struct {
 type PrincipalRef struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
+}
+
+// A person or an agent as a username's address shows them (Query.principal).
+type Profile struct {
+	ID string `json:"id"`
+	// USER for a person, AGENT for an agent.
+	Kind ProfileKind `json:"kind"`
+	// The username, in lower case.
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+	// The organizations it belongs to where the viewer holds org.read, by name: a person's memberships, and the one an agent works for. Empty only for the viewer's own address, when they belong to none.
+	Organizations []*ProfileOrganization `json:"organizations"`
+}
+
+// An organization a profile's person or agent belongs to.
+type ProfileOrganization struct {
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
+	Name string `json:"name"`
 }
 
 // A check of what a repository would publish, its whole history and every row a visitor would read, or of what an organization would of its own content, scanned for what looks like a secret.
@@ -1893,7 +2373,7 @@ type PublicationFinding struct {
 	Field *string `json:"field,omitempty"`
 	// The commit that brought the file's content in, its oldest, or the commit whose message it is, or the commit a REF names when one of the refs is a branch, or the commit an annotation, a review or a branch's comment is on; null for a TAG, for a file no commit holds, for refs that are all tags, and for other rows.
 	CommitSha *string `json:"commitSHA,omitempty"`
-	// The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; or where in a row, a log's container, an annotation's or a label's name, or a branch comment's or an environment's branch; null for a COMMIT.
+	// The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; or where in a row, a log's container, an annotation's or a label's name, a branch comment's or an environment's branch, or a live branch's name for its description; null for a COMMIT.
 	Path *string `json:"path,omitempty"`
 	// The line of its first match, from 1.
 	Line *int `json:"line,omitempty"`
@@ -1930,6 +2410,61 @@ type Push struct {
 type Query struct {
 }
 
+// The candidate a merge queue tests.
+type QueueCandidate struct {
+	// Counts the repository's candidates from 1.
+	Number int `json:"number"`
+	// The hidden branch the candidate is on, such as cobranch/queue/17.
+	Branch string `json:"branch"`
+	// The name of the queued branch it tests.
+	Queued string `json:"queued"`
+	// The queued branch's head that it merges.
+	Head string `json:"head"`
+	// The candidate's merge commit.
+	Commit string `json:"commit"`
+	// The tip of main that it merges the branch into.
+	Base string `json:"base"`
+	// When it was built.
+	Since time.Time `json:"since"`
+	// When the queue ejects the branch unless every annotation main requires is SUCCESSFUL on the candidate.
+	TimeoutAt time.Time `json:"timeoutAt"`
+	// The annotations on the candidate's commit.
+	Annotations []*Annotation `json:"annotations"`
+}
+
+// A branch's place in its base's merge queue.
+type QueuePlace struct {
+	// Its place in the queue, from 1.
+	Position int `json:"position"`
+	// The candidate the queue tests of its first branch; null for every other branch, and until it is built.
+	Candidate *QueuedCandidate `json:"candidate,omitempty"`
+}
+
+// A branch in a merge queue, queued at its head for its auto-merge's holder.
+type QueuedBranch struct {
+	Name   string        `json:"name"`
+	Head   string        `json:"head"`
+	Holder *PrincipalRef `json:"holder"`
+	// When the branch joined the queue, which orders it.
+	QueuedAt time.Time `json:"queuedAt"`
+	// Its place in the queue, from 1.
+	Position int `json:"position"`
+}
+
+// The candidate a merge queue tests of its first branch.
+type QueuedCandidate struct {
+	// Counts the repository's candidates from 1.
+	Number int `json:"number"`
+	// The hidden branch the candidate is on, such as cobranch/queue/17.
+	Branch string `json:"branch"`
+	// The candidate's merge commit.
+	Commit string `json:"commit"`
+	// The tip of main that the candidate merges the branch into.
+	Base string `json:"base"`
+	// When it was built.
+	Since time.Time `json:"since"`
+}
+
 // A ref a push moved: the object it was at and the one it is at, all zeros for none.
 type RefUpdate struct {
 	Name   string `json:"name"`
@@ -1940,8 +2475,20 @@ type RefUpdate struct {
 // A root a delivery renders.
 type Render struct {
 	Kind RenderKind `json:"kind"`
-	// The directory, relative to the repository, with its variables expanded.
+	// The directory, relative to the repository, with its variables expanded. Empty for a Helm root whose chart isn't the commit's.
 	Path string `json:"path"`
+	// The chart a Helm root installs when it isn't the commit's, but a chart repository's or an OCI registry's.
+	Chart *RenderChart `json:"chart,omitempty"`
+}
+
+// A chart of a chart repository or an OCI registry that a Helm root installs.
+type RenderChart struct {
+	// The chart's name in its chart repository, or its oci:// address in a registry.
+	Name string `json:"name"`
+	// The chart repository's https:// address. Null for a registry's chart, whose address names its registry.
+	Repository *string `json:"repository,omitempty"`
+	// The chart's version as the file names it: an exact version, or a range of versions that Helm resolves to the newest it admits.
+	Version string `json:"version"`
 }
 
 // One of an organization's Git repositories: a slug for its URLs, unique in the organization, a name and a description. Every repository opens on main, its default branch, which nobody changes.
@@ -1974,6 +2521,8 @@ type Repository struct {
 	Branches []*Branch `json:"branches"`
 	// One of the repository's live branches by name, without refs/heads/, as branches answers each: null unless it is there; takes repo.read.
 	Branch *Branch `json:"branch,omitempty"`
+	// The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate under test, with the annotations on it; takes repo.read. It is empty to a visitor, who reads no auto-merge.
+	MergeQueue *MergeQueue `json:"mergeQueue"`
 	// A page of the repository's archived branches, the latest archived first, from the latest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. name keeps the branches whose name holds it, ignoring case; personID those that principal archived, merged or wrote the head commit of; issue those that work on the organization's issue of that number; merged those that merged at their head (true) or didn't (false); since and until those archived from since on and before until. first is 1 to 100.
 	ArchivedBranches *ArchivedBranchPage `json:"archivedBranches"`
 	// One of the repository's archived branches by its ID, which names it for good: null unless it is there; takes repo.read.
@@ -1998,6 +2547,8 @@ type Repository struct {
 	Blob *File `json:"blob,omitempty"`
 	// Which commit last changed each line of the file at path of the commit ref names, as tree takes them, as git blame tells it, for the file's page to show beside its lines; takes repo.read. Only a file whose text blob shows has one: a symlink, a binary file or one over 1 MiB is a BAD_USER_INPUT error whose reason is path.text. A ref or a path that finds nothing is an error, as for blob.
 	Blame *Blame `json:"blame,omitempty"`
+	// The change of the Markdown file at path between the commits base and head name, as ref names one, rendered as one document with what was added, removed and changed marked on it, for a diff to show beside the file's lines; takes repo.read. oldPath is the file's path at base, for a file the change renamed. Without a base, or when one commit doesn't hold the file, the other's file renders whole, without marks; a file neither holds is a NOT_FOUND error. A path that isn't a Markdown file's is a BAD_USER_INPUT error whose reason is path.markdown, and a symlink, a binary file or one over 1 MiB one whose reason is path.text. An installation without a Git server, or one that renders no Markdown, answers UNAVAILABLE.
+	MarkdownDiff *MarkdownDiff `json:"markdownDiff,omitempty"`
 	// A branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. It reads the Git server: an installation without one answers UNAVAILABLE.
 	BranchDiff *Diff `json:"branchDiff,omitempty"`
 	// How much the branch of name's diff, as branchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. An installation without a Git server answers UNAVAILABLE.
@@ -2018,6 +2569,10 @@ type Repository struct {
 	Environment *Environment `json:"environment,omitempty"`
 	// One of the repository's deliveries by number: null unless it is there; takes repo.read.
 	Delivery *Delivery `json:"delivery,omitempty"`
+	// The roots one of the repository's deliveries runs, each in a pod of its own, in the order it planned them: null unless the delivery is there, empty before it planned them, and to a visitor, since a root's reason says what its command, or the target's cluster, answered; takes repo.read.
+	DeliveryRoots []*DeliveryRoot `json:"deliveryRoots,omitempty"`
+	// The logs of one of the repository's deliveries' roots, by root in the order the delivery planned them, each root's preparation first and its own container last, with the values the delivery masks hidden and the escape sequences a terminal reads as the command wrote them: as the controller kept them once the root ended, from its pod while it runs, when they are live and grow, each held to lineCount lines from fromLine, counted from 1, or to its last lineCount lines without fromLine, or to every line from fromLine without lineCount. Null unless the delivery is there; empty for one whose roots started no pod, and to a visitor; takes repo.read.
+	DeliveryLogs []*DeliveryLog `json:"deliveryLogs,omitempty"`
 	// A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read.
 	ArchivedBranchDeliveries *DeliveryPage `json:"archivedBranchDeliveries,omitempty"`
 	// The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read.
@@ -2036,10 +2591,16 @@ type Repository struct {
 	PublicationChecks *PublicationCheckPage `json:"publicationChecks"`
 	// One of the repository's publication checks, or null when it has none by this ID; takes repo.manage.
 	PublicationCheck *PublicationCheck `json:"publicationCheck,omitempty"`
+	// A page of what Cobranch found that looks like a secret in the logs kept of the repository's runs while it is public, or with runNumber of that run's, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.manage. first is 1 to 100.
+	LogFindings *LogFindingPage `json:"logFindings"`
+	// Every reviewer of the repository's pushes, read-only here: the organization's whose repositories take it, oldest first, then those its main /cobranch.yaml declares under reviewers, in the file's order. Takes repo.read of the viewer's own.
+	Reviewers []*RepositoryReviewer `json:"reviewers"`
 	// The repository's own secrets, by name and never with their values; takes secrets.manage on the repository.
 	Secrets []*Secret `json:"secrets"`
 	// The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run.
 	JobPrincipals []*Grantee `json:"jobPrincipals"`
+	// The repository's own webhooks, never with their headers' values or signing secrets; takes webhooks.manage on the repository.
+	Webhooks []*Webhook `json:"webhooks"`
 }
 
 // A principal's roles on a repository.
@@ -2048,6 +2609,8 @@ type RepositoryAccess struct {
 	// user, api_key, job or agent.
 	Kind        string `json:"kind"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 	// The roles it holds on the repository itself, each with the permissions it gives there; none for a principal the organization's roles alone reach.
 	Roles []*Role `json:"roles"`
 	// Every role that reaches the repository, how and since when; its grants on the repository first, then its roles at the organization.
@@ -2072,6 +2635,28 @@ type RepositoryInput struct {
 	Description *string `json:"description,omitempty"`
 }
 
+// A reviewer of a repository's pushes, of either level.
+type RepositoryReviewer struct {
+	Level ReviewerLevel `json:"level"`
+	// The agent's username as the reviewer names it.
+	AgentName string `json:"agentName"`
+	// The organization's or the repository's own agent that holds the username; null when none does, a person's username included.
+	Agent *PrincipalRef `json:"agent,omitempty"`
+	// Whether its agent's approval is required on the branches it reviews; an organization's reviewer's alone.
+	Required bool `json:"required"`
+	// An organization's reviewer's ID, where it changes; null for a repository's.
+	ReviewerID *string `json:"reviewerID,omitempty"`
+	// A repository's reviewer's line in main's /cobranch.yaml; null for an organization's.
+	Line *int `json:"line,omitempty"`
+	// An organization's reviewer's patterns of repositories' slugs; null for a repository's.
+	Repositories []string `json:"repositories,omitempty"`
+	Branches     []string `json:"branches"`
+	Paths        []string `json:"paths"`
+	Instructions string   `json:"instructions"`
+	Include      []string `json:"include"`
+	MaxDiffLines int      `json:"maxDiffLines"`
+}
+
 // A repository summed up for its organization's list, which alone answers it.
 type RepositorySummary struct {
 	// Its live branches but main and those merged already.
@@ -2081,6 +2666,10 @@ type RepositorySummary struct {
 	// When its last push was recorded; null before its first.
 	LastPushAt *time.Time `json:"lastPushAt,omitempty"`
 	MainStatus MainStatus `json:"mainStatus"`
+	// Whether one of its job runs or deliveries is running now, on any branch.
+	Working bool `json:"working"`
+	// The name of its icon, one of the Console's, which its organization's default model picked from its README on main; null for the Console's folder.
+	Icon *string `json:"icon,omitempty"`
 }
 
 // One repository's share of its organization's Git data.
@@ -2102,9 +2691,11 @@ type Review struct {
 	HTML string `json:"html"`
 	// Who submitted it; null once they are gone, when it counts no more.
 	Reviewer *PrincipalRef `json:"reviewer,omitempty"`
-	// Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't.
-	ByPerson    bool      `json:"byPerson"`
-	SubmittedAt time.Time `json:"submittedAt"`
+	// Whether its reviewer is a person.
+	ByPerson bool `json:"byPerson"`
+	// Its reviewer's kind, such as user, agent, api_key or job; empty once they are gone. Approvals by people, agents and API keys count towards a branch's required approvals, besides its head's author's and pusher's; jobs' don't.
+	ReviewerKind string    `json:"reviewerKind"`
+	SubmittedAt  time.Time `json:"submittedAt"`
 }
 
 // A review's comment on lines of a file at a commit the repository holds: the reviewed commit's side of its diff, or its base's.
@@ -2117,20 +2708,84 @@ type ReviewCommentInput struct {
 // The review a principal submits.
 type ReviewInput struct {
 	State ReviewState `json:"state"`
-	// What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments, may leave blank.
+	// What the reviewer writes, at most 65,536 characters, which only an approval, or a review with comments or replies, may leave blank.
 	Body string `json:"body"`
-	// The live branch in whose chat the comments open their threads, without refs/heads/; a review without comments needs none.
+	// The live branch in whose chat the comments open their threads and the replies are posted, without refs/heads/; a review without either needs none.
 	Branch *string `json:"branch,omitempty"`
 	// The review's comments on lines of files, at most 100, each a thread of the branch's chat that the review's transaction opens, anchored there, its first message the comment.
 	Comments []*ReviewCommentInput `json:"comments"`
+	// The review's replies to threads already open in the branch's chat, at most 100, each a message the review's transaction posts to its thread, naming the review as its reviewID, so that the answers arrive with the verdict.
+	Replies []*ReviewReplyInput `json:"replies"`
 }
 
-// The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
+// A review's reply to a thread of the branch's chat, which the review's transaction posts to the thread.
+type ReviewReplyInput struct {
+	// The thread it answers, of the chat of the branch the review names.
+	ThreadID string `json:"threadID"`
+	// The reply's Markdown, at most 20,000 characters, not blank.
+	Body string `json:"body"`
+}
+
+// The reviews a merge needs of the incoming head: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
 type ReviewRequirements struct {
 	// 0 to 10.
 	Approvals int `json:"approvals"`
-	// Whether the AI reviewer's approval is required.
+	// The people and agents whose own approval is required, by their usernames as main's /cobranch.yaml writes them; at most 20.
+	Reviewers []string `json:"reviewers"`
+	// Always false.
 	RequiresAIReview bool `json:"requiresAIReview"`
+}
+
+// An agent's latest review task for a branch's head, an agent task of kind review, queued as a reviewer taking the head names the agent, or as a member asked it for another review. Its review, once it submits one, is among the head's.
+type ReviewTask struct {
+	Agent *PrincipalRef `json:"agent"`
+	// The task's number among its organization's tasks.
+	TaskNumber int             `json:"taskNumber"`
+	State      ReviewTaskState `json:"state"`
+	// Why it waits, failed or was cancelled; null otherwise.
+	Reason *string `json:"reason,omitempty"`
+}
+
+// One of the organization's reviewers: an agent of its own, whether its approval is required wherever it reviews, the pushes it reviews and its instructions for them. Its patterns read as jobs' branches do: * within a segment, ** across them, ? one character, and a pattern that starts with ! excludes; a list of exclusions alone starts from every name.
+type Reviewer struct {
+	ID    string        `json:"id"`
+	Agent *PrincipalRef `json:"agent"`
+	// Whether its agent's approval is required on every branch it reviews.
+	Required bool `json:"required"`
+	// Patterns of the repositories' slugs it reviews.
+	Repositories []string `json:"repositories"`
+	// Patterns of the branches' names it reviews the pushes of; main too.
+	Branches []string `json:"branches"`
+	// Patterns of the paths it reads; it reviews a push whose branch's change against main touches one.
+	Paths []string `json:"paths"`
+	// What it adds to its agent's own instructions for these reviews.
+	Instructions string `json:"instructions"`
+	// Main's files it reads as instructions, by path or pattern.
+	Include []string `json:"include"`
+	// The most changed lines a review reads.
+	MaxDiffLines int `json:"maxDiffLines"`
+	// The slugs of the organization's live repositories its repositories take today, among those the viewer reads.
+	Takes []string `json:"takes"`
+	// Counts its changes from 1.
+	Version int `json:"version"`
+	// Who added it; null once they are gone.
+	CreatedByID *string   `json:"createdByID,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	// Who last changed it; null once they are gone.
+	UpdatedByID *string   `json:"updatedByID,omitempty"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+// What changes about one of the organization's reviewers; a field left out keeps its value, and a list set to null takes everything again (include, none).
+type ReviewerPatch struct {
+	Agent        *string                     `json:"agent,omitempty"`
+	Required     *bool                       `json:"required,omitempty"`
+	Repositories graphql.Omittable[[]string] `json:"repositories,omitempty"`
+	Branches     graphql.Omittable[[]string] `json:"branches,omitempty"`
+	Paths        graphql.Omittable[[]string] `json:"paths,omitempty"`
+	Instructions *string                     `json:"instructions,omitempty"`
+	Include      graphql.Omittable[[]string] `json:"include,omitempty"`
+	MaxDiffLines *int                        `json:"maxDiffLines,omitempty"`
 }
 
 // A role granted at an organization: built in, or the organization's own.
@@ -2152,6 +2807,18 @@ type RoleInput struct {
 	Permissions []string `json:"permissions"`
 }
 
+// A directory a run kept, as one tar archive, which the REST API's getRunArtifactContent answers.
+type RunArtifact struct {
+	Name string `json:"name"`
+	// The archive's size.
+	SizeBytes int64     `json:"sizeBytes"`
+	CreatedAt time.Time `json:"createdAt"`
+	// When Cobranch deletes it; null while a delivery holds it, and in an installation that keeps it for ever.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// Whether a delivery uses it, which keeps it past its retention.
+	Held bool `json:"held"`
+}
+
 // One of a run's containers' logs, with the values the run masks hidden.
 type RunLog struct {
 	Container string `json:"container"`
@@ -2162,6 +2829,30 @@ type RunLog struct {
 	Times []*time.Time `json:"times,omitempty"`
 	// Whether it was read from the running pod, and grows until the run ends.
 	Live bool `json:"live"`
+}
+
+// One event of a run's stream (Subscription.runLog).
+type RunLogEvent struct {
+	Kind RunLogEventKind `json:"kind"`
+	// The run as it stands, in STATE, or as it ended, in END.
+	Run *Run `json:"run,omitempty"`
+	// The run's steps, in STEPS.
+	Steps []*RunStep `json:"steps,omitempty"`
+	// New lines of one of the run's logs, in LINES.
+	Lines *RunLogLines `json:"lines,omitempty"`
+	// In LINES: the lines sent of each log, this event's included, such as cobranch-checkout:14,main:120.
+	Cursor *string `json:"cursor,omitempty"`
+}
+
+// New lines of one of a run's logs, with the values the run masks hidden.
+type RunLogLines struct {
+	Container string `json:"container"`
+	// The number of the first of lines in the log, counted from 1.
+	FromLine int `json:"fromLine"`
+	// The new lines, each whole and without its newline, their bytes that aren't UTF-8 replaced.
+	Lines []string `json:"lines"`
+	// When each of lines was logged, one per line.
+	Times []*time.Time `json:"times"`
 }
 
 // A page of a repository's runs, newest first.
@@ -2275,6 +2966,27 @@ type Session struct {
 	Current bool `json:"current"`
 }
 
+// A webhook with its signing secret, shown once: when it is added, and when its signing secret is replaced.
+type SignedWebhook struct {
+	Webhook *Webhook `json:"webhook"`
+	// The secret each post's X-Cobranch-Signature is an HMAC-SHA256 of the body with, as sha256=<hex>.
+	SigningSecret string `json:"signingSecret"`
+}
+
+// A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read. A running run's pod, a running root's or a running or waiting task's, that the cluster took and hasn't started (no node for it, an image it can't pull, a container it can't create) says so the same way, with attemptCount 0 and retryAt when it fails if its pod still waits.
+type StartProblem struct {
+	// The step that failed, or what its pod waits for, in Cobranch's words; a run's, a delivery's or a root's reason says the same.
+	Reason string `json:"reason"`
+	// When the start first failed, of the failures in a row, or when its pod was first seen waiting.
+	Since time.Time `json:"since"`
+	// How many times it failed in a row; 0 for a pod that waits, which the cluster starts by itself.
+	AttemptCount int `json:"attemptCount"`
+	// When it is tried again, or when a pod that still waits fails its run, root or task.
+	RetryAt time.Time `json:"retryAt"`
+	// Whether it has failed, or its pod has waited, for ten minutes, which is when event run.stalled, delivery.stalled or task.stalled says so, once, and when a list says it can't start.
+	Stalled bool `json:"stalled"`
+}
+
 type Subscription struct {
 }
 
@@ -2318,8 +3030,12 @@ type Task struct {
 	State TaskState `json:"state"`
 	// Why it failed or was cancelled; empty otherwise.
 	Reason string `json:"reason"`
-	// What the agent said it did, once it ended.
-	Summary     string        `json:"summary"`
+	// Its newest pod, which the cluster took and hasn't started, while it runs or waits; null without one.
+	StartProblem *StartProblem `json:"startProblem,omitempty"`
+	// What the agent said it did, once it ended, in Markdown.
+	Summary string `json:"summary"`
+	// The summary rendered and sanitized, as the Console shows it; null for no summary.
+	SummaryHTML *string       `json:"summaryHTML,omitempty"`
 	CancelledBy *PrincipalRef `json:"cancelledBy,omitempty"`
 	CreatedAt   time.Time     `json:"createdAt"`
 	// When it started; null until it does.
@@ -2328,10 +3044,14 @@ type Task struct {
 	EndedAt *time.Time `json:"endedAt,omitempty"`
 	// Counts its changes from 1: cancelTask names it as expectedVersion to refuse one made meanwhile.
 	Version int `json:"version"`
-	// What it spent so far, at its organization's prices, in US dollars such as 0.42.
+	// What it spent so far, at the catalog's prices, in US dollars such as 0.42.
 	SpentUsd string `json:"spentUSD"`
-	// The tokens its model read so far.
+	// The tokens its model read so far, those read from or written to its provider's cache included.
 	InputTokens int64 `json:"inputTokens"`
+	// Those of its input tokens its model read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+	// Those of its input tokens its model wrote to its provider's cache.
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
 	// The tokens its model wrote so far.
 	OutputTokens int64 `json:"outputTokens"`
 	// The most it may spend, its agent's cap, in US dollars; null for none. It fails once it reaches it.
@@ -2370,14 +3090,27 @@ type TaskPage struct {
 
 // What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that.
 type TaskSpend struct {
-	// In US dollars, at its organization's prices, such as 0.42.
-	SpentUsd     string `json:"spentUSD"`
-	InputTokens  int64  `json:"inputTokens"`
-	OutputTokens int64  `json:"outputTokens"`
+	// In US dollars, at the catalog's prices, such as 0.42.
+	SpentUsd    string `json:"spentUSD"`
+	InputTokens int64  `json:"inputTokens"`
+	// Those of its input tokens read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+	// Those of its input tokens written to its provider's cache.
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
+	OutputTokens     int64 `json:"outputTokens"`
 	// The most it may spend, in US dollars; null for none.
 	Cap *string `json:"cap,omitempty"`
 	// Whether it has ended; its token then acts no more.
 	Ended bool `json:"ended"`
+}
+
+// One event of a task's stream (Subscription.taskTranscript).
+type TaskTranscriptEvent struct {
+	Kind TaskTranscriptEventKind `json:"kind"`
+	// The task as it stands, in STATE, or as it ended, in END.
+	Task *Task `json:"task,omitempty"`
+	// New entries of its transcript, in order, in ENTRIES.
+	Entries []*TranscriptEntry `json:"entries,omitempty"`
 }
 
 // A call of a task's model, as the model proxy of its pod reports it.
@@ -2386,10 +3119,20 @@ type TaskUsageInput struct {
 	ID string `json:"id"`
 	// The model the call asked, as its provider names it.
 	Model string `json:"model"`
-	// The tokens the model read, 0 to 100000000.
+	// The tokens the model read, 0 to 100000000, those read from or written to its provider's cache included.
 	InputTokens int `json:"inputTokens"`
-	// The tokens the model wrote, 0 to 100000000.
+	// Those of its input tokens the model read from its provider's cache; 0 when absent.
+	CacheReadTokens *int `json:"cacheReadTokens,omitempty"`
+	// Those of its input tokens the model wrote to its provider's cache, at most inputTokens less cacheReadTokens; 0 when absent.
+	CacheWriteTokens *int `json:"cacheWriteTokens,omitempty"`
+	// Those of its cache writes kept for an hour, which some providers price apart; 0 when absent.
+	CacheWrite1hTokens *int `json:"cacheWrite1hTokens,omitempty"`
+	// The tokens the model wrote, 0 to 100000000, its reasoning included.
 	OutputTokens int `json:"outputTokens"`
+	// Those of its output tokens the model spent reasoning; 0 when absent.
+	ReasoningTokens *int `json:"reasoningTokens,omitempty"`
+	// What the provider said the call cost, in US dollars such as 0.0042, when its answer says; the call then costs that rather than its tokens at their prices.
+	CostUsd *string `json:"costUSD,omitempty"`
 }
 
 // A step of a task's transcript, numbered from 1 in its task; entries never change.
@@ -2397,8 +3140,10 @@ type TranscriptEntry struct {
 	Seq  int                 `json:"seq"`
 	Kind TranscriptEntryKind `json:"kind"`
 	// What the harness recorded, as it wrote it. A state entry's holds state, and summary or reason.
-	Body      map[string]any `json:"body"`
-	CreatedAt time.Time      `json:"createdAt"`
+	Body map[string]any `json:"body"`
+	// What the body says in Markdown, rendered and sanitized, as the Console shows it: an input's or a turn's text, or a state entry's summary; null for none, and for a tool's result.
+	HTML      *string   `json:"html,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // The next entry of a task's transcript. Its body is a JSON object of at most 256 KiB; a state entry's holds state (running, waiting, succeeded or failed), with a summary of 1 to 20000 characters for succeeded and a reason of 1 to 1000 for failed.
@@ -2462,12 +3207,18 @@ type Usage struct {
 type User struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other credential.
+	Username *string `json:"username,omitempty"`
+	// Counts the user's changes from 1.
+	Version int `json:"version"`
 	// The emails the user holds; the sign-up's verified one today, several later.
 	Emails []*Email `json:"emails"`
 	// The user's live sessions, newest first.
 	Sessions []*Session `json:"sessions"`
 	// The user's personal tokens that are not revoked, expired ones included, newest first.
 	PersonalTokens []*PersonalToken `json:"personalTokens"`
+	// The apps the user let act as them through OAuth, newest first.
+	ConnectedApps []*ConnectedApp `json:"connectedApps"`
 	// The user's SSH keys, newest first.
 	SSHKeys []*SSHKey `json:"sshKeys"`
 	// How Cobranch looks to the user, wherever they sign in: the defaults, at version 0, until they first change one.
@@ -2484,6 +3235,14 @@ type User struct {
 	JoinRequests []*JoinRequest `json:"joinRequests"`
 	// What the viewer takes of what the limits cap; the viewer's own, so it takes no permission.
 	Usage *ViewerUsage `json:"usage"`
+}
+
+// Whether a username is taken.
+type UsernameCheck struct {
+	// The username as it compares, in lower case.
+	Username string `json:"username"`
+	// Whether a person or an agent holds it, the caller included.
+	Taken bool `json:"taken"`
 }
 
 // A file of a branch marked Viewed.
@@ -2519,7 +3278,89 @@ type ViewerUsage struct {
 	Organizations *Usage `json:"organizations"`
 }
 
-// How the AI reviewer's approval of a branch's head stands.
+// Where Cobranch posts the events of an organization or of a repository, as its manager sees it: never with its headers' values or its signing secret.
+type Webhook struct {
+	ID             string `json:"id"`
+	OrganizationID string `json:"organizationID"`
+	// The repository it belongs to; null for the organization's own, which gets its repositories' events too.
+	RepositoryID *string `json:"repositoryID,omitempty"`
+	// Where the events are posted, over HTTPS.
+	URL string `json:"url"`
+	// The kinds of event it gets.
+	Events []WebhookEventKind `json:"events"`
+	// The branches it watches, by exact name. When branches or issues names any, the webhook gets only the events about one of them. An event is about a branch when it is a push to the branch, the branch's merge, a change of its status or auto-merge, a review of it, a message on it, or a run or delivery of it. A run or delivery on main of the commit that the branch's merge made is about the branch too. So is a delivery of main that carries the branch's merge, as the delivery's event names it among its branches. An organization's webhook matches the name in every repository; a repository's webhook watches its own repository only.
+	Branches []string `json:"branches"`
+	// The issues it watches, by number. An event is about an issue when it is a change of the issue or a message on it.
+	Issues     []int             `json:"issues"`
+	BodyFormat WebhookBodyFormat `json:"bodyFormat"`
+	// The names of the headers each post carries; their values are sealed and never shown.
+	HeaderNames []string `json:"headerNames"`
+	// The signing secret's last characters, to tell it from another.
+	SigningSecretHint string `json:"signingSecretHint"`
+	// Counts its changes from 1.
+	Version int `json:"version"`
+	// Who added it; null once they are gone.
+	CreatedByID *string   `json:"createdByID,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	// Who last changed it; null once they are gone.
+	UpdatedByID *string   `json:"updatedByID,omitempty"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	// A page of its deliveries, newest first, kept 30 days; from the newest or from after, where the previous page's nextCursor says the next one starts. Takes webhooks.manage on it. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). first is 1 to 100.
+	Deliveries *WebhookDeliveryPage `json:"deliveries"`
+}
+
+// What a webhook becomes: its headers are those named, and a header named without a value keeps the one it has.
+type WebhookChange struct {
+	URL    string             `json:"url"`
+	Events []WebhookEventKind `json:"events"`
+	// The branches it watches, [] for none. Left out, they stay as they are.
+	Branches []string `json:"branches,omitempty"`
+	// The issues it watches, [] for none. Left out, they stay as they are.
+	Issues     []int                 `json:"issues,omitempty"`
+	BodyFormat WebhookBodyFormat     `json:"bodyFormat"`
+	Headers    []*WebhookHeaderInput `json:"headers"`
+}
+
+// The delivery of one event to one webhook, and how posting it went.
+type WebhookDelivery struct {
+	ID        string           `json:"id"`
+	EventID   string           `json:"eventID"`
+	EventKind WebhookEventKind `json:"eventKind"`
+	// The event as its receiver gets it, with the API's URLs of what it names.
+	Event    map[string]any       `json:"event"`
+	State    WebhookDeliveryState `json:"state"`
+	QueuedAt time.Time            `json:"queuedAt"`
+	// When a pending delivery is tried next; null once it ended.
+	DueAt        *time.Time `json:"dueAt,omitempty"`
+	AttemptCount int        `json:"attemptCount"`
+	// When it was last tried; null before the first try.
+	AttemptedAt *time.Time `json:"attemptedAt,omitempty"`
+	// What the receiver answered the last try; null for no answer.
+	StatusCode *int `json:"statusCode,omitempty"`
+	// Why the last try failed; null when it didn't.
+	Reason *string `json:"reason,omitempty"`
+	// When it was delivered or failed; null while pending.
+	EndedAt *time.Time `json:"endedAt,omitempty"`
+}
+
+// A page of a webhook's deliveries.
+type WebhookDeliveryPage struct {
+	Deliveries []*WebhookDelivery `json:"deliveries"`
+	// Where the next page starts, as deliveries' after; null after the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// A header each of a webhook's posts carries, such as a receiver's bearer token.
+type WebhookHeaderInput struct {
+	// A token of at most 100 characters, none Cobranch sets itself (Content-Type, Host, X-Cobranch-* and the like).
+	Name string `json:"name"`
+	// One line of at most 8 KiB; sealed as it arrives and never shown again. In a change, a header without one keeps the value it has.
+	Value *string `json:"value,omitempty"`
+	// A webhook to copy this header's value from, instead of a value. Cobranch takes the value of that webhook's header of the same name. The webhook may live in any organization of this installation, and the caller needs webhooks.manage where it lives. Cobranch copies the value inside and seals it again. No answer ever shows it.
+	FromWebhookID *string `json:"fromWebhookID,omitempty"`
+}
+
+// Deprecated with BranchCheck.aiState, which is always null: how the built-in reviewer's approval of a branch's head stood.
 type AICheckState string
 
 const (
@@ -2610,7 +3451,7 @@ func (e AICheckState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Where the AI reviewer's task for a branch's head stands.
+// Deprecated with Branch.aiReview: where the built-in reviewer's task for a branch's head stood.
 type AIReviewState string
 
 const (
@@ -3234,21 +4075,101 @@ func (e AttentionNeed) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// Why a branch's auto-merge went off.
+type AutoMergeEndedReason string
+
+const (
+	// Auto-merge merged the branch, for its holder.
+	AutoMergeEndedReasonMerged AutoMergeEndedReason = "MERGED"
+	// Someone merged the branch, by a push or by asking Cobranch.
+	AutoMergeEndedReasonMergedByHand AutoMergeEndedReason = "MERGED_BY_HAND"
+	// Someone holding repo.merge turned it off.
+	AutoMergeEndedReasonTurnedOff AutoMergeEndedReason = "TURNED_OFF"
+	// Someone who may not merge the branch pushed to it.
+	AutoMergeEndedReasonPushed AutoMergeEndedReason = "PUSHED"
+	// When the merge came, its holder no longer held repo.merge, or was suspended or gone; or its holder was deleted.
+	AutoMergeEndedReasonHolderCannotMerge AutoMergeEndedReason = "HOLDER_CANNOT_MERGE"
+	// The merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse.
+	AutoMergeEndedReasonRefused AutoMergeEndedReason = "REFUSED"
+	// The branch was archived.
+	AutoMergeEndedReasonArchived AutoMergeEndedReason = "ARCHIVED"
+	// The merge queue took the branch out: an annotation failed on its candidate, required or not, the candidate ran past the queue's timeout, or the branch conflicts with main.
+	AutoMergeEndedReasonEjected AutoMergeEndedReason = "EJECTED"
+)
+
+var AllAutoMergeEndedReason = []AutoMergeEndedReason{
+	AutoMergeEndedReasonMerged,
+	AutoMergeEndedReasonMergedByHand,
+	AutoMergeEndedReasonTurnedOff,
+	AutoMergeEndedReasonPushed,
+	AutoMergeEndedReasonHolderCannotMerge,
+	AutoMergeEndedReasonRefused,
+	AutoMergeEndedReasonArchived,
+	AutoMergeEndedReasonEjected,
+}
+
+func (e AutoMergeEndedReason) IsValid() bool {
+	switch e {
+	case AutoMergeEndedReasonMerged, AutoMergeEndedReasonMergedByHand, AutoMergeEndedReasonTurnedOff, AutoMergeEndedReasonPushed, AutoMergeEndedReasonHolderCannotMerge, AutoMergeEndedReasonRefused, AutoMergeEndedReasonArchived, AutoMergeEndedReasonEjected:
+		return true
+	}
+	return false
+}
+
+func (e AutoMergeEndedReason) String() string {
+	return string(e)
+}
+
+func (e *AutoMergeEndedReason) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = AutoMergeEndedReason(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid AutoMergeEndedReason", str)
+	}
+	return nil
+}
+
+func (e AutoMergeEndedReason) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *AutoMergeEndedReason) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e AutoMergeEndedReason) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // What one of a branch's checks is of.
 type BranchCheckKind string
 
 const (
 	// An annotation its head must carry, Successful.
 	BranchCheckKindAnnotation BranchCheckKind = "ANNOTATION"
-	// No merge among its commits to merge.
+	// No merge among its commits to merge; a branch shows it only until its status is worked out again.
 	BranchCheckKindLinearHistory BranchCheckKind = "LINEAR_HISTORY"
-	// People's approvals of its head, besides its author's and its pusher's.
+	// Approvals of its head: people's, agents' and API keys', besides its author's and its pusher's.
 	BranchCheckKindApprovals BranchCheckKind = "APPROVALS"
-	// A reviewer whose latest review of its head requests changes; never met.
+	// A person or an agent whose own approval of its head is required: one whose username the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head.
+	BranchCheckKindReviewer BranchCheckKind = "REVIEWER"
+	// Every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false.
+	BranchCheckKindThreads BranchCheckKind = "THREADS"
+	// A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again.
 	BranchCheckKindChangesRequested BranchCheckKind = "CHANGES_REQUESTED"
-	// The AI reviewer's approval of its head.
+	// The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again.
 	BranchCheckKindAi BranchCheckKind = "AI"
-	// Its base's tip in it.
+	// Its base's tip in it; a branch shows it only until its status is worked out again.
 	BranchCheckKindUpToDate BranchCheckKind = "UP_TO_DATE"
 )
 
@@ -3256,6 +4177,8 @@ var AllBranchCheckKind = []BranchCheckKind{
 	BranchCheckKindAnnotation,
 	BranchCheckKindLinearHistory,
 	BranchCheckKindApprovals,
+	BranchCheckKindReviewer,
+	BranchCheckKindThreads,
 	BranchCheckKindChangesRequested,
 	BranchCheckKindAi,
 	BranchCheckKindUpToDate,
@@ -3263,7 +4186,7 @@ var AllBranchCheckKind = []BranchCheckKind{
 
 func (e BranchCheckKind) IsValid() bool {
 	switch e {
-	case BranchCheckKindAnnotation, BranchCheckKindLinearHistory, BranchCheckKindApprovals, BranchCheckKindChangesRequested, BranchCheckKindAi, BranchCheckKindUpToDate:
+	case BranchCheckKindAnnotation, BranchCheckKindLinearHistory, BranchCheckKindApprovals, BranchCheckKindReviewer, BranchCheckKindThreads, BranchCheckKindChangesRequested, BranchCheckKindAi, BranchCheckKindUpToDate:
 		return true
 	}
 	return false
@@ -3308,7 +4231,7 @@ func (e BranchCheckKind) MarshalJSON() ([]byte, error) {
 type BranchStatus string
 
 const (
-	// The push worker hasn't worked out its last push, or a required annotation on its head is pending or in progress.
+	// The push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, or the AI reviewer's task for its head is open where the base requires its approval or its approvals fall short.
 	BranchStatusProcessing BranchStatus = "PROCESSING"
 	// It has commits to merge, and a requirement holds them back.
 	BranchStatusBlocked BranchStatus = "BLOCKED"
@@ -3435,13 +4358,74 @@ func (e ChatUpdateKind) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// What a person let an app do as them.
+type ConnectedAppAccess string
+
+const (
+	// Read alone.
+	ConnectedAppAccessRead ConnectedAppAccess = "READ"
+	// Read and write.
+	ConnectedAppAccessWrite ConnectedAppAccess = "WRITE"
+	// Read, write and run the installation, which only an administrator gives.
+	ConnectedAppAccessAdminister ConnectedAppAccess = "ADMINISTER"
+)
+
+var AllConnectedAppAccess = []ConnectedAppAccess{
+	ConnectedAppAccessRead,
+	ConnectedAppAccessWrite,
+	ConnectedAppAccessAdminister,
+}
+
+func (e ConnectedAppAccess) IsValid() bool {
+	switch e {
+	case ConnectedAppAccessRead, ConnectedAppAccessWrite, ConnectedAppAccessAdminister:
+		return true
+	}
+	return false
+}
+
+func (e ConnectedAppAccess) String() string {
+	return string(e)
+}
+
+func (e *ConnectedAppAccess) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ConnectedAppAccess(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ConnectedAppAccess", str)
+	}
+	return nil
+}
+
+func (e ConnectedAppAccess) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ConnectedAppAccess) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ConnectedAppAccess) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // What a delivery does.
 type DeliveryKind string
 
 const (
 	// Render a commit and apply it.
 	DeliveryKindDeliver DeliveryKind = "DELIVER"
-	// Apply the last render again.
+	// Apply the last render again, once the cluster drifted from it.
 	DeliveryKindResync DeliveryKind = "RESYNC"
 	// Delete what the environment holds.
 	DeliveryKindTeardown DeliveryKind = "TEARDOWN"
@@ -3491,6 +4475,264 @@ func (e *DeliveryKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e DeliveryKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What one event of a delivery's stream holds.
+type DeliveryLogEventKind string
+
+const (
+	DeliveryLogEventKindState DeliveryLogEventKind = "STATE"
+	DeliveryLogEventKindRoots DeliveryLogEventKind = "ROOTS"
+	DeliveryLogEventKindLines DeliveryLogEventKind = "LINES"
+	DeliveryLogEventKindEnd   DeliveryLogEventKind = "END"
+)
+
+var AllDeliveryLogEventKind = []DeliveryLogEventKind{
+	DeliveryLogEventKindState,
+	DeliveryLogEventKindRoots,
+	DeliveryLogEventKindLines,
+	DeliveryLogEventKindEnd,
+}
+
+func (e DeliveryLogEventKind) IsValid() bool {
+	switch e {
+	case DeliveryLogEventKindState, DeliveryLogEventKindRoots, DeliveryLogEventKindLines, DeliveryLogEventKindEnd:
+		return true
+	}
+	return false
+}
+
+func (e DeliveryLogEventKind) String() string {
+	return string(e)
+}
+
+func (e *DeliveryLogEventKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeliveryLogEventKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeliveryLogEventKind", str)
+	}
+	return nil
+}
+
+func (e DeliveryLogEventKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeliveryLogEventKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeliveryLogEventKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a delivery's apply did to an object. A Kubernetes root's apply says what the cluster answered; a Helm root's compares its release's manifest with the revision before, as Helm applies every object of a revision.
+type DeliveryObjectAction string
+
+const (
+	// It made it.
+	DeliveryObjectActionCreated DeliveryObjectAction = "CREATED"
+	// It changed it.
+	DeliveryObjectActionConfigured DeliveryObjectAction = "CONFIGURED"
+	// It found it as the render holds it.
+	DeliveryObjectActionUnchanged DeliveryObjectAction = "UNCHANGED"
+	// It deleted it, or found it gone, once the render held it no longer, Helm uninstalled its release or the environment was torn down.
+	DeliveryObjectActionPruned DeliveryObjectAction = "PRUNED"
+)
+
+var AllDeliveryObjectAction = []DeliveryObjectAction{
+	DeliveryObjectActionCreated,
+	DeliveryObjectActionConfigured,
+	DeliveryObjectActionUnchanged,
+	DeliveryObjectActionPruned,
+}
+
+func (e DeliveryObjectAction) IsValid() bool {
+	switch e {
+	case DeliveryObjectActionCreated, DeliveryObjectActionConfigured, DeliveryObjectActionUnchanged, DeliveryObjectActionPruned:
+		return true
+	}
+	return false
+}
+
+func (e DeliveryObjectAction) String() string {
+	return string(e)
+}
+
+func (e *DeliveryObjectAction) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeliveryObjectAction(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeliveryObjectAction", str)
+	}
+	return nil
+}
+
+func (e DeliveryObjectAction) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeliveryObjectAction) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeliveryObjectAction) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What runs a root.
+type DeliveryRootKind string
+
+const (
+	// Terraform, in the root's directory.
+	DeliveryRootKindTerraform DeliveryRootKind = "TERRAFORM"
+	// A render of Kubernetes manifests.
+	DeliveryRootKindKubernetes DeliveryRootKind = "KUBERNETES"
+	// Helm, which installs the root's chart as a release.
+	DeliveryRootKindHelm DeliveryRootKind = "HELM"
+	// A copy of an image to the environment's registry.
+	DeliveryRootKindImage DeliveryRootKind = "IMAGE"
+	// An upload of an artifact's files to the environment's bucket.
+	DeliveryRootKindBucket DeliveryRootKind = "BUCKET"
+)
+
+var AllDeliveryRootKind = []DeliveryRootKind{
+	DeliveryRootKindTerraform,
+	DeliveryRootKindKubernetes,
+	DeliveryRootKindHelm,
+	DeliveryRootKindImage,
+	DeliveryRootKindBucket,
+}
+
+func (e DeliveryRootKind) IsValid() bool {
+	switch e {
+	case DeliveryRootKindTerraform, DeliveryRootKindKubernetes, DeliveryRootKindHelm, DeliveryRootKindImage, DeliveryRootKindBucket:
+		return true
+	}
+	return false
+}
+
+func (e DeliveryRootKind) String() string {
+	return string(e)
+}
+
+func (e *DeliveryRootKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeliveryRootKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeliveryRootKind", str)
+	}
+	return nil
+}
+
+func (e DeliveryRootKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeliveryRootKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeliveryRootKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where a delivery's root stands.
+type DeliveryRootState string
+
+const (
+	// It waits for the roots it depends on, or for room.
+	DeliveryRootStateWaiting DeliveryRootState = "WAITING"
+	DeliveryRootStateRunning DeliveryRootState = "RUNNING"
+	// A Kubernetes root whose render is in is applied.
+	DeliveryRootStateApplying  DeliveryRootState = "APPLYING"
+	DeliveryRootStateSucceeded DeliveryRootState = "SUCCEEDED"
+	DeliveryRootStateFailed    DeliveryRootState = "FAILED"
+	// A root it depends on didn't succeed.
+	DeliveryRootStateSkipped DeliveryRootState = "SKIPPED"
+)
+
+var AllDeliveryRootState = []DeliveryRootState{
+	DeliveryRootStateWaiting,
+	DeliveryRootStateRunning,
+	DeliveryRootStateApplying,
+	DeliveryRootStateSucceeded,
+	DeliveryRootStateFailed,
+	DeliveryRootStateSkipped,
+}
+
+func (e DeliveryRootState) IsValid() bool {
+	switch e {
+	case DeliveryRootStateWaiting, DeliveryRootStateRunning, DeliveryRootStateApplying, DeliveryRootStateSucceeded, DeliveryRootStateFailed, DeliveryRootStateSkipped:
+		return true
+	}
+	return false
+}
+
+func (e DeliveryRootState) String() string {
+	return string(e)
+}
+
+func (e *DeliveryRootState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeliveryRootState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeliveryRootState", str)
+	}
+	return nil
+}
+
+func (e DeliveryRootState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeliveryRootState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeliveryRootState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
@@ -3576,8 +4818,12 @@ const (
 	DeliveryTriggerPush      DeliveryTrigger = "PUSH"
 	DeliveryTriggerRedeliver DeliveryTrigger = "REDELIVER"
 	DeliveryTriggerResume    DeliveryTrigger = "RESUME"
-	// The controller's own: it resyncs each environment every while, and tears down one whose branch is gone.
+	// The controller's own: the teardown of an environment whose branch or target is gone.
 	DeliveryTriggerSchedule DeliveryTrigger = "SCHEDULE"
+	// The controller's own: it found the environment's cluster differing from its render.
+	DeliveryTriggerDrift DeliveryTrigger = "DRIFT"
+	// The controller's own: the next try of a failed delivery.
+	DeliveryTriggerRetry DeliveryTrigger = "RETRY"
 )
 
 var AllDeliveryTrigger = []DeliveryTrigger{
@@ -3585,11 +4831,13 @@ var AllDeliveryTrigger = []DeliveryTrigger{
 	DeliveryTriggerRedeliver,
 	DeliveryTriggerResume,
 	DeliveryTriggerSchedule,
+	DeliveryTriggerDrift,
+	DeliveryTriggerRetry,
 }
 
 func (e DeliveryTrigger) IsValid() bool {
 	switch e {
-	case DeliveryTriggerPush, DeliveryTriggerRedeliver, DeliveryTriggerResume, DeliveryTriggerSchedule:
+	case DeliveryTriggerPush, DeliveryTriggerRedeliver, DeliveryTriggerResume, DeliveryTriggerSchedule, DeliveryTriggerDrift, DeliveryTriggerRetry:
 		return true
 	}
 	return false
@@ -3625,6 +4873,122 @@ func (e *DeliveryTrigger) UnmarshalJSON(b []byte) error {
 }
 
 func (e DeliveryTrigger) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// The end of a branch's diff that lines are at.
+type DiffSide string
+
+const (
+	// Its head, where the lines it adds and keeps are.
+	DiffSideHead DiffSide = "HEAD"
+	// Its base, where the lines it removes are.
+	DiffSideBase DiffSide = "BASE"
+)
+
+var AllDiffSide = []DiffSide{
+	DiffSideHead,
+	DiffSideBase,
+}
+
+func (e DiffSide) IsValid() bool {
+	switch e {
+	case DiffSideHead, DiffSideBase:
+		return true
+	}
+	return false
+}
+
+func (e DiffSide) String() string {
+	return string(e)
+}
+
+func (e *DiffSide) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DiffSide(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DiffSide", str)
+	}
+	return nil
+}
+
+func (e DiffSide) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DiffSide) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DiffSide) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a diff takes changes of whitespace.
+type DiffWhitespace string
+
+const (
+	// As any change.
+	DiffWhitespaceShow DiffWhitespace = "SHOW"
+	// Comparing lines as if they held no whitespace, as git diff --ignore-all-space does: a line whose change is whitespace alone shows as unchanged, and a file whose change is isn't listed or counted.
+	DiffWhitespaceIgnore DiffWhitespace = "IGNORE"
+)
+
+var AllDiffWhitespace = []DiffWhitespace{
+	DiffWhitespaceShow,
+	DiffWhitespaceIgnore,
+}
+
+func (e DiffWhitespace) IsValid() bool {
+	switch e {
+	case DiffWhitespaceShow, DiffWhitespaceIgnore:
+		return true
+	}
+	return false
+}
+
+func (e DiffWhitespace) String() string {
+	return string(e)
+}
+
+func (e *DiffWhitespace) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DiffWhitespace(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DiffWhitespace", str)
+	}
+	return nil
+}
+
+func (e DiffWhitespace) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DiffWhitespace) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DiffWhitespace) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
@@ -3754,7 +5118,71 @@ func (e EnvironmentHealth) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Whether an environment's cluster holds its branch's newest commit.
+// Where an environment's reconciliation stands.
+type EnvironmentState string
+
+const (
+	// Its cluster holds its branch's newest commit, or its tag's, as rendered.
+	EnvironmentStateSync EnvironmentState = "SYNC"
+	// A newer commit waits, its cluster differs from the render, or a failed delivery waits for its next try.
+	EnvironmentStateDrift EnvironmentState = "DRIFT"
+	// Its deliveries failed until the controller gave up: only a new commit or a redelivery tries again.
+	EnvironmentStateError EnvironmentState = "ERROR"
+	// It takes no delivery until resumed.
+	EnvironmentStatePaused EnvironmentState = "PAUSED"
+)
+
+var AllEnvironmentState = []EnvironmentState{
+	EnvironmentStateSync,
+	EnvironmentStateDrift,
+	EnvironmentStateError,
+	EnvironmentStatePaused,
+}
+
+func (e EnvironmentState) IsValid() bool {
+	switch e {
+	case EnvironmentStateSync, EnvironmentStateDrift, EnvironmentStateError, EnvironmentStatePaused:
+		return true
+	}
+	return false
+}
+
+func (e EnvironmentState) String() string {
+	return string(e)
+}
+
+func (e *EnvironmentState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = EnvironmentState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid EnvironmentState", str)
+	}
+	return nil
+}
+
+func (e EnvironmentState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *EnvironmentState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e EnvironmentState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Whether an environment's cluster holds its branch's newest commit, or its tag's.
 type EnvironmentSync string
 
 const (
@@ -4963,6 +6391,61 @@ func (e OrganizationVisibility) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+type ProfileKind string
+
+const (
+	ProfileKindUser  ProfileKind = "USER"
+	ProfileKindAgent ProfileKind = "AGENT"
+)
+
+var AllProfileKind = []ProfileKind{
+	ProfileKindUser,
+	ProfileKindAgent,
+}
+
+func (e ProfileKind) IsValid() bool {
+	switch e {
+	case ProfileKindUser, ProfileKindAgent:
+		return true
+	}
+	return false
+}
+
+func (e ProfileKind) String() string {
+	return string(e)
+}
+
+func (e *ProfileKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ProfileKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ProfileKind", str)
+	}
+	return nil
+}
+
+func (e ProfileKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ProfileKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ProfileKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // Whether an installation allows public organizations and repositories.
 type PublicAccess string
 
@@ -5033,7 +6516,7 @@ const (
 	PublicationCheckSourceJobs PublicationCheckSource = "JOBS"
 	// The issues attached to it, their labels and the messages of their chats.
 	PublicationCheckSourceIssues PublicationCheckSource = "ISSUES"
-	// Its reviews, and the messages of its branches' chats, their threads included.
+	// Its reviews, the messages of its branches' chats, their threads included, and its branches' descriptions.
 	PublicationCheckSourceReviews PublicationCheckSource = "REVIEWS"
 	// Its deliveries and environments.
 	PublicationCheckSourceDeliveries PublicationCheckSource = "DELIVERIES"
@@ -5290,7 +6773,7 @@ const (
 	PublicationFindingObjectRef PublicationFindingObject = "REF"
 	// What the repository says of itself.
 	PublicationFindingObjectRepository PublicationFindingObject = "REPOSITORY"
-	// An archived branch's name.
+	// A branch: an archived one's name, or a branch's description.
 	PublicationFindingObjectBranch PublicationFindingObject = "BRANCH"
 	// An annotation on one of its commits.
 	PublicationFindingObjectAnnotation PublicationFindingObject = "ANNOTATION"
@@ -5505,7 +6988,7 @@ func (e RepositoryVisibility) MarshalJSON() ([]byte, error) {
 type ReviewState string
 
 const (
-	// Approves it: a person's approval counts towards a branch's required approvals.
+	// Approves it: a person's, an agent's or an API key's approval counts towards a branch's required approvals.
 	ReviewStateApproved ReviewState = "APPROVED"
 	// Asks for changes, which holds back a branch whose base requires reviews until its reviewer submits another.
 	ReviewStateChangesRequested ReviewState = "CHANGES_REQUESTED"
@@ -5562,6 +7045,220 @@ func (e ReviewState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// Where an agent's review task for a branch's head stands.
+type ReviewTaskState string
+
+const (
+	// Waits for a member to ask for it: the head was pushed from outside the organization.
+	ReviewTaskStateWaiting ReviewTaskState = "WAITING"
+	ReviewTaskStateQueued  ReviewTaskState = "QUEUED"
+	ReviewTaskStateRunning ReviewTaskState = "RUNNING"
+	// Ended with its review submitted.
+	ReviewTaskStateSucceeded ReviewTaskState = "SUCCEEDED"
+	// Ended without a review, for its reason, such as an agent without a model or without repo.read and reviews.submit on the repository.
+	ReviewTaskStateFailed ReviewTaskState = "FAILED"
+	// Superseded by a newer push, the branch's deletion or a request for another review.
+	ReviewTaskStateCancelled ReviewTaskState = "CANCELLED"
+)
+
+var AllReviewTaskState = []ReviewTaskState{
+	ReviewTaskStateWaiting,
+	ReviewTaskStateQueued,
+	ReviewTaskStateRunning,
+	ReviewTaskStateSucceeded,
+	ReviewTaskStateFailed,
+	ReviewTaskStateCancelled,
+}
+
+func (e ReviewTaskState) IsValid() bool {
+	switch e {
+	case ReviewTaskStateWaiting, ReviewTaskStateQueued, ReviewTaskStateRunning, ReviewTaskStateSucceeded, ReviewTaskStateFailed, ReviewTaskStateCancelled:
+		return true
+	}
+	return false
+}
+
+func (e ReviewTaskState) String() string {
+	return string(e)
+}
+
+func (e *ReviewTaskState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReviewTaskState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReviewTaskState", str)
+	}
+	return nil
+}
+
+func (e ReviewTaskState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReviewTaskState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReviewTaskState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where a reviewer is defined.
+type ReviewerLevel string
+
+const (
+	// In the organization's settings.
+	ReviewerLevelOrganization ReviewerLevel = "ORGANIZATION"
+	// In the repository's main /cobranch.yaml.
+	ReviewerLevelRepository ReviewerLevel = "REPOSITORY"
+)
+
+var AllReviewerLevel = []ReviewerLevel{
+	ReviewerLevelOrganization,
+	ReviewerLevelRepository,
+}
+
+func (e ReviewerLevel) IsValid() bool {
+	switch e {
+	case ReviewerLevelOrganization, ReviewerLevelRepository:
+		return true
+	}
+	return false
+}
+
+func (e ReviewerLevel) String() string {
+	return string(e)
+}
+
+func (e *ReviewerLevel) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReviewerLevel(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReviewerLevel", str)
+	}
+	return nil
+}
+
+func (e ReviewerLevel) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReviewerLevel) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReviewerLevel) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a required person's or agent's approval of a branch's head stands.
+type ReviewerState string
+
+const (
+	// An agent's review task for the head waits for a member to start it; the branch is Processing.
+	ReviewerStateWaiting ReviewerState = "WAITING"
+	// An agent's review task for the head waits to run; the branch is Processing.
+	ReviewerStateQueued ReviewerState = "QUEUED"
+	// An agent reviews the head; the branch is Processing.
+	ReviewerStateRunning ReviewerState = "RUNNING"
+	// Their latest review of the head approves it: the one state that meets the check.
+	ReviewerStateApproved ReviewerState = "APPROVED"
+	// Their latest review of the head requests changes.
+	ReviewerStateChangesRequested ReviewerState = "CHANGES_REQUESTED"
+	// Their review of the head ended without approving it.
+	ReviewerStateNotApproved ReviewerState = "NOT_APPROVED"
+	// Neither a review task nor a review of the head; for a person, the branch is Blocked until they review it.
+	ReviewerStateUnreviewed ReviewerState = "UNREVIEWED"
+	// An agent's review task for the head failed, for the check's reason.
+	ReviewerStateFailed ReviewerState = "FAILED"
+	// An agent's review task for the head was cancelled, for the check's reason.
+	ReviewerStateCancelled ReviewerState = "CANCELLED"
+	// None of the agent's reviewers takes the branch's head.
+	ReviewerStateNotReviewing ReviewerState = "NOT_REVIEWING"
+	// Nobody holds the username.
+	ReviewerStateMissing ReviewerState = "MISSING"
+	// They can't approve the head, for the check's reason: they wrote or pushed it, are suspended, or lack reviews.submit on the repository.
+	ReviewerStateCannotApprove ReviewerState = "CANNOT_APPROVE"
+)
+
+var AllReviewerState = []ReviewerState{
+	ReviewerStateWaiting,
+	ReviewerStateQueued,
+	ReviewerStateRunning,
+	ReviewerStateApproved,
+	ReviewerStateChangesRequested,
+	ReviewerStateNotApproved,
+	ReviewerStateUnreviewed,
+	ReviewerStateFailed,
+	ReviewerStateCancelled,
+	ReviewerStateNotReviewing,
+	ReviewerStateMissing,
+	ReviewerStateCannotApprove,
+}
+
+func (e ReviewerState) IsValid() bool {
+	switch e {
+	case ReviewerStateWaiting, ReviewerStateQueued, ReviewerStateRunning, ReviewerStateApproved, ReviewerStateChangesRequested, ReviewerStateNotApproved, ReviewerStateUnreviewed, ReviewerStateFailed, ReviewerStateCancelled, ReviewerStateNotReviewing, ReviewerStateMissing, ReviewerStateCannotApprove:
+		return true
+	}
+	return false
+}
+
+func (e ReviewerState) String() string {
+	return string(e)
+}
+
+func (e *ReviewerState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReviewerState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReviewerState", str)
+	}
+	return nil
+}
+
+func (e ReviewerState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReviewerState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReviewerState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // The scopes roles are granted at. Repositories come with their slice.
 type RoleScope string
 
@@ -5611,6 +7308,66 @@ func (e *RoleScope) UnmarshalJSON(b []byte) error {
 }
 
 func (e RoleScope) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What one event of a run's stream holds.
+type RunLogEventKind string
+
+const (
+	RunLogEventKindState RunLogEventKind = "STATE"
+	RunLogEventKindSteps RunLogEventKind = "STEPS"
+	RunLogEventKindLines RunLogEventKind = "LINES"
+	RunLogEventKindEnd   RunLogEventKind = "END"
+)
+
+var AllRunLogEventKind = []RunLogEventKind{
+	RunLogEventKindState,
+	RunLogEventKindSteps,
+	RunLogEventKindLines,
+	RunLogEventKindEnd,
+}
+
+func (e RunLogEventKind) IsValid() bool {
+	switch e {
+	case RunLogEventKindState, RunLogEventKindSteps, RunLogEventKindLines, RunLogEventKindEnd:
+		return true
+	}
+	return false
+}
+
+func (e RunLogEventKind) String() string {
+	return string(e)
+}
+
+func (e *RunLogEventKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = RunLogEventKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid RunLogEventKind", str)
+	}
+	return nil
+}
+
+func (e RunLogEventKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *RunLogEventKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e RunLogEventKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
@@ -5808,6 +7565,64 @@ func (e TaskState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// What one event of a task's stream holds.
+type TaskTranscriptEventKind string
+
+const (
+	TaskTranscriptEventKindState   TaskTranscriptEventKind = "STATE"
+	TaskTranscriptEventKindEntries TaskTranscriptEventKind = "ENTRIES"
+	TaskTranscriptEventKindEnd     TaskTranscriptEventKind = "END"
+)
+
+var AllTaskTranscriptEventKind = []TaskTranscriptEventKind{
+	TaskTranscriptEventKindState,
+	TaskTranscriptEventKindEntries,
+	TaskTranscriptEventKindEnd,
+}
+
+func (e TaskTranscriptEventKind) IsValid() bool {
+	switch e {
+	case TaskTranscriptEventKindState, TaskTranscriptEventKindEntries, TaskTranscriptEventKindEnd:
+		return true
+	}
+	return false
+}
+
+func (e TaskTranscriptEventKind) String() string {
+	return string(e)
+}
+
+func (e *TaskTranscriptEventKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = TaskTranscriptEventKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid TaskTranscriptEventKind", str)
+	}
+	return nil
+}
+
+func (e TaskTranscriptEventKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *TaskTranscriptEventKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e TaskTranscriptEventKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // The colours the Console draws in; SYSTEM follows the operating system's.
 type Theme string
 
@@ -5921,6 +7736,213 @@ func (e *TranscriptEntryKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e TranscriptEntryKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a webhook's post holds.
+type WebhookBodyFormat string
+
+const (
+	// The event, as JSON.
+	WebhookBodyFormatEvent WebhookBodyFormat = "EVENT"
+	// The event's JSON as the string text of a JSON object, {"text": ...}, as a Claude routine's API trigger reads it.
+	WebhookBodyFormatText WebhookBodyFormat = "TEXT"
+)
+
+var AllWebhookBodyFormat = []WebhookBodyFormat{
+	WebhookBodyFormatEvent,
+	WebhookBodyFormatText,
+}
+
+func (e WebhookBodyFormat) IsValid() bool {
+	switch e {
+	case WebhookBodyFormatEvent, WebhookBodyFormatText:
+		return true
+	}
+	return false
+}
+
+func (e WebhookBodyFormat) String() string {
+	return string(e)
+}
+
+func (e *WebhookBodyFormat) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WebhookBodyFormat(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WebhookBodyFormat", str)
+	}
+	return nil
+}
+
+func (e WebhookBodyFormat) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *WebhookBodyFormat) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e WebhookBodyFormat) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where a delivery stands.
+type WebhookDeliveryState string
+
+const (
+	// Not yet posted, or posted and refused, and due again.
+	WebhookDeliveryStatePending WebhookDeliveryState = "PENDING"
+	// Its receiver answered with a 2xx.
+	WebhookDeliveryStateDelivered WebhookDeliveryState = "DELIVERED"
+	// Never to be posted: its receiver's address is one webhooks may not reach, or a day of tries passed.
+	WebhookDeliveryStateFailed WebhookDeliveryState = "FAILED"
+)
+
+var AllWebhookDeliveryState = []WebhookDeliveryState{
+	WebhookDeliveryStatePending,
+	WebhookDeliveryStateDelivered,
+	WebhookDeliveryStateFailed,
+}
+
+func (e WebhookDeliveryState) IsValid() bool {
+	switch e {
+	case WebhookDeliveryStatePending, WebhookDeliveryStateDelivered, WebhookDeliveryStateFailed:
+		return true
+	}
+	return false
+}
+
+func (e WebhookDeliveryState) String() string {
+	return string(e)
+}
+
+func (e *WebhookDeliveryState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WebhookDeliveryState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WebhookDeliveryState", str)
+	}
+	return nil
+}
+
+func (e WebhookDeliveryState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *WebhookDeliveryState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e WebhookDeliveryState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// A kind of event a webhook gets.
+type WebhookEventKind string
+
+const (
+	// Refs pushed to a repository.
+	WebhookEventKindPush WebhookEventKind = "PUSH"
+	// A branch merged.
+	WebhookEventKindBranchMerged WebhookEventKind = "BRANCH_MERGED"
+	// A branch's status worked out anew, such as Ready or Blocked; never Processing, which says Cobranch is working it out.
+	WebhookEventKindBranchStatusChanged WebhookEventKind = "BRANCH_STATUS_CHANGED"
+	// A review submitted on a branch.
+	WebhookEventKindReviewSubmitted WebhookEventKind = "REVIEW_SUBMITTED"
+	// A message posted in a branch's or an issue's chat; never one of a private conversation.
+	WebhookEventKindMessagePosted WebhookEventKind = "MESSAGE_POSTED"
+	// An issue created, changed, deleted, or linked to a branch or unlinked from one.
+	WebhookEventKindIssueChanged WebhookEventKind = "ISSUE_CHANGED"
+	// A run ended.
+	WebhookEventKindRunEnded WebhookEventKind = "RUN_ENDED"
+	// A delivery ended.
+	WebhookEventKindDeliveryEnded WebhookEventKind = "DELIVERY_ENDED"
+	// A branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why.
+	WebhookEventKindAutoMergeChanged WebhookEventKind = "AUTO_MERGE_CHANGED"
+	// A queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on after that, by its action.
+	WebhookEventKindRunStalled WebhookEventKind = "RUN_STALLED"
+	// A queued delivery, or a waiting root of one, whose start the controller has failed for ten minutes, or a running root whose pod the cluster hasn't started for that long, or that got on after that, by its action; a resync is none.
+	WebhookEventKindDeliveryStalled WebhookEventKind = "DELIVERY_STALLED"
+	// An agent's task whose pod the cluster hasn't started for ten minutes, or once that pod no longer waits, by its action; only a task that works in a repository and isn't private.
+	WebhookEventKindTaskStalled WebhookEventKind = "TASK_STALLED"
+)
+
+var AllWebhookEventKind = []WebhookEventKind{
+	WebhookEventKindPush,
+	WebhookEventKindBranchMerged,
+	WebhookEventKindBranchStatusChanged,
+	WebhookEventKindReviewSubmitted,
+	WebhookEventKindMessagePosted,
+	WebhookEventKindIssueChanged,
+	WebhookEventKindRunEnded,
+	WebhookEventKindDeliveryEnded,
+	WebhookEventKindAutoMergeChanged,
+	WebhookEventKindRunStalled,
+	WebhookEventKindDeliveryStalled,
+	WebhookEventKindTaskStalled,
+}
+
+func (e WebhookEventKind) IsValid() bool {
+	switch e {
+	case WebhookEventKindPush, WebhookEventKindBranchMerged, WebhookEventKindBranchStatusChanged, WebhookEventKindReviewSubmitted, WebhookEventKindMessagePosted, WebhookEventKindIssueChanged, WebhookEventKindRunEnded, WebhookEventKindDeliveryEnded, WebhookEventKindAutoMergeChanged, WebhookEventKindRunStalled, WebhookEventKindDeliveryStalled, WebhookEventKindTaskStalled:
+		return true
+	}
+	return false
+}
+
+func (e WebhookEventKind) String() string {
+	return string(e)
+}
+
+func (e *WebhookEventKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WebhookEventKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WebhookEventKind", str)
+	}
+	return nil
+}
+
+func (e WebhookEventKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *WebhookEventKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e WebhookEventKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

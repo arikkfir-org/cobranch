@@ -1,7 +1,7 @@
 // Package repos is the domain of repositories: an organization's Git repositories, their slugs and settings, and the
 // grants that reach them. It knows nothing of HTTP, Git's protocol or PostgreSQL: adapters bring those through its
 // port, Store, and every permission check goes through sign-in's authorizer
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Repositories").
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.mdx, "Repositories").
 package repos
 
 import (
@@ -66,6 +66,8 @@ type Usage struct {
 	Repositories limits.Quota
 	// GitData is the bytes of the organization's repositories' active packs, every repository's.
 	GitData limits.Quota
+	// RunArtifacts is the bytes of the archives the organization's runs registered, until they expire.
+	RunArtifacts limits.Quota
 	// ByRepository lists the repositories the viewer reads, by slug, each with its Git data.
 	ByRepository []RepositoryUsage
 }
@@ -84,7 +86,7 @@ type ListEntry struct {
 }
 
 // Summary sums up a repository for its organization's list: its open branches and how many of them are Ready, when
-// its last push was recorded, and how its main stands.
+// its last push was recorded, how its main stands, and whether it is working.
 type Summary struct {
 	// OpenBranches counts its live branches but main and those merged already.
 	OpenBranches int
@@ -93,6 +95,11 @@ type Summary struct {
 	// LastPushAt is when its last push was recorded; zero before its first.
 	LastPushAt time.Time
 	Main       MainStatus
+	// Working says whether one of its job runs or deliveries is running now, on any branch.
+	Working bool
+	// Icon is the name of its icon, one of the Console's that its organization's default model picked from its README
+	// on main; "" for the folder.
+	Icon string
 }
 
 // MainStatus is how a repository's main stands by the annotations on its head.
@@ -115,6 +122,8 @@ type Principal struct {
 	ID          uuid.UUID
 	Kind        auth.Kind
 	DisplayName string
+	// Username is its username; empty for a principal that holds none, such as an API key.
+	Username string
 	// Declared says whether it is a repository's agent, whose permissions its main's /cobranch.yaml declares.
 	Declared bool
 }
@@ -158,7 +167,21 @@ var (
 	ErrGranted = errors.New("the principal already holds this role on the repository")
 	// ErrOrganizationPrivate is a repository turned public while its organization is private.
 	ErrOrganizationPrivate = errors.New("the repository's organization is private: turn it public first")
+	// ErrTerraformEnvironments is a repository deleted while environments of its hold Terraform roots, or a delivery
+	// may be applying some, whose destroy clones the repository and so can't run once it is gone.
+	ErrTerraformEnvironments = errors.New("the repository's environments hold Terraform roots, which can't be torn down once it is deleted: " +
+		"let their deliveries end, then tear them down, by deleting their branches or taking their targets out of main's /cobranch.yaml")
 )
+
+// Purgeable is a repository being deleted whose rows may go: its organization, when it was deleted, and how many of
+// its environments live still, which a teardown that failed, or one that didn't end within PurgeWait, leaves in their
+// clusters.
+type Purgeable struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	DeletingAt       time.Time
+	LiveEnvironments int64
+}
 
 // slugPattern is a letter or digit, then letters, digits, hyphens, dots and underscores.
 var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)

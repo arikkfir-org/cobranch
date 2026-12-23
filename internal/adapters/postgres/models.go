@@ -14,14 +14,15 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// modelProvider is the domain's view of a model_providers row, with its secret's and its creator's names.
-func modelProvider(p queries.ModelProvider, secretName, creator *string) agents.ModelProvider {
+// modelProvider is the domain's view of a model_providers row, with its secret's and its creator's names and its
+// creator's username.
+func modelProvider(p queries.ModelProvider, secretName, creator, creatorUsername *string) agents.ModelProvider {
 	out := agents.ModelProvider{OrgID: p.OrgID, Name: p.Provider, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, Version: p.Version}
 	if p.SecretID != nil && secretName != nil {
 		out.SecretID, out.SecretName = *p.SecretID, *secretName
 	}
 	if p.CreatedBy != nil && creator != nil {
-		out.CreatedBy = &agents.Principal{ID: *p.CreatedBy, DisplayName: *creator}
+		out.CreatedBy = &agents.Principal{ID: *p.CreatedBy, DisplayName: *creator, Username: orEmpty(creatorUsername)}
 	}
 	return out
 }
@@ -34,7 +35,7 @@ func (s *AgentStore) ModelProviders(ctx context.Context, orgID uuid.UUID) ([]age
 	}
 	out := make([]agents.ModelProvider, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, modelProvider(r.ModelProvider, r.SecretName, r.CreatorName))
+		out = append(out, modelProvider(r.ModelProvider, r.SecretName, r.CreatorName, r.CreatorUsername))
 	}
 	return out, nil
 }
@@ -50,7 +51,7 @@ func findModelProvider(ctx context.Context, q *queries.Queries, orgID uuid.UUID,
 	if err != nil {
 		return agents.ModelProvider{}, fmt.Errorf("finding model provider %s: %w", name, notFound(err))
 	}
-	return modelProvider(r.ModelProvider, r.SecretName, r.CreatorName), nil
+	return modelProvider(r.ModelProvider, r.SecretName, r.CreatorName, r.CreatorUsername), nil
 }
 
 // SetModelProvider adds the provider for actor with its secret, or names another secret for the one there, under its
@@ -94,10 +95,15 @@ func (s *AgentStore) SetModelProvider(ctx context.Context, actor, orgID uuid.UUI
 	return out, created, err
 }
 
-// RemoveModelProvider removes the provider for actor under its row's lock, at version or at any version for
-// agents.AnyVersion; agents.ErrChanged, agents.ErrProviderInUse while agents run on it (agents.Store).
+// RemoveModelProvider removes the provider for actor under its row's lock, after the organization's, with the
+// organization's default model if it is one of the provider's, at version or at any version for agents.AnyVersion;
+// agents.ErrChanged, agents.ErrProviderInUse while agents run on it (agents.Store).
 func (s *AgentStore) RemoveModelProvider(ctx context.Context, actor, orgID uuid.UUID, name string, version int64) error {
 	return s.db.In(orgID).Transact(ctx, "removing the model provider", actor, func(ctx context.Context, q *queries.Queries) error {
+		// The organization first, as every change of its default takes it (SetDefaultModel, a new agent's start on it).
+		if _, err := q.LockOrganization(ctx, orgID); err != nil {
+			return fmt.Errorf("locking the organization: %w", notFound(err))
+		}
 		at, err := q.LockModelProvider(ctx, orgID, name)
 		switch {
 		case err != nil:
@@ -114,6 +120,9 @@ func (s *AgentStore) RemoveModelProvider(ctx context.Context, actor, orgID uuid.
 		}
 		if err := q.DeleteModelProvider(ctx, orgID, name); err != nil {
 			return fmt.Errorf("removing model provider %s: %w", name, err)
+		}
+		if err := q.UnsetDefaultProvider(ctx, orgID, &name); err != nil {
+			return fmt.Errorf("unsetting a default model of model provider %s: %w", name, err)
 		}
 		return orgEvent(ctx, q, &orgID, actor, "model_provider.removed", orgID, map[string]any{"provider": name})
 	})
@@ -132,40 +141,55 @@ func (s *AgentStore) SecretRepository(ctx context.Context, orgID, secretID uuid.
 	return *repoID, nil
 }
 
-// SetModel puts one of the organization's agents on one of its models, or on none with both empty, for actor, holding
-// the provider and the model against removal meanwhile, at version or at any version for agents.AnyVersion, and
-// answers it; agents.ErrChanged, and a validation error for a provider or a model the organization hasn't added
-// (agents.Store).
-// The AI reviewer's model changes the status of the branches whose base requires its approval.
+// SetModel puts one of the organization's agents on one of its models, a model the catalog lists of a provider it
+// added, or keeps it on the one it runs on, or puts it on none with both empty, for actor, holding the provider against
+// removal and the catalog against a sync meanwhile, at version or at any version for agents.AnyVersion, and answers it;
+// agents.ErrChanged, and a validation error for a provider the organization hasn't added or a model the catalog doesn't
+// list (agents.Store).
 func (s *AgentStore) SetModel(ctx context.Context, actor, orgID, id uuid.UUID, version int64, provider, model string) (agents.Agent, error) {
 	return s.changeAgent(ctx, actor, orgID, id, "picking the agent's model", func(ctx context.Context, q *queries.Queries) error {
 		params := queries.SetAgentModelParams{ID: id, OrgID: orgID, Version: version}
 		if provider != "" {
-			if _, err := q.ShareModelProvider(ctx, orgID, provider); errors.Is(err, pgx.ErrNoRows) {
-				return &orgs.ValidationError{Field: "provider", Code: "agent.provider_invalid", Message: "the organization hasn't added this provider"}
-			} else if err != nil {
-				return fmt.Errorf("holding model provider %s: %w", provider, err)
-			}
-			if _, err := q.ShareModel(ctx, orgID, provider, model); errors.Is(err, pgx.ErrNoRows) {
-				return &orgs.ValidationError{Field: "model", Code: "agent.model_invalid",
-					Message: "the organization hasn't added this model: add it to its models, with its prices, first"}
-			} else if err != nil {
-				return fmt.Errorf("holding model %s of %s: %w", model, provider, err)
+			if err := pickModel(ctx, q, orgID, id, provider, model); err != nil {
+				return err
 			}
 			params.Provider, params.Model = &provider, &model
 		}
-		set, err := q.SetAgentModel(ctx, params)
-		if err != nil {
+		if _, err := q.SetAgentModel(ctx, params); err != nil {
 			return changed(err, fmt.Sprintf("picking agent %s's model", id))
 		}
-		if err := orgEvent(ctx, q, &orgID, actor, "agent.model_set", id, map[string]any{"provider": provider, "model": model}); err != nil {
-			return err
-		}
-		if set.Purpose != nil && *set.Purpose == agents.PurposeReview {
-			return restatusRequiringAI(ctx, q, orgID)
-		}
-		return nil
+		return orgEvent(ctx, q, &orgID, actor, "agent.model_set", id, map[string]any{"provider": provider, "model": model})
 	})
+}
+
+// pickModel holds the provider against removal and the catalog against a sync until the transaction ends, and refuses
+// to put agent id on the model of provider unless the organization added provider and the catalog lists the model, or
+// the agent runs on it now.
+func pickModel(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID, provider, model string) error {
+	if _, err := q.ShareModelProvider(ctx, orgID, provider); errors.Is(err, pgx.ErrNoRows) {
+		return &orgs.ValidationError{Field: "provider", Code: "agent.provider_invalid", Message: "the organization hasn't added this provider"}
+	} else if err != nil {
+		return fmt.Errorf("holding model provider %s: %w", provider, err)
+	}
+	if err := q.ShareModelCatalog(ctx); err != nil {
+		return fmt.Errorf("holding the model catalog: %w", err)
+	}
+	listed, err := q.CatalogModel(ctx, provider, model)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("finding model %s of %s in the catalog: %w", model, provider, err)
+	}
+	if listed {
+		return nil
+	}
+	a, err := q.Agent(ctx, id, orgID)
+	if err != nil {
+		return fmt.Errorf("reading agent %s: %w", id, err)
+	}
+	if derefString(a.Agent.Provider) == provider && derefString(a.Agent.Model) == model {
+		return nil
+	}
+	return &orgs.ValidationError{Field: "model", Code: "agent.model_unknown",
+		Message: "the installation's catalog doesn't list this model of the provider: pick one of the organization's models"}
 }
 
 // SetSecrets names the secrets one of the organization's agents' tasks receive, for actor, at version or at any

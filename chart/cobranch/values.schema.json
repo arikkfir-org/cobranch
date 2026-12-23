@@ -95,7 +95,7 @@
         "rest": {
           "type": "string",
           "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?$",
-          "description": "The REST API's public URL, under which it answers /v1/: a host, and a path the route strips if any. Such as https://api.cobranch.example.com or https://cobranch.example.com/api."
+          "description": "The REST API's public URL, under which it answers /v1/: a host, and a path the route strips if any. Such as https://api.cobranch.example.com or https://cobranch.example.com/api. Each organization's ID token issuer is under it, so changing it changes every issuer."
         },
         "graphql": {
           "type": "string",
@@ -105,7 +105,7 @@
         "auth": {
           "type": "string",
           "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?$",
-          "description": "The Auth server's public URL, which signs people in: a host, and a path the route strips if any. Each identity provider's redirect URI is it plus /callback. Such as https://auth.cobranch.example.com or https://cobranch.example.com/auth."
+          "description": "The Auth server's public URL, which signs people in, and apps such as Claude in as them with OAuth when urls.mcp is set too: a host, and a path the route strips if any. Each identity provider's redirect URI is it plus /callback. Such as https://auth.cobranch.example.com or https://cobranch.example.com/auth."
         },
         "admin": {
           "type": "string",
@@ -121,6 +121,11 @@
           "type": "string",
           "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?$",
           "description": "The Git server's public URL, where Git clients clone, fetch and push over HTTPS: a host, and a path the route strips if any. With it, the chart runs the Git server and the push worker. Such as https://git.cobranch.example.com or https://cobranch.example.com/git."
+        },
+        "mcp": {
+          "type": "string",
+          "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?$",
+          "description": "The MCP server's public URL, where Model Context Protocol clients connect signed in as a person with OAuth, at urls.auth, or with an API key or a personal token: a host, and a path the route strips if any. With it, the chart runs the MCP server. Such as https://mcp.cobranch.example.com or https://cobranch.example.com/mcp."
         },
         "gitSSH": {
           "type": "string",
@@ -142,6 +147,22 @@
           "type": "string",
           "pattern": "^$|^postgres://$|^(s3|gs|azblob|file)://.+",
           "description": "The store packs move from, as url names one, while they move into url's; empty when nothing moves."
+        },
+        "retired": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "url": {
+              "type": "string",
+              "pattern": "^$|^postgres://$|^(s3|gs|azblob|file)://.+",
+              "description": "A store objects moved from into url's, as url named it, once the move is over: maintenance deletes from it what deletes names; empty deletes from none."
+            },
+            "deletes": {
+              "type": "string",
+              "enum": ["identical", "unreferenced", "none"],
+              "description": "What maintenance deletes from retired.url's store: identical, each object url's store holds with the same size and MD5; unreferenced, those and each url's store lacks that nothing needs; none, nothing, logging what the others would."
+            }
+          }
         },
         "envFromSecret": {
           "type": "string"
@@ -397,6 +418,41 @@
         }
       }
     },
+    "mcpServer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "replicas",
+        "resources"
+      ],
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "nodeSelector": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "tolerations": {
+          "type": "array"
+        },
+        "affinity": {
+          "type": "object"
+        },
+        "podAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "gitServer": {
       "type": "object",
       "additionalProperties": false,
@@ -474,6 +530,10 @@
                   "minimum": 1,
                   "maximum": 65535,
                   "description": "The SSH Service's port, which urls.gitSSH names unless it is 22."
+                },
+                "loadBalancerClass": {
+                  "type": "string",
+                  "description": "With type LoadBalancer, the class of load balancer the cloud makes for the SSH Service; empty for the cloud's default."
                 },
                 "annotations": {
                   "type": "object",
@@ -716,6 +776,53 @@
               "items": {
                 "type": "object"
               }
+            },
+            "gateway": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "to",
+                  "ports"
+                ],
+                "properties": {
+                  "to": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "anyOf": [
+                        {
+                          "required": [
+                            "podSelector"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "namespaceSelector"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "ipBlock"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "ports": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "port"
+                      ]
+                    }
+                  }
+                }
+              }
             }
           }
         },
@@ -746,11 +853,11 @@
           "properties": {
             "default": {
               "type": "string",
-              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             },
             "max": {
               "type": "string",
-              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             }
           }
         },
@@ -766,7 +873,36 @@
             },
             "retention": {
               "type": "string",
-              "pattern": "^(([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)?$"
+              "pattern": "^(([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+)?$"
+            }
+          }
+        },
+        "artifacts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "defaultSize": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "maxSize": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "storageClass": {
+              "type": "string"
+            },
+            "retention": {
+              "type": "string",
+              "pattern": "^(([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+)?$"
+            },
+            "maxRetention": {
+              "type": "string",
+              "pattern": "^(([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+)?$"
             }
           }
         },
@@ -823,11 +959,11 @@
         },
         "timeout": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "idleTimeout": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "maxTurns": {
           "type": "integer",
@@ -835,7 +971,7 @@
         },
         "shellTimeout": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "maxTokens": {
           "type": "integer",
@@ -850,6 +986,29 @@
         }
       }
     },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "catalog"
+      ],
+      "properties": {
+        "catalog": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url"
+          ],
+          "properties": {
+            "url": {
+              "type": "string",
+              "pattern": "^$|^https?://[^\\s?#]+$",
+              "description": "Where maintenance syncs the model catalog from every hour, and the Back-office's Sync at once: LiteLLM's catalog file, or a copy of it. Empty turns syncing off."
+            }
+          }
+        }
+      }
+    },
     "delivery": {
       "type": "object",
       "additionalProperties": false,
@@ -860,24 +1019,65 @@
           "properties": {
             "timeout": {
               "type": "string",
-              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             },
             "resources": {
               "type": "object"
             }
           }
         },
+        "terraform": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "timeout": {
+              "type": "string",
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
+            },
+            "resources": {
+              "type": "object"
+            }
+          }
+        },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "timeout": {
+              "type": "string",
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
+            }
+          }
+        },
         "healthInterval": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
-        "resyncInterval": {
+        "driftInterval": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
+        },
+        "versionRangeInterval": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
+        },
+        "backoff": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "initial": {
+              "type": "string",
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
+            },
+            "retries": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
         },
         "teardownTimeout": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "clusters": {
           "type": "object",
@@ -905,45 +1105,29 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "enabled": {
-              "type": "boolean"
+            "repositories": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
             },
             "podSecurity": {
+              "type": "string",
               "enum": [
-                "restricted",
+                "privileged",
                 "baseline",
-                "privileged"
+                "restricted"
               ]
-            },
-            "namespaceLabels": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              }
-            },
-            "ingressFrom": {
-              "type": "array",
-              "items": {
-                "type": "object"
-              }
-            },
-            "resources": {
-              "type": "object"
-            },
-            "quota": {
-              "type": "object",
-              "additionalProperties": {
-                "type": [
-                  "string",
-                  "number"
-                ]
-              }
-            },
-            "rules": {
-              "type": "array",
-              "items": {
-                "type": "object"
-              }
             }
           }
         }
@@ -1032,6 +1216,79 @@
               "description": "The pod's emptyDir while it compacts, as a Kubernetes quantity: above twice the largest repository's packs."
             }
           }
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "nodeSelector": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "tolerations": {
+          "type": "array"
+        },
+        "affinity": {
+          "type": "object"
+        },
+        "podAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "schedule",
+        "activeDeadlineSeconds",
+        "serviceAccount",
+        "mountPath",
+        "resources"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Where backups go, a Go Cloud URL: gs://, s3://, azblob:// or file:// on volume; empty takes none."
+        },
+        "schedule": {
+          "type": "string",
+          "minLength": 9,
+          "description": "A cron schedule; daily at 03:00 by default."
+        },
+        "activeDeadlineSeconds": {
+          "type": "integer",
+          "minimum": 60,
+          "description": "How long a backup may take, in seconds, after which it fails."
+        },
+        "envFromSecret": {
+          "type": "string",
+          "description": "A Secret whose keys become the backup's environment, for its store's credentials."
+        },
+        "serviceAccount": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "annotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "volume": {
+          "type": "object",
+          "description": "The volume of a file:// URL's directory, as a pod spec writes one without its name."
+        },
+        "mountPath": {
+          "type": "string",
+          "minLength": 1
         },
         "resources": {
           "$ref": "#/definitions/resources"
@@ -1428,6 +1685,28 @@
           "minimum": 0,
           "maximum": 0,
           "description": "The Git data an organization stores, such as 5Gi; 0 caps nothing; null, the Back-office's setting (the built-in default until an administrator changes it)."
+        },
+        "runArtifactsPerOrganization": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^(0|[1-9][0-9]*(Ki|Mi|Gi|Ti)?)$",
+          "minimum": 0,
+          "maximum": 0,
+          "description": "The run artifacts an organization keeps at once, such as 20Gi; 0 caps nothing; null, the Back-office's setting (uncapped until an administrator changes it)."
+        },
+        "runArtifactsTotal": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^(0|[1-9][0-9]*(Ki|Mi|Gi|Ti)?)$",
+          "minimum": 0,
+          "maximum": 0,
+          "description": "The run artifacts the organizations keep together, such as 200Gi; 0 caps nothing; null, the Back-office's setting (uncapped until an administrator changes it)."
         }
       }
     },
@@ -1463,6 +1742,7 @@
     "restServer",
     "graphqlServer",
     "adminServer",
+    "mcpServer",
     "console",
     "backOffice",
     "migrate",

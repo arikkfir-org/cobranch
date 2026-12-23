@@ -18,25 +18,10 @@ pipelines:
     disruptions:
       reruns: 2
 
-  # Publish both images of every pull request's head commit, tagged with its short SHA, for its preview: delivery's
-  # ApplicationSet cobranch-pull-requests installs the chart at that commit with them. Not a required check: a preview
-  # waits for its images, and the pull request's own checks are ci's. Each push supersedes the build of the one before.
-  - name: preview
-    pipelineRun: .tekton/preview.yaml
-    on:
-      pull_request: {}
-    params:
-      repo-url: "{{ .Repository.CloneURL }}"
-      revision: "{{ .Revision }}"
-    timeout: 30m
-    # A build whose pod the cluster took away runs again, as a new run: the preview waits for its images, and pushing
-    # the same tags twice is harmless. Its task doesn't retry: Tekton leaves a failed attempt's Docker daemon running.
-    disruptions:
-      reruns: 2
-
-  # Publish both images of main's newest commit, tagged with its short SHA (also the version the binary reports), and
-  # then its chart, at 0.0.0-main.<n>.g<short SHA>, for an installation that follows main: it installs the newest chart,
-  # whose images are always there. Never give it a paths filter: main's newest commit must always have its images.
+  # Publish the images of every commit of main, tagged with its short SHA (also the version the binary reports), and,
+  # at once, its chart, at 0.0.0-main.<n>.g<short SHA>, for an installation that follows main: it installs the newest
+  # chart, whose new pods wait for their images until this run has pushed them. Never give it a paths filter: every
+  # commit of main must have its images.
   - name: main
     pipelineRun: .tekton/main.yaml
     on:
@@ -46,14 +31,31 @@ pipelines:
       repo-url: "{{ .Repository.CloneURL }}"
       revision: "{{ .Revision }}"
     timeout: 30m
-    # An installation runs main's newest chart: only the newest waiting push needs building, so a
-    # push that a newer one overtakes while it waits publishes nothing.
-    concurrency:
-      group: main
-      policy: latest
+    # No concurrency group: every push publishes its chart, so every push builds its images, and none waits for the
+    # run before it.
     # A build whose pod the cluster took away runs again, as a new run: an installation runs main's newest chart, and
     # pushing the same tags twice is harmless. Its task doesn't retry: Tekton leaves a failed attempt's
     # Docker daemon running.
+    disruptions:
+      reruns: 2
+
+  # Save main's Go caches, which every run restores, compiled at main's newest commit. A pipeline of its own, so that
+  # main's chart never waits for a warm-up.
+  - name: warm
+    pipelineRun: .tekton/warm.yaml
+    on:
+      push:
+        branches: [main]
+    params:
+      repo-url: "{{ .Repository.CloneURL }}"
+      revision: "{{ .Revision }}"
+    timeout: 30m
+    # Only the newest commit's caches matter: one run at a time, so no two save at once, and a push that a newer one
+    # overtakes while it waits saves nothing.
+    concurrency:
+      group: warm
+      policy: latest
+    # A warm-up whose pod the cluster took away runs again, as a new run.
     disruptions:
       reruns: 2
 

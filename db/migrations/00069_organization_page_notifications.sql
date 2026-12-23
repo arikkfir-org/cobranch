@@ -1,7 +1,7 @@
 -- Live organization pages: the Overview, Repositories, Activity, Agents, Artifacts and Settings · Usage, and the
 -- sidebar's counts, follow what their rows say, so a change to one of these tables notifies channel cobranch_changes
 -- with the organization it belongs to, through 00066's notify_changes
--- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/console.md, "Live pages").
+-- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/console.mdx, "Live pages").
 
 -- +goose Up
 

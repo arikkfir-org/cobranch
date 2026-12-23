@@ -8,6 +8,7 @@ import (
 
 	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/adapters/authserver"
+	"cobranch.dev/internal/adapters/clientdocs"
 	"cobranch.dev/internal/adapters/postgres"
 	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/auth"
@@ -51,6 +52,9 @@ func runAuthServer(ctx context.Context, logs io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}
+	if err := offerOAuth(service, auth.NewAuthorizer(postgres.NewOrgStore(pool)), cfg); err != nil {
+		return fmt.Errorf("configuring: %w", err)
+	}
 
 	ln, err := server.Listen(ctx, cfg.HTTPAddr)
 	if err != nil {
@@ -63,6 +67,21 @@ func runAuthServer(ctx context.Context, logs io.Writer) error {
 	if err := server.Serve(ctx, ln, handler, cfg.ShutdownTimeout); err != nil {
 		return fmt.Errorf("serving: %w", err)
 	}
+	return nil
+}
+
+// offerOAuth makes service an OAuth authorization server at the Auth server's URL, which gives tokens for the MCP
+// server, when the installation runs one, fetches apps' client documents outside the ranges runs may not reach, and
+// asks authorizer who manages the installation. Without an MCP server it offers none: apps sign in only to reach it.
+func offerOAuth(service *auth.Service, authorizer *auth.Authorizer, cfg config.AuthServer) error {
+	if cfg.MCP.URL == nil {
+		return nil
+	}
+	documents, err := clientdocs.New(cfg.EgressExcept)
+	if err != nil {
+		return fmt.Errorf("%s_JOBS_EGRESS_EXCEPT: %w", config.Prefix, err)
+	}
+	service.OfferOAuth(documents, authorizer, auth.OAuthSettings{Issuer: cfg.Auth.String(), Resources: []string{cfg.MCP.String()}})
 	return nil
 }
 

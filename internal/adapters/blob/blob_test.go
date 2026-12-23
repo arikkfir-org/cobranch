@@ -2,6 +2,7 @@ package blob
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -111,28 +112,42 @@ func TestOpenInDatabase(t *testing.T) {
 	}
 }
 
-// database connects to a new database, closed when the test ends, with Cobranch's schema if migrated.
+func TestMain(m *testing.M) {
+	os.Exit(postgrestest.Main(m))
+}
+
+// database connects to a new database, closed when the test ends, with Cobranch's schema if migrated: a copy of a
+// template the package's first such test migrated.
 func database(t *testing.T, migrated bool) *pgxpool.Pool {
 	t.Helper()
 	url := postgrestest.Database(t)
-	ctx := context.Background()
-	pool, err := postgres.Connect(ctx, url)
+	if migrated {
+		url = postgrestest.FromTemplate(t, "Cobranch's schema", migrate)
+	}
+	pool, err := postgres.Connect(context.Background(), url)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if !migrated {
-		return pool
+	return pool
+}
+
+// migrate brings the database at url to Cobranch's schema.
+func migrate(ctx context.Context, url string) error {
+	pool, err := postgres.Connect(ctx, url)
+	if err != nil {
+		return fmt.Errorf("connecting to %s: %w", url, err)
 	}
+	defer pool.Close()
 	schema, err := postgres.NewSchema(pool, migrations.FS, migrations.Go...)
 	if err != nil {
-		t.Fatal(err)
+		return fmt.Errorf("reading the migrations: %w", err)
 	}
-	defer func() { _ = schema.Close() }() // holds nothing the test wrote
+	defer func() { _ = schema.Close() }() // holds nothing the build wrote
 	if err := schema.Migrate(ctx); err != nil {
-		t.Fatal(err)
+		return fmt.Errorf("migrating %s: %w", url, err)
 	}
-	return pool
+	return nil
 }
 
 // roundTrip writes an object to bucket and reads it back.
