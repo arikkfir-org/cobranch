@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,8 +40,8 @@ type Store interface {
 	// repoID, or with its agent agentID, the other uuid.Nil; repos.ErrNotFound when the organization has no such
 	// repository or agent. A conversation without threads yet has its subject too, which its first thread makes.
 	Conversation(ctx context.Context, owner, orgID, repoID, agentID uuid.UUID) (Subject, error)
-	// Head finds the object a branch is at now, deleted or not, or repos.ErrNotFound.
-	Head(ctx context.Context, branchID uuid.UUID) (string, error)
+	// Branch finds a branch by its ID, live or archived, as a chat's subject as it is now, or repos.ErrNotFound.
+	Branch(ctx context.Context, branchID uuid.UUID) (Subject, error)
 	// HasCommit reports whether the repository holds a commit.
 	HasCommit(ctx context.Context, repoID uuid.UUID, sha string) (bool, error)
 	// Threads lists at most limit of the subject's threads, newest first, from the one before before names, or from
@@ -104,6 +105,9 @@ type Service struct {
 	tasks    Tasks
 	// lines places the branches' anchored threads; nil in a Service that places none.
 	lines Lines
+	// consoleURL is the Console's public URL, without a trailing slash, under which messages' URLs are; empty for
+	// URLs from the root of the Console's host.
+	consoleURL string
 }
 
 // NewService returns a Service over store, rendering messages with markdown and checking permissions with authz;
@@ -125,6 +129,13 @@ type Lines interface {
 // it, a thread has no position.
 func (s *Service) WithLines(lines Lines) *Service {
 	s.lines = lines
+	return s
+}
+
+// WithConsoleURL has messages' URLs under consoleURL, the Console's public URL, and answers the service. Without it,
+// they are paths from the root of the Console's host.
+func (s *Service) WithConsoleURL(consoleURL string) *Service {
+	s.consoleURL = strings.TrimSuffix(consoleURL, "/")
 	return s
 }
 
@@ -885,17 +896,17 @@ func (s *Service) updates(ctx context.Context, subj Subject, viewerAccess access
 	}
 }
 
-// current is the subject as it is now: a branch at its head now, an issue by its identifier now and a conversation by its
-// subject's slugs and names now; repos.ErrNotFound once the issue, or what a conversation is about, is gone.
+// current is the subject as it is now: a branch by its ID, at its head, name and slugs now, archived or not, an issue
+// by its identifier now and a conversation by its subject's slugs and names now; repos.ErrNotFound once the issue, or what a conversation is
+// about, is gone.
 func (s *Service) current(ctx context.Context, subj Subject) (Subject, error) {
 	switch subj.Kind() {
 	case KindBranch:
-		head, err := s.store.Head(ctx, subj.BranchID)
+		branch, err := s.store.Branch(ctx, subj.BranchID)
 		if err != nil {
-			return Subject{}, fmt.Errorf("reading the branch's head: %w", err)
+			return Subject{}, fmt.Errorf("reading the branch: %w", err)
 		}
-		subj.Head = head
-		return subj, nil
+		return branch, nil
 	case KindIssue:
 		issueSubject, err := s.store.Issue(ctx, subj.OrgID, subj.Number)
 		if err == nil && issueSubject.IssueID != subj.IssueID {
@@ -994,10 +1005,11 @@ func (s *Service) place(ctx context.Context, v Viewer, subj Subject, threads []*
 	return nil
 }
 
-// render renders m's body as HTML, its relative links leading to the branch's files, or a repository's conversation's
-// default branch's, to the organization's pages beside an issue's, as its description's do, or to the organization's
-// pages from an organization's or an agent's conversation.
+// render gives m its URL, and renders its body as HTML, its relative links leading to the branch's files, or a
+// repository's conversation's default branch's, to the organization's pages beside an issue's, as its description's
+// do, or to the organization's pages from an organization's or an agent's conversation.
 func (s *Service) render(ctx context.Context, subj Subject, m *Message) error {
+	m.URL = s.consoleURL + "/" + subj.MessagePath(*m)
 	if s.markdown == nil || m.Body == "" {
 		return nil
 	}

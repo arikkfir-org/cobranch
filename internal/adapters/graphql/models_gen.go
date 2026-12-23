@@ -571,6 +571,8 @@ type ChatArtifact struct {
 type ChatMessage struct {
 	ID       string `json:"id"`
 	ThreadID string `json:"threadID"`
+	// Where the Console opens it, to link it: the page of its chat, a branch's on Files changed for a comment on lines, then #message- and its ID. Under the installation's Console URL, or a path from the root of the Console's host when it names none.
+	URL string `json:"url"`
 	// Its Markdown; empty once it is deleted.
 	Body string `json:"body"`
 	// Its body rendered as GitHub-flavoured Markdown, sanitized as a README is, its relative links leading to the branch's files; empty once it is deleted, or where the installation renders no Markdown.

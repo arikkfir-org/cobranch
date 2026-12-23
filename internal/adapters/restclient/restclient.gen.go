@@ -1375,6 +1375,9 @@ type ChatMessage struct {
 	TaskNumber *int64             `json:"taskNumber,omitempty"`
 	ThreadID   openapi_types.UUID `json:"threadID"`
 
+	// Url Where the Console opens it, to link it: the page of its chat, a branch's on Files changed for a comment on lines, then #message- and its ID, such as https://cobranch.example.com/acme/website/branches/login#message-0192…. Under the installation's Console URL, or a path from the root of the Console's host when it names none.
+	Url string `json:"url"`
+
 	// Version Counts its changes from 1. Its ETag is this number and a digest of how it reads, which the branch's head, the slugs its links name and its people's names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
 	Version int64 `json:"version"`
 }

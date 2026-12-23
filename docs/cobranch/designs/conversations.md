@@ -192,6 +192,8 @@ person’s private task shows as a place in the queue, nothing more.
   `Task`; and `conversation` to the task token's `MyTask`, naming the conversation its task talks in for the harness.
   Refusals: 400 `ask.invalid`, `ask.unreadable`, `ask.readonly`, `ask.busy`, and `ask.unavailable` on an installation whose chats ask no
   agents.
+- **Every message's `url`** is its [link](#links-to-messages), in REST's and GraphQL's `ChatMessage` alike, and so in
+  the MCP server's tools, which answer REST's.
 
 ## The Console
 
@@ -209,7 +211,8 @@ person’s private task shows as a place in the queue, nothing more.
   new thread asks its agent. A message that asked an agent reads "Asked Researcher · #12" under its text, the number
   linking to the task; an agent's own messages carry its Agent tag, which links to the task it works.
 - **Every message gets an answer** ([ENG-289](https://linear.app/arikkfir/issue/ENG-289)). The asked line adds the task's state ("Asked Researcher · #12 · Working"), followed while it hasn't ended. When nobody will answer, the pane answers in the thread as Cobranch, a reply it draws and never stores: a message in the viewer's private conversation that asks no agent says so, and why: the viewer may not ask one (`agents.assign`), the organization has none (with a link to make one), or the message asked none (pick one with Ask or @). A task that fails, is cancelled or ends without answering in the thread gets a reply naming its agent, its number and its reason.
-- **Copy.** Hovering a message shows Copy beside Edit and Delete, which copies its text as written.
+- **Copy.** Hovering a message shows Copy beside Edit and Delete, which copies its text as written, and Copy link,
+  which copies its [link](#links-to-messages).
 - **Inline code** in a message, and as it is typed in the composer, a reply or an edit, draws on `bg/code` ([ENG-290](https://linear.app/arikkfir/issue/ENG-290), [design system](design-system.md)).
 - **Private tasks in lists.** Another person's private task shows as "Asked in private", with the agent, its number,
   state and times, and no link.
@@ -224,6 +227,61 @@ person’s private task shows as a place in the queue, nothing more.
 - **Built on the new shell** ([ENG-255](https://linear.app/arikkfir/issue/ENG-255)): the organization's and
   repositories' pages hand their conversations to the pane as they move onto it.
 
+## Links to messages
+
+Every message of every chat, a reply as much as a thread's first, has a link that opens it
+([ENG-576](https://linear.app/arikkfir/issue/ENG-576)): the Console's page of its chat, then `#message-` and its ID. The
+server builds it, in one place (`Subject.MessagePath`), and answers it as the message's `url`; the Console copies that,
+and opens any page whose address ends so.
+
+| Chat | Its messages' link |
+| --- | --- |
+| A branch's | `<console>/acme/website/branches/feature/login#message-<id>` |
+| A branch's, on lines of a file | `<console>/acme/website/branches/feature/login?tab=changes#message-<id>` |
+| An archived branch's | `<console>/acme/website/archived/<branch ID>#message-<id>`, `?tab=changes` too on lines |
+| An issue's | `<console>/acme/issues/ACME-7#message-<id>` |
+| A conversation about the organization | `<console>/acme#message-<id>` |
+| A conversation about a repository | `<console>/acme/website#message-<id>` |
+| A conversation with an agent | `<console>/acme/agents/<agent ID>#message-<id>` |
+
+`<console>` is the installation's Console URL (`COBRANCH_CONSOLE_URL`); an installation that names none gets paths from
+the root of the Console's host.
+
+```mermaid
+sequenceDiagram
+  participant A as REST, GraphQL, MCP
+  participant S as Chats' service
+  participant P as Person or agent
+  participant C as Console
+  A->>S: a message, a thread, a page or an update
+  S->>S: url = Console URL + Subject.MessagePath
+  S-->>A: ChatMessage with url
+  A-->>P: the url, or Copy link in the Console
+  P->>C: opens .../page?tab=changes#message-<id>
+  C->>C: the page draws its subject, as the viewer
+  alt the diff shows the message's thread
+    C->>C: unfold its file and thread, scroll to it, mark it
+  else the pane's pages hold it
+    C->>C: open the pane, read pages until it shows, open its thread, scroll to it, mark it
+  else neither does
+    C->>C: the pane says the message isn't there, or the viewer can't see it
+  end
+```
+
+- **The page opens it.** The pane opens on a page whose address names a message, as it does for `#thread-`, reads the
+  chat's pages until a thread holds it, opens the thread, resolved or folded too, scrolls to the message and marks it.
+  On Files changed, the diff opens a thread on lines where it shows it, too: under its lines, in its file, which it
+  unfolds first when Viewed folds it or Hide viewed hides it, showing a Markdown file's lines in place of its Preview;
+  or at the top of its file when the thread is outdated, or the file's change is too long to show until asked. A thread
+  the diff doesn't show, such as one on a file the branch no longer changes, or on the default branch, which has no
+  Files changed, opens in the pane.
+- **A deleted message** keeps its place in its thread, so its link opens "Deleted by …", marked, never its neighbour.
+- **A message the viewer can't see** opens nothing: a page they can't read says so as it does now, and a page whose
+  chat lacks the message, such as their own conversation where another's message was, says the message isn't there or
+  they can't see it.
+- **A branch's address that now names an archived one** opens the archived branch's page with the link's
+  `#message-`, so a link from before the branch was archived still opens its message.
+
 ## Decisions
 
 | Decision | Why | Rejected |
@@ -237,6 +295,10 @@ person’s private task shows as a place in the queue, nothing more.
 | A task asked privately is private | The conversation's privacy would leak through the task list and its transcript otherwise | Public tasks from private conversations: the agent's page would show what was asked |
 | Privacy is a column of the task | Deriving it from the thread leaks once the owner is deleted: their conversation goes, the task's thread goes with it, and its title would show to everyone | Joining the task's thread to its conversation in every task query |
 | One active task per thread | A thread's task takes what is posted there as its answers; two would take each other's | Several tasks talking in one thread |
+| A message's link is its chat's page and `#message-<id>` | Every page already opens its chat, so no route is new; a fragment never reaches the server, and the message's ID, a UUIDv7, names one message everywhere | A route per kind of chat (`…/messages/<id>`): a new route on every page that holds a chat; a query parameter: a page's address that changes what it is |
+| The server builds it, and answers it as `url` | Agents and the plugin pass on what the API answers, and the Console copies the same link, so both agree | Each client building it: the CLI, the plugin and the Console each keeping the Console's routes |
+| A comment on lines links Files changed | It reads beside its lines there, and whether a thread is on lines never changes | The branch's page alone: a review comment opens away from its code |
+| The fragment names the message alone | The pane reads pages until it shows anyway, and the diff holds every thread on lines | `#thread-<id>/message-<id>`: a longer link that says nothing more |
 
 ## Failure modes and security
 
@@ -250,6 +312,11 @@ person’s private task shows as a place in the queue, nothing more.
   read another's conversation, since its token answers to the owner check like anyone's.
 - **Many conversations:** one row per person per subject they wrote in, and threads as small as a branch's; nothing
   grows until someone writes.
+- **A link reveals nothing.** It holds slugs and IDs of what its sender reads; opening it reads as the viewer, so a
+  page they can't read says so as it would anyway, and another's private message reads as missing from their own
+  conversation, never as there.
+- **A branch's name taken again:** its old messages' links name the branch by name, so they open the new branch, whose
+  pane says the message isn't there; the archived branch's page, by its ID, still holds them.
 
 ## Rollout
 
@@ -268,6 +335,9 @@ for the app shell and its pane ([ENG-255](https://linear.app/arikkfir/issue/ENG-
   back deletes the tasks asked in chats, then the columns and the kinds.
 - **The second pull request** changes how tasks are listed and who reads them, after telling the agents' slice; the
   third waits for the app shell.
+- **Links to messages** come in two pull requests: the Console's Copy link and opening a link first, which shows Copy
+  link only on a message the API gives a `url`, then the API's `url`. Every server already reads the chart's
+  `urls.console`; nothing to configure.
 
 ## Open questions
 
