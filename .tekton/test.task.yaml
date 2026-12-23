@@ -52,9 +52,9 @@ spec:
       env:
         - name: POSTGRES_HOST_AUTH_METHOD
           value: trust
-      # With 16 tests of a package at a time, creating and migrating their databases keeps up to three cores busy, and
-      # peaks near 1.2Gi, its data included: the volume's pages count as the server's memory, hence a limit of 1Gi for
-      # the server and 1Gi for the volume.
+      # With 16 tests of a package at a time, creating their databases keeps three cores busy in group database. Its
+      # memory peaked near 0.9Gi in CI and 1.2Gi in a container of four cores, its data included: the volume's pages
+      # count as the server's memory, hence a limit of 1Gi for the server and 1Gi for the volume.
       computeResources:
         requests:
           cpu: "3"

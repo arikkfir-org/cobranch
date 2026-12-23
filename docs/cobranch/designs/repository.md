@@ -47,8 +47,8 @@ stores' package, whose tests are the longest; the packages that start whole serv
 REST API); and every other package. In one task the tests took five minutes, waiting for each other's cores; in three,
 on the run of 2026-12-06, the slowest group took two. The sidecar is thrown away with its pod, so it never flushes to
 disk (`fsync`, `synchronous_commit` and `full_page_writes` off), and it keeps its data on a memory-backed volume: each
-test copies a template database and drops the copy, which wrote about 17 GiB of copies, WAL and checkpoints a run
-to the disk that every pod of the node shares. The last group fetches kube-apiserver and etcd, checked
+test copies a template database and drops the copy, about 17 GiB of copies, WAL and checkpoints a run, which went to
+the disk that every pod of the node shares before the volume was memory. The last group fetches kube-apiserver and etcd, checked
 against the sums of their releases, for the cluster adapters' tests, which run against a throwaway API server of those
 binaries, and with `CI` set a test fails rather than skip when it can't reach its database or that server. A test that
 sets up a database
@@ -57,8 +57,8 @@ Four packages run at once, and 16 tests of each (`go test -p=4 -parallel=16`), m
 wait on PostgreSQL. Go
 Cloud's drivers bring the AWS, Azure and Google Cloud SDKs, which each task compiled on a cold cache: its steps kept
 about two cores busy and peaked near 2.1Gi (`generated`), 4.3Gi (`lint`) or 2.6Gi (the tests), hence the tasks' limits;
-on `main`'s caches the tests' groups peak near 0.6Gi and 1.5Gi, hence their requests, and `others` near 1.6Gi (1.9Gi
-cold) but 0.6Gi on average, hence its 1Gi.
+on `main`'s caches the tests' groups peak near 0.7Gi (`database`), 2.2Gi (`servers`, 1.5Gi for most of the run) and 3Gi
+(`others`, 2Gi on average), hence their requests, and a limit of 4Gi for `others`.
 
 Every task starts from `main`'s Go caches, so a run downloads and compiles only what its commit changed. They are six
 archives of bucket `arikkfir-cobranch-ci-cache`, `main/go/<cache>.tar.gz`: `mod`, the modules; Go's build caches of the
