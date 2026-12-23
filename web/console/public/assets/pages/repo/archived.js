@@ -5,11 +5,11 @@ import { autoMergedFor, autoMergedHow } from "../../lib/automerge.js";
 import { branchBadge, descriptionCard } from "../../lib/branches.js";
 import { archivedSubject } from "../../lib/chat.js";
 import { copyBranchName } from "../../lib/code.js";
-import { openDialog } from "../../lib/dialog.js";
+import { confirmByName, dangerCard } from "../../lib/danger.js";
 import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
 import { archivedDeliveries } from "../../lib/environments.js";
-import { banner, field, input } from "../../lib/forms.js";
+import { banner } from "../../lib/forms.js";
 import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
 import { nameCrumb } from "../../lib/layout.js";
@@ -103,35 +103,19 @@ const codeNotPublic = () => h("section", { class: "card empty-centred" }, h("div
 // as main does b's head once b merged or held nothing main lacked.
 const codeShown = (org, b) => !visiting(org) || b.merged || b.aheadCount === 0;
 
-// deleteCard is the danger card (Card Tone) whose Delete for good opens the dialog that deletes b for good, as the
-// organization's Danger zone does for the organization.
-const deleteCard = (ctx, b) => h("section", { class: "card card-danger" },
-  h("div", { class: "card-row" },
-    h("div", { class: "card-row-text" }, h("span", { class: "card-row-title" }, "Delete this branch for good"),
-      h("span", { class: "card-row-meta" }, "Its conversation, its issue link and the Viewed marks on it go. Its commits keep their reviews, annotations and runs.")),
-    h("div", { class: "card-row-actions" }, h("button", { class: "btn btn-danger", type: "button", onclick: () => deleteDialog(ctx, b) }, "Delete for good"))));
-
-// deleteDialog asks the viewer to type b's name before it deletes b for good at the head they saw, then opens the
-// repository's archived branches. A head that moved meanwhile, or agent tasks that still work on b, show in its banner
-// and keep it open.
-function deleteDialog({ path, root }, b) {
-  const name = input({ name: "confirm", required: true, autocomplete: "off", spellcheck: false });
-  const dialog = openDialog({ title: "Delete " + b.name + " for good?", action: "Delete for good", danger: true,
-    body: [h("p", {}, "Its conversation, its issue link and the Viewed marks on it go. Its commits are still served by their SHAs, " + shortSHA(b.head) +
+// deleteCard is the danger card whose Delete for good opens the dialog that deletes b for good, once the viewer typed
+// its name, at the head they saw, and then opens the repository's archived branches. A head that moved meanwhile, or
+// agent tasks that still work on b, show in the dialog's banner and keep it open.
+const deleteCard = ({ path, root }, b) => dangerCard({ title: "Delete this branch for good", action: "Delete for good",
+  meta: "Its conversation, its issue link and the Viewed marks on it go. Its commits keep their reviews, annotations and runs.",
+  open: () => confirmByName({ title: "Delete " + b.name + " for good?", action: "Delete for good", name: b.name,
+    text: "Its conversation, its issue link and the Viewed marks on it go. Its commits are still served by their SHAs, " + shortSHA(b.head) +
       " among them, with their reviews, annotations and runs; its deliveries and its agents’ tasks stay, naming no branch. The audit log keeps a record " +
-      "of what was deleted. This can’t be undone."),
-    field("Type " + b.name + " to confirm", name)],
+      "of what was deleted. This can’t be undone.",
     submit: async () => {
       await api("DELETE", path + "/archived-branches/" + encodeURIComponent(b.id), undefined, { "If-Match": `"${b.head}"` });
       go((root + "?state=archived").slice(base.length - 1), true);
-    } });
-  // The action waits for the name, as typed.
-  const confirm = dialog.querySelector(".dialog-footer .btn-danger");
-  const check = () => { confirm.disabled = name.value.trim() !== b.name; };
-  name.addEventListener("input", check);
-  check();
-  name.focus();
-}
+    } }) });
 
 // archivedTabBar is b's tabs (Tab), each a link to its page, Files changed, which a branch with changes to show has,
 // with the files its diff changes and Jobs with the runs it had, once counted: at once as they were counted last, and

@@ -473,7 +473,10 @@ Researcher waits for a task.
 | [Agent · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-5663) | An agent with no tasks yet |
 | [Agent · Repository](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=263-40209) | An agent a repository's main `/cobranch.yaml` declares: where, Open /cobranch.yaml instead of Edit, and its repository, image and permissions |
 | [Agent · Retired](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=263-40706) | A repository's agent its file no longer declares: Retired, no Assign a task, its History alone and no model |
-| [Repository · Settings](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-16990) | Settings as tabs General, Access, Secrets, Mirrors, Webhooks and Publication; the repository's name, URL name and description, and its visibility, which its grants decide |
+| [Repository · Settings](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-16990) | Settings as tabs General, Access, Secrets, Mirrors, Webhooks and Publication; the repository's name, URL name and description, its visibility, which its grants decide, and the Danger zone that deletes it |
+| [Repository · Settings · Danger zone](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=722-179110) | General at its full height, with Public access and the Danger zone below, for a viewer who manages the repository; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=722-179780) mode beside it |
+| [Repository · Settings · Delete repository](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=722-179489) | The dialog that deletes the repository: what goes, what is torn down or archived, that its issues stay and that it can't be undone, and its URL name to type, which the Danger button waits for ([Typed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=722-179580)); the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=722-179838) mode beside each |
+| [Repository · Settings · Delete repository · Refused](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=722-179668) | The same once the API refused it: why, in a banner above; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=722-179976) mode beside it |
 | [Repository · Settings · Access](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=215-30550) | Every role that reaches the repository, a row each: who, the role, Direct or the organization's role it comes through, since when; Revoke on the direct ones |
 | [Repository · Settings · Access · Grant role](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=224-34472) | Granting a member, API key or agent one of the repository's roles, in a dialog |
 | [Repository · Settings · Secrets](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=215-30983) | The repository's own secrets, which its jobs read beside the organization's |
@@ -537,6 +540,16 @@ Researcher waits for a task.
 | [Account · Change username](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117382) | Account's Profile names the username, whose button changes it in a dialog that checks the name as it is typed: [Taken](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117687) says so; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117536) mode beside each |
 | [Person](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-119914) | A person's page at `/@username`: Avatar 40, their name and @username, and a Profile card with the username and the organizations the viewer shares with them; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120719) one too |
 | [Person · Not found](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120254) | A username no one holds, or one the viewer shares no organization with: an Empty state, "No one goes by @nobody here"; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120741) one too |
+
+Deleting a repository, each Figma screen beside the Console as built, at 1440 wide, light above dark. The Console ran on demo data, in a private organization, so Make public waits there:
+
+[![A repository's Danger zone: the Figma screen beside the Console, light and dark](repository-deletion/zone.webp)](repository-deletion/zone.webp)
+
+[![Deleting a repository, before its URL name is typed: the Figma screen beside the Console, light and dark](repository-deletion/delete.webp)](repository-deletion/delete.webp)
+
+[![Deleting a repository, its URL name typed: the Figma screen beside the Console, light and dark](repository-deletion/typed.webp)](repository-deletion/typed.webp)
+
+[![Deleting a repository, refused: the Figma screen beside the Console, light and dark](repository-deletion/refused.webp)](repository-deletion/refused.webp)
 
 The cards of a delivery's roots, each Figma screen beside the Console as built, at 1440 wide, light above dark. The Console ran on demo data, with the delivery's API answers set to each screen's content; the Terraform, Kubernetes and Helm roots' are their cards alone, drawn by the Console's own module and stylesheets from each screen's content, and the Kubernetes root the delivery didn't run is its page's columns, drawn by the Console's own delivery page from API answers set to the screen's content:
 

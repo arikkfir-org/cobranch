@@ -1,4 +1,5 @@
 import { api } from "../../../lib/api.js";
+import { confirmByName, dangerCard } from "../../../lib/danger.js";
 import { h } from "../../../lib/dom.js";
 import { banner, failure, field, input, textarea } from "../../../lib/forms.js";
 import { drawAgain, followLists, readTagged } from "../../../lib/live.js";
@@ -18,7 +19,8 @@ export default async ({ org, path, can }) => {
   const [{ data: repo, tag }, allowed] = await Promise.all([readTagged(path), publishable ? publicAccessAllowed() : true]);
   const paused = repo.visibility === "public" && !allowed;
   const sections = [...showGeneral(org, repo, path, can("repo.manage"), paused, publishable),
-    ...(publishable ? publicAccess(org, repo, path, tag, can("repo.manage"), allowed) : [])];
+    ...(publishable ? publicAccess(org, repo, path, tag, can("repo.manage"), allowed) : []),
+    ...(can("repo.manage") ? dangerZone(org, repo, path, tag) : [])];
   const still = () => sections[0].isConnected;
   followLists([[path, tag]], still, () => drawAgain(render, still), { gone: true });
   return sections;
@@ -99,4 +101,21 @@ function publicAccess(org, repo, path, tag, manage, allowed) {
         meta: "This installation doesn’t allow public access now, so visitors find nothing of " + repo.slug + "; its administrator decides. It opens again once it does." });
   row.classList.add("repo-public-access");
   return [header, row];
+}
+
+// dangerZone is the card that deletes the repository, for a viewer with repo.manage, once they typed its URL name, at
+// the version they read, and then opens the organization's page in its place. A repository that changed meanwhile, or
+// whose environments hold Terraform roots, shows why in the dialog's banner and keeps it open.
+function dangerZone(org, repo, path, tag) {
+  const card = dangerCard({ title: "Delete this repository", action: "Delete repository",
+    meta: "Deletes its code, branches, jobs and environments for everyone. Its issues stay.",
+    open: () => confirmByName({ title: "Delete " + repo.slug + "?", action: "Delete repository", name: repo.slug, placeholder: repo.slug,
+      text: repo.slug + " goes for everyone at once, with its code and history, branches and their chats, jobs, deliveries, artifacts, agents, secrets and webhooks. " +
+        "Its environments are torn down, and its mirrors on GitHub archived there; other mirrors keep what they hold. Its issues stay in " + org.name + ". This can’t be undone.",
+      submit: async () => {
+        await api("DELETE", path, undefined, { "If-Match": tag });
+        go("/" + org.slug, true);
+      } }) });
+  card.classList.add("repo-danger-zone");
+  return [sectionHeader("Danger zone", "This cannot be undone."), card];
 }
