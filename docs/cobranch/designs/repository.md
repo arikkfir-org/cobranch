@@ -47,12 +47,14 @@ stores' package, whose tests are the longest; the packages that start whole serv
 REST API); and every other package. In one task the tests took five minutes, waiting for each other's cores; in three,
 on the run of 2026-12-06, the slowest group took two. The sidecar is thrown away with its pod, so it never flushes to
 disk (`fsync`, `synchronous_commit` and `full_page_writes` off), and it keeps its data on a memory-backed volume: each
-test copies a template database and drops the copy, which wrote 13 GiB of copies, WAL and checkpoints a run to the disk
-that every pod of the node shares. The last group fetches kube-apiserver and etcd, checked
+test copies a template database and drops the copy, which wrote about 17 GiB of copies, WAL and checkpoints a run
+to the disk that every pod of the node shares. The last group fetches kube-apiserver and etcd, checked
 against the sums of their releases, for the cluster adapters' tests, which run against a throwaway API server of those
 binaries, and with `CI` set a test fails rather than skip when it can't reach its database or that server. A test that
 sets up a database
-or a Git server of its own runs in parallel with the others: one at a time, the Git server's took four minutes. Go
+or a Git server of its own runs in parallel with the others: one at a time, the Git server's took four minutes.
+Four packages run at once, and 16 tests of each (`go test -p=4 -parallel=16`), more than there are cores, since most
+wait on PostgreSQL. Go
 Cloud's drivers bring the AWS, Azure and Google Cloud SDKs, which each task compiled on a cold cache: its steps kept
 about two cores busy and peaked near 2.1Gi (`generated`), 4.3Gi (`lint`) or 2.6Gi (the tests), hence the tasks' limits;
 on `main`'s caches the tests' groups peak near 0.6Gi and 1.5Gi, hence their requests, and `others` near 1.6Gi (1.9Gi
@@ -86,7 +88,8 @@ minutes cold.
 
 ![Pipeline ci runs six tasks side by side, each in a pod of its own](repository/ci.svg)
 
-Every image is pinned to a version, and the steps set `GOMAXPROCS=4`, so their memory doesn’t grow with the node’s CPUs;
+Every image is pinned to a version, and the steps set `GOMAXPROCS=4`, or `-p=4` for the tests, so their memory doesn’t
+grow with the node’s CPUs;
 each task requests the cores and memory its steps were measured to use. The clone is anonymous: the repository is
 public, so the run holds no token. The tasks run as `ci-cobranch-ci`, which may only read `main`’s Go caches.
 

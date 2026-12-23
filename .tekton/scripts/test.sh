@@ -21,5 +21,7 @@ case "$1" in
     ;;
   *) echo "unknown group $1: database, servers or others" >&2; exit 1 ;;
 esac
+# Four packages compile or run at once, whatever the node's CPUs, since their memory, which ci.yaml reserves, grows with
+# it. Each runs 16 of its tests at once, more than there are CPUs: most wait on PostgreSQL.
 # shellcheck disable=SC2086 # The packages are separate arguments.
-exec go test -race -count=1 ${packages}
+exec go test -race -count=1 -p=4 -parallel=16 ${packages}

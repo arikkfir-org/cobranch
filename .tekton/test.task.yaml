@@ -20,7 +20,7 @@ spec:
     - name: go-cache
       emptyDir: {}
     # The tests' databases, held in memory: each test's copy of the template and each drop's checkpoint write there, and
-    # not to the disk that every pod of the node shares. They peak near 210Mi with four tests at a time, 450Mi with 16.
+    # not to the disk that every pod of the node shares. They peak near 600Mi, in group servers.
     - name: postgres-data
       emptyDir:
         medium: Memory
@@ -36,10 +36,6 @@ spec:
         value: local
       - name: GOFLAGS
         value: -mod=readonly
-      # Compiles and tests run this many at once, whatever the node's CPUs: their memory, which ci.yaml reserves, grows
-      # with it.
-      - name: GOMAXPROCS
-        value: "4"
     volumeMounts:
       - name: go-cache
         mountPath: /go-cache
@@ -50,19 +46,21 @@ spec:
       image: docker.io/library/postgres:18.6-alpine
       # A throwaway server: it never writes to the disk before it must, so the tests' many commits and database copies
       # wait on no disk flush.
-      args: [-c, fsync=off, -c, synchronous_commit=off, -c, full_page_writes=off]
+      # Up to 64 tests at a time (scripts/test.sh), each with a pool or more of connections, need more than its default
+      # of 100.
+      args: [-c, fsync=off, -c, synchronous_commit=off, -c, full_page_writes=off, -c, max_connections=500]
       env:
         - name: POSTGRES_HOST_AUTH_METHOD
           value: trust
-      # With the tests in parallel, creating and migrating their databases keeps about a core busy, bursting to two,
-      # and peaks near 460Mi, its data included: the volume's pages count as the server's memory, hence a limit of 512Mi
-      # for the server and 1Gi for the volume.
+      # With 16 tests of a package at a time, creating and migrating their databases keeps up to three cores busy, and
+      # peaks near 1.2Gi, its data included: the volume's pages count as the server's memory, hence a limit of 1Gi for
+      # the server and 1Gi for the volume.
       computeResources:
         requests:
-          cpu: "1"
-          memory: 512Mi
+          cpu: "3"
+          memory: 1Gi
         limits:
-          memory: 1536Mi
+          memory: 2Gi
       volumeMounts:
         - name: postgres-data
           mountPath: /var/lib/postgresql
