@@ -4,7 +4,8 @@
 # default), which the steps name as GOMODCACHE, GOCACHE or GOLANGCI_LINT_CACHE: mod, the modules; generate, build, race
 # and lint, Go's build caches of the generators, the static binaries, the tests with the race detector and the linters;
 # golangci, golangci-lint's own. A task restores only those its steps use, side by side, each unpacking on a core of its
-# own. Without its archive, a cache starts empty. Go marks a cache entry it uses by its modification time, at most once
+# own. Until main saves a cache in zstd, its older <name>.tar.gz
+# stands in, and without either it starts empty. Go marks a cache entry it uses by its modification time, at most once
 # an hour: dated two hours back here, each entry a run uses shows it, and go-cache-save.sh keeps only those. Runs in
 # curlimages/curl, as the step's Workload Identity, or, seeding the Docker daemon's cache mounts (go-cache-seed.sh),
 # with the token that the build's secret gcs-token holds.
