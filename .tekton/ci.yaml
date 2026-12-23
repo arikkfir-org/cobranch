@@ -1,7 +1,7 @@
 # Cobranch's CI, six tasks side by side, each in a pod of its own: build checks the generated code and builds the Go
 # module (build.task.yaml), lint lints and vets it and tests the Console's scripts (lint.task.yaml), test-database, test-servers and test-others each
 # test a group of its packages with the race detector (test.task.yaml, scripts/test.sh), and chart builds the images
-# and installs, tests and upgrades the chart on a throwaway kind cluster (chart.task.yaml). Each restores the Go caches that main saves (warm.task.yaml), as ServiceAccount ci-cobranch-ci,
+# and installs, tests and upgrades the chart on a throwaway kind cluster (chart.task.yaml). Each restores the Go caches that warm saves on main (warm.yaml), as ServiceAccount ci-cobranch-ci,
 # which any branch may use and which may only read them. A plain Tekton PipelineRun; Octomaton sets the params.
 apiVersion: tekton.dev/v1
 kind: PipelineRun

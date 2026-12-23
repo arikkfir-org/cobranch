@@ -1,0 +1,45 @@
+# Cobranch's warm-up of main: save the Go caches that every run restores, compiled at a commit of main
+# (warm.task.yaml). Its pod runs as ServiceAccount ci-cobranch-release, through Workload Identity: the one ServiceAccount
+# allowed to save main's Go caches, which only main and v* tags may use (octomaton.dev/branches, octomaton.dev/tags).
+# A plain Tekton PipelineRun; Octomaton sets the params.
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: cobranch-warm-
+spec:
+  taskRunTemplate:
+    serviceAccountName: ci-cobranch-release
+  taskRunSpecs:
+    # As ci.yaml's build, lint and test, whose compiles it repeats; its limit holds lint's cold run.
+    - pipelineTaskName: warm
+      computeResources:
+        requests:
+          cpu: "2"
+          memory: 2Gi
+        limits:
+          memory: 6Gi
+  workspaces:
+    - name: source
+      emptyDir: {}
+  pipelineSpec:
+    params:
+      - name: repo-url
+        type: string
+        description: Git URL of the repository.
+      - name: revision
+        type: string
+        description: Commit to compile.
+    workspaces:
+      - name: source
+    tasks:
+      - name: warm
+        params:
+          - name: repo-url
+            value: $(params.repo-url)
+          - name: revision
+            value: $(params.revision)
+        workspaces:
+          - name: source
+            workspace: source
+        taskRef:
+          name: warm # .tekton/warm.task.yaml
