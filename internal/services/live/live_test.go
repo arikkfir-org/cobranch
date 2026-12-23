@@ -79,11 +79,16 @@ func TestFollow(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if v, sent, _ := receive(values, time.Second); !sent || v != 1 {
+			if v, sent, _ := receive(values, 5*time.Second); !sent || v != 1 {
 				t.Fatalf("first = %d (sent %t); want 1", v, sent)
 			}
 			tt.change(s, n)
-			v, sent, closed := receive(values, 500*time.Millisecond)
+			// A few seconds for what the follower should send or do, which a busy machine slows; a moment for nothing.
+			wait := 500 * time.Millisecond
+			if tt.wantSent || tt.wantClosed {
+				wait = 5 * time.Second
+			}
+			v, sent, closed := receive(values, wait)
 			if v != tt.wantValue || sent != tt.wantSent || closed != tt.wantClosed {
 				t.Errorf("after the change = %d (sent %t, closed %t); want %d (sent %t, closed %t)", v, sent, closed, tt.wantValue, tt.wantSent, tt.wantClosed)
 			}
@@ -116,7 +121,7 @@ func TestFollowStops(t *testing.T) {
 			if tt.cancel {
 				<-values
 				cancel()
-				if _, _, closed := receive(values, time.Second); !closed {
+				if _, _, closed := receive(values, 5*time.Second); !closed {
 					t.Fatal("the channel stayed open after the follower left")
 				}
 			}
@@ -140,7 +145,7 @@ func TestFollowWithoutNotifier(t *testing.T) {
 	}
 	<-values
 	s.set(2, nil)
-	if v, sent, _ := receive(values, time.Second); !sent || v != 2 {
+	if v, sent, _ := receive(values, 5*time.Second); !sent || v != 2 {
 		t.Errorf("after a poll = %d (sent %t); want 2", v, sent)
 	}
 }

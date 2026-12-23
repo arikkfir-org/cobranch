@@ -102,29 +102,81 @@ func (c withCredential) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r) //nolint:wrapcheck // a transport passes its error on as it is
 }
 
-// serve runs the MCP server over a fake REST API and returns the fake and the server's URL.
+// serve runs a fake REST API for t and returns the fake and the URL where t reaches the package's MCP server for
+// gitURL, which calls that fake with the credentials t's requests carry.
 func serve(t *testing.T, gitURL string) (*fakeREST, string) {
 	t.Helper()
-	fake := &fakeREST{answers: map[string]fakeAnswer{}}
-	restServer := httptest.NewServer(fake)
-	t.Cleanup(restServer.Close)
-	restURL, err := url.Parse(restServer.URL)
-	if err != nil {
-		t.Fatalf("Parse(%q) = %v", restServer.URL, err)
-	}
-	var git *url.URL
-	if gitURL != "" {
-		if git, err = url.Parse(gitURL); err != nil {
-			t.Fatalf("Parse(%q) = %v", gitURL, err)
-		}
-	}
-	handler, err := NewHandler("test", restURL, restURL.JoinPath("admin"), git, OAuth{}, restServer.Client())
+	handler, err := sharedHandler(gitURL)
 	if err != nil {
 		t.Fatalf("NewHandler() = %v", err)
 	}
-	mcpServer := httptest.NewServer(handler)
+	fake := &fakeREST{answers: map[string]fakeAnswer{}}
+	restServer := httptest.NewServer(fake)
+	t.Cleanup(restServer.Close)
+	mcpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		restHosts.Store(r.Header.Get("Authorization"), restServer.Listener.Addr().String())
+		handler.ServeHTTP(w, r)
+	}))
 	t.Cleanup(mcpServer.Close)
 	return fake, mcpServer.URL
+}
+
+// handlers are the MCP servers the package's tests share, by the Git URL they name, each built once: building one
+// reads every tool's schemas again, and a server per test held the tests near 2.7GB with the race detector.
+var handlers sync.Map // of func() (http.Handler, error)
+
+// sharedHandler is the package's MCP server for gitURL, over the tests' fake REST APIs (testsREST).
+func sharedHandler(gitURL string) (http.Handler, error) {
+	build, _ := handlers.LoadOrStore(gitURL, sync.OnceValues(func() (http.Handler, error) {
+		var git *url.URL
+		if gitURL != "" {
+			var err error
+			if git, err = url.Parse(gitURL); err != nil {
+				return nil, fmt.Errorf("parsing %q: %w", gitURL, err)
+			}
+		}
+		restURL := &url.URL{Scheme: "http", Host: "rest.test"}
+		return NewHandler("test", restURL, restURL.JoinPath("admin"), git, OAuth{}, &http.Client{Transport: testsREST{}})
+	}))
+	return build.(func() (http.Handler, error))()
+}
+
+// restHosts are the addresses of the tests' fake REST APIs, by the Authorization header that reached each test's
+// endpoint; tests tell theirs apart by each connecting with a credential of its own.
+var restHosts sync.Map
+
+// testsREST sends each request to the fake REST API of the test whose endpoint received its Authorization header.
+type testsREST struct{}
+
+func (testsREST) RoundTrip(r *http.Request) (*http.Response, error) {
+	host, found := restHosts.Load(r.Header.Get("Authorization"))
+	if !found {
+		return nil, fmt.Errorf("no test's endpoint received the credential of %s %s", r.Method, r.URL)
+	}
+	r = r.Clone(r.Context())
+	r.URL.Host, r.Host = host.(string), ""
+	return http.DefaultTransport.RoundTrip(r) //nolint:wrapcheck // a transport passes its error on as it is
+}
+
+// toolList is what the package's MCP server lists of its tools, listed once: the list is 1.6MB of JSON, and each test
+// that listed its own held tens of MB of it with the race detector.
+var toolList struct {
+	once   sync.Once
+	listed *mcp.ListToolsResult
+	err    error
+}
+
+// listTools is what the package's MCP server lists of its tools, as a client reads it; t fails if it can't be listed.
+func listTools(t *testing.T) *mcp.ListToolsResult {
+	t.Helper()
+	toolList.once.Do(func() {
+		_, endpoint := serve(t, "")
+		toolList.listed, toolList.err = connect(t, endpoint, auth.NewSecret(auth.PrefixAPIKey)).ListTools(context.Background(), nil)
+	})
+	if toolList.listed == nil {
+		t.Fatalf("ListTools() = %v", toolList.err)
+	}
+	return toolList.listed
 }
 
 // connect connects an MCP client to the server at endpoint with credential.
@@ -329,11 +381,7 @@ func argumentNames(t *testing.T, schema any) (required, optional []string) {
 
 func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 	t.Parallel()
-	_, endpoint := serve(t, "")
-	listed, err := connect(t, endpoint, auth.NewSecret(auth.PrefixAPIKey)).ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatalf("ListTools() = %v", err)
-	}
+	listed := listTools(t)
 	tests := []struct {
 		tool         string
 		wantRequired []string
@@ -557,11 +605,7 @@ func TestToolsPageByTheirCursor(t *testing.T) {
 // an answer that pages by cursors of its own, such as the home's, says them in its own properties.
 func TestOnlyToolsThatTakeACursorAnswerNextCursor(t *testing.T) {
 	t.Parallel()
-	_, endpoint := serve(t, "")
-	listed, err := connect(t, endpoint, auth.NewSecret(auth.PrefixAPIKey)).ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatalf("ListTools() = %v", err)
-	}
+	listed := listTools(t)
 	for _, tool := range listed.Tools {
 		if tool.OutputSchema == nil {
 			continue
