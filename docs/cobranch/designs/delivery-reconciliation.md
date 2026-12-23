@@ -158,8 +158,9 @@ delivery:
 - **A root the namespace's quota has no room for** stays waiting and is tried again on the next pass.
 - **A look at Terraform roots follows the graph among them.**
 - **A teardown runs the graph in reverse,** one root at a time: a root is taken apart once every root that depends on it
-  is gone. A Kubernetes root's turn deletes the objects it applied, which the environment's inventory records by root; a
-  Terraform root's turn is a pod that destroys it. The namespace goes with the last Kubernetes root. Objects no root
+  is gone. A Kubernetes root's turn deletes the objects it applied, which the environment's inventory records by root,
+  and lists those the cluster no longer holds ([What an apply did](delivery.md#what-an-apply-did)); a Terraform root's
+  turn is a pod that destroys it. The namespace goes with the last Kubernetes root. Objects no root
   applied (an environment of today's `targets`, or one delivered before this) go first.
 - **An environment's `roots` list is gone:** a file that still has one fails its check, saying so. Every environment
   then needs what the roots it delivers need: Terraform's image when one of them is a Terraform root, and a namespace

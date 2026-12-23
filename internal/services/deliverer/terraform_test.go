@@ -202,7 +202,7 @@ func TestTeardownTerraform(t *testing.T) {
 	tests := []teardownCase{
 		{name: "deletes a Kubernetes root's objects, then starts the pod of the Terraform root after it",
 			roots: []string{"kubernetes app waiting", "terraform dns waiting", "kubernetes crds waiting", "terraform network waiting"},
-			want:  []string{"root app running", "deleted 1 from website-x", "root app succeeded: ", startPod, "root dns running", "looking again at 09:00:15"}, destroys: "dns"},
+			want:  []string{"root app running", "deleted 1 from website-x", `root app keeps ["ConfigMap/site pruned"]`, "root app succeeded: ", startPod, "root dns running", "looking again at 09:00:15"}, destroys: "dns"},
 		{name: "an environment that renders nothing", noCluster: true, roots: []string{"terraform dns waiting", "terraform network waiting"},
 			want: []string{startPod, "root dns running", "looking again at 09:00:15"}, destroys: "dns"},
 		{name: "a pod that runs", roots: []string{"terraform dns running", "kubernetes crds waiting"}, pods: map[string]runner.Pod{"dns": {}},
@@ -213,7 +213,7 @@ func TestTeardownTerraform(t *testing.T) {
 			roots: []string{"kubernetes app succeeded", "terraform dns running", "kubernetes crds waiting", "terraform network waiting"},
 			pods:  map[string]runner.Pod{"dns": {Outcome: runner.Succeeded}},
 			want: []string{"kept checkout log", "kept render log", "root dns succeeded: ", "removed render pod", "root crds running",
-				"deleted 1 from website-x", "released namespace website-x: true", "root crds succeeded: ", startPod, "root network running",
+				"deleted 1 from website-x", `root crds keeps ["ConfigMap/old pruned"]`, "released namespace website-x: true", "root crds succeeded: ", startPod, "root network running",
 				"looking again at 09:00:15"}, destroys: "network"},
 		{name: "the last root's pod succeeded", roots: []string{"kubernetes crds succeeded", "terraform network running"},
 			pods: map[string]runner.Pod{"network": {Outcome: runner.Succeeded}},

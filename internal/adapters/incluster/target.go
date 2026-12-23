@@ -63,26 +63,29 @@ func (t *target) Health(ctx context.Context, objects []deliverer.Object) ([]deli
 	return t.account.target.Health(ctx, objects) //nolint:wrapcheck // cluster.Target wraps its errors
 }
 
-// Teardown deletes those of objects that are still env's as env's account, and answers which remain
+// Teardown deletes those of objects that are still env's as env's account, and answers which are gone and which remain
 // (deliverer.Target). Where env's namespace is gone, what it held went with it, and so did the binding that let the
 // controller act as the account: what env applied elsewhere then remains, saying so.
-func (t *target) Teardown(ctx context.Context, env deliverer.Environment, objects []deliverer.Object) ([]deliverer.Object, error) {
+func (t *target) Teardown(ctx context.Context, env deliverer.Environment, objects []deliverer.Object) ([]deliverer.Object, []deliverer.Object, error) {
 	present, err := t.cluster.ready(ctx, env)
 	if err != nil {
-		return objects, err
+		return nil, objects, err
 	}
 	if !present {
-		var elsewhere []deliverer.Object
+		var gone, elsewhere []deliverer.Object
 		for _, o := range objects {
-			if o.Namespace != env.Namespace && !isCRD(o) { // CRDs are never deleted, and never remain
+			switch {
+			case o.Namespace == env.Namespace:
+				gone = append(gone, o)
+			case !isCRD(o): // CRDs are never deleted, and never remain
 				elsewhere = append(elsewhere, o)
 			}
 		}
 		if len(elsewhere) > 0 {
-			return elsewhere, fmt.Errorf("namespace %s is gone, and with it the binding that let Cobranch delete, as ServiceAccount %s, what the environment applied outside it",
+			return gone, elsewhere, fmt.Errorf("namespace %s is gone, and with it the binding that let Cobranch delete, as ServiceAccount %s, what the environment applied outside it",
 				env.Namespace, env.ServiceAccount)
 		}
-		return nil, nil
+		return gone, nil, nil
 	}
 	return t.account.target.Teardown(ctx, env, objects) //nolint:wrapcheck // cluster.Target wraps its errors
 }

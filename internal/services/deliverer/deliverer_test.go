@@ -87,10 +87,11 @@ type world struct {
 	applyTakes time.Duration
 	health     code.Health
 	healths    map[string]code.Health
-	// The teardowns': those TakeTeardown answers, what their environment holds, what remains of it and whether the
-	// namespace is gone.
+	// The teardowns': those TakeTeardown answers, what their environment holds, what of it the cluster no longer
+	// holds and what remains, and whether the namespace is gone.
 	teardowns   map[uuid.UUID]deliverer.Teardown
 	inventory   []deliverer.Object
+	gone        []deliverer.Object
 	remaining   []deliverer.Object
 	teardownErr error
 	released    bool
@@ -285,6 +286,15 @@ func (s store) EndRoot(_ context.Context, rootID uuid.UUID, state deliverer.Root
 	r := s.root(rootID)
 	r.State, r.Reason = state, reason
 	s.log("root %s %s: %s", r.Name, state, reason)
+	return nil
+}
+
+func (s store) KeepRootObjects(_ context.Context, rootID uuid.UUID, objects []deliverer.Object) error {
+	kept := make([]string, 0, len(objects))
+	for _, o := range objects {
+		kept = append(kept, o.String()+" "+string(o.Action))
+	}
+	s.log("root %s keeps %q", s.root(rootID).Name, kept)
 	return nil
 }
 
@@ -566,9 +576,15 @@ func (t target) Health(_ context.Context, objects []deliverer.Object) ([]deliver
 	return out, t.health, nil
 }
 
-func (t target) Teardown(_ context.Context, env deliverer.Environment, objects []deliverer.Object) ([]deliverer.Object, error) {
+func (t target) Teardown(_ context.Context, env deliverer.Environment, objects []deliverer.Object) ([]deliverer.Object, []deliverer.Object, error) {
 	t.log("deleted %d from %s", len(objects), env.Namespace)
-	return t.remaining, t.teardownErr
+	var gone []deliverer.Object
+	for _, o := range objects {
+		if slices.ContainsFunc(t.gone, func(g deliverer.Object) bool { return g.String() == o.String() }) {
+			gone = append(gone, o)
+		}
+	}
+	return gone, t.remaining, t.teardownErr
 }
 
 func (t target) Release(_ context.Context, env deliverer.Environment) (bool, error) {

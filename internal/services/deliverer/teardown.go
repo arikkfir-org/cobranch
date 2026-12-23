@@ -106,7 +106,7 @@ func (s *Service) earlierDestroy(ctx context.Context, t Teardown, pods map[uuid.
 // deleteRoot deletes what a Kubernetes root of t's environment applied and the cluster still holds, and then, for
 // the last of t's Kubernetes roots, the environment's namespace if Cobranch made it. It reports whether all of that
 // is gone, the root then succeeded. While it isn't, it has held the teardown for the controller to look again, or
-// ended it Failed.
+// ended it Failed. Each look, the root keeps those of its objects the cluster no longer holds, pruned.
 func (s *Service) deleteRoot(ctx context.Context, t Teardown, root *Root) (bool, error) {
 	objects := t.objectsOf(root.Name)
 	target, why, err := s.open(ctx, t.Environment)
@@ -127,7 +127,14 @@ func (s *Service) deleteRoot(ctx context.Context, t Teardown, root *Root) (bool,
 		}
 		root.State, root.StartedAt = RootRunning, s.now()
 	}
-	remaining, err := target.Teardown(ctx, t.Environment, objects)
+	gone, remaining, err := target.Teardown(ctx, t.Environment, objects)
+	// Each look adds those it finds gone to what the looks before found: one deleted stays listed, though a later look
+	// can't read it or someone recreated it since.
+	if len(gone) > 0 {
+		if keepErr := s.store.KeepRootObjects(ctx, root.ID, prunedOf(objects, gone)); keepErr != nil {
+			return false, fmt.Errorf("keeping what teardown %s's root %s deleted: %w", t.ID, root.Name, keepErr)
+		}
+	}
 	if len(remaining) > 0 {
 		return false, s.lookAgain(ctx, t, root, remaining, wrapIf(err, "deleting environment "+t.Environment.ID.String()+"'s objects"))
 	}

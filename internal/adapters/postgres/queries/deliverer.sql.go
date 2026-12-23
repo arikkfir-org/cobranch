@@ -1243,6 +1243,18 @@ func (q *Queries) KeepDeliveryLease(ctx context.Context, leaseUntil time.Time, i
 	return result.RowsAffected(), nil
 }
 
+const keepDeliveryRootObjects = `-- name: KeepDeliveryRootObjects :exec
+UPDATE delivery_roots r SET objects = r.objects || coalesce((SELECT jsonb_agg(a.o ORDER BY a.n)
+    FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a (o, n) WHERE NOT r.objects @> jsonb_build_array(a.o)), '[]')
+WHERE r.id = $2
+`
+
+// KeepDeliveryRootObjects adds, to the objects a root touched, those of objects it doesn't hold yet.
+func (q *Queries) KeepDeliveryRootObjects(ctx context.Context, objects []byte, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, keepDeliveryRootObjects, objects, iD)
+	return err
+}
+
 const keepDeliveryRootPodWait = `-- name: KeepDeliveryRootPodWait :exec
 UPDATE delivery_roots r SET start_retry_at = $1::timestamptz, reason = $2, start_failed_at = $3::timestamptz,
     start_attempt_count = 0, start_error = $4,
