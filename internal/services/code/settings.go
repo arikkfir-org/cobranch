@@ -76,7 +76,8 @@ var SettingsKeys = []string{"repository", "branches", "jobs", "delivery", "agent
 // ParseSettings reads a SettingsFile, or answers a *SettingsError naming the line at fault: its top-level keys are
 // SettingsKeys, and every key under them is checked, so a misspelt key, requirement or trigger refuses the file rather
 // than requiring or running nothing. An empty file says nothing: the repository's defaults, no requirements, no jobs,
-// no delivery, no agents, no reviewers and the default archive policy.
+// no delivery, no agents, no reviewers and the default archive policy. Its aliases and merge keys (<<) read as the
+// blocks they name, written out.
 func ParseSettings(content []byte) (Settings, error) {
 	return ParseSettingsWithin(content, 0)
 }
@@ -96,14 +97,16 @@ func ParseSettingsWithin(content []byte, maxArtifactRetention time.Duration) (Se
 	if len(doc.Content) == 0 || isNull(doc.Content[0]) {
 		return out, nil
 	}
-	root := doc.Content[0]
+	root, err := (&aliases{inside: map[*yaml.Node]bool{}}).expand(doc.Content[0])
+	if err != nil {
+		return Settings{}, err
+	}
 	if root.Kind != yaml.MappingNode {
 		return Settings{}, &SettingsError{Line: root.Line, Message: "the settings must be a mapping"}
 	}
 	if err := onlyKeys(root, "the settings", SettingsKeys...); err != nil {
 		return Settings{}, err
 	}
-	var err error
 	if out.Repository, err = repositorySettings(valueOf(root, "repository")); err != nil {
 		return Settings{}, err
 	}
@@ -398,6 +401,94 @@ func keyOf(node *yaml.Node, key string) *yaml.Node {
 // isNull reports whether node is YAML's null: empty, ~ or null.
 func isNull(node *yaml.Node) bool {
 	return node.Kind == yaml.ScalarNode && node.Tag == "!!null"
+}
+
+// maxAliasedNodes is the most nodes a SettingsFile's aliases may copy in, so that aliases of aliases can't make a
+// small file a huge one.
+const maxAliasedNodes = 100_000
+
+// aliases expands the aliases of one SettingsFile, since the checks of its keys walk its nodes and YAML's parser leaves
+// an alias as a node that points at the block it names: copiedCount counts the nodes copied in so far, inside holds
+// the blocks being copied, and aliasLine is the outermost alias's line.
+type aliases struct {
+	copiedCount int
+	inside      map[*yaml.Node]bool
+	aliasLine   int
+}
+
+// expand is node with each alias replaced by a copy of the block it names, which stands at the alias's line while what
+// it holds keeps the lines it is written on, and each mapping's merge keys (<<) read as YAML reads them (merged). It
+// refuses an alias inside the block it names, and aliases that copy in more than maxAliasedNodes nodes.
+func (a *aliases) expand(node *yaml.Node) (*yaml.Node, error) {
+	if len(a.inside) > 0 {
+		if a.copiedCount++; a.copiedCount > maxAliasedNodes {
+			return nil, &SettingsError{Line: a.aliasLine, Message: fmt.Sprintf("aliases expand to more than %d nodes", maxAliasedNodes)}
+		}
+	}
+	if node.Kind == yaml.AliasNode {
+		if a.inside[node.Alias] {
+			return nil, &SettingsError{Line: node.Line, Message: "alias *" + node.Value + " is inside the block it names"}
+		}
+		if len(a.inside) == 0 {
+			a.aliasLine = node.Line
+		}
+		a.inside[node.Alias] = true
+		out, err := a.expand(node.Alias)
+		delete(a.inside, node.Alias)
+		if err != nil {
+			return nil, err
+		}
+		out.Line, out.Column = node.Line, node.Column
+		return out, nil
+	}
+	out := *node
+	out.Content = make([]*yaml.Node, len(node.Content))
+	for i, child := range node.Content {
+		var err error
+		if out.Content[i], err = a.expand(child); err != nil {
+			return nil, err
+		}
+	}
+	if out.Kind == yaml.MappingNode {
+		return merged(&out)
+	}
+	return &out, nil
+}
+
+// merged is mapping node with its merge keys (<<) read as YAML reads them: each stands for the keys of the mapping, or
+// of each mapping of the list, it names that node doesn't name itself, an earlier mapping's over a later one's.
+func merged(node *yaml.Node) (*yaml.Node, error) {
+	named := map[string]bool{}
+	for i := 0; i < len(node.Content); i += 2 {
+		if node.Content[i].Tag != "!!merge" {
+			named[node.Content[i].Value] = true
+		}
+	}
+	content := make([]*yaml.Node, 0, len(node.Content))
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if key.Tag != "!!merge" {
+			content = append(content, key, value)
+			continue
+		}
+		sources := []*yaml.Node{value}
+		if value.Kind == yaml.SequenceNode {
+			sources = value.Content
+		}
+		for _, source := range sources {
+			if source.Kind != yaml.MappingNode {
+				return nil, &SettingsError{Line: source.Line, Message: "<< merges a mapping, or a list of mappings"}
+			}
+			for j := 0; j+1 < len(source.Content); j += 2 {
+				if k := source.Content[j]; !named[k.Value] {
+					named[k.Value] = true
+					content = append(content, k, source.Content[j+1])
+				}
+			}
+		}
+	}
+	node.Content = content
+	return node, nil
 }
 
 // yamlLine is how the YAML parser names the line of a syntax error.
