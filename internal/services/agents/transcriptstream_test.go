@@ -71,17 +71,23 @@ func described(e agents.TranscriptEvent) string {
 	return fmt.Sprintf("entries %d-%d", e.Entries[0].Seq, e.Entries[len(e.Entries)-1].Seq)
 }
 
-// receiveAll names the events the stream sends until it closes, or until it sends nothing for a moment.
-func receiveAll(events <-chan agents.TranscriptEvent) []string {
+// received names the next count events the stream sends, and "closed" once it closes, waiting a few seconds at most
+// for each, then any more it sends before it falls quiet for a moment: a busy machine can slow a stream past a moment
+// between two events.
+func received(events <-chan agents.TranscriptEvent, count int) []string {
 	out := []string{}
 	for {
+		wait := 5 * time.Second
+		if len(out) >= count {
+			wait = 300 * time.Millisecond
+		}
 		select {
 		case e, open := <-events:
 			if !open {
 				return append(out, "closed")
 			}
 			out = append(out, described(e))
-		case <-time.After(300 * time.Millisecond):
+		case <-time.After(wait):
 			return out
 		}
 	}
@@ -145,14 +151,14 @@ func TestFollowTranscript(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := receiveAll(events); strings.Join(got, ", ") != strings.Join(tt.want, ", ") {
+			if got := received(events, len(tt.want)); strings.Join(got, ", ") != strings.Join(tt.want, ", ") {
 				t.Errorf("events = %v; want %v", got, tt.want)
 			}
 			if tt.then == nil {
 				return
 			}
 			tt.then(t, s)
-			if got := receiveAll(events); strings.Join(got, ", ") != strings.Join(tt.wantThen, ", ") {
+			if got := received(events, len(tt.wantThen)); strings.Join(got, ", ") != strings.Join(tt.wantThen, ", ") {
 				t.Errorf("events after the change = %v; want %v", got, tt.wantThen)
 			}
 		})
@@ -195,7 +201,7 @@ func TestFollowTranscriptStops(t *testing.T) {
 		t.Fatalf("watchers of the task and its organization = %d, %d; want 1 each", s.n.Watching(s.task.ID), s.n.Watching(s.f.org))
 	}
 	cancel()
-	if got := receiveAll(events); len(got) == 0 || got[len(got)-1] != "closed" {
+	if got := received(events, 1); len(got) == 0 || got[len(got)-1] != "closed" {
 		t.Fatalf("events after closing = %v; want the channel closed", got)
 	}
 	deadline := time.Now().Add(time.Second)
