@@ -17,6 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	contract "cobranch.dev/api"
 	"cobranch.dev/internal/services/auth"
 )
 
@@ -74,9 +75,9 @@ func TestEventsAreListed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("events/list = %v", err)
 	}
-	spec, err := contract()
+	spec, err := contract.REST()
 	if err != nil {
-		t.Fatalf("contract() = %v", err)
+		t.Fatalf("contract.REST() = %v", err)
 	}
 	var kinds []string
 	for _, kind := range spec.Components.Schemas["WebhookEventKind"].Value.Enum {

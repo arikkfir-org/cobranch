@@ -12,6 +12,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	contract "cobranch.dev/api"
 	"cobranch.dev/internal/services/auth"
 )
 
@@ -37,9 +38,9 @@ func TestHeaderArgument(t *testing.T) {
 
 func TestToolsSendTheirConditionsAsHeaders(t *testing.T) {
 	t.Parallel()
-	spec, err := contract()
+	spec, err := contract.REST()
 	if err != nil {
-		t.Fatalf("contract() = %v", err)
+		t.Fatalf("contract.REST() = %v", err)
 	}
 	branch := map[string]any{"org": "acme", "repo": "api", "branch": "feature/x"}
 	with := func(arguments map[string]any) map[string]any { return joined(branch, arguments) }
@@ -121,9 +122,9 @@ func TestWaits(t *testing.T) {
 
 func TestOnlyReadsThatWaitForAChangeWaitLonger(t *testing.T) {
 	t.Parallel()
-	spec, err := contract()
+	spec, err := contract.REST()
 	if err != nil {
-		t.Fatalf("contract() = %v", err)
+		t.Fatalf("contract.REST() = %v", err)
 	}
 	tests := []struct {
 		name            string

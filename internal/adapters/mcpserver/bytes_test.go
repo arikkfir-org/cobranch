@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	contract "cobranch.dev/api"
 	"cobranch.dev/internal/services/auth"
 )
 
@@ -22,9 +23,9 @@ func TestBytesToolsTakeTheirOperationsArguments(t *testing.T) {
 
 func TestBytesToolsAcceptAnyMediaType(t *testing.T) {
 	t.Parallel()
-	spec, err := contract()
+	spec, err := contract.REST()
 	if err != nil {
-		t.Fatalf("contract() = %v", err)
+		t.Fatalf("contract.REST() = %v", err)
 	}
 	for _, operation := range []string{"getRaw", "getArtifactVersionRaw"} {
 		bound, err := bind(spec, Tool{Name: operation, Operation: operation})
