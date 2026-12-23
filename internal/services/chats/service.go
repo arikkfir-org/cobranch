@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -104,6 +105,9 @@ type Service struct {
 	tasks    Tasks
 	// lines places the branches' anchored threads; nil in a Service that places none.
 	lines Lines
+	// consoleURL is the Console's public URL, without a trailing slash, under which messages' URLs are; empty for
+	// URLs from the root of the Console's host.
+	consoleURL string
 }
 
 // NewService returns a Service over store, rendering messages with markdown and checking permissions with authz;
@@ -125,6 +129,13 @@ type Lines interface {
 // it, a thread has no position.
 func (s *Service) WithLines(lines Lines) *Service {
 	s.lines = lines
+	return s
+}
+
+// WithConsoleURL has messages' URLs under consoleURL, the Console's public URL, and answers the service. Without it,
+// they are paths from the root of the Console's host.
+func (s *Service) WithConsoleURL(consoleURL string) *Service {
+	s.consoleURL = strings.TrimSuffix(consoleURL, "/")
 	return s
 }
 
@@ -994,10 +1005,11 @@ func (s *Service) place(ctx context.Context, v Viewer, subj Subject, threads []*
 	return nil
 }
 
-// render renders m's body as HTML, its relative links leading to the branch's files, or a repository's conversation's
-// default branch's, to the organization's pages beside an issue's, as its description's do, or to the organization's
-// pages from an organization's or an agent's conversation.
+// render gives m its URL, and renders its body as HTML, its relative links leading to the branch's files, or a
+// repository's conversation's default branch's, to the organization's pages beside an issue's, as its description's
+// do, or to the organization's pages from an organization's or an agent's conversation.
 func (s *Service) render(ctx context.Context, subj Subject, m *Message) error {
+	m.URL = s.consoleURL + "/" + subj.MessagePath(*m)
 	if s.markdown == nil || m.Body == "" {
 		return nil
 	}

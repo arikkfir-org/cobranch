@@ -152,6 +152,61 @@ func TestChatStorePost(t *testing.T) {
 	}
 }
 
+func TestChatStoreThreadAnchored(t *testing.T) {
+	t.Parallel()
+	f := newChatFixture(t)
+	tests := []struct {
+		name   string
+		anchor *chats.Anchor
+	}{
+		{name: "a thread on lines", anchor: &chats.Anchor{SHA: shaC, Path: "src/main.go", StartLine: 3, EndLine: 5}},
+		{name: "a thread on none"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for how, m := range f.answers(t, tt.anchor) {
+				if want := tt.anchor != nil; m.ThreadAnchored != want {
+					t.Errorf("%s: ThreadAnchored = %t, want %t", how, m.ThreadAnchored, want)
+				}
+			}
+		})
+	}
+}
+
+// answers starts a thread of Max's on feature, on anchor's lines if any, has Nia reply and edit her reply, and answers
+// each message as each of the store's answers gives it: started, posted, edited, read alone, in its thread and in an
+// update.
+func (f *chatFixture) answers(t *testing.T, anchor *chats.Anchor) map[string]chats.Message {
+	t.Helper()
+	ctx := context.Background()
+	thread, _, err := f.s.StartThread(ctx, chats.Poster{ID: f.max}, f.feature, v7(), v7(), anchor, chats.MessageContent{Body: "Why?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	posted, _, err := f.s.Post(ctx, chats.Poster{ID: f.nia}, f.feature, thread.ID, v7(), chats.MessageContent{Body: "Because"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited, err := f.s.Edit(ctx, f.nia, f.feature, posted.ID, chats.AnyVersion, "Because, really")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := f.s.Message(ctx, f.feature, posted.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.s.Thread(ctx, f.feature, thread.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updates, err := f.s.Updates(ctx, f.feature, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]chats.Message{"started": thread.Messages[0], "posted": posted, "edited": edited, "read": read,
+		"in its thread": again.Messages[1], "in an update": *updates[len(updates)-1].Message}
+}
+
 func TestChatStoreThreads(t *testing.T) {
 	t.Parallel()
 	f := newChatFixture(t)

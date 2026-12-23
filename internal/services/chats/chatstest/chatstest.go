@@ -347,9 +347,10 @@ func (s *Store) message(subj chats.Subject, id uuid.UUID) (chats.Message, error)
 	return s.view(m), nil
 }
 
-// view is m as a read answers it, with the task it asked for.
+// view is m as a read answers it, with whether its thread is on lines and the task it asked for.
 func (s *Store) view(m *chats.Message) chats.Message {
 	out := *m
+	out.ThreadAnchored = s.threads[m.ThreadID].Anchor != nil
 	if task, ok := s.asks[m.ID]; ok {
 		if number, ok := s.Tasks[task]; ok {
 			out.Asked = &chats.AskedTask{TaskRef: chats.TaskRef{ID: task, Number: number}, Agent: s.TaskAgents[task]}
@@ -479,7 +480,7 @@ func (s *Store) Edit(_ context.Context, _ uuid.UUID, subj chats.Subject, id uuid
 	m.Body, m.EditedAt, m.Version = body, &at, m.Version+1
 	s.threads[m.ThreadID].Version++
 	s.record(subj, chats.MessageEdited, m.ThreadID, &id)
-	return *m, nil
+	return s.view(m), nil
 }
 
 // Delete deletes a live message of the subject's for actor, at version or at any version, or chats.ErrChanged.

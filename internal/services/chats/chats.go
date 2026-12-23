@@ -8,7 +8,11 @@
 package chats
 
 import (
+	"cmp"
 	"errors"
+	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -134,6 +138,44 @@ func (s Subject) Private() bool {
 	return s.ConversationID != uuid.Nil
 }
 
+// MessagePath is the address of message m on the Console's page that shows the subject's chat, from the Console's
+// root: the branch's page, on Files changed for a thread on lines, which the diff shows beside them; the archived
+// branch's, by its ID, since its name is free for another; the issue's; the organization's or the repository's page
+// for a conversation about it, the agent's for one with it. The fragment #message- and m's ID ends it, which that page
+// opens: the conversation pane opens at m, and a diff that shows m's thread opens it there too.
+func (s Subject) MessagePath(m Message) string {
+	org := url.PathEscape(s.OrgSlug)
+	var page string
+	switch s.Kind() {
+	case KindIssue:
+		page = org + "/issues/" + url.PathEscape(cmp.Or(s.IssueIdentifier, strconv.Itoa(s.Number)))
+	case KindOrganization:
+		page = org
+	case KindRepository:
+		page = org + "/" + url.PathEscape(s.RepoSlug)
+	case KindAgent:
+		page = org + "/agents/" + s.AgentID.String()
+	default:
+		page = org + "/" + url.PathEscape(s.RepoSlug) + "/branches/" + pathOf(s.Branch)
+		if s.Archived {
+			page = org + "/" + url.PathEscape(s.RepoSlug) + "/archived/" + s.BranchID.String()
+		}
+		if m.ThreadAnchored {
+			page += "?tab=changes"
+		}
+	}
+	return page + "#message-" + m.ID.String()
+}
+
+// pathOf is name as the Console's addresses write it: each of its parts escaped, separated by /.
+func pathOf(name string) string {
+	parts := strings.Split(name, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	return strings.Join(parts, "/")
+}
+
 // conversationNamespace is the namespace of the conversations' IDs.
 var conversationNamespace = uuid.MustParse("6b9a3f5e-2c4d-4e1a-9f0b-8d7c6e5a4b3c")
 
@@ -187,6 +229,11 @@ type Thread struct {
 type Message struct {
 	ID       uuid.UUID
 	ThreadID uuid.UUID
+	// ThreadAnchored is whether its thread is on lines of a file, beside which its URL opens it.
+	ThreadAnchored bool
+	// URL is where the Console opens it (Subject.MessagePath), under the installation's Console URL, or from the root
+	// of the Console's host when it names none.
+	URL string
 	// Body is its Markdown; empty once it is deleted.
 	Body string
 	// HTML is its body rendered as the code browsing design renders a README, its relative links leading to the
