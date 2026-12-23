@@ -1,15 +1,12 @@
 package mcpserver
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
-
-	"cobranch.dev/internal/services/auth"
 )
 
 // modPattern finds the files of the Claude Code plugin's mod (claude/plugin/hooks), which call Cobranch through the
@@ -90,11 +87,7 @@ func TestCallsOf(t *testing.T) {
 // that a tool that changes something, or one renamed or removed, fails here.
 func TestModCallsReadToolsOnly(t *testing.T) {
 	t.Parallel()
-	_, endpoint := serve(t, "")
-	listed, err := connect(t, endpoint, auth.NewSecret(auth.PrefixAPIKey)).ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatalf("ListTools() = %v", err)
-	}
+	listed := listTools(t)
 	readOnly := map[string]bool{}
 	for _, tool := range listed.Tools {
 		readOnly[tool.Name] = tool.Annotations != nil && tool.Annotations.ReadOnlyHint

@@ -53,7 +53,8 @@ sets up a database
 or a Git server of its own runs in parallel with the others: one at a time, the Git server's took four minutes. Go
 Cloud's drivers bring the AWS, Azure and Google Cloud SDKs, which each task compiled on a cold cache: its steps kept
 about two cores busy and peaked near 2.1Gi (`generated`), 4.3Gi (`lint`) or 2.6Gi (the tests), hence the tasks' limits;
-on `main`'s caches the tests' groups peak near 0.6Gi, 1.5Gi and 1.4Gi, hence their requests.
+on `main`'s caches the tests' groups peak near 0.6Gi and 1.5Gi, hence their requests, and `others` near 1.6Gi (1.9Gi
+cold) but 0.6Gi on average, hence its 1Gi.
 
 Every task starts from `main`'s Go caches, so a run downloads and compiles only what its commit changed. They are six
 archives of bucket `arikkfir-cobranch-ci-cache`, `main/go/<cache>.tar.gz`: `mod`, the modules; Go's build caches of the

@@ -197,7 +197,7 @@ func TestToolsWaitForAChange(t *testing.T) {
 				t.Errorf("the REST API was asked to wait %q, want %q", waited, tt.wantWaits)
 			}
 			if tt.wantError == "" {
-				checkAgainstOutputSchema(t, session, "get_repository", got)
+				checkAgainstOutputSchema(t, "get_repository", got)
 			}
 		})
 	}
@@ -228,11 +228,7 @@ func TestResultsCarryTheirETag(t *testing.T) {
 
 func TestOutputSchemasSayWhatConditionsAnswer(t *testing.T) {
 	t.Parallel()
-	_, endpoint := serve(t, "")
-	listed, err := connect(t, endpoint, auth.NewSecret(auth.PrefixAPIKey)).ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatalf("ListTools() = %v", err)
-	}
+	listed := listTools(t)
 	tests := []struct {
 		tool          string
 		wantEtag      bool
@@ -284,12 +280,9 @@ func waitsAsked(t *testing.T, fake *fakeREST, held string) []string {
 
 // checkAgainstOutputSchema fails t unless got's structured content holds to the output schema the server lists for
 // tool, as clients check it.
-func checkAgainstOutputSchema(t *testing.T, session *mcp.ClientSession, tool string, got *mcp.CallToolResult) {
+func checkAgainstOutputSchema(t *testing.T, tool string, got *mcp.CallToolResult) {
 	t.Helper()
-	listed, err := session.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatalf("ListTools() = %v", err)
-	}
+	listed := listTools(t)
 	at := slices.IndexFunc(listed.Tools, func(each *mcp.Tool) bool { return each.Name == tool })
 	if at < 0 {
 		t.Fatalf("the server lists no tool %s", tool)
