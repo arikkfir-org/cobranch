@@ -237,28 +237,30 @@ func TestKeyAfter(t *testing.T) {
 }
 
 // TestReclaimLargeObjects gives back the disk of deleted large objects: after a run deleted some or all, or, once a
-// run that deleted them stopped first, while the table holds more than twice its objects; and skips it where there is
-// nothing to give back, or the role may not.
+// run that deleted them stopped first, while the table holds more than its objects could; and skips it where there is
+// nothing to give back, small objects' rows and pages included, or the role may not.
 func TestReclaimLargeObjects(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name         string
+		size         int
 		deleteCount  int
 		deleted      bool
 		roleMayNot   bool
 		wantVacuumed bool
 	}{
-		{name: "after a run deleted some", deleteCount: 6, deleted: true, wantVacuumed: true},
-		{name: "after a run deleted them all", deleteCount: 8, deleted: true, wantVacuumed: true},
-		{name: "after a run that deleted them stopped first", deleteCount: 6, wantVacuumed: true},
-		{name: "with nothing to give back", deleteCount: 1},
-		{name: "as a role that may not", deleteCount: 8, deleted: true, roleMayNot: true},
+		{name: "after a run deleted some", size: 512 << 10, deleteCount: 6, deleted: true, wantVacuumed: true},
+		{name: "after a run deleted them all", size: 512 << 10, deleteCount: 8, deleted: true, wantVacuumed: true},
+		{name: "after a run that deleted them stopped first", size: 512 << 10, deleteCount: 6, wantVacuumed: true},
+		{name: "with nothing to give back", size: 512 << 10},
+		{name: "with nothing to give back but small objects' pages", size: 10},
+		{name: "as a role that may not", size: 512 << 10, deleteCount: 8, deleted: true, roleMayNot: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			ctx, pool := context.Background(), blobDatabase(t)
-			writeObjects(ctx, t, Bucket(pool), 8, tt.deleteCount)
+			writeObjects(ctx, t, Bucket(pool), 8, tt.size, tt.deleteCount)
 			if tt.roleMayNot {
 				pool = poolOfRole(t, pool)
 			}
@@ -285,12 +287,12 @@ func TestReclaimLargeObjects(t *testing.T) {
 	}
 }
 
-// writeObjects writes count objects of half a MiB each, and deletes the first deleteCount of them.
-func writeObjects(ctx context.Context, t *testing.T, bucket *blob.Bucket, count, deleteCount int) {
+// writeObjects writes count objects of size bytes each, and deletes the first deleteCount of them.
+func writeObjects(ctx context.Context, t *testing.T, bucket *blob.Bucket, count, size, deleteCount int) {
 	t.Helper()
 	for i := range count {
 		key := string(rune('a' + i))
-		if err := bucket.WriteAll(ctx, key, randomBytes(t, 512<<10), nil); err != nil {
+		if err := bucket.WriteAll(ctx, key, randomBytes(t, size), nil); err != nil {
 			t.Fatal(err)
 		}
 		if i < deleteCount {

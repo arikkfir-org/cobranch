@@ -52,9 +52,11 @@ type RetireCounts struct {
 	UnknownCount      int // its key is of no shape Cobranch writes
 	FailedCount       int // reading or deleting it failed
 	DeletedCount      int // the identical and unreferenced ones Deletes asked for
+	// Listed is whether Retire listed the whole store: without it, the counts leave out what it never saw.
+	Listed bool
 }
 
-// LeftCount is how many objects the retired store still holds.
+// LeftCount is how many objects the retired store still holds, of those Retire saw.
 func (c RetireCounts) LeftCount() int {
 	return c.IdenticalCount + c.UnreferencedCount + c.DifferentCount + c.NeededCount + c.UnknownCount + c.FailedCount -
 		c.DeletedCount
@@ -114,6 +116,7 @@ func Retire(ctx context.Context, current, retired *blob.Bucket, needs Needs, del
 	for {
 		obj, err := it.Next(ctx)
 		if errors.Is(err, io.EOF) {
+			counts.Listed = true
 			return counts, errors.Join(errs...)
 		}
 		if err != nil {

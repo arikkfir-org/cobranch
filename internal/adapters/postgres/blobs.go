@@ -454,8 +454,8 @@ type LargeObjectsSpace struct {
 }
 
 // ReclaimLargeObjects gives the disk back that deleted large objects held, which vacuum only reuses: a VACUUM FULL of
-// pg_largeobject, after deleted ones, or while it takes more than twice the bytes of the objects blobs names, since a
-// transaction open anywhere on the server since before the deletes keeps their pages through it. It locks the table
+// pg_largeobject, after deleted ones, or while it takes more than the objects blobs names could, since a transaction
+// open anywhere on the server since before the deletes keeps their pages through it. It locks the table
 // while it copies the live large objects, so it runs only where the database is a store objects moved from.
 // PostgreSQL skips it for a role that is neither a superuser, the database's owner nor one holding MAINTAIN on the
 // table, which its unchanged file tells.
@@ -467,7 +467,7 @@ func ReclaimLargeObjects(ctx context.Context, pool *pgxpool.Pool, deleted bool) 
 	}
 	space := LargeObjectsSpace{BeforeBytes: before.LargeObjectsBytes, AfterBytes: before.LargeObjectsBytes,
 		DatabaseBeforeBytes: before.DatabaseBytes, DatabaseAfterBytes: before.DatabaseBytes}
-	if !deleted && before.TableBytes <= 2*before.LiveBytes {
+	if !deleted && before.TableBytes <= before.LiveCeilingBytes {
 		return space, nil
 	}
 	if err := q.VacuumLargeObjects(ctx); err != nil {

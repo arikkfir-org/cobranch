@@ -178,6 +178,54 @@ func checkStops(t *testing.T, run func(ctx context.Context, logs io.Writer) erro
 	}
 }
 
+// TestRunMaintenanceDeletesFromTheDatabase runs maintenance once packs moved out of the database into a directory: it
+// deletes them from the database and gives their disk back, past an object it fails to delete, which fails the run.
+func TestRunMaintenanceDeletesFromTheDatabase(t *testing.T) {
+	ctx := context.Background()
+	databaseURL := postgrestest.Database(t)
+	t.Setenv("COBRANCH_DATABASE_URL", databaseURL)
+	if err := runMigrate(ctx, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := postgres.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	dir := t.TempDir()
+	current, err := blob.Open(ctx, "file://"+dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = current.Close() }()
+	pack := make([]byte, 1<<20)
+	_, _ = rand.Read(pack) // never fails
+	for _, store := range []*gocloudblob.Bucket{postgres.Bucket(pool), current} {
+		if err := store.WriteAll(ctx, blob.PackKey(uuid.New(), uuid.Nil, "pack-1.pack"), pack, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A row whose large object is gone: deleting it fails.
+	if _, err := pool.Exec(ctx, "INSERT INTO blobs (key, content_oid, size, md5) VALUES ($1, 4000000000, 1, '\\x00')",
+		[]byte(blob.PackKey(uuid.New(), uuid.New(), "pack-2.pack"))); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COBRANCH_BLOB_URL", "file://"+dir)
+	t.Setenv("COBRANCH_BLOB_RETIRED_URL", "postgres://")
+	t.Setenv("COBRANCH_BLOB_RETIRED_DELETES", "unreferenced")
+	t.Setenv("COBRANCH_GIT_DATA_DIR", t.TempDir())
+	t.Setenv("COBRANCH_LOG_FORMAT", "text") // inside a pod, as in CI, it would be json
+	var logs bytes.Buffer
+	if err := runMaintenance(ctx, &logs); err == nil || !strings.Contains(err.Error(), "pack-2.pack") {
+		t.Errorf("runMaintenance() = %v, want it to fail on pack-2.pack", err)
+	}
+	for _, want := range []string{"deletedCount=1 leftCount=1", "failedCount=1", "Gave back the disk deleted large objects held"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("maintenance logged %s; want %s", logs.String(), want)
+		}
+	}
+}
+
 // TestRunMaintenanceMoves runs maintenance while packs move from a directory into the database: it copies them over
 // and leaves the directory as it was. Once the move is over, it deletes from the directory what the database holds and
 // what nothing needs, and logs what it deleted and what is left.

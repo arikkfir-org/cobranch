@@ -195,7 +195,8 @@ func maintainStore(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Po
 }
 
 // retireStore deletes from the store objects moved from, cfg.BlobRetiredURL, what cfg.BlobRetiredDeletes names, and
-// logs how many objects it deleted and how many are left, by why; from the database, it then gives their disk back.
+// logs how many objects it deleted and, once it listed them all, how many are left, by why; from the database, it then
+// gives their disk back, past the objects it failed to delete.
 func retireStore(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool, current *gocloudblob.Bucket) error {
 	if cfg.BlobRetiredURL == "" {
 		return nil
@@ -207,17 +208,27 @@ func retireStore(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool
 	}
 	defer func() { _ = retired.Close() }() // only deleted from
 	references := blob.References{Rows: postgres.NewObjectRows(pool), LogsRetention: cfg.LogsRetention, Now: time.Now()}
-	counts, err := blob.Retire(ctx, current, retired, references.Need, deletes)
-	slog.InfoContext(ctx, "Deleted from the store objects moved from", "from", from, "deletes", deletes, "deletedCount", counts.DeletedCount,
-		"leftCount", counts.LeftCount(), "identicalCount", counts.IdenticalCount, "unreferencedCount", counts.UnreferencedCount,
-		"differentCount", counts.DifferentCount, "neededCount", counts.NeededCount, "unknownCount", counts.UnknownCount, "failedCount", counts.FailedCount)
-	if err != nil {
-		return fmt.Errorf("deleting from %s: %w", from, err)
+	counts, retireErr := blob.Retire(ctx, current, retired, references.Need, deletes)
+	attrs := []any{"from", from, "deletes", deletes, "deletedCount", counts.DeletedCount}
+	msg := "Deleted from the store objects moved from, but stopped before listing it all"
+	if counts.Listed {
+		msg, attrs = "Deleted from the store objects moved from", append(attrs, "leftCount", counts.LeftCount())
+	}
+	slog.InfoContext(ctx, msg, append(attrs, "identicalCount", counts.IdenticalCount, "unreferencedCount", counts.UnreferencedCount,
+		"differentCount", counts.DifferentCount, "neededCount", counts.NeededCount, "unknownCount", counts.UnknownCount, "failedCount", counts.FailedCount)...)
+	if retireErr != nil {
+		retireErr = fmt.Errorf("deleting from %s: %w", from, retireErr)
 	}
 	if from != blob.Name(blob.InDatabase) || deletes == blob.DeletesNone {
-		return nil
+		return retireErr
 	}
-	space, err := postgres.ReclaimLargeObjects(ctx, pool, counts.DeletedCount > 0)
+	return errors.Join(retireErr, reclaimLargeObjects(ctx, pool, counts.DeletedCount > 0))
+}
+
+// reclaimLargeObjects gives back the disk the database's deleted large objects held, given deleted ones or while they
+// still hold it, and logs what came back, or why it didn't.
+func reclaimLargeObjects(ctx context.Context, pool *pgxpool.Pool, deleted bool) error {
+	space, err := postgres.ReclaimLargeObjects(ctx, pool, deleted)
 	switch {
 	case err != nil:
 		return fmt.Errorf("giving back the disk deleted large objects held: %w", err)

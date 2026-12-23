@@ -106,7 +106,8 @@ func checkRetire(t *testing.T, current, retired *blob.Bucket, deletes Deletes, w
 	defer func() { _ = errors.Join(current.Close(), retired.Close()) }()
 	needs := writeStores(t, current, retired, retiredObjects)
 	counts, err := Retire(t.Context(), current, retired, needs, deletes)
-	want := RetireCounts{IdenticalCount: 1, UnreferencedCount: 1, DifferentCount: 2, NeededCount: 1, UnknownCount: 1, DeletedCount: len(wantDeleted)}
+	want := RetireCounts{IdenticalCount: 1, UnreferencedCount: 1, DifferentCount: 2, NeededCount: 1, UnknownCount: 1, DeletedCount: len(wantDeleted),
+		Listed: true}
 	if err != nil || counts != want {
 		t.Errorf("Retire() = %+v, %v; want %+v", counts, err, want)
 	}
@@ -126,7 +127,7 @@ func checkRetire(t *testing.T, current, retired *blob.Bucket, deletes Deletes, w
 }
 
 // TestRetireFromTheDatabase deletes from the database, the default store, which a run stopped halfway through, as a
-// maintenance pod killed mid-run: the next run deletes the rest.
+// maintenance pod killed mid-run: the next run deletes the rest. A run that can't list it counts nothing as left.
 func TestRetireFromTheDatabase(t *testing.T) {
 	t.Parallel()
 	pool := database(t, true)
@@ -146,6 +147,11 @@ func TestRetireFromTheDatabase(t *testing.T) {
 		objects = append(objects, o)
 	}
 	needs := writeStores(t, current, retired, objects)
+	unlisted, cancel := context.WithCancel(t.Context())
+	cancel() // before the listing's first page
+	if counts, err := Retire(unlisted, current, retired, needs, DeletesUnreferenced); err == nil || counts.Listed || counts.LeftCount() != 0 {
+		t.Fatalf("Retire() of a store it can't list = %+v, %v; want an error, and the listing unfinished", counts, err)
+	}
 	ctx, stop := context.WithCancel(t.Context())
 	interrupted := func(ctx context.Context, key string, writtenAt time.Time) (Need, error) {
 		stop() // the pod is killed
@@ -156,7 +162,7 @@ func TestRetireFromTheDatabase(t *testing.T) {
 		t.Fatalf("the interrupted Retire() = %+v, %v; want some objects deleted and an error", first, err)
 	}
 	second, err := Retire(t.Context(), current, retired, needs, DeletesUnreferenced)
-	if err != nil || first.DeletedCount+second.DeletedCount != len(objects) || second.LeftCount() != 0 {
+	if err != nil || first.DeletedCount+second.DeletedCount != len(objects) || second.LeftCount() != 0 || !second.Listed {
 		t.Errorf("the next Retire() = %+v, %v; want the other %d objects deleted", second, err, len(objects)-first.DeletedCount)
 	}
 	var largeObjects int

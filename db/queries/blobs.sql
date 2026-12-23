@@ -51,14 +51,16 @@ LIMIT @page_size;
 DELETE FROM blobs WHERE key = $1;
 
 -- LargeObjectsSpace reads the disk the large objects take, with their indexes, and the database; pg_largeobject's own
--- file and its size, which VACUUM FULL replaces; and the bytes of the objects blobs names still.
+-- file and its size, which VACUUM FULL replaces; and the most that file holds for the objects blobs names still: a row
+-- per quarter block of an object, and three full rows to a block.
 -- name: LargeObjectsSpace :one
 SELECT (pg_total_relation_size('pg_catalog.pg_largeobject')
         + pg_total_relation_size('pg_catalog.pg_largeobject_metadata'))::bigint AS large_objects_bytes,
     pg_database_size(current_database()) AS database_bytes,
     pg_relation_filenode('pg_catalog.pg_largeobject')::bigint AS table_filenode,
     pg_relation_size('pg_catalog.pg_largeobject') AS table_bytes,
-    (SELECT COALESCE(sum(size), 0) FROM blobs)::bigint AS live_bytes;
+    (SELECT ceil(COALESCE(sum(ceil(size / (current_setting('block_size')::numeric / 4))), 0) / 3)
+            * current_setting('block_size')::numeric FROM blobs)::bigint AS live_ceiling_bytes;
 
 -- VacuumLargeObjects rewrites the large objects' tables without the space deleted ones held, locking them meanwhile;
 -- PostgreSQL skips, with a warning, a table the role may not vacuum. It runs outside any transaction.
