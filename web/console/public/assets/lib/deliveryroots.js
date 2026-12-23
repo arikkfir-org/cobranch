@@ -192,11 +192,14 @@ export const objectsSentence = (objects) => [objects.length + " applied", ...wor
   .map((health) => [objects.filter((o) => o.health === health).length, health]).filter(([n]) => n).map(([n, health]) => n + " " + health)].join(" · ");
 
 // objectsTable is the objects a root applied, as its environment holds them now, and those it pruned: each with its
-// kind, what the delivery's apply did to it, its health and how much of it is ready.
-const objectsTable = (objects) => table("root-objects", ["Object", "Kind", "Apply", "Health", "Ready"], objects.map((o) => h("tr", {},
-  h("td", { class: "cell-mono", title: (o.namespace ? o.namespace + "/" : "") + o.name }, o.name), h("td", { class: "cell-muted" }, o.kind),
-  h("td", {}, o.action ? badge(objectActions, o.action) : none()),
-  h("td", { title: o.message || null }, o.action === "pruned" ? none() : healthBadge(o.health)), h("td", {}, o.readiness || none()))));
+// kind, what the delivery's apply did to it, its health and how much of it is ready. A pruned one has neither, though
+// a torn-down environment's last inventory still holds what it last read of it.
+const objectsTable = (objects) => table("root-objects", ["Object", "Kind", "Apply", "Health", "Ready"], objects.map((o) => {
+  const pruned = o.action === "pruned";
+  return h("tr", {}, h("td", { class: "cell-mono", title: (o.namespace ? o.namespace + "/" : "") + o.name }, o.name),
+    h("td", { class: "cell-muted" }, o.kind), h("td", {}, o.action ? badge(objectActions, o.action) : none()),
+    h("td", { title: pruned ? null : o.message || null }, pruned ? none() : healthBadge(o.health)), h("td", {}, pruned ? none() : o.readiness || none()));
+}));
 
 // prunedSentence counts the objects of a root that holds none but those its delivery pruned: 3 objects pruned.
 const prunedSentence = (objects) => plural(objects.length, "object") + " pruned";
