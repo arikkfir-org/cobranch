@@ -422,6 +422,7 @@ type ComplexityRoot struct {
 		TaskID          func(childComplexity int) int
 		TaskNumber      func(childComplexity int) int
 		ThreadID        func(childComplexity int) int
+		URL             func(childComplexity int) int
 		Version         func(childComplexity int) int
 	}
 
@@ -3990,6 +3991,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ChatMessage.ThreadID(childComplexity), true
+	case "ChatMessage.url":
+		if e.ComplexityRoot.ChatMessage.URL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChatMessage.URL(childComplexity), true
 	case "ChatMessage.version":
 		if e.ComplexityRoot.ChatMessage.Version == nil {
 			break
@@ -13193,6 +13200,8 @@ type ChatAnchor {
 type ChatMessage {
   id: ID!
   threadID: ID!
+  "Where the Console opens it, to link it: the page of its chat, a branch's on Files changed for a comment on lines, then #message- and its ID. Under the installation's Console URL, or a path from the root of the Console's host when it names none."
+  url: String!
   "Its Markdown; empty once it is deleted."
   body: String!
   "Its body rendered as GitHub-flavoured Markdown, sanitized as a README is, its relative links leading to the branch's files; empty once it is deleted, or where the installation renders no Markdown."
@@ -17990,6 +17999,8 @@ func (ec *executionContext) childFields_ChatMessage(ctx context.Context, field g
 		return ec.fieldContext_ChatMessage_id(ctx, field)
 	case "threadID":
 		return ec.fieldContext_ChatMessage_threadID(ctx, field)
+	case "url":
+		return ec.fieldContext_ChatMessage_url(ctx, field)
 	case "body":
 		return ec.fieldContext_ChatMessage_body(ctx, field)
 	case "html":
@@ -32765,6 +32776,29 @@ func (ec *executionContext) _ChatMessage_threadID(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_ChatMessage_threadID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ChatMessage", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ChatMessage_url(ctx context.Context, field graphql.CollectedField, obj *ChatMessage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChatMessage_url(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.URL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ChatMessage_url(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ChatMessage", field, false, false, "String")
 }
 
 func (ec *executionContext) _ChatMessage_body(ctx context.Context, field graphql.CollectedField, obj *ChatMessage) (ret graphql.Marshaler) {
@@ -72585,6 +72619,11 @@ func (ec *executionContext) _ChatMessage(ctx context.Context, sel ast.SelectionS
 			}
 		case "threadID":
 			out.Values[i] = ec._ChatMessage_threadID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "url":
+			out.Values[i] = ec._ChatMessage_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

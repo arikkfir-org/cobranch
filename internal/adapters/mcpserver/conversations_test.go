@@ -28,6 +28,8 @@ func TestConversationToolsTakeTheirOperationsArguments(t *testing.T) {
 			wantAnswered: "threads"},
 		{tool: "start_organization_conversation_thread", wantRequired: []string{"body", "org"}, wantAnswered: "messages"},
 		{tool: "get_agent_conversation_message", wantRequired: []string{"agent", "message", "org", "thread"}, wantReadOnly: true, wantAnswered: "body"},
+		// A message answers its link, which an agent passes on.
+		{tool: "get_branch_message", wantRequired: []string{"branch", "message", "org", "repo", "thread"}, wantReadOnly: true, wantAnswered: "url"},
 		{tool: "list_reviews", wantRequired: []string{"org", "repo", "sha"}, wantOptional: []string{"cursor", "limit"}, wantReadOnly: true, wantAnswered: "reviews"},
 		{tool: "submit_review", wantRequired: []string{"org", "repo", "sha", "state"}, wantOptional: []string{"body", "branch", "comments", "replies"}, wantAnswered: "state"},
 		{tool: "request_review", wantRequired: []string{"branch", "org", "repo"}, wantOptional: []string{"agent"}, wantAnswered: "taskNumber"},

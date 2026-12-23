@@ -57,14 +57,44 @@ func TestChatStoreSubject(t *testing.T) {
 	if _, err := f.s.Subject(ctx, f.website.ID, "nothing"); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("Subject(nothing) = %v, want %v", err, repos.ErrNotFound)
 	}
-	if head, err := f.s.Head(ctx, f.feature.BranchID); err != nil || head != shaC {
-		t.Errorf("Head() = %q, %v; want %s", head, err, shaC)
-	}
 	if held, err := f.s.HasCommit(ctx, f.website.ID, shaB); err != nil || !held {
 		t.Errorf("HasCommit(b) = %v, %v", held, err)
 	}
 	if held, err := f.s.HasCommit(ctx, f.secret.ID, shaB); err != nil || held {
 		t.Errorf("HasCommit(another repository's) = %v, %v", held, err)
+	}
+}
+
+func TestChatStoreBranch(t *testing.T) {
+	t.Parallel()
+	f := newChatFixture(t)
+	ctx := context.Background()
+	old, err := f.s.Subject(ctx, f.website.ID, "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A branch's ID finds it, live or archived, as its name does.
+	tests := []struct {
+		name    string
+		id      uuid.UUID
+		want    chats.Subject
+		wantErr error
+	}{
+		{name: "a live branch", id: f.feature.BranchID, want: f.feature},
+		{name: "an archived branch", id: old.BranchID, want: old},
+		{name: "a branch never pushed", id: v7(), wantErr: repos.ErrNotFound},
+	}
+	for _, tt := range tests {
+		if got, err := f.s.Branch(ctx, tt.id); !errors.Is(err, tt.wantErr) || got != tt.want {
+			t.Errorf("%s: Branch() = %+v, %v; want %+v, %v", tt.name, got, err, tt.want, tt.wantErr)
+		}
+	}
+	// It finds the branch under the name it has now, as one restored under another name has.
+	if _, err := f.pool.Exec(ctx, "UPDATE branches SET name = 'renamed' WHERE id = $1", f.feature.BranchID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.s.Branch(ctx, f.feature.BranchID); err != nil || got.Branch != "renamed" {
+		t.Errorf("Branch(renamed) = %+v, %v; want it named renamed", got, err)
 	}
 }
 
@@ -150,6 +180,61 @@ func TestChatStorePost(t *testing.T) {
 	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name IN ('chat_threads', 'chat_messages') AND principal_id = $1", f.nia); n != 4 {
 		t.Errorf("Nia's audit rows = %d, want 4: a thread, two messages and the version of the thread she answered", n)
 	}
+}
+
+func TestChatStoreThreadAnchored(t *testing.T) {
+	t.Parallel()
+	f := newChatFixture(t)
+	tests := []struct {
+		name   string
+		anchor *chats.Anchor
+	}{
+		{name: "a thread on lines", anchor: &chats.Anchor{SHA: shaC, Path: "src/main.go", StartLine: 3, EndLine: 5}},
+		{name: "a thread on none"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for how, m := range f.answers(t, tt.anchor) {
+				if want := tt.anchor != nil; m.ThreadAnchored != want {
+					t.Errorf("%s: ThreadAnchored = %t, want %t", how, m.ThreadAnchored, want)
+				}
+			}
+		})
+	}
+}
+
+// answers starts a thread of Max's on feature, on anchor's lines if any, has Nia reply and edit her reply, and answers
+// each message as each of the store's answers gives it: started, posted, edited, read alone, in its thread and in an
+// update.
+func (f *chatFixture) answers(t *testing.T, anchor *chats.Anchor) map[string]chats.Message {
+	t.Helper()
+	ctx := context.Background()
+	thread, _, err := f.s.StartThread(ctx, chats.Poster{ID: f.max}, f.feature, v7(), v7(), anchor, chats.MessageContent{Body: "Why?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	posted, _, err := f.s.Post(ctx, chats.Poster{ID: f.nia}, f.feature, thread.ID, v7(), chats.MessageContent{Body: "Because"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited, err := f.s.Edit(ctx, f.nia, f.feature, posted.ID, chats.AnyVersion, "Because, really")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := f.s.Message(ctx, f.feature, posted.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.s.Thread(ctx, f.feature, thread.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updates, err := f.s.Updates(ctx, f.feature, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]chats.Message{"started": thread.Messages[0], "posted": posted, "edited": edited, "read": read,
+		"in its thread": again.Messages[1], "in an update": *updates[len(updates)-1].Message}
 }
 
 func TestChatStoreThreads(t *testing.T) {

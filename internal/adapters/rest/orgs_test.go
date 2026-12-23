@@ -206,8 +206,8 @@ func (f *orgFixture) addIssues() {
 	f.issues.SetClock(func() time.Time { return now })
 }
 
-// addChats gives the fixture the chats' service, over a store that knows the people, website's commits and the chat of
-// its feature/login branch, at c, and that of Acme's issue ACME-7.
+// addChats gives the fixture the chats' service, with the Console at https://cobranch.test, over a store that knows the
+// people, website's commits and the chat of its feature/login branch, at c, and that of Acme's issue ACME-7.
 func (f *orgFixture) addChats() {
 	f.chatStore, f.notifier = chatstest.NewStore(), &chatstest.Notifier{}
 	f.chatStore.Now = now
@@ -220,7 +220,7 @@ func (f *orgFixture) addChats() {
 	f.chatStore.SetBranch(chats.Subject{OrgID: f.acme.ID, RepoID: f.website.ID, Branch: "feature/login", Head: shaOf("c"), OrgSlug: "acme", RepoSlug: "website"})
 	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 7, IssueIdentifier: "ACME-7", OrgSlug: "acme"})
 	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store)).
-		WithLines(&chatstest.Lines{Head: shaOf("c")})
+		WithLines(&chatstest.Lines{Head: shaOf("c")}).WithConsoleURL("https://cobranch.test")
 }
 
 // setUpSecrets gives the fixture the secrets' service, on a store that sees the organizations', sealing in plain sight,

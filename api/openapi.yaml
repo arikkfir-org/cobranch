@@ -14417,7 +14417,7 @@ components:
     ChatMessage:
       type: object
       description: One of a thread's messages, in Markdown.
-      required: [id, threadID, body, html, createdAt, version]
+      required: [id, threadID, url, body, html, createdAt, version]
       properties:
         id:
           type: string
@@ -14425,6 +14425,12 @@ components:
         threadID:
           type: string
           format: uuid
+        url:
+          type: string
+          description: >-
+            Where the Console opens it, to link it: the page of its chat, a branch's on Files changed for a comment on
+            lines, then #message- and its ID, such as https://cobranch.example.com/acme/website/branches/login#message-0192….
+            Under the installation's Console URL, or a path from the root of the Console's host when it names none.
         body:
           type: string
           description: Its Markdown; empty once it is deleted.
