@@ -46,14 +46,14 @@ spec:
     - pipelineTaskName: test-servers
       computeResources:
         requests:
-          cpu: "2"
+          cpu: "3"
           memory: 1536Mi
         limits:
           memory: 3Gi
     - pipelineTaskName: test-others
       computeResources:
         requests:
-          cpu: "2"
+          cpu: "3"
           memory: 2Gi
         limits:
           memory: 4Gi
