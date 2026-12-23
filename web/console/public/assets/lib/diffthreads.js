@@ -9,7 +9,7 @@
 // reopens shows without a reload, whether the pane is open or not.
 
 import { apiPage } from "./api.js";
-import { followChat, threadBoard } from "./chat.js";
+import { followChat, linkedMessage, threadBoard } from "./chat.js";
 import { h } from "./dom.js";
 import { shortSHA } from "./format.js";
 import { openThread } from "./pane.js";
@@ -46,7 +46,9 @@ export const changedLabel = (t) => t.position?.changed
 //     listen(key, fn) calls fn after each change of a thread; key names what fn paints, so the same part drawn again
 //     replaces its fn;
 //   - follow(el) applies the chat's updates as they come, until el, which shows the diff, has left the page, or
-//     never joined it.
+//     never joined it;
+//   - linked() is the element of the message the page's address names (#message-), whose thread opens as it
+//     draws, or null when no thread here holds it.
 export async function lineThreads(c) {
   const stop = new AbortController();
   const held = new Map(), byLine = new Map(), rows = new Map(), tops = new Map(), listeners = new Map();
@@ -113,5 +115,6 @@ export async function lineThreads(c) {
         clearInterval(timer);
       }, 5000);
     },
+    linked: () => [...held.values()].map((w) => w.v.messages.get(linkedMessage())).find(Boolean)?.el || null,
   };
 }
