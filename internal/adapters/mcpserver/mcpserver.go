@@ -15,8 +15,8 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	contract "cobranch.dev/api"
 	"cobranch.dev/internal/adapters/adminapi"
-	"cobranch.dev/internal/adapters/rest"
 )
 
 // name is what the server calls itself to its clients.
@@ -58,7 +58,7 @@ func NewHandler(version string, restURL, adminURL, gitURL *url.URL, oauth OAuth,
 	for _, bound := range tools {
 		server.AddTool(bound.describe(), bound.handler(api))
 	}
-	spec, err := contract()
+	spec, err := contract.REST()
 	if err != nil {
 		return nil, fmt.Errorf("reading the REST API's contract: %w", err)
 	}
@@ -84,22 +84,15 @@ func NewHandler(version string, restURL, adminURL, gitURL *url.URL, oauth OAuth,
 	return mux, nil
 }
 
-// contract is the REST API's contract, read once: reading it takes a moment, and two readers at a time get in each
-// other's way.
-var contract = sync.OnceValues(rest.GetSpec)
-
-// adminContract is the Admin API's contract, read once, as contract is.
-var adminContract = sync.OnceValues(adminapi.GetSpec)
-
 // restTools are Tools bound to the REST API's contract, bound once: binding reads every operation's schemas out of
 // the contract, which takes a moment and much memory, and every handler serves the same tools.
 var restTools = sync.OnceValues(func() ([]boundTool, error) {
-	return bindAll(contract, Tools())
+	return bindAll(contract.REST, Tools())
 })
 
 // boundAdminTools are adminTools bound to the Admin API's contract, bound once, as restTools are.
 var boundAdminTools = sync.OnceValues(func() ([]boundTool, error) {
-	return bindAll(adminContract, adminTools)
+	return bindAll(contract.Admin, adminTools)
 })
 
 // bindAll binds each of tools to the contract that spec reads.

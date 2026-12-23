@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+
+	contract "cobranch.dev/api"
 )
 
 // exemptOperations are the REST operations no tool performs, each with why: only a credential that no outside
@@ -45,14 +47,14 @@ var exemptOperations = map[string]string{
 // and not both, so an operation added to the API fails here until someone decides its tool.
 func TestEveryOperationIsAccountedFor(t *testing.T) {
 	t.Parallel()
-	spec, err := contract()
+	spec, err := contract.REST()
 	if err != nil {
-		t.Fatalf("contract() = %v", err)
+		t.Fatalf("contract.REST() = %v", err)
 	}
 	operations := map[string]bool{}
 	for _, item := range spec.Paths.Map() {
 		for _, operation := range item.Operations() {
-			operations[operationID(operation)] = true
+			operations[operation.OperationID] = true
 		}
 	}
 	performed := performedOperations(t)
@@ -100,7 +102,7 @@ func performedOperations(t *testing.T) map[string]string {
 // that each can be a tool's argument: a clash fails here when the operation is added, not when its tool comes.
 func TestNoOperationTakesANameTwice(t *testing.T) {
 	t.Parallel()
-	for _, read := range []func() (*openapi3.T, error){contract, adminContract} {
+	for _, read := range []func() (*openapi3.T, error){contract.REST, contract.Admin} {
 		spec, err := read()
 		if err != nil {
 			t.Fatalf("reading a contract: %v", err)
@@ -110,9 +112,9 @@ func TestNoOperationTakesANameTwice(t *testing.T) {
 				name, err := repeatedArgument(spec, slices.Concat(item.Parameters, operation.Parameters), operation.RequestBody)
 				switch {
 				case err != nil:
-					t.Errorf("reading what %s takes: %v", operationID(operation), err)
+					t.Errorf("reading what %s takes: %v", operation.OperationID, err)
 				case name != "":
-					t.Errorf("%s takes %s twice; name the path parameter after what it identifies", operationID(operation), name)
+					t.Errorf("%s takes %s twice; name the path parameter after what it identifies", operation.OperationID, name)
 				}
 			}
 		}
