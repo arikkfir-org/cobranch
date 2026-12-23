@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -45,7 +46,7 @@ func TestMetricsExporter(t *testing.T) {
 func TestSetupRefusesUnknownMetricsExporter(t *testing.T) {
 	setEnv(t, "OTEL_METRICS_EXPORTER", "statsd")
 	var out bytes.Buffer
-	shutdown, err := Setup(context.Background(), &out, "rest-server", "v1.2.3")
+	shutdown, err := Setup(context.Background(), os.LookupEnv, &out, "rest-server", "v1.2.3")
 	if err == nil {
 		shutdownNow(t, shutdown)
 		t.Fatal("Setup() succeeded, want an error naming the exporters Cobranch knows")
@@ -67,7 +68,7 @@ func TestSetupPushesMetrics(t *testing.T) {
 	setEnv(t, "OTEL_METRICS_EXPORTER", "")
 	setEnv(t, "OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
 	var out bytes.Buffer
-	shutdown, err := Setup(context.Background(), &out, "rest-server", "v1.2.3")
+	shutdown, err := Setup(context.Background(), os.LookupEnv, &out, "rest-server", "v1.2.3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +85,7 @@ func TestSetupServesPrometheus(t *testing.T) {
 	setEnv(t, "OTEL_EXPORTER_PROMETHEUS_HOST", "127.0.0.1")
 	setEnv(t, "OTEL_EXPORTER_PROMETHEUS_PORT", port)
 	var out bytes.Buffer
-	shutdown, err := Setup(context.Background(), &out, "rest-server", "v1.2.3")
+	shutdown, err := Setup(context.Background(), os.LookupEnv, &out, "rest-server", "v1.2.3")
 	if err != nil {
 		t.Fatal(err)
 	}

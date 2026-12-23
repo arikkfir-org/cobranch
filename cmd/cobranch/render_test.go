@@ -29,6 +29,7 @@ func checkoutOf(t *testing.T, files map[string]string) string {
 }
 
 func TestRunRender(t *testing.T) {
+	t.Parallel()
 	checkout := checkoutOf(t, map[string]string{
 		"cobranch.yaml": "delivery:\n  targets:\n    previews:\n      branches: [\"feature/**\"]\n      namespace: shop-${branch.slug}\n    broken:\n      branches: [main]\n      namespace: ${branch}\n" +
 			"  roots:\n    - path: deploy\n      substitute: true\n",
@@ -69,9 +70,8 @@ func TestRunRender(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("COBRANCH_UPLOAD_URL", "")
 			var stdout, stderr bytes.Buffer
-			if got := run(context.Background(), tt.args, &stdout, &stderr); got != tt.wantCode {
+			if got := run(context.Background(), variables{}.lookup, tt.args, &stdout, &stderr); got != tt.wantCode {
 				t.Errorf("run(%q) = %d, want %d", tt.args, got, tt.wantCode)
 			}
 			if stdout.String() != tt.wantStdout {
@@ -87,6 +87,7 @@ func TestRunRender(t *testing.T) {
 // TestRunRenderRoot renders one root of an environment's, as the pod of that root does, whatever the commit's other
 // roots need.
 func TestRunRenderRoot(t *testing.T) {
+	t.Parallel()
 	checkout := checkoutOf(t, map[string]string{
 		"cobranch.yaml": "delivery:\n  roots:\n    terraform:\n      cloud: {path: infra}\n    manifests:\n" +
 			"      app: {path: deploy, dependsOn: [cloud]}\n      extra: {path: extra}\n    helm:\n      web: {path: chart}\n",
@@ -109,9 +110,8 @@ func TestRunRenderRoot(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("COBRANCH_UPLOAD_URL", "")
 			var stdout, stderr bytes.Buffer
-			if got := run(context.Background(), append(slices.Clone(flags), "--root", tt.root), &stdout, &stderr); got != tt.wantCode {
+			if got := run(context.Background(), variables{}.lookup, append(slices.Clone(flags), "--root", tt.root), &stdout, &stderr); got != tt.wantCode {
 				t.Errorf("run() = %d, want %d", got, tt.wantCode)
 			}
 			if stdout.String() != tt.wantStdout || stderr.String() != tt.wantStderr {
@@ -123,22 +123,23 @@ func TestRunRenderRoot(t *testing.T) {
 
 // TestRunRenderTag renders a root of an environment that delivers tags, as its pod does, with the tag delivered.
 func TestRunRenderTag(t *testing.T) {
+	t.Parallel()
 	checkout := checkoutOf(t, map[string]string{
 		"cobranch.yaml": "delivery:\n  roots:\n    manifests:\n      app: {path: deploy, substitute: true, environments: [release]}\n" +
 			"  environments:\n    release:\n      tags: [\"v*\"]\n",
 		"deploy/cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\ndata:\n  version: ${tag}\n",
 	})
 	args := []string{"render", "--dir", checkout, "--tag", "v1.2.3", "--commit", "3b7d0c4e9f0a", "--target", "release", "--namespace", "shop", "--root", "app"}
-	t.Setenv("COBRANCH_UPLOAD_URL", "")
 	var stdout, stderr bytes.Buffer
 	want := "---\napiVersion: v1\ndata:\n  version: v1.2.3\nkind: ConfigMap\nmetadata:\n  name: settings\n"
-	if got := run(context.Background(), args, &stdout, &stderr); got != 0 || stdout.String() != want {
+	if got := run(context.Background(), variables{}.lookup, args, &stdout, &stderr); got != 0 || stdout.String() != want {
 		t.Errorf("run() = %d, printing %q and %q, want 0 and %q", got, stdout.String(), stderr.String(), want)
 	}
 }
 
 // TestRunRenderUploads posts the render to its delivery with its token, as a render pod does, and prints none of it.
 func TestRunRenderUploads(t *testing.T) {
+	t.Parallel()
 	checkout := checkoutOf(t, map[string]string{"cobranch.yaml": "delivery:\n  roots:\n    - path: deploy\n",
 		"deploy/cm.yaml": "apiVersion: v1\nkind: Secret\nmetadata:\n  name: keys\n"})
 	tests := []struct {
@@ -165,11 +166,10 @@ func TestRunRenderUploads(t *testing.T) {
 				_, _ = io.WriteString(w, tt.body) // the client reads what it can
 			}))
 			defer srv.Close()
-			t.Setenv("COBRANCH_UPLOAD_URL", srv.URL+"/v1/orgs/acme/repos/site/deliveries/7/manifests")
-			t.Setenv("COBRANCH_TOKEN", "cbd_token")
+			env := variables{"COBRANCH_UPLOAD_URL": srv.URL + "/v1/orgs/acme/repos/site/deliveries/7/manifests", "COBRANCH_TOKEN": "cbd_token"}
 			var stdout, stderr bytes.Buffer
 			args := []string{"render", "--dir", checkout, "--target", "preview", "--namespace", "shop", "--branch", "main", "--commit", "abc"}
-			if code := run(context.Background(), args, &stdout, &stderr); code != tt.wantCode {
+			if code := run(context.Background(), env.lookup, args, &stdout, &stderr); code != tt.wantCode {
 				t.Errorf("run() = %d, want %d", code, tt.wantCode)
 			}
 			want := []string{"POST /v1/orgs/acme/repos/site/deliveries/7/manifests Bearer cbd_token application/yaml " +

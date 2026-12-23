@@ -36,13 +36,13 @@ import (
 // logs kept past it and those of repositories that are gone, and, given a store objects moved from, deletes from it,
 // once, and exits. The chart runs it as an hourly CronJob.
 // A failure of one part leaves the others to run, and fails the run.
-func runMaintenance(ctx context.Context, logs io.Writer) error {
-	flush, err := telemetry.Setup(ctx, logs, "maintenance", buildinfo.Version())
+func runMaintenance(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
+	flush, err := telemetry.Setup(ctx, lookup, logs, "maintenance", buildinfo.Version())
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadMaintenance()
+	cfg, err := config.LoadMaintenance(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

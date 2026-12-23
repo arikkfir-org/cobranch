@@ -546,7 +546,7 @@ code is generated from them.
 | Kubernetes | `client-go`, in the controller and for log reads | The only two places that touch the cluster |
 | Models | One interface in the agent harness, an adapter per provider | Each agent runs on its own provider and model |
 | Sign-in | `go-oidc` with `golang.org/x/oauth2` | Standard OpenID Connect |
-| Configuration | Environment variables, read with `envconfig` | As Octomaton does |
+| Configuration | Environment variables, declared with `envconfig`'s tags and read through a lookup each workload is given | As Octomaton does; `envconfig` itself reads only the process's environment, which tests that run at once can't share |
 | Telemetry | `log/slog` on stdout, JSON in a cluster; OpenTelemetry traces over OTLP, W3C Trace Context; OpenTelemetry metrics over OTLP or at `/metrics` ([observability](#observability), [monitoring](monitoring.md)) | No cloud's monitoring built in |
 | Web apps | TypeScript, React and Vite, static files that Caddy serves | No Node.js at run time |
 | Web data | GraphQL Code Generator types, through urql | Typed queries; subscriptions for live updates |

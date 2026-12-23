@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/kelseyhightower/envconfig"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
@@ -35,13 +34,13 @@ type Config struct {
 	LogFormat string `envconfig:"LOG_FORMAT"`
 }
 
-// Setup reads the Config from the environment, installs the process-wide logger, writing to out, and the process-wide
+// Setup reads the Config through lookup, installs the process-wide logger, writing to out, and the process-wide
 // tracer provider, meter provider and propagator. Every record carries the workload's name and the version it was
 // built as, and so does every span and metric, as its service. It returns a function that exports the spans and
 // metrics still buffered and stops serving metrics, for the workload to call before it exits.
-func Setup(ctx context.Context, out io.Writer, workload, version string) (func(context.Context) error, error) {
+func Setup(ctx context.Context, lookup config.Lookup, out io.Writer, workload, version string) (func(context.Context) error, error) {
 	var c Config
-	if err := envconfig.Process(config.Prefix, &c); err != nil {
+	if err := config.Read(lookup, &c); err != nil {
 		return nil, fmt.Errorf("reading the telemetry's configuration from the COBRANCH_ variables: %w", err)
 	}
 	handler, err := logHandler(out, c)

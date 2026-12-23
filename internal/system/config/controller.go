@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kelseyhightower/envconfig"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 )
@@ -211,10 +210,10 @@ type Namespaces struct {
 	ImagePullSecrets []string `envconfig:"JOBS_IMAGE_PULL_SECRETS"`
 }
 
-// LoadController reads controller's configuration from the environment.
-func LoadController() (Controller, error) {
+// LoadController reads controller's configuration through lookup.
+func LoadController(lookup Lookup) (Controller, error) {
 	var c Controller
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return Controller{}, fmt.Errorf("reading controller's configuration from the COBRANCH_ variables: %w", err)
 	}
 	switch {
@@ -289,10 +288,10 @@ type Checkout struct {
 	Workspace string `envconfig:"WORKSPACE" default:"/workspace"`
 }
 
-// LoadCheckout reads checkout's configuration from the environment, the variables every container of a run gets.
-func LoadCheckout() (Checkout, error) {
+// LoadCheckout reads checkout's configuration through lookup, the variables every container of a run gets.
+func LoadCheckout(lookup Lookup) (Checkout, error) {
 	var c Checkout
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return Checkout{}, fmt.Errorf("reading checkout's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return c, nil
@@ -311,10 +310,10 @@ type Artifacts struct {
 	Token     string `envconfig:"TOKEN" required:"true"`
 }
 
-// LoadArtifacts reads artifacts' configuration from the environment.
-func LoadArtifacts() (Artifacts, error) {
+// LoadArtifacts reads artifacts' configuration through lookup.
+func LoadArtifacts(lookup Lookup) (Artifacts, error) {
 	var a Artifacts
-	if err := envconfig.Process(Prefix, &a); err != nil {
+	if err := Read(lookup, &a); err != nil {
 		return Artifacts{}, fmt.Errorf("reading artifacts' configuration from the COBRANCH_ variables: %w", err)
 	}
 	return a, nil
@@ -329,10 +328,10 @@ type Cloud struct {
 	Token      string `envconfig:"TOKEN" required:"true"`
 }
 
-// LoadCloud reads cloud's configuration from the environment.
-func LoadCloud() (Cloud, error) {
+// LoadCloud reads cloud's configuration through lookup.
+func LoadCloud(lookup Lookup) (Cloud, error) {
 	var c Cloud
-	if err := envconfig.Process(Prefix, &c); err != nil {
+	if err := Read(lookup, &c); err != nil {
 		return Cloud{}, fmt.Errorf("reading cloud's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return c, nil
@@ -345,10 +344,10 @@ type Render struct {
 	Token string `envconfig:"TOKEN"`
 }
 
-// LoadRender reads render's configuration from the environment, the variables a render pod's containers get.
-func LoadRender() (Render, error) {
+// LoadRender reads render's configuration through lookup, the variables a render pod's containers get.
+func LoadRender(lookup Lookup) (Render, error) {
 	var r Render
-	if err := envconfig.Process(Prefix, &r); err != nil {
+	if err := Read(lookup, &r); err != nil {
 		return Render{}, fmt.Errorf("reading render's configuration from the COBRANCH_ variables: %w", err)
 	}
 	if r.URL != "" && r.Token == "" {
@@ -365,10 +364,10 @@ type Release struct {
 	Token      string `envconfig:"TOKEN" required:"true"`
 }
 
-// LoadRelease reads release's configuration from the environment, the variables a Helm root's pod's container gets.
-func LoadRelease() (Release, error) {
+// LoadRelease reads release's configuration through lookup, the variables a Helm root's pod's container gets.
+func LoadRelease(lookup Lookup) (Release, error) {
 	var r Release
-	if err := envconfig.Process(Prefix, &r); err != nil {
+	if err := Read(lookup, &r); err != nil {
 		return Release{}, fmt.Errorf("reading release's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return r, nil
@@ -389,11 +388,11 @@ type Terraform struct {
 // COBRANCH_ID_TOKEN_URL, as a job's run gets its own, to ask for the ID tokens they prove themselves to clouds with.
 var TerraformVariables = []string{Prefix + "_TERRAFORM"}
 
-// LoadTerraform reads terraform's configuration from the environment, the variables a delivery's pod's Terraform
+// LoadTerraform reads terraform's configuration through lookup, the variables a delivery's pod's Terraform
 // container gets.
-func LoadTerraform() (Terraform, error) {
+func LoadTerraform(lookup Lookup) (Terraform, error) {
 	var t Terraform
-	if err := envconfig.Process(Prefix, &t); err != nil {
+	if err := Read(lookup, &t); err != nil {
 		return Terraform{}, fmt.Errorf("reading terraform's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return t, nil
@@ -410,10 +409,10 @@ type Image struct {
 	IDTokenURL string `envconfig:"ID_TOKEN_URL"`
 }
 
-// LoadImage reads image's configuration from the environment, the variables an image root's pod's container gets.
-func LoadImage() (Image, error) {
+// LoadImage reads image's configuration through lookup, the variables an image root's pod's container gets.
+func LoadImage(lookup Lookup) (Image, error) {
 	var i Image
-	if err := envconfig.Process(Prefix, &i); err != nil {
+	if err := Read(lookup, &i); err != nil {
 		return Image{}, fmt.Errorf("reading image's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return i, nil
@@ -430,10 +429,10 @@ type Bucket struct {
 	IDTokenURL string `envconfig:"ID_TOKEN_URL"`
 }
 
-// LoadBucket reads bucket's configuration from the environment, the variables a bucket root's pod's container gets.
-func LoadBucket() (Bucket, error) {
+// LoadBucket reads bucket's configuration through lookup, the variables a bucket root's pod's container gets.
+func LoadBucket(lookup Lookup) (Bucket, error) {
 	var b Bucket
-	if err := envconfig.Process(Prefix, &b); err != nil {
+	if err := Read(lookup, &b); err != nil {
 		return Bucket{}, fmt.Errorf("reading bucket's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return b, nil
@@ -445,10 +444,10 @@ type Install struct {
 	ToolsDir string `envconfig:"TOOLS_DIR" default:"/cobranch-tools"`
 }
 
-// LoadInstall reads install's configuration from the environment.
-func LoadInstall() (Install, error) {
+// LoadInstall reads install's configuration through lookup.
+func LoadInstall(lookup Lookup) (Install, error) {
 	var i Install
-	if err := envconfig.Process(Prefix, &i); err != nil {
+	if err := Read(lookup, &i); err != nil {
 		return Install{}, fmt.Errorf("reading install's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return i, nil

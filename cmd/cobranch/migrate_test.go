@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"io"
-	"os"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +13,7 @@ import (
 )
 
 func TestRunMigrateSeeds(t *testing.T) {
+	t.Parallel()
 	snapshot, err := litellm.Bundled()
 	if err != nil {
 		t.Fatal(err)
@@ -30,17 +29,13 @@ func TestRunMigrateSeeds(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			url := postgrestest.Database(t)
-			t.Setenv("COBRANCH_DATABASE_URL", url)
-			t.Setenv("COBRANCH_SEED", tt.seed) // restored when the test ends
-			if tt.seed == "" {
-				if err := os.Unsetenv("COBRANCH_SEED"); err != nil {
-					t.Fatal(err)
-				}
+			env := variables{"COBRANCH_DATABASE_URL": url}
+			if tt.seed != "" {
+				env["COBRANCH_SEED"] = tt.seed
 			}
-			if err := runMigrate(context.Background(), io.Discard); err != nil {
-				t.Fatalf("runMigrate() = %v", err)
-			}
+			migrate(t, env)
 			conn, err := pgx.Connect(context.Background(), url)
 			if err != nil {
 				t.Fatal(err)

@@ -40,13 +40,13 @@ import (
 
 // runController runs the jobs' runs and the agents' tasks in the cluster it runs in, delivers the deliveries, and
 // serves the health endpoints and, with pods, the cluster route, until ctx ends.
-func runController(ctx context.Context, logs io.Writer) error {
-	flush, err := telemetry.Setup(ctx, logs, "controller", buildinfo.Version())
+func runController(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
+	flush, err := telemetry.Setup(ctx, lookup, logs, "controller", buildinfo.Version())
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadController()
+	cfg, err := config.LoadController(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}
@@ -219,8 +219,8 @@ func inClusterConfig() (*rest.Config, kubernetes.Interface, error) {
 
 // runCheckout fetches a run's commit into its workspace, the first container of a run's pod, from the run's
 // variables, with git's output on stderr.
-func runCheckout(ctx context.Context, stderr io.Writer) error {
-	cfg, err := config.LoadCheckout()
+func runCheckout(ctx context.Context, lookup config.Lookup, stderr io.Writer) error {
+	cfg, err := config.LoadCheckout(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

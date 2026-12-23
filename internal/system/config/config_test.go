@@ -3,36 +3,17 @@ package config
 import (
 	"cmp"
 	"maps"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
 
-// every names every variable the loaders read, to unset before each test.
-var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_URL", "BLOB_RETIRED_URL", "BLOB_RETIRED_DELETES", "BACKUP_URL", "BACKUP_PG_DUMP_PATH", "SHUTDOWN_TIMEOUT", "CONSOLE_URL", "REST_URL", "GRAPHQL_URL",
-	"AUTH_URL", "ADMIN_URL", "BACK_OFFICE_URL", "AUTH_PROVIDERS", "AUTH_SIGN_UP_POLICY", "AUTH_SIGN_UP_DOMAINS", "AUTH_ADMINS", "ORGANIZATIONS_SELF_SERVE", "SEED", "SECRETS_KEY",
-	"AUTH_CLIENT_SECRET_GOOGLE", "AUTH_CLIENT_SECRET_MY_IDP", "PUSH_POLL_INTERVAL", "GIT_DATA_DIR", "GIT_CACHE_SIZE",
-	"GIT_MAX_PUSH_SIZE", "GIT_COMPACT_MIN_PACKS", "GIT_SSH_ADDR", "GIT_SSH_HOST_KEY", "HOOK_URL", "HOOK_TOKEN",
-	"LIMITS_ORGANIZATIONS_PER_USER", "LIMITS_REPOSITORIES_PER_ORGANIZATION", "LIMITS_GIT_DATA_PER_ORGANIZATION",
-	"JOBS_POLL_INTERVAL", "JOBS_SWEEP_INTERVAL", "JOBS_PODS_ENABLED", "JOBS_LEASE", "JOBS_ROOM_RETRY", "JOBS_TIMEOUT", "JOBS_MAX_TIMEOUT", "JOBS_VANISH_GRACE",
-	"JOBS_SCRIPT_IMAGE", "JOBS_CHECKOUT_IMAGE", "JOBS_REST_URL", "JOBS_GIT_URL", "JOBS_LOGS_MAX_BYTES", "JOBS_NAMESPACE_PREFIX",
-	"JOBS_INSTALLATION", "JOBS_POD_SECURITY", "JOBS_NAMESPACE_LABELS", "JOBS_RELEASE_NAMESPACE", "JOBS_SERVICE_ACCOUNT", "JOBS_RELEASE",
-	"JOBS_RUNNER_ROLE", "JOBS_OWNER_ROLE", "JOBS_LOGS_ROLE", "JOBS_LOGS_READER", "JOBS_LOGS_RETENTION", "JOBS_WEBHOOKS_ALLOWED_CIDRS", "JOBS_EGRESS_EXCEPT", "JOBS_EGRESS_DNS", "JOBS_EGRESS_GATEWAY", "JOBS_RESOURCES", "JOBS_QUOTA", "JOBS_NODE_SELECTOR", "JOBS_TOLERATIONS", "JOBS_AFFINITY",
-	"JOBS_IMAGE_PULL_SECRETS", "REST_URL", "GIT_URL", "TOKEN", "SHA", "WORKSPACE", "TOKEN_FILE", "MODEL_PROVIDER", "MODEL", "MODEL_KEY_FILE", "MODEL_URL",
-	"MODEL_MAX_TOKENS", "MAX_TURNS", "SHELL_TIMEOUT", "AGENTS_IMAGE", "AGENTS_RESOURCES", "AGENTS_TIMEOUT", "AGENTS_IDLE_TIMEOUT", "AGENTS_MAX_TURNS",
-	"AGENTS_SHELL_TIMEOUT", "AGENTS_MODEL_MAX_TOKENS", "AGENTS_PROVIDER_URLS", "VISITORS_REQUESTS_PER_MINUTE", "VISITORS_COSTLY_READS_PER_MINUTE",
-	"VISITORS_TRUSTED_PROXY_COUNT", "MODEL_CATALOG_URL", "GIT_SSH_URL"}
-
-// clean unsets every variable, then sets env.
-func clean(t *testing.T, env map[string]string) {
-	t.Helper()
-	for _, name := range every {
-		unsetenv(t, "COBRANCH_"+name)
-	}
-	for k, v := range env {
-		t.Setenv(k, v)
+// variables looks variables up in env alone.
+func variables(env map[string]string) Lookup {
+	return func(name string) (string, bool) {
+		value, ok := env[name]
+		return value, ok
 	}
 }
 
@@ -103,8 +84,7 @@ func TestLoadServer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadServer()
+			got, err := LoadServer(variables(tt.env))
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("LoadServer() error = %v, want error %t", err, tt.wantErr)
 			}
@@ -130,8 +110,7 @@ func TestLoadServerModelCatalog(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadServer()
+			got, err := LoadServer(variables(tt.env))
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("LoadServer() error = %v, want error %t", err, tt.wantErr)
 			}
@@ -158,8 +137,7 @@ func TestLoadServerGitSSHURL(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadServer()
+			got, err := LoadServer(variables(tt.env))
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("LoadServer() error = %v, want error %t", err, tt.wantErr)
 			}
@@ -187,8 +165,7 @@ func TestLoadServerVisitors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadServer()
+			got, err := LoadServer(variables(tt.env))
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("LoadServer() error = %v, want error %t", err, tt.wantErr)
 			}
@@ -220,8 +197,7 @@ func TestLoadServerLimits(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadServer()
+			got, err := LoadServer(variables(tt.env))
 			if (err != nil) != tt.wantErr || (err == nil && !reflect.DeepEqual(got.Limits, tt.want)) {
 				t.Errorf("LoadServer() = %+v, %v, want limits %+v", got.Limits, err, tt.want)
 			}
@@ -345,8 +321,7 @@ var authServerTests = []struct {
 func TestLoadAuthServer(t *testing.T) {
 	for _, tt := range authServerTests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadAuthServer()
+			got, err := LoadAuthServer(variables(tt.env))
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("LoadAuthServer() error = %v, want error %t", err, tt.wantErr)
 			}
@@ -390,8 +365,7 @@ func TestLoadMigrate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadMigrate()
+			got, err := LoadMigrate(variables(tt.env))
 			if err != nil {
 				t.Fatalf("LoadMigrate() error = %v", err)
 			}
@@ -451,11 +425,10 @@ func TestLoadMaintenance(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
 			if !tt.wantErr {
 				tt.want.BlobRetiredDeletes = cmp.Or(tt.want.BlobRetiredDeletes, "identical") // the default
 			}
-			got, err := LoadMaintenance()
+			got, err := LoadMaintenance(variables(tt.env))
 			if (err != nil) != tt.wantErr || !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("LoadMaintenance() = %+v, %v, want %+v", got, err, tt.want)
 			}
@@ -492,21 +465,11 @@ func TestLoadBackup(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadBackup()
+			got, err := LoadBackup(variables(tt.env))
 			if (err != nil) != tt.wantErr || !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("LoadBackup() = %+v, %v, want %+v", got, err, tt.want)
 			}
 		})
-	}
-}
-
-// unsetenv unsets name for the test, and sets it back when the test ends.
-func unsetenv(t *testing.T, name string) {
-	t.Helper()
-	t.Setenv(name, "") // records the value to restore
-	if err := os.Unsetenv(name); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -556,8 +519,7 @@ func TestLoadGitServer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadGitServer()
+			got, err := LoadGitServer(variables(tt.env))
 			if (err != nil) != tt.wantErr || !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("LoadGitServer() = %+v, %v, want %+v", got, err, tt.want)
 			}
@@ -580,8 +542,7 @@ func TestLoadPushWorker(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadPushWorker()
+			got, err := LoadPushWorker(variables(tt.env))
 			if (err != nil) != tt.wantErr || (!tt.wantErr && got != tt.want) {
 				t.Errorf("LoadPushWorker() = %+v, %v, want %+v", got, err, tt.want)
 			}
@@ -590,12 +551,10 @@ func TestLoadPushWorker(t *testing.T) {
 }
 
 func TestLoadHook(t *testing.T) {
-	clean(t, map[string]string{"COBRANCH_HOOK_URL": "http://127.0.0.1:1/pre-receive", "COBRANCH_HOOK_TOKEN": "t"})
-	if got, err := LoadHook(); err != nil || got != (Hook{URL: "http://127.0.0.1:1/pre-receive", Token: "t"}) {
+	if got, err := LoadHook(variables(map[string]string{"COBRANCH_HOOK_URL": "http://127.0.0.1:1/pre-receive", "COBRANCH_HOOK_TOKEN": "t"})); err != nil || got != (Hook{URL: "http://127.0.0.1:1/pre-receive", Token: "t"}) {
 		t.Errorf("LoadHook() = %+v, %v", got, err)
 	}
-	clean(t, map[string]string{"COBRANCH_HOOK_URL": "http://127.0.0.1:1/pre-receive"})
-	if _, err := LoadHook(); err == nil {
+	if _, err := LoadHook(variables(map[string]string{"COBRANCH_HOOK_URL": "http://127.0.0.1:1/pre-receive"})); err == nil {
 		t.Error("LoadHook() without a token succeeded")
 	}
 }
@@ -688,8 +647,7 @@ func TestLoadAgent(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadAgent()
+			got, err := LoadAgent(variables(tt.env))
 			if tt.wantErr != "" {
 				if err == nil || !strings.HasPrefix(err.Error(), tt.wantErr) {
 					t.Errorf("LoadAgent() = %v, want %q", err, tt.wantErr)
@@ -723,8 +681,7 @@ func TestLoadModelProxy(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadModelProxy()
+			got, err := LoadModelProxy(variables(tt.env))
 			if (err != nil) != tt.wantErr || (!tt.wantErr && !reflect.DeepEqual(got, tt.want)) {
 				t.Errorf("LoadModelProxy() = %+v, %v", got, err)
 			}
@@ -752,8 +709,7 @@ func TestLoadMCPServer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadMCPServer()
+			got, err := LoadMCPServer(variables(tt.env))
 			if (err != nil) != tt.wantErr || (!tt.wantErr && !reflect.DeepEqual(got, tt.want)) {
 				t.Errorf("LoadMCPServer() = %+v, %v", got, err)
 			}
@@ -786,8 +742,7 @@ func TestLoadMirrorWorker(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clean(t, tt.env)
-			got, err := LoadMirrorWorker()
+			got, err := LoadMirrorWorker(variables(tt.env))
 			if (err != nil) != tt.wantErr || (!tt.wantErr && !tt.check(got)) {
 				t.Errorf("LoadMirrorWorker() = %+v, %v", got, err)
 			}

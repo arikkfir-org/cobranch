@@ -19,14 +19,14 @@ import (
 
 // runAuthServer serves sign-in until ctx ends: the only workload that talks to identity providers and sets the
 // session cookie. It turns ready once the database answers and the schema is this build's.
-func runAuthServer(ctx context.Context, logs io.Writer) error {
+func runAuthServer(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
 	version := buildinfo.Version()
-	flush, err := telemetry.Setup(ctx, logs, "auth-server", version)
+	flush, err := telemetry.Setup(ctx, lookup, logs, "auth-server", version)
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadAuthServer()
+	cfg, err := config.LoadAuthServer(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

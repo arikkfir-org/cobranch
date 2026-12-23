@@ -118,14 +118,14 @@ var (
 // ready once its stores answer and the migrate Job has brought the schema to the version this build needs. Every
 // request's session cookie is resolved first, so the API knows its viewer, and carries the address it came from, which
 // a visitor's requests draw on (visitorLimits).
-func runServer(ctx context.Context, logs io.Writer, a api) error {
+func runServer(ctx context.Context, lookup config.Lookup, logs io.Writer, a api) error {
 	version := buildinfo.Version()
-	flush, err := telemetry.Setup(ctx, logs, a.workload, version)
+	flush, err := telemetry.Setup(ctx, lookup, logs, a.workload, version)
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadServer()
+	cfg, err := config.LoadServer(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

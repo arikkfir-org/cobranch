@@ -19,8 +19,8 @@ const cloudSignInPatience = 30 * time.Second
 
 // runCloud signs a run's pod in to its job's clouds: once, before the job's containers start, or as a sidecar that
 // stays, and signs in again before each token expires until Kubernetes ends it, and so ctx, once they have ended.
-func runCloud(ctx context.Context, stdout io.Writer, stays bool) error {
-	cfg, err := config.LoadCloud()
+func runCloud(ctx context.Context, lookup config.Lookup, stdout io.Writer, stays bool) error {
+	cfg, err := config.LoadCloud(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

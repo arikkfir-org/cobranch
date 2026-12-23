@@ -39,13 +39,13 @@ const remoteDialTimeout = 30 * time.Second
 // serves the health endpoints, until ctx ends
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "A sync";
 // https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md, "The scan").
-func runMirrorWorker(ctx context.Context, logs io.Writer) error {
-	flush, err := telemetry.Setup(ctx, logs, "mirror-worker", buildinfo.Version())
+func runMirrorWorker(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
+	flush, err := telemetry.Setup(ctx, lookup, logs, "mirror-worker", buildinfo.Version())
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadMirrorWorker()
+	cfg, err := config.LoadMirrorWorker(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

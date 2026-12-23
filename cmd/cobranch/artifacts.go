@@ -25,15 +25,19 @@ const artifactsCheckPatience = 30 * time.Second
 const terminationLog = "/dev/termination-log"
 
 // runPodCommands are the subcommands that Cobranch's containers of a run's pod run for its artifacts and its clouds.
-var runPodCommands = map[string]func(context.Context, io.Writer) error{
+var runPodCommands = map[string]func(context.Context, config.Lookup, io.Writer) error{
 	"artifacts": runArtifacts, "artifacts-check": runArtifactsCheck, "artifacts-restore": runArtifactsRestore,
-	"cloud":         func(ctx context.Context, stdout io.Writer) error { return runCloud(ctx, stdout, true) },
-	"cloud-sign-in": func(ctx context.Context, stdout io.Writer) error { return runCloud(ctx, stdout, false) }}
+	"cloud": func(ctx context.Context, lookup config.Lookup, stdout io.Writer) error {
+		return runCloud(ctx, lookup, stdout, true)
+	},
+	"cloud-sign-in": func(ctx context.Context, lookup config.Lookup, stdout io.Writer) error {
+		return runCloud(ctx, lookup, stdout, false)
+	}}
 
 // runArtifacts keeps a run's artifacts from its pod. It is a sidecar there: Kubernetes ends it, and so ctx, once the
 // job's own containers have ended, and that is when it archives and uploads each artifact, with the run's token.
-func runArtifacts(ctx context.Context, stdout io.Writer) error {
-	keeper, artifacts, err := artifactsKeeper(stdout)
+func runArtifacts(ctx context.Context, lookup config.Lookup, stdout io.Writer) error {
+	keeper, artifacts, err := artifactsKeeper(lookup, stdout)
 	if err != nil {
 		return err
 	}
@@ -48,8 +52,8 @@ func runArtifacts(ctx context.Context, stdout io.Writer) error {
 
 // runArtifactsCheck fails a run's pod before the job's containers start when the run can't keep its artifacts: it
 // can't reach the REST API or the object store, or its organization has no room for one.
-func runArtifactsCheck(ctx context.Context, stdout io.Writer) error {
-	keeper, artifacts, err := artifactsKeeper(stdout)
+func runArtifactsCheck(ctx context.Context, lookup config.Lookup, stdout io.Writer) error {
+	keeper, artifacts, err := artifactsKeeper(lookup, stdout)
 	if err != nil {
 		return err
 	}
@@ -61,8 +65,8 @@ func runArtifactsCheck(ctx context.Context, stdout io.Writer) error {
 }
 
 // artifactsKeeper is what keeps the run's artifacts, and the artifacts, from the run's variables.
-func artifactsKeeper(stdout io.Writer) (runartifacts.Keeper, []jobs.Artifact, error) {
-	cfg, err := config.LoadArtifacts()
+func artifactsKeeper(lookup config.Lookup, stdout io.Writer) (runartifacts.Keeper, []jobs.Artifact, error) {
+	cfg, err := config.LoadArtifacts(lookup)
 	if err != nil {
 		return runartifacts.Keeper{}, nil, fmt.Errorf("configuring: %w", err)
 	}
@@ -76,8 +80,8 @@ func artifactsKeeper(stdout io.Writer) (runartifacts.Keeper, []jobs.Artifact, er
 }
 
 // runArtifactsRestore puts the artifacts a run takes into their directories, before the job's containers start.
-func runArtifactsRestore(ctx context.Context, stdout io.Writer) error {
-	cfg, err := config.LoadArtifacts()
+func runArtifactsRestore(ctx context.Context, lookup config.Lookup, stdout io.Writer) error {
+	cfg, err := config.LoadArtifacts(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

@@ -21,8 +21,8 @@ import (
 // root's artifact with the delivery's token and unpacks it, as a run's taken artifact is, then writes each file
 // whose object is missing or differs, or only looks for a dry delivery, reporting the root to the REST API. A
 // bucket that takes an ID token gets one of the delivery's, exchanged for an access token.
-func runBucket(ctx context.Context, stdout io.Writer) error {
-	cfg, err := config.LoadBucket()
+func runBucket(ctx context.Context, lookup config.Lookup, stdout io.Writer) error {
+	cfg, err := config.LoadBucket(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

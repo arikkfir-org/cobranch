@@ -29,8 +29,8 @@ const (
 // to each destination that lacks it, or only looks for a dry delivery, reporting the root to the REST API with the
 // delivery's token. A registry that takes an ID token gets one of the delivery's, exchanged for its password. A
 // source that is an artifact is downloaded with that token and unpacked, as a run's taken artifact is.
-func runImage(ctx context.Context, stdout io.Writer) error {
-	cfg, err := config.LoadImage()
+func runImage(ctx context.Context, lookup config.Lookup, stdout io.Writer) error {
+	cfg, err := config.LoadImage(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

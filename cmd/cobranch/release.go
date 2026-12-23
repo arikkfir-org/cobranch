@@ -38,8 +38,8 @@ const (
 // declares it for the environment, or uninstalls one the environment no longer delivers, through the cluster route,
 // and reports where the release stands to the REST API, with the delivery's token. A Helm root's pod runs it. It
 // returns run's exit code: 2 on a command line it doesn't take.
-func runRelease(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	err := release(ctx, args, stdout)
+func runRelease(ctx context.Context, lookup config.Lookup, args []string, stdout, stderr io.Writer) int {
+	err := release(ctx, lookup, args, stdout)
 	switch {
 	case errors.Is(err, errReleaseUsage):
 		_, _ = fmt.Fprintln(stderr, err) // stderr is gone; nothing to tell
@@ -103,12 +103,12 @@ func parseReleaseFlags(args []string) (releaseFlags, error) {
 }
 
 // release does what args say to their release and reports it.
-func release(ctx context.Context, args []string, stdout io.Writer) error {
+func release(ctx context.Context, lookup config.Lookup, args []string, stdout io.Writer) error {
 	f, err := parseReleaseFlags(args)
 	if err != nil {
 		return err
 	}
-	cfg, err := config.LoadRelease()
+	cfg, err := config.LoadRelease(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}

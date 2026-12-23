@@ -21,13 +21,13 @@ import (
 
 // runModelProxy sends the harness's model requests on to the provider with the provider's key, beside the harness in
 // a task's pod, until ctx ends: the key stays in its container alone, and each turn's spend is reported as the task.
-func runModelProxy(ctx context.Context, logs io.Writer) error {
-	flush, err := telemetry.Setup(ctx, logs, "model-proxy", buildinfo.Version())
+func runModelProxy(ctx context.Context, lookup config.Lookup, logs io.Writer) error {
+	flush, err := telemetry.Setup(ctx, lookup, logs, "model-proxy", buildinfo.Version())
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)
 	}
 	defer flushTelemetry(ctx, flush)
-	cfg, err := config.LoadModelProxy()
+	cfg, err := config.LoadModelProxy(lookup)
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}
