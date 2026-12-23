@@ -19,6 +19,12 @@ spec:
   volumes:
     - name: go-cache
       emptyDir: {}
+    # The tests' databases, held in memory: each test's copy of the template and each drop's checkpoint write there, and
+    # not to the disk that every pod of the node shares. They peak near 210Mi with four tests at a time, 450Mi with 16.
+    - name: postgres-data
+      emptyDir:
+        medium: Memory
+        sizeLimit: 1Gi
   stepTemplate:
     workingDir: $(workspaces.source.path)
     env:
@@ -49,13 +55,17 @@ spec:
         - name: POSTGRES_HOST_AUTH_METHOD
           value: trust
       # With the tests in parallel, creating and migrating their databases keeps about a core busy, bursting to two,
-      # and peaks near 300Mi.
+      # and peaks near 460Mi, its data included: the volume's pages count as the server's memory, hence a limit of 512Mi
+      # for the server and 1Gi for the volume.
       computeResources:
         requests:
           cpu: "1"
-          memory: 256Mi
-        limits:
           memory: 512Mi
+        limits:
+          memory: 1536Mi
+      volumeMounts:
+        - name: postgres-data
+          mountPath: /var/lib/postgresql
       readinessProbe:
         exec:
           command: [pg_isready, --host=127.0.0.1, --username=postgres]
