@@ -357,12 +357,11 @@ jobs:
   # than 30 minutes.
   warm:
     on:
-      # Once production delivered main's commit, not on its push: a commit's jobs gate its delivery, and this one must
-      # not.
-      annotation:
-        names: [production]
-        statuses: [successful]
-        branches: [main]
+      # Nightly, at main's tip, and by hand, not on main's push: a commit's jobs gate its delivery, and an hour of
+      # compiling must not hold it. A delivery's annotation triggers no job yet (ENG-624).
+      schedule:
+        - cron: "0 2 * * *"
+      manual: {}
     cloud: *google
     pod:
       volumes: *go-cache-volume
@@ -409,11 +408,9 @@ jobs:
   # will publish the chart once it can (ENG-621).
   chart:
     on:
-      # Once production delivered main's commit, not on its push: a commit's jobs gate its delivery, and this one must
-      # not.
-      annotation:
-        names: [production]
-        statuses: [successful]
+      # On main's push, so it gates the commit's delivery: the images follow the chart within minutes. A delivery's
+      # annotation triggers no job yet (ENG-624).
+      push:
         branches: [main]
     cloud: *google
     pod:
