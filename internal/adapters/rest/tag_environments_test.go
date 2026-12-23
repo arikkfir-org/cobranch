@@ -38,6 +38,7 @@ func withRelease(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture
 }
 
 func TestTagEnvironmentAnswersHoldToTheContract(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "the environments, of branches and of tags", viewer: withRelease(maxReading), method: http.MethodGet, path: fixed(environmentsPath),
 			wantStatus: 200, check: answersRefs("listEnvironments", 200,

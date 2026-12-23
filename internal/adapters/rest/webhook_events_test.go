@@ -54,6 +54,7 @@ func eventKinds(t *testing.T, page WebhookEventPage) string {
 }
 
 func TestWebhookEventsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "the organization's from now", viewer: olivia, method: "GET", path: eventsPath("webhook-events", "kind=push"), wantStatus: 200,
 			checkAnswer: func(t *testing.T, _ *orgFixture, rec *httptest.ResponseRecorder) {
@@ -108,6 +109,7 @@ func TestWebhookEventsAPI(t *testing.T) {
 }
 
 func TestWebhookEventsWaitAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a wait answers at once when events follow the cursor", viewer: olivia, method: "GET",
 			path: eventsPath("webhook-events", "kind=push&cursor=CURSOR&waitSeconds=15"), wantStatus: 200,

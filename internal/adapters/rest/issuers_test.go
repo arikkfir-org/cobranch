@@ -160,6 +160,7 @@ func maxBesideARun(f *orgFixture) *auth.Authentication {
 }
 
 func TestRunIDTokenAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a run gets its token, never cached", viewer: asRunningRun, method: http.MethodGet, path: fixed(runsPath + "/4/id-token?audience=sts.example"),
 			wantStatus: 200, wantHeader: http.Header{"Cache-Control": {"no-store"}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -202,6 +203,7 @@ func signingTerraform(other, limited bool) func(*orgFixture) *auth.Authenticatio
 }
 
 func TestDeliveryIDTokenAPI(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/id-token"
 	runOrgCases(t, []orgCase{
 		{name: "a delivery gets its token, never cached", viewer: signingTerraform(false, false), method: http.MethodGet,

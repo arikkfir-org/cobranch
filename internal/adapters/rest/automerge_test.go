@@ -44,6 +44,7 @@ func endedBy(t *testing.T, f *orgFixture, _ []byte) {
 }
 
 func TestGetAutoMergeAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "one that is on, with its version as ETag", viewer: withAutoMerge(olivia), method: "GET", path: autoMergePath("feature"), wantStatus: 200,
 			wantHeader: http.Header{"Etag": {`"7"`}}, check: heldBy(7)},
@@ -63,6 +64,7 @@ func TestGetAutoMergeAPI(t *testing.T) {
 }
 
 func TestEnableAutoMergeAPI(t *testing.T) {
+	t.Parallel()
 	path := autoMergePath("feature")
 	none := http.Header{"If-None-Match": {"*"}}
 	runOrgCases(t, []orgCase{
@@ -103,6 +105,7 @@ func TestEnableAutoMergeAPI(t *testing.T) {
 }
 
 func TestDisableAutoMergeAPI(t *testing.T) {
+	t.Parallel()
 	path := autoMergePath("feature")
 	runOrgCases(t, []orgCase{
 		{name: "off at its version", viewer: withAutoMerge(olivia), method: "DELETE", path: path, header: http.Header{"If-Match": {`"7"`}},

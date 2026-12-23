@@ -13,6 +13,7 @@ import (
 )
 
 func TestRepositoriesAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "an Owner lists every repository", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -70,6 +71,7 @@ func TestRepositoriesAPI(t *testing.T) {
 }
 
 func TestRepositoryDeletionAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Maintainer deletes it at its tag", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/repos/website"),
 			headerFor: etagOf("/v1/orgs/acme/repos/website"), wantStatus: 204,
@@ -99,6 +101,7 @@ func oliviaToken(permissions ...string) func(f *orgFixture) *auth.Authentication
 }
 
 func TestRepositoryAccessAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "the roles it grants", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/roles"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -153,6 +156,7 @@ func TestRepositoryAccessAPI(t *testing.T) {
 }
 
 func TestListRepositoriesSummary(t *testing.T) {
+	t.Parallel()
 	pushed := now.Add(-time.Hour)
 	for _, tt := range []struct {
 		name    string

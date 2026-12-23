@@ -53,6 +53,7 @@ func homeIs(yours, public string) func(t *testing.T, f *orgFixture, body []byte)
 // TestHomeAPI checks GET /v1/home for each kind of viewer: a visitor and a signed-in non-member read what is public,
 // a member their own first, each row holding only what a visitor reads of a repository.
 func TestHomeAPI(t *testing.T) {
+	t.Parallel()
 	r01PushedAt := now.Add(2 * time.Hour)
 	r01Cursor := repos.HomeCursor{Group: "yours", PushedAt: &r01PushedAt, OrganizationSlug: "acme", Slug: "r01"}.String()
 	publicCursor := repos.HomeCursor{Group: "public", PushedAt: &now, OrganizationSlug: "acme", Slug: "website"}.String()

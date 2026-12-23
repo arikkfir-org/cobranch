@@ -24,6 +24,7 @@ func publicPlan(t *testing.T, suffix string) func(f *orgFixture) string {
 }
 
 func TestPublicArtifactAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "open one to everyone", viewer: olivia, method: "PATCH", path: artifactPath(t, planID, ""), body: `{"publicAccess":"view"}`,
 			header: ifMatchHeader(`"1"`), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {

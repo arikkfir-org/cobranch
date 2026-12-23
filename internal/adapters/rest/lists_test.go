@@ -9,6 +9,7 @@ import (
 )
 
 func TestReadListFollowerStops(t *testing.T) {
+	t.Parallel()
 	gone := errors.New("gone")
 	tests := []struct {
 		name    string

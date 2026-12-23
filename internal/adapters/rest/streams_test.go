@@ -14,6 +14,7 @@ type goneClient struct{ *httptest.ResponseRecorder }
 func (goneClient) Write([]byte) (int, error) { return 0, errors.New("the connection is closed") }
 
 func TestEventStream(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		// frames are what the stream sends, each after a pause.

@@ -21,6 +21,7 @@ func onOverview(path string) func(*orgFixture) string {
 }
 
 func TestOrganizationOverview(t *testing.T) {
+	t.Parallel()
 	const days = "/v1/orgs/acme/overview?from=2026-11-01&to=2026-11-03&zone=Asia/Jerusalem"
 	runOrgCases(t, []orgCase{
 		{name: "every day of the period, in its zone", viewer: olivia, method: "GET", path: onOverview(days), wantStatus: 200,

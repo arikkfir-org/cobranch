@@ -55,6 +55,7 @@ func wantActivity(want ...string) func(*testing.T, *orgFixture, []byte) {
 }
 
 func TestOrganizationActivity(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "list, newest first, with what each kind names", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/activity"), wantStatus: 200,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
@@ -95,6 +96,7 @@ func TestOrganizationActivity(t *testing.T) {
 }
 
 func TestOrganizationAttention(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "list the branches that need the viewer", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/attention"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {

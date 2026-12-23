@@ -42,6 +42,7 @@ func connectedAlice(t *testing.T) (*auth.Service, *authtest.Store, auth.Authenti
 }
 
 func TestMyConnectedApps(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		viewer     func(session, app auth.Authentication) *auth.Authentication
@@ -103,6 +104,7 @@ func appViewer(_, app auth.Authentication) *auth.Authentication { return &app }
 func connectedAppPath(grantID uuid.UUID) string { return "/v1/me/connected-apps/" + grantID.String() }
 
 func TestOrganizationConnectedApps(t *testing.T) {
+	t.Parallel()
 	f := newOrgFixture(t)
 	person := f.max.User.Principal
 	person.Username = "max"
@@ -143,6 +145,7 @@ func TestOrganizationConnectedApps(t *testing.T) {
 // TestAppBesideTheActor checks that the activity and an issue's events show the app their actor acted through, and
 // none for an actor who acted without one.
 func TestAppBesideTheActor(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		app  auth.OAuthClient
@@ -166,6 +169,7 @@ func TestAppBesideTheActor(t *testing.T) {
 
 // TestConnectedAppAccess shows every access a person may give an app as one of the contract's values.
 func TestConnectedAppAccess(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		access auth.OAuthAccess
 		want   ConnectedAppAccess

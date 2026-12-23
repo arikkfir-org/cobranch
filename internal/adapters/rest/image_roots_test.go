@@ -19,6 +19,7 @@ func copyingImages(other bool) func(*orgFixture) *auth.Authentication {
 }
 
 func TestReportDeliveryImageRootAPI(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/image-roots"
 	digest, replaced := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
 	published := `{"name":"api","state":"published","source":"ci.example.com/api:1","sourceDigest":"` + digest + `","destinations":[
@@ -71,6 +72,7 @@ func TestReportDeliveryImageRootAPI(t *testing.T) {
 }
 
 func TestListDeliveryImageRootsAPI(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/image-roots"
 	digest := "sha256:" + strings.Repeat("a", 64)
 	reported := func(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {

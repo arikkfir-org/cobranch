@@ -48,6 +48,7 @@ func labelPath(name string) func(f *orgFixture) string {
 }
 
 func TestLabelsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a member lists them", viewer: withLabels(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/labels"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -83,6 +84,7 @@ func TestLabelsAPI(t *testing.T) {
 }
 
 func TestChangeLabelsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "an Owner renames one", viewer: withLabels(olivia), method: http.MethodPatch, path: labelPath("Bug"), body: `{"name":"Defect","color":"yellow"}`,
 			header: mergePatchAt(`"1-1"`), wantStatus: 200, wantHeader: http.Header{"Etag": {`"2-1"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
@@ -114,6 +116,7 @@ func TestChangeLabelsAPI(t *testing.T) {
 }
 
 func TestIssueLabelsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "an issue shows its labels", viewer: withLabels(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {

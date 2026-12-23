@@ -28,6 +28,7 @@ func tagOf(t *testing.T, f *orgFixture, viewer *auth.Authentication) string {
 }
 
 func TestMyOrganizationsTagged(t *testing.T) {
+	t.Parallel()
 	current := func(f *orgFixture) http.Header {
 		return http.Header{"If-None-Match": {tagOf(t, f, &f.max)}}
 	}
@@ -125,6 +126,7 @@ func (s *lockedStore) change(fn func(*orgstest.Store)) {
 }
 
 func TestMyOrganizationsWaitForAChange(t *testing.T) {
+	t.Parallel()
 	globex := orgs.Organization{ID: uuid.New(), Slug: "globex", Name: "Globex", MembershipRoleID: auth.RoleMember, CreatedAt: now, Version: 1}
 	tests := []struct {
 		name   string

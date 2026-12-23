@@ -36,6 +36,7 @@ func keptTerraformReports(want ...code.TerraformRootState) func(*testing.T, *org
 }
 
 func TestReportDeliveryTerraformRootAPI(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/terraform-roots"
 	const planned = `{"name":"network","state":"planned","addCount":1,"changeCount":2,"resources":[
 		{"address":"example_network.this","actions":["update"],"attributes":["name"]}]}`
@@ -88,6 +89,7 @@ func TestReportDeliveryTerraformRootAPI(t *testing.T) {
 }
 
 func TestListDeliveryTerraformRootsAPI(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/terraform-roots"
 	reported := func(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 		return withEnvironments(func(f *orgFixture) *auth.Authentication {

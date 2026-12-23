@@ -65,6 +65,7 @@ func held(viewer func(*orgFixture) *auth.Authentication, path func(*orgFixture) 
 }
 
 func TestAgents(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "list", viewer: maxim, method: "GET", path: fixed("/v1/orgs/acme/agents"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -76,8 +77,7 @@ func TestAgents(t *testing.T) {
 			}},
 		{name: "list as an outsider", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme/agents"), wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "create", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/agents"),
-			body: `{"name":"Helper","description":"Helps","grants":[{"roleID":"` + auth.RoleMember.String() + `"}]}`, wantStatus: 201,
-			wantTag: `"1-`,
+			body: `{"name":"Helper","description":"Helps","grants":[{"roleID":"` + auth.RoleMember.String() + `"}]}`, wantStatus: 201, wantTag: `"1-`,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				a := decode[Agent](t, body)
 				if a.Name != "Helper" || a.Description != "Helps" || a.Version != 1 || len(a.Grants) != 1 || a.Grants[0].RoleName != "Member" || a.Grants[0].RepositoryID != nil {
@@ -159,6 +159,7 @@ func scoutHolds(want ...string) func(t *testing.T, f *orgFixture, _ []byte) {
 }
 
 func TestAgentRoles(t *testing.T) {
+	t.Parallel()
 	scoutRolesPath := func(f *orgFixture) string { return scoutPath(f) + "/roles" }
 	scoutRolePath := func(role uuid.UUID) func(f *orgFixture) string {
 		return func(f *orgFixture) string { return scoutPath(f) + "/roles/" + role.String() }
@@ -186,6 +187,7 @@ func TestAgentRoles(t *testing.T) {
 }
 
 func TestAgentUsernames(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "create with a username", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/agents"), body: `{"name":"Helper","username":"Keeper"}`,
 			wantStatus: 201, wantTag: `"1-`,
@@ -230,6 +232,7 @@ func wantTasks(want ...int64) func(*testing.T, *orgFixture, []byte) {
 }
 
 func TestTasks(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "list", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/tasks"), wantStatus: 200, check: wantTasks(3, 2, 1)},
 		{name: "list leaves out repositories the viewer doesn't read", viewer: maxim, method: "GET", path: fixed("/v1/orgs/acme/tasks"), wantStatus: 200, check: wantTasks(3, 1)},
@@ -251,6 +254,7 @@ func TestTasks(t *testing.T) {
 }
 
 func TestTaskChanges(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "assign", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/tasks"), wantStatus: 201,
 			wantTag: `"1-`, wantHeader: http.Header{"Location": {"/v1/orgs/acme/tasks/4"}},
@@ -305,6 +309,7 @@ func TestTaskChanges(t *testing.T) {
 // TestTaskCommit checks that a task answers the commit it works at, such as a review task's head, and leaves sha out
 // for none.
 func TestTaskCommit(t *testing.T) {
+	t.Parallel()
 	head := "0123456789abcdef0123456789abcdef01234567"
 	for _, tt := range []struct {
 		name string
@@ -335,6 +340,7 @@ func checkerPath(*orgFixture) string { return "/v1/orgs/acme/agents/" + checkerI
 
 // TestTaskRun checks that a job's task answers the number of the run it is, and leaves run out for any other.
 func TestTaskRun(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name string
 		task agents.Task
@@ -354,6 +360,7 @@ func TestTaskRun(t *testing.T) {
 }
 
 func TestRepositoryAgents(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "listed to a reader of its repository", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/agents"), before: addChecker, wantStatus: 200,
 			check: func(t *testing.T, f *orgFixture, body []byte) {

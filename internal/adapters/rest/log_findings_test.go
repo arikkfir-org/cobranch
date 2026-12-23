@@ -46,6 +46,7 @@ func logFindingsOf(t *testing.T, body []byte) []LogFinding {
 // TestLogFindingsAPIList checks the pages of a repository's log findings, newest first, a run's alone, and waiting for
 // a change to them.
 func TestLogFindingsAPIList(t *testing.T) {
+	t.Parallel()
 	second := "?cursor=" + strconv.FormatInt(now.UnixMicro(), 10) + "." + storedFinding.String() + "&limit=1"
 	runOrgCases(t, []orgCase{
 		{name: "the first page", viewer: olivia, before: withLogFindings, method: "GET", path: fixed(logFindingsPath + "?limit=1"), wantStatus: 200,
@@ -100,6 +101,7 @@ func TestLogFindingsAPIList(t *testing.T) {
 
 // TestLogFindingsAPIDecide decides log findings.
 func TestLogFindingsAPIDecide(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "dismiss one with a reason", viewer: olivia, before: withLogFindings, method: "PATCH", path: fixed(printedFindingURL),
 			body: `{"decision":"dismissed","reason":"A revoked token in a test"}`, header: mergePatchAt(`"1"`), wantStatus: 200,

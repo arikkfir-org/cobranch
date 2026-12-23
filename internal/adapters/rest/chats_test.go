@@ -59,6 +59,7 @@ func agentOnTask(number int64) func(*orgFixture) *auth.Authentication {
 }
 
 func TestChats(t *testing.T) {
+	t.Parallel()
 	const chat = "/v1/orgs/acme/repos/website/branches/feature%2Flogin/chat"
 	anchor := `"anchor":{"sha":"` + shaOf("c") + `","path":"README.md","startLine":1,"endLine":2}`
 	steps := []chatStep{
@@ -134,6 +135,7 @@ func chatRefusals() []chatStep {
 }
 
 func TestChatTagsFollowHowItReads(t *testing.T) {
+	t.Parallel()
 	const chat = "/v1/orgs/acme/repos/website/branches/feature%2Flogin/chat"
 	anchor := `"anchor":{"sha":"` + shaOf("c") + `","path":"README.md","startLine":1,"endLine":2}`
 	steps := []chatStep{
@@ -244,6 +246,7 @@ func (s chatStep) checkTag(t *testing.T, tag string, ids *chatIDs) {
 }
 
 func TestChatThreadNamesItsReview(t *testing.T) {
+	t.Parallel()
 	review := uuid.New()
 	tests := []struct {
 		name   string
@@ -267,6 +270,7 @@ func TestChatThreadNamesItsReview(t *testing.T) {
 }
 
 func TestChatCards(t *testing.T) {
+	t.Parallel()
 	const chat = "/v1/orgs/acme/repos/website/branches/feature%2Flogin/chat"
 	plan := uuid.MustParse("0190f1b2-0000-7000-8000-0000000000d1")
 	f := newOrgFixture(t)
@@ -302,6 +306,7 @@ func archivedLogin(t *testing.T, f *orgFixture) uuid.UUID {
 }
 
 func TestArchivedChats(t *testing.T) {
+	t.Parallel()
 	const live = "/v1/orgs/acme/repos/website/branches/feature%2Flogin/chat"
 	f := newOrgFixture(t)
 	var ids chatIDs
@@ -341,6 +346,7 @@ func TestArchivedChats(t *testing.T) {
 }
 
 func TestArchivedChatsOfNoArchivedBranch(t *testing.T) {
+	t.Parallel()
 	f := newOrgFixture(t)
 	subj, err := f.chatStore.Subject(t.Context(), f.website.ID, "feature/login")
 	if err != nil {

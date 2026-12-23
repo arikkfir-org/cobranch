@@ -32,6 +32,7 @@ func (g *gitCredentials) IssueGitCredential(_ context.Context, a auth.Authentica
 }
 
 func TestCreateGitCredentialAPI(t *testing.T) {
+	t.Parallel()
 	gitURL, err := url.Parse("https://git.example.com/git")
 	if err != nil {
 		t.Fatal(err)
@@ -109,6 +110,7 @@ func postGitCredential(f *orgFixture, viewer *auth.Authentication, gitURL *url.U
 }
 
 func TestGitUsername(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	tests := []struct {
 		name string

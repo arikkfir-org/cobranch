@@ -34,6 +34,7 @@ func guestReader(f *orgFixture) *auth.Authentication {
 }
 
 func TestAssignIssueToAgentAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a member assigns an agent", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
 			bodyOf: func(f *orgFixture) string { return `{"assigneeID":"` + f.scout.ID.String() + `"}` }, header: mergePatchAt(`"1-ACME"`),

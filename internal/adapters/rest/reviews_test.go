@@ -33,6 +33,7 @@ func firstReviewPath(f *orgFixture) string {
 }
 
 func TestSubmitReviewAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Developer approves", viewer: maxDeveloping, method: http.MethodPost, path: fixed(reviewsPath), body: `{"state":"approved","body":"Looks good"}`,
 			wantStatus: 201, check: func(t *testing.T, f *orgFixture, body []byte) {
@@ -66,6 +67,7 @@ func TestSubmitReviewAPI(t *testing.T) {
 }
 
 func TestSubmitReviewCommentsAPI(t *testing.T) {
+	t.Parallel()
 	comment := func(sha string) string {
 		return `{"anchor":{"sha":"` + sha + `","path":"src/main.go","startLine":3,"endLine":4},"body":"Rename this"}`
 	}
@@ -93,6 +95,7 @@ func TestSubmitReviewCommentsAPI(t *testing.T) {
 }
 
 func TestSubmitReviewRepliesAPI(t *testing.T) {
+	t.Parallel()
 	threadID := "00000000-0000-7000-8000-000000000042"
 	review := func(branch, replies string) string {
 		return `{"state":"approved","branch":"` + branch + `","replies":` + replies + `}`
@@ -117,6 +120,7 @@ func TestSubmitReviewRepliesAPI(t *testing.T) {
 }
 
 func TestSubmitReviewLocation(t *testing.T) {
+	t.Parallel()
 	f := newOrgFixture(t)
 	rec := f.callWith(maxDeveloping(f), http.MethodPost, reviewsPath, `{"state":"approved"}`, nil)
 	if rec.Code != http.StatusCreated {
@@ -136,6 +140,7 @@ func TestSubmitReviewLocation(t *testing.T) {
 }
 
 func TestListReviewsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Reader lists them", viewer: then(oliviaReviewed, maxReading), method: http.MethodGet, path: fixed(reviewsPath), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -157,6 +162,7 @@ func TestListReviewsAPI(t *testing.T) {
 }
 
 func TestListReviewsAPIPages(t *testing.T) {
+	t.Parallel()
 	f := newOrgFixture(t)
 	for _, state := range []code.ReviewState{code.ReviewApproved, code.ReviewNeutral, code.ReviewApproved} {
 		if _, err := f.codeStore.SubmitReview(context.Background(), f.olivia.User.ID, f.website.ID, shaOf("c"), code.ReviewInput{State: state, Body: "Reviewed"}); err != nil {
@@ -192,6 +198,7 @@ func cursorAfter(id uuid.UUID) string {
 }
 
 func TestReviewsAPIRevalidates(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		path func(*orgFixture) string
@@ -222,6 +229,7 @@ func TestReviewsAPIRevalidates(t *testing.T) {
 }
 
 func TestGetReviewAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Reader reads it", viewer: then(oliviaReviewed, maxReading), method: http.MethodGet, path: firstReviewPath, wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -237,6 +245,7 @@ func TestGetReviewAPI(t *testing.T) {
 }
 
 func TestCommitsCarryReviews(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a commit with its reviews", viewer: oliviaReviewed, method: http.MethodGet, path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {

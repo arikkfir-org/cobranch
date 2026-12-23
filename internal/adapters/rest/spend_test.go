@@ -55,6 +55,7 @@ func unlisted(t *testing.T, path func(*orgFixture) string) func(*orgFixture) str
 const models = "/v1/orgs/acme/models"
 
 func TestModels(t *testing.T) {
+	t.Parallel()
 	aModel := fixed(models + "/anthropic/a-model")
 	runOrgCases(t, []orgCase{
 		{name: "list", viewer: maxim, method: "GET", path: onModel(t, fixed(models)), wantStatus: 200,
@@ -114,6 +115,7 @@ func staleTag(t *testing.T) func(*orgFixture) http.Header {
 }
 
 func TestChangeModels(t *testing.T) {
+	t.Parallel()
 	aModel := fixed(models + "/anthropic/a-model")
 	runOrgCases(t, []orgCase{
 		{name: "make it the default", viewer: olivia, method: "PUT", path: onProvider(t, aModel), header: matchHeader(`"1"`), body: `{"default":true}`,
@@ -145,6 +147,7 @@ func TestChangeModels(t *testing.T) {
 // TestModelsTheCatalogKeeps covers what v1 still takes from a client written before the catalog: adding a model,
 // setting its prices and removing it, which the catalog took over.
 func TestModelsTheCatalogKeeps(t *testing.T) {
+	t.Parallel()
 	adding := http.Header{"If-None-Match": {"*"}}
 	deprecated := http.Header{"Deprecation": {catalogDeprecation}, "Sunset": {catalogSunset}}
 	aModel, bModel := fixed(models+"/anthropic/a-model"), fixed(models+"/anthropic/b-model")
@@ -187,6 +190,7 @@ func wantCap(want *string) func(*testing.T, *orgFixture, []byte) {
 }
 
 func TestAgentCap(t *testing.T) {
+	t.Parallel()
 	patch := http.Header{"If-Match": {"*"}, "Content-Type": {"application/merge-patch+json"}}
 	two, eight := new("2.00"), new("8.00")
 	runOrgCases(t, []orgCase{
@@ -219,6 +223,7 @@ func spending(t *testing.T, number int64) func(f *orgFixture) *auth.Authenticati
 }
 
 func TestRecordMyTaskSpend(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/me/task/spend"
 	call := func(input, output int) string {
 		return `{"id":"` + uuid.NewString() + `","model":"a-model","inputTokens":` + strconv.Itoa(input) + `,"outputTokens":` + strconv.Itoa(output) + `}`

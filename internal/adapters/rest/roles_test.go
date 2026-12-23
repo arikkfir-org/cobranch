@@ -10,6 +10,7 @@ import (
 )
 
 func TestRoleListing(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "roles", viewer: maxim, method: "GET", path: fixed("/v1/orgs/acme/roles"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -41,6 +42,7 @@ func TestRoleListing(t *testing.T) {
 }
 
 func TestRolesAPI(t *testing.T) {
+	t.Parallel()
 	manager := orgstest.Manager.ID.String()
 	runOrgCases(t, []orgCase{
 		{name: "define a role", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/roles"), body: `{"name":"Releaser","description":"Merges.","permissions":["repo.merge","org.read"]}`, wantStatus: 201,
@@ -86,6 +88,7 @@ func TestRolesAPI(t *testing.T) {
 }
 
 func TestDeprecatedRolesRouteHeaders(t *testing.T) {
+	t.Parallel()
 	f := newOrgFixture(t)
 	rec := f.call(&f.max, "GET", "/v1/roles?scope=organization", "")
 	if rec.Code != 200 || rec.Header().Get("Deprecation") != rolesDeprecation || rec.Header().Get("Sunset") != rolesSunset {

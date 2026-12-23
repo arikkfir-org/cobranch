@@ -25,6 +25,7 @@ func asKey(f *orgFixture) *auth.Authentication {
 }
 
 func TestAPIKeysAPI(t *testing.T) {
+	t.Parallel()
 	member := auth.RoleMember.String()
 	keyPath := func(f *orgFixture) string { return "/v1/orgs/acme/api-keys/" + f.withKey().ID.String() }
 	runOrgCases(t, []orgCase{
@@ -80,6 +81,7 @@ func TestAPIKeysAPI(t *testing.T) {
 
 // TestAPIKeyRolesAPI grants and revokes a key's roles at its organization.
 func TestAPIKeyRolesAPI(t *testing.T) {
+	t.Parallel()
 	member, owner := auth.RoleMember.String(), auth.RoleOwner.String()
 	keyPath := func(f *orgFixture) string { return "/v1/orgs/acme/api-keys/" + f.withKey().ID.String() }
 	runOrgCases(t, []orgCase{
@@ -107,6 +109,7 @@ func TestAPIKeyRolesAPI(t *testing.T) {
 
 // TestAPIKeyViewer checks what a request with a key's secret may do.
 func TestAPIKeyViewer(t *testing.T) {
+	t.Parallel()
 	member := auth.RoleMember.String()
 	runOrgCases(t, []orgCase{
 		{name: "a key reads its organization", viewer: asKey, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
@@ -139,6 +142,7 @@ func contains(s []string, v string) bool {
 
 // TestSecretTimes keeps a secret's times as the API shows them: absent when unset.
 func TestSecretTimes(t *testing.T) {
+	t.Parallel()
 	at := now.Add(time.Hour)
 	got := apiKeySecret(orgs.Secret{Hint: "abcd", CreatedAt: now, ExpiresAt: at})
 	if got.ExpiresAt == nil || !got.ExpiresAt.Equal(at) || got.LastUsedAt != nil || got.RevokedAt != nil {

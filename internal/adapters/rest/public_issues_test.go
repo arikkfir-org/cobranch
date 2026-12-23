@@ -19,6 +19,7 @@ func publicIssues(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFi
 }
 
 func TestPublicIssuesAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "someone from elsewhere lists the public repository's", viewer: publicIssues(nia), method: http.MethodGet,
 			path: fixed("/v1/orgs/acme/issues?state=backlog&state=done"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {

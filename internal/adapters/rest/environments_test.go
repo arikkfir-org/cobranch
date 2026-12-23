@@ -54,6 +54,7 @@ var (
 )
 
 func TestListEnvironmentsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Reader lists them, by target", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(environmentsPath), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -90,6 +91,7 @@ func TestListEnvironmentsAPI(t *testing.T) {
 }
 
 func TestEnvironmentAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "one by ID", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(productionPath), wantStatus: 200,
 			wantTag: `"1-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -141,6 +143,7 @@ func TestEnvironmentAPI(t *testing.T) {
 }
 
 func TestEnvironmentActionsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Developer redelivers", viewer: withEnvironments(maxDeveloping), method: http.MethodPost, path: fixed(productionPath + "/redeliver"), wantStatus: 202,
 			wantHeader: http.Header{"Location": {"/v1/orgs/acme/repos/website/deliveries/4"}}, wantTag: `"1-`, check: func(t *testing.T, f *orgFixture, body []byte) {
@@ -200,6 +203,7 @@ func paused(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *au
 const deliveriesPath = "/v1/orgs/acme/repos/website/deliveries"
 
 func TestDeliveryAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "one by number", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/3"), wantStatus: 200,
 			wantTag: `"1-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -249,6 +253,7 @@ func rendering(other bool) func(*orgFixture) *auth.Authentication {
 }
 
 func TestUploadManifestsAPI(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/manifests"
 	const render = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: site\n"
 	yaml := http.Header{"Content-Type": {"application/yaml"}}
@@ -307,6 +312,7 @@ func withPlans(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) 
 }
 
 func TestEnvironmentPlansAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "its URL, renders and, to an Owner, its cluster's name", viewer: withPlans(olivia), method: http.MethodGet, path: fixed(productionPath),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -335,6 +341,7 @@ func TestEnvironmentPlansAPI(t *testing.T) {
 }
 
 func TestEnvironmentObjectsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "its objects", viewer: withPlans(maxReading), method: http.MethodGet, path: fixed(productionPath + "/objects"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -354,6 +361,7 @@ func TestEnvironmentObjectsAPI(t *testing.T) {
 }
 
 func TestEnvironmentDeliveryKindsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "commits and teardowns, a page that links the next", viewer: withPlans(maxReading), method: http.MethodGet,
 			path: fixed(productionPath + "/deliveries?kind=deliver&kind=teardown&limit=1"), wantStatus: 200,
@@ -373,6 +381,7 @@ func TestEnvironmentDeliveryKindsAPI(t *testing.T) {
 }
 
 func TestTargetsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "the targets", viewer: withPlans(olivia), method: http.MethodGet, path: fixed("/v1/orgs/acme/repos/website/targets"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {

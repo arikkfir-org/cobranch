@@ -26,6 +26,7 @@ func listing(want ...string) func(t *testing.T, f *orgFixture, body []byte) {
 }
 
 func TestTagsAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "the tags, each with its object", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/tags"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -39,6 +40,7 @@ func TestTagsAPI(t *testing.T) {
 }
 
 func TestTreeAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "main's root, directories first", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/tree"), wantStatus: 200,
 			check: listing("docs:tree", "vendor:tree", "README.md:blob", "latest.link:symlink", "logo.png:blob")},
@@ -88,6 +90,7 @@ func TestTreeAPI(t *testing.T) {
 }
 
 func TestTreeCommitsAPI(t *testing.T) {
+	t.Parallel()
 	const at = "/v1/orgs/acme/repos/website/tree/commits"
 	lastChanged := func(f *orgFixture) {
 		f.objects.LastChanged(code.LastCommits{Commit: shaOf("c"), Path: "docs", Count: 2, Latest: shaOf("c"),
@@ -129,6 +132,7 @@ func TestTreeCommitsAPI(t *testing.T) {
 }
 
 func TestBlobAPI(t *testing.T) {
+	t.Parallel()
 	file := func(check func(t *testing.T, f File)) func(t *testing.T, _ *orgFixture, body []byte) {
 		return func(t *testing.T, _ *orgFixture, body []byte) { check(t, decode[File](t, body)) }
 	}
@@ -164,6 +168,7 @@ func TestBlobAPI(t *testing.T) {
 }
 
 func TestRawAPI(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name            string
 		path            string
@@ -203,6 +208,7 @@ func TestRawAPI(t *testing.T) {
 // TestRawCache checks that raw bytes asked at their commit's full name are kept for a year, revalidations included,
 // and that those asked at a branch, even one named like a commit, are revalidated each time.
 func TestRawCache(t *testing.T) {
+	t.Parallel()
 	const immutable, revalidated = "private, max-age=31536000, immutable", "private, no-cache"
 	tests := []struct {
 		name, ref, ifNoneMatch, want string
@@ -238,6 +244,7 @@ func (f *orgFixture) serve(viewer *auth.Authentication, req *http.Request) *http
 
 // TestRawAttachment checks that bytes neither text nor an image are an attachment, under their name.
 func TestRawAttachment(t *testing.T) {
+	t.Parallel()
 	f := newOrgFixture(t)
 	f.objects.Commit(shaOf("f"), map[string]string{"build/app.bin": "\x00\x01\x02"}, "release")
 	rec := f.call(&f.olivia, "GET", "/v1/orgs/acme/repos/website/raw?ref=release&path=build/app.bin", "")
@@ -251,6 +258,7 @@ func TestRawAttachment(t *testing.T) {
 // file's change with the commit their ref names, and that the same commit asked at another ref is another answer,
 // since a rendered README's links name the ref.
 func TestFilesConditional(t *testing.T) {
+	t.Parallel()
 	f := newOrgFixture(t)
 	f.objects.Commit(shaOf("c"), map[string]string{"README.md": "# Website\n"}, "v2.0.0")
 	atMain := f.call(&f.olivia, "GET", "/v1/orgs/acme/repos/website/blob?path=README.md&ref=main", "").Header().Get("ETag")
@@ -283,6 +291,7 @@ func TestFilesConditional(t *testing.T) {
 // TestFilesWithoutGitServer checks that an installation without a Git server answers 503 for files, and still lists
 // branches.
 func TestPathsAPI(t *testing.T) {
+	t.Parallel()
 	const at = "/v1/orgs/acme/repos/website/paths"
 	runOrgCases(t, []orgCase{
 		{name: "main's files and symlinks, without its submodule", viewer: olivia, method: "GET", path: fixed(at), wantStatus: 200,
@@ -314,6 +323,7 @@ func TestPathsAPI(t *testing.T) {
 }
 
 func TestBlameAPI(t *testing.T) {
+	t.Parallel()
 	const at = "/v1/orgs/acme/repos/website/blame"
 	blamed := func(f *orgFixture) {
 		f.objects.Blamed(shaOf("c"), "docs/guide.md", []code.BlameRange{{SHA: shaOf("b"), Start: 1, Lines: 2}, {SHA: shaOf("z"), Start: 3, Lines: 1},
@@ -353,6 +363,7 @@ func TestBlameAPI(t *testing.T) {
 // TestMarkdownDiffAPI checks a Markdown file's rendered change: its marks, a file only one commit holds, its ETag and
 // what it refuses.
 func TestMarkdownDiffAPI(t *testing.T) {
+	t.Parallel()
 	const at = "/v1/orgs/acme/repos/website/markdown-diff"
 	edited := func(f *orgFixture) {
 		f.objects.Commit(shaOf("f"), map[string]string{"README.md": "# Website\n\nHello.\n", "docs/manual.md": "Read me.\n", "NEW.md": "New.\n"}, "edit")
@@ -398,6 +409,7 @@ func TestMarkdownDiffAPI(t *testing.T) {
 }
 
 func TestFilesWithoutGitServer(t *testing.T) {
+	t.Parallel()
 	f := newOrgFixture(t)
 	f.code = code.NewService(f.codeStore, nil, nil, auth.NewAuthorizer(f.store))
 	if rec := f.call(&f.olivia, "GET", "/v1/orgs/acme/repos/website/tree", ""); rec.Code != http.StatusServiceUnavailable {

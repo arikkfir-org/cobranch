@@ -70,6 +70,7 @@ func withRowsCheck(f *orgFixture) {
 
 // TestPublicationAPIStart starts checks of a repository.
 func TestPublicationAPIStart(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "start one", viewer: olivia, method: "POST", path: fixed(checksPath), wantStatus: 202,
 			checkAnswer: func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
@@ -102,6 +103,7 @@ func TestPublicationAPIStart(t *testing.T) {
 
 // TestPublicationAPIList checks the pages of a repository's checks, newest first, and waiting for a change to them.
 func TestPublicationAPIList(t *testing.T) {
+	t.Parallel()
 	newer := uuid.MustParse("00000000-0000-7000-8000-00000000cc09")
 	withTwo := func(f *orgFixture) {
 		withCheck(f)
@@ -147,6 +149,7 @@ func TestPublicationAPIList(t *testing.T) {
 
 // TestPublicationAPIRead checks reading one check and its report, and waiting for a change to it.
 func TestPublicationAPIRead(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "read one", viewer: olivia, before: withCheck, method: "GET", path: fixed(scannedPath), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -206,6 +209,7 @@ func checkRowsReport(t *testing.T, body []byte) {
 
 // TestPublicationAPIDecide decides a check's findings.
 func TestPublicationAPIDecide(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "fix one", viewer: olivia, before: withCheck, method: "PATCH", path: fixed(keyPath), body: `{"decision":"fixed"}`, header: mergePatchAt(`"1"`),
 			wantStatus: 200, wantHeader: http.Header{"Etag": []string{`"2"`}},
@@ -261,6 +265,7 @@ func withOwnCheck(f *orgFixture) {
 // TestPublicationAPIOrganization starts, reads and decides an organization's checks of its own content, which take
 // org.manage and stand apart from its repositories'.
 func TestPublicationAPIOrganization(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "start one", viewer: olivia, before: withCheck, method: "POST", path: fixed(ownChecksPath), wantStatus: 202,
 			checkAnswer: func(t *testing.T, _ *orgFixture, rec *httptest.ResponseRecorder) {

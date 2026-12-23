@@ -21,6 +21,7 @@ func runningHelm(other bool) func(*orgFixture) *auth.Authentication {
 }
 
 func TestReportDeliveryReleaseAPI(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/releases"
 	const installed = `{"root":"web","revision":2,"status":"deployed","chart":"web","chartVersion":"0.1.0","notes":"Visit http://web.shop\n",
 		"chartDigest":"c1","valuesDigest":"v1","changes":[],"objects":[
@@ -95,6 +96,7 @@ func withReleases(viewer func(*orgFixture) *auth.Authentication) func(*orgFixtur
 }
 
 func TestEnvironmentReleasesAPI(t *testing.T) {
+	t.Parallel()
 	path := productionPath + "/releases"
 	runOrgCases(t, []orgCase{
 		{name: "its releases", viewer: withReleases(maxReading), method: http.MethodGet, path: fixed(path), wantStatus: 200,

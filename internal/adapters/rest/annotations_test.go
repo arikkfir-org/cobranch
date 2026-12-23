@@ -49,6 +49,7 @@ var (
 )
 
 func TestSetAnnotationAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a Developer sets one, its name escaped", viewer: maxDeveloping, method: http.MethodPut, path: fixed(buildPath), header: fresh,
 			body: `{"status":"in_progress","summary":"Building","link":"https://ci.example.com/8"}`, wantStatus: 200,
@@ -102,8 +103,7 @@ func TestSetAnnotationAPI(t *testing.T) {
 			wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "a commit the repository doesn't hold", viewer: olivia, method: http.MethodPut, header: fresh, body: `{"status":"pending"}`,
 			path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("e") + "/annotations/ci"), wantStatus: 404, wantCode: "commit.not_found"},
-		{name: "an unknown status", viewer: olivia, method: http.MethodPut, path: fixed(buildPath), header: fresh, body: `{"status":"passed"}`,
-			wantStatus: 400, wantCode: "status.invalid"},
+		{name: "an unknown status", viewer: olivia, method: http.MethodPut, path: fixed(buildPath), header: fresh, body: `{"status":"passed"}`, wantStatus: 400, wantCode: "status.invalid"},
 		{name: "a name in uppercase", viewer: olivia, method: http.MethodPut, header: fresh, body: `{"status":"pending"}`,
 			path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c") + "/annotations/CI"), wantStatus: 400, wantCode: "name.invalid"},
 		{name: "a link that isn't a URL of the web", viewer: olivia, method: http.MethodPut, path: fixed(buildPath), header: fresh, body: `{"status":"failed","link":"file:///etc/passwd"}`,
@@ -112,6 +112,7 @@ func TestSetAnnotationAPI(t *testing.T) {
 }
 
 func TestListAnnotationsAPI(t *testing.T) {
+	t.Parallel()
 	path := "/v1/orgs/acme/repos/website/commits/" + shaOf("c") + "/annotations"
 	runOrgCases(t, []orgCase{
 		{name: "a Reader lists them", viewer: then(oliviaAnnotated, maxReading), method: http.MethodGet, path: fixed(path), wantStatus: 200,
@@ -134,6 +135,7 @@ func TestListAnnotationsAPI(t *testing.T) {
 }
 
 func TestDeleteAnnotationAPI(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "its principal deletes the version it read", viewer: oliviaAnnotated, method: http.MethodDelete, path: fixed(buildPath), header: atFirst, wantStatus: 204,
 			check: func(t *testing.T, f *orgFixture, _ []byte) {
@@ -158,6 +160,7 @@ func TestDeleteAnnotationAPI(t *testing.T) {
 }
 
 func TestCommitsCarryAnnotations(t *testing.T) {
+	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a commit with its annotations", viewer: oliviaAnnotated, method: http.MethodGet, path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {

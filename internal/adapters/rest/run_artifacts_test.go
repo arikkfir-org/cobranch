@@ -104,6 +104,7 @@ func keptImage(t *testing.T, _ *orgFixture, body []byte) {
 }
 
 func TestRunArtifactsAPI(t *testing.T) {
+	t.Parallel()
 	const own, kept = runsPath + "/4/artifacts", runsPath + "/1/artifacts"
 	tar := http.Header{"Content-Type": {"application/x-tar"}}
 	runOrgCases(t, []orgCase{
@@ -183,6 +184,7 @@ func deliveryToken(elsewhere bool) func(*orgFixture) *auth.Authentication {
 // the delivery's own repository kept, as it reads that repository, which is how an image root's pod takes its image.
 // It reads none of another repository's runs, and registers and uploads none.
 func TestRunArtifactsDeliveryToken(t *testing.T) {
+	t.Parallel()
 	const kept = runsPath + "/1/artifacts"
 	runOrgCases(t, []orgCase{
 		{name: "its own repository's", viewer: withArtifacts(false, deliveryToken(false)), method: http.MethodGet, path: fixed(kept + "/image/content"),
