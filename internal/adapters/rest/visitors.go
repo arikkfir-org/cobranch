@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	contract "cobranch.dev/api"
 	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/auth"
 )
@@ -44,7 +45,7 @@ var costlyReads = []string{"getBranchDiff", "getBranchDiffCounts", "getArchivedB
 	"getDeliveryLogStream"}
 
 // operationAdmissions is what each operation of api/openapi.yaml admits (readAdmissions), read once: every handler
-// the server builds holds its operations to the same document, which takes a tenth of a second to decode.
+// the server builds holds its operations to the same document, which takes a tenth of a second to read.
 var operationAdmissions = sync.OnceValues(readAdmissions)
 
 // costlyPatterns are the patterns the operations in costlyReads are served at, read once, as operationAdmissions.
@@ -52,7 +53,7 @@ var costlyPatterns = sync.OnceValues(readCostlyPatterns)
 
 // readCostlyPatterns reads the patterns of the operations in costlyReads from api/openapi.yaml.
 func readCostlyPatterns() (map[string]bool, error) {
-	spec, err := GetSwagger()
+	spec, err := contract.REST()
 	if err != nil {
 		return nil, fmt.Errorf("reading the OpenAPI document: %w", err)
 	}
@@ -71,7 +72,7 @@ func readCostlyPatterns() (map[string]bool, error) {
 // ("GET /v1/orgs/{org}", as http.Request.Pattern names it): those it leaves out admit a caller with a credential
 // alone.
 func readAdmissions() (map[string]admission, error) {
-	spec, err := GetSwagger()
+	spec, err := contract.REST()
 	if err != nil {
 		return nil, fmt.Errorf("reading the OpenAPI document: %w", err)
 	}
