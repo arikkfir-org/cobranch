@@ -64,7 +64,7 @@ cache of its own, and `restore` streams only those its task's steps use, side by
 own: `build` restores `mod`, `generate` and `build`, `test` `mod` and `race`, and `lint` `mod`, `lint` and `golangci`,
 about 2.7GB each, where one archive of them all held 7.6GB. It dates their entries two hours back; without its archive,
 a cache starts cold. `go vet` runs in golangci-lint's image, whose Go compiled the packages golangci-lint loaded, so it
-reuses those compiles. Pipeline `main` saves the archives: beside `publish`, task `warm` restores them all, compiles
+reuses those compiles. Pipeline `warm` saves the archives: on a push to `main`, task `warm` restores them all, compiles
 what `ci` compiles as `ci` compiles it, each step in its task's cache (the generators, the static binaries, the tests
 with the race detector, linked but never run, golangci-lint and `go vet`), and saves each again, trimmed to the entries
 Go marked as used, which it does by their modification time, and to the modules `go.sum` names, unpacked, without their
@@ -110,19 +110,19 @@ daemon beside its steps**
 Every image is pinned to a version. The cluster’s pods count against the daemon’s resources, not the steps’, and nothing
 outlives the run: the clone is anonymous, and the task holds no token and no cloud role.
 
-Pipeline `main` runs on pushes to `main`. It builds the images in a Docker daemon, as task `chart` does, and pushes them
-to Cobranch's public repository on Artifact Registry, tagged with the commit's first seven characters, which the binary
-reports as its version too. Only then does task `publish-chart` push the commit's chart beside them, as
-`charts/cobranch` at version `0.0.0-main.<n>.g<short SHA>`, where `n` counts `main`'s commits up to it, with the short
-SHA as its app version, so that its images default to those just pushed. An installation that follows `main` installs
-`main`'s newest chart (`>=0.0.0-main.0, <0.0.0`, which only `main`'s charts match), so it never rolls out a commit
-before its
-images are there, and only the newest waiting push is built: one that a newer push overtakes while it waits publishes
-nothing, and `main`'s newest commit always gets its images and its chart.
+Pipeline `main` runs on every push to `main`, in a run of its own that waits for no other. Task `publish` builds the
+images in a Docker daemon, as task `chart` does, and pushes them to Cobranch's public repository on Artifact Registry,
+tagged with the commit's first seven characters, which the binary reports as its version too. Beside it, task
+`publish-chart` pushes the commit's chart there at once, as `charts/cobranch` at version `0.0.0-main.<n>.g<short SHA>`,
+where `n` counts `main`'s commits up to it, which it fetches without their trees and files, with the short SHA as its
+app version, so that its images default to those `publish` pushes. An installation that follows `main` installs
+`main`'s newest chart (`>=0.0.0-main.0, <0.0.0`, which only `main`'s charts match) within a minute of the merge; its new
+pods wait for their images, which follow a few minutes later, while the old ones serve. Pipeline `warm` runs on the
+same pushes, one at a time and only the newest waiting: one that a newer push overtakes while it waits saves nothing.
 
-**Pipeline main publishes the images of main’s newest commit, tagged with its short SHA, then its chart, and saves its Go caches**
+**Pipeline main publishes every commit’s chart at once and its images beside it; pipeline warm saves main’s Go caches**
 
-![Pipeline main publishes the images of main’s newest commit, tagged with its short SHA, then its chart, and saves its Go caches](repository/main.svg)
+![Pipeline main publishes every commit’s chart at once and its images beside it; pipeline warm saves main’s Go caches](repository/main.svg)
 
 The cache bucket is `arikkfir-cobranch-ci-cache`. The repository, the bucket and their grants are `kfirs/infra`’s ([Artifact
 Registry](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.md#user-content-artifact-registry), [buckets](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.md#user-content-buckets));
@@ -130,7 +130,7 @@ ServiceAccount `ci-cobranch-release` and the branches it may run from are `kfirs
 tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)). A step of `warm` that fails costs later runs time, never `main` its
 images.
 
-A run of `ci` or `main` whose pod the cluster took away (a Spot node reclaimed, an upgrade, an eviction) runs
+A run of `ci`, `main` or `warm` whose pod the cluster took away (a Spot node reclaimed, an upgrade, an eviction) runs
 again, up to twice, while its check stays pending, so a merge queue entry keeps its place ([Octomaton's disruption
 reruns](https://github.com/arikkfir-org/octomaton#pipeline-settings)). No task retries: Tekton leaves a failed attempt's
 sidecars running, and `publish`'s privileged Docker daemon would hold its 2 CPUs and 3Gi on a node until the run is
@@ -199,7 +199,9 @@ A missing check blocks the merge queue and never merges unchecked; the admin byp
 | The chart beside the images, in repository `cobranch`, as OCI | One public repository, one grant and one cleanup for all of Cobranch's releases; Helm installs OCI charts directly | GitHub's container registry; a chart repository's `index.yaml` in a bucket |
 | One version, `1.2.3`, for the chart, its app version and the image tags; `v1.2.3` for the Git tag | A chart's version is SemVer without the `v`, and the chart's images default to its app version, so the images carry the same string | Octomaton's `v1.2.3` image tags, a second spelling beside the chart's |
 | `tag` runs `main`'s scripts on the tagged commit's chart | A tag can name any commit; only `main`'s files are reviewed | Running the tagged commit's checkout |
-| `main`'s chart of every commit, published after its images, at `0.0.0-main.<n>.g<short SHA>` | An installation that followed `main`'s head in Git rolled out each merge before its images were there, and a commit whose build a newer push overtook never got them, holding the rollout until its migrate Job's deadline. The version grows with `main`'s history, so the newest chart is the newest commit whose images are there; as a prerelease of `0.0.0` it sorts below every version, and Helm installs it only when asked | A Git ref that the pipeline moves, which takes write access to the repository; a chart tag that moves, which a build that finished late could move back; the commit's time as the version, which two merge queue groups can share |
+| `main`'s chart of every commit, published at once, beside its images' build, at `0.0.0-main.<n>.g<short SHA>` | An installation that followed `main`'s head in Git rolled out each merge before its images were there, and a commit whose build a newer push overtook never got them, holding the rollout until its migrate Job's deadline. Every commit now builds its images, so a new chart's pods wait only the few minutes until they are pushed, and the chart is in the registry within a minute of the merge, where after the images it took 3.5 to 7 minutes. The version grows with `main`'s history, so the newest chart is the newest commit; as a prerelease of `0.0.0` it sorts below every version, and Helm installs it only when asked | A Git ref that the pipeline moves, which takes write access to the repository; a chart tag that moves, which a build that finished late could move back; the commit's time as the version, which two merge queue groups can share; the chart once its images are pushed, which spared a rollout the wait for them but delayed every one by the build |
+| Every push to `main` runs `main` at once, and the Go caches' warm-up is pipeline `warm`, one push at a time | Every commit's chart names its images, so every commit builds them; a run that waited for the one before it, warm-up included (5 to 13 minutes), held a merge's chart up to 14 minutes. Only the newest commit's caches matter, and two saves at once would race | One pipeline, one push at a time, whose warm-up held the next merge's chart; the chart in a pipeline of its own, whose pushes that a newer one overtook would publish charts whose images were never built |
+| `main`'s commits counted from a fetch without their trees and files | `git rev-list --count` reads commits alone, which come in a second or two; a full fetch of `main`'s history, files and all, grows with the repository and took tens of seconds | The commit's time, or a counter kept elsewhere, as the version: a change of the version scheme |
 | `main`'s Go caches in a bucket, which `main` alone writes | Every task downloaded its modules and compiled everything, image `cobranch`'s build in task `chart` longest of all; with many pull requests at once, those runs filled the CI pool. Only `main`'s warm-up writes the archives, so no pull request can change what the others reuse, and a commit compiles only what it changed since `main` | Each pull request's caches too, as Octomaton keeps, worth it if a pull request's own pushes come to dominate; no cache, which left the check at seven and a half minutes |
 | The image builds' caches seeded by a download inside a build | The archive streams straight into the daemon's cache mounts, with the token as a build secret, and the Dockerfile stays as a developer builds it; alpine's Go reuses what Debian's compiled, so archive `build` serves task `build` and both image builds | Sending the extracted caches as a build context, which took four minutes for 6GB; building the binary outside Docker and copying it in, which would leave the Dockerfile untested |
 | An archive per kind of compile, each task restoring its own | One archive of every cache took each task 70 to 150 seconds to unpack, 7.6GB through one core, longer than its compiles; each kind of compile reuses only its own entries, so a task needs about a third of them, and unpacks them side by side | One archive, sharded for parallel unpacking, which still writes all 7.6GB to every task's node; uncompressed archives, which trade unpacking for downloading the same 7.6GB |
@@ -221,9 +223,10 @@ A missing check blocks the merge queue and never merges unchecked; the admin byp
 - A missing check blocks the merge queue and never merges unchecked; the admin bypass remains the owner's.
 - Anyone with write access can push a `v*` tag, which releases, but only a commit of `main`: `tag` refuses any other,
   and `ci-cobranch-release` refuses any ref but `main` and `v*`.
-- `main` builds only its newest waiting push, so a tag on a commit it skipped finds no images and fails after 15
-  minutes: release `main`'s newest commit, or one it built. A tag on a commit whose build failed fails the same way;
-  re-run `main`, then `tag`.
+- A tag on a commit whose build failed finds no images and fails after 15 minutes; re-run `main`, then `tag`.
+- A commit whose build fails still has its chart, published beside the build: an installation that follows `main`
+  rolls it out, and its new pods wait for images that never come, so its migrate Job fails at its deadline (10
+  minutes), while the old pods serve. Re-run `main`, or merge the fix, whose chart supersedes it.
 - A commit from before releases is refused at once: its chart's images default to Docker Hub's names, so its version
   would install images nobody tagged.
 - A tag moved to another commit moves the version's image tags and overwrites its chart. Don't; cut the next version.
