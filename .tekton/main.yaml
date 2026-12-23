@@ -1,7 +1,6 @@
 # Cobranch's build of main: build images cobranch, cobranch-console and cobranch-back-office of a commit and push them
-# to Artifact Registry, tagged with the commit's short SHA (publish.task.yaml), then its chart beside them
-# (publish-chart.task.yaml), and, beside it, save the Go caches that
-# every run restores (warm.task.yaml). The pods run as ServiceAccount ci-cobranch-release, through
+# to Artifact Registry, tagged with the commit's short SHA (publish.task.yaml), and, at once, its chart beside them
+# (publish-chart.task.yaml). The pods run as ServiceAccount ci-cobranch-release, through
 # Workload Identity: the one ServiceAccount allowed to push to main's and the versions' repository and to save main's
 # Go caches, which only main and v* tags may use (octomaton.dev/branches, octomaton.dev/tags).
 # A plain Tekton PipelineRun; Octomaton sets the params.
@@ -29,14 +28,6 @@ spec:
           memory: 64Mi
         limits:
           memory: 128Mi
-    # As ci.yaml's build, lint and test, whose compiles it repeats; its limit holds lint's cold run.
-    - pipelineTaskName: warm
-      computeResources:
-        requests:
-          cpu: "2"
-          memory: 2Gi
-        limits:
-          memory: 6Gi
   workspaces:
     - name: source
       emptyDir: {}
@@ -64,10 +55,9 @@ spec:
             workspace: source
         taskRef:
           name: publish # .tekton/publish.task.yaml
-      # Only once publish has pushed the images: an installation that follows main installs main's newest chart, so never
-      # a commit whose images aren't there.
+      # Beside publish, not after it: an installation that follows main installs main's newest chart within a minute of
+      # the merge, and its new pods wait the few minutes until publish has pushed their images.
       - name: publish-chart
-        runAfter: [publish]
         params:
           - name: repo-url
             value: $(params.repo-url)
@@ -80,14 +70,3 @@ spec:
             workspace: source
         taskRef:
           name: publish-chart # .tekton/publish-chart.task.yaml
-      - name: warm
-        params:
-          - name: repo-url
-            value: $(params.repo-url)
-          - name: revision
-            value: $(params.revision)
-        workspaces:
-          - name: source
-            workspace: source
-        taskRef:
-          name: warm # .tekton/warm.task.yaml

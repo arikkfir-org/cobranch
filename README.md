@@ -105,7 +105,7 @@ COBRANCH_MODEL_PROVIDER=anthropic COBRANCH_MODEL=… COBRANCH_MODEL_KEY_FILE=/tm
 COBRANCH_REST_URL=http://localhost:8080 COBRANCH_TOKEN_FILE=/tmp/task-token bin/cobranch model-proxy   # on 127.0.0.1:8090
 ```
 
-CI runs the same on every pull request and merge queue group (check `Continuous Integration`), beside the organization's checks `Docs`, `Linear` and the AI review, pipeline `main` publishes the images of `main`'s newest commit, and pipeline `tag` each version's images and chart. How the repository and its CI fit together: [the Cobranch repository](docs/cobranch/designs/repository.md).
+CI runs the same on every pull request and merge queue group (check `Continuous Integration`), beside the organization's checks `Docs`, `Linear` and the AI review, pipeline `main` publishes the images and the chart of every commit of `main`, and pipeline `tag` each version's images and chart. How the repository and its CI fit together: [the Cobranch repository](docs/cobranch/designs/repository.md).
 
 ## Installing
 
@@ -121,9 +121,8 @@ helm test cobranch --namespace cobranch
 A version is a [GitHub release](https://github.com/arikkfir-org/cobranch/releases): publishing it creates tag `v1.2.3`,
 whose pipeline `tag` adds `1.2.3` to the images pipeline `main` published for the commit and publishes the chart at
 `1.2.3` ([Releases](docs/cobranch/designs/repository.md#releases)). Pipeline `main` publishes images `cobranch`,
-`cobranch-console` and `cobranch-back-office` of `main`'s newest commit to `me-west1-docker.pkg.dev/arikkfir/cobranch`, tagged with the commit's
-first seven characters; an older commit may have none, since a push that a newer one overtakes while it waits is never
-built. To follow `main`, install the chart from a checkout with its commit's images:
+`cobranch-console` and `cobranch-back-office` of every commit of `main` to `me-west1-docker.pkg.dev/arikkfir/cobranch`, tagged with the commit's
+first seven characters. To follow `main`, install the chart from a checkout with its commit's images:
 
 ```bash
 helm install cobranch chart/cobranch --namespace cobranch --create-namespace \
