@@ -16,9 +16,11 @@ import (
 )
 
 // TestTeardown deletes what an environment holds, then its namespace, and ends Succeeded once both are gone; it looks
-// again while something remains, and fails once the teardown timeout passed, naming what remains.
+// again while something remains, and fails once the teardown timeout passed, naming what remains. Each look, the root
+// keeps what the cluster no longer holds, pruned.
 func TestTeardown(t *testing.T) {
 	const running, gone = "root  running", "root  succeeded: "
+	const keepsBoth, keepsOld = `root  keeps ["ConfigMap/site pruned" "ConfigMap/old pruned"]`, `root  keeps ["ConfigMap/old pruned"]`
 	deleted := "deleted 2 from website-x"
 	tests := []struct {
 		name      string
@@ -28,24 +30,28 @@ func TestTeardown(t *testing.T) {
 		want      []string
 		wantErr   bool
 	}{
-		{name: "all gone", want: []string{running, deleted, "released namespace website-x: true", gone, `teardown succeeded "", holding []`}},
-		{name: "objects that remain", world: func(w *world) { w.remaining = []deliverer.Object{object("site")} },
-			want: []string{running, deleted, "looking again at 09:00:15"}},
+		{name: "all gone", want: []string{running, deleted, keepsBoth, "released namespace website-x: true", gone, `teardown succeeded "", holding []`}},
+		{name: "an object someone else holds now, which it didn't delete", world: func(w *world) { w.gone = []deliverer.Object{object("old")} },
+			want: []string{running, deleted, keepsOld, "released namespace website-x: true", gone, `teardown succeeded "", holding []`}},
+		{name: "objects that remain", world: func(w *world) {
+			w.gone, w.remaining = []deliverer.Object{object("old")}, []deliverer.Object{object("site")}
+		},
+			want: []string{running, deleted, keepsOld, "looking again at 09:00:15"}},
 		{name: "objects that remain past the timeout", started: 11 * time.Minute,
-			world: func(w *world) { w.remaining = []deliverer.Object{object("site"), object("old")} },
+			world: func(w *world) { w.gone, w.remaining = nil, []deliverer.Object{object("site"), object("old")} },
 			want: []string{deleted, `teardown failed "2 objects remain after 10m0s: ConfigMap/site, ConfigMap/old", ` +
 				`holding ["ConfigMap/site:unknown" "ConfigMap/old:unknown"]`}},
 		{name: "a namespace that is still deleting", world: func(w *world) { w.released = false },
-			want: []string{running, deleted, "released namespace website-x: false", "looking again at 09:00:15"}},
+			want: []string{running, deleted, keepsBoth, "released namespace website-x: false", "looking again at 09:00:15"}},
 		{name: "a namespace still there past the timeout", started: 11 * time.Minute, world: func(w *world) { w.released = false },
-			want: []string{deleted, "released namespace website-x: false",
+			want: []string{deleted, keepsBoth, "released namespace website-x: false",
 				`teardown failed "namespace website-x is still there after 10m0s", holding []`}},
 		{name: "a delete that fails", wantErr: true, world: func(w *world) {
-			w.remaining, w.teardownErr = []deliverer.Object{object("site")}, errors.New("deleting ConfigMap/site: forbidden")
-		}, want: []string{running, deleted, "looking again at 09:00:15"}},
-		{name: "a delete that fails past the timeout", started: 11 * time.Minute, world: func(w *world) {
-			w.remaining, w.teardownErr = []deliverer.Object{object("site")}, errors.New("forbidden")
-		}, want: []string{deleted, `teardown failed "1 object remains after 10m0s: ConfigMap/site; the last attempt failed: ` +
+			w.gone, w.remaining, w.teardownErr = []deliverer.Object{object("old")}, []deliverer.Object{object("site")}, errors.New("deleting ConfigMap/site: forbidden")
+		}, want: []string{running, deleted, keepsOld, "looking again at 09:00:15"}},
+		{name: "a delete that fails past the timeout keeps what it deleted", started: 11 * time.Minute, world: func(w *world) {
+			w.gone, w.remaining, w.teardownErr = []deliverer.Object{object("old")}, []deliverer.Object{object("site")}, errors.New("forbidden")
+		}, want: []string{deleted, keepsOld, `teardown failed "1 object remains after 10m0s: ConfigMap/site; the last attempt failed: ` +
 			`deleting environment ` + "ENV" + `'s objects: forbidden", holding ["ConfigMap/site:unknown"]`}},
 		{name: "no cluster, and nothing applied there", noCluster: true, world: func(w *world) { w.inventory = nil },
 			want: []string{gone, `teardown succeeded "", holding []`}},
@@ -72,12 +78,13 @@ func TestTeardown(t *testing.T) {
 }
 
 // teardownWorld is a world whose one queued delivery is teardown #7 of a preview, holding site and old as change
-// leaves them, which no root applied: its one root, without a name, deletes them, and began to started ago if that
-// is some time.
+// leaves them, which no root applied: its one root, without a name, deletes them, the cluster then holding neither
+// unless change says otherwise, and began to started ago if that is some time.
 func teardownWorld(change func(*world), started time.Duration) (*world, deliverer.Environment) {
 	w, d := newWorld(), delivery()
 	d.Kind, d.SHA = code.Teardown, ""
 	w.inventory = []deliverer.Object{object("site"), object("old")}
+	w.gone = w.inventory
 	if change != nil {
 		change(w)
 	}

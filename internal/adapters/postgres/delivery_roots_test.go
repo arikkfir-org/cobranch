@@ -320,6 +320,7 @@ func TestDeliveryStoreTearsDownRoots(t *testing.T) {
 	if started, err := f.d.StartRoot(ctx, td.Roots[0].ID); !started || err != nil {
 		t.Fatalf("StartRoot(app) of the teardown = %t, %v", started, err)
 	}
+	f.checkTeardownKeeps(t, d, td)
 	if err := errors.Join(f.d.EndRoot(ctx, td.Roots[0].ID, deliverer.RootSucceeded, ""), f.d.LookAgain(ctx, d.ID, time.Now().Add(-time.Second))); err != nil {
 		t.Fatalf("taking root app apart = %v", err)
 	}
@@ -327,6 +328,25 @@ func TestDeliveryStoreTearsDownRoots(t *testing.T) {
 	if err != nil || !ok || len(again.Roots) != 2 || again.Roots[0].ID != td.Roots[0].ID || again.Roots[0].State != deliverer.RootSucceeded ||
 		again.Roots[1].ID != td.Roots[1].ID || again.Roots[1].State != deliverer.RootWaiting {
 		t.Errorf("TakeTeardown() again = %+v, %t, %v, want the roots it planned, app succeeded", again.Roots, ok, err)
+	}
+}
+
+// checkTeardownKeeps has teardown d's root app, td's first, keep the object it deleted, pruned, as each look of the
+// teardown does, and checks that d's roots answer it under app alone, once however many looks kept it.
+func (f *deliveryFixture) checkTeardownKeeps(t *testing.T, d deliverer.Delivery, td deliverer.Teardown) {
+	t.Helper()
+	var deleted []deliverer.Object
+	for _, o := range td.Inventory {
+		if o.Root == "app" {
+			o.Action = code.ActionPruned
+			deleted = append(deleted, o)
+		}
+	}
+	for _, look := range []string{"the first look", "a later look, which finds it gone again"} {
+		if err := f.d.KeepRootObjects(context.Background(), td.Roots[0].ID, deleted); err != nil {
+			t.Fatalf("KeepRootObjects(app) in %s = %v", look, err)
+		}
+		f.checkTouched(t, d, map[string][]string{"app": {"of-app pruned"}, "extra": nil})
 	}
 }
 

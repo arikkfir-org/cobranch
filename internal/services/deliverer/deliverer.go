@@ -391,6 +391,9 @@ type Store interface {
 	ReleaseRoutesClosed(ctx context.Context, environmentID uuid.UUID, release Release, rootID uuid.UUID) (time.Time, bool, error)
 	// EndRoot ends a root that hasn't ended, in state with reason.
 	EndRoot(ctx context.Context, rootID uuid.UUID, state RootState, reason string) error
+	// KeepRootObjects keeps, with a root, the objects it acted on, each with what it did to it, in place of those it
+	// kept before: a teardown's Kubernetes root's, those it deleted.
+	KeepRootObjects(ctx context.Context, rootID uuid.UUID, objects []Object) error
 	// TakeRootApply marks a running root whose render is in, or one whose apply a controller left, applying until
 	// leaseUntil, and answers what its apply needs; false when it is neither, or its delivery no longer renders.
 	TakeRootApply(ctx context.Context, rootID uuid.UUID, leaseUntil time.Time) (RootApply, bool, error)
@@ -544,9 +547,9 @@ type Target interface {
 	Prune(ctx context.Context, env Environment, previous, current []Object) ([]Object, error)
 	// Health reads the objects' healths, in order, and the worst of them.
 	Health(ctx context.Context, objects []Object) ([]Object, code.Health, error)
-	// Teardown deletes those of objects that are still the environment's, CRDs never, and answers which of them
-	// remain, as finalizers hold them; one gone counts as deleted.
-	Teardown(ctx context.Context, env Environment, objects []Object) ([]Object, error)
+	// Teardown deletes those of objects that are still the environment's, CRDs never, and answers which of them the
+	// cluster no longer holds, one gone already counting as deleted, and which remain, as finalizers hold them.
+	Teardown(ctx context.Context, env Environment, objects []Object) (gone, remaining []Object, err error)
 	// Release deletes the environment's namespace if Cobranch made it, and answers whether it is gone, or was never
 	// Cobranch's.
 	Release(ctx context.Context, env Environment) (bool, error)

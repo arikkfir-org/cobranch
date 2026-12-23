@@ -707,6 +707,11 @@ func (s *DeliveryStore) EndRoot(ctx context.Context, rootID uuid.UUID, state del
 	return wrapIf(s.db.Everywhere(controllerQueues).EndDeliveryRoot(ctx, string(state), reason, rootID), "ending root "+rootID.String())
 }
 
+// KeepRootObjects keeps, with a root, the objects it acted on, in place of those it kept before (deliverer.Store).
+func (s *DeliveryStore) KeepRootObjects(ctx context.Context, rootID uuid.UUID, objects []deliverer.Object) error {
+	return wrapIf(s.db.Everywhere(controllerQueues).SetDeliveryRootObjects(ctx, touched(objects), rootID), "keeping what root "+rootID.String()+" acted on")
+}
+
 // TakeRootApply marks a running root whose render is in, or one whose apply a controller left, applying until
 // leaseUntil, and answers its render and its environment (deliverer.Store).
 func (s *DeliveryStore) TakeRootApply(ctx context.Context, rootID uuid.UUID, leaseUntil time.Time) (deliverer.RootApply, bool, error) {
