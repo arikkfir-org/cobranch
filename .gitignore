@@ -3,6 +3,8 @@
 /cobranch
 /dist/
 /.ci/
+# The Console's npm packages, which its image's build installs (web/console/Dockerfile)
+/web/console/node_modules/
 
 # Test and coverage output
 *.test

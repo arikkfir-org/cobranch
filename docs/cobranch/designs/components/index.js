@@ -1,5 +1,6 @@
 // The components of Cobranch's design pages, for the .mdx files beside this directory. Each is a React function
-// written without JSX, so a browser runs this file as it is and a build needs nothing special for it.
+// written without JSX, so a build needs nothing special for it. It imports their stylesheets, so whatever renders a
+// page draws them with their styles: a site's build, or the Console, which renders an .mdx file as its page.
 //
 //   Flow, Sequence        a diagram drawn from its data (diagrams.js says what the data may hold)
 //   Drawing               a hand-made drawing, from drawings/
@@ -8,6 +9,8 @@
 //   DesignCard
 import { jsx, jsxs } from 'react/jsx-runtime';
 import { flow, seq } from './diagrams.js';
+import './components.css';
+import './drawings.css';
 
 const html = value => ({ dangerouslySetInnerHTML: { __html: value } });
 

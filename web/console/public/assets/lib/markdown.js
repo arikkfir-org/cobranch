@@ -23,13 +23,17 @@ const frameStyle = "html,body{margin:0;background:transparent}body{color:var(--c
   "figure.diagram{overflow:auto;text-align:center}figure.diagram svg{max-width:100%;height:auto;vertical-align:top}p.diagram-error{color:var(--color-status-danger-fg)}" +
   "figure.diagram-shrunk{cursor:zoom-in;border-radius:var(--radius-sm)}figure.diagram-shrunk:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}";
 
-// principalStyle is the component stylesheet's rules that draw a Principal, its avatar and their glyph, as the page
-// has them, which a document with mentions draws them with (lib/principal.js mentionsIn): read from the page once.
-let principalRules = null;
-const principalStyle = () => principalRules ??= [...document.styleSheets]
+// pageRules are the rules of the page's stylesheets whose selectors match pattern, as the page has them, which a
+// document draws the Console's components with.
+export const pageRules = (pattern) => [...document.styleSheets]
   .flatMap((sheet) => { try { return [...sheet.cssRules]; } catch { return []; } }) // another origin's sheet keeps its rules
-  .filter((rule) => rule.selectorText && /\.(principal(-name)?|avatar(-[a-z0-9]+)?|icon)(?![\w-])/.test(rule.selectorText))
+  .filter((rule) => rule.selectorText && pattern.test(rule.selectorText))
   .map((rule) => rule.cssText).join("");
+
+// principalStyle is the component stylesheet's rules that draw a Principal, its avatar and their glyph, which a
+// document with mentions draws them with (lib/principal.js mentionsIn): read from the page once.
+let principalRules = null;
+const principalStyle = () => principalRules ??= pageRules(/\.(principal(-name)?|avatar(-[a-z0-9]+)?|icon)(?![\w-])/);
 
 // tokensOf are the tokens a style draws with.
 const tokensOf = (style) => [...new Set(style.match(/--[a-z0-9-]+/g))];

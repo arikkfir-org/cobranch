@@ -1,0 +1,173 @@
+---
+title: MDX pages in the Console
+description: "The Console shows an .mdx file rendered, with the components it imports from its repository."
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Agreed 2026-12-24" variant="success" /> · Builds on [code browsing](./code-browsing.mdx) and [Mermaid diagrams](./mermaid-diagrams.mdx) · No API change, no migration · One slice, [ENG-649](https://linear.app/arikkfir/issue/ENG-649)
+
+Our designs are MDX pages, and the Console used to show each one as its source. Now an `.mdx` file opens rendered, as a Markdown file does. The page's own components run too, so a design shows its diagrams. They run in the browser, where they can't reach the viewer's session or the network.
+
+## The screen
+
+**An MDX page's Preview: its Badge, its Aside and the diagram its own component draws**
+
+[![An MDX page's Preview, with a Tag, a Banner and a diagram](./mdx-pages/screen.png)](./mdx-pages/screen.png)
+
+- **An `.mdx` file opens on its Preview**, with Source beside it, as a Markdown file does. A link to lines of the file opens its Source.
+- **The page's title is its heading.** The title comes from the page's frontmatter.
+- **The page's own components run.** A design imports `Flow` and `Sequence` from `./components`, and they draw its diagrams.
+- **Starlight's components show as the Console's.** A Badge is a Tag, an Aside is a Banner, and a Card is a Card.
+- **The Preview says Rendering…** until the page shows. A design page takes 0.2 to 0.6 seconds.
+- **In Figma:** File · MDX, its Dark, Can't be shown, its Dark, and Rendering, on the [design system](./design-system.mdx)'s Screens page.
+
+**The same in the dark theme**
+
+[![An MDX page's Preview in the dark theme](./mdx-pages/screen-dark.png)](./mdx-pages/screen-dark.png)
+
+## What a page may use
+
+| A page's                                                       | Shows                                                                     |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Markdown, with tables, task lists and footnotes                | As a Markdown file's does                                                 |
+| Frontmatter `title`                                            | As the page's heading                                                     |
+| `mermaid` blocks                                               | Drawn, as in a Markdown file ([Mermaid diagrams](./mermaid-diagrams.mdx)) |
+| Starlight's Badge, Aside, Card, LinkCard and CardGrid          | As the Console's Tag, Banner and Card                                     |
+| Starlight's other components                                   | Only what they hold                                                       |
+| Its repository's `.js`, `.mjs`, `.mdx` and `.md` files         | Run, or rendered where the page puts them                                 |
+| Its repository's `.css`, `.json` and image files               | Applied to the page, read as data, or shown                               |
+| `react` and `react/jsx-runtime`                                | The Console's own React                                                   |
+| Any other package, and files of other kinds (`.astro`, `.tsx`) | Only what they hold                                                       |
+
+A page reads its files from its own repository, at its own commit. A file the page names with `/` starts at the repository's root.
+
+## When a page can't be shown
+
+**A page with a mistake shows why, and its Source stays a click away**
+
+[![A page that can't be shown: a danger Banner with the reason](./mdx-pages/error.png)](./mdx-pages/error.png)
+
+The Preview shows a danger Banner, "This page can't be shown", with the reason. The reason names the file and the line when it knows them. These are the limits:
+
+| Limit                                         | Value       |
+| --------------------------------------------- | ----------- |
+| Files a page imports                          | 200         |
+| The page's HTML and styles                    | 5 MiB       |
+| Time without a word from the renderer         | 20 seconds  |
+| Time for the renderer to load                 | 30 seconds  |
+| An imported file                              | 1 MiB, text |
+
+The time a read of a file takes doesn't count against the 20 seconds.
+
+## How it is made
+
+<Flow
+  id="fig-boundary"
+  title="The page's code runs where it can touch nothing; the page shows where nothing runs"
+  label="Inside the Console's page, which holds the person's session, sit two frames. The renderer frame runs script but has no origin and reaches no network. A worker in it compiles the page and runs its components. The document frame runs no script and shows the page. The Console sends the page's source to the worker and answers each file it asks for, read from the page's repository at the page's commit. The worker answers the page's HTML, styles and title. The Console cleans the HTML and places it in the document frame."
+  groups={[
+      { x: 8, y: 8, w: 744, h: 300, label: "The Console's page · holds the person's session" },
+      { x: 300, y: 44, w: 436, h: 120, label: 'Renderer frame · runs script, has no origin, reaches no network', tone: 'accent' },
+      { x: 300, y: 184, w: 436, h: 108, label: 'Document frame · runs no script' },
+    ]}
+  nodes={[
+      { id: 'c', x: 28, y: 110, w: 200, h: 100, title: 'Console', lines: ['reads the files it imports,', "at the page's commit;", 'cleans and places the page'] },
+      { id: 'w', x: 320, y: 80, w: 396, h: 64, title: 'Worker', lines: ["MDX, React and the page's own components", 'source in; HTML, styles and title out'], tone: 'accent' },
+      { id: 'd', x: 320, y: 220, w: 396, h: 56, title: 'Rendered page', lines: ['the cleaned HTML and its styles'], tone: 'success' },
+    ]}
+  edges={[
+      { points: [[228, 126], [264, 126], [264, 100], [320, 100]], label: 'source, files', label_at: [128, 98], label_anchor: 'middle' },
+      { points: [[320, 128], [282, 128], [282, 150], [228, 150]], dashed: true },
+      { points: [[228, 194], [264, 194], [264, 248], [320, 248]], label: 'cleaned HTML', label_at: [128, 232], label_anchor: 'middle' },
+    ]}
+>
+  The dashed arrow is the worker's words: the files it asks for, then the page. Messages are the only thing that crosses into or out of the renderer frame.
+</Flow>
+
+- **The browser renders the page.** MDX is JavaScript, and its components are too. Cobranch's servers are Go, and they run no one's code.
+- **The page's code runs in a worker, in a frame of its own.** The frame runs script and nothing else. It has no origin, so it holds no session, no cookie and no storage. Its Content Security Policy lets it load only the Console's files and the modules the worker makes, and call nowhere.
+- **The worker asks the Console for each file.** The Console reads it with the viewer's own session, from the page's repository at the page's commit. The viewer may read those files already, and so could the page's author.
+- **The page shows in the document's frame, which runs nothing.** The Console first cleans the HTML as strictly as a Markdown file's, with DOMPurify. Its links and images point where a Markdown file's do.
+- **The API does not change.** It answers an `.mdx` file as text, as before. REST, GraphQL and agents read its source.
+
+<Sequence
+  id="fig-render"
+  title="An MDX file: the Console renders it, asking nothing new of the API"
+  label="The REST API answers the file's text, as for any file. The Console sees that it ends in .mdx and shows Rendering…. It starts a renderer frame, which loads MDX and React from the Console's own files, and sends it the page's source and path. The renderer asks for each file the page imports. The Console reads it from the REST API, at the page's commit, and answers its text. The renderer answers the page's HTML, styles and title. The Console cleans the HTML and shows it in the document frame."
+  number
+  width={760}
+  actors={[
+      { id: 'a', name: 'REST API' },
+      { id: 'c', name: 'Console', tone: 'accent' },
+      { id: 'r', name: 'Renderer frame' },
+      { id: 'd', name: 'Document frame' },
+    ]}
+  steps={[
+      { from: 'a', to: 'c', text: "the file's text, as for any file", wrap: 200 },
+      { note: 'It ends in `.mdx`. The Preview says Rendering…', over: ['c'] },
+      { from: 'c', to: 'r', text: "start it: it loads MDX and React from the Console's files", wrap: 240 },
+      { from: 'c', to: 'r', text: "the page's source and path", wrap: 240 },
+      { from: 'r', to: 'c', text: 'the file an import names', reply: true },
+      { from: 'c', to: 'a', text: "that file, at the page's commit", wrap: 200 },
+      { from: 'a', to: 'c', text: 'its text', reply: true },
+      { from: 'c', to: 'r', text: 'its text', wrap: 240 },
+      { note: 'Steps 4 to 7 repeat for each file the page imports.', over: ['r'] },
+      { from: 'r', to: 'c', text: "the page's HTML, styles and title", reply: true },
+      { from: 'c', to: 'd', text: 'show the cleaned page', wrap: 200 },
+    ]}
+>
+  An image the page imports is never read this way: the page gets its address, and the document frame loads it as a Markdown file's image.
+</Sequence>
+
+- **One renderer for each page.** The Console stops it at its first answer.
+- **Loaded only when needed.** A page with no `.mdx` file loads nothing new. An MDX page loads about 250 KB of compressed code, once. The browser keeps it.
+- **MDX, React and DOMPurify ship with the Console's image.** Their versions and checksums are pinned in the Console's lock file. esbuild bundles them into one copy of React for them all, and their licenses go beside them. Nothing is fetched from another host when a page renders.
+
+## The Console beside Figma
+
+**Light: Figma on the left, the Console on the right**
+
+[![The Figma screen beside the Console, light](./mdx-pages/beside-figma.png)](./mdx-pages/beside-figma.png)
+
+**Dark**
+
+[![The Figma screen beside the Console, dark](./mdx-pages/beside-figma-dark.png)](./mdx-pages/beside-figma-dark.png)
+
+The sidebars differ because the local installation has other data. The diagram differs because the page's own component draws it.
+
+## Decisions
+
+| #  | Decision                                                                                     | Rejected                                                                                                                                                  |
+| -- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1 | The browser renders the page                                                                 | Rendering on a server: Go has no MDX compiler, and the page's code would run beside the servers' secrets                                                  |
+| D2 | The page's own components run (the owner's pick, 2026-12-24)                                 | Markdown and Starlight's components alone: a design would lose its diagrams                                                                               |
+| D3 | They run in a worker, in a frame that runs script, has no origin and reaches no network      | The Console's page: the code would act with the viewer's session. The document's frame: the page would run where it shows                                 |
+| D4 | A classic worker that imports the modules                                                    | A module worker: Chromium starts none from a frame with no origin                                                                                         |
+| D5 | The Console reads the files, from the page's repository at the page's commit                 | The frame reading them itself: it would need the network and the session. Other repositories: the viewer may not read them                                |
+| D6 | The Console's own components stand in for Starlight's                                        | Starlight's: they are Astro components, which only Astro builds                                                                                           |
+| D7 | Any other package shows only what it holds                                                   | Loading packages from a CDN: an installation must work with no outside host, and the page would run code from anywhere                                    |
+| D8 | The Console cleans the page's HTML, as strictly as a Markdown file's                         | Trusting the worker's HTML: the page's code wrote it                                                                                                      |
+| D9 | MDX, React and DOMPurify come in the Console's image, from its lock file                     | Committing their built files to the repository                                                                                                            |
+
+## Security and failure modes
+
+| What could go wrong                                     | What holds it                                                                                                                                                                       |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The page's code tries to read the viewer's data         | Its frame has no origin: no session, no cookie, no storage. The Console answers only files of the page's repository at its commit, which the viewer may read already                |
+| The page's code tries to send something out             | The frame's policy lets it call nowhere. A check found fetch, a module from elsewhere, WebSocket and EventSource all blocked                                                        |
+| The page's HTML carries script, forms or event handlers | The Console removes them, keeps only a task list's disabled checkboxes, prefixes ids with `user-content-`, and shows the rest in the frame that runs nothing                        |
+| The page's styles reach the Console                     | They apply inside the document's frame alone, and can't close the element that holds them                                                                                           |
+| A page loops forever                                    | Its work runs in the worker, so the Console stays responsive. After 20 seconds without a word, the Console removes the frame and says the page took too long                        |
+| A page imports too much or renders too much             | It can't be shown past 200 files, or past 5 MiB of HTML and styles                                                                                                                  |
+| A file the page imports can't be read                   | The page can't be shown, and the reason names the file: a link, a binary file, a file over 1 MiB or one outside the repository                                                      |
+| The renderer fails to load                              | After 30 seconds the page can't be shown, and its Source still is                                                                                                                   |
+
+## Rollout
+
+One slice, [ENG-649](https://linear.app/arikkfir/issue/ENG-649). No API change, no migration, no setting and no manual step. The Console's image build installs the new packages from the lock file, bundles them and writes their licenses beside them. Reverting the branch takes it back out.
+
+Not in this slice: a directory's `README.mdx` still shows as its source, and so does an `.mdx` file in a diff's Preview.
+
+Cobranch is a Kfirs project, created by Arik Kfir.
