@@ -141,8 +141,10 @@ flowchart LR
   a["ACME-42"] -- "related to" --- b["ACME-17"]
   a -- "blocks" --> c["ACME-50<br/>shows: blocked by ACME-42"]
   d["ACME-61<br/>status: Duplicate"] -- "duplicates" --> a
-  br1["api: acme-42-login<br/>fixes"] -- "fixed by" --> a
-  br2["web: acme-42-form<br/>part-of"] -- "fixed by" --> a
+  br1["api: acme-42-login"] -- "fixes" --> a
+  br2["web: acme-42-form"] -- "part of" --> a
+  a -. "fixed by" .-> br1
+  a -. "fixed by" .-> br2
 ```
 
 | Relation      | The other issue shows | What it does                                                        |
