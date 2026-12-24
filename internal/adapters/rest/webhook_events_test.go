@@ -111,6 +111,17 @@ func TestWebhookEventsAPI(t *testing.T) {
 
 func TestWebhookEventsSinceAPI(t *testing.T) {
 	t.Parallel()
+	since := func(at string) func(*orgFixture) string {
+		return func(f *orgFixture) string {
+			f.withRecentEvents()
+			return "/v1/orgs/acme/webhook-events?kind=push&since=" + url.QueryEscape(at)
+		}
+	}
+	cutShort := func(t *testing.T, _ *orgFixture, body []byte) {
+		if got := decode[WebhookEventPage](t, body); len(got.Events) != 0 || !got.Truncated || !strings.HasPrefix(got.Cursor, "20.") {
+			t.Errorf("page = %s", body)
+		}
+	}
 	runOrgCases(t, []orgCase{
 		{name: "the organization's since a time, a full read linking the next from its cursor", viewer: olivia, method: "GET", wantStatus: 200,
 			path: func(f *orgFixture) string {
@@ -140,15 +151,8 @@ func TestWebhookEventsSinceAPI(t *testing.T) {
 				}
 			}},
 		{name: "a time older than a day", viewer: olivia, method: "GET", wantStatus: 200,
-			path: func(f *orgFixture) string {
-				f.withRecentEvents()
-				return "/v1/orgs/acme/webhook-events?kind=push&since=" + url.QueryEscape(time.Now().Add(-25*time.Hour).UTC().Format(time.RFC3339))
-			},
-			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if got := decode[WebhookEventPage](t, body); len(got.Events) != 0 || !got.Truncated || !strings.HasPrefix(got.Cursor, "20.") {
-					t.Errorf("page = %s", body)
-				}
-			}},
+			path: since(time.Now().Add(-25 * time.Hour).UTC().Format(time.RFC3339)), check: cutShort},
+		{name: "the first time there is, Go's zero", viewer: olivia, method: "GET", wantStatus: 200, path: since("0001-01-01T00:00:00Z"), check: cutShort},
 		{name: "a time beside a cursor", viewer: olivia, method: "GET",
 			path: eventsPath("webhook-events", "kind=push&cursor=CURSOR&since=2026-12-24T10%3A00%3A00Z"), wantStatus: 400, wantCode: "event.since_with_cursor"},
 		{name: "a time that isn't", viewer: olivia, method: "GET", path: eventsPath("webhook-events", "kind=push&since=yesterday"), wantStatus: 400},

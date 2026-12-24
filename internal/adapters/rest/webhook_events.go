@@ -69,11 +69,15 @@ type webhookEventsQuery struct {
 
 // webhookEvents reads the events q asks for of the organization (repoID uuid.Nil) or of one of its repositories, kind
 // naming which for a 404, as the API answers them, and the link to the next read when this one is full. A read from a
-// cursor waits up to q's wait for an event when none follows the cursor yet.
+// cursor or a time waits up to q's wait for an event when it finds none yet.
 func (a api) webhookEvents(ctx context.Context, v webhooks.Viewer, orgID, repoID uuid.UUID, kind string, q webhookEventsQuery) (WebhookEventPage, *string,
 	error) {
 	query := webhooks.EventQuery{Kinds: mapAll(q.kinds, func(k WebhookEventKind) webhooks.Kind { return webhooks.Kind(k) }), Branch: deref(q.branch),
 		Since: deref(q.since), Limit: deref(q.limit)}
+	if q.since != nil && q.since.IsZero() {
+		// Year 1's first moment is Go's zero time, which the service reads as no time: the nanosecond after it is as old.
+		query.Since = q.since.Add(time.Nanosecond)
+	}
 	if q.wait != nil {
 		// The seconds are checked before they become a duration, which a huge number would overflow.
 		if *q.wait < 0 || *q.wait > int(maxWait/time.Second) {
