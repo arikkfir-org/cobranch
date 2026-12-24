@@ -12,6 +12,7 @@ import {
   reviewPart,
   runMark,
   runsPart,
+  subjectText,
   threadsPart,
 } from './summary.js'
 
@@ -156,7 +157,7 @@ function issues(ui, view) {
   for (const [org, list] of view.work.issues) {
     for (const issue of list) {
       const url = pageURLs(view.installation?.consoleURL, org, '').issue(issue.identifier)
-      rows.push(row(ui, [link(ui, url, issue.identifier), ' ' + issue.title, { text: ' ' + issueStatusText(issue.status), color: 'subtle' }]))
+      rows.push(row(ui, [link(ui, url, issue.identifier), ' ' + subjectText(issue.title), { text: ' ' + issueStatusText(issue.status), color: 'subtle' }]))
     }
   }
   return rows.length ? rows : [note(ui, 'No open issues are assigned to you.')]

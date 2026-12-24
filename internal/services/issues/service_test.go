@@ -185,13 +185,14 @@ func TestGetHidesRepositories(t *testing.T) {
 func TestList(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	for _, title := range []string{"One", "Two", "Three"} {
-		f.create(t, f.max, issues.Input{Title: title})
+	// ACME-3 is Merged, which is still open: the open list shows it, and the open count counts it.
+	for _, in := range []issues.Input{{Title: "One"}, {Title: "Two"}, {Title: "Three", Status: issues.StatusMerged}} {
+		f.create(t, f.max, in)
 	}
 	f.create(t, f.max, issues.Input{Title: "Four", Status: issues.StatusCanceled})
 	page, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{Limit: 2})
-	if err != nil || len(page.Issues) != 2 || page.Issues[0].Number != 3 || page.Next == "" {
-		t.Fatalf("List(limit 2) = %+v, %v", page, err)
+	if err != nil || len(page.Issues) != 2 || page.Issues[0].Number != 3 || page.Issues[0].Status != issues.StatusMerged || page.Next == "" {
+		t.Fatalf("List(limit 2) = %+v, %v; want ACME-3, Merged, first", page, err)
 	}
 	rest, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{Limit: 2, Cursor: page.Next})
 	if err != nil || len(rest.Issues) != 1 || rest.Issues[0].Number != 1 || rest.Next != "" {

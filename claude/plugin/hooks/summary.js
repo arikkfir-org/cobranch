@@ -224,3 +224,23 @@ export function needText(need) {
 export function issueStatusText(status) {
   return { backlog: 'backlog', todo: 'to do', in_progress: 'in progress', in_review: 'in review', merged: 'merged' }[status] || status
 }
+
+// subjectMark is a piece of inline Markdown in an issue's subject line, as the Console reads it: a backslash's escape,
+// code, bold, strikethrough, italic, or a link.
+const subjectMark = new RegExp([
+  /\\([\\`*_~[\]()])/.source,
+  /`([^`]+)`/.source,
+  /\*\*(\S(?:.*?\S)?)\*\*/.source,
+  /__(\S(?:.*?\S)?)__/.source,
+  /~~(\S(?:.*?\S)?)~~/.source,
+  /\*(\S(?:.*?\S)?)\*/.source,
+  /(?<![\p{L}\p{N}_])_(\S(?:.*?\S)?)_(?![\p{L}\p{N}_])/.source,
+  /\[([^\]]+)\]\([^()\s]*\)/.source,
+].join('|'), 'gu')
+
+// subjectText is an issue's subject line in its words alone, without the marks of its inline Markdown, as the Console
+// shows it in a tooltip: a terminal draws no Markdown.
+export function subjectText(title) {
+  return title.replace(subjectMark, (_, escaped, code, ...marked) =>
+    escaped ?? code ?? subjectText(marked.slice(0, 6).find((m) => m !== undefined)))
+}
