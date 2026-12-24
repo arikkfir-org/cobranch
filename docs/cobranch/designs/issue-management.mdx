@@ -126,7 +126,7 @@ The three statuses with a thick border close an issue. Solid arrows are the usua
 | Backlog     | `backlog`     | Known, not planned                            | Open   | A person       |
 | Todo        | `todo`        | Planned, not started                          | Open   | A person       |
 | In progress | `in_progress` | A branch works on it                          | Open   | Its branches   |
-| In review   | `in_review`   | Every branch of it has a review               | Open   | Its branches   |
+| In review   | `in_review`   | Every branch left has a review                | Open   | Its branches   |
 | Merged      | `merged`      | Its work is in `main` and waits for delivery  | Open   | Its branches   |
 | Delivered   | `delivered`   | Its work runs where `main` is delivered       | Closed | Its branches   |
 | Canceled    | `canceled`    | It won't be done                              | Closed | Either         |
@@ -228,7 +228,7 @@ stateDiagram-v2
 - **A branch with nothing to merge yet is Active.** Branch status calls it Empty. Someone made it for the issue, so the issue is In progress.
 - **Reviewed sticks until the merge.** A push after the review keeps an unmerged branch Reviewed. A branch restored from the archive is Reviewed again if it had a review.
 - **New commits on a merged branch start again.** The branch is Active until those commits get a review of their own.
-- **A merge is never lost.** A branch that merged, got new commits and was then archived is not Abandoned. It goes back to where its last merge had brought it: Merged or Delivered. Only the new commits were dropped.
+- **A merge is never lost.** A branch that merged, got new commits and was then archived is not Abandoned. It goes back to where its last merge had brought it: Merged or Delivered. Only the new commits were dropped. Restored, it is Active again, or Reviewed if those commits had a review.
 - **Delivered means healthy.** An environment holds the merge once a delivery of a commit that contains it succeeded and the environment is Healthy. A failed delivery leaves the branch Merged. The next delivery that succeeds delivers it.
 - **A paused environment is waited for. A dry one doesn't count,** since it applies nothing.
 - **No environment follows `main`: delivered at the merge.** The repository delivers nothing, so nothing is left to wait for ([question 1](#open-questions)).
@@ -294,7 +294,7 @@ sequenceDiagram
 | A merged branch gets new commits and is then archived         | Merged or Delivered again, as before the new commits                                                                     |
 | A new branch names a Delivered issue                          | In progress. It is follow-up work                                                                                        |
 | The last branch is unlinked                                   | Stays where it is, for a person to move                                                                                  |
-| A stale branch is archived by the repository's policy         | As any archive: Canceled if it was the last one live                                                                     |
+| A stale branch is archived by the repository's policy         | As any archive: Canceled if every branch is then Abandoned                                                               |
 
 - **Branches move an issue only when something happens:** a stage changes, or a link is added, removed or changes its verb. Nothing recomputes on a timer, with one exception: the hourly maintenance run applies a delivery that failed to reach its issues ([failure modes](#security-and-failure-modes)).
 - **The activity log says why.** Each automatic move names the branch and what happened to it, and who did that.
@@ -306,13 +306,13 @@ sequenceDiagram
 flowchart LR
   person["A person sets a status"] --> kind{"Which one?"}
   kind -- "Canceled or Duplicate" --> final["It stays, whatever the branches do.<br/>Only a person reopens it"]
-  kind -- "any other" --> holds["It holds until a branch<br/>next changes stage"]
+  kind -- "any other" --> holds["It holds until a branch next<br/>changes stage, or a link changes"]
   holds --> follow["Then the issue follows<br/>its branches again"]
 ```
 
 - **A person always can.** No status is locked. Duplicate alone asks a question first: which issue it duplicates ([relations](#relations)).
 - **The branches never fight a decision.** Canceled and Duplicate set by a person are decisions. Branches don't undo them.
-- **Any other move by hand is a correction.** It holds until the branches have news ([question 3](#open-questions)).
+- **Any other move by hand is a correction.** It holds until the branches have news: a linked branch changes stage, or a link changes ([question 3](#open-questions)).
 
 ## Views
 
@@ -434,7 +434,7 @@ The three permissions stay. They cover the new parts.
 | Permission      | Gains                                                                                               |
 | --------------- | --------------------------------------------------------------------------------------------------- |
 | `issues.read`   | Reads relations and views. Saves and changes personal views. Pins any view they read                |
-| `issues.write`  | Sets the estimate, adds and removes relations, sets a link's verb. Creates shared views and changes its own |
+| `issues.write`  | Sets the estimate, adds and removes relations, sets a link's verb. Creates shared views, and changes and deletes its own |
 | `issues.manage` | Changes and deletes anyone's shared view                                                            |
 
 - **A relation shows only issues the viewer reads.** A reader of one repository's issues sees no relation to an issue elsewhere.
@@ -460,7 +460,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 
 - **A filter is data:** a JSON object of conditions. The Console, an agent and a script write the same filter.
 - **Events and webhooks.** `issue.changed` carries the status and what set it. `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
-- **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
+- **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/branches/{branch}/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
 - **Old names go when the new ones arrive, in every API.** No release answers both. In slice 1, `state` becomes `status` in REST, in GraphQL (`Issue.state`, `IssueFilter.states`) and in the arguments of `update_issue` and `list_issues`. In slice 3, GraphQL's `Branch.issue` and `ArchivedBranch.issue` become lists, `linkBranch` gains the verb, and `unlinkBranch` gains the issue it unlinks.
 - **Duplicate is set through its relation.** `PUT /issues/{number}/relations/duplicates/{other}` and `add_issue_relation` set it. `PATCH` and `update_issue` refuse status `duplicate`.
 - **`statusOrigin` is read-only.** `GET` and the `issue.changed` event carry it. A `PATCH` that sends `status` sets it to `hand`. A `PATCH` that sends `statusOrigin` is refused.
@@ -563,7 +563,7 @@ flowchart LR
 ```
 
 - **Each slice ships on its own** and leaves `main` working. Slice 1 renames `state` and moves Done to Delivered in one step. It adds Merged, and leaves Duplicate out. Slice 2 adds Duplicate together with its relation, so Duplicate never exists without it.
-- **Until slice 4, a merge still finishes an issue.** Today a linked branch's merge moves its issue to Done. From slice 1 it moves it to Delivered, so nothing waits in Merged with nothing to deliver it. Slice 4 changes the merge to Merged, and adds the move to Delivered.
+- **Until slice 4, a merge still finishes an issue.** Today a linked branch's merge moves its issue to Done. From slice 1 it moves it to Delivered, so nothing waits in Merged with nothing to deliver it. Slice 4 changes the merge to Merged, and adds the move to Delivered. From slice 3 until then, only a `fixes` branch's merge finishes an issue. A `part-of` branch's merge leaves it.
 - **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first. Slices 1 and 2 start there too, for less: Merged, Delivered and Duplicate each get an icon and a tone in Figma before the Console draws them.
 - **One Linear project holds the slices,** one issue each, created now that this design is agreed.
 
@@ -585,7 +585,7 @@ None is open. The owner agreed these answers on 2026-12-24, and the design above
 
 1. **A repository with no delivery: when is its branch delivered?** Agreed: at the merge. Otherwise an issue with a branch in such a repository could never reach Delivered. The other answer is that it stays Merged for good.
 2. **Can part-of branches alone finish an issue?** Agreed: no. The issue stays In progress until a `fixes` branch merges, or a person closes it.
-3. **Does a status set by hand hold?** Agreed: until a linked branch next changes stage. Canceled and Duplicate hold for good.
+3. **Does a status set by hand hold?** Agreed: until a linked branch next changes stage, or a link changes. Canceled and Duplicate hold for good.
 4. **Do environments of tags count for Delivered?** Agreed: no. Delivered means every environment that follows `main`. An organization that ships production by tag would see Delivered when staging has the work.
 5. **Which components may a description use?** Agreed: `Aside`, `Badge`, `Card`, `CardGrid`, `Steps`, `Tabs`, `TabItem`, `Flow` and `Sequence`.
 6. **Who may create a shared view?** Agreed: anyone who writes issues. The other answer is only those who manage them.
