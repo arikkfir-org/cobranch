@@ -119,6 +119,7 @@ On cobranch.app and a project's thread, 2026-12-24.
 | A machine outlives a long wait                                                              | No: the platform replaced one 8 hours after it started, and woke nobody. Hence the reminder |
 | The script prints its place when the tool's timeout stops it                                | Yes                                                       |
 | The script ends on a review, and skips the session's own messages by ID                     | Yes, on this design's own branches                        |
+| A wait from a time gets what happened since, on cobranch.app at 682045f                     | Yes: the time noted, a push, then a wait from that time ended on the push |
 | A plugin update reaches a running cloud session, with the script beside its skill           | Not yet tested: after the plugin's slice merges           |
 
 What ends a wait, what each line says, what a wait asks Cobranch for and how each ending says where to wait from are held by tests that run the script itself against a local server (`claude/tests/wait.test.js`).
