@@ -14972,6 +14972,11 @@ components:
             $ref: "#/components/schemas/JobTakenArtifact"
         cloud:
           $ref: "#/components/schemas/JobCloud"
+        queue:
+          type: string
+          description: >-
+            The queue of the repository the job's runs wait their turn in, one run of the queue at a time, in the order
+            they joined it; absent for a job whose newer run supersedes its older.
     JobCloud:
       type: object
       description: >-

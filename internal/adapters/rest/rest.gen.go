@@ -5060,6 +5060,9 @@ type Job struct {
 	// Pod A Kubernetes pod spec, for a pod.
 	Pod *map[string]interface{} `json:"pod,omitempty"`
 
+	// Queue The queue of the repository the job's runs wait their turn in, one run of the queue at a time, in the order they joined it; absent for a job whose newer run supersedes its older.
+	Queue *string `json:"queue,omitempty"`
+
 	// Script A Bash script, for a script.
 	Script *string `json:"script,omitempty"`
 

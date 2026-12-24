@@ -523,10 +523,11 @@ function followAgentRun(runPath, view, refreshTask) {
   }).catch(() => {}); // the API refused the stream for good, as for a run the viewer may no longer read: the page stays as it was
 }
 
-// jobYAML is a job's definition as /cobranch.yaml declares it, a line each, under its name: its triggers, timeout,
+// jobYAML is a job's definition as /cobranch.yaml declares it, a line each, under its name: its triggers, queue, timeout,
 // permissions, artifacts, secrets and cloud, then its work: a pod spec, a script and its image, a webhook, or an agent.
 export function jobYAML(d) {
   const job = { on: d.on };
+  if (d.queue) job.queue = d.queue;
   // A duration as the file writes it: 30m for 30m0s, 72h for 72h0m0s.
   const written = (duration) => duration.replace(/(\d)m0s$/, "$1m").replace(/(\d)h0m$/, "$1h");
   if (d.timeout) job.timeout = written(d.timeout);
