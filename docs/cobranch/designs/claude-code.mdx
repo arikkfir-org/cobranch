@@ -48,7 +48,7 @@ One Claude Code plugin connects a person to their Cobranch installation, teaches
 
 - **One plugin, three parts.** The connection to an installation's MCP server, skills that teach Claude how work goes in Cobranch, and a mod that shows the session's branches and what waits for you, and follows their events to keep both current. The skills carry the script every session waits for events with ([Events in Claude Code sessions](./claude-code-events.mdx)).
 - **Published from Cobranch's own public repository,** which is also a plugin marketplace. One source serves a terminal, the desktop app, VS Code and a claude.ai account, and so sessions in the cloud ([Installing](#installing)).
-- **It updates by itself** once a person or their organization turns updates on for that marketplace ([Updates](#updates)).
+- **It updates by itself** on a computer, once a person or their organization turns updates on for that marketplace. On claude.ai a person selects **Check for updates** for now ([Updates](#updates)).
 - **No second credential.** The mod reads Cobranch through the session's own connection, as the person who signed in.
 - **Events over MCP,** so a session hears that a run ended or a review arrived ([Events](#events)).
 - **Claude Code only.** Other clients keep the MCP server's tools and webhooks; nothing here is built for them.
@@ -72,7 +72,7 @@ One Claude Code plugin connects a person to their Cobranch installation, teaches
 <Sequence
   id="fig-update"
   title="A merge to Cobranch’s repository reaches every Claude Code that turned updates on"
-  label="A maintainer merges a change to a skill into Cobranch’s repository. When a person next starts a Claude Code session, Claude Code asks the repository for its newest commit, sees that the plugin changed, and fetches it. The new skills load at the next launch, or at once with reload-plugins. On claude.ai the account syncs the marketplace, and the next session in the cloud starts with the new version. Without updates turned on, nothing changes until the person updates by hand."
+  label="A maintainer merges a change to a skill into Cobranch’s repository. When a person next starts a Claude Code session, Claude Code asks the repository for its newest commit, sees that the plugin changed, and fetches it. The new skills load at the next launch, or at once with reload-plugins. On claude.ai the account syncs the marketplace, for now when the person selects Check for updates, and the next session in the cloud starts with the new version. Without updates turned on, nothing changes until the person updates by hand."
   number
   actors={[
       { id: 'dev', name: 'A maintainer' },
@@ -86,7 +86,7 @@ One Claude Code plugin connects a person to their Cobranch installation, teaches
       { from: 'cc', to: 'repo', text: 'at session start: anything new?', wrap: 170 },
       { from: 'repo', to: 'cc', text: 'the plugin at its new commit', reply: true, tone: 'success', wrap: 170 },
       { note: 'Loaded at the next launch, or now with `/reload-plugins`', over: ['cc'] },
-      { else: 'in the cloud, sync turned on' },
+      { else: 'in the cloud, on Check for updates' },
       { from: 'acct', to: 'repo', text: 'sync the marketplace', wrap: 170 },
       { from: 'repo', to: 'acct', text: 'the plugin at its new commit', reply: true, tone: 'success', wrap: 170 },
       { note: 'The next cloud session or thread starts with it', over: ['acct'] },

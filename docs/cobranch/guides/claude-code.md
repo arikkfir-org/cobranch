@@ -43,7 +43,7 @@ If your claude.ai account also has a Cobranch connector, Claude Code shows the i
 
 The Mac app's Code tab runs a session on your Mac, which takes the plugins of your claude.ai account. You need no terminal:
 
-1. Add the plugin to your account, as [On claude.ai](#on-claudeai) says, with **Sync automatically** on.
+1. Add the plugin to your account, as [On claude.ai](#on-claudeai) says, with **Sync automatically** on. After a change to the plugin, select **Check for updates** there too.
 2. Start a new session in the Code tab, on a folder that clones one of your installation's repositories.
 
 Typing `/plugin install …` in the app doesn't install anything: it opens **Settings › Plugins**. A plugin you add, update or remove reaches only the sessions you start after it. `/reload-plugins` doesn't change a session already open.
