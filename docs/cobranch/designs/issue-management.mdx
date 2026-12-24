@@ -5,7 +5,7 @@ description: Issues follow their branches from the first push to delivery, and t
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Proposed 2026-12-24" variant="caution" />, under discussion. Nothing is built · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+<Badge text="Agreed 2026-12-24" variant="success" />. Nothing is built yet · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
 Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
@@ -554,7 +554,7 @@ flowchart LR
 - **Each slice ships on its own** and leaves `main` working. Slice 1 renames `state` and moves Done to Delivered in one step. It adds Merged, and leaves Duplicate out. Slice 2 adds Duplicate together with its relation, so Duplicate never exists without it.
 - **Until slice 4, a merge still finishes an issue.** Today a linked branch's merge moves its issue to Done. From slice 1 it moves it to Delivered, so nothing waits in Merged with nothing to deliver it. Slice 4 changes the merge to Merged, and adds the move to Delivered.
 - **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first.
-- **One Linear project holds the slices,** one issue each, created once this design is agreed.
+- **One Linear project holds the slices,** one issue each, created now that this design is agreed.
 
 ## Later: an agent drives an issue
 
@@ -570,13 +570,13 @@ Not designed here. It is the last slice, and it gets a page of its own. That pag
 
 ## Open questions
 
-Each has a proposed answer, which the design above already uses.
+None is open. The owner agreed these answers on 2026-12-24, and the design above uses them.
 
-1. **A repository with no delivery: when is its branch delivered?** Proposed: at the merge. Otherwise an issue with a branch in such a repository could never reach Delivered. The other answer is that it stays Merged for good.
-2. **Can part-of branches alone finish an issue?** Proposed: no. The issue stays In progress until a `fixes` branch merges, or a person closes it.
-3. **Does a status set by hand hold?** Proposed: until a linked branch next changes stage. Canceled and Duplicate hold for good.
-4. **Do environments of tags count for Delivered?** Proposed: no. Delivered means every environment that follows `main`. An organization that ships production by tag would see Delivered when staging has the work.
-5. **Which components may a description use?** Proposed: `Aside`, `Badge`, `Card`, `CardGrid`, `Steps`, `Tabs`, `TabItem`, `Flow` and `Sequence`.
-6. **Who may create a shared view?** Proposed: anyone who writes issues. The other answer is only those who manage them.
+1. **A repository with no delivery: when is its branch delivered?** Agreed: at the merge. Otherwise an issue with a branch in such a repository could never reach Delivered. The other answer is that it stays Merged for good.
+2. **Can part-of branches alone finish an issue?** Agreed: no. The issue stays In progress until a `fixes` branch merges, or a person closes it.
+3. **Does a status set by hand hold?** Agreed: until a linked branch next changes stage. Canceled and Duplicate hold for good.
+4. **Do environments of tags count for Delivered?** Agreed: no. Delivered means every environment that follows `main`. An organization that ships production by tag would see Delivered when staging has the work.
+5. **Which components may a description use?** Agreed: `Aside`, `Badge`, `Card`, `CardGrid`, `Steps`, `Tabs`, `TabItem`, `Flow` and `Sequence`.
+6. **Who may create a shared view?** Agreed: anyone who writes issues. The other answer is only those who manage them.
 
 Cobranch is a Kfirs project, created by Arik Kfir.
