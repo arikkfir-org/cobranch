@@ -105,11 +105,17 @@ export function standIn(names, starlight = null) {
     "export { " + rest.map((name) => "standIn as " + JSON.stringify(name)).join(", ") + " };\n";
 }
 
-// frontmatterTitle is the title a page's YAML front matter gives it, or "": the top-level title, plain or quoted.
+// frontmatterTitle is the title a page's YAML front matter gives it, or "": the top-level title, plain, quoted, or
+// a block of the indented lines after it, folded into one line, as a heading holds it.
 export function frontmatterTitle(yaml) {
   const line = /^title:[ \t]*(.*)$/m.exec(yaml || "");
   if (!line) return "";
   const value = line[1].trim();
+  if (/^[>|][-+1-9]*(\s+#.*)?$/.test(value)) {
+    const after = yaml.slice(line.index + line[0].length + 1).split("\n");
+    const end = after.findIndex((l) => l.trim() !== "" && !/^[ \t]/.test(l));
+    return (end < 0 ? after : after.slice(0, end)).map((l) => l.trim()).filter(Boolean).join(" ");
+  }
   if (value.startsWith('"')) {
     try {
       return JSON.parse(value.slice(0, value.lastIndexOf('"') + 1));
