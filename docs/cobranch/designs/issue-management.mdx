@@ -206,8 +206,10 @@ stateDiagram-v2
   Merged --> Delivered: every environment of main holds the merge
   Merged --> Active: new commits
   Delivered --> Active: new commits
-  Active --> Abandoned: archived without merging
-  Reviewed --> Abandoned: archived without merging
+  Active --> Abandoned: archived, never merged
+  Reviewed --> Abandoned: archived, never merged
+  Active --> Merged: archived, merged before
+  Reviewed --> Merged: archived, merged before
   Abandoned --> Active: restored
   Abandoned --> Reviewed: restored, if it had a review
 ```
@@ -218,12 +220,13 @@ stateDiagram-v2
 | Reviewed  | Got a review, of any verdict, from someone other than its head's author or pusher. A job's review doesn't count |
 | Merged    | Was merged into `main`. Archiving it afterwards changes nothing                              |
 | Delivered | Was merged, and every environment that follows `main` runs a commit that holds the merge     |
-| Abandoned | Was archived without merging                                                                 |
+| Abandoned | Was archived, and never merged                                                               |
 
 - **A job's review doesn't count,** as it doesn't count toward approvals ([reviews](./reviews.mdx)). A job runs the branch's own code, so a branch could otherwise review itself.
 - **A branch with nothing to merge yet is Active.** Branch status calls it Empty. Someone made it for the issue, so the issue is In progress.
 - **Reviewed sticks until the merge.** A push after the review keeps an unmerged branch Reviewed. A branch restored from the archive is Reviewed again if it had a review.
 - **New commits on a merged branch start again.** The branch is Active until those commits get a review of their own.
+- **A merge is never lost.** A branch that merged, got new commits and was then archived is not Abandoned. It goes back to where its last merge had brought it: Merged or Delivered. Only the new commits were dropped.
 - **Delivered means healthy.** An environment holds the merge once a delivery of a commit that contains it succeeded and the environment is Healthy. A failed delivery leaves the branch Merged. The next delivery that succeeds delivers it.
 - **A paused environment is waited for. A dry one doesn't count,** since it applies nothing.
 - **No environment follows `main`: delivered at the merge.** The repository delivers nothing, so nothing is left to wait for ([question 1](#open-questions)).
@@ -286,6 +289,7 @@ sequenceDiagram
 | Only part-of branches, all merged                             | In progress. More work is still to come ([question 2](#open-questions))                                                  |
 | A fixes branch and a part-of branch, both merged              | Merged                                                                                                                   |
 | A merged branch gets new commits                              | In progress. The branch is Active again                                                                                  |
+| A merged branch gets new commits and is then archived         | Merged or Delivered again, as before the new commits                                                                     |
 | A new branch names a Delivered issue                          | In progress. It is follow-up work                                                                                        |
 | The last branch is unlinked                                   | Stays where it is, for a person to move                                                                                  |
 | A stale branch is archived by the repository's policy         | As any archive: Canceled if it was the last one live                                                                     |
