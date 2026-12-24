@@ -85,7 +85,7 @@ Cobranch is a product of its own, not part of the Kfirs hub ([the product](./pro
 
 The Go jobs start from `main`'s Go caches, so a run downloads and compiles only what its commit changed. They are six archives of bucket `arikkfir-cobranch-ci-cache`, `main/go/<cache>.tar.zst`: `mod`, the modules; Go's build caches of the generators (`generate`), the static binaries (`build`), the tests with the race detector (`race`) and golangci-lint with `go vet` (`lint`); and golangci-lint's own (`golangci`). Each job restores only those its steps use (`ci/go-cache-restore.sh`), and image `cobranch`'s build finds `mod` and `build` mounted where its Dockerfile keeps Go's caches. Without an archive, a cache starts cold. Nightly, at `main`'s tip, job `warm` compiles what the jobs compile, as they compile it, and saves the archives (`ci/go-cache-save.sh`).
 
-A job that names `cloud.google` is [signed in to Google](./job-cloud-access.mdx) as itself. The scripts speak to Cloud Storage and the registry with curl and helm, so `ci/google-token.sh` trades the run's ID token for an access token. Which job may do what there is `kfirs/infra`'s to say ([pool `cobranch-kfirs`](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.md#user-content-pool-cobranch-kfirs)).
+A job that names `cloud.google` is [signed in to Google](./job-cloud-access.mdx) as itself. The scripts speak to Cloud Storage and the registry with curl and helm, so `ci/google-token.sh` trades the run's ID token for an access token. Which job may do what there is `kfirs/infra`'s to say ([pool `cobranch-kfirs`](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.mdx#user-content-pool-cobranch-kfirs)).
 
 ## Releases
 
