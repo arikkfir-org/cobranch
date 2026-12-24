@@ -54,9 +54,11 @@ const located = (err, path) => {
 // loader loads the modules of one page. Each file of the repository loads once, and its module's imports name the
 // modules the loader made. styles are the stylesheets the modules import, in the order they import them. waits are
 // the files each file's module waits for while it is being made, which tell imports that go round through files
-// that load at once, such as two that the page imports and that import each other.
-function loader() {
+// that load at once, such as two that the page imports and that import each other. Stylesheets longer than
+// htmlLength together stop the page as soon as they are read.
+function loader(htmlLength) {
   const made = new Map(), styles = [], waits = new Map();
+  let styleLength = 0;
 
   // module is the URL of the module that code, the file at path, makes, once the modules it imports are made. chain
   // is the files that import it, through each other, which an import that goes round would close.
@@ -96,6 +98,8 @@ function loader() {
     const { text } = await read(path);
     if (kind === "style") {
       styles[slot] = text;
+      styleLength += text.length;
+      if (styleLength > htmlLength) throw new Error(lengthReason(htmlLength));
       return blobOf("");
     }
     try {
@@ -115,7 +119,7 @@ function loader() {
 async function render({ id, source, path, htmlLength }) {
   try {
     const page = await compiled(source);
-    const { module, styles } = loader();
+    const { module, styles } = loader(htmlLength);
     const { default: Content } = await import(await module(path, String(page), [path]));
     const html = renderToStaticMarkup(createElement(Content));
     const css = styles.join("\n");
