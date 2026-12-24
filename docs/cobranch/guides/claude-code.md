@@ -186,12 +186,12 @@ The script reads Cobranch's REST API, and the session's connection can't lend it
 
    | Session | Where |
    | --- | --- |
-   | On a computer | `COBRANCH_TOKEN`, under `env` in `~/.claude/settings.json`: `{ "env": { "COBRANCH_TOKEN": "<the token>" } }`. Sessions started after that have it |
+   | On a computer | `COBRANCH_TOKEN`, under `env` in your own settings, `~/.claude/settings.json`: `{ "env": { "COBRANCH_TOKEN": "<the token>" } }`. Never in a project's `.claude/settings.json`, which is committed. Sessions started after that have it |
    | In the cloud, a project's threads included | A network secret of the cloud environment, in its settings: type `Bearer`, allowed website your installation's host, exactly (`cobranch.app`), header `Authorization`, prefix `Bearer`, and the token as its value. The environment adds it to what the machine sends there, so no session ever sees it |
 
-3. **On another installation,** also set `COBRANCH_URL` to its address, such as `https://cobranch.example.com`, the same way as the token on a computer, or as an environment variable of the cloud environment.
+3. **On another installation,** also set `COBRANCH_URL` to its REST API, where its operator serves it (the chart's `urls.rest`), such as `https://cobranch.example.com/api`: the same way as the token on a computer, or as an environment variable of the cloud environment. Without it the script reads cobranch.app.
 
-Anything that runs in the session can read Cobranch with the token, not only Claude, so keep it to these four permissions. Before it expires, make a new one, put it in place, and revoke the old one in the Console. Without a working token the script says that Cobranch answered `401` or `404`; Claude tells you once, and reads the branch with its tools from time to time until you fix it.
+Anything that runs in the session can read Cobranch with the token, not only Claude, so keep it to these four permissions. Before it expires, make a new one, put it in place, and revoke the old one in the Console. Without a working token the script says what Cobranch answered, `401`, `403` or `404`; Claude tells you once, and reads the branch with its tools from time to time until you fix it.
 
 ### What it replaced
 
@@ -213,5 +213,7 @@ Until 2026-12-24 the plugin told Claude of events in two other ways. Both are go
 | The line says `not on Cobranch` | You haven't pushed the branch yet. In the Mac app, the line may name the app's own worktree branch, `claude/<name>`: ask Claude to set its upstream to your Cobranch branch |
 | The plugin is installed, but a session on your computer has no line or `/cobranch` | The session started before the plugin arrived: start a new session. `/reload-plugins` doesn't change a session already open |
 | Claude doesn't act on an event | Claude isn't waiting: ask it to wait for the branch, as the skill `working-in-cobranch` says. Or the event ends no wait, such as a run that passed, or Claude left its name out. Or the session's machine was replaced, and Claude's hourly reminder hasn't come yet |
-| The script says Cobranch answered `401` or `404` | No token reaches Cobranch, or it expired, was revoked or may not read the repository: see [A token for waiting](#a-token-for-waiting). On a computer, a session started before you set `COBRANCH_TOKEN` doesn't have it |
+| The script says Cobranch answered `401` or `404` | No token reaches Cobranch, or it expired, was revoked or may not read the repository: see [A token for waiting](#a-token-for-waiting). On a computer, a session started before you set `COBRANCH_TOKEN` doesn't have it. On another installation, `COBRANCH_URL` isn't its REST API |
+| The script says Cobranch answered `403` | The token lacks one of its four permissions, most often `issues.read`, which a person's messages need: make a new token with all four |
+| The script says Cobranch answered `400` | The installation is older than the plugin's skills need: upgrade it |
 | Claude can't find the script | The session's plugin is older than the script: turn updates on, as [above](#turn-updates-on-first). A cloud session gets the new plugin at its next turn |

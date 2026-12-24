@@ -78,6 +78,8 @@ When your work waits on Cobranch (a job, a review, an answer, the merge queue, a
 4. **Set yourself a reminder for an hour from now,** where your session has a tool for one: to check that the wait still runs, and to start it again if it doesn't. A machine that restarts ends the script without a word. When the reminder comes and the wait still runs, set the next and end your turn.
 5. **When the wait ends,** it has printed a line for each event, oldest first, and last `Wait again with --from <cursor>`. Read what each line names with the tools, since an event is thin and its subject may have changed since. Act, then start the wait again from that cursor while you still wait.
 
+A wait from a time needs the build this skill is written for: an older installation ignores the time and starts from now, in silence, so what happened in between is lost. On one, tell your person, start each wait without `--from` right after you act, and read the branch once with the tools for what the wait didn't see.
+
 The script keeps nothing: you hold the place. The `--from` you started it with stays good until it prints another, so a wait that vanished starts again from the same one and misses nothing.
 
 ### What ends a wait
@@ -117,9 +119,11 @@ A wait that already runs can't learn what to skip. So before you post a message 
 | `Stopped before any event it waits for.` | The tool's timeout stopped it | Start it again as its last line says. After a few hours with no event, tell your person what the work waits on |
 | `Events were cut short` | Its place was more than a day old | Read the branch with the tools for what you missed, then wait again from the cursor it printed |
 | `Cobranch answered 401` or `404` | No token reached Cobranch, or the token is dead or may not read the repository | Tell your person once, with [the guide's section on the token](https://cobranch.app/kfirs/cobranch/blob/main/docs/cobranch/guides/claude-code.md#user-content-a-token-for-waiting). Until they fix it, read the branch with the tools when your reminder comes |
-| `Gave up after 20 reads in a row failed` | Cobranch or the network is down | Start it again as its last line says when your reminder comes |
+| `Cobranch answered 403` | The token lacks a permission the events need, which the line names | Tell your person once that the token takes `org.view`, `org.read`, `repo.read` and `issues.read`, with the same link. Until they fix it, read the branch with the tools when your reminder comes |
+| `Cobranch answered 400` | The installation refused what the wait asks: it is older than these skills need | Call `get_version`, and tell your person which version it runs, as "Check the installation first" says |
+| `Gave up after 20 reads in a row failed` | Cobranch or the network is down, or something between answers in its place | Start it again as its last line says when your reminder comes |
 
-The script's reads carry a personal token of your person's that only reads: a cloud session's environment adds it to requests for the installation by itself, and a session on a computer takes it from `COBRANCH_TOKEN`. Never make a token, and never ask for one in the chat. `COBRANCH_URL` names an installation other than `https://cobranch.app`.
+The script's reads carry a personal token of your person's that only reads: a cloud session's environment adds it to requests for the installation by itself, and a session on a computer takes it from `COBRANCH_TOKEN`. Never make a token, and never ask for one in the chat. On an installation other than cobranch.app, `COBRANCH_URL` names its REST API, where its operator serves it, such as `https://cobranch.example.com/api`.
 
 ## What the plugin draws
 

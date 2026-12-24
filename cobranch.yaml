@@ -78,7 +78,8 @@ jobs:
           resources: *build-resources
     timeout: 30m
   # Lints and vets the Go module, in golangci-lint's image, whose Go compiles the packages as golangci-lint's did, and
-  # tests the Console's scripts and the Claude Code plugin's mod with Node.
+  # tests the Console's scripts and the Claude Code plugin's mod and waiting script with Node. The waiting script is
+  # bash, curl and jq, which the Node image lacks: Alpine's own, held to the versions of its release.
   lint:
     on:
       push:
@@ -121,7 +122,8 @@ jobs:
       containers:
         - name: scripts
           image: docker.io/library/node:24.24.0-alpine
-          command: [sh, -ec, "node --test web/console/tests/*.test.js claude/tests/*.test.js"]
+          command: [sh, -ec, "apk add --no-cache -q 'bash~5.3' 'curl~8.24' 'jq~1.8' && node --test web/console/tests/*.test.js claude/tests/*.test.js"]
+          securityContext: *root
           resources: *lint-resources
     timeout: 30m
   # Each test job tests one group of the module's packages with the race detector (ci/test.sh) against a PostgreSQL

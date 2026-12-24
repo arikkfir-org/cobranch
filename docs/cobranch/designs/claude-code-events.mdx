@@ -75,7 +75,7 @@ The owner set six requirements on 2026-12-24, after two designs failed them.
   Cobranch holds no subscription and knows no client: a wait is a read.
 </Flow>
 
-- **The feed is Cobranch's own.** One table of events, kept for a day, read after a cursor or from a time, filtered by kind and branch, held for up to 15 seconds ([Events](./mcp-server.mdx#events)). A read from a time is what lets a session act first and wait second: it notes the time, pushes, then reads from that time, and misses nothing in between. Cobranch keeps no subscription, so there is nothing to create, expire or clean up when a session ends.
+- **The feed is Cobranch's own.** One table of events, kept for a day, read after a cursor or from a time, filtered by kind and branch, held for up to 15 seconds ([Events](./mcp-server.mdx#events)). A read from a time is what lets a session act first and wait second: it notes the time, pushes, then reads from that time, and misses nothing in between. Cobranch keeps no subscription, so there is nothing to create, expire or clean up when a session ends. An installation older than the read from a time ([ENG-627](https://linear.app/arikkfir/issue/ENG-627)) ignores the time and starts from now, in silence, which is why the skills name the build they need and say what to do on an older one.
 - **The script is `wait-for-events.sh`,** in the skill `working-in-cobranch`. It takes `<org>/<repo>`, a branch, `--from` a time or a place, `--on` the names of what ends the wait, and `--skip` the session's own messages, reviews and commits. It prints one line for each event, oldest first, then where to wait from, and ends. Whatever ends it (an event, the tool's timeout, a refusal), it prints that last line.
 - **Names, not kinds.** `failed`, `review`, `message`, `merged`, `unqueued`, `delivery` and `stalled` end a wait unless the session names fewer; `push` and `ready` when it names them. A run that passes, an agent's messages, a cancelled delivery and a dry run pass in silence. The skill's table says what to do after each.
 - **The session holds its place.** The script writes no file. The place it was started from stays good until it prints another, so the session starts a lost wait again from what it already has.
@@ -89,12 +89,13 @@ The script reads Cobranch's REST API, which the session's connection can't lend 
 | Session            | Where the token is                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------------------ |
 | In the cloud       | A network secret of the cloud environment: its proxy adds the token to requests for the installation's host  |
-| On a computer      | `COBRANCH_TOKEN`, in the `env` of Claude Code's settings (the owner's pick, 2026-12-24)                      |
+| On a computer      | `COBRANCH_TOKEN`, in the `env` of the person's own settings, `~/.claude/settings.json`, never a project's, which are committed (the owner's pick, 2026-12-24) |
 
 - **It only reads:** `org.view`, `org.read`, `repo.read` and `issues.read`, and nothing else. Claude still does all its work through the connection, as the person.
 - **Never in the chat, a command line or a repository.** The person makes it in the Console and puts it in place themselves. The script hands it to `curl` through a file descriptor, never as an argument.
 - **Anything that runs in the session can read Cobranch with it,** not only Claude: a build script, or a command that injected text gets the model to run. That is the cost of waiting without the model, and why the token reads only and expires.
-- **Without it the script answers `401` or `404`** and says so. The session tells its person once, and reads the branch with its tools when its reminder comes.
+- **Without it the script says what Cobranch answered** and ends: `401` for a dead token, `404` for none or one that can't read the repository, `403` for one that lacks a permission, such as `issues.read` for a person's messages. The session tells its person once, and reads the branch with its tools when its reminder comes.
+- **Another installation** is named by `COBRANCH_URL`, its REST API, as a job's variable of that name is.
 
 ## When it fails
 
@@ -103,7 +104,8 @@ The script reads Cobranch's REST API, which the session's connection can't lend 
 | The tool's timeout stops the script, after two hours   | `Stopped before any event it waits for.`, and the place  | Starts it again from that place                                     |
 | The machine restarts or is replaced                    | Nothing: the script is gone                              | Its reminder wakes it within the hour; it starts the wait again      |
 | The place is more than a day old                       | `Events were cut short`, and a new place                 | Reads the branch with the tools, then waits from the new place      |
-| Cobranch or the network is down                        | `Gave up after 20 reads in a row failed`, after 5 minutes | Starts it again when its reminder comes                             |
+| Cobranch or the network is down, or a proxy answers in its place | `Gave up after 20 reads in a row failed`, after 5 minutes | Starts it again when its reminder comes                             |
+| The installation is older than the skills need          | `Cobranch answered 400`                                  | Calls `get_version` and tells its person                            |
 | The session's own message or review comes back         | A line for it                                            | Stops the wait before it posts, then starts it again with the ID in `--skip`. The script reads as the person, so it can't tell |
 
 ## What was tested
@@ -118,6 +120,8 @@ On cobranch.app and a project's thread, 2026-12-24.
 | The script prints its place when the tool's timeout stops it                                | Yes                                                       |
 | The script ends on a review, and skips the session's own messages by ID                     | Yes, on this design's own branches                        |
 | A plugin update reaches a running cloud session, with the script beside its skill           | Not yet tested: after the plugin's slice merges           |
+
+What ends a wait, what each line says, what a wait asks Cobranch for and how each ending says where to wait from are held by tests that run the script itself against a local server (`claude/tests/wait.test.js`).
 
 ## Decisions
 

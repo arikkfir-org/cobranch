@@ -15,7 +15,8 @@ usage: wait-for-events.sh <org>/<repo> <branch> [--from <time or cursor>] [--on 
           The first seven when left out.
   --skip  Your own: the IDs of the messages and reviews you posted, and the commits you pushed, since --from.
 
-COBRANCH_TOKEN, when set, is the token the reads carry. COBRANCH_URL names another installation than https://cobranch.app.
+COBRANCH_TOKEN, when set, is the token the reads carry. COBRANCH_URL is the REST API of an installation other than
+cobranch.app, where its operator serves it, such as https://cobranch.example.com/api: a job's COBRANCH_URL names the same.
 EOF
   exit 2
 }
@@ -60,7 +61,7 @@ for name in $wakeNames; do
 done
 test -n "$kindsQuery" || usage
 
-feedURL="${COBRANCH_URL:-https://cobranch.app}/api/v1/orgs/${repoPath%%/*}/repos/${repoPath#*/}/webhook-events"
+feedURL="${COBRANCH_URL:-https://cobranch.app/api}/v1/orgs/${repoPath%%/*}/repos/${repoPath#*/}/webhook-events"
 feedURL="$feedURL?limit=100&waitSeconds=15&branch=$(jq -rn --arg v "$branch" '$v | @uri')$kindsQuery"
 # The place the next wait starts from, as --from takes it: what the caller gave until a read answers a cursor.
 position="$from"
@@ -72,7 +73,7 @@ case "$from" in
 esac
 
 pageFile="$(mktemp)" statusFile="$(mktemp)"
-readPID="" status=""
+childPID="" status="" failureCount=0
 trap 'rm -f "$pageFile" "$statusFile"' EXIT
 
 # again says where the next wait starts, as the last line of every ending.
@@ -86,7 +87,7 @@ again() {
 
 # stopped ends a wait that a signal cut, such as the timeout of the tool that ran it: no event happened.
 stopped() {
-  test -z "$readPID" || kill "$readPID" 2>/dev/null || true # the read already ended
+  test -z "$childPID" || kill "$childPID" 2>/dev/null || true # the read or the pause already ended
   echo "Stopped before any event it waits for."
   again
   exit 4
@@ -102,13 +103,13 @@ readEvents() {
   else
     curl -sS --max-time 45 -o "$pageFile" -w '%{http_code}' "$feedURL$startQuery" >"$statusFile" &
   fi
-  readPID="$!"
-  if wait "$readPID"; then
+  childPID="$!"
+  if wait "$childPID"; then
     status="$(cat "$statusFile")"
   else
     status=000 # the network failed: the caller counts it
   fi
-  readPID=""
+  childPID=""
 }
 
 # refused ends a wait whose read Cobranch refused, with what the answer says.
@@ -119,23 +120,39 @@ refused() {
   exit 1
 }
 
-failureCount=0
+# failedRead counts a read that brought no answer of Cobranch's, $1 saying what came instead, and pauses before the
+# next. It ends the wait after 20 in a row.
+failedRead() {
+  failureCount=$((failureCount + 1))
+  if test "$failureCount" -ge 20; then
+    echo "Gave up after $failureCount reads in a row failed, the last with $1." >&2
+    again
+    exit 1
+  fi
+  sleep 15 &
+  childPID="$!"
+  wait "$childPID" || true # a pause cut short is still a pause
+  childPID=""
+}
+
 while true; do
   readEvents
   case "$status" in
     200)
+      # A 200 that isn't Cobranch's page, such as a proxy's, is a read that failed.
+      truncated="$(jq -r 'select(.cursor | type == "string") | .truncated' "$pageFile" 2>/dev/null)" || truncated=""
+      case "$truncated" in
+        true | false) ;;
+        *) failedRead "an answer that isn't Cobranch's"; continue ;;
+      esac
       failureCount=0
-      truncated="$(jq -r '.truncated' "$pageFile")"
       position="$(jq -r '.cursor' "$pageFile")" # digits, hexadecimal, dots and hyphens: safe in a URL as it is
       startQuery="&cursor=$position"
-      case "$truncated" in
-        false) ;;
-        true)
-          echo "Events were cut short: more than a day passed since where this wait started. Read the branch with the tools for what you missed."
-          again
-          exit 3 ;;
-        *) echo "could not read Cobranch's answer" >&2; exit 1 ;;
-      esac
+      if test "$truncated" = true; then
+        echo "Events were cut short: more than a day passed since where this wait started. Read the branch with the tools for what you missed."
+        again
+        exit 3
+      fi
       lines="$(jq -r --arg branch "$branch" --arg names "$wakeNames" --arg skipped "$skippedIDs" '
         def short: (. // "")[0:7];
         ($skipped | split(",") | map(select(. != ""))) as $own
@@ -177,16 +194,10 @@ while true; do
         again
         exit 0
       fi ;;
-    000 | 408 | 429 | 5??)
-      failureCount=$((failureCount + 1))
-      if test "$failureCount" -ge 20; then
-        echo "Gave up after $failureCount reads in a row failed, the last with $status." >&2
-        again
-        exit 1
-      fi
-      sleep 15 &
-      wait "$!" ;;
+    000 | 408 | 429 | 5??) failedRead "$status" ;;
+    400) refused 400 "The installation refused what this wait asks. It may be older than this plugin's skills need: call get_version, as the skill says under \"Check the installation first\"." ;;
     401) refused 401 "The token is unknown, expired or revoked. Tell your person, as the skill says under \"Waiting for events\"." ;;
+    403) refused 403 "The token lacks a permission these events need: it takes org.view, org.read, repo.read and issues.read. Tell your person, as the skill says under \"Waiting for events\"." ;;
     404) refused 404 "No token reached Cobranch, or it may not read $repoPath. Tell your person, as the skill says under \"Waiting for events\"." ;;
     *) refused "$status" "Read the branch with the tools before you conclude anything." ;;
   esac
