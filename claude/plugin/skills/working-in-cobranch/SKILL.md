@@ -9,7 +9,7 @@ Cobranch hosts an organization's code, runs its jobs, delivers what merges and h
 
 ## Check the installation first
 
-This plugin's skills are written for Cobranch built from `main` at commit 682045f or later; release v0.0.1 is older. Call `get_version` before anything else, and `whoami` to learn who you act as. If the version is an older release, or a tool a skill names isn't among your tools, the installation runs an older Cobranch: tell the person which version it runs, say which step needs a newer one, and do what the tools you have allow.
+This plugin's skills are written for Cobranch built from a `main` that has commit dcbb181; release v0.0.1 is older. Call `get_version` before anything else, and `whoami` to learn who you act as. If the version is an older release, or a tool a skill names isn't among your tools, the installation runs an older Cobranch: tell the person which version it runs, say which step needs a newer one, and do what the tools you have allow.
 
 The tools' names carry the prefix your client gives the server, such as `mcp__plugin_cobranch_cobranch__` when this plugin connects it; the skills name them without it.
 
