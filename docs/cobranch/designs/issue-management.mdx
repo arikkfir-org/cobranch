@@ -185,7 +185,7 @@ flowchart TD
 - **Links follow the text.** A key removed from the description unlinks, unless the name still holds it.
 - **A person's choice stands.** A link or an unlink made by hand is never undone by the name or the description.
 - **A verb set by hand stands while the link does.** The description no longer changes it. If the link came from the text and the text stops naming the issue, the link goes, and its verb with it.
-- **The text is read when it changes.** The push worker reads the name, as today. Saving a description reads the description. A new issue links the live branches that already name it.
+- **The text is read when it changes.** The push worker reads the name, as today. Saving a description reads the description. A new issue links the live branches that already name it, in their name or in their description.
 - **`main` and the merge queue's own branches never link.**
 
 ## Branches drive the status
@@ -270,21 +270,21 @@ sequenceDiagram
   Note over I: Delivered
 ```
 
-| Case                                                           | The issue                                                                 |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| One branch                                                     | Follows it: In progress, In review, Merged, Delivered                     |
-| One branch merged, one still Active                            | In progress                                                               |
-| One branch merged, one Reviewed                                | In review                                                                 |
-| One branch Delivered, one Merged                               | Merged                                                                    |
-| One branch merged, one archived unmerged                       | Merged. The archived one was a dropped attempt                            |
-| Every branch archived unmerged                                 | Canceled                                                                  |
-| A branch of a Canceled issue is restored, or a new one pushed  | In progress, if its branches canceled it. Stays, if a person canceled it  |
-| Only part-of branches, all merged                              | In progress. More work is still to come ([question 2](#open-questions))   |
-| A fixes branch and a part-of branch, both merged               | Merged                                                                    |
-| A merged branch gets new commits                               | In progress. The branch is Active again                                   |
-| A new branch names a Delivered issue                           | In progress. It is follow-up work                                         |
-| The last branch is unlinked                                    | Stays where it is, for a person to move                                   |
-| A stale branch is archived by the repository's policy          | As any archive: Canceled if it was the last one live                      |
+| Case                                                          | The issue                                                                                                                |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| One branch                                                    | Follows it: In progress, In review, Merged, Delivered                                                                    |
+| One branch merged, one still Active                           | In progress                                                                                                              |
+| One branch merged, one Reviewed                               | In review                                                                                                                |
+| One branch Delivered, one Merged                              | Merged                                                                                                                   |
+| One branch merged, one archived unmerged                      | Merged. The archived one was a dropped attempt                                                                           |
+| Every branch archived unmerged                                | Canceled                                                                                                                 |
+| A branch of a Canceled issue is restored, or a new one pushed | In progress, if its branches canceled it. In review, if the restored branch had a review. Stays, if a person canceled it |
+| Only part-of branches, all merged                             | In progress. More work is still to come ([question 2](#open-questions))                                                  |
+| A fixes branch and a part-of branch, both merged              | Merged                                                                                                                   |
+| A merged branch gets new commits                              | In progress. The branch is Active again                                                                                  |
+| A new branch names a Delivered issue                          | In progress. It is follow-up work                                                                                        |
+| The last branch is unlinked                                   | Stays where it is, for a person to move                                                                                  |
+| A stale branch is archived by the repository's policy         | As any archive: Canceled if it was the last one live                                                                     |
 
 - **Branches move an issue only when something happens:** a stage changes, or a link is added, removed or changes its verb. Nothing recomputes on a timer.
 - **The activity log says why.** Each automatic move names the branch and what happened to it, and who did that.
@@ -528,14 +528,14 @@ erDiagram
 - **MDX is the new risk.** A description is input from anyone who writes issues. The fixed component set, properties as data, and the frame with no origin and no network keep it from running anything where the session lives.
 - **A filter is input too.** The query takes it as a value. It is never part of the query's text. Its size and depth are capped.
 - **A status can lag a delivery.** If the transaction that records a delivery fails, the status stays Merged. The next delivery, or the hourly maintenance run, sets it right.
-- **A wrong key in a branch name moves the wrong issue.** The activity log names the branch. Unlinking it by hand puts the status back by the same rule and stays unlinked.
+- **A wrong key in a branch name moves the wrong issue.** The activity log names the branch. Unlinking it by hand keeps it unlinked. The issue then follows the branches it has left. If it has none left, its status stays where the branch moved it, and a person moves it back.
 - **A view that a viewer may not fully read shows less, not an error.** A filter never reveals an issue the viewer doesn't read, and counts leave them out.
 
 ## Slices
 
 ```mermaid
 flowchart LR
-  s1["1. Fields and statuses<br/>eight statuses, estimate,<br/>Markdown subject line"] --> s2["2. Relations<br/>related, blocks, duplicates"]
+  s1["1. Fields and statuses<br/>seven statuses, estimate,<br/>Markdown subject line"] --> s2["2. Relations<br/>related, blocks, duplicates,<br/>status Duplicate"]
   s1 --> s3["3. Links with verbs<br/>many issues a branch,<br/>links from descriptions"]
   s3 --> s4["4. Branches drive the status<br/>reviewed, merged,<br/>delivered, archived"]
   s1 --> s5["5. MDX descriptions"]
@@ -547,7 +547,7 @@ flowchart LR
   s9 --> s10
 ```
 
-- **Each slice ships on its own** and leaves `main` working. Slice 1 renames `state` and moves Done to Delivered in one step.
+- **Each slice ships on its own** and leaves `main` working. Slice 1 renames `state` and moves Done to Delivered in one step. It adds Merged, and leaves Duplicate out. Slice 2 adds Duplicate together with its relation, so Duplicate never exists without it.
 - **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first.
 - **One Linear project holds the slices,** one issue each, created once this design is agreed.
 
