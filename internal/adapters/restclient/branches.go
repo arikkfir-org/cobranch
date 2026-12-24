@@ -119,7 +119,15 @@ func (c *API) NumberedBranch(ctx context.Context, org, repo string, number int32
 	if resp.JSON200.Archived {
 		return c.ArchivedBranch(ctx, org, repo, resp.JSON200.Id)
 	}
-	return c.Branch(ctx, org, repo, resp.JSON200.Name)
+	b, err := c.Branch(ctx, org, repo, resp.JSON200.Name)
+	if err != nil {
+		return harness.Branch{}, err
+	}
+	if b.ID != resp.JSON200.Id {
+		// The branch was archived since the lookup, and another took its name.
+		return harness.Branch{}, fmt.Errorf("%s: %w", what, harness.ErrNotFound)
+	}
+	return b, nil
 }
 
 // Commit reads one of the repository's commits by its full name, with its first push and its branch;

@@ -45,6 +45,8 @@ func (branchesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(w, http.StatusOK, NumberedBranch{Number: 2, Id: tidyID, Name: "tidy"})
 	case "branch-numbers/3":
 		answer(w, http.StatusOK, NumberedBranch{Number: 3, Id: footerID, Name: "footer", Archived: true})
+	case "branch-numbers/4":
+		answer(w, http.StatusOK, NumberedBranch{Number: 4, Id: footerID, Name: "tidy"})
 	case "archived-branches":
 		if q.Get("name") == "footer" {
 			footerNamesakes(w, q)
@@ -241,6 +243,9 @@ func TestBranchesNotFound(t *testing.T) {
 				t.Errorf("got %v, want harness.ErrNotFound", err)
 			}
 		})
+	}
+	if b, err := c.NumberedBranch(ctx, "acme", "website", 4); !errors.Is(err, harness.ErrNotFound) {
+		t.Errorf("NumberedBranch(4), whose name another branch took since = %+v, %v; want harness.ErrNotFound", b, err)
 	}
 	if _, _, err := c.ArchivedBranches(ctx, "acme", "website", harness.ArchivedBranchQuery{Limit: 1}); err == nil || errors.Is(err, harness.ErrNotFound) ||
 		!strings.Contains(err.Error(), "400") {

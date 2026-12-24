@@ -128,6 +128,7 @@ func TestBranchKeepsItsNumber(t *testing.T) {
 	find(3, code.NumberedBranch{}, repos.ErrNotFound)
 	find(4, code.NumberedBranch{Number: 4, Name: "later"}, nil)
 	find(0, code.NumberedBranch{}, repos.ErrNotFound)
+	find(1-1<<32, code.NumberedBranch{}, repos.ErrNotFound)
 	find(math.MaxInt32+1, code.NumberedBranch{}, repos.ErrNotFound)
 }
 

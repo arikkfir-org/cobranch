@@ -188,7 +188,7 @@ func (s *CodeStore) Branch(ctx context.Context, repoID uuid.UUID, name string) (
 
 // NumberedBranch finds the repository's branch of a number, live or archived, or repos.ErrNotFound (code.Store).
 func (s *CodeStore) NumberedBranch(ctx context.Context, repoID uuid.UUID, number int) (code.NumberedBranch, error) {
-	if number > math.MaxInt32 {
+	if number < 1 || number > math.MaxInt32 {
 		return code.NumberedBranch{}, repos.ErrNotFound
 	}
 	r, err := s.db.Of(Repositories, repoID).NumberedBranch(ctx, repoID, int32(number)) //nolint:gosec // checked above
