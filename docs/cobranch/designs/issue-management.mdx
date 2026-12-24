@@ -154,7 +154,7 @@ flowchart LR
 
 - **One row, two names.** A relation is stored once. Each side shows it under its own name.
 - **Inside one organization.** Both issues belong to it. An issue never relates to itself.
-- **Duplicate and its relation go together.** Marking an issue a duplicate asks which issue it duplicates. Setting the status to Duplicate without one is refused. Removing the relation moves the issue to Backlog.
+- **Duplicate and its relation go together.** Marking an issue a duplicate asks which issue it duplicates. Every place that sets a status asks the same way: the issue's page, a table cell, and a card dropped on a board's Duplicate column. Closing the question without an answer leaves the status as it was. The API refuses Duplicate without the issue it duplicates. A bulk change doesn't offer Duplicate. Removing the relation moves the issue to Backlog.
 - **A duplicate points at the original.** An issue duplicates one issue. Pointing at an issue that is itself a duplicate is refused, and the refusal names the original.
 - **Blocked changes no status.** It is a mark, a filter and a card property.
 - **"Fixed by" lists every branch,** whether the branch says `fixes` or `part-of`. Each row shows the branch's verb, its repository and how far it got.
@@ -183,7 +183,8 @@ flowchart TD
 - **The description links every key it holds.** The word before a key picks the verb. A key with no such word links as `fixes`. A key inside code doesn't link.
 - **The description beats the name on the verb.** Branch `acme-42-login` whose description says `Part of ACME-42` is part-of.
 - **Links follow the text.** A key removed from the description unlinks, unless the name still holds it.
-- **A person's choice stands.** A link, an unlink or a verb set by hand is never undone by the name or the description.
+- **A person's choice stands.** A link or an unlink made by hand is never undone by the name or the description.
+- **A verb set by hand stands while the link does.** The description no longer changes it. If the link came from the text and the text stops naming the issue, the link goes, and its verb with it.
 - **The text is read when it changes.** The push worker reads the name, as today. Saving a description reads the description. A new issue links the live branches that already name it.
 - **`main` and the merge queue's own branches never link.**
 
@@ -199,6 +200,8 @@ stateDiagram-v2
   Reviewed --> Merged: merged into main
   Active --> Merged: merged into main
   Merged --> Delivered: every environment of main holds the merge
+  Merged --> Active: new commits
+  Delivered --> Active: new commits
   Active --> Abandoned: archived without merging
   Reviewed --> Abandoned: archived without merging
   Abandoned --> Active: restored
@@ -206,12 +209,15 @@ stateDiagram-v2
 
 | Stage     | The branch                                                                                   |
 | --------- | -------------------------------------------------------------------------------------------- |
-| Active    | Is live and has commits `main` lacks                                                         |
-| Reviewed  | Got a review, of any verdict, from someone other than its head's author or pusher            |
+| Active    | Is live and not merged. It may have no commits of its own yet                                |
+| Reviewed  | Got a review, of any verdict, from someone other than its head's author or pusher. A job's review doesn't count |
 | Merged    | Was merged into `main`. Archiving it afterwards changes nothing                              |
 | Delivered | Was merged, and every environment that follows `main` runs a commit that holds the merge     |
 | Abandoned | Was archived without merging                                                                 |
 
+- **A job's review doesn't count,** as it doesn't count toward approvals ([reviews](./reviews.mdx)). A job runs the branch's own code, so a branch could otherwise review itself.
+- **A branch with nothing to merge yet is Active.** Branch status calls it Empty. Someone made it for the issue, so the issue is In progress.
+- **New commits on a merged branch make it Active again.**
 - **Reviewed sticks.** A push after the review keeps the branch Reviewed.
 - **Delivered means healthy.** An environment holds the merge once a delivery of a commit that contains it succeeded and the environment is Healthy. A failed delivery leaves the branch Merged. The next delivery that succeeds delivers it.
 - **A paused environment is waited for. A dry one doesn't count,** since it applies nothing.
@@ -293,7 +299,7 @@ flowchart LR
   holds --> follow["Then the issue follows<br/>its branches again"]
 ```
 
-- **A person always can.** No status is locked.
+- **A person always can.** No status is locked. Duplicate alone asks a question first: which issue it duplicates ([relations](#relations)).
 - **The branches never fight a decision.** Canceled and Duplicate set by a person are decisions. Branches don't undo them.
 - **Any other move by hand is a correction.** It holds until the branches have news ([question 3](#open-questions)).
 
@@ -345,7 +351,7 @@ flowchart LR
 
 - **Columns come from one property:** status by default, or priority, assignee, estimate, label or repository.
 - **Swim-lanes come from another.** A lane is a row across every column.
-- **Dragging a card changes the property.** A card moved to another column takes that column's value. Moved to another lane, it takes the lane's value too. A move between status columns is a person setting the status.
+- **Dragging a card changes the property.** A card moved to another column takes that column's value. A card dropped on Duplicate asks which issue it duplicates. Moved to another lane, it takes the lane's value too. A move between status columns is a person setting the status.
 - **Cards show the subject line and the properties the view picks:** identifier, priority, assignee, estimate, labels, repository, branches with how far each got, the Blocked mark, last change.
 - **Cards follow the view's sort.** Nobody orders them by hand.
 
@@ -383,7 +389,7 @@ flowchart LR
 ### Side panel
 
 - **One issue selected: the issue in full.** Subject line, description, every field, relations, its branches and its activity. Everything edits as on the issue's page. The conversation pane shows its comments.
-- **Several selected: what they share.** The panel shows status, priority, assignee, estimate and labels. A field whose values differ says Mixed. A change goes to every selected issue.
+- **Several selected: what they share.** The panel shows status, priority, assignee, estimate and labels. A field whose values differ says Mixed. Status offers every value but Duplicate. A change goes to every selected issue.
 - **A bulk change is one change per issue.** Each is saved with the version it was read at. The panel says which ones failed and why.
 - **The issue's own page stays,** at `/<org>/issues/ACME-42`.
 
@@ -422,7 +428,7 @@ The three permissions stay. They cover the new parts.
 
 - **A relation shows only issues the viewer reads.** A reader of one repository's issues sees no relation to an issue elsewhere.
 - **A branch shows only to those who read its repository,** as today. An issue's status can still come from a branch its viewer can't see. The activity log then says a branch moved it, and doesn't say which.
-- **Organization issues and hidden repositories also meet in the proposed [organization as one Git repository](https://cobranch.app/kfirs/cobranch/blob/eng-632-organization-repository/docs/cobranch/designs/organization-repository.mdx).** This design doesn't depend on it.
+- **Organization issues and hidden repositories also meet in the proposed design "the organization as one Git repository"** ([ENG-632](https://linear.app/arikkfir/issue/ENG-632), not merged yet). This design doesn't depend on it.
 
 ## APIs
 
@@ -471,7 +477,8 @@ erDiagram
     uuid branch_id
     uuid issue_id "key is now branch and issue"
     text verb "fixes or part-of"
-    text source "name, description or hand"
+    text link_origin "name, description or hand"
+    text verb_origin "text or hand"
     bool unlinked "a person unlinked it"
   }
   branches {
