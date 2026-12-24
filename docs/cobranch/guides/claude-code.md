@@ -206,6 +206,7 @@ Until 2026-12-24 the plugin told Claude of events in two other ways. Both are go
 | --- | --- |
 | No Cobranch tools in a session on a computer | The plugin's server isn't signed in: `/mcp`, then `plugin:cobranch:cobranch`. On another installation, add its server yourself, as [On a computer](#on-a-computer) says |
 | The skills never change | Updates are off for the marketplace: turn them on as [above](#turn-updates-on-first), or run `/plugin marketplace update cobranch` |
+| A new cloud session or thread has an older plugin | claude.ai didn't sync the marketplace by itself: **Customize > Plugins > Add > Manage marketplaces**, and **Check for updates** in the menu beside `cobranch`. claude.ai numbers each copy it syncs (`v21`), and the plugin's **Files** tab then shows a higher number |
 | A skill says the installation is older than it needs | The plugin follows Cobranch's newest code, and your installation runs an older version: upgrade it, or work with the tools it has |
 | No Cobranch tools in a cloud session or a project's thread | No Cobranch connector is connected on your claude.ai account: connect the plugin's, as [On claude.ai](#on-claudeai) says |
 | "You already have a connector with this URL" | A connector at `https://cobranch.app/mcp` is already on your account: remove it first, or cancel and keep it, as [On claude.ai](#on-claudeai) says |
