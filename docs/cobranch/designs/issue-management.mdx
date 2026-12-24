@@ -288,7 +288,7 @@ sequenceDiagram
 | The last branch is unlinked                                   | Stays where it is, for a person to move                                                                                  |
 | A stale branch is archived by the repository's policy         | As any archive: Canceled if it was the last one live                                                                     |
 
-- **Branches move an issue only when something happens:** a stage changes, or a link is added, removed or changes its verb. Nothing recomputes on a timer.
+- **Branches move an issue only when something happens:** a stage changes, or a link is added, removed or changes its verb. Nothing recomputes on a timer, with one exception: the hourly maintenance run applies a delivery that failed to reach its issues ([failure modes](#security-and-failure-modes)).
 - **The activity log says why.** Each automatic move names the branch and what happened to it, and who did that.
 - **A review agent counts as a reviewer.** Where one reviews every push, an issue turns In review moments after its first push.
 
@@ -531,7 +531,7 @@ erDiagram
 
 - **MDX is the new risk.** A description is input from anyone who writes issues. The fixed component set, properties as data, and the frame with no origin and no network keep it from running anything where the session lives.
 - **A filter is input too.** The query takes it as a value. It is never part of the query's text. Its size and depth are capped.
-- **A status can lag a delivery.** If the transaction that records a delivery fails, the status stays Merged. The next delivery, or the hourly maintenance run, sets it right.
+- **A status can lag a delivery.** If the transaction that records a delivery fails, the status stays Merged. The next delivery, or the hourly maintenance run, sets it right. Slice 4 adds that step to maintenance.
 - **A wrong key in a branch name moves the wrong issue.** The activity log names the branch. Unlinking it by hand keeps it unlinked. The issue then follows the branches it has left. If it has none left, its status stays where the branch moved it, and a person moves it back.
 - **A view that a viewer may not fully read shows less, not an error.** A filter never reveals an issue the viewer doesn't read, and counts leave them out.
 
