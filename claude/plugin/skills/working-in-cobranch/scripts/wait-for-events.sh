@@ -40,6 +40,11 @@ case "$repoPath" in
   */*) ;;
   *) usage ;;
 esac
+# No branch would follow every branch of the repository, and Cobranch refuses one it can't hold with a 400.
+case "$branch" in
+  "" | *[[:cntrl:]]*) usage ;;
+esac
+test "$(printf %s "$branch" | wc -c)" -le 255 || usage
 for tool in curl jq; do
   command -v "$tool" >/dev/null || { echo "wait-for-events.sh needs $tool, which isn't installed" >&2; exit 1; }
 done

@@ -146,4 +146,5 @@ A project set up for the coordinator route may still have a scheduled task "Cobr
 
 - **The feed's only guardrail is age.** A cap on its size, with a way to tell a reader it was cut, is [ENG-631](https://linear.app/arikkfir/issue/ENG-631).
 - **An event doesn't say which of a person's sessions caused it,** so a session names its own messages and reviews for the script to skip. An event that named the credential or the client that acted would let Cobranch leave them out.
+- **A tag's delivery has no wait.** The script waits for a branch, and the feed can't filter by a tag, so a session that pushed a tag follows its delivery within the turn. The mod's turn for it went with its other turns ([ENG-645](https://linear.app/arikkfir/issue/ENG-645)).
 - **The band and the pane don't draw in cloud sessions.** When Claude Code draws mods there, the mod needs no change.

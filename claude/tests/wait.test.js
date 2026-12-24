@@ -155,8 +155,8 @@ test("a wait that ends without an event says why, and where to wait from", async
   }
 });
 
-test("a wait refuses what it can't read: a name it doesn't know, a place that is neither a time nor a cursor, no branch", async () => {
-  for (const args of [["acme/website", branch, "--on", "failed pushed"], ["acme/website", branch, "--from", "yesterday"], ["acme/website", branch, "--from", "2026-12-24"], ["acme/website", branch, "--from", "350431.00000000-0000"], ["acme/website"], ["website", branch]]) {
+test("a wait refuses what it can't read: a name it doesn't know, a place that is neither a time nor a cursor, no branch or one Cobranch can't hold", async () => {
+  for (const args of [["acme/website", branch, "--on", "failed pushed"], ["acme/website", branch, "--from", "yesterday"], ["acme/website", branch, "--from", "2026-12-24"], ["acme/website", branch, "--from", "350431.00000000-0000"], ["acme/website"], ["website", branch], ["acme/website", ""], ["acme/website", "a\tb"], ["acme/website", "b".repeat(256)]]) {
     const { code, lines, reads } = await wait(args, []);
     assert.deepEqual({ code, lines, reads: reads.length }, { code: 2, lines: [], reads: 0 }, args.join(" "));
   }
