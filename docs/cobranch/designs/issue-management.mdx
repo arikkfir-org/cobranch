@@ -509,7 +509,7 @@ erDiagram
 - **The status is stored, not computed on read.** The transaction that changes a branch's stage also moves its issues. Lists filter and sort on a plain column.
 - **`status_origin` says who set the status last:** a person or the branches. It is what lets a restored branch reopen an issue its branches canceled, and not one a person canceled.
 - **The new tables carry the organization, row-level security and the audit trigger,** as every table of the organization's data does.
-- **Today's hand unlinks carry over.** Today a branch has one row, and a row with no issue is a hand unlink. Slice 3 turns such a row into an `unlinked` row for the issue the branch's name holds, so the name doesn't link it again. If the name holds no issue, the row goes: nothing would link that branch by name.
+- **Today's hand unlinks carry over.** Today a branch has one row, and a row with no issue is a hand unlink. Slice 3 turns such a row into one `unlinked` row for each issue that the branch's name or description holds, so neither links it again. If they hold no issue, the row goes: nothing would link that branch.
 - **Visitors read what joins issues they read.** A visitor reads a row of `issue_relations` only when they read both of its issues. `issue_views` and `issue_view_pins` are closed to visitors. A visitor gets the built-in views, and saves none.
 
 ## Decisions
