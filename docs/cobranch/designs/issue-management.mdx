@@ -1,0 +1,569 @@
+---
+title: Issue management
+description: Issues follow their branches from the first push to delivery, and the organization works on them in tables and boards.
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Proposed 2026-12-24" variant="caution" />, under discussion. Nothing is built · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+
+Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
+
+## What stays, what changes, what is new
+
+```mermaid
+flowchart LR
+  subgraph stays["Stays as it is"]
+    direction TB
+    s1["The organization owns issues<br/>ACME-42: key and number"]
+    s2["Priority: None, Urgent,<br/>High, Medium, Low"]
+    s3["Labels"]
+    s4["Comments, in threads"]
+    s5["Activity log"]
+    s6["Permissions: issues.read,<br/>issues.write, issues.manage"]
+    s7["A branch's name links it<br/>to the issue it names"]
+  end
+  subgraph changes["Changes"]
+    direction TB
+    c1["Six states become eight statuses:<br/>Done splits into Merged and Delivered,<br/>Duplicate is new"]
+    c2["A branch links to any number<br/>of issues, not one"]
+    c3["Two automatic moves become<br/>a status that follows every branch"]
+    c4["The subject line renders Markdown"]
+    c5["The description may be MDX"]
+    c6["The list page becomes views"]
+  end
+  subgraph new["New"]
+    direction TB
+    n1["Estimate: XS, S, M, L, XL"]
+    n2["Relations between issues"]
+    n3["Link verbs: fixes, part-of"]
+    n4["Links from a branch's description"]
+    n5["Table and board views"]
+    n6["Filters, grouping, sorting"]
+    n7["Saved views"]
+    n8["Side panel and bulk edits"]
+  end
+  stays ~~~ changes ~~~ new
+```
+
+Handing an issue to an agent works today as [issues](./issues.mdx#agents) describes. This design leaves it alone. Its replacement is the last slice and gets a design of its own ([later](#later-an-agent-drives-an-issue)).
+
+## An issue
+
+```mermaid
+flowchart LR
+  org["Organization acme<br/>key ACME"] -->|owns| issue
+  subgraph issue["ACME-42"]
+    direction TB
+    f1["Subject line · Markdown"]
+    f2["Description · Markdown or MDX"]
+    f3["Status · one of eight"]
+    f4["Priority · Estimate"]
+    f5["Assignee · Labels · Repository"]
+  end
+  issue -->|"related to, blocks,<br/>duplicates"| other["Other issues<br/>of the organization"]
+  branches["Branches,<br/>in any repository"] -->|"fixes or part-of"| issue
+  issue --> activity["Activity log"]
+  issue --> comments["Comments, in threads"]
+```
+
+| Field        | Holds                                                                                | Today                          |
+| ------------ | ------------------------------------------------------------------------------------ | ------------------------------ |
+| Subject line | One line of at most 200 characters. Inline Markdown renders: code, bold, italic, strikethrough | Plain text, called the title   |
+| Description  | Markdown, or MDX when it uses a component ([below](#the-description))                | Markdown                       |
+| Status       | One of eight ([below](#statuses))                                                    | Six states, field `state`      |
+| Priority     | None, Urgent, High, Medium or Low                                                    | The same                       |
+| Assignee     | One principal of the organization                                                    | The same                       |
+| Estimate     | None, XS, S, M, L or XL                                                              | New                            |
+| Labels       | Up to 20 of the organization's labels                                                | The same                       |
+| Repository   | Optional: the repository the issue is about                                          | The same                       |
+| Related      | Other issues, and the branches that fix it ([below](#relations))                     | One list of branches           |
+| Activity log | Every change, with who made it and when                                              | The same, with the new events  |
+| Comments     | Threads of Markdown messages                                                         | The same                       |
+
+- **The subject line links nowhere.** A link in it renders as its text. The whole line is already a link in every list.
+- **The API calls the field `status`.** It is `state` today. The rename happens in one step, with no period where both work.
+- **The estimate is a size, not a number.** Sorting orders it XS to XL. Nothing sums it.
+
+### The description
+
+A description is Markdown. It becomes MDX when it uses one of Cobranch's components. The author picks nothing.
+
+```mermaid
+flowchart LR
+  text["The description's text"] --> check{"Does it use one of<br/>Cobranch's components?"}
+  check -- no --> md["Rendered as Markdown,<br/>as today"]
+  check -- yes --> mdx["Rendered as MDX:<br/>Markdown, plus the components"]
+  mdx --> frame["Each component draws in the frame<br/>Mermaid draws in today"]
+```
+
+- **A fixed set of components.** `Aside`, `Badge`, `Card`, `CardGrid`, `Steps`, `Tabs` and `TabItem`, as Starlight has them, and Cobranch's own `Flow` and `Sequence` diagrams. A description pasted from a design page draws the same.
+- **No code runs.** MDX can hold JavaScript. Cobranch's reading of it can't. An `import` line of a known component is accepted and ignored. A component's properties are data: text, numbers, lists and objects. An expression in braces shows as its text. A tag that names no known component shows as its text.
+- **Drawn where Mermaid is drawn.** A component draws in the renderer frame, which runs script, has no origin and reaches no network ([Mermaid diagrams](./mermaid-diagrams.mdx)). The page that holds the session runs none of it.
+- **The editor stays a text box with a preview.** The preview shows what the page will show.
+
+## Statuses
+
+```mermaid
+flowchart TD
+  backlog(["Backlog"]) --> todo(["Todo"])
+  todo -->|"a branch<br/>is pushed"| prog(["In progress"])
+  prog -->|"every branch<br/>has a review"| rev(["In review"])
+  rev -->|"every branch<br/>is merged"| merged(["Merged"])
+  merged -->|"every branch<br/>is delivered"| delivered(["Delivered"])
+  prog -.->|"every branch is<br/>archived unmerged"| canceled(["Canceled"])
+  todo -.->|"a person marks<br/>it a duplicate"| duplicate(["Duplicate"])
+  classDef closed stroke-width:3px
+  class delivered,canceled,duplicate closed
+```
+
+The three statuses with a thick border close an issue. Solid arrows are the usual path. Dashed arrows are the two other ways an issue closes.
+
+| Status      | API value     | Means                                         | Group  | Usually set by |
+| ----------- | ------------- | --------------------------------------------- | ------ | -------------- |
+| Backlog     | `backlog`     | Known, not planned                            | Open   | A person       |
+| Todo        | `todo`        | Planned, not started                          | Open   | A person       |
+| In progress | `in_progress` | A branch works on it                          | Open   | Its branches   |
+| In review   | `in_review`   | Every branch of it has a review               | Open   | Its branches   |
+| Merged      | `merged`      | Its work is in `main` and waits for delivery  | Open   | Its branches   |
+| Delivered   | `delivered`   | Its work runs where `main` is delivered       | Closed | Its branches   |
+| Canceled    | `canceled`    | It won't be done                              | Closed | Either         |
+| Duplicate   | `duplicate`   | Another issue covers it                       | Closed | A person       |
+
+- **A person may set any status at any time.** An issue with no branch, such as a task done by hand, is closed by setting Delivered.
+- **Merged is still open.** The work has not reached anyone yet, and its delivery can fail. Lists of open issues show it.
+- **Every Done issue becomes Delivered** when this ships. Done meant finished, and Delivered is the finished status.
+
+## Relations
+
+```mermaid
+flowchart LR
+  a["ACME-42"] -- "related to" --- b["ACME-17"]
+  a -- "blocks" --> c["ACME-50<br/>shows: blocked by ACME-42"]
+  d["ACME-61<br/>status: Duplicate"] -- "duplicates" --> a
+  br1["api: acme-42-login<br/>fixes"] -- "fixed by" --> a
+  br2["web: acme-42-form<br/>part-of"] -- "fixed by" --> a
+```
+
+| Relation      | The other issue shows | What it does                                                        |
+| ------------- | --------------------- | ------------------------------------------------------------------- |
+| Related to    | Related to            | Nothing. It is a pointer                                            |
+| Blocks        | Blocked by            | The blocked issue shows a Blocked mark while the blocker is open    |
+| Duplicates    | Duplicated by         | The issue's status becomes Duplicate                                |
+| Fixed by      | Fixes, or Part of     | A branch. It drives the status ([below](#branches-drive-the-status)) |
+
+- **One row, two names.** A relation is stored once. Each side shows it under its own name.
+- **Inside one organization.** Both issues belong to it. An issue never relates to itself.
+- **Duplicate and its relation go together.** Marking an issue a duplicate asks which issue it duplicates. Setting the status to Duplicate without one is refused. Removing the relation moves the issue to Backlog.
+- **A duplicate points at the original.** An issue duplicates one issue. Pointing at an issue that is itself a duplicate is refused, and the refusal names the original.
+- **Blocked changes no status.** It is a mark, a filter and a card property.
+- **"Fixed by" lists every branch,** whether the branch says `fixes` or `part-of`. Each row shows the branch's verb, its repository and how far it got.
+- **Sub-issues are not part of this design.**
+
+## Branches link to issues
+
+A branch says which issues it works on, and how: it `fixes` an issue, or it is `part-of` one.
+
+```mermaid
+flowchart TD
+  name["The branch's name<br/>acme-42-login"] --> n1["Links ACME-42 as fixes"]
+  desc["The branch's description"] --> d0{"What stands before<br/>the issue's key?"}
+  d0 -- "Fixes, Closes, Resolves" --> d1["Links it as fixes"]
+  d0 -- "Part of, Contributes to, Refs" --> d2["Links it as part-of"]
+  d0 -- "anything else" --> d1
+  hand["A person, on the branch's<br/>or the issue's page"] --> h1["Links, unlinks,<br/>or changes the verb"]
+  n1 --> link[("Links of the branch:<br/>one per issue, each with a verb")]
+  d1 --> link
+  d2 --> link
+  h1 --> link
+```
+
+- **A branch links to any number of issues.** Today it links to one. An issue still has any number of branches, in any of the organization's repositories.
+- **The name links one issue, as `fixes`.** The first key in the name wins, as today.
+- **The description links every key it holds.** The word before a key picks the verb. A key with no such word links as `fixes`. A key inside code doesn't link.
+- **The description beats the name on the verb.** Branch `acme-42-login` whose description says `Part of ACME-42` is part-of.
+- **Links follow the text.** A key removed from the description unlinks, unless the name still holds it.
+- **A person's choice stands.** A link, an unlink or a verb set by hand is never undone by the name or the description.
+- **The text is read when it changes.** The push worker reads the name, as today. Saving a description reads the description. A new issue links the live branches that already name it.
+- **`main` and the merge queue's own branches never link.**
+
+## Branches drive the status
+
+### How far one branch got
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Active: pushed
+  Active --> Reviewed: its first review
+  Reviewed --> Merged: merged into main
+  Active --> Merged: merged into main
+  Merged --> Delivered: every environment of main holds the merge
+  Active --> Abandoned: archived without merging
+  Reviewed --> Abandoned: archived without merging
+  Abandoned --> Active: restored
+```
+
+| Stage     | The branch                                                                                   |
+| --------- | -------------------------------------------------------------------------------------------- |
+| Active    | Is live and has commits `main` lacks                                                         |
+| Reviewed  | Got a review, of any verdict, from someone other than its head's author or pusher            |
+| Merged    | Was merged into `main`. Archiving it afterwards changes nothing                              |
+| Delivered | Was merged, and every environment that follows `main` runs a commit that holds the merge     |
+| Abandoned | Was archived without merging                                                                 |
+
+- **Reviewed sticks.** A push after the review keeps the branch Reviewed.
+- **Delivered means healthy.** An environment holds the merge once a delivery of a commit that contains it succeeded and the environment is Healthy. A failed delivery leaves the branch Merged. The next delivery that succeeds delivers it.
+- **A paused environment is waited for. A dry one doesn't count,** since it applies nothing.
+- **No environment follows `main`: delivered at the merge.** The repository delivers nothing, so nothing is left to wait for ([question 1](#open-questions)).
+- **Environments of tags don't count** ([question 4](#open-questions)).
+
+### How an issue follows its branches
+
+The issue is as far as its least advanced branch.
+
+```mermaid
+flowchart TD
+  start(["A linked branch changes stage,<br/>or a link changes"]) --> sticky{"Did a person set<br/>Canceled or Duplicate?"}
+  sticky -- yes --> keep["The status stays"]
+  sticky -- no --> none{"Any branch linked?"}
+  none -- no --> keep
+  none -- yes --> allgone{"Is every branch<br/>Abandoned?"}
+  allgone -- yes --> canceled["Canceled"]
+  allgone -- no --> rest["Leave the Abandoned ones out.<br/>Take the least advanced of the rest"]
+  rest --> least{"Least advanced<br/>branch"}
+  least -- Active --> prog["In progress"]
+  least -- Reviewed --> rev["In review"]
+  least -- "Merged or Delivered" --> fixes{"Is one of them<br/>a fixes branch?"}
+  fixes -- no --> prog
+  fixes -- yes --> which{"All Delivered?"}
+  which -- no --> merged["Merged"]
+  which -- yes --> delivered["Delivered"]
+```
+
+```mermaid
+sequenceDiagram
+  participant Dev as Developer
+  participant Git as Git server
+  participant Rev as Reviewer
+  participant Q as Merge queue
+  participant D as Delivery
+  participant I as Issue ACME-42
+  Note over I: Todo
+  Dev->>Git: push acme-42-login
+  Git->>I: linked as fixes · Active
+  Note over I: In progress
+  Rev->>Git: review, any verdict
+  Git->>I: Reviewed
+  Note over I: In review
+  Q->>Git: merge into main
+  Git->>I: Merged
+  Note over I: Merged
+  D->>I: every environment of main is Healthy at the merge
+  Note over I: Delivered
+```
+
+| Case                                                           | The issue                                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| One branch                                                     | Follows it: In progress, In review, Merged, Delivered                     |
+| One branch merged, one still Active                            | In progress                                                               |
+| One branch merged, one Reviewed                                | In review                                                                 |
+| One branch Delivered, one Merged                               | Merged                                                                    |
+| One branch merged, one archived unmerged                       | Merged. The archived one was a dropped attempt                            |
+| Every branch archived unmerged                                 | Canceled                                                                  |
+| A branch of a Canceled issue is restored, or a new one pushed  | In progress, if its branches canceled it. Stays, if a person canceled it  |
+| Only part-of branches, all merged                              | In progress. More work is still to come ([question 2](#open-questions))   |
+| A fixes branch and a part-of branch, both merged               | Merged                                                                    |
+| A merged branch gets new commits                               | In progress. The branch is Active again                                   |
+| A new branch names a Delivered issue                           | In progress. It is follow-up work                                         |
+| The last branch is unlinked                                    | Stays where it is, for a person to move                                   |
+| A stale branch is archived by the repository's policy          | As any archive: Canceled if it was the last one live                      |
+
+- **Branches move an issue only when something happens:** a stage changes, or a link is added, removed or changes its verb. Nothing recomputes on a timer.
+- **The activity log says why.** Each automatic move names the branch and what happened to it, and who did that.
+- **A review agent counts as a reviewer.** Where one reviews every push, an issue turns In review moments after its first push.
+
+### A person and the branches
+
+```mermaid
+flowchart LR
+  person["A person sets a status"] --> kind{"Which one?"}
+  kind -- "Canceled or Duplicate" --> final["It stays, whatever the branches do.<br/>Only a person reopens it"]
+  kind -- "any other" --> holds["It holds until a branch<br/>next changes stage"]
+  holds --> follow["Then the issue follows<br/>its branches again"]
+```
+
+- **A person always can.** No status is locked.
+- **The branches never fight a decision.** Canceled and Duplicate set by a person are decisions. Branches don't undo them.
+- **Any other move by hand is a correction.** It holds until the branches have news ([question 3](#open-questions)).
+
+## Views
+
+The Issues page becomes a set of views. A view is a saved way to look at the organization's issues.
+
+```mermaid
+flowchart LR
+  subgraph view["A view"]
+    direction TB
+    v1["Layout: table or board"]
+    v2["Filter"]
+    v3["Group by, and group within"]
+    v4["Sort: up to three levels"]
+    v5["Properties shown"]
+  end
+  view --> table["Table<br/>groups as separate grids,<br/>or as one tree"]
+  view --> board["Board<br/>columns by one property,<br/>swim-lanes by another"]
+  table --> panel["Side panel:<br/>the selected issue or issues"]
+  board --> panel
+```
+
+### The page
+
+```mermaid
+flowchart LR
+  subgraph page["Issues"]
+    direction TB
+    bar["View bar: the view's name · Table or Board · Filter · Group · Sort · Properties · Save"]
+    subgraph body["Below the bar"]
+      direction LR
+      grid["The table or the board.<br/>Rows and cards can be selected"] ~~~ side["Side panel:<br/>one issue in full,<br/>or the fields several share"]
+    end
+  end
+  page ~~~ pane["Conversation pane:<br/>the selected issue's comments"]
+```
+
+### Table
+
+- **A grid.** Columns are properties. People show, hide, reorder and resize them. The identifier and the subject line stay first.
+- **Cells edit in place.** A click on status, priority, assignee, estimate or labels opens its menu. The change saves at once.
+- **Groups, drawn two ways.** As separate grids, each group has its own header and its own grid. As a tree, one grid holds every group as a row that opens and closes, with the second grouping nested under the first.
+- **Group headers count their issues.** Empty groups can be shown or hidden.
+- **Long lists load as they scroll.**
+- **Rows are selected** by a click, with Shift for a range and ⌘ or Ctrl for one more. The arrow keys move. Enter opens the issue's page.
+
+### Board
+
+- **Columns come from one property:** status by default, or priority, assignee, estimate, label or repository.
+- **Swim-lanes come from another.** A lane is a row across every column.
+- **Dragging a card changes the property.** A card moved to another column takes that column's value. Moved to another lane, it takes the lane's value too. A move between status columns is a person setting the status.
+- **Cards show the subject line and the properties the view picks:** identifier, priority, assignee, estimate, labels, repository, branches with how far each got, the Blocked mark, last change.
+- **Cards follow the view's sort.** Nobody orders them by hand.
+
+### Filters, grouping and sorting
+
+| Part     | What it can do                                                                                                                                       |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Filter   | Conditions on any property, joined by "all of" or "any of", one level deep                                                                           |
+| Property | Status, priority, estimate, assignee, creator, labels, repository, relations, branches, created, updated, closed, and text in the subject or description |
+| Operator | Is, is not, any of, none of, is set, is not set, before, after, contains                                                                             |
+| "Me"     | An assignee or creator filter can say "me". A shared view then shows each viewer their own issues                                                    |
+| Group    | By status, priority, estimate, assignee, label, repository or creator. Two levels                                                                    |
+| Sort     | Up to three properties, each ascending or descending. Status sorts in workflow order, priority and estimate by size                                  |
+
+An issue with several labels shows in each of its label groups.
+
+### Saved views
+
+```mermaid
+flowchart LR
+  builtin["Built-in views:<br/>All issues · Board · My issues"] --> change["Someone changes the filter,<br/>the grouping, the sort or the columns"]
+  saved["A saved view"] --> change
+  change --> url["The change lives in the address.<br/>The link can be shared as it is"]
+  url --> save{"Save?"}
+  save -- "Save" --> saved
+  save -- "Save as new" --> newview["A new view:<br/>mine, or shared with the organization"]
+  save -- "Reset" --> back["Back to the view as saved"]
+```
+
+- **A view is personal or shared.** A personal view is its owner's alone. A shared view is the organization's.
+- **Each view has an address,** `/<org>/issues/views/<view>`. The selected issue is part of the address, so a link opens with the side panel showing it.
+- **People pin views.** Pinned views show under Issues in the sidebar.
+- **A repository's Issues tab shows the same views,** with the repository fixed in the filter.
+
+### Side panel
+
+- **One issue selected: the issue in full.** Subject line, description, every field, relations, its branches and its activity. Everything edits as on the issue's page. The conversation pane shows its comments.
+- **Several selected: what they share.** The panel shows status, priority, assignee, estimate and labels. A field whose values differ says Mixed. A change goes to every selected issue.
+- **A bulk change is one change per issue.** Each is saved with the version it was read at. The panel says which ones failed and why.
+- **The issue's own page stays,** at `/<org>/issues/ACME-42`.
+
+### Live updates
+
+```mermaid
+sequenceDiagram
+  participant V as View in the Console
+  participant API as API server
+  participant PG as PostgreSQL
+  V->>API: the view's groups, and the pages it shows
+  API-->>V: each answer with its ETag
+  V->>API: each again, waiting on its ETag
+  Note over PG: elsewhere: a push, a review, a merge, a delivery, or another member's edit
+  PG-->>API: NOTIFY: an issue of the organization changed
+  API->>PG: read the view again
+  API-->>V: the answers that changed
+  V->>V: change only the rows and cards that differ
+```
+
+- **The mechanism is the one every live page uses** ([live pages](./console.mdx#live-pages)). A read waits on its ETag and answers once the answer differs.
+- **Only what changed is redrawn.** Other pages draw themselves again whole. A table or a board keeps its rows and cards, and changes the ones whose issue changed. The selection, the scroll, an open menu and a drag in progress survive.
+- **A row that leaves the filter goes. A card that changes status moves** to its new column.
+- **The viewer's own change shows at once.** If the save is refused because someone changed the issue first, the row goes back and shows the newer values.
+- **The server answers a view.** It filters, groups and sorts. The Console holds only what it shows, so a view of ten thousand issues opens as fast as one of ten.
+
+## Who may do what
+
+The three permissions stay. They cover the new parts.
+
+| Permission      | Gains                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------- |
+| `issues.read`   | Reads relations and views. Saves, changes and pins personal views                                   |
+| `issues.write`  | Sets the estimate, adds and removes relations, sets a link's verb. Creates shared views and changes its own |
+| `issues.manage` | Changes and deletes anyone's shared view                                                            |
+
+- **A relation shows only issues the viewer reads.** A reader of one repository's issues sees no relation to an issue elsewhere.
+- **A branch shows only to those who read its repository,** as today. An issue's status can still come from a branch its viewer can't see. The activity log then says a branch moved it, and doesn't say which.
+- **Organization issues and hidden repositories also meet in the proposed [organization as one Git repository](https://cobranch.app/kfirs/cobranch/blob/eng-632-organization-repository/docs/cobranch/designs/organization-repository.mdx).** This design doesn't depend on it.
+
+## APIs
+
+REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, as for every part of Cobranch.
+
+| Operation                             | REST                                                                 | MCP tool                                         |
+| ------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------ |
+| Read and change an issue              | `GET`, `PATCH /issues/{number}`: `status`, `estimate`, `statusOrigin` | `get_issue`, `update_issue`                      |
+| An issue's relations                  | `GET /issues/{number}/relations`                                     | `list_issue_relations`                           |
+| Add or remove a relation              | `PUT`, `DELETE /issues/{number}/relations/{kind}/{other}`            | `add_issue_relation`, `remove_issue_relation`    |
+| A branch's issues                     | `GET /repos/{repo}/branches/{branch}/issues`                         | `list_branch_issues`                             |
+| Link, set the verb, unlink            | `PUT`, `DELETE /repos/{repo}/branches/{branch}/issues/{number}`      | `link_branch_issue`, `unlink_branch_issue`       |
+| An issue's branches, each with its verb and stage | `GET /issues/{number}/branches`                          | `list_issue_branches`                            |
+| The issues a view or a filter matches | `GET /issues?view=` or `?filter=&sort=&group=`                       | `list_issues`                                    |
+| A view's groups and their counts      | `GET /issues/groups?view=` or `?filter=&groupBy=`                    | `list_issue_groups`                              |
+| Views                                 | `GET`, `POST /issue-views`, `GET`, `PATCH`, `DELETE /issue-views/{id}` | `list_issue_views` and one tool per operation  |
+| Pin a view                            | `PUT`, `DELETE /issue-views/{id}/pin`                                | `pin_issue_view`, `unpin_issue_view`             |
+
+- **A filter is data:** a JSON object of conditions. The Console, an agent and a script write the same filter.
+- **Events and webhooks.** `issue.changed` carries the status and what set it. `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
+- **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
+
+## Data model
+
+```mermaid
+erDiagram
+  issues ||--o{ issue_relations : "from"
+  issues ||--o{ issue_relations : "to"
+  issues ||--o{ branch_issues : "fixed by"
+  branches ||--o{ branch_issues : "works on"
+  organizations ||--o{ issue_views : "owns"
+  issue_views ||--o{ issue_view_pins : "pinned by"
+  issues {
+    text status "eight values, was state"
+    text status_origin "hand or branches"
+    text estimate "xs to xl, or none"
+    text title "the subject line"
+    text description "Markdown or MDX"
+  }
+  issue_relations {
+    uuid from_issue_id
+    uuid to_issue_id
+    text kind "related, blocks or duplicates"
+  }
+  branch_issues {
+    uuid branch_id
+    uuid issue_id "key is now branch and issue"
+    text verb "fixes or part-of"
+    text source "name, description or hand"
+    bool unlinked "a person unlinked it"
+  }
+  branches {
+    timestamptz reviewed_at "its first review"
+    timestamptz delivered_at "main's environments hold its merge"
+  }
+  issue_views {
+    uuid owner_id
+    bool shared
+    text name
+    jsonb definition "layout, filter, groups, sort, properties"
+    bigint version
+  }
+  issue_view_pins {
+    uuid principal_id
+    uuid view_id
+  }
+```
+
+- **The stage lives on the branch.** `reviewed_at` and `delivered_at` are facts about the branch. The merge and the archive are there already.
+- **The status is stored, not computed on read.** The transaction that changes a branch's stage also moves its issues. Lists filter and sort on a plain column.
+- **`status_origin` says who set the status last:** a person or the branches. It is what lets a restored branch reopen an issue its branches canceled, and not one a person canceled.
+- **The new tables carry the organization, row-level security and the audit trigger,** as every table of the organization's data does.
+
+## Decisions
+
+| Decision                                                                 | Why                                                                                                             | Rejected                                                                                     |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| The issue is as far as its least advanced branch                         | One rule answers every mix of branches                                                                          | A rule per status. The mixes would need a rule each                                          |
+| Abandoned branches are left out unless all are                           | A dropped attempt shouldn't hold back work that landed another way                                              | Counting them. One archived branch would pin the issue to In progress                        |
+| Only a `fixes` branch takes an issue to Merged                           | It is what part-of means: more is to come                                                                       | Verbs that only label. Then they would change nothing                                        |
+| A hand-set status holds until the branches have news                     | A person can correct the status, and the automation keeps working after                                         | Locking the status after a hand move. The issue would then go stale                          |
+| Canceled and Duplicate by hand are final                                 | They are decisions. A stray push must not undo one                                                              |                                                                                              |
+| Merged is open, Delivered is closed                                      | Merged work can still fail to deliver                                                                           | Closing at merge. A failed delivery would hide in the closed list                            |
+| The description is MDX only through a fixed set of components            | Real MDX runs code. A description is written by anyone who can write issues                                     | Running MDX as written                                                                       |
+| The server answers views                                                 | Views stay fast as issues grow, and agents get the same answers                                                 | Loading every issue into the browser. Fast for a few hundred, and not beyond                 |
+| A filter is evaluated by one fixed query that takes the filter as data   | SQL stays in `.sql` files, generated. No query text is built in Go                                              | Building SQL from the filter in Go                                                           |
+| Tables and boards change rows in place                                   | A whole redraw would drop the selection, a drag or an open menu                                                 | Drawing the page again, as other pages do                                                    |
+| Board cards follow the sort                                              | The ask is multi-level sorting. Hand ordering needs a rank on every issue, in every view                        | Dragging cards into an order                                                                 |
+| A bulk change is one change per issue                                    | Each issue keeps its own version check, and no new API is needed                                                | A bulk endpoint                                                                              |
+| The field is called `status`                                             | It is the word people use for it                                                                                | Keeping `state`                                                                              |
+| Assigning an agent stays as built until its own design                   | It works, and its replacement needs deep design                                                                 | Removing it now                                                                              |
+
+## Security and failure modes
+
+- **MDX is the new risk.** A description is input from anyone who writes issues. The fixed component set, properties as data, and the frame with no origin and no network keep it from running anything where the session lives.
+- **A filter is input too.** The query takes it as a value. It is never part of the query's text. Its size and depth are capped.
+- **A status can lag a delivery.** If the transaction that records a delivery fails, the status stays Merged. The next delivery, or the hourly maintenance run, sets it right.
+- **A wrong key in a branch name moves the wrong issue.** The activity log names the branch. Unlinking it by hand puts the status back by the same rule and stays unlinked.
+- **A view that a viewer may not fully read shows less, not an error.** A filter never reveals an issue the viewer doesn't read, and counts leave them out.
+
+## Slices
+
+```mermaid
+flowchart LR
+  s1["1. Fields and statuses<br/>eight statuses, estimate,<br/>Markdown subject line"] --> s2["2. Relations<br/>related, blocks, duplicates"]
+  s1 --> s3["3. Links with verbs<br/>many issues a branch,<br/>links from descriptions"]
+  s3 --> s4["4. Branches drive the status<br/>reviewed, merged,<br/>delivered, archived"]
+  s1 --> s5["5. MDX descriptions"]
+  s1 --> s6["6. Views in the API<br/>filter, group, sort, saved views"]
+  s6 --> s7["7. Table view, live"]
+  s7 --> s8["8. Board view, live"]
+  s7 --> s9["9. Side panel<br/>and bulk changes"]
+  s4 --> s10["10. An agent drives an issue<br/>its own design first"]
+  s9 --> s10
+```
+
+- **Each slice ships on its own** and leaves `main` working. Slice 1 renames `state` and moves Done to Delivered in one step.
+- **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first.
+- **One Linear project holds the slices,** one issue each, created once this design is agreed.
+
+## Later: an agent drives an issue
+
+Not designed here. It is the last slice, and it gets a page of its own. That page has to answer at least:
+
+- What "done" means for the agent: a merged branch, a delivered one, or a person's yes.
+- How it plans, and who agrees the plan before it writes code.
+- How it works across several repositories and several branches of one issue.
+- When it stops and asks, and whom.
+- What it may spend, and what happens when the money runs out.
+- How people watch it, steer it and take over.
+- What happens to today's [hand-over to an agent](./issues.mdx#agents).
+
+## Open questions
+
+Each has a proposed answer, which the design above already uses.
+
+1. **A repository with no delivery: when is its branch delivered?** Proposed: at the merge. Otherwise an issue with a branch in such a repository could never reach Delivered. The other answer is that it stays Merged for good.
+2. **Can part-of branches alone finish an issue?** Proposed: no. The issue stays In progress until a `fixes` branch merges, or a person closes it.
+3. **Does a status set by hand hold?** Proposed: until a linked branch next changes stage. Canceled and Duplicate hold for good.
+4. **Do environments of tags count for Delivered?** Proposed: no. Delivered means every environment that follows `main`. An organization that ships production by tag would see Delivered when staging has the work.
+5. **Which components may a description use?** Proposed: `Aside`, `Badge`, `Card`, `CardGrid`, `Steps`, `Tabs`, `TabItem`, `Flow` and `Sequence`.
+6. **Who may create a shared view?** Proposed: anyone who writes issues. The other answer is only those who manage them.
+
+Cobranch is a Kfirs project, created by Arik Kfir.
