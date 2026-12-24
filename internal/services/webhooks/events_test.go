@@ -205,6 +205,25 @@ func TestReadEventsSince(t *testing.T) {
 	})
 }
 
+func TestReadEventsSinceSlack(t *testing.T) {
+	runManageCases(t, []manageCase{
+		{name: "one recorded within the slack before the time too, none recorded before the slack", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			r := f.withRecent()
+			page, err := f.service.Events(ctx, f.olivia, f.acme, uuid.Nil,
+				webhooks.EventQuery{Kinds: allKinds, Since: r.run.RecordedAt.Add(webhooks.SinceSlack - time.Second)})
+			if err == nil && !sameIDs(eventIDs(t, page.Events), r.run) {
+				t.Errorf("within the slack = %+v", page)
+			}
+			page, err = f.service.Events(ctx, f.olivia, f.acme, uuid.Nil,
+				webhooks.EventQuery{Kinds: allKinds, Since: r.run.RecordedAt.Add(webhooks.SinceSlack + time.Second)})
+			if err == nil && len(page.Events) != 0 {
+				t.Errorf("before the slack = %+v", page)
+			}
+			return passed(err)
+		}},
+	})
+}
+
 func TestReadEventsSinceBounds(t *testing.T) {
 	runManageCases(t, []manageCase{
 		{name: "a repository's branch's since the time", run: func(ctx context.Context, t *testing.T, f *fixture) error {
