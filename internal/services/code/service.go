@@ -28,6 +28,8 @@ type Store interface {
 	Branches(ctx context.Context, repoID uuid.UUID) ([]Branch, error)
 	// Branch finds one of the repository's live branches by name, with its head commit, or repos.ErrNotFound.
 	Branch(ctx context.Context, repoID uuid.UUID, name string) (Branch, error)
+	// NumberedBranch finds the repository's branch of a number, live or archived, or repos.ErrNotFound.
+	NumberedBranch(ctx context.Context, repoID uuid.UUID, number int) (NumberedBranch, error)
 	// ArchivedBranchNamed finds the repository's branch of name archived last, with its head commit, or
 	// repos.ErrNotFound when no branch of that name was archived, or one is live.
 	ArchivedBranchNamed(ctx context.Context, repoID uuid.UUID, name string) (ArchivedBranch, error)

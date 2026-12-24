@@ -177,7 +177,7 @@ func organizationAndCodeReads() []leak {
 		read   func(string) leak
 	}{{websitePath, "a", read}, {handbookPath, "c", hidden}, {ledgerPath, "d", hidden}} {
 		sha := stacktest.SHA(at.letter)
-		for _, path := range []string{"/branches", "/branches/main", "/commits", "/commits/" + sha, "/commits/" + sha + "/annotations",
+		for _, path := range []string{"/branches", "/branches/main", "/branch-numbers/1", "/commits", "/commits/" + sha, "/commits/" + sha + "/annotations",
 			"/commits/" + sha + "/reviews", "/commits/" + sha + "/diff", "/tags", "/tree?ref=main", "/tree/commits?ref=main",
 			"/paths?ref=main", "/blob?ref=main&path=README.md", "/raw?ref=main&path=README.md", "/blame?ref=main&path=README.md",
 			"/markdown-diff?head=main&path=README.md"} {

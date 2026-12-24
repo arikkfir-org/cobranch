@@ -100,6 +100,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `merge_branch` | Merges a branch into `main` past its merge queue, with `skipQueue` and `repo.bypass`; without them it answers `merge.queue_required` |
 | `get_auto_merge`, `enable_auto_merge`, `disable_auto_merge` | A branch's auto-merge while it is on (while it is off, `get_branch`'s `autoMergeEnded` says why); turns it on, which adds the branch to `main`'s merge queue once it is Ready, the way every branch merges; turns it off |
 | `delete_branch`, `restore_branch` | Deletes a branch's ref, which archives it; brings an archived branch back |
+| `find_branch_by_number` | The branch of a number, live or archived, as in `kfirs/website#412`: its name and its ID |
 | `list_archived_branches`, `get_archived_branch` | A repository's archived branches; one of them, by its ID |
 | `get_archived_branch_diff`, `count_archived_branch_changes` | An archived branch's change as it was when archived; its counts |
 | `delete_archived_branch` | Deletes an archived branch for good |

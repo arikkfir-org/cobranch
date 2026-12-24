@@ -105,6 +105,23 @@ func (c *API) ArchivedBranch(ctx context.Context, org, repo string, id uuid.UUID
 	return archivedBranch(*resp.JSON200), nil
 }
 
+// NumberedBranch reads the repository's branch of a number, live or archived, with its issue; harness.ErrNotFound for
+// none (harness.Cobranch).
+func (c *API) NumberedBranch(ctx context.Context, org, repo string, number int32) (harness.Branch, error) {
+	what := "finding branch #" + strconv.Itoa(int(number))
+	resp, err := c.api.GetNumberedBranchWithResponse(ctx, org, repo, number)
+	if err != nil {
+		return harness.Branch{}, fmt.Errorf("%s: %w", what, err)
+	}
+	if resp.JSON200 == nil {
+		return harness.Branch{}, harnessNotFound(refused(what, resp.StatusCode(), resp.Body), resp.StatusCode())
+	}
+	if resp.JSON200.Archived {
+		return c.ArchivedBranch(ctx, org, repo, resp.JSON200.Id)
+	}
+	return c.Branch(ctx, org, repo, resp.JSON200.Name)
+}
+
 // Commit reads one of the repository's commits by its full name, with its first push and its branch;
 // harness.ErrNotFound for none (harness.Cobranch).
 func (c *API) Commit(ctx context.Context, org, repo, sha string) (harness.Commit, error) {
@@ -198,7 +215,7 @@ func harnessNotFound(err error, status int) error {
 
 // liveBranch is b as the harness reads it.
 func liveBranch(b Branch) harness.Branch {
-	out := harness.Branch{ID: b.Id, Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, Ahead: b.Ahead, Behind: b.Behind,
+	out := harness.Branch{ID: b.Id, Number: int(b.Number), Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, Ahead: b.Ahead, Behind: b.Behind,
 		Merge: branchMerge(b.Merge), Issue: branchIssue(b.Issue)}
 	if b.Commit != nil {
 		out.Commit = commit(*b.Commit)
@@ -215,7 +232,7 @@ func liveBranch(b Branch) harness.Branch {
 
 // archivedBranch is b as the harness reads it.
 func archivedBranch(b ArchivedBranch) harness.Branch {
-	out := harness.Branch{ID: b.Id, Name: b.Name, Archived: true, Head: b.Head, CreatedAt: b.CreatedAt, ArchivedAt: b.ArchivedAt,
+	out := harness.Branch{ID: b.Id, Number: int(b.Number), Name: b.Name, Archived: true, Head: b.Head, CreatedAt: b.CreatedAt, ArchivedAt: b.ArchivedAt,
 		ArchivedBy: principal(b.ArchivedBy), Cause: string(b.Cause), Base: deref(b.Base, ""), Ahead: b.AheadCount, Merged: b.Merged,
 		Merge: branchMerge(b.Merge), Issue: branchIssue(b.Issue)}
 	if b.Commit != nil {

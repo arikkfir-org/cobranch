@@ -65,6 +65,8 @@ var branchTools = []Tool{
 		Description: "Turns a branch's auto-merge off, whoever holds it; takes repo.merge. ifMatch is its etag, or * for whichever is on."},
 	{Name: "delete_branch", Operation: "archiveBranch",
 		Description: "Deletes a live branch's ref, as git push --delete does, which archives it: its record, conversation and reviews stay, and restore_branch brings it back. ifMatch is the head you saw, or the etag get_branch answered."},
+	{Name: "find_branch_by_number", Operation: "getNumberedBranch",
+		Description: "The branch of a number, live or archived, as in acme/website#412: its name, its ID and whether it is archived. A branch keeps its number for good, whatever its name becomes. Read a live one with get_branch, by its name, and an archived one with get_archived_branch, by its ID."},
 	{Name: "list_archived_branches", Operation: "listArchivedBranches",
 		Description: "A page of a repository's archived branches, those whose ref was deleted, the latest first, each by the ID that names it for good; filter by name, person, issue or whether it merged."},
 	{Name: "get_archived_branch", Operation: "getArchivedBranch",

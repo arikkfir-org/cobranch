@@ -135,9 +135,26 @@ func deletedBranch(b code.ArchivedBranch) DeletedBranch {
 	return out
 }
 
+// GetNumberedBranch finds one of the repository's branches by its number, live or archived.
+func (a api) GetNumberedBranch(ctx context.Context, req GetNumberedBranchRequestObject) (GetNumberedBranchResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, err := a.codeRepo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	b, err := a.code.NumberedBranch(ctx, v, repo.ID, int(req.Number))
+	if err != nil {
+		return nil, fail(err, "branch")
+	}
+	return GetNumberedBranch200JSONResponse{Number: req.Number, Id: b.ID, Name: b.Name, Archived: b.Archived}, nil
+}
+
 // archivedBranch is b as the API shows it.
 func archivedBranch(b code.ArchivedBranch) ArchivedBranch {
-	out := ArchivedBranch{Id: b.ID, Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt.UTC(), ArchivedAt: b.ArchivedAt.UTC(),
+	out := ArchivedBranch{Id: b.ID, Number: int32(b.Number), Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt.UTC(), ArchivedAt: b.ArchivedAt.UTC(),
 		ArchivedBy: principal(b.ArchivedBy), Cause: ArchiveCause(b.Cause), AheadCount: b.Ahead, Merged: b.Merged()}
 	if b.Base != "" {
 		out.Base = &b.Base

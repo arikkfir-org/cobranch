@@ -4,7 +4,7 @@
 -- when /cobranch.yaml names it, and the jobs its head's file lets members start by hand. The latest review task of each
 -- agent reviewing its head is ReviewTasksAt's, which a visitor doesn't read.
 -- name: LiveBranches :many
-SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
+SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
@@ -16,7 +16,7 @@ WHERE b.repo_id = $1 AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobr
 ORDER BY b.name;
 
 -- name: LiveBranch :one
-SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
+SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
@@ -30,7 +30,7 @@ WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL AND NOT starts_wi
 -- Blocked, Ready or Processing as requests to merge into main, each as LiveBranches reads it, with its repository's
 -- slug: what may need someone across an organization.
 -- name: OpenBranchesIn :many
-SELECT b.repo_id, rp.slug AS repo_slug, b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
+SELECT b.repo_id, rp.slug AS repo_slug, b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
@@ -47,7 +47,7 @@ LIMIT @lim;
 -- ArchivedBranchNamed reads the repository's branch of a name archived last, with the display names of the principals
 -- who merged and archived it; none while a branch of that name is live.
 -- name: ArchivedBranchNamed :one
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
+SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
     b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b
@@ -60,7 +60,7 @@ LIMIT 1;
 
 -- ArchivedBranch reads one of the repository's archived branches by its ID, as ArchivedBranchNamed reads one.
 -- name: ArchivedBranch :one
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
+SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
     b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b
@@ -68,13 +68,20 @@ LEFT JOIN principals d ON d.id = b.archived_by
 LEFT JOIN principals m ON m.id = b.merged_by
 WHERE b.repo_id = @repo_id AND b.id = @id AND b.archived_at IS NOT NULL;
 
+-- NumberedBranch finds the repository's branch of a number, live or archived: its ID, its name and whether it is
+-- archived, which say how the rest of it is read.
+-- name: NumberedBranch :one
+SELECT b.id, b.name, (b.archived_at IS NOT NULL)::boolean AS archived
+FROM branches b
+WHERE b.repo_id = @repo_id AND b.number = @number::integer;
+
 -- ArchivedBranches lists at most @lim of the repository's archived branches, latest archived first, before the one
 -- archived at @before_at with ID @before_id when @before_at is set, each as ArchivedBranchNamed reads one. It keeps
 -- those whose name holds @name_part, ignoring case; that @person_id archived, merged or wrote the head commit of; that
 -- work on the organization's issue numbered @issue_number; that merged at their head, or didn't, for @merged; and that
 -- were archived from @since on and before @until. A filter left out keeps every branch.
 -- name: ArchivedBranches :many
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
+SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
     b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b

@@ -30,12 +30,12 @@ func withArchived(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFi
 		by := &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}
 		ahead := 2
 		f.codeStore.Archived[f.website.ID] = []code.ArchivedBranch{
-			{ID: archivedID(1), Name: "fix/one", Head: shaOf("a"), CreatedAt: now, ArchivedAt: now.Add(time.Hour), ArchivedBy: by,
+			{ID: archivedID(1), Number: 11, Name: "fix/one", Head: shaOf("a"), CreatedAt: now, ArchivedAt: now.Add(time.Hour), ArchivedBy: by,
 				Cause: git.ArchiveRequested, Base: shaOf("c"), Ahead: &ahead},
-			{ID: archivedID(2), Name: "feature/two", Head: shaOf("d"), CreatedAt: now, ArchivedAt: now.Add(2 * time.Hour), Cause: git.ArchivePushed,
+			{ID: archivedID(2), Number: 12, Name: "feature/two", Head: shaOf("d"), CreatedAt: now, ArchivedAt: now.Add(2 * time.Hour), Cause: git.ArchivePushed,
 				Base: shaOf("d"), Merge: &code.Merge{Head: shaOf("d"), By: by, At: now},
 				AutoMergeEnded: &code.AutoMergeEnded{Reason: code.AutoMergeMerged, At: now, By: by, Head: shaOf("d")}},
-			{ID: archivedID(3), Name: "fix/three", Head: shaOf("b"), CreatedAt: now, ArchivedAt: now.Add(3 * time.Hour), Cause: git.ArchiveRequested},
+			{ID: archivedID(3), Number: 13, Name: "fix/three", Head: shaOf("b"), CreatedAt: now, ArchivedAt: now.Add(3 * time.Hour), Cause: git.ArchiveRequested},
 		}
 		f.codeStore.IssueBranches = map[int64][]uuid.UUID{7: {archivedID(2)}}
 		return viewer(f)
@@ -158,6 +158,40 @@ func TestGetArchivedBranchAPI(t *testing.T) {
 		{name: "an ID that is none", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/archived-branches/one"), wantStatus: 400},
 		{name: "a Member who doesn't read it finds no repository", viewer: withArchived(maxim), method: "GET", path: fixed(one),
 			wantStatus: 404, wantCode: "repository.not_found"},
+	})
+}
+
+func TestGetNumberedBranchAPI(t *testing.T) {
+	t.Parallel()
+	const numbers = "/v1/orgs/acme/repos/website/branch-numbers/"
+	want := func(want NumberedBranch) func(t *testing.T, f *orgFixture, body []byte) {
+		return func(t *testing.T, _ *orgFixture, body []byte) {
+			if got := decode[NumberedBranch](t, body); got != want {
+				t.Errorf("answered %s, want %+v", body, want)
+			}
+		}
+	}
+	runOrgCases(t, []orgCase{
+		{name: "a live branch", viewer: withArchived(olivia), method: "GET", path: fixed(numbers + "2"), wantStatus: 200,
+			check: func(t *testing.T, f *orgFixture, body []byte) {
+				want(NumberedBranch{Number: 2, Id: codetest.BranchID(f.website.ID, "feature"), Name: "feature"})(t, f, body)
+			}},
+		{name: "an archived branch", viewer: withArchived(olivia), method: "GET", path: fixed(numbers + "12"), wantStatus: 200,
+			check: want(NumberedBranch{Number: 12, Id: archivedID(2), Name: "feature/two", Archived: true})},
+		{name: "a number no branch has", viewer: withArchived(olivia), method: "GET", path: fixed(numbers + "99"), wantStatus: 404, wantCode: "branch.not_found"},
+		{name: "no number", viewer: olivia, method: "GET", path: fixed(numbers + "feature"), wantStatus: 400},
+		{name: "the number a live branch carries", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/feature"), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[Branch](t, body); got.Number != 2 {
+					t.Errorf("feature is #%d, want #2", got.Number)
+				}
+			}},
+		{name: "the number an archived branch carries", viewer: withArchived(olivia), method: "GET", wantStatus: 200,
+			path: fixed("/v1/orgs/acme/repos/website/archived-branches/" + archivedID(1).String()), check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[ArchivedBranch](t, body); got.Number != 11 {
+					t.Errorf("fix/one is #%d, want #11", got.Number)
+				}
+			}},
 	})
 }
 

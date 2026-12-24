@@ -3144,6 +3144,9 @@ type ArchivedBranch struct {
 
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
+
+	// Number Its running number in the repository, which it had while it was live and keeps for good.
+	Number int32 `json:"number"`
 }
 
 // Artifact A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgID, title, kind, owner and permissions.
@@ -3465,6 +3468,9 @@ type Branch struct {
 
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
+
+	// Number Its running number in the repository, such as 412 for kfirs/website#412, which it keeps for good, archived too.
+	Number int32 `json:"number"`
 
 	// Requirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name, but main, which always has its merge queue.
 	Requirements *MergeRequirements `json:"requirements,omitempty"`
@@ -5945,6 +5951,21 @@ type NewWebhook struct {
 	Url string `json:"url"`
 }
 
+// NumberedBranch The branch of a number, live or archived. A live one is read at branches/{name}, an archived one at archived-branches/{archivedBranchID}.
+type NumberedBranch struct {
+	// Archived Whether it is archived.
+	Archived bool `json:"archived"`
+
+	// Id The branch's ID, which outlives its name.
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Its name, without refs/heads/; an archived branch's name may belong to a live one by now.
+	Name string `json:"name"`
+
+	// Number Its running number in the repository.
+	Number int32 `json:"number"`
+}
+
 // Organization An organization, with what the viewer may do there. Its settings (membershipRoleID, acceptsJoinRequests, providers and issueKey) are left out for a viewer without org.read there.
 type Organization struct {
 	// AcceptsJoinRequests Whether users may ask to join by slug; left out for a viewer without org.read.
@@ -7851,6 +7872,9 @@ type ArtifactVersionNumber = int32
 
 // BranchName defines model for branch.
 type BranchName = string
+
+// BranchNumber defines model for branchNumber.
+type BranchNumber = int32
 
 // DeliveryNumber defines model for deliveryNumber.
 type DeliveryNumber = int64
@@ -10613,6 +10637,9 @@ type ServerInterface interface {
 	// GetBlob The file or symlink at a path of the commit a ref names: whether it is binary and, when it isn't, its text up to 1 MiB; takes repo.read. Its bytes are at raw. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/blob)
 	GetBlob(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params GetBlobParams)
+	// GetNumberedBranch The repository's branch of a number, live or archived; takes repo.read. A branch's number is given when it is created and stays its own, whatever its name becomes and once it is archived, so kfirs/website#412 always names the same branch. The answer says how the branch is read, a live one by its name and an archived one by its ID. A number no branch has, or whose branch was deleted for good, answers 404.
+	// (GET /orgs/{org}/repos/{repo}/branch-numbers/{number})
+	GetNumberedBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, number BranchNumber)
 	// ListBranches The repository's live branches, main first and then the latest pushed first, by name among equals, each with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/branches)
 	ListBranches(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListBranchesParams)
@@ -19486,6 +19513,50 @@ func (siw *ServerInterfaceWrapper) GetBlob(w http.ResponseWriter, r *http.Reques
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBlob(w, r, org, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNumberedBranch operation middleware
+func (siw *ServerInterfaceWrapper) GetNumberedBranch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number BranchNumber
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int32", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNumberedBranch(w, r, org, repo, number)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -29856,6 +29927,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/viewed", wrapper.UpdateViewedFiles)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/description", wrapper.DescribeBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/review", wrapper.RequestReview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branch-numbers/{number}", wrapper.GetNumberedBranch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/deleted-branches/{branch}", wrapper.GetDeletedBranch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches", wrapper.ListArchivedBranches)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}", wrapper.DeleteArchivedBranch)
@@ -46740,6 +46812,91 @@ type GetBlobdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetBlobdefaultApplicationProblemPlusJSONResponse) VisitGetBlobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNumberedBranchRequestObject struct {
+	Org    Org          `json:"org"`
+	Repo   Repo         `json:"repo"`
+	Number BranchNumber `json:"number"`
+}
+
+type GetNumberedBranchResponseObject interface {
+	VisitGetNumberedBranchResponse(w http.ResponseWriter) error
+}
+
+type GetNumberedBranch200JSONResponse NumberedBranch
+
+func (response GetNumberedBranch200JSONResponse) VisitGetNumberedBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNumberedBranch400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetNumberedBranch400ApplicationProblemPlusJSONResponse) VisitGetNumberedBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNumberedBranch401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetNumberedBranch401ApplicationProblemPlusJSONResponse) VisitGetNumberedBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNumberedBranch404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetNumberedBranch404ApplicationProblemPlusJSONResponse) VisitGetNumberedBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNumberedBranchdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetNumberedBranchdefaultApplicationProblemPlusJSONResponse) VisitGetNumberedBranchResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -64882,6 +65039,9 @@ type StrictServerInterface interface {
 	// GetBlob The file or symlink at a path of the commit a ref names: whether it is binary and, when it isn't, its text up to 1 MiB; takes repo.read. Its bytes are at raw. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/blob)
 	GetBlob(ctx context.Context, request GetBlobRequestObject) (GetBlobResponseObject, error)
+	// GetNumberedBranch The repository's branch of a number, live or archived; takes repo.read. A branch's number is given when it is created and stays its own, whatever its name becomes and once it is archived, so kfirs/website#412 always names the same branch. The answer says how the branch is read, a live one by its name and an archived one by its ID. A number no branch has, or whose branch was deleted for good, answers 404.
+	// (GET /orgs/{org}/repos/{repo}/branch-numbers/{number})
+	GetNumberedBranch(ctx context.Context, request GetNumberedBranchRequestObject) (GetNumberedBranchResponseObject, error)
 	// ListBranches The repository's live branches, main first and then the latest pushed first, by name among equals, each with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/branches)
 	ListBranches(ctx context.Context, request ListBranchesRequestObject) (ListBranchesResponseObject, error)
@@ -70070,6 +70230,34 @@ func (sh *strictHandler) GetBlob(w http.ResponseWriter, r *http.Request, org Org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetBlobResponseObject); ok {
 		if err := validResponse.VisitGetBlobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNumberedBranch operation middleware
+func (sh *strictHandler) GetNumberedBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, number BranchNumber) {
+	var request GetNumberedBranchRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Number = number
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNumberedBranch(ctx, request.(GetNumberedBranchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNumberedBranch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNumberedBranchResponseObject); ok {
+		if err := validResponse.VisitGetNumberedBranchResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

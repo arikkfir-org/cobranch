@@ -7674,6 +7674,30 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/branch-numbers/{number}:
+    get:
+      operationId: getNumberedBranch
+      x-visitor: true
+      summary: The repository's branch of a number, live or archived; takes repo.read. A branch's number is given when it is created and stays its own, whatever its name becomes and once it is archived, so kfirs/website#412 always names the same branch. The answer says how the branch is read, a live one by its name and an archived one by its ID. A number no branch has, or whose branch was deleted for good, answers 404.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/branchNumber"
+      responses:
+        "200":
+          description: The branch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NumberedBranch"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/deleted-branches/{branch}:
     get:
       operationId: getDeletedBranch
@@ -11777,6 +11801,15 @@ components:
       schema:
         type: string
         format: uuid
+    branchNumber:
+      name: number
+      in: path
+      required: true
+      description: The branch's number in its repository, such as 412 for kfirs/website#412.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
     deliveryNumber:
       name: number
       in: path
@@ -13184,12 +13217,16 @@ components:
       description: >-
         One of a repository's live branches and the commit it is at. Every branch but main is a request to merge into
         its base, main, and carries its status; main carries none of base, status, ahead and behind, and its checks are empty.
-      required: [id, name, head, createdAt, updatedAt, checks]
+      required: [id, number, name, head, createdAt, updatedAt, checks]
       properties:
         id:
           type: string
           format: uuid
           description: Names the branch for good, archived too; a branch pushed again under its name is another.
+        number:
+          type: integer
+          format: int32
+          description: Its running number in the repository, such as 412 for kfirs/website#412, which it keeps for good, archived too.
         name:
           type: string
           description: Its name, without refs/heads/.
@@ -13599,11 +13636,15 @@ components:
         A branch whose ref was removed: out of Git, with the record of what it was kept. Its ID names it for good; its
         name is free for a new branch, which is another branch. A visitor reads it without its commit while no live
         branch or tag reaches its head.
-      required: [id, name, head, createdAt, archivedAt, cause, merged]
+      required: [id, number, name, head, createdAt, archivedAt, cause, merged]
       properties:
         id:
           type: string
           format: uuid
+        number:
+          type: integer
+          format: int32
+          description: Its running number in the repository, which it had while it was live and keeps for good.
         name:
           type: string
           description: Its name, without refs/heads/.
@@ -13921,6 +13962,27 @@ components:
           $ref: "#/components/schemas/Push"
         branch:
           $ref: "#/components/schemas/CommitBranch"
+    NumberedBranch:
+      type: object
+      description: >-
+        The branch of a number, live or archived. A live one is read at branches/{name}, an archived one at
+        archived-branches/{archivedBranchID}.
+      required: [number, id, name, archived]
+      properties:
+        number:
+          type: integer
+          format: int32
+          description: Its running number in the repository.
+        id:
+          type: string
+          format: uuid
+          description: The branch's ID, which outlives its name.
+        name:
+          type: string
+          description: Its name, without refs/heads/; an archived branch's name may belong to a live one by now.
+        archived:
+          type: boolean
+          description: Whether it is archived.
     CommitBranch:
       type: object
       description: >-

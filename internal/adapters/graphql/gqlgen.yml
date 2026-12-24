@@ -120,6 +120,7 @@ models:
       mergeQueue: { resolver: true }
       archivedBranches: { resolver: true }
       archivedBranch: { resolver: true }
+      numberedBranch: { resolver: true }
       deletedBranch: { resolver: true }
       history: { resolver: true }
       commit: { resolver: true }

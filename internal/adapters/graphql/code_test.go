@@ -470,12 +470,12 @@ func addArchived(f *orgFixture) {
 	by := &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}
 	ahead := 2
 	f.codeStore.Archived[f.website.ID] = []code.ArchivedBranch{
-		{ID: archivedID(1), Name: "fix/one", Head: shaOf("a"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(1), ArchivedBy: by,
+		{ID: archivedID(1), Number: 11, Name: "fix/one", Head: shaOf("a"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(1), ArchivedBy: by,
 			Cause: git.ArchiveRequested, Base: shaOf("c"), Ahead: &ahead},
-		{ID: archivedID(2), Name: "feature/two", Head: shaOf("d"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(2), Cause: git.ArchivePushed,
+		{ID: archivedID(2), Number: 12, Name: "feature/two", Head: shaOf("d"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(2), Cause: git.ArchivePushed,
 			Base: shaOf("d"), Merge: &code.Merge{Head: shaOf("d"), By: by, At: archivedAt(0)},
 			AutoMergeEnded: &code.AutoMergeEnded{Reason: code.AutoMergeMerged, At: archivedAt(0), By: by, Head: shaOf("d")}},
-		{ID: archivedID(3), Name: "fix/three", Head: shaOf("b"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(3), Cause: git.ArchiveRequested},
+		{ID: archivedID(3), Number: 13, Name: "fix/three", Head: shaOf("b"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(3), Cause: git.ArchiveRequested},
 	}
 	f.codeStore.IssueBranches = map[int64][]uuid.UUID{7: {archivedID(2)}}
 }
@@ -549,6 +549,23 @@ func TestArchivedBranchQuery(t *testing.T) {
 		{name: "an ID that is none is null", viewer: olivia, document: one("one", "name"), want: []string{`"archivedBranch":null`}},
 		{name: "a live branch names its ID, which its archived branch keeps", viewer: olivia, want: []string{`"branch":{"id":"`},
 			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "feature") { id } } } }`)},
+	})
+}
+
+func TestNumberedBranchQuery(t *testing.T) {
+	one := func(number, fields string) func(*orgFixture) string {
+		return ofArchived(func(*orgFixture) string { return `numberedBranch(number: ` + number + `) { ` + fields + ` }` })
+	}
+	runOrgCases(t, []orgCase{
+		{name: "a live branch", viewer: olivia, document: one("2", "number name archived"),
+			want: []string{`"numberedBranch":{"number":2,"name":"feature","archived":false}`}},
+		{name: "an archived branch", viewer: olivia, document: one("12", "number id name archived"),
+			want: []string{`"numberedBranch":{"number":12,"id":"` + archivedID(2).String() + `","name":"feature/two","archived":true}`}},
+		{name: "a number no branch has is null", viewer: olivia, document: one("99", "name"), want: []string{`"numberedBranch":null`}},
+		{name: "a live branch's own number", viewer: olivia, want: []string{`"branch":{"number":2}`},
+			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "feature") { number } } } }`)},
+		{name: "an archived branch's own number", viewer: olivia, want: []string{`"archivedBranch":{"number":11}`},
+			document: ofArchived(func(*orgFixture) string { return `archivedBranch(id: "` + archivedID(1).String() + `") { number }` })},
 	})
 }
 

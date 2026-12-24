@@ -1,0 +1,83 @@
+---
+title: Branch numbers
+description: "Every branch has a short running number in its repository, which it keeps for good."
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow } from './components/index.js';
+
+<Badge text="Proposed 2026-12-24" variant="caution" /> · [ENG-337](https://linear.app/arikkfir/issue/ENG-337) · Builds on [archiving branches](./branch-archiving.mdx) · Two slices: the numbers, then `#412` as a link in what people write
+
+A branch in Cobranch is what a pull request is elsewhere, and people cite it all the time, in chats, issues and commit messages. Its name is long, may change when it is restored, and may belong to another branch later. A running number, `kfirs/website#412`, is short and always means the same branch.
+
+## The number
+
+<Flow
+  id="fig-number"
+  title="The database numbers a branch as it is created, and the number finds it for good"
+  label="A push creates a branch. As its row is inserted, a trigger takes the next number from the repository's counter. The branch keeps the number while it is live, once it is archived and when it is restored, perhaps under another name. The number finds the branch in the Console, the REST API, GraphQL, the MCP server and the agents' branches tool."
+  nodes={[
+      { id: 'push', x: 16, y: 44, w: 152, h: 64, title: 'A push', lines: ['creates `add-sso`'] },
+      { id: 'counter', kind: 'store', x: 224, y: 132, w: 184, h: 64, title: '`branch_numbers`', lines: ['the last number: 411'] },
+      { id: 'row', kind: 'store', x: 224, y: 44, w: 184, h: 64, title: '`branches`', lines: ['`add-sso`, number 412'], tone: 'accent' },
+      { id: 'live', x: 480, y: 16, w: 264, h: 52, title: 'Live', lines: ['read by its name'], tone: 'success' },
+      { id: 'arch', x: 480, y: 84, w: 264, h: 52, title: 'Archived', lines: ['read by its ID'] },
+      { id: 'gone', x: 480, y: 152, w: 264, h: 52, title: 'Deleted for good', lines: ['412 finds nothing, ever again'], tone: 'muted', dashed: true },
+    ]}
+  edges={[
+      { from: 'push', to: 'row' },
+      { points: [[316, 132], [316, 108]], tone: 'accent', label: 'the next', label_at: [350, 124] },
+      { points: [[408, 76], [444, 76], [444, 42], [480, 42]], tone: 'accent' },
+      { points: [[408, 76], [444, 76], [444, 110], [480, 110]], tone: 'accent' },
+      { points: [[408, 76], [444, 76], [444, 178], [480, 178]], dashed: true },
+    ]}
+>
+  One number is one branch, whatever its name is now.
+</Flow>
+
+| Rule                 | What it means                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Per repository       | Each repository counts from 1. `main` is numbered as any branch is, and usually has 1                                                      |
+| For good             | Archiving, restoring and restoring under another name keep the number. A branch pushed again under an archived one's name is another branch, with the next number |
+| Never reused         | A branch deleted for good takes its number with it                                                                                         |
+| Not for hidden ones  | A live branch under `cobranch/`, such as the merge queue's candidate, has none: nobody cites it, and its commits would use up the numbers   |
+| Not an issue's       | An issue is `KF-42`, with its organization's key, so `#412` can only be a branch                                                            |
+
+Branches that existed before the numbers got theirs in the order they were created, archived ones included.
+
+## Finding a branch by its number
+
+| Where                                             | What                                                                                                                                                                                          |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Console, `/<org>/<repo>/412`                  | Opens the branch's page, at the tab and message the address names, live or archived. A number no branch has opens the repository's branches                                                   |
+| The Console's lists and pages                     | `#412` starts the line under the branch's name, in the active and the archived list and on the branch's own page                                                                             |
+| `GET /orgs/{org}/repos/{repo}/branch-numbers/412` | `{number, id, name, archived}`: a live branch is then read at `branches/{name}`, an archived one at `archived-branches/{id}`. 404 `branch.not_found` for a number no branch has. Takes `repo.read`; a visitor reads a public repository's |
+| Every branch the REST API answers                 | Carries `number`, live and archived                                                                                                                                                          |
+| GraphQL                                           | `Repository.numberedBranch(number)`, and `number` on `Branch` and `ArchivedBranch`                                                                                                             |
+| The [MCP server](./mcp-server.mdx)                | `find_branch_by_number`                                                                                                                                                                      |
+| [Agents](./agents.mdx)                            | Tool `branches` reads a branch by its `number`, and names each branch it lists with its number                                                                                               |
+
+## Data model
+
+Migration 00159 adds column `branches.number`, unique in the repository, and table `branch_numbers`, which holds each repository's last number. A trigger numbers a branch as its row is inserted. It increments the counter in the same transaction, so branches created at the same time wait for each other for the counter's row and take different numbers, and a push that fails takes none.
+
+## Decisions
+
+- **The database gives the number, not the Git server.** While an installation upgrades, a server of the release before still takes pushes, and it knows of no number. A trigger numbers its branches too, so no branch is ever without one.
+- **A counter rather than the highest number there is.** The highest number falls when the last branch is deleted for good, and the next branch would take a number people already cited.
+- **`/<org>/<repo>/412` rather than `/branches/412`.** A branch may be named `412`, and `/branches/412` is then its address. No page of a repository is named by a number.
+- **The number's address leads to the page's own rather than show the page.** One page keeps one address, and the links people already shared stay as they are.
+- **A lookup of its own rather than a branch.** Live and archived branches are read by different routes, with different fields. The lookup says which, and each reader goes on to the route it has.
+- **Events carry no number.** Webhooks and the event feed name a branch by its name, and by its ID where it has one. A reader that needs the number asks for the branch.
+
+## Security and failure modes
+
+- **A visitor learns nothing new.** The lookup reads the branches a visitor of a public repository reads already, and nothing of a private repository's. Table `branch_numbers` is closed to visitors.
+- **Numbers show how many branches a repository had.** Whoever reads the repository reads that already, in its lists.
+- **Creating branches waits in line for a moment,** one repository at a time. Pushes into a repository already do ([Git hosting](./git-hosting.mdx)), so this adds no wait.
+- **Rolling the migration back forgets the numbers.** Migrating again numbers the branches there are then. Numbers after a branch that was deleted for good shift, so links cited meanwhile may name another branch.
+
+## Rollout
+
+1. **The numbers**, everything above. The migration numbers every branch that exists; nobody has anything to do.
+2. **`#412` as a link** in conversations, issues and descriptions, and `kfirs/website#412` from another repository. It closes [ENG-337](https://linear.app/arikkfir/issue/ENG-337).

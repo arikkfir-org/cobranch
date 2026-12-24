@@ -38,6 +38,7 @@ export default [
     ['Auto-merge', 'auto-merge'],
     ['Merge queue', 'merge-queue'],
     ['Archiving branches', 'branch-archiving'],
+    ['Branch numbers', 'branch-numbers'],
   ] },
   { label: 'Jobs', designs: [
     ['Jobs', 'jobs'],

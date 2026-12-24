@@ -82,6 +82,8 @@ type Cobranch interface {
 	// ArchivedBranch reads one of the repository's archived branches by its ID, with its issue; ErrNotFound for none,
 	// a live branch's ID included.
 	ArchivedBranch(ctx context.Context, org, repo string, id uuid.UUID) (Branch, error)
+	// NumberedBranch reads the repository's branch of a number, live or archived, with its issue; ErrNotFound for none.
+	NumberedBranch(ctx context.Context, org, repo string, number int32) (Branch, error)
 	// DescribeBranch replaces the description of one of the repository's live branches with markdown, whatever it holds
 	// now; ErrNotFound for no such branch.
 	DescribeBranch(ctx context.Context, org, repo, name, markdown string) error
@@ -104,8 +106,9 @@ var ErrNotFound = errors.New("not found")
 // Branch is one of a repository's branches, live or archived, as the branches tool reads it.
 type Branch struct {
 	// ID names the branch for good, archived too; Name is its name, which an archived branch's shares with any branch
-	// pushed under it since.
+	// pushed under it since. Number is its running number in the repository, which it keeps for good too.
 	ID       uuid.UUID
+	Number   int
 	Name     string
 	Archived bool
 	// Head is the commit it is at, or was archived at, and Commit that commit as a push recorded it; zero when none

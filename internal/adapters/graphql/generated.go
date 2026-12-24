@@ -216,6 +216,7 @@ type ComplexityRoot struct {
 		Merge          func(childComplexity int) int
 		Merged         func(childComplexity int) int
 		Name           func(childComplexity int) int
+		Number         func(childComplexity int) int
 	}
 
 	ArchivedBranchPage struct {
@@ -348,6 +349,7 @@ type ComplexityRoot struct {
 		ManualJobs     func(childComplexity int) int
 		Merge          func(childComplexity int) int
 		Name           func(childComplexity int) int
+		Number         func(childComplexity int) int
 		Requirements   func(childComplexity int) int
 		ReviewTasks    func(childComplexity int) int
 		SettingsError  func(childComplexity int) int
@@ -1290,6 +1292,13 @@ type ComplexityRoot struct {
 		RepositorySlug func(childComplexity int) int
 	}
 
+	NumberedBranch struct {
+		Archived func(childComplexity int) int
+		ID       func(childComplexity int) int
+		Name     func(childComplexity int) int
+		Number   func(childComplexity int) int
+	}
+
 	Organization struct {
 		APIKeys                 func(childComplexity int) int
 		AcceptsJoinRequests     func(childComplexity int) int
@@ -1634,6 +1643,7 @@ type ComplexityRoot struct {
 		MirrorConnection         func(childComplexity int, url string, state *string) int
 		Mirrors                  func(childComplexity int) int
 		Name                     func(childComplexity int) int
+		NumberedBranch           func(childComplexity int, number int) int
 		ObjectFormat             func(childComplexity int) int
 		OrganizationID           func(childComplexity int) int
 		Paths                    func(childComplexity int, ref string) int
@@ -2301,6 +2311,7 @@ type RepositoryResolver interface {
 	Chat(ctx context.Context, obj *Repository, branch *string, archivedBranchID *string, first int, after *string) (*ChatPage, error)
 	Branches(ctx context.Context, obj *Repository) ([]*Branch, error)
 	Branch(ctx context.Context, obj *Repository, name string) (*Branch, error)
+	NumberedBranch(ctx context.Context, obj *Repository, number int) (*NumberedBranch, error)
 	MergeQueue(ctx context.Context, obj *Repository) (*MergeQueue, error)
 	ArchivedBranches(ctx context.Context, obj *Repository, name *string, personID *string, issue *int, merged *bool, since *time.Time, until *time.Time, first int, after *string) (*ArchivedBranchPage, error)
 	ArchivedBranch(ctx context.Context, obj *Repository, id string) (*ArchivedBranch, error)
@@ -3108,6 +3119,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ArchivedBranch.Name(childComplexity), true
+	case "ArchivedBranch.number":
+		if e.ComplexityRoot.ArchivedBranch.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ArchivedBranch.Number(childComplexity), true
 
 	case "ArchivedBranchPage.archivedCount":
 		if e.ComplexityRoot.ArchivedBranchPage.ArchivedCount == nil {
@@ -3684,6 +3701,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Branch.Name(childComplexity), true
+	case "Branch.number":
+		if e.ComplexityRoot.Branch.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Branch.Number(childComplexity), true
 	case "Branch.requirements":
 		if e.ComplexityRoot.Branch.Requirements == nil {
 			break
@@ -8474,6 +8497,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MyTaskConversation.RepositorySlug(childComplexity), true
 
+	case "NumberedBranch.archived":
+		if e.ComplexityRoot.NumberedBranch.Archived == nil {
+			break
+		}
+
+		return e.ComplexityRoot.NumberedBranch.Archived(childComplexity), true
+	case "NumberedBranch.id":
+		if e.ComplexityRoot.NumberedBranch.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.NumberedBranch.ID(childComplexity), true
+	case "NumberedBranch.name":
+		if e.ComplexityRoot.NumberedBranch.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.NumberedBranch.Name(childComplexity), true
+	case "NumberedBranch.number":
+		if e.ComplexityRoot.NumberedBranch.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.NumberedBranch.Number(childComplexity), true
+
 	case "Organization.apiKeys":
 		if e.ComplexityRoot.Organization.APIKeys == nil {
 			break
@@ -10265,6 +10313,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Repository.Name(childComplexity), true
+	case "Repository.numberedBranch":
+		if e.ComplexityRoot.Repository.NumberedBranch == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_numberedBranch_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.NumberedBranch(childComplexity, args["number"].(int)), true
 	case "Repository.objectFormat":
 		if e.ComplexityRoot.Repository.ObjectFormat == nil {
 			break
@@ -13364,6 +13423,8 @@ extend type Repository {
   branches: [Branch!]! @visitor
   "One of the repository's live branches by name, without refs/heads/, as branches answers each: null unless it is there; takes repo.read."
   branch(name: String!): Branch @visitor
+  "The repository's branch of a number, live or archived: null when none has it, or it was deleted for good; takes repo.read."
+  numberedBranch(number: Int!): NumberedBranch @visitor
   "The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate under test, with the annotations on it; takes repo.read. It is empty to a visitor, who reads no auto-merge."
   mergeQueue: MergeQueue! @visitor
   "A page of the repository's archived branches, the latest archived first, from the latest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. name keeps the branches whose name holds it, ignoring case; personID those that principal archived, merged or wrote the head commit of; issue those that work on the organization's issue of that number; merged those that merged at their head (true) or didn't (false); since and until those archived from since on and before until. first is 1 to 100."
@@ -13952,6 +14013,8 @@ type MergeResult {
 type Branch {
   "Its ID, which stays its own once it is archived."
   id: ID!
+  "Its running number in the repository, such as 412 for kfirs/website#412, which stays its own once it is archived."
+  number: Int!
   "Its name, without refs/heads/."
   name: String!
   "The object it is at."
@@ -14072,6 +14135,8 @@ enum ArchiveCause {
 type ArchivedBranch {
   "Its ID, which names it for good; its name only until a branch of that name is pushed again."
   id: ID!
+  "Its running number in the repository, which it had while it was live and keeps for good."
+  number: Int!
   "Its name, without refs/heads/."
   name: String!
   "The object it was at when archived."
@@ -14296,6 +14361,18 @@ type Commit {
   push: Push
   "The branch that brought it, live or archived; null when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good."
   branch: CommitBranch
+}
+
+"The branch of a number, live or archived. A live one is read by its name (Repository.branch), an archived one by its ID (Repository.archivedBranch)."
+type NumberedBranch {
+  "Its running number in the repository."
+  number: Int!
+  "The branch's ID, which outlives its name."
+  id: ID!
+  "Its name, without refs/heads/; an archived branch's name may belong to a live one by now."
+  name: String!
+  "Whether it is archived."
+  archived: Boolean!
 }
 
 "The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read by its name (Repository.branch), an archived one by its ID (Repository.archivedBranch)."
@@ -17596,6 +17673,8 @@ func (ec *executionContext) childFields_ArchivedBranch(ctx context.Context, fiel
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_ArchivedBranch_id(ctx, field)
+	case "number":
+		return ec.fieldContext_ArchivedBranch_number(ctx, field)
 	case "name":
 		return ec.fieldContext_ArchivedBranch_name(ctx, field)
 	case "head":
@@ -17854,6 +17933,8 @@ func (ec *executionContext) childFields_Branch(ctx context.Context, field graphq
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_Branch_id(ctx, field)
+	case "number":
+		return ec.fieldContext_Branch_number(ctx, field)
 	case "name":
 		return ec.fieldContext_Branch_name(ctx, field)
 	case "head":
@@ -19514,6 +19595,20 @@ func (ec *executionContext) childFields_MyTaskConversation(ctx context.Context, 
 	return nil, fmt.Errorf("no field named %q was found under type MyTaskConversation", field.Name)
 }
 
+func (ec *executionContext) childFields_NumberedBranch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "number":
+		return ec.fieldContext_NumberedBranch_number(ctx, field)
+	case "id":
+		return ec.fieldContext_NumberedBranch_id(ctx, field)
+	case "name":
+		return ec.fieldContext_NumberedBranch_name(ctx, field)
+	case "archived":
+		return ec.fieldContext_NumberedBranch_archived(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type NumberedBranch", field.Name)
+}
+
 func (ec *executionContext) childFields_Organization(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -20136,6 +20231,8 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 		return ec.fieldContext_Repository_branches(ctx, field)
 	case "branch":
 		return ec.fieldContext_Repository_branch(ctx, field)
+	case "numberedBranch":
+		return ec.fieldContext_Repository_numberedBranch(ctx, field)
 	case "mergeQueue":
 		return ec.fieldContext_Repository_mergeQueue(ctx, field)
 	case "archivedBranches":
@@ -26132,6 +26229,20 @@ func (ec *executionContext) field_Repository_mirror_args(ctx context.Context, ra
 	return args, nil
 }
 
+func (ec *executionContext) field_Repository_numberedBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Repository_paths_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -29146,6 +29257,29 @@ func (ec *executionContext) fieldContext_ArchivedBranch_id(_ context.Context, fi
 	return graphql.NewScalarFieldContext("ArchivedBranch", field, false, false, "ID")
 }
 
+func (ec *executionContext) _ArchivedBranch_number(ctx context.Context, field graphql.CollectedField, obj *ArchivedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ArchivedBranch_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ArchivedBranch_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ArchivedBranch", field, false, false, "Int")
+}
+
 func (ec *executionContext) _ArchivedBranch_name(ctx context.Context, field graphql.CollectedField, obj *ArchivedBranch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -31442,6 +31576,29 @@ func (ec *executionContext) _Branch_id(ctx context.Context, field graphql.Collec
 }
 func (ec *executionContext) fieldContext_Branch_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Branch", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Branch_number(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Branch_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Branch_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Branch", field, false, false, "Int")
 }
 
 func (ec *executionContext) _Branch_name(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
@@ -50971,6 +51128,98 @@ func (ec *executionContext) fieldContext_MyTaskConversation_agentID(_ context.Co
 	return graphql.NewScalarFieldContext("MyTaskConversation", field, false, false, "ID")
 }
 
+func (ec *executionContext) _NumberedBranch_number(ctx context.Context, field graphql.CollectedField, obj *NumberedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_NumberedBranch_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_NumberedBranch_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("NumberedBranch", field, false, false, "Int")
+}
+
+func (ec *executionContext) _NumberedBranch_id(ctx context.Context, field graphql.CollectedField, obj *NumberedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_NumberedBranch_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_NumberedBranch_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("NumberedBranch", field, false, false, "ID")
+}
+
+func (ec *executionContext) _NumberedBranch_name(ctx context.Context, field graphql.CollectedField, obj *NumberedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_NumberedBranch_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_NumberedBranch_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("NumberedBranch", field, false, false, "String")
+}
+
+func (ec *executionContext) _NumberedBranch_archived(ctx context.Context, field graphql.CollectedField, obj *NumberedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_NumberedBranch_archived(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Archived, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_NumberedBranch_archived(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("NumberedBranch", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _Organization_id(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -57348,6 +57597,50 @@ func (ec *executionContext) fieldContext_Repository_branch(ctx context.Context, 
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Repository_branch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Repository_numberedBranch(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_numberedBranch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().NumberedBranch(ctx, obj, fc.Args["number"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *NumberedBranch) graphql.Marshaler {
+			return ec.marshalONumberedBranch2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐNumberedBranch(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_numberedBranch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_NumberedBranch(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_numberedBranch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -71345,6 +71638,11 @@ func (ec *executionContext) _ArchivedBranch(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "number":
+			out.Values[i] = ec._ArchivedBranch_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "name":
 			out.Values[i] = ec._ArchivedBranch_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -72161,6 +72459,11 @@ func (ec *executionContext) _Branch(ctx context.Context, sel ast.SelectionSet, o
 			out.Values[i] = graphql.MarshalString("Branch")
 		case "id":
 			out.Values[i] = ec._Branch_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "number":
+			out.Values[i] = ec._Branch_number(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -78381,6 +78684,54 @@ func (ec *executionContext) _MyTaskConversation(ctx context.Context, sel ast.Sel
 	return out
 }
 
+var numberedBranchImplementors = []string{"NumberedBranch"}
+
+func (ec *executionContext) _NumberedBranch(ctx context.Context, sel ast.SelectionSet, obj *NumberedBranch) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, numberedBranchImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("NumberedBranch")
+		case "number":
+			out.Values[i] = ec._NumberedBranch_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "id":
+			out.Values[i] = ec._NumberedBranch_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._NumberedBranch_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "archived":
+			out.Values[i] = ec._NumberedBranch_archived(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var organizationImplementors = []string{"Organization"}
 
 func (ec *executionContext) _Organization(ctx context.Context, sel ast.SelectionSet, obj *Organization) graphql.Marshaler {
@@ -80455,6 +80806,12 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Repository_branch(ctx, field, obj)
+				})
+		case "numberedBranch":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_numberedBranch(ctx, field, obj)
 				})
 		case "mergeQueue":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -88575,6 +88932,13 @@ func (ec *executionContext) marshalOMyTaskConversation2ᚖcobranchᚗdevᚋinter
 		return graphql.Null
 	}
 	return ec._MyTaskConversation(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalONumberedBranch2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐNumberedBranch(ctx context.Context, sel ast.SelectionSet, v *NumberedBranch) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._NumberedBranch(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOOrganization2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganization(ctx context.Context, sel ast.SelectionSet, v *Organization) graphql.Marshaler {

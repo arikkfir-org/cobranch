@@ -1988,6 +1988,18 @@ type NewWebhook struct {
 	Headers []*WebhookHeaderInput `json:"headers,omitempty"`
 }
 
+// The branch of a number, live or archived. A live one is read by its name (Repository.branch), an archived one by its ID (Repository.archivedBranch).
+type NumberedBranch struct {
+	// Its running number in the repository.
+	Number int `json:"number"`
+	// The branch's ID, which outlives its name.
+	ID string `json:"id"`
+	// Its name, without refs/heads/; an archived branch's name may belong to a live one by now.
+	Name string `json:"name"`
+	// Whether it is archived.
+	Archived bool `json:"archived"`
+}
+
 // An organization: a slug for its URLs, a name, and its settings.
 type Organization struct {
 	ID   string `json:"id"`
@@ -2521,6 +2533,8 @@ type Repository struct {
 	Branches []*Branch `json:"branches"`
 	// One of the repository's live branches by name, without refs/heads/, as branches answers each: null unless it is there; takes repo.read.
 	Branch *Branch `json:"branch,omitempty"`
+	// The repository's branch of a number, live or archived: null when none has it, or it was deleted for good; takes repo.read.
+	NumberedBranch *NumberedBranch `json:"numberedBranch,omitempty"`
 	// The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate under test, with the annotations on it; takes repo.read. It is empty to a visitor, who reads no auto-merge.
 	MergeQueue *MergeQueue `json:"mergeQueue"`
 	// A page of the repository's archived branches, the latest archived first, from the latest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. name keeps the branches whose name holds it, ignoring case; personID those that principal archived, merged or wrote the head commit of; issue those that work on the organization's issue of that number; merged those that merged at their head (true) or didn't (false); since and until those archived from since on and before until. first is 1 to 100.

@@ -13,7 +13,7 @@ import (
 )
 
 const archivedBranch = `-- name: ArchivedBranch :one
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
+SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
     b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b
@@ -24,6 +24,7 @@ WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL
 
 type ArchivedBranchRow struct {
 	ID                 uuid.UUID
+	Number             int32
 	Name               string
 	Head               string
 	CreatedAt          time.Time
@@ -48,6 +49,7 @@ func (q *Queries) ArchivedBranch(ctx context.Context, repoID uuid.UUID, iD uuid.
 	var i ArchivedBranchRow
 	err := row.Scan(
 		&i.ID,
+		&i.Number,
 		&i.Name,
 		&i.Head,
 		&i.CreatedAt,
@@ -110,7 +112,7 @@ func (q *Queries) ArchivedBranchForUpdate(ctx context.Context, repoID uuid.UUID,
 }
 
 const archivedBranchNamed = `-- name: ArchivedBranchNamed :one
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
+SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
     b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b
@@ -124,6 +126,7 @@ LIMIT 1
 
 type ArchivedBranchNamedRow struct {
 	ID                 uuid.UUID
+	Number             int32
 	Name               string
 	Head               string
 	CreatedAt          time.Time
@@ -149,6 +152,7 @@ func (q *Queries) ArchivedBranchNamed(ctx context.Context, repoID uuid.UUID, nam
 	var i ArchivedBranchNamedRow
 	err := row.Scan(
 		&i.ID,
+		&i.Number,
 		&i.Name,
 		&i.Head,
 		&i.CreatedAt,
@@ -170,7 +174,7 @@ func (q *Queries) ArchivedBranchNamed(ctx context.Context, repoID uuid.UUID, nam
 }
 
 const archivedBranches = `-- name: ArchivedBranches :many
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
+SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
     b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b
@@ -205,6 +209,7 @@ type ArchivedBranchesParams struct {
 
 type ArchivedBranchesRow struct {
 	ID                 uuid.UUID
+	Number             int32
 	Name               string
 	Head               string
 	CreatedAt          time.Time
@@ -250,6 +255,7 @@ func (q *Queries) ArchivedBranches(ctx context.Context, arg ArchivedBranchesPara
 		var i ArchivedBranchesRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Number,
 			&i.Name,
 			&i.Head,
 			&i.CreatedAt,
@@ -477,7 +483,7 @@ func (q *Queries) FirstParents(ctx context.Context, arg FirstParentsParams) ([]F
 }
 
 const liveBranch = `-- name: LiveBranch :one
-SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
+SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
@@ -490,6 +496,7 @@ WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL AND NOT starts_wi
 
 type LiveBranchRow struct {
 	ID                               uuid.UUID
+	Number                           int32
 	Name                             string
 	Head                             string
 	CreatedAt                        time.Time
@@ -521,6 +528,7 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 	var i LiveBranchRow
 	err := row.Scan(
 		&i.ID,
+		&i.Number,
 		&i.Name,
 		&i.Head,
 		&i.CreatedAt,
@@ -550,7 +558,7 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 }
 
 const liveBranches = `-- name: LiveBranches :many
-SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
+SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
@@ -564,6 +572,7 @@ ORDER BY b.name
 
 type LiveBranchesRow struct {
 	ID                               uuid.UUID
+	Number                           int32
 	Name                             string
 	Head                             string
 	CreatedAt                        time.Time
@@ -606,6 +615,7 @@ func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBra
 		var i LiveBranchesRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Number,
 			&i.Name,
 			&i.Head,
 			&i.CreatedAt,
@@ -641,8 +651,29 @@ func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBra
 	return items, nil
 }
 
+const numberedBranch = `-- name: NumberedBranch :one
+SELECT b.id, b.name, (b.archived_at IS NOT NULL)::boolean AS archived
+FROM branches b
+WHERE b.repo_id = $1 AND b.number = $2::integer
+`
+
+type NumberedBranchRow struct {
+	ID       uuid.UUID
+	Name     string
+	Archived bool
+}
+
+// NumberedBranch finds the repository's branch of a number, live or archived: its ID, its name and whether it is
+// archived, which say how the rest of it is read.
+func (q *Queries) NumberedBranch(ctx context.Context, repoID uuid.UUID, number int32) (NumberedBranchRow, error) {
+	row := q.db.QueryRow(ctx, numberedBranch, repoID, number)
+	var i NumberedBranchRow
+	err := row.Scan(&i.ID, &i.Name, &i.Archived)
+	return i, err
+}
+
 const openBranchesIn = `-- name: OpenBranchesIn :many
-SELECT b.repo_id, rp.slug AS repo_slug, b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
+SELECT b.repo_id, rp.slug AS repo_slug, b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
@@ -661,6 +692,7 @@ type OpenBranchesInRow struct {
 	RepoID                           uuid.UUID
 	RepoSlug                         string
 	ID                               uuid.UUID
+	Number                           int32
 	Name                             string
 	Head                             string
 	CreatedAt                        time.Time
@@ -703,6 +735,7 @@ func (q *Queries) OpenBranchesIn(ctx context.Context, repoIDs []uuid.UUID, lim i
 			&i.RepoID,
 			&i.RepoSlug,
 			&i.ID,
+			&i.Number,
 			&i.Name,
 			&i.Head,
 			&i.CreatedAt,

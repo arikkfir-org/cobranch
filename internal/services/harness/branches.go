@@ -32,7 +32,7 @@ var branchesSpec = Spec{
 	Description: "Finds and reads the branches of the task's repository, live and archived: an archived branch's ref " +
 		"is gone, but Cobranch keeps its record, its conversation and its head. find lists the branches that match " +
 		"every filter given: name, issue, person and archived; or, with commit alone, the branch that brought that " +
-		"commit. read answers one branch's record, by its id or its name: its head, status, merge, issue and the " +
+		"commit. read answers one branch's record, by its id, its number or its name: its head, status, merge, issue and the " +
 		"people behind them, and its conversation's threads; with thread, that thread's messages.",
 	Parameters: json.RawMessage(`{"type":"object","properties":{` +
 		`"action":{"type":"string","enum":["find","read"]},` +
@@ -47,6 +47,8 @@ var branchesSpec = Spec{
 		`"archived":{"type":"boolean","description":"find: only archived branches (true), or only live ones (false); ` +
 		`both when left out"},` +
 		`"id":{"type":"string","description":"read: the ID of the branch, live or archived"},` +
+		`"number":{"type":"integer","description":"read: the running number of the branch, live or archived, as people ` +
+		`cite it: 412 for #412"},` +
 		`"thread":{"type":"string","description":"read: the ID of a thread of the branch's conversation, whose ` +
 		`messages to read"}},"required":["action"]}`),
 }
@@ -80,6 +82,7 @@ type branchesArgs struct {
 	Person   string `json:"person"`
 	Archived *bool  `json:"archived"`
 	ID       string `json:"id"`
+	Number   int32  `json:"number"`
 	Thread   string `json:"thread"`
 }
 
@@ -103,8 +106,8 @@ func (r *run) branches(ctx context.Context, c Call) (string, error) {
 // commit, the branch that brought it.
 func (r *run) findBranches(ctx context.Context, a branchesArgs) (string, error) {
 	switch {
-	case a.ID != "" || a.Thread != "":
-		return "", errors.New("find takes no id or thread: read does")
+	case a.ID != "" || a.Number != 0 || a.Thread != "":
+		return "", errors.New("find takes no id, number or thread: read does")
 	case a.Commit != "" && (a.Name != "" || a.Issue != "" || a.Person != "" || a.Archived != nil):
 		return "", errors.New("commit finds the one branch that brought it: leave out name, issue, person and archived")
 	case a.Commit != "":
@@ -286,7 +289,7 @@ func writeFound(b *strings.Builder, heading string, branches []Branch, more bool
 
 // branchLine is a branch as find lists it, on one line.
 func branchLine(b Branch) string {
-	line := "- " + b.Name + ", ID " + b.ID.String() + ": "
+	line := "- #" + strconv.Itoa(b.Number) + " " + b.Name + ", ID " + b.ID.String() + ": "
 	if b.Archived {
 		line += "archived " + when(b.ArchivedAt) + " by " + who(b.ArchivedBy) + ", " + map[bool]string{true: "merged", false: "not merged"}[b.Merged]
 	} else {
@@ -302,9 +305,9 @@ func branchLine(b Branch) string {
 // thread's messages.
 func (r *run) readBranch(ctx context.Context, a branchesArgs) (string, error) {
 	if a.Commit != "" || a.Issue != "" || a.Person != "" || a.Archived != nil {
-		return "", errors.New("read takes the branch's id or name, and a thread: find takes commit, issue, person and archived")
+		return "", errors.New("read takes the branch's id, number or name, and a thread: find takes commit, issue, person and archived")
 	}
-	b, namesakes, moreNamesakes, err := r.branch(ctx, a.ID, a.Name)
+	b, namesakes, moreNamesakes, err := r.branch(ctx, a)
 	if err != nil {
 		return "", err
 	}
@@ -334,16 +337,25 @@ func (r *run) readBranch(ctx context.Context, a branchesArgs) (string, error) {
 	return w.String(), nil
 }
 
-// branch is the branch that id or name names, and the archived branches of its name besides it, at most branchesFound
-// of them and whether older ones are left out, which a read by name lists: by its ID, archived or live; or by its name,
-// live, or else the one of its name archived last.
-func (r *run) branch(ctx context.Context, id, name string) (Branch, []Branch, bool, error) {
-	org, repo := r.work.OrgSlug, r.branchesRepo()
+// branch is the branch that a's id, number or name names, and the archived branches of its name besides it, at most branchesFound
+// of them and whether older ones are left out, which a read by name lists: by its ID or its number, archived or
+// live; or by its name, live, or else the one of its name archived last.
+func (r *run) branch(ctx context.Context, a branchesArgs) (Branch, []Branch, bool, error) {
+	org, repo, name := r.work.OrgSlug, r.branchesRepo(), a.Name
+	named := 0
+	for _, given := range []bool{a.ID != "", a.Number != 0, name != ""} {
+		if given {
+			named++
+		}
+	}
 	switch {
-	case (id == "") == (name == ""):
-		return Branch{}, nil, false, errors.New("read takes the branch's id or its name, one of them")
-	case id != "":
-		b, err := r.branchByID(ctx, id)
+	case named != 1:
+		return Branch{}, nil, false, errors.New("read takes the branch's id, its number or its name, one of them")
+	case a.ID != "":
+		b, err := r.branchByID(ctx, a.ID)
+		return b, nil, false, err
+	case a.Number != 0:
+		b, err := r.branchByNumber(ctx, a.Number)
 		return b, nil, false, err
 	}
 	archived, more, err := r.cobranch.ArchivedBranches(ctx, org, repo, ArchivedBranchQuery{Name: name, ExactName: true, Limit: branchesFound})
@@ -364,6 +376,18 @@ func (r *run) branch(ctx context.Context, id, name string) (Branch, []Branch, bo
 		return Branch{}, nil, false, fmt.Errorf("reading archived branch %s: %w", archived[0].ID, err)
 	}
 	return last, archived[1:], more, nil
+}
+
+// branchByNumber is the branch of a number, archived or live.
+func (r *run) branchByNumber(ctx context.Context, number int32) (Branch, error) {
+	b, err := r.cobranch.NumberedBranch(ctx, r.work.OrgSlug, r.branchesRepo(), number)
+	if errors.Is(err, ErrNotFound) {
+		return Branch{}, fmt.Errorf("repository %s has no branch #%d, live or archived", r.branchesRepo(), number)
+	}
+	if err != nil {
+		return Branch{}, fmt.Errorf("reading branch #%d: %w", number, err)
+	}
+	return b, nil
 }
 
 // branchByID is the branch of the ID id names, archived or live.
@@ -414,7 +438,7 @@ func writeBranch(w *strings.Builder, b Branch) {
 	if b.Archived {
 		state = "archived"
 	}
-	w.WriteString("Branch " + b.Name + ", " + state + ", ID " + b.ID.String() + ".\n")
+	w.WriteString("Branch #" + strconv.Itoa(b.Number) + " " + b.Name + ", " + state + ", ID " + b.ID.String() + ".\n")
 	if b.Commit.SHA == "" {
 		w.WriteString("Head: " + b.Head + ", a commit no push recorded.\n")
 	} else {

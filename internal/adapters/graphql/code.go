@@ -33,6 +33,7 @@ type Code interface {
 	RestoreBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, name string) (string, error)
 	DeleteArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, head string) error
 	ArchivedBranchNamed(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.ArchivedBranch, error)
+	NumberedBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int) (code.NumberedBranch, error)
 	ArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.ArchivedBranch, error)
 	ArchivedBranches(ctx context.Context, v code.Viewer, repoID uuid.UUID, filter code.ArchivedFilter, before code.ArchivedCursor,
 		limit int) (code.ArchivedPage, error)
@@ -343,7 +344,9 @@ func codeRepo(ctx context.Context, repositoryID string) (code.Viewer, uuid.UUID,
 // Branch is one of a repository's live branches as the schema shows it, with the organization and repository it is
 // of, from which its issue and environments resolve.
 type Branch struct {
-	ID             string             `json:"id"`
+	ID string `json:"id"`
+	// Number is its running number in the repository, which it keeps for good.
+	Number         int                `json:"number"`
 	Name           string             `json:"name"`
 	Head           string             `json:"head"`
 	Commit         *Commit            `json:"commit,omitempty"`
@@ -380,7 +383,9 @@ func (b *Branch) of(ctx context.Context, repo *Repository) error {
 // ArchivedBranch is one of a repository's archived branches as the schema shows it, with the organization and
 // repository it is of, from which its issue resolves.
 type ArchivedBranch struct {
-	ID         string        `json:"id"`
+	ID string `json:"id"`
+	// Number is its running number in the repository, which it keeps for good.
+	Number     int           `json:"number"`
 	Name       string        `json:"name"`
 	Head       string        `json:"head"`
 	Commit     *Commit       `json:"commit,omitempty"`
@@ -401,7 +406,7 @@ type ArchivedBranch struct {
 // branch is b as the API shows it: every branch but main with its base, status, checks and facts, any branch
 // /cobranch.yaml names with what a merge into it needs, and any branch merged with its last merge.
 func branch(b code.Branch) *Branch {
-	out := &Branch{ID: b.ID.String(), Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, Checks: mapAll(b.Checks, check)}
+	out := &Branch{ID: b.ID.String(), Number: b.Number, Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, Checks: mapAll(b.Checks, check)}
 	if b.Commit != nil {
 		out.Commit = commit(*b.Commit)
 	}
@@ -568,7 +573,7 @@ func archivedBranchOf(ctx context.Context, repo *Repository) (func(code.Archived
 
 // archivedBranch is b as the API shows it.
 func archivedBranch(b code.ArchivedBranch) *ArchivedBranch {
-	out := &ArchivedBranch{ID: b.ID.String(), Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt.UTC(), ArchivedAt: b.ArchivedAt.UTC(),
+	out := &ArchivedBranch{ID: b.ID.String(), Number: b.Number, Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt.UTC(), ArchivedAt: b.ArchivedAt.UTC(),
 		ArchivedBy: commitPrincipal(b.ArchivedBy), Cause: ArchiveCause(strings.ToUpper(string(b.Cause))), AheadCount: b.Ahead, Merged: b.Merged()}
 	if b.Base != "" {
 		out.Base = &b.Base
