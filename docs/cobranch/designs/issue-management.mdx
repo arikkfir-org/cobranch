@@ -158,7 +158,7 @@ flowchart LR
 
 - **One row, two names.** A relation is stored once. Each side shows it under its own name.
 - **Inside one organization.** Both issues belong to it. An issue never relates to itself.
-- **Duplicate and its relation go together.** Marking an issue a duplicate asks which issue it duplicates. Every place that sets a status asks the same way: the issue's page, a table cell, and a card dropped on a board's Duplicate column. Closing the question without an answer leaves the status as it was. The API refuses Duplicate without the issue it duplicates. A bulk change doesn't offer Duplicate. Removing the relation moves the issue to Backlog. Moving the issue out of Duplicate by hand removes the relation.
+- **Duplicate and its relation go together.** Marking an issue a duplicate asks which issue it duplicates. Every place that sets a status asks the same way: the issue's page, a table cell, and a card dropped on a board's Duplicate column. Closing the question without an answer leaves the status as it was. In the API, adding the `duplicates` relation is what sets Duplicate. A `PATCH` that sends status `duplicate` is refused, and the refusal names the relation route. A bulk change doesn't offer Duplicate. Removing the relation moves the issue to Backlog. Moving the issue out of Duplicate by hand removes the relation.
 - **A duplicate points at the original.** An issue duplicates one issue. Pointing at an issue that is itself a duplicate is refused, and the refusal names the original. An issue that others duplicate can't become a duplicate itself. That refusal names the issues that duplicate it.
 - **Blocked changes no status.** It is a mark, a filter and a card property.
 - **"Fixed by" lists every branch,** whether the branch says `fixes` or `part-of`. Each row shows the branch's verb, its repository and how far it got.
@@ -455,6 +455,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 - **A filter is data:** a JSON object of conditions. The Console, an agent and a script write the same filter.
 - **Events and webhooks.** `issue.changed` carries the status and what set it. `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
 - **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
+- **Duplicate is set through its relation.** `PUT /issues/{number}/relations/duplicates/{other}` and `add_issue_relation` set it. `PATCH` and `update_issue` refuse status `duplicate`.
 - **`statusOrigin` is read-only.** `GET` and the `issue.changed` event carry it. A `PATCH` that sends `status` sets it to `hand`. A `PATCH` that sends `statusOrigin` is refused.
 
 ## Data model
