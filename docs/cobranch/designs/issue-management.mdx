@@ -210,6 +210,8 @@ stateDiagram-v2
   Reviewed --> Abandoned: archived, never merged
   Active --> Merged: archived, merged before
   Reviewed --> Merged: archived, merged before
+  Active --> Delivered: archived, delivered before
+  Reviewed --> Delivered: archived, delivered before
   Abandoned --> Active: restored
   Abandoned --> Reviewed: restored, if it had a review
 ```
