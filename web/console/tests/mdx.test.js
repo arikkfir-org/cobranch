@@ -323,6 +323,17 @@ test("renderer", async (t) => {
     assert.deepEqual(r.posted[1], { readID: 7, error: "not found" });
   });
 
+  await t.test("says a file couldn't be read when its read answers nothing, and goes on", async () => {
+    const timers = fakeTimers(), r = fakeRenderer();
+    const answer = renderer(r.start, request, async () => undefined, options, timers);
+    r.receive({ ready: true });
+    r.receive({ read: "docs/a.js", readID: 3 });
+    await settled();
+    assert.deepEqual(r.posted[1], { readID: 3, error: "docs/a.js couldn't be read" });
+    timers.fire(options.quietTimeoutMs);
+    assert.deepEqual(await answer, { error: "it took too long to render" });
+  });
+
   const failures = [
     { name: "a renderer that doesn't load", act: (r, timers) => timers.fire(options.loadTimeoutMs), want: "the renderer couldn't be loaded" },
     { name: "a page that never finishes", act: (r, timers) => { r.receive({ ready: true }); timers.fire(options.quietTimeoutMs); }, want: "it took too long to render" },

@@ -29,7 +29,7 @@ class Element {
 
 // The views the fake storage keeps, by key: a test sets the Markdown view its viewer chose.
 const stored = new Map();
-globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {}, documentElement: {} };
+globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {}, documentElement: { dataset: {} } };
 // A rendered document's frame takes the page's tokens. This page has none.
 globalThis.getComputedStyle = () => ({ getPropertyValue: () => "", colorScheme: "light" });
 // A rendered document's frame fits its content as it resizes. Nothing resizes here.

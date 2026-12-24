@@ -55,6 +55,7 @@ export function renderer(start, request, read, { readCount, importLength, htmlLe
       } catch (err) {
         answer = { error: String((err && err.message) || err) };
       }
+      if (!answer || typeof answer !== "object") answer = { error: message.read + " couldn't be read" };
       timers.clearTimeout(readTimeoutID);
       readTimeoutIDs.delete(readTimeoutID);
       if (finished) return;

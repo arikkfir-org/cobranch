@@ -50,6 +50,9 @@ onThemeChange(() => frames.forEach(({ fit, names }, frame) => {
   const style = frame.isConnected && frame.contentDocument && frame.contentDocument.getElementById("tokens");
   if (style) {
     style.textContent = tokens(names);
+    const theme = chosenTheme(), root = frame.contentDocument.documentElement;
+    if (theme) root.dataset.theme = theme;
+    else delete root.dataset.theme;
     drawDiagrams(frame, fit);
   } else if (!frame.isConnected) frames.delete(frame);
 }));
@@ -58,6 +61,14 @@ onThemeChange(() => frames.forEach(({ fit, names }, frame) => {
 function tokens(names) {
   const style = getComputedStyle(document.documentElement);
   return ":root{" + names.map((t) => t + ":" + style.getPropertyValue(t)).join(";") + ";color-scheme:" + style.colorScheme + "}";
+}
+
+// chosenTheme is the theme the person chose, light or dark, as data-theme on the Console's <html> holds it, or ""
+// while the Console follows the system's. A frame's <html> carries it too, so that a document's own rules for a theme,
+// such as an MDX page's stylesheet's, apply in its frame as they do on the docs site.
+function chosenTheme() {
+  const theme = document.documentElement.dataset.theme;
+  return theme === "light" || theme === "dark" ? theme : "";
 }
 
 // renderedFrame shows a document's HTML, which the API rendered and sanitized, in a frame that runs nothing and loads
@@ -71,8 +82,10 @@ export function renderedFrame(html, extraStyle = "") {
   const mentions = html.includes('class="mention"');
   const style = frameStyle + (mentions ? principalStyle() : "") + extraStyle, names = tokensOf(style);
   const policy = "default-src 'none'; img-src * data:; style-src 'unsafe-inline' " + fonts.origin + "; font-src " + fonts.origin;
+  const theme = chosenTheme();
   const frame = h("iframe", { class: "markdown", sandbox: "allow-same-origin", title: "Rendered document",
-    srcdoc: '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
+    srcdoc: '<!doctype html>' + (theme ? '<html data-theme="' + theme + '">' : "") +
+      '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
       '<link rel="stylesheet" href="' + fonts.href + '"><style id="tokens">' + tokens(names) + "</style><style>" + style + "</style><body>" + html });
   let width = 0;
   const fit = () => {
