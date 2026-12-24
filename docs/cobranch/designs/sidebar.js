@@ -68,6 +68,7 @@ export default [
   ] },
   { label: 'Working together', designs: [
     ['Issues', 'issues'],
+    ['Issue management', 'issue-management'],
     ['Conversations', 'conversations'],
     ['Artifacts', 'artifacts'],
   ] },
