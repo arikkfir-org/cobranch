@@ -27,7 +27,8 @@ var usernameShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 const maxUsernameLength = 39
 
 // WithMentions has r find, with m, the people and agents of its organization that a text someone wrote in Cobranch
-// mentions by their @usernames (a document with a MentionOrgID), and returns r.
+// mentions by their @usernames, and the branches it cites by their numbers (a document with a MentionOrgID), and
+// returns r.
 func (r *Renderer) WithMentions(m code.Mentions) *Renderer {
 	r.mentions = m
 	return r
@@ -54,12 +55,12 @@ func candidates(text string) []candidate {
 	return out
 }
 
-// wordByte is whether b, the byte before an @, joins it to a word, an address or a path, so that it starts no mention.
+// wordByte is whether b, the byte before an @ or a citation, joins it to a word, an address or a path, so that it starts neither.
 func wordByte(b byte) bool {
 	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || strings.IndexByte("_@./+-=`", b) >= 0
 }
 
-// endsWord is whether a mention that ends at end of text ends a word there: at the text's end, or before anything
+// endsWord is whether a mention or a citation that ends at end of text ends a word there: at the text's end, or before anything
 // but more of a name, a path or a host.
 func endsWord(text string, end int) bool {
 	if end == len(text) {
@@ -74,13 +75,18 @@ func endsWord(text string, end int) bool {
 	return true
 }
 
-// mention turns each @username in the words of sanitized, the HTML of doc, which names a member or an agent of
-// doc's MentionOrgID, into a link to its address, /@username: an a of class mention, whose data-username,
-// data-kind and data-id name the principal, and whose text is its display name. Only text outside links and code
-// mentions anyone, and only once sanitized, so no HTML of a writer's own makes a mention, nor looks like one. Any
-// other @username stays as written. A document with no MentionOrgID, or a Renderer without mentions, mentions nobody.
-func (r *Renderer) mention(ctx context.Context, sanitized string, doc code.Document) (string, error) {
-	if r.mentions == nil || doc.MentionOrgID == uuid.Nil || !strings.Contains(sanitized, "@") {
+// reference is a part of a text that names something of Cobranch's: the bytes it spans and the link that replaces it.
+type reference struct {
+	start, end int
+	link       *html.Node
+}
+
+// refer turns what the words of sanitized, the HTML of doc, name of doc's MentionOrgID into links: its people and
+// agents (mentioned) and its branches (cited). Only text outside links and code names anything, and only once
+// sanitized, so no HTML of a writer's own makes a mention, nor looks like one. A document with no MentionOrgID, or a
+// Renderer without mentions, names nothing.
+func (r *Renderer) refer(ctx context.Context, sanitized string, doc code.Document) (string, error) {
+	if r.mentions == nil || doc.MentionOrgID == uuid.Nil || !strings.ContainsAny(sanitized, "@#") {
 		return sanitized, nil
 	}
 	body := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
@@ -92,32 +98,19 @@ func (r *Renderer) mention(ctx context.Context, sanitized string, doc code.Docum
 		body.AppendChild(n)
 	}
 	texts := mentionableTexts(body, nil)
-	var usernames []string
-	for _, t := range texts {
-		for _, c := range candidates(t.Data) {
-			if !slices.Contains(usernames, c.username) {
-				usernames = append(usernames, c.username)
-			}
-		}
+	references := make(map[*html.Node][]reference, len(texts))
+	if err := r.mentioned(ctx, texts, doc, references); err != nil {
+		return "", err
 	}
-	if len(usernames) == 0 {
+	if err := r.cited(ctx, texts, doc, references); err != nil {
+		return "", err
+	}
+	if len(references) == 0 {
 		return sanitized, nil
 	}
-	found, err := r.mentions.Mentionable(ctx, doc.MentionOrgID, usernames)
-	if err != nil {
-		return "", fmt.Errorf("finding who %s mentions: %w", doc.Path, err)
+	for t, found := range references {
+		replaceReferences(t, found)
 	}
-	if len(found) == 0 {
-		return sanitized, nil
-	}
-	byUsername := make(map[string]code.Mention, len(found))
-	for _, m := range found {
-		byUsername[m.Username] = m
-	}
-	for _, t := range texts {
-		r.replaceMentions(t, byUsername)
-	}
-	trace.SpanFromContext(ctx).SetAttributes(attribute.Int("cobranch.markdown.mentions", len(found)))
 	var out strings.Builder
 	for n := body.FirstChild; n != nil; n = n.NextSibling {
 		if err := html.Render(&out, n); err != nil {
@@ -127,7 +120,41 @@ func (r *Renderer) mention(ctx context.Context, sanitized string, doc code.Docum
 	return out.String(), nil
 }
 
-// mentionableTexts appends to texts, and answers, n's descendant text nodes that may mention someone: those outside a
+// mentioned adds to references each @username in texts that names a member or an agent of doc's MentionOrgID, as a
+// link to its address, /@username: an a of class mention, whose data-username, data-kind and data-id name the
+// principal, and whose text is its display name. Any other @username stays as written.
+func (r *Renderer) mentioned(ctx context.Context, texts []*html.Node, doc code.Document, references map[*html.Node][]reference) error {
+	var usernames []string
+	for _, t := range texts {
+		for _, c := range candidates(t.Data) {
+			if !slices.Contains(usernames, c.username) {
+				usernames = append(usernames, c.username)
+			}
+		}
+	}
+	if len(usernames) == 0 {
+		return nil
+	}
+	found, err := r.mentions.Mentionable(ctx, doc.MentionOrgID, usernames)
+	if err != nil {
+		return fmt.Errorf("finding who %s mentions: %w", doc.Path, err)
+	}
+	byUsername := make(map[string]code.Mention, len(found))
+	for _, m := range found {
+		byUsername[m.Username] = m
+	}
+	for _, t := range texts {
+		for _, c := range candidates(t.Data) {
+			if m, ok := byUsername[c.username]; ok {
+				references[t] = append(references[t], reference{start: c.start, end: c.end, link: r.mentionLink(m)})
+			}
+		}
+	}
+	trace.SpanFromContext(ctx).SetAttributes(attribute.Int("cobranch.markdown.mentions", len(found)))
+	return nil
+}
+
+// mentionableTexts appends to texts, and answers, n's descendant text nodes that may name something: those outside a
 // link, inline code, a code block and a key.
 func mentionableTexts(n *html.Node, texts []*html.Node) []*html.Node {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -141,30 +168,20 @@ func mentionableTexts(n *html.Node, texts []*html.Node) []*html.Node {
 	return texts
 }
 
-// replaceMentions replaces t, a text node, with its text and a mention for each of its candidates that byUsername
-// holds, in their order; t stays as it is when it holds none.
-func (r *Renderer) replaceMentions(t *html.Node, byUsername map[string]code.Mention) {
+// replaceReferences replaces t, a text node, with its text and the links of references, which don't overlap.
+func replaceReferences(t *html.Node, references []reference) {
+	slices.SortFunc(references, func(a, b reference) int { return a.start - b.start })
 	text, at := t.Data, 0
-	var parts []*html.Node
-	for _, c := range candidates(text) {
-		m, ok := byUsername[c.username]
-		if !ok {
-			continue
+	insert := func(n *html.Node) { t.Parent.InsertBefore(n, t) }
+	for _, ref := range references {
+		if ref.start > at {
+			insert(&html.Node{Type: html.TextNode, Data: text[at:ref.start]})
 		}
-		if c.start > at {
-			parts = append(parts, &html.Node{Type: html.TextNode, Data: text[at:c.start]})
-		}
-		parts = append(parts, r.mentionLink(m))
-		at = c.end
-	}
-	if len(parts) == 0 {
-		return
+		insert(ref.link)
+		at = ref.end
 	}
 	if at < len(text) {
-		parts = append(parts, &html.Node{Type: html.TextNode, Data: text[at:]})
-	}
-	for _, p := range parts {
-		t.Parent.InsertBefore(p, t)
+		insert(&html.Node{Type: html.TextNode, Data: text[at:]})
 	}
 	t.Parent.RemoveChild(t)
 }

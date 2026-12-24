@@ -40,13 +40,23 @@ type Mention struct {
 	DisplayName string
 }
 
-// Mentions finds the people and agents texts mention, which a Renderer asks while it renders one: an adapter
+// CitedBranch is a branch, live or archived, that a text of its repository cites by its number: the number and the
+// branch's name.
+type CitedBranch struct {
+	Number int32
+	Name   string
+}
+
+// Mentions finds the people and agents texts mention and the branches they cite, which a Renderer asks while it renders one: an adapter
 // implements it over the database.
 type Mentions interface {
 	// Mentionable answers who of usernames, each lower case, are organization orgID's own: its members and its
 	// agents, an organization's or a repository's. A username nobody there holds is left out, whoever holds it
 	// elsewhere.
 	Mentionable(ctx context.Context, orgID uuid.UUID, usernames []string) ([]Mention, error)
+	// CitedBranches answers which of numbers are of a branch, live or archived, of organization orgID's repository of
+	// slug repo. A number no branch has is left out.
+	CitedBranches(ctx context.Context, orgID uuid.UUID, repo string, numbers []int32) ([]CitedBranch, error)
 }
 
 // RepoSlugs is where a repository is: its organization's ID and slug, and its own slug.

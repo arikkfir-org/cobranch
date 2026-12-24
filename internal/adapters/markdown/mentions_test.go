@@ -36,6 +36,10 @@ func (m *mentionable) Mentionable(_ context.Context, orgID uuid.UUID, usernames 
 	return out, nil
 }
 
+func (m *mentionable) CitedBranches(context.Context, uuid.UUID, string, []int32) ([]code.CitedBranch, error) {
+	return nil, errors.New("no text here cites a branch")
+}
+
 var (
 	mentionOrg = uuid.New()
 	dana       = code.Mention{ID: uuid.New(), Kind: auth.KindUser, Username: "dana", DisplayName: "Dana Scully"}

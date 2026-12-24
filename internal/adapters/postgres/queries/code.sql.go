@@ -283,6 +283,40 @@ func (q *Queries) ArchivedBranches(ctx context.Context, arg ArchivedBranchesPara
 	return items, nil
 }
 
+const branchesNumbered = `-- name: BranchesNumbered :many
+SELECT b.number::integer AS number, b.name
+FROM branches b
+JOIN repositories r ON r.id = b.repo_id
+WHERE r.org_id = $1 AND r.slug = $2 AND b.number = ANY ($3::integer[])
+`
+
+type BranchesNumberedRow struct {
+	Number int32
+	Name   string
+}
+
+// BranchesNumbered finds the branches, live or archived, that a text of an organization's repository cites by their
+// numbers: each number that a branch of the repository has, with the branch's name.
+func (q *Queries) BranchesNumbered(ctx context.Context, orgID uuid.UUID, repoSlug string, numbers []int32) ([]BranchesNumberedRow, error) {
+	rows, err := q.db.Query(ctx, branchesNumbered, orgID, repoSlug, numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BranchesNumberedRow
+	for rows.Next() {
+		var i BranchesNumberedRow
+		if err := rows.Scan(&i.Number, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const commitsAt = `-- name: CommitsAt :many
 SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, c.first_branch_id, a.display_name AS author_display_name, a.username AS author_username, m.display_name AS committer_display_name,
     m.username AS committer_username,

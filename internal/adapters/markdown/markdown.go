@@ -39,7 +39,8 @@ var dataImage = regexp.MustCompile(`^data:image/(png|jpeg|gif|webp);base64,`)
 // Renderer renders Markdown with goldmark and GitHub's extensions, keeps its raw HTML, points its relative links at
 // the Console's pages and its relative images at the REST API's raw bytes, keeps images from elsewhere at their URLs,
 // then sanitizes what is left with an allow-list in the spirit of GitHub's. With mentions, a text someone wrote in
-// Cobranch then mentions the people and agents of its organization that its @usernames name.
+// Cobranch then links the people and agents of its organization that its @usernames name, and the branches it cites by
+// their numbers.
 type Renderer struct {
 	console  string
 	rest     string
@@ -106,7 +107,7 @@ func (r *Renderer) Render(ctx context.Context, src []byte, doc code.Document) (s
 		span.RecordError(err)
 		return "", err
 	}
-	mentioned, err := r.mention(ctx, r.policy.Sanitize(rewritten), doc)
+	mentioned, err := r.refer(ctx, r.policy.Sanitize(rewritten), doc)
 	if err != nil {
 		span.SetStatus(codes.Error, err.Error())
 		span.RecordError(err)
@@ -116,8 +117,8 @@ func (r *Renderer) Render(ctx context.Context, src []byte, doc code.Document) (s
 }
 
 // RenderText renders text, written in organization orgID, whose slug is org, on its Console page at path, as HTML
-// whose relative links resolve beside that page and whose @usernames mention the organization's people and agents
-// (agents.Markdown).
+// whose relative links resolve beside that page, whose @usernames mention the organization's people and agents, and
+// whose citations link its branches (agents.Markdown).
 func (r *Renderer) RenderText(ctx context.Context, text, org string, orgID uuid.UUID, path string) (string, error) {
 	return r.Render(ctx, []byte(text), code.Document{Org: org, Path: path, MentionOrgID: orgID})
 }
