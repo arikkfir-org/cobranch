@@ -26,11 +26,11 @@ WHERE e.kind = 'issue.changed' AND e.details -> 'changes' @> '[{"field": "state"
 
 -- +goose Down
 -- Rolling back forgets every estimate. A Delivered issue is Done again. A Merged issue goes back to In review, the
--- open state nearest to it.
+-- open state nearest to it. The activity says the same.
 UPDATE events e SET details = jsonb_set(e.details, '{changes}', (
     SELECT jsonb_agg(CASE WHEN c ->> 'field' = 'status' THEN c || '{"field": "state"}'
-        || CASE WHEN c ->> 'from' = 'delivered' THEN '{"from": "done"}' ELSE '{}' END::jsonb
-        || CASE WHEN c ->> 'to' = 'delivered' THEN '{"to": "done"}' ELSE '{}' END::jsonb
+        || CASE c ->> 'from' WHEN 'delivered' THEN '{"from": "done"}' WHEN 'merged' THEN '{"from": "in_review"}' ELSE '{}' END::jsonb
+        || CASE c ->> 'to' WHEN 'delivered' THEN '{"to": "done"}' WHEN 'merged' THEN '{"to": "in_review"}' ELSE '{}' END::jsonb
         ELSE c END ORDER BY x.n)
     FROM jsonb_array_elements(e.details -> 'changes') WITH ORDINALITY AS x (c, n)))
 WHERE e.kind = 'issue.changed' AND e.details -> 'changes' @> '[{"field": "status"}]';
