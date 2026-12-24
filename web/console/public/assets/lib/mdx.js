@@ -193,12 +193,16 @@ export function rewrite(el, path, links) {
   }
 }
 
+// controlTags are the controls that DOMPurify keeps and a page's document doesn't: a document only shows. Their text
+// stays. An input is rewritten instead, since a task list's checkbox stays.
+const controlTags = ["button", "datalist", "optgroup", "option", "select", "textarea"];
+
 // documentOf is the document of answer, the rendered page at path: its HTML with what a document may not hold taken
-// out (DOMPurify, which keeps SVG drawings), each element rewritten, under its title; and its stylesheets, whose "<"
-// is escaped, so that they can't end the style element they go in.
+// out (DOMPurify, which keeps SVG drawings), controls a viewer could use too, each element rewritten, under its
+// title; and its stylesheets, whose "<" is escaped, so that they can't end the style element they go in.
 async function documentOf(answer, path, links) {
   const { default: purify } = await import("../vendor/mdx/dompurify.js");
-  const body = purify.sanitize(answer.html, { USE_PROFILES: { html: true, svg: true, svgFilters: true }, FORBID_TAGS: ["style", "form"], RETURN_DOM: true });
+  const body = purify.sanitize(answer.html, { USE_PROFILES: { html: true, svg: true, svgFilters: true }, FORBID_TAGS: ["style", "form", ...controlTags], RETURN_DOM: true });
   body.querySelectorAll("*").forEach((el) => rewrite(el, path, links));
   if (answer.title) {
     const title = body.ownerDocument.createElement("h1");
