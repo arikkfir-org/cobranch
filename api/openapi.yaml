@@ -2424,8 +2424,9 @@ paths:
         The organization's events of the kinds asked for, its repositories' among them, that happened after a cursor,
         oldest first, each as a webhook's post carries it: thin, with the IDs, names and URLs of what it happened to,
         which the caller reads through the API. Without a cursor it answers none and a cursor at now, from which the next
-        read answers what happened since. Events are kept for a day: a cursor older than that answers truncated, with no
-        events and a cursor at now. Takes what an organization's webhook of those kinds takes, repo.read at the
+        read answers what happened since; with since in its place, it answers the events recorded since that time.
+        Events are kept for a day: a cursor or a time older than that answers truncated, with no events and a cursor at
+        now. Takes what an organization's webhook of those kinds takes, repo.read at the
         organization and issues.read there for issue.changed and message.posted, checked on every read; 403
         event.forbidden otherwise. A read answers no ETag and takes no If-None-Match: its cursor moves on with every
         read, one that finds no events too, so no answer is ever the one the caller already holds. With a cursor and
@@ -2435,6 +2436,7 @@ paths:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/webhookEventKinds"
         - $ref: "#/components/parameters/webhookEventCursor"
+        - $ref: "#/components/parameters/webhookEventSince"
         - $ref: "#/components/parameters/webhookEventLimit"
         - $ref: "#/components/parameters/webhookEventWait"
       responses:
@@ -6340,7 +6342,7 @@ paths:
       operationId: listRepositoryWebhookEvents
       summary: >-
         The repository's events of the kinds asked for, or only those of one of its branches, that happened after a
-        cursor, oldest first, each as a webhook's post carries it, and with listOrganizationWebhookEvents' cursors. Takes what a
+        cursor or since a time, oldest first, each as a webhook's post carries it, and with listOrganizationWebhookEvents' cursors. Takes what a
         repository's webhook of those kinds takes, repo.read on the repository and issues.read there for issue.changed
         and message.posted, checked on every read; 403 event.forbidden otherwise. No ETag, and waitSeconds waits for an
         event, as listOrganizationWebhookEvents.
@@ -6359,6 +6361,7 @@ paths:
             minLength: 1
             maxLength: 255
         - $ref: "#/components/parameters/webhookEventCursor"
+        - $ref: "#/components/parameters/webhookEventSince"
         - $ref: "#/components/parameters/webhookEventLimit"
         - $ref: "#/components/parameters/webhookEventWait"
       responses:
@@ -12266,6 +12269,17 @@ components:
         after. Now when left out, which answers none. Opaque.
       schema:
         type: string
+    webhookEventSince:
+      name: since
+      in: query
+      description: >-
+        The time the read starts from, in place of a cursor: it answers the events recorded at that time or later and
+        the cursor the next read starts from, so a caller that acted before it read, or lost its cursor, misses none.
+        An event recorded moments before that time may be among them. A time further back than events are kept answers
+        truncated, as an old cursor does. 400 event.since_with_cursor beside a cursor.
+      schema:
+        type: string
+        format: date-time
     webhookEventLimit:
       name: limit
       in: query

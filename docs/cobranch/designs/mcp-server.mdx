@@ -454,7 +454,28 @@ Claude asking is one half. The other is Cobranch telling: a webhook that posts a
 - **Starting Claude.** Today an outside system starts Claude through a scheduled task's API endpoint: a POST with a bearer token starts a session, or continues a project's thread, with the request's `text` as input. A webhook reaches it with the token, `anthropic-version` and `anthropic-beta` as three of its headers, and body format `text`, which posts `{"text": "<the event's JSON>"}`. Claude treats that text as data, and its task's prompt says what to do with it.
 - **Claude can subscribe itself:** webhooks are part of the API, so they have tools.
 - **Subscribing through the MCP server:** the protocol's events extension (`io.modelcontextprotocol/events`) serves the same events by polling, for a client no webhook reaches, such as Claude Code on a computer. `events/list` lists the kinds, each narrowed by an organization, a repository and a branch; `events/poll` answers one's events after a cursor. The MCP server stays stateless: each poll is a read of the REST API's events, after the cursor, with the client's own credential, so whether the client may read them is decided on every poll, as for a webhook's deliveries.
-- **A day of events is kept** for those reads, in the order of their transactions' IDs: every event is recorded, whether a webhook wants it or not, and a read stops below the oldest transaction still running, so a late commit never slips behind a cursor. A cursor at now names the transactions running then, so the reads from it take their events, and those of transactions that began later, but none of a transaction that had already committed. A cursor older than a day answers no events and says they were cut short, with a cursor at now; backups leave the events out.
+- **A day of events is kept** for those reads, in the order of their transactions' IDs: every event is recorded, whether a webhook wants it or not, and a read stops below the oldest transaction still running, so a late commit never slips behind a cursor. A cursor at now names the transactions running then, so the reads from it take their events, and those of transactions that began later, but none of a transaction that had already committed. A cursor older than a day answers no events and says they were cut short, with a cursor at now; backups leave the events out. Only age prunes them: a limit on their number is [ENG-631](https://linear.app/arikkfir/issue/ENG-631).
+- **A read can start from a time** ([ENG-627](https://linear.app/arikkfir/issue/ENG-627)). With `since`, a time, in place of a cursor, a read answers the events recorded at that time or later, and the cursor to go on from. A client that acts first and reads second takes the time before it acts, so it misses nothing in between; one that lost its cursor starts again from the last time it knows. The tools take the same `since`.
+
+  ```mermaid
+  sequenceDiagram
+    participant C as Client
+    participant A as REST API
+    Note over C: takes the time, T
+    C->>A: push, post, start a run
+    C->>A: events since T
+    A-->>C: what happened since T, and a cursor
+    loop while it waits
+      C->>A: events after the cursor, waitSeconds 15
+      A-->>C: the next events, and a cursor
+    end
+  ```
+
+  - **The time only finds the start.** Events are ordered by their transactions' IDs, not by time, so the read filters the settled events by when they were recorded and answers an ordinary cursor. The reads from that cursor take everything after it. An event recorded moments before the time can then be among them, when its transaction was still running at the first read or its ID is past a full read's last event. A client treats an event it has already seen as a repeat, as it does a webhook's.
+  - **A time further back than a day** answers as an old cursor does: no events, cut short, and a cursor at now. A time ahead of now answers none and a cursor at now.
+  - **A cursor or a time, never both:** `400 event.since_with_cursor`.
+  - **Rejected: a subscription Cobranch keeps for each client,** with its filter and its place. It would add an object to create, to expire and to clean up after clients that vanish, and a write permission to what is a read today. The client holding its own place, as a NATS JetStream consumer may, needs none of it.
+  - **Rejected: a stream per kind of event.** One table that the read filters by kind and branch is already indexed for it, and a client that follows several kinds keeps one place instead of several.
 - **A read can wait for the next event.** With a cursor and `waitSeconds`, up to 15, a read that finds no event after the cursor waits for one. Recording an event notifies its organization and its repository, so the read answers as soon as one commits. It answers none once the wait ends. A client follows the events with one read open at a time, each from the cursor the last one answered. The tools `list_organization_webhook_events` and `list_repository_webhook_events` take the same `waitSeconds`.
 
 ## Deployment

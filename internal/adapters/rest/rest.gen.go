@@ -8038,6 +8038,9 @@ type WebhookEventKinds = []WebhookEventKind
 // WebhookEventLimit defines model for webhookEventLimit.
 type WebhookEventLimit = int
 
+// WebhookEventSince defines model for webhookEventSince.
+type WebhookEventSince = time.Time
+
 // WebhookEventWait defines model for webhookEventWait.
 type WebhookEventWait = int
 
@@ -9577,6 +9580,9 @@ type ListRepositoryWebhookEventsParams struct {
 	// Cursor Where the read starts, as the previous read's cursor names it, its events taken: it answers those that happened after. Now when left out, which answers none. Opaque.
 	Cursor *WebhookEventCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
+	// Since The time the read starts from, in place of a cursor: it answers the events recorded at that time or later and the cursor the next read starts from, so a caller that acted before it read, or lost its cursor, misses none. An event recorded moments before that time may be among them. A time further back than events are kept answers truncated, as an old cursor does. 400 event.since_with_cursor beside a cursor.
+	Since *WebhookEventSince `form:"since,omitempty" json:"since,omitempty"`
+
 	// Limit How many events the read answers at most.
 	Limit *WebhookEventLimit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -9765,6 +9771,9 @@ type ListOrganizationWebhookEventsParams struct {
 
 	// Cursor Where the read starts, as the previous read's cursor names it, its events taken: it answers those that happened after. Now when left out, which answers none. Opaque.
 	Cursor *WebhookEventCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Since The time the read starts from, in place of a cursor: it answers the events recorded at that time or later and the cursor the next read starts from, so a caller that acted before it read, or lost its cursor, misses none. An event recorded moments before that time may be among them. A time further back than events are kept answers truncated, as an old cursor does. 400 event.since_with_cursor beside a cursor.
+	Since *WebhookEventSince `form:"since,omitempty" json:"since,omitempty"`
 
 	// Limit How many events the read answers at most.
 	Limit *WebhookEventLimit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -10945,7 +10954,7 @@ type ServerInterface interface {
 	// SetRepositoryVisibility Turns a repository public or private; takes repo.manage. Public, everyone reads it: it takes an installation that allows public access (403 public_access.forbidden), a newest publication check of the repository that is clean and current (409 visibility.check_required) and a public organization (409 visibility.organization_private). Private is always allowed, and leaves it internal while others than its creator and the organization's Owners read it. Asking for the visibility it has changes nothing. The change names the ETag of the repository it was made from in If-Match; without it, the answer is 428, and 412 once the repository changed.
 	// (PUT /orgs/{org}/repos/{repo}/visibility)
 	SetRepositoryVisibility(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params SetRepositoryVisibilityParams)
-	// ListRepositoryWebhookEvents The repository's events of the kinds asked for, or only those of one of its branches, that happened after a cursor, oldest first, each as a webhook's post carries it, and with listOrganizationWebhookEvents' cursors. Takes what a repository's webhook of those kinds takes, repo.read on the repository and issues.read there for issue.changed and message.posted, checked on every read; 403 event.forbidden otherwise. No ETag, and waitSeconds waits for an event, as listOrganizationWebhookEvents.
+	// ListRepositoryWebhookEvents The repository's events of the kinds asked for, or only those of one of its branches, that happened after a cursor or since a time, oldest first, each as a webhook's post carries it, and with listOrganizationWebhookEvents' cursors. Takes what a repository's webhook of those kinds takes, repo.read on the repository and issues.read there for issue.changed and message.posted, checked on every read; 403 event.forbidden otherwise. No ETag, and waitSeconds waits for an event, as listOrganizationWebhookEvents.
 	// (GET /orgs/{org}/repos/{repo}/webhook-events)
 	ListRepositoryWebhookEvents(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListRepositoryWebhookEventsParams)
 	// ListRepositoryWebhooks The repository's own webhooks, oldest first, never with their headers' values or their signing secrets; takes webhooks.manage on the repository. Each is read, changed and deleted under /orgs/{org}/webhooks/{webhookID}. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
@@ -11038,7 +11047,7 @@ type ServerInterface interface {
 	// SetOrganizationVisibility Turns an organization public or private; takes org.manage. Public, everyone sees its name, its slug and those of its repositories that are public themselves, and none of them turns public with it; it takes an installation that allows public access (403 public_access.forbidden) and a newest publication check of the organization's own content that is clean and current (409 visibility.check_required). Private takes every one of its repositories private with it, at once, and is always allowed. Asking for the visibility it has changes nothing. The change names the ETag it was made from in If-Match; without it, the answer is 428, and 412 once the organization changed.
 	// (PUT /orgs/{org}/visibility)
 	SetOrganizationVisibility(w http.ResponseWriter, r *http.Request, org Org, params SetOrganizationVisibilityParams)
-	// ListOrganizationWebhookEvents The organization's events of the kinds asked for, its repositories' among them, that happened after a cursor, oldest first, each as a webhook's post carries it: thin, with the IDs, names and URLs of what it happened to, which the caller reads through the API. Without a cursor it answers none and a cursor at now, from which the next read answers what happened since. Events are kept for a day: a cursor older than that answers truncated, with no events and a cursor at now. Takes what an organization's webhook of those kinds takes, repo.read at the organization and issues.read there for issue.changed and message.posted, checked on every read; 403 event.forbidden otherwise. A read answers no ETag and takes no If-None-Match: its cursor moves on with every read, one that finds no events too, so no answer is ever the one the caller already holds. With a cursor and waitSeconds, a read that finds no events yet waits up to waitSeconds for one and answers it as soon as it is recorded, so a client follows the events by asking again with each answer's cursor.
+	// ListOrganizationWebhookEvents The organization's events of the kinds asked for, its repositories' among them, that happened after a cursor, oldest first, each as a webhook's post carries it: thin, with the IDs, names and URLs of what it happened to, which the caller reads through the API. Without a cursor it answers none and a cursor at now, from which the next read answers what happened since; with since in its place, it answers the events recorded since that time. Events are kept for a day: a cursor or a time older than that answers truncated, with no events and a cursor at now. Takes what an organization's webhook of those kinds takes, repo.read at the organization and issues.read there for issue.changed and message.posted, checked on every read; 403 event.forbidden otherwise. A read answers no ETag and takes no If-None-Match: its cursor moves on with every read, one that finds no events too, so no answer is ever the one the caller already holds. With a cursor and waitSeconds, a read that finds no events yet waits up to waitSeconds for one and answers it as soon as it is recorded, so a client follows the events by asking again with each answer's cursor.
 	// (GET /orgs/{org}/webhook-events)
 	ListOrganizationWebhookEvents(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationWebhookEventsParams)
 	// ListWebhooks The organization's own webhooks, which get its repositories' events too, oldest first, never with their headers' values or their signing secrets; takes webhooks.manage at the organization. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -27149,6 +27158,19 @@ func (siw *ServerInterfaceWrapper) ListRepositoryWebhookEvents(w http.ResponseWr
 		return
 	}
 
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "limit" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -28875,6 +28897,19 @@ func (siw *ServerInterfaceWrapper) ListOrganizationWebhookEvents(w http.Response
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
 		}
 		return
 	}
@@ -65188,7 +65223,7 @@ type StrictServerInterface interface {
 	// SetRepositoryVisibility Turns a repository public or private; takes repo.manage. Public, everyone reads it: it takes an installation that allows public access (403 public_access.forbidden), a newest publication check of the repository that is clean and current (409 visibility.check_required) and a public organization (409 visibility.organization_private). Private is always allowed, and leaves it internal while others than its creator and the organization's Owners read it. Asking for the visibility it has changes nothing. The change names the ETag of the repository it was made from in If-Match; without it, the answer is 428, and 412 once the repository changed.
 	// (PUT /orgs/{org}/repos/{repo}/visibility)
 	SetRepositoryVisibility(ctx context.Context, request SetRepositoryVisibilityRequestObject) (SetRepositoryVisibilityResponseObject, error)
-	// ListRepositoryWebhookEvents The repository's events of the kinds asked for, or only those of one of its branches, that happened after a cursor, oldest first, each as a webhook's post carries it, and with listOrganizationWebhookEvents' cursors. Takes what a repository's webhook of those kinds takes, repo.read on the repository and issues.read there for issue.changed and message.posted, checked on every read; 403 event.forbidden otherwise. No ETag, and waitSeconds waits for an event, as listOrganizationWebhookEvents.
+	// ListRepositoryWebhookEvents The repository's events of the kinds asked for, or only those of one of its branches, that happened after a cursor or since a time, oldest first, each as a webhook's post carries it, and with listOrganizationWebhookEvents' cursors. Takes what a repository's webhook of those kinds takes, repo.read on the repository and issues.read there for issue.changed and message.posted, checked on every read; 403 event.forbidden otherwise. No ETag, and waitSeconds waits for an event, as listOrganizationWebhookEvents.
 	// (GET /orgs/{org}/repos/{repo}/webhook-events)
 	ListRepositoryWebhookEvents(ctx context.Context, request ListRepositoryWebhookEventsRequestObject) (ListRepositoryWebhookEventsResponseObject, error)
 	// ListRepositoryWebhooks The repository's own webhooks, oldest first, never with their headers' values or their signing secrets; takes webhooks.manage on the repository. Each is read, changed and deleted under /orgs/{org}/webhooks/{webhookID}. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
@@ -65281,7 +65316,7 @@ type StrictServerInterface interface {
 	// SetOrganizationVisibility Turns an organization public or private; takes org.manage. Public, everyone sees its name, its slug and those of its repositories that are public themselves, and none of them turns public with it; it takes an installation that allows public access (403 public_access.forbidden) and a newest publication check of the organization's own content that is clean and current (409 visibility.check_required). Private takes every one of its repositories private with it, at once, and is always allowed. Asking for the visibility it has changes nothing. The change names the ETag it was made from in If-Match; without it, the answer is 428, and 412 once the organization changed.
 	// (PUT /orgs/{org}/visibility)
 	SetOrganizationVisibility(ctx context.Context, request SetOrganizationVisibilityRequestObject) (SetOrganizationVisibilityResponseObject, error)
-	// ListOrganizationWebhookEvents The organization's events of the kinds asked for, its repositories' among them, that happened after a cursor, oldest first, each as a webhook's post carries it: thin, with the IDs, names and URLs of what it happened to, which the caller reads through the API. Without a cursor it answers none and a cursor at now, from which the next read answers what happened since. Events are kept for a day: a cursor older than that answers truncated, with no events and a cursor at now. Takes what an organization's webhook of those kinds takes, repo.read at the organization and issues.read there for issue.changed and message.posted, checked on every read; 403 event.forbidden otherwise. A read answers no ETag and takes no If-None-Match: its cursor moves on with every read, one that finds no events too, so no answer is ever the one the caller already holds. With a cursor and waitSeconds, a read that finds no events yet waits up to waitSeconds for one and answers it as soon as it is recorded, so a client follows the events by asking again with each answer's cursor.
+	// ListOrganizationWebhookEvents The organization's events of the kinds asked for, its repositories' among them, that happened after a cursor, oldest first, each as a webhook's post carries it: thin, with the IDs, names and URLs of what it happened to, which the caller reads through the API. Without a cursor it answers none and a cursor at now, from which the next read answers what happened since; with since in its place, it answers the events recorded since that time. Events are kept for a day: a cursor or a time older than that answers truncated, with no events and a cursor at now. Takes what an organization's webhook of those kinds takes, repo.read at the organization and issues.read there for issue.changed and message.posted, checked on every read; 403 event.forbidden otherwise. A read answers no ETag and takes no If-None-Match: its cursor moves on with every read, one that finds no events too, so no answer is ever the one the caller already holds. With a cursor and waitSeconds, a read that finds no events yet waits up to waitSeconds for one and answers it as soon as it is recorded, so a client follows the events by asking again with each answer's cursor.
 	// (GET /orgs/{org}/webhook-events)
 	ListOrganizationWebhookEvents(ctx context.Context, request ListOrganizationWebhookEventsRequestObject) (ListOrganizationWebhookEventsResponseObject, error)
 	// ListWebhooks The organization's own webhooks, which get its repositories' events too, oldest first, never with their headers' values or their signing secrets; takes webhooks.manage at the organization. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.

@@ -33,10 +33,11 @@ WHERE e.org_id = $1
   AND ($4::text IS NULL OR event_names_branch(e.event, $4::text))
   AND (e.transaction_id, e.id) > ($5::bigint, $6::uuid)
   AND e.transaction_id < $7::bigint
-  AND ($8::bigint IS NULL OR e.transaction_id >= $8::bigint
-       OR e.transaction_id = ANY ($9::bigint[]))
+  AND ($8::timestamptz IS NULL OR e.recorded_at >= $8::timestamptz)
+  AND ($9::bigint IS NULL OR e.transaction_id >= $9::bigint
+       OR e.transaction_id = ANY ($10::bigint[]))
 ORDER BY e.transaction_id, e.id
-LIMIT $10
+LIMIT $11
 `
 
 type RecentEventsParams struct {
@@ -47,6 +48,7 @@ type RecentEventsParams struct {
 	AfterTransactionID int64
 	AfterID            uuid.UUID
 	Horizon            int64
+	Since              *time.Time
 	UnsettledNextID    *int64
 	UnsettledIDs       []int64
 	LimitCount         int32
@@ -59,8 +61,9 @@ type RecentEventsRow struct {
 }
 
 // The organization's events of kinds, of a repository and one of its branches when they're named, recorded after the
-// position (after_transaction_id, after_id) and below horizon, in the order they were recorded; when
-// unsettled_next_id is set, only those of the transactions unsettled_ids and from unsettled_next_id on.
+// position (after_transaction_id, after_id) and below horizon, and at since or later when it's named, in the order
+// they were recorded; when unsettled_next_id is set, only those of the transactions unsettled_ids and from
+// unsettled_next_id on.
 func (q *Queries) RecentEvents(ctx context.Context, arg RecentEventsParams) ([]RecentEventsRow, error) {
 	rows, err := q.db.Query(ctx, recentEvents,
 		arg.OrgID,
@@ -70,6 +73,7 @@ func (q *Queries) RecentEvents(ctx context.Context, arg RecentEventsParams) ([]R
 		arg.AfterTransactionID,
 		arg.AfterID,
 		arg.Horizon,
+		arg.Since,
 		arg.UnsettledNextID,
 		arg.UnsettledIDs,
 		arg.LimitCount,

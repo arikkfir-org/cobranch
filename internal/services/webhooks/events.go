@@ -73,25 +73,29 @@ type TransactionSnapshot struct {
 }
 
 // EventQuery is what an events read asks for: the events of Kinds, those of the branch by the name Branch alone when
-// it isn't empty, after Cursor (now when it is the zero cursor), and at most Limit of them (DefaultPageSize when 0).
-// Wait is how long a read after a cursor waits for an event while none follows the cursor yet: 0 answers at once.
+// it isn't empty, after Cursor or recorded since Since, one of the two at most (now when both are zero), and at most
+// Limit of them (DefaultPageSize when 0). Wait is how long a read after a cursor waits for an event while none
+// follows the cursor yet: 0 answers at once.
 type EventQuery struct {
 	Kinds  []Kind
 	Branch string
 	Cursor EventCursor
+	Since  time.Time
 	Limit  int
 	Wait   time.Duration
 }
 
 // RecentQuery is what a store reads of an organization's events: those of Kinds, of the repository RepoID alone when
 // it isn't uuid.Nil and of the branch by the name Branch alone when it isn't empty, recorded after After and below
-// Horizon, by Unsettled's transactions alone when it isn't nil, in the order they were recorded, at most Limit of them.
+// Horizon, at Since or later when it isn't zero, by Unsettled's transactions alone when it isn't nil, in the order they
+// were recorded, at most Limit of them.
 type RecentQuery struct {
 	RepoID    uuid.UUID
 	Branch    string
 	Kinds     []Kind
 	After     Position
 	Horizon   int64
+	Since     time.Time
 	Unsettled *Unsettled
 	Limit     int
 }
@@ -115,7 +119,9 @@ type EventPage struct {
 // Events reads the events of an organization (repoID uuid.Nil), its repositories' among them, or of one of its
 // repositories, after q's cursor, as webhooks get them, so that a client that can't take a webhook's posts follows
 // them by reading again and again from the cursor each read answers. A read without a cursor answers none and a
-// cursor at now; one from a cursor older than KeepEvents answers none, a cursor at now and Truncated. Events are read
+// cursor at now, or with q's Since the events recorded since then, so that a client that acted before it read, or lost
+// its cursor, misses none; one from a cursor or a time older than KeepEvents answers none, a cursor at now and
+// Truncated. Events are read
 // in their transactions' order and only below the oldest transaction still running, so that one that commits late
 // never lands behind a cursor already past it; a cursor at now names the transactions running then, so that the reads
 // from it take their events, which come after it, but not those of the transactions settled before. A read from a
@@ -195,15 +201,20 @@ func (s *Service) readEvents(ctx context.Context, orgID, repoID uuid.UUID, q Eve
 		return EventPage{}, fmt.Errorf("reading the running transactions: %w", err)
 	}
 	horizon, readAt := snapshot.OldestRunningID, s.now()
+	// The events after a read's start are as old as its cursor, or as the time it starts from.
+	startTime := q.Cursor.ReadAt
+	if !q.Since.IsZero() {
+		startTime = q.Since
+	}
 	switch {
-	case q.Cursor == EventCursor{}:
+	case q.Cursor == EventCursor{} && q.Since.IsZero():
 		return EventPage{Events: []json.RawMessage{}, Cursor: cursorAt(snapshot, readAt)}, nil
-	case readAt.Sub(q.Cursor.ReadAt) > KeepEvents || q.Cursor.TransactionID > horizon:
+	case readAt.Sub(startTime) > KeepEvents || q.Cursor.TransactionID > horizon:
 		// A cursor past the horizon comes from before the database was restored, so it is as lost as an old one.
 		return EventPage{Events: []json.RawMessage{}, Cursor: cursorAt(snapshot, readAt), Truncated: true}, nil
 	}
 	recorded, err := s.store.RecentEvents(ctx, orgID, RecentQuery{RepoID: repoID, Branch: q.Branch, Kinds: q.Kinds, After: q.Cursor.Position,
-		Horizon: horizon, Unsettled: q.Cursor.Unsettled, Limit: limit})
+		Horizon: horizon, Since: q.Since, Unsettled: q.Cursor.Unsettled, Limit: limit})
 	if err != nil {
 		return EventPage{}, fmt.Errorf("reading the events: %w", err)
 	}
@@ -217,8 +228,8 @@ func (s *Service) readEvents(ctx context.Context, orgID, repoID uuid.UUID, q Eve
 		page.Events = append(page.Events, event)
 	}
 	if page.Full {
-		// The events after the last are as old as those after q's cursor, so the next cursor keeps its time.
-		page.Cursor = cursorAfter(recorded[len(recorded)-1].Position, q.Cursor.Unsettled, q.Cursor.ReadAt)
+		// The events after the last are as old as those after the read's start, so the next cursor keeps its time.
+		page.Cursor = cursorAfter(recorded[len(recorded)-1].Position, q.Cursor.Unsettled, startTime)
 	}
 	return page, nil
 }
@@ -248,7 +259,8 @@ func cursorAfter(p Position, unsettled *Unsettled, readAt time.Time) EventCursor
 
 // validEventQuery checks q and sorts its kinds, once each, and answers how many events the read takes at most: one
 // kind or more, each a known one; a branch only on a repository's read, of up to maxBranchName bytes on one line; a
-// wait of up to MaxEventWait; a limit of 1 to MaxPageSize, DefaultPageSize when 0.
+// cursor or a time to start from, never both; a wait of up to MaxEventWait; a limit of 1 to MaxPageSize,
+// DefaultPageSize when 0.
 func validEventQuery(repoID uuid.UUID, q *EventQuery) (int, error) {
 	if len(q.Kinds) == 0 {
 		return 0, &auth.ValidationError{Field: "kind", Code: "event.kind_missing", Message: "name one kind of event or more"}
@@ -264,6 +276,9 @@ func validEventQuery(repoID uuid.UUID, q *EventQuery) (int, error) {
 		return 0, &auth.ValidationError{Field: "branch", Code: "event.branch_invalid", Message: "only a repository's events narrow to a branch"}
 	case len(q.Branch) > maxBranchName || !utf8.ValidString(q.Branch) || strings.ContainsFunc(q.Branch, unicode.IsControl):
 		return 0, &auth.ValidationError{Field: "branch", Code: "event.branch_invalid", Message: fmt.Sprintf("a branch's name of up to %d bytes, on one line", maxBranchName)}
+	}
+	if !q.Since.IsZero() && q.Cursor != (EventCursor{}) {
+		return 0, &auth.ValidationError{Field: "since", Code: "event.since_with_cursor", Message: "a read starts from a cursor or from a time, not both"}
 	}
 	if q.Wait < 0 || q.Wait > MaxEventWait {
 		return 0, &auth.ValidationError{Field: "waitSeconds", Code: "wait.invalid", Message: fmt.Sprintf("a read waits 0 to %s for an event", MaxEventWait)}
