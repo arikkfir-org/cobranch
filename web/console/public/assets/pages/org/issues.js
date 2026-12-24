@@ -22,6 +22,9 @@ import { remember } from "../../lib/sidebar.js";
 import { base, me } from "../../lib/state.js";
 import { plainSubject, subjectLine } from "../../lib/subjectline.js";
 
+// subjectHelp says, under a subject line's field, which of its Markdown renders.
+const subjectHelp = "One line. Code, bold, italic and strikethrough render.";
+
 // nav puts Issues in the sidebar, counting the open ones, with the newest five open issues under it, after those the
 // viewer opened last, and follows them.
 const sidebarPath = (org) => "/orgs/" + org.slug + "/issues?limit=5";
@@ -143,7 +146,7 @@ async function showNewIssue(org, main, can) {
   } },
   h("div", { class: "card-body" },
     field("Repository", selectBox(repository), "Optional. With a repository, its branch opens there; without one, the issue is the organization's."),
-    field("Title", title),
+    field("Subject line", title, subjectHelp),
     field("Description", markCode(mentionMenu(description)), "Markdown. Evidence and \"Done when\" help an agent act on it."),
     field("Assignee", selectBox(assignee), assign ? "Nobody yet, a member, or an agent, which starts on it." : "Nobody yet, or a member."),
     field("Labels", labelsInput, can("issues.manage") ? "Comma-separated; new ones are created." : "Comma-separated, of the organization's labels.")),
@@ -232,7 +235,7 @@ function issueHeader({ org, issue, can, save, fail, path, tag }) {
     const title = input({ name: "title", required: true, maxlength: 200, value: issue.title });
     const description = textarea({ name: "description", rows: 10, maxlength: 65536 });
     description.value = issue.description;
-    openDialog({ title: "Edit " + issue.identifier, action: "Save", body: [field("Title", title), field("Description", markCode(mentionMenu(description)), "Markdown.")],
+    openDialog({ title: "Edit " + issue.identifier, action: "Save", body: [field("Subject line", title, subjectHelp), field("Description", markCode(mentionMenu(description)), "Markdown.")],
       submit: () => save({ title: title.value, description: description.value }) });
   };
   return h("header", { class: "issue-header" },
