@@ -24,6 +24,7 @@ import { commitReviews, reviewDrafting } from "../../lib/reviews.js";
 import { go, render } from "../../lib/router.js";
 import { branchJobs } from "../../lib/runs.js";
 import { base, me, setCarried } from "../../lib/state.js";
+import { plainSubject, subjectLine } from "../../lib/subjectline.js";
 import { countTabs } from "../../lib/tabs.js";
 import { mergeCard, repositoryBranches } from "./index.js";
 import { author as authorPrincipal, principal } from "../../lib/principal.js";
@@ -215,7 +216,7 @@ function branchMeta({ org, at, can, orgCan }, b) {
   else if (!b.ahead) what = ["Nothing to merge: every commit of it is in ", h("code", {}, b.base), " already"];
   else what = [...who, " wants to merge ", plural(b.ahead, "commit"), ...into];
   const issue = b.issue && (orgCan("issues.read") || can("issues.read")) ? [" · linked to ", h("a", { href: base + org.slug + "/issues/" + b.issue.identifier, "data-nav": "",
-    title: b.issue.title }, b.issue.identifier)] : null;
+    title: plainSubject(b.issue.title) }, b.issue.identifier)] : null;
   return [...what, b.status ? [" · created ", h("span", { title: whenExactly(b.createdAt) }, fromNow(b.createdAt))] : null, issue];
 }
 
@@ -531,7 +532,7 @@ function linkDialog({ org, path, fail }, b) {
     e.currentTarget.disabled = true;
     api("DELETE", path + "/branches/" + encodeURIComponent(b.name) + "/issue").then(() => { el.close(); render(); }, (err) => { el.close(); fail(err); });
   };
-  const now = b.issue ? h("div", { class: "linked-issue" }, h("span", {}, "It works on ", h("code", {}, b.issue.identifier), " ", b.issue.title), issueBadge(b.issue.state),
+  const now = b.issue ? h("div", { class: "linked-issue" }, h("span", {}, "It works on ", h("code", {}, b.issue.identifier), " ", subjectLine(b.issue.title, "small")), issueBadge(b.issue.status),
     h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: unlink }, "Unlink")) : null;
   const link = () => {
     const number = issue.validity.valid && /(\d+)\s*$/.exec(issue.value);

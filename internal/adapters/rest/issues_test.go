@@ -20,7 +20,7 @@ import (
 )
 
 // withIssues is a viewer's fixture with Acme's issues, Max a Developer of website: ACME-1, by Max, assigned to him and
-// about website, ACME-2 done, and ACME-3 in Todo, its description Markdown.
+// about website, ACME-2 delivered, and ACME-3 in Todo, its description Markdown.
 func withIssues(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
 		ctx := context.Background()
@@ -30,8 +30,8 @@ func withIssues(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixt
 			in issues.Input
 		}{
 			{&f.max, issues.Input{Title: "Show pushes", AssigneeID: f.max.User.ID, RepositoryID: f.website.ID, Priority: issues.PriorityHigh}},
-			{&f.olivia, issues.Input{Title: "Done already", State: issues.StateDone}},
-			{&f.olivia, issues.Input{Title: "Write docs", State: issues.StateTodo, Description: "See [the next](ACME-4)."}},
+			{&f.olivia, issues.Input{Title: "Done already", Status: issues.StatusDelivered}},
+			{&f.olivia, issues.Input{Title: "Write docs", Status: issues.StatusTodo, Description: "See [the next](ACME-4)."}},
 		} {
 			if _, err := f.issues.Create(ctx, in.by.User, f.acme.ID, in.in); err != nil {
 				panic(err)
@@ -51,10 +51,10 @@ func TestCreateIssueAPI(t *testing.T) {
 	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a member creates one", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
-			body: `{"title":"Show pushes","description":"**Now**","priority":"urgent","state":"todo"}`, wantStatus: 201,
+			body: `{"title":"Show pushes","description":"**Now**","priority":"urgent","status":"todo","estimate":"s"}`, wantStatus: 201,
 			wantHeader: http.Header{"Location": {"/v1/orgs/acme/issues/1"}, "Etag": {`"1-ACME"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
-				if i.Identifier != "ACME-1" || i.Number != 1 || i.State != "todo" || i.Priority != "urgent" || i.CreatedBy == nil ||
+				if i.Identifier != "ACME-1" || i.Number != 1 || i.Status != "todo" || i.Estimate != "s" || i.Priority != "urgent" || i.CreatedBy == nil ||
 					i.CreatedBy.Id != f.max.User.ID || i.DescriptionHTML == nil || !strings.Contains(*i.DescriptionHTML, "<strong>Now</strong>") {
 					t.Errorf("issue = %s", body)
 				}
@@ -87,7 +87,7 @@ func TestListIssuesAPI(t *testing.T) {
 				}
 			}},
 		{name: "a page, and a link to the next", viewer: withIssues(maxim), method: http.MethodGet,
-			path: fixed("/v1/orgs/acme/issues?state=backlog&state=todo&state=done&limit=2"), wantStatus: 200,
+			path: fixed("/v1/orgs/acme/issues?status=backlog&status=todo&status=delivered&limit=2"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if list := decode[struct{ Issues []Issue }](t, body).Issues; len(list) != 2 || list[1].Identifier != "ACME-2" {
 					t.Errorf("issues = %s", body)
@@ -107,7 +107,7 @@ func TestListIssuesAPI(t *testing.T) {
 				}
 			}},
 		{name: "the closed ones, counted with the open", viewer: withIssues(maxim), method: http.MethodGet,
-			path: fixed("/v1/orgs/acme/issues?state=done&state=canceled&q=o"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			path: fixed("/v1/orgs/acme/issues?status=delivered&status=canceled&q=o"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[struct {
 					Issues []Issue
 					Counts IssueCounts
@@ -118,7 +118,7 @@ func TestListIssuesAPI(t *testing.T) {
 			}},
 		{name: "an assignee that isn't an ID", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?assignee=max"),
 			wantStatus: 400, wantCode: "assignee.invalid"},
-		{name: "a state that isn't", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?state=doing"), wantStatus: 400},
+		{name: "a status that isn't", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?status=doing"), wantStatus: 400},
 		{name: "a cursor that isn't", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?cursor=x"),
 			wantStatus: 400, wantCode: "cursor.invalid"},
 	})
@@ -146,19 +146,21 @@ func TestUpdateIssueAPI(t *testing.T) {
 	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a merge patch", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
-			body: `{"state":"in_progress","assigneeID":null,"repositoryID":null}`, header: mergePatchAt(`"1-ACME"`), wantStatus: 200,
+			body: `{"status":"in_progress","estimate":"l","assigneeID":null,"repositoryID":null}`, header: mergePatchAt(`"1-ACME"`), wantStatus: 200,
 			wantHeader: http.Header{"Etag": {`"2-ACME"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
-				if i.State != "in_progress" || i.Assignee != nil || i.Repository != nil || i.Title != "Show pushes" || i.Priority != "high" || i.Version != 2 {
+				if i.Status != "in_progress" || i.Estimate != "l" || i.Assignee != nil || i.Repository != nil || i.Title != "Show pushes" || i.Priority != "high" || i.Version != 2 {
 					t.Errorf("issue = %s", body)
 				}
 			}},
 		{name: "a merge patch that assigns", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/2"),
-			body: `{"state":"todo"}`, header: mergePatchAt("*"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if i := decode[Issue](t, body); i.ClosedAt != nil {
-					t.Errorf("issue = %s, want it open", body)
+			body: `{"status":"todo","estimate":"none"}`, header: mergePatchAt("*"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if i := decode[Issue](t, body); i.ClosedAt != nil || i.Estimate != "none" {
+					t.Errorf("issue = %s, want it open, with no estimate", body)
 				}
 			}},
+		{name: "an estimate that isn't", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
+			body: `{"estimate":"xxl"}`, header: mergePatchAt("*"), wantStatus: 400, wantCode: "estimate.invalid"},
 		{name: "a change from an old version", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
 			body: `{"title":"x"}`, header: mergePatchAt(`"2-ACME"`), wantStatus: 412, wantCode: "precondition.failed"},
 		{name: "a change made before the key changed", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
@@ -256,7 +258,7 @@ func TestBranchLinksAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a member links a branch", viewer: withLinks(maxim), method: http.MethodPut, path: fixed(fix), body: `{"number":3}`, wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if got := decode[BranchIssue](t, body); got != (BranchIssue{Number: 3, Identifier: "ACME-3", Title: "Write docs", State: "in_progress",
+				if got := decode[BranchIssue](t, body); got != (BranchIssue{Number: 3, Identifier: "ACME-3", Title: "Write docs", Status: "in_progress",
 					Priority: "none", LinkedBy: "hand"}) {
 					t.Errorf("link = %s", body)
 				}
@@ -304,7 +306,7 @@ func TestBranchLinksAPI(t *testing.T) {
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				events := decode[struct{ Events []IssueEvent }](t, body).Events
 				if len(events) != 3 || events[1].Kind != "issue.branch_linked" || events[1].Branch == nil || events[1].Branch.Name == nil ||
-					*events[1].Branch.Name != "feature" || *events[1].Branch.Repository != "website" || events[2].Changes[0].Field != "state" {
+					*events[1].Branch.Name != "feature" || *events[1].Branch.Repository != "website" || events[2].Changes[0].Field != "status" {
 					t.Errorf("events = %s", body)
 				}
 			}},
@@ -312,7 +314,7 @@ func TestBranchLinksAPI(t *testing.T) {
 }
 
 // issueLists are what Acme's issue lists and ACME-1's page read, which a read may wait on.
-var issueLists = []string{"/v1/orgs/acme/issues", "/v1/orgs/acme/issues?state=done&limit=1", "/v1/orgs/acme/issues/1",
+var issueLists = []string{"/v1/orgs/acme/issues", "/v1/orgs/acme/issues?status=delivered&limit=1", "/v1/orgs/acme/issues/1",
 	"/v1/orgs/acme/issues/1/activity", "/v1/orgs/acme/issues/1/branches"}
 
 func TestIssueListsTagged(t *testing.T) {

@@ -23,14 +23,14 @@ func newLinkFixture(t *testing.T) *linkFixture {
 	t.Helper()
 	f := &linkFixture{gitFixture: newGitFixture(t)}
 	f.is = NewIssueStore(f.pool)
-	f.first = f.createIssue(t, "Log in", issues.StateBacklog)
-	f.second = f.createIssue(t, "Sign up", issues.StateTodo)
+	f.first = f.createIssue(t, "Log in", issues.StatusBacklog)
+	f.second = f.createIssue(t, "Sign up", issues.StatusTodo)
 	return f
 }
 
-func (f *linkFixture) createIssue(t *testing.T, title string, state issues.State) issues.Issue {
+func (f *linkFixture) createIssue(t *testing.T, title string, status issues.Status) issues.Issue {
 	t.Helper()
-	issue, err := f.is.Create(context.Background(), f.olivia, issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Title: title, State: state,
+	issue, err := f.is.Create(context.Background(), f.olivia, issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Title: title, Status: status,
 		CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +88,7 @@ func (f *linkFixture) linked(t *testing.T, issueID uuid.UUID) []string {
 // or none for "".
 func (f *linkFixture) shows(t *testing.T, issueID uuid.UUID, branch string) {
 	t.Helper()
-	list, _, err := f.is.List(context.Background(), f.acme.ID, issues.Query{States: issues.States, Limit: 10})
+	list, _, err := f.is.List(context.Background(), f.acme.ID, issues.Query{Statuses: issues.Statuses, Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,19 +129,19 @@ func TestBranchLinksByName(t *testing.T) {
 		t.Fatalf("ACME-1's branches = %v", got)
 	}
 	got := f.issue(t, f.first.ID)
-	if got.State != issues.StateInProgress || got.Version != 2 {
-		t.Fatalf("ACME-1 after its branch's push = %s at version %d, want in_progress at 2", got.State, got.Version)
+	if got.Status != issues.StatusInProgress || got.Version != 2 {
+		t.Fatalf("ACME-1 after its branch's push = %s at version %d, want in_progress at 2", got.Status, got.Version)
 	}
 	events := f.events(t, f.first.ID)
 	if len(events) != 3 || events[1].Kind != "issue.branch_linked" || events[1].Actor == nil || events[1].Actor.ID != f.max ||
 		events[1].Branch == nil || *events[1].Branch != (issues.EventBranch{RepositoryID: f.website.ID, RepositorySlug: "website", Name: "acme-1-login",
-		LinkedBy: issues.LinkedByName}) || events[2].Kind != "issue.changed" || events[2].Changes[0] != (issues.Change{Field: "state", From: "backlog",
+		LinkedBy: issues.LinkedByName}) || events[2].Kind != "issue.changed" || events[2].Changes[0] != (issues.Change{Field: "status", From: "backlog",
 		To: "in_progress"}) {
 		t.Fatalf("ACME-1's activity = %+v", events)
 	}
 	// A branch that names an issue to come links when the issue is created, which starts it.
-	third := f.createIssue(t, "Later", issues.StateBacklog)
-	if third.Number != 3 || third.State != issues.StateInProgress || !slices.Equal(f.linked(t, third.ID), []string{"website/alice/ACME-3 by name"}) {
+	third := f.createIssue(t, "Later", issues.StatusBacklog)
+	if third.Number != 3 || third.Status != issues.StatusInProgress || !slices.Equal(f.linked(t, third.ID), []string{"website/alice/ACME-3 by name"}) {
 		t.Fatalf("ACME-3 = %+v, branches %v", third, f.linked(t, third.ID))
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM branch_issues"); n != 2 {
@@ -169,8 +169,8 @@ func TestBranchLinksByHand(t *testing.T) {
 	if err := f.is.Link(ctx, f.olivia, feature, &f.second.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.issue(t, f.second.ID); got.State != issues.StateInProgress || !slices.Equal(f.linked(t, f.second.ID), []string{"website/feature by hand"}) {
-		t.Fatalf("ACME-2 after the link = %s, %v", got.State, f.linked(t, f.second.ID))
+	if got := f.issue(t, f.second.ID); got.Status != issues.StatusInProgress || !slices.Equal(f.linked(t, f.second.ID), []string{"website/feature by hand"}) {
+		t.Fatalf("ACME-2 after the link = %s, %v", got.Status, f.linked(t, f.second.ID))
 	}
 	f.shows(t, f.second.ID, "website/feature")
 	// Relinking a branch linked by its name unlinks it from that issue, and doesn't move an issue that has started.
@@ -218,25 +218,29 @@ func TestBranchLinksByHand(t *testing.T) {
 func TestBranchLinksMerge(t *testing.T) {
 	t.Parallel()
 	f := newLinkFixture(t)
-	f.push(t, []git.RefUpdate{created("main", shaA), created("acme-1-login", shaB), created("acme-2-sign-up", shaB)})
+	merged := f.createIssue(t, "Ship the sign-up", issues.StatusMerged)
+	f.push(t, []git.RefUpdate{created("main", shaA), created("acme-1-login", shaB), created("acme-2-sign-up", shaB), created("acme-3-ship", shaB)})
 	canceled := f.issue(t, f.second.ID)
-	canceled.State, canceled.ClosedAt = issues.StateCanceled, &now
+	canceled.Status, canceled.ClosedAt = issues.StatusCanceled, &now
 	if _, err := f.is.Update(context.Background(), f.olivia, canceled, canceled.Version, nil); err != nil {
 		t.Fatal(err)
 	}
 	f.push(t, []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
-		git.Head{Branch: "acme-1-login", SHA: shaB}, git.Head{Branch: "acme-2-sign-up", SHA: shaB})
+		git.Head{Branch: "acme-1-login", SHA: shaB}, git.Head{Branch: "acme-2-sign-up", SHA: shaB}, git.Head{Branch: "acme-3-ship", SHA: shaB})
 	first := f.issue(t, f.first.ID)
-	if first.State != issues.StateDone || first.ClosedAt == nil {
-		t.Fatalf("ACME-1 after its branch's merge = %s, closed %v", first.State, first.ClosedAt)
+	if first.Status != issues.StatusDelivered || first.ClosedAt == nil {
+		t.Fatalf("ACME-1 after its branch's merge = %s, closed %v", first.Status, first.ClosedAt)
 	}
 	events := f.events(t, f.first.ID)
 	if last := events[len(events)-1]; last.Kind != "issue.changed" || last.Actor.ID != f.max ||
-		last.Changes[0] != (issues.Change{Field: "state", From: "in_progress", To: "done"}) {
+		last.Changes[0] != (issues.Change{Field: "status", From: "in_progress", To: "delivered"}) {
 		t.Fatalf("ACME-1's last event = %+v", last)
 	}
-	if got := f.issue(t, f.second.ID); got.State != issues.StateCanceled {
-		t.Fatalf("a canceled issue's merge moved it to %s", got.State)
+	if got := f.issue(t, merged.ID); got.Status != issues.StatusDelivered || got.ClosedAt == nil {
+		t.Fatalf("a Merged issue after its branch's merge = %s, closed %v", got.Status, got.ClosedAt)
+	}
+	if got := f.issue(t, f.second.ID); got.Status != issues.StatusCanceled {
+		t.Fatalf("a canceled issue's merge moved it to %s", got.Status)
 	}
 }
 
@@ -263,8 +267,8 @@ func TestBranchLinksMergeOfDeletedBranch(t *testing.T) {
 			if n := f.process(t); n != len(tc.pushes) {
 				t.Fatalf("processed %d pushes, want %d", n, len(tc.pushes))
 			}
-			if got := f.issue(t, f.first.ID); got.State != issues.StateDone || got.ClosedAt == nil {
-				t.Fatalf("ACME-1 after its deleted branch's merge = %s, closed %v", got.State, got.ClosedAt)
+			if got := f.issue(t, f.first.ID); got.Status != issues.StatusDelivered || got.ClosedAt == nil {
+				t.Fatalf("ACME-1 after its deleted branch's merge = %s, closed %v", got.Status, got.ClosedAt)
 			}
 			if got := f.linked(t, f.first.ID); !slices.Equal(got, []string{"website/acme-1-login by name, deleted"}) {
 				t.Fatalf("ACME-1's branches = %v", got)

@@ -31,8 +31,8 @@ func TestToolsBuildTheirOperationsRequests(t *testing.T) {
 		wantRefusal string
 	}{
 		{name: "a merge patch keeps a null, which removes its field", operation: "updateIssue",
-			arguments:  map[string]any{"org": "acme", "number": 42, "state": "done", "assigneeID": nil, "ifMatch": "3"},
-			wantMethod: http.MethodPatch, wantPath: "/orgs/acme/issues/42", wantBody: `{"assigneeID":null,"state":"done"}`, wantType: mergePatch},
+			arguments:  map[string]any{"org": "acme", "number": 42, "status": "delivered", "estimate": "m", "assigneeID": nil, "ifMatch": "3"},
+			wantMethod: http.MethodPatch, wantPath: "/orgs/acme/issues/42", wantBody: `{"assigneeID":null,"estimate":"m","status":"delivered"}`, wantType: mergePatch},
 		{name: "a merge patch leaves out what the call leaves out", operation: "updateLabel",
 			arguments:  map[string]any{"org": "acme", "label": "6f1c0f5e-3d6a-4c47-9d1e-2b8f6a1d9c00", "name": "bug", "ifMatch": "*"},
 			wantMethod: http.MethodPatch, wantPath: "/orgs/acme/labels/6f1c0f5e-3d6a-4c47-9d1e-2b8f6a1d9c00", wantBody: `{"name":"bug"}`, wantType: mergePatch},
@@ -42,13 +42,13 @@ func TestToolsBuildTheirOperationsRequests(t *testing.T) {
 		{name: "a null in a merge patch still fills no path", operation: "updateIssue", arguments: map[string]any{"org": "acme", "number": nil, "title": "x"},
 			wantRefusal: "argument number is required"},
 		{name: "an array in the query, one parameter per item", operation: "listIssues",
-			arguments:  map[string]any{"org": "acme", "state": []string{"todo", "in_progress"}, "label": []string{"l1", "l2"}, "q": "crash"},
-			wantMethod: http.MethodGet, wantPath: "/orgs/acme/issues", wantQuery: "label=l1&label=l2&q=crash&state=todo&state=in_progress"},
-		{name: "one value for an array parameter", operation: "listIssues", arguments: map[string]any{"org": "acme", "state": "done"},
-			wantMethod: http.MethodGet, wantPath: "/orgs/acme/issues", wantQuery: "state=done"},
+			arguments:  map[string]any{"org": "acme", "status": []string{"todo", "in_progress"}, "label": []string{"l1", "l2"}, "q": "crash"},
+			wantMethod: http.MethodGet, wantPath: "/orgs/acme/issues", wantQuery: "label=l1&label=l2&q=crash&status=todo&status=in_progress"},
+		{name: "one value for an array parameter", operation: "listIssues", arguments: map[string]any{"org": "acme", "status": "delivered"},
+			wantMethod: http.MethodGet, wantPath: "/orgs/acme/issues", wantQuery: "status=delivered"},
 		{name: "a next page keeps every value of an array parameter", operation: "listIssues",
-			arguments:  map[string]any{"org": "acme", "cursor": pageCursor("cursor=abc&label=l1&label=l2&state=done&state=canceled")},
-			wantMethod: http.MethodGet, wantPath: "/orgs/acme/issues", wantQuery: "cursor=abc&label=l1&label=l2&state=done&state=canceled"},
+			arguments:  map[string]any{"org": "acme", "cursor": pageCursor("cursor=abc&label=l1&label=l2&status=delivered&status=canceled")},
+			wantMethod: http.MethodGet, wantPath: "/orgs/acme/issues", wantQuery: "cursor=abc&label=l1&label=l2&status=delivered&status=canceled"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

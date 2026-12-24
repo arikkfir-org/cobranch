@@ -55,7 +55,7 @@ func website() (*repository, map[uuid.UUID]*thread) {
 				Commit: harness.Commit{SHA: tidyHead, Subject: "Sweep the hall", Author: "Olivia", AuthorPrincipal: &olivia, AuthoredAt: at(5, 9)}},
 			{ID: footerID, Number: 3, Name: "footer", Archived: true, Head: footerHead, Commit: footer, CreatedAt: at(2, 9), ArchivedAt: at(3, 11),
 				ArchivedBy: &cobranchItself, Cause: "request", Merged: true, Merge: &harness.BranchMerge{Head: footerHead, By: &noah, At: at(3, 10)},
-				Issue: &harness.BranchIssue{Identifier: "ACME-42", Number: 42, Title: "The footer overflows", State: "done", LinkedBy: "name"}},
+				Issue: &harness.BranchIssue{Identifier: "ACME-42", Number: 42, Title: "The footer overflows", Status: "delivered", LinkedBy: "name"}},
 			{ID: oldTidyID, Number: 2, Name: "tidy", Archived: true, Head: oldTidyHead, CreatedAt: at(1, 9), ArchivedAt: at(2, 8), ArchivedBy: &olivia, Cause: "push",
 				Base: strings.Repeat("8", 40), Ahead: &aheadThen},
 		},
@@ -202,7 +202,7 @@ func readBranchCases() []chatCase {
 		"Head: " + footerHead + " \"Fix the footer\", written by Noah (ID " + noah.ID.String() + ") at 2026-11-03 09:00 UTC.\n" +
 		"Created 2026-11-02 09:00 UTC; archived 2026-11-03 11:00 UTC by Cobranch (ID " + cobranchItself.ID.String() + "), at someone's request.\n" +
 		"Merged into main at its head, by Noah (ID " + noah.ID.String() + ") at 2026-11-03 10:00 UTC.\n" +
-		"Issue: ACME-42 \"The footer overflows\", done, linked by its name.\n" +
+		"Issue: ACME-42 \"The footer overflows\", delivered, linked by its name.\n" +
 		"\nConversation, newest first:\n" +
 		"- Thread " + footerThread.String() + ": started by Olivia at 2026-11-02 10:00 UTC, resolved, on footer.html lines 3-4 at ffffffffffff; 2 messages, " +
 		"the first: \"Why a fixed width here?\"\n" +

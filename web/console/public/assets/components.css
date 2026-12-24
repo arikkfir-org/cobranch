@@ -210,6 +210,15 @@ a.tag:hover { text-decoration: underline; }
 .inline-code, .chat-message-body :not(pre) > code { padding: 0 var(--space-4); border-radius: var(--radius-sm); background: var(--color-bg-code); }
 .inline-code { font: var(--text-code-medium); }
 
+/* Subject line: an issue's subject line, one line of inline Markdown, at the size of wherever it shows (lib/subjectline.js).
+   Its code is in the Code style of its Size, on bg/code, as Inline code is: Code/Medium, Code/Large in .subject-line-large
+   (an issue's header) and Code/Small in .subject-line-small (the sidebar, the activity, a branch's issue). Bold is a
+   weight heavier. */
+.subject-line code { padding: 0 var(--space-4); border-radius: var(--radius-sm); background: var(--color-bg-code); font: var(--text-code-medium); }
+.subject-line-large code { font: var(--text-code-large); }
+.subject-line-small code { font: var(--text-code-small); }
+.subject-line strong { font-weight: bolder; }
+
 /* The same background under inline code as it is typed in a Markdown text box (lib/codemarks.js): a backdrop beneath
    the textarea with its text, transparent but for each span, backticks included, which keep its text in place. */
 .code-marks-box { position: relative; display: flex; min-width: 0; }

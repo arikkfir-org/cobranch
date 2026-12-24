@@ -144,11 +144,11 @@ type BranchMerge struct {
 	At   time.Time
 }
 
-// BranchIssue is the issue a branch works on: its key and number, such as ACME-42, title and state, and how the
+// BranchIssue is the issue a branch works on: its key and number, such as ACME-42, title and status, and how the
 // branch was linked to it, by its name or by hand.
 type BranchIssue struct {
-	Identifier, Title, State, LinkedBy string
-	Number                             int64
+	Identifier, Title, Status, LinkedBy string
+	Number                              int64
 }
 
 // ArchivedBranchQuery keeps the archived branches whose name holds Name, ignoring case, that Person archived, merged

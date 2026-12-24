@@ -31,7 +31,7 @@ type Store interface {
 	Get(ctx context.Context, orgID uuid.UUID, number int) (Issue, error)
 	// List lists a page of the organization's issues that q matches, newest first, and whether more follow.
 	List(ctx context.Context, orgID uuid.UUID, q Query) ([]Issue, bool, error)
-	// Counts counts the organization's issues that q matches in any state and on any page: those in OpenStates, then
+	// Counts counts the organization's issues that q matches in any status and on any page: those in OpenStatuses, then
 	// the rest.
 	Counts(ctx context.Context, orgID uuid.UUID, q Query) (openCount, closedCount int, err error)
 	// Update writes issue's fields over the one at version, records event issue.changed with its changes, and answers
@@ -62,7 +62,7 @@ type Store interface {
 	LabelStore
 	// Link links a live branch to an issue by hand, or unlinks it by hand for nil, in place of the issue it works on
 	// when the change applies, which may differ from branch's: it records event issue.branch_unlinked on that one and
-	// issue.branch_linked on this one, and moves this one from a state of StartsFrom to In progress, recording
+	// issue.branch_linked on this one, and moves this one from a status of StartsFrom to In progress, recording
 	// issue.changed, all for actor. ErrBranchNotFound when the branch was deleted.
 	Link(ctx context.Context, actor uuid.UUID, branch Branch, issueID *uuid.UUID) error
 }
@@ -230,15 +230,15 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter)
 
 // query is f as the store runs it, or a *orgs.ValidationError.
 func query(f Filter) (Query, error) {
-	q := Query{States: f.States, AssigneeID: f.AssigneeID, RepositoryID: f.RepositoryID, LabelIDs: distinct(f.LabelIDs), Limit: f.Limit}
+	q := Query{Statuses: f.Statuses, AssigneeID: f.AssigneeID, RepositoryID: f.RepositoryID, LabelIDs: distinct(f.LabelIDs), Limit: f.Limit}
 	if len(q.LabelIDs) > MaxIssueLabels {
 		return Query{}, &orgs.ValidationError{Field: "label", Code: "label.invalid", Message: "at most 20 labels"}
 	}
-	if len(q.States) == 0 {
-		q.States = OpenStates
+	if len(q.Statuses) == 0 {
+		q.Statuses = OpenStatuses
 	}
-	for _, st := range q.States {
-		if err := ValidateState("state", st); err != nil {
+	for _, st := range q.Statuses {
+		if err := ValidateStatus("status", st); err != nil {
 			return Query{}, err
 		}
 	}
@@ -344,9 +344,9 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 		return Issue{}, fmt.Errorf("making an ID: %w", err)
 	}
 	now := s.now()
-	issue := Issue{ID: id, OrgID: orgID, Title: in.Title, Description: in.Description, State: in.State, Priority: in.Priority,
-		CreatedBy: &Principal{ID: v.ID}, CreatedAt: now, UpdatedAt: now, Version: 1}
-	if in.State.Closed() {
+	issue := Issue{ID: id, OrgID: orgID, Title: in.Title, Description: in.Description, Status: in.Status, Priority: in.Priority,
+		Estimate: in.Estimate, CreatedBy: &Principal{ID: v.ID}, CreatedAt: now, UpdatedAt: now, Version: 1}
+	if in.Status.Closed() {
 		issue.ClosedAt = &now
 	}
 	if issue.Assignee, err = s.assignee(ctx, orgID, in.AssigneeID); err != nil {

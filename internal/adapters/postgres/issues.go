@@ -41,8 +41,9 @@ func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.I
 			return fmt.Errorf("numbering the issue: %w", err)
 		}
 		if err := q.InsertIssue(ctx, queries.InsertIssueParams{ID: issue.ID, OrgID: issue.OrgID, Number: number, Title: issue.Title,
-			Description: issue.Description, State: string(issue.State), Priority: int16(issue.Priority), AssigneeID: principalID(issue.Assignee),
-			RepoID: repositoryID(issue.Repository), CreatedBy: principalID(issue.CreatedBy), CreatedAt: issue.CreatedAt, ClosedAt: issue.ClosedAt,
+			Description: issue.Description, Status: string(issue.Status), Priority: int16(issue.Priority), Estimate: estimateOf(issue.Estimate),
+			AssigneeID: principalID(issue.Assignee), RepoID: repositoryID(issue.Repository), CreatedBy: principalID(issue.CreatedBy),
+			CreatedAt: issue.CreatedAt, ClosedAt: issue.ClosedAt,
 		}); err != nil {
 			return fmt.Errorf("inserting the issue: %w", err)
 		}
@@ -103,16 +104,16 @@ const maxInt32 = 1<<31 - 1
 // List lists a page of the organization's issues that q matches, newest first, and whether more follow
 // (issues.Store).
 func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) ([]issues.Issue, bool, error) {
-	states := make([]string, 0, len(q.States))
-	for _, st := range q.States {
-		states = append(states, string(st))
+	statuses := make([]string, 0, len(q.Statuses))
+	for _, st := range q.Statuses {
+		statuses = append(statuses, string(st))
 	}
 	labels := q.LabelIDs
 	if labels == nil {
 		labels = []uuid.UUID{}
 	}
 	scope := s.db.In(orgID)
-	rows, err := scope.ListIssues(ctx, queries.ListIssuesParams{OrgID: orgID, States: states, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
+	rows, err := scope.ListIssues(ctx, queries.ListIssuesParams{OrgID: orgID, Statuses: statuses, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
 		Pattern: pattern(q.Text), Number: narrow(q.Number), Below: narrow(q.Below), Lim: int32(q.Limit + 1)})
 	if err != nil {
 		return nil, false, fmt.Errorf("listing the issues: %w", err)
@@ -131,17 +132,17 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 	return out, more, nil
 }
 
-// Counts counts the organization's issues that q matches in any state and on any page: open, then closed.
+// Counts counts the organization's issues that q matches in any status and on any page: open, then closed.
 func (s *IssueStore) Counts(ctx context.Context, orgID uuid.UUID, q issues.Query) (int, int, error) {
-	open := make([]string, 0, len(issues.OpenStates))
-	for _, st := range issues.OpenStates {
+	open := make([]string, 0, len(issues.OpenStatuses))
+	for _, st := range issues.OpenStatuses {
 		open = append(open, string(st))
 	}
 	labels := q.LabelIDs
 	if labels == nil {
 		labels = []uuid.UUID{}
 	}
-	row, err := s.db.In(orgID).IssueCounts(ctx, queries.IssueCountsParams{OpenStates: open, OrgID: orgID, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
+	row, err := s.db.In(orgID).IssueCounts(ctx, queries.IssueCountsParams{OpenStatuses: open, OrgID: orgID, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
 		Pattern: pattern(q.Text), Number: narrow(q.Number)})
 	if err != nil {
 		return 0, 0, fmt.Errorf("counting the issues: %w", err)
@@ -172,8 +173,8 @@ func (s *IssueStore) Update(ctx context.Context, actor uuid.UUID, issue issues.I
 	out := issue
 	err := s.db.In(issue.OrgID).Transact(ctx, "changing the issue", actor, func(ctx context.Context, q *queries.Queries) error {
 		row, err := q.UpdateIssue(ctx, queries.UpdateIssueParams{ID: issue.ID, Version: version, Title: issue.Title, Description: issue.Description,
-			State: string(issue.State), Priority: int16(issue.Priority), AssigneeID: principalID(issue.Assignee), RepoID: repositoryID(issue.Repository),
-			ClosedAt: issue.ClosedAt})
+			Status: string(issue.Status), Priority: int16(issue.Priority), Estimate: estimateOf(issue.Estimate), AssigneeID: principalID(issue.Assignee),
+			RepoID: repositoryID(issue.Repository), ClosedAt: issue.ClosedAt})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return gone(ctx, q, issue)
 		}
@@ -345,6 +346,14 @@ func changesOf(changes []issues.Change) []change {
 	return out
 }
 
+// estimateOf is an estimate as its column holds it: nil for none.
+func estimateOf(e issues.Estimate) *string {
+	if e == issues.EstimateNone {
+		return nil
+	}
+	return new(string(e))
+}
+
 // issueEvent appends an event about the issue at its organization, as actor.
 func issueEvent(ctx context.Context, q *queries.Queries, orgID, actor uuid.UUID, kind string, issueID uuid.UUID, details map[string]any) error {
 	return orgEvent(ctx, q, &orgID, actor, kind, issueID, details)
@@ -354,8 +363,8 @@ func issueEvent(ctx context.Context, q *queries.Queries, orgID, actor uuid.UUID,
 func issueOf(r queries.IssueByNumberRow) issues.Issue {
 	i := r.Issue
 	out := issues.Issue{ID: i.ID, OrgID: i.OrgID, OrgSlug: r.OrgSlug, Key: r.IssueKey, Number: int(i.Number), Title: i.Title,
-		Description: i.Description, State: issues.State(i.State), Priority: issues.Priority(i.Priority), CreatedAt: i.CreatedAt,
-		UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels)}
+		Description: i.Description, Status: issues.Status(i.Status), Priority: issues.Priority(i.Priority),
+		Estimate: issues.Estimate(orEmpty(i.Estimate)), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels)}
 	if i.AssigneeID != nil && r.AssigneeName != nil {
 		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, Username: orEmpty(r.AssigneeUsername),
 			IsAgent: r.AssigneeKind != nil && *r.AssigneeKind == string(auth.KindAgent)}

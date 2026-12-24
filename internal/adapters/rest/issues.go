@@ -41,7 +41,7 @@ type Issues interface {
 // issueOf is i as the API shows it.
 func issueOf(i issues.Issue) Issue {
 	out := Issue{Id: i.ID, Number: i.Number, Identifier: i.Identifier(), Title: i.Title, Description: i.Description,
-		State: IssueState(i.State), Priority: IssuePriority(i.Priority.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
+		Status: IssueStatus(i.Status), Priority: IssuePriority(i.Priority.String()), Estimate: IssueEstimate(i.Estimate.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
 		Version: i.Version}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML
@@ -159,9 +159,9 @@ func (a api) ListIssues(ctx context.Context, req ListIssuesRequestObject) (ListI
 // issueFilter is the filter a list's parameters name, or 400.
 func issueFilter(p ListIssuesParams) (issues.Filter, error) {
 	var f issues.Filter
-	if p.State != nil {
-		for _, s := range *p.State {
-			f.States = append(f.States, issues.State(s))
+	if p.Status != nil {
+		for _, s := range *p.Status {
+			f.Statuses = append(f.Statuses, issues.Status(s))
 		}
 	}
 	var err error
@@ -207,9 +207,9 @@ func idOrNone(name string, value *string) (*uuid.UUID, error) {
 // nextIssues is the query of the page after the one p asked for, which starts at cursor.
 func nextIssues(p ListIssuesParams, cursor string) url.Values {
 	next := url.Values{"cursor": {cursor}}
-	if p.State != nil {
-		for _, s := range *p.State {
-			next.Add("state", string(s))
+	if p.Status != nil {
+		for _, s := range *p.Status {
+			next.Add("status", string(s))
 		}
 	}
 	if p.Label != nil {
@@ -243,11 +243,16 @@ func (a api) CreateIssue(ctx context.Context, req CreateIssueRequestObject) (Cre
 	if b.Description != nil {
 		in.Description = *b.Description
 	}
-	if b.State != nil {
-		in.State = issues.State(*b.State)
+	if b.Status != nil {
+		in.Status = issues.Status(*b.Status)
 	}
 	if b.Priority != nil {
 		if in.Priority, err = issues.ParsePriority(string(*b.Priority)); err != nil {
+			return nil, fail(err, "issue")
+		}
+	}
+	if b.Estimate != nil {
+		if in.Estimate, err = issues.ParseEstimate(string(*b.Estimate)); err != nil {
 			return nil, fail(err, "issue")
 		}
 	}
@@ -319,9 +324,9 @@ func (a api) UpdateIssue(ctx context.Context, req UpdateIssueRequestObject) (Upd
 // issuePatch is the domain's patch of a merge patch: null clears an assignee or a repository.
 func issuePatch(b IssuePatch) (issues.Patch, error) {
 	p := issues.Patch{Title: b.Title, Description: b.Description}
-	if b.State != nil {
-		s := issues.State(*b.State)
-		p.State = &s
+	if b.Status != nil {
+		s := issues.Status(*b.Status)
+		p.Status = &s
 	}
 	if b.Priority != nil {
 		priority, err := issues.ParsePriority(string(*b.Priority))
@@ -329,6 +334,13 @@ func issuePatch(b IssuePatch) (issues.Patch, error) {
 			return p, fmt.Errorf("reading the priority: %w", err)
 		}
 		p.Priority = &priority
+	}
+	if b.Estimate != nil {
+		estimate, err := issues.ParseEstimate(string(*b.Estimate))
+		if err != nil {
+			return p, fmt.Errorf("reading the estimate: %w", err)
+		}
+		p.Estimate = &estimate
 	}
 	p.AssigneeID, p.RepositoryID, p.LabelIDs = idOrClear(b.AssigneeID), idOrClear(b.RepositoryID), b.LabelIDs
 	return p, nil
@@ -457,7 +469,7 @@ func issueBranch(b issues.LinkedBranch) IssueBranch {
 
 // branchIssue is a branch's link as the API shows it.
 func branchIssue(l issues.Link) BranchIssue {
-	return BranchIssue{Number: l.Issue.Number, Identifier: l.Issue.Identifier(), Title: l.Issue.Title, State: IssueState(l.Issue.State),
+	return BranchIssue{Number: l.Issue.Number, Identifier: l.Issue.Identifier(), Title: l.Issue.Title, Status: IssueStatus(l.Issue.Status),
 		Priority: IssuePriority(l.Issue.Priority.String()), LinkedBy: LinkedBy(l.LinkedBy)}
 }
 

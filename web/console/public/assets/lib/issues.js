@@ -10,26 +10,28 @@ import { principal } from "./principal.js";
 import { visiting } from "./organization.js";
 import { go } from "./router.js";
 import { base, me } from "./state.js";
+import { subjectLine } from "./subjectline.js";
 
-// The issue states as the design system draws them, in the order the side column offers them: Done and Canceled
-// close an issue. A list groups the open ones nearest to done first.
-export const issueStates = {
+// The issue statuses as the design system draws them, in the order the side column offers them (Issue · Status menu):
+// Delivered and Canceled close an issue. Merged is still open: its work waits for its delivery.
+export const issueStatuses = {
   backlog: { word: "Backlog", icon: "circle-dashed", tone: "neutral" },
   todo: { word: "Todo", icon: "circle", tone: "neutral" },
   in_progress: { word: "In progress", icon: "loader-circle", tone: "info" },
   in_review: { word: "In review", icon: "eye", tone: "warning" },
-  done: { word: "Done", icon: "circle-check", tone: "success" },
+  merged: { word: "Merged", icon: "git-merge", tone: "success" },
+  delivered: { word: "Delivered", icon: "circle-check", tone: "success" },
   canceled: { word: "Canceled", icon: "circle-slash", tone: "neutral" },
 };
-// issueBadge is an issue's state as a badge, as branchBadge draws a branch's.
-export function issueBadge(state) {
-  const s = issueStates[state];
+// issueBadge is an issue's status as a badge, as branchBadge draws a branch's.
+export function issueBadge(status) {
+  const s = issueStatuses[status];
   return h("span", { class: "badge tone-" + s.tone }, icon(s.icon), s.word);
 }
 
-// The list's tabs, each the states it shows: Open, Closed (done and canceled) and All.
+// The list's tabs, each the statuses it shows: Open, Closed (delivered and canceled) and All.
 const listTabs = [["open", "Open"], ["closed", "Closed"], ["all", "All"]];
-const closedStates = ["done", "canceled"];
+const closedStatuses = ["delivered", "canceled"];
 const stateOf = (params) => (["closed", "all"].includes(params.get("state")) ? params.get("state") : "open");
 // listPath is the path of the list at where, an organization's issues or a repository's, with params, each of changes
 // set to its value, or dropped for none.
@@ -43,12 +45,12 @@ function listPath(where, params, changes) {
 export const listTabLinks = (where, params) => listTabs.map(([state, label]) => h("a", { class: "tab", href: base + listPath(where, params, { state: state === "open" ? "" : state }).slice(1),
   "data-nav": "", "data-state": state, "aria-current": state === stateOf(params) ? "page" : null }, label, state === "all" ? null : h("span", { class: "tab-count", hidden: true })));
 
-// stateIcon is an issue's state as the Issues table leads its row with it: circle-dot while it is open, and its
-// state's own icon once done or canceled, named in its tooltip.
-function stateIcon(state) {
-  const s = issueStates[state];
-  const el = closedStates.includes(state) ? icon(s.icon, s.word) : icon("circle-dot", s.word);
-  el.classList.add(closedStates.includes(state) ? "tone-" + s.tone : "tone-success");
+// statusIcon is an issue's status as the Issues table leads its row with it: circle-dot while it is open, and its
+// status's own icon once delivered or canceled, named in its tooltip.
+function statusIcon(status) {
+  const s = issueStatuses[status];
+  const el = closedStatuses.includes(status) ? icon(s.icon, s.word) : icon("circle-dot", s.word);
+  el.classList.add(closedStatuses.includes(status) ? "tone-" + s.tone : "tone-success");
   return el;
 }
 // issuePath is an issue's page under the Console's root: by its identifier, though the page reads only its number.
@@ -159,12 +161,12 @@ function paramsOf(list) {
   return params;
 }
 
-// listQuery is the API's query for list's first page that params name: its states and filters, limit (a hundred) at a
+// listQuery is the API's query for list's first page that params name: its statuses and filters, limit (a hundred) at a
 // time, and the repository a repository's list is about.
 function listQuery(list, params, limit = "100") {
   const query = new URLSearchParams({ limit });
   const state = stateOf(params);
-  if (state !== "open") (state === "closed" ? closedStates : Object.keys(issueStates)).forEach((s) => query.append("state", s));
+  if (state !== "open") (state === "closed" ? closedStatuses : Object.keys(issueStatuses)).forEach((s) => query.append("status", s));
   for (const name of list.names) if (params.get(name)) query.set(name, params.get(name));
   if (list.repository) query.set("repository", list.repository.id);
   return "/orgs/" + list.org.slug + "/issues?" + query;
@@ -231,13 +233,13 @@ function filterPhrase(params, { members, agents, repositories, labels }) {
 // nothing is what an empty cell shows: a dash, as Table/Cell Kind=Unassigned draws it.
 const nothing = () => h("span", { class: "cell-unassigned" }, "–");
 
-// issueRow is an issue's row in list's table: its state, key, title and labels, its repository unless the list is
+// issueRow is an issue's row in list's table: its status, key, subject line and labels, its repository unless the list is
 // a repository's, its assignee, the live branch linked to it last, and when it last changed; each of them that has a
 // page links to it.
 // Copy branch name follows the branch.
 const issueRow = (list, i, agentIDs) => h("tr", {},
-  h("td", {}, h("span", { class: "cell-issue" }, stateIcon(i.state), h("code", {}, i.identifier),
-    h("a", { href: base + issuePath(list.org, i).slice(1), "data-nav": "" }, i.title), i.labels.map(labelTag))),
+  h("td", {}, h("span", { class: "cell-issue" }, statusIcon(i.status), h("code", {}, i.identifier),
+    h("a", { href: base + issuePath(list.org, i).slice(1), "data-nav": "" }, subjectLine(i.title)), i.labels.map(labelTag))),
   list.repository ? null : i.repository ? h("td", { class: "cell-mono col-repository" }, h("a", { href: base + list.org.slug + "/" + i.repository.slug, "data-nav": "" }, i.repository.slug))
     : h("td", { class: "col-repository" }, nothing()),
   h("td", {}, i.assignee ? person(i.assignee, agentIDs, list.org) : h("span", { class: "cell-unassigned" }, "Unassigned")),

@@ -4967,17 +4967,17 @@ paths:
     get:
       operationId: listIssues
       x-visitor: true
-      summary: A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+      summary: A page of the organization's issues, newest first, open ones unless statuses are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
-        - name: state
+        - name: status
           in: query
-          description: The states to show, one parameter each; none, the open ones (backlog, todo, in_progress, in_review).
+          description: The statuses to show, one parameter each; none, the open ones (backlog, todo, in_progress, in_review, merged).
           explode: true
           schema:
             type: array
             items:
-              $ref: "#/components/schemas/IssueState"
+              $ref: "#/components/schemas/IssueStatus"
         - name: assignee
           in: query
           description: Those assigned to one principal, by ID, or to nobody, for none.
@@ -13544,7 +13544,7 @@ components:
       description: >-
         The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a
         list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
-      required: [number, identifier, title, state, priority, linkedBy]
+      required: [number, identifier, title, status, priority, linkedBy]
       properties:
         number:
           type: integer
@@ -13553,8 +13553,9 @@ components:
           description: Its organization's issue key and its number, such as ACME-42.
         title:
           type: string
-        state:
-          $ref: "#/components/schemas/IssueState"
+          description: Its subject line, one line of Markdown.
+        status:
+          $ref: "#/components/schemas/IssueStatus"
         priority:
           $ref: "#/components/schemas/IssuePriority"
         linkedBy:
@@ -14019,18 +14020,24 @@ components:
           description: The zone the commit wrote its time in, such as +0200.
         principal:
           $ref: "#/components/schemas/Principal"
-    IssueState:
+    IssueStatus:
       type: string
-      description: Where an issue stands; done and canceled close it.
-      enum: [backlog, todo, in_progress, in_review, done, canceled]
+      description: >-
+        Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered and canceled
+        close it.
+      enum: [backlog, todo, in_progress, in_review, merged, delivered, canceled]
     IssuePriority:
       type: string
       description: How urgent an issue is.
       enum: [none, urgent, high, medium, low]
+    IssueEstimate:
+      type: string
+      description: How big an issue is, as a size from xs to xl, or none.
+      enum: [none, xs, s, m, l, xl]
     Issue:
       type: object
       description: A piece of the organization's work, named by its organization's issue key and its number.
-      required: [id, number, identifier, title, description, state, priority, labels, createdAt, updatedAt, version]
+      required: [id, number, identifier, title, description, status, priority, estimate, labels, createdAt, updatedAt, version]
       properties:
         id:
           type: string
@@ -14042,16 +14049,19 @@ components:
           description: Its organization's issue key and its number, such as ACME-42; a changed key renames it.
         title:
           type: string
+          description: Its subject line, one line of Markdown.
         description:
           type: string
           description: Markdown.
         descriptionHTML:
           type: string
           description: The description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description.
-        state:
-          $ref: "#/components/schemas/IssueState"
+        status:
+          $ref: "#/components/schemas/IssueStatus"
         priority:
           $ref: "#/components/schemas/IssuePriority"
+        estimate:
+          $ref: "#/components/schemas/IssueEstimate"
         assignee:
           $ref: "#/components/schemas/Principal"
         task:
@@ -14076,7 +14086,7 @@ components:
         closedAt:
           type: string
           format: date-time
-          description: When it was last done or canceled; absent while it is open.
+          description: When it was last delivered or canceled; absent while it is open.
         version:
           type: integer
           format: int64
@@ -14121,7 +14131,7 @@ components:
           type: string
     IssueCounts:
       type: object
-      description: How many of the organization's issues a list's filters match in any state, open and closed, whichever states it shows.
+      description: How many of the organization's issues a list's filters match in any status, open and closed, whichever statuses it shows.
       required: [openCount, closedCount]
       properties:
         openCount:
@@ -14135,14 +14145,16 @@ components:
       properties:
         title:
           type: string
-          description: 1 to 200 characters on one line.
+          description: 1 to 200 characters on one line, of Markdown.
         description:
           type: string
           description: Markdown, at most 65536 characters.
-        state:
-          $ref: "#/components/schemas/IssueState"
+        status:
+          $ref: "#/components/schemas/IssueStatus"
         priority:
           $ref: "#/components/schemas/IssuePriority"
+        estimate:
+          $ref: "#/components/schemas/IssueEstimate"
         assigneeID:
           type: string
           format: uuid
@@ -14163,14 +14175,16 @@ components:
       properties:
         title:
           type: string
-          description: 1 to 200 characters on one line.
+          description: 1 to 200 characters on one line, of Markdown.
         description:
           type: string
           description: Markdown, at most 65536 characters.
-        state:
-          $ref: "#/components/schemas/IssueState"
+        status:
+          $ref: "#/components/schemas/IssueStatus"
         priority:
           $ref: "#/components/schemas/IssuePriority"
+        estimate:
+          $ref: "#/components/schemas/IssueEstimate"
         assigneeID:
           type: [string, "null"]
           format: uuid
@@ -14318,7 +14332,7 @@ components:
       properties:
         field:
           type: string
-          enum: [title, description, state, priority, assignee, repository, labels]
+          enum: [title, description, status, priority, estimate, assignee, repository, labels]
         from:
           type: string
         to:

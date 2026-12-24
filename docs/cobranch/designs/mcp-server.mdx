@@ -356,14 +356,14 @@ A log tool answers the log as `text`, a field of data. The REST API and GraphQL 
 
 ### Issues
 
-| Tool                                           | What it does                                                                                                           | Needs           |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `list_issues`, `get_issue`                     | Issues by state, label, assignee, repository or text; one, with its description                                        | `issues.read`   |
-| `list_issue_branches`, `list_issue_activity`   | The branches linked to an issue; what happened to it                                                                   | `issues.read`   |
-| `create_issue`, `update_issue`                 | Files an issue; changes its title, description, state, priority, labels or assignee, or moves it to another repository | `issues.write`  |
-| `delete_issue`                                 | Deletes an issue filed by mistake; work that won't be done is canceled instead                                         | `issues.manage` |
-| `list_labels`, `get_label`                     | The organization's labels; one                                                                                         | `issues.read`   |
-| `create_label`, `update_label`, `delete_label` | Manages the organization's labels                                                                                      | `issues.manage` |
+| Tool                                           | What it does                                                                                                                             | Needs           |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `list_issues`, `get_issue`                     | Issues by status, label, assignee, repository or text; one, with its description                                                         | `issues.read`   |
+| `list_issue_branches`, `list_issue_activity`   | The branches linked to an issue; what happened to it                                                                                     | `issues.read`   |
+| `create_issue`, `update_issue`                 | Files an issue; changes its subject line, description, status, priority, estimate, labels or assignee, or moves it to another repository | `issues.write`  |
+| `delete_issue`                                 | Deletes an issue filed by mistake; work that won't be done is canceled instead                                                           | `issues.manage` |
+| `list_labels`, `get_label`                     | The organization's labels; one                                                                                                           | `issues.read`   |
+| `create_label`, `update_label`, `delete_label` | Manages the organization's labels                                                                                                        | `issues.manage` |
 
 A branch is linked to an issue with `link_branch_issue` and unlinked with `unlink_branch_issue`, in [Branches](#branches).
 

@@ -1149,10 +1149,11 @@ func (e InstallationPublicAccess) Valid() bool {
 const (
 	IssueChangeFieldAssignee    IssueChangeField = "assignee"
 	IssueChangeFieldDescription IssueChangeField = "description"
+	IssueChangeFieldEstimate    IssueChangeField = "estimate"
 	IssueChangeFieldLabels      IssueChangeField = "labels"
 	IssueChangeFieldPriority    IssueChangeField = "priority"
 	IssueChangeFieldRepository  IssueChangeField = "repository"
-	IssueChangeFieldState       IssueChangeField = "state"
+	IssueChangeFieldStatus      IssueChangeField = "status"
 	IssueChangeFieldTitle       IssueChangeField = "title"
 )
 
@@ -1163,15 +1164,47 @@ func (e IssueChangeField) Valid() bool {
 		return true
 	case IssueChangeFieldDescription:
 		return true
+	case IssueChangeFieldEstimate:
+		return true
 	case IssueChangeFieldLabels:
 		return true
 	case IssueChangeFieldPriority:
 		return true
 	case IssueChangeFieldRepository:
 		return true
-	case IssueChangeFieldState:
+	case IssueChangeFieldStatus:
 		return true
 	case IssueChangeFieldTitle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueEstimate.
+const (
+	IssueEstimateL    IssueEstimate = "l"
+	IssueEstimateM    IssueEstimate = "m"
+	IssueEstimateNone IssueEstimate = "none"
+	IssueEstimateS    IssueEstimate = "s"
+	IssueEstimateXl   IssueEstimate = "xl"
+	IssueEstimateXs   IssueEstimate = "xs"
+)
+
+// Valid indicates whether the value is a known member of the IssueEstimate enum.
+func (e IssueEstimate) Valid() bool {
+	switch e {
+	case IssueEstimateL:
+		return true
+	case IssueEstimateM:
+		return true
+	case IssueEstimateNone:
+		return true
+	case IssueEstimateS:
+		return true
+	case IssueEstimateXl:
+		return true
+	case IssueEstimateXs:
 		return true
 	default:
 		return false
@@ -1205,30 +1238,33 @@ func (e IssuePriority) Valid() bool {
 	}
 }
 
-// Defines values for IssueState.
+// Defines values for IssueStatus.
 const (
-	IssueStateBacklog    IssueState = "backlog"
-	IssueStateCanceled   IssueState = "canceled"
-	IssueStateDone       IssueState = "done"
-	IssueStateInProgress IssueState = "in_progress"
-	IssueStateInReview   IssueState = "in_review"
-	IssueStateTodo       IssueState = "todo"
+	IssueStatusBacklog    IssueStatus = "backlog"
+	IssueStatusCanceled   IssueStatus = "canceled"
+	IssueStatusDelivered  IssueStatus = "delivered"
+	IssueStatusInProgress IssueStatus = "in_progress"
+	IssueStatusInReview   IssueStatus = "in_review"
+	IssueStatusMerged     IssueStatus = "merged"
+	IssueStatusTodo       IssueStatus = "todo"
 )
 
-// Valid indicates whether the value is a known member of the IssueState enum.
-func (e IssueState) Valid() bool {
+// Valid indicates whether the value is a known member of the IssueStatus enum.
+func (e IssueStatus) Valid() bool {
 	switch e {
-	case IssueStateBacklog:
+	case IssueStatusBacklog:
 		return true
-	case IssueStateCanceled:
+	case IssueStatusCanceled:
 		return true
-	case IssueStateDone:
+	case IssueStatusDelivered:
 		return true
-	case IssueStateInProgress:
+	case IssueStatusInProgress:
 		return true
-	case IssueStateInReview:
+	case IssueStatusInReview:
 		return true
-	case IssueStateTodo:
+	case IssueStatusMerged:
+		return true
+	case IssueStatusTodo:
 		return true
 	default:
 		return false
@@ -2443,22 +2479,22 @@ func (e Theme) Valid() bool {
 
 // Defines values for TranscriptEntryKind.
 const (
-	TranscriptEntryKindInput  TranscriptEntryKind = "input"
-	TranscriptEntryKindResult TranscriptEntryKind = "result"
-	TranscriptEntryKindState  TranscriptEntryKind = "state"
-	TranscriptEntryKindTurn   TranscriptEntryKind = "turn"
+	Input  TranscriptEntryKind = "input"
+	Result TranscriptEntryKind = "result"
+	State  TranscriptEntryKind = "state"
+	Turn   TranscriptEntryKind = "turn"
 )
 
 // Valid indicates whether the value is a known member of the TranscriptEntryKind enum.
 func (e TranscriptEntryKind) Valid() bool {
 	switch e {
-	case TranscriptEntryKindInput:
+	case Input:
 		return true
-	case TranscriptEntryKindResult:
+	case Result:
 		return true
-	case TranscriptEntryKindState:
+	case State:
 		return true
-	case TranscriptEntryKindTurn:
+	case Turn:
 		return true
 	default:
 		return false
@@ -3562,9 +3598,11 @@ type BranchIssue struct {
 	// Priority How urgent an issue is.
 	Priority IssuePriority `json:"priority"`
 
-	// State Where an issue stands; done and canceled close it.
-	State IssueState `json:"state"`
-	Title string     `json:"title"`
+	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered and canceled close it.
+	Status IssueStatus `json:"status"`
+
+	// Title Its subject line, one line of Markdown.
+	Title string `json:"title"`
 }
 
 // BranchMerge The last merge recorded of a branch into its base, which a push made; left out when none was. The branch is merged while its head is the merge's.
@@ -4792,7 +4830,7 @@ type Issue struct {
 	// Branch The live branch linked to an issue last; absent for none, and for a viewer who doesn't read its repository.
 	Branch *IssueLiveBranch `json:"branch,omitempty"`
 
-	// ClosedAt When it was last done or canceled; absent while it is open.
+	// ClosedAt When it was last delivered or canceled; absent while it is open.
 	ClosedAt  *time.Time `json:"closedAt,omitempty"`
 	CreatedAt time.Time  `json:"createdAt"`
 
@@ -4803,8 +4841,11 @@ type Issue struct {
 	Description string `json:"description"`
 
 	// DescriptionHTML The description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description.
-	DescriptionHTML *string            `json:"descriptionHTML,omitempty"`
-	Id              openapi_types.UUID `json:"id"`
+	DescriptionHTML *string `json:"descriptionHTML,omitempty"`
+
+	// Estimate How big an issue is, as a size from xs to xl, or none.
+	Estimate IssueEstimate      `json:"estimate"`
+	Id       openapi_types.UUID `json:"id"`
 
 	// Identifier Its organization's issue key and its number, such as ACME-42; a changed key renames it.
 	Identifier string `json:"identifier"`
@@ -4819,13 +4860,15 @@ type Issue struct {
 	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 
-	// State Where an issue stands; done and canceled close it.
-	State IssueState `json:"state"`
+	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered and canceled close it.
+	Status IssueStatus `json:"status"`
 
 	// Task The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, for a viewer who doesn't read the repository the task works in, and to a visitor, who reads no agent's work.
-	Task      *IssueTask `json:"task,omitempty"`
-	Title     string     `json:"title"`
-	UpdatedAt time.Time  `json:"updatedAt"`
+	Task *IssueTask `json:"task,omitempty"`
+
+	// Title Its subject line, one line of Markdown.
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updatedAt"`
 
 	// Version Counts its changes from 1; its ETag.
 	Version int64 `json:"version"`
@@ -4862,11 +4905,14 @@ type IssueChange struct {
 // IssueChangeField defines model for IssueChange.Field.
 type IssueChangeField string
 
-// IssueCounts How many of the organization's issues a list's filters match in any state, open and closed, whichever states it shows.
+// IssueCounts How many of the organization's issues a list's filters match in any status, open and closed, whichever statuses it shows.
 type IssueCounts struct {
 	ClosedCount int `json:"closedCount"`
 	OpenCount   int `json:"openCount"`
 }
+
+// IssueEstimate How big an issue is, as a size from xs to xl, or none.
+type IssueEstimate string
 
 // IssueEvent Something that happened to an issue, with the app its actor did it through if they let one act as them.
 type IssueEvent struct {
@@ -4920,6 +4966,9 @@ type IssueInput struct {
 	// Description Markdown, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
 
+	// Estimate How big an issue is, as a size from xs to xl, or none.
+	Estimate *IssueEstimate `json:"estimate,omitempty"`
+
 	// LabelIDs The organization's labels it carries, at most 20.
 	LabelIDs *[]openapi_types.UUID `json:"labelIDs,omitempty"`
 
@@ -4929,10 +4978,10 @@ type IssueInput struct {
 	// RepositoryID One of the organization's repositories, which the viewer reads.
 	RepositoryID *openapi_types.UUID `json:"repositoryID,omitempty"`
 
-	// State Where an issue stands; done and canceled close it.
-	State *IssueState `json:"state,omitempty"`
+	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered and canceled close it.
+	Status *IssueStatus `json:"status,omitempty"`
 
-	// Title 1 to 200 characters on one line.
+	// Title 1 to 200 characters on one line, of Markdown.
 	Title string `json:"title"`
 }
 
@@ -4961,6 +5010,9 @@ type IssuePatch struct {
 	// Description Markdown, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
 
+	// Estimate How big an issue is, as a size from xs to xl, or none.
+	Estimate *IssueEstimate `json:"estimate,omitempty"`
+
 	// LabelIDs The organization's labels it carries from now on, at most 20, in place of those it did; empty for none.
 	LabelIDs *[]openapi_types.UUID `json:"labelIDs,omitempty"`
 
@@ -4970,10 +5022,10 @@ type IssuePatch struct {
 	// RepositoryID One of the organization's repositories, which the viewer reads, or null for none.
 	RepositoryID nullable.Nullable[openapi_types.UUID] `json:"repositoryID,omitempty"`
 
-	// State Where an issue stands; done and canceled close it.
-	State *IssueState `json:"state,omitempty"`
+	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered and canceled close it.
+	Status *IssueStatus `json:"status,omitempty"`
 
-	// Title 1 to 200 characters on one line.
+	// Title 1 to 200 characters on one line, of Markdown.
 	Title *string `json:"title,omitempty"`
 }
 
@@ -4987,8 +5039,8 @@ type IssueRepository struct {
 	Slug string             `json:"slug"`
 }
 
-// IssueState Where an issue stands; done and canceled close it.
-type IssueState string
+// IssueStatus Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered and canceled close it.
+type IssueStatus string
 
 // IssueTask The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, for a viewer who doesn't read the repository the task works in, and to a visitor, who reads no agent's work.
 type IssueTask struct {
@@ -8427,8 +8479,8 @@ type InviteJSONBody struct {
 
 // ListIssuesParams defines parameters for ListIssues.
 type ListIssuesParams struct {
-	// State The states to show, one parameter each; none, the open ones (backlog, todo, in_progress, in_review).
-	State *[]IssueState `form:"state,omitempty" json:"state,omitempty"`
+	// Status The statuses to show, one parameter each; none, the open ones (backlog, todo, in_progress, in_review, merged).
+	Status *[]IssueStatus `form:"status,omitempty" json:"status,omitempty"`
 
 	// Assignee Those assigned to one principal, by ID, or to nobody, for none.
 	Assignee *string `form:"assignee,omitempty" json:"assignee,omitempty"`
@@ -10422,7 +10474,7 @@ type ServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(w http.ResponseWriter, r *http.Request, org Org, id Id)
-	// ListIssues A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues, newest first, open ones unless statuses are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(w http.ResponseWriter, r *http.Request, org Org, params ListIssuesParams)
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
@@ -14952,15 +15004,15 @@ func (siw *ServerInterfaceWrapper) ListIssues(w http.ResponseWriter, r *http.Req
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListIssuesParams
 
-	// ------------- Optional query parameter "state" -------------
+	// ------------- Optional query parameter "status" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
 		}
 		return
 	}
@@ -38720,7 +38772,7 @@ type ListIssues200ResponseHeaders struct {
 
 type ListIssues200JSONResponse struct {
 	Body struct {
-		// Counts How many of the organization's issues a list's filters match in any state, open and closed, whichever states it shows.
+		// Counts How many of the organization's issues a list's filters match in any status, open and closed, whichever statuses it shows.
 		Counts IssueCounts `json:"counts"`
 		Issues []Issue     `json:"issues"`
 	}
@@ -64824,7 +64876,7 @@ type StrictServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(ctx context.Context, request CancelInvitationRequestObject) (CancelInvitationResponseObject, error)
-	// ListIssues A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues, newest first, open ones unless statuses are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(ctx context.Context, request ListIssuesRequestObject) (ListIssuesResponseObject, error)
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.

@@ -50,7 +50,7 @@ func followIssue(ctx context.Context, t *testing.T, f *fixture, v issues.Viewer)
 	if err != nil {
 		return nil, fmt.Errorf("following the issue: %w", err)
 	}
-	return func() string { return string(sent(t, issue).State) }, nil
+	return func() string { return string(sent(t, issue).Status) }, nil
 }
 
 // followActivity follows ACME-1's activity as v, and answers a function that names the kinds of what it sends next.
@@ -86,8 +86,8 @@ func followBranches(ctx context.Context, t *testing.T, f *fixture, v issues.View
 // closeFirst has Olivia close ACME-1, a change the followers didn't make.
 func closeFirst(ctx context.Context, t *testing.T, f *fixture) {
 	t.Helper()
-	done := issues.StateDone
-	if _, err := f.service.Update(ctx, f.olivia, f.acme.ID, 1, issues.Patch{State: &done}); err != nil {
+	done := issues.StatusDelivered
+	if _, err := f.service.Update(ctx, f.olivia, f.acme.ID, 1, issues.Patch{Status: &done}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -108,7 +108,7 @@ func TestFollow(t *testing.T) {
 			}
 		}, before: "[First]", after: "[Second First]"},
 		{name: "one closed elsewhere", follow: followList, change: closeFirst, before: "[First]", after: "[]"},
-		{name: "the issue closed elsewhere", follow: followIssue, change: closeFirst, before: "todo", after: "done"},
+		{name: "the issue closed elsewhere", follow: followIssue, change: closeFirst, before: "todo", after: "delivered"},
 		{name: "a change to its activity", follow: followActivity, change: closeFirst,
 			before: "[issue.created]", after: "[issue.created issue.changed]"},
 		{name: "a branch linked elsewhere", follow: followBranches, change: func(ctx context.Context, t *testing.T, f *fixture) {
@@ -123,7 +123,7 @@ func TestFollow(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			f := newFixture(t)
-			f.create(t, f.max, issues.Input{Title: "First", State: issues.StateTodo})
+			f.create(t, f.max, issues.Input{Title: "First", Status: issues.StatusTodo})
 			f.store.AddBranch(f.website.ID, "login")
 			notifier := &livetest.Notifier{}
 			f.service.WithNotifier(notifier)
@@ -203,7 +203,7 @@ func TestFollowBranchLink(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			f := newFixture(t)
-			f.create(t, f.max, issues.Input{Title: "First", State: issues.StateTodo})
+			f.create(t, f.max, issues.Input{Title: "First", Status: issues.StatusTodo})
 			f.store.AddBranch(f.website.ID, "login")
 			tt.before(ctx, t, f)
 			notifier := &livetest.Notifier{}
@@ -233,16 +233,16 @@ func TestFollowBranchLink(t *testing.T) {
 
 func TestFollowArchivedBranchLink(t *testing.T) {
 	t.Parallel()
-	renamed, done := "Ship it sooner", issues.StateDone
-	shown := func(l *issues.Link) string { return l.Issue.Title + ", " + string(l.Issue.State) }
+	renamed, done := "Ship it sooner", issues.StatusDelivered
+	shown := func(l *issues.Link) string { return l.Issue.Title + ", " + string(l.Issue.Status) }
 	tests := []struct {
 		name string
 		// change is what changes of the issue behind the follower's back.
 		change issues.Patch
 		want   string
 	}{
-		{name: "the issue it worked on renamed", change: issues.Patch{Title: &renamed}, want: renamed + ", " + string(issues.StateTodo)},
-		{name: "the issue it worked on done", change: issues.Patch{State: &done}, want: "Ship it, " + string(issues.StateDone)},
+		{name: "the issue it worked on renamed", change: issues.Patch{Title: &renamed}, want: renamed + ", " + string(issues.StatusTodo)},
+		{name: "the issue it worked on done", change: issues.Patch{Status: &done}, want: "Ship it, " + string(issues.StatusDelivered)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -250,7 +250,7 @@ func TestFollowArchivedBranchLink(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			f := newFixture(t)
-			issue := f.create(t, f.olivia, issues.Input{Title: "Ship it", State: issues.StateTodo})
+			issue := f.create(t, f.olivia, issues.Input{Title: "Ship it", Status: issues.StatusTodo})
 			b := f.store.AddBranch(f.website.ID, "shipped")
 			delete(f.store.Live, b.ID)
 			b.IssueID, b.LinkedBy = issue.ID, issues.LinkedByName
@@ -261,7 +261,7 @@ func TestFollowArchivedBranchLink(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got, want := shown(sent(t, links)), "Ship it, "+string(issues.StateTodo); got != want {
+			if got, want := shown(sent(t, links)), "Ship it, "+string(issues.StatusTodo); got != want {
 				t.Errorf("first = %s; want %s", got, want)
 			}
 			if _, err := f.service.Update(ctx, f.olivia, f.acme.ID, issue.Number, tt.change); err != nil {

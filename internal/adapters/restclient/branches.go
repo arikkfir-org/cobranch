@@ -271,7 +271,7 @@ func branchIssue(i *BranchIssue) *harness.BranchIssue {
 	if i == nil {
 		return nil
 	}
-	return &harness.BranchIssue{Identifier: i.Identifier, Title: i.Title, State: string(i.State), LinkedBy: string(i.LinkedBy), Number: int64(i.Number)}
+	return &harness.BranchIssue{Identifier: i.Identifier, Title: i.Title, Status: string(i.Status), LinkedBy: string(i.LinkedBy), Number: int64(i.Number)}
 }
 
 // principal is p as the agents service names it; nil for none.

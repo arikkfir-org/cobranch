@@ -510,30 +510,33 @@ func (e IssuePriority) Valid() bool {
 	}
 }
 
-// Defines values for IssueState.
+// Defines values for IssueStatus.
 const (
-	IssueStateBacklog    IssueState = "backlog"
-	IssueStateCanceled   IssueState = "canceled"
-	IssueStateDone       IssueState = "done"
-	IssueStateInProgress IssueState = "in_progress"
-	IssueStateInReview   IssueState = "in_review"
-	IssueStateTodo       IssueState = "todo"
+	IssueStatusBacklog    IssueStatus = "backlog"
+	IssueStatusCanceled   IssueStatus = "canceled"
+	IssueStatusDelivered  IssueStatus = "delivered"
+	IssueStatusInProgress IssueStatus = "in_progress"
+	IssueStatusInReview   IssueStatus = "in_review"
+	IssueStatusMerged     IssueStatus = "merged"
+	IssueStatusTodo       IssueStatus = "todo"
 )
 
-// Valid indicates whether the value is a known member of the IssueState enum.
-func (e IssueState) Valid() bool {
+// Valid indicates whether the value is a known member of the IssueStatus enum.
+func (e IssueStatus) Valid() bool {
 	switch e {
-	case IssueStateBacklog:
+	case IssueStatusBacklog:
 		return true
-	case IssueStateCanceled:
+	case IssueStatusCanceled:
 		return true
-	case IssueStateDone:
+	case IssueStatusDelivered:
 		return true
-	case IssueStateInProgress:
+	case IssueStatusInProgress:
 		return true
-	case IssueStateInReview:
+	case IssueStatusInReview:
 		return true
-	case IssueStateTodo:
+	case IssueStatusMerged:
+		return true
+	case IssueStatusTodo:
 		return true
 	default:
 		return false
@@ -1295,9 +1298,11 @@ type BranchIssue struct {
 	// Priority How urgent an issue is.
 	Priority IssuePriority `json:"priority"`
 
-	// State Where an issue stands; done and canceled close it.
-	State IssueState `json:"state"`
-	Title string     `json:"title"`
+	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered and canceled close it.
+	Status IssueStatus `json:"status"`
+
+	// Title Its subject line, one line of Markdown.
+	Title string `json:"title"`
 }
 
 // BranchMerge The last merge recorded of a branch into its base, which a push made; left out when none was. The branch is merged while its head is the merge's.
@@ -1707,8 +1712,8 @@ type IssueRepository struct {
 	Slug string             `json:"slug"`
 }
 
-// IssueState Where an issue stands; done and canceled close it.
-type IssueState string
+// IssueStatus Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered and canceled close it.
+type IssueStatus string
 
 // LinkedBy How a branch was linked to its issue, or unlinked from it, by its name, or by hand, which its name never undoes.
 type LinkedBy string

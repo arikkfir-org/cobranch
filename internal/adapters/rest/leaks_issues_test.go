@@ -19,7 +19,7 @@ func TestVisitorsReadIssues(t *testing.T) {
 			cases = append(cases, readOf(acme+"/issues/"+number+path))
 		}
 	}
-	cases = append(cases, read(acme+"/issues"), read(acme+"/issues?state=done&state=canceled"), hidden(globex+"/issues"),
+	cases = append(cases, read(acme+"/issues"), read(acme+"/issues?status=delivered&status=canceled"), hidden(globex+"/issues"),
 		hidden(globex+"/issues/1"), closed(http.MethodGet, acme+"/labels"), closed(http.MethodPost, acme+"/issues"),
 		closed(http.MethodPatch, acme+"/issues/1"), closed(http.MethodDelete, acme+"/issues/1"), closed(http.MethodPost, acme+"/labels"),
 		closed(http.MethodPut, websitePath+"/branches/feature/issue"))
@@ -27,14 +27,14 @@ func TestVisitorsReadIssues(t *testing.T) {
 	t.Run("a visitor lists website's issues alone", func(t *testing.T) {
 		for _, caller := range []string{"anyone", "nia", "max"} {
 			var page struct{ Issues []Issue }
-			decodeInto(t, s.call(caller, http.MethodGet, acme+"/issues?state=backlog&state=todo&state=in_progress&state=in_review&state=done&state=canceled"), &page)
+			decodeInto(t, s.call(caller, http.MethodGet, acme+"/issues?status=backlog&status=todo&status=in_progress&status=in_review&status=merged&status=delivered&status=canceled"), &page)
 			var numbers []int
 			for _, i := range page.Issues {
 				numbers = append(numbers, i.Number)
 			}
-			want := []int{7, 3, 2, 1}
+			want := []int{8, 7, 3, 2, 1}
 			if caller == "max" {
-				want = []int{7, 6, 5, 4, 3, 2, 1}
+				want = []int{8, 7, 6, 5, 4, 3, 2, 1}
 			}
 			if !slices.Equal(numbers, want) {
 				t.Errorf("%s: issues %v, want %v", caller, numbers, want)

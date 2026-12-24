@@ -71,12 +71,12 @@ type EventBranch struct {
 // ErrBranchNotFound is a branch that isn't one of the repository's live branches.
 var ErrBranchNotFound = errors.New("no such branch")
 
-// StartsFrom lists the states that linking a branch moves an issue out of, to In progress.
-var StartsFrom = []State{StateBacklog, StateTodo}
+// StartsFrom lists the statuses that linking a branch moves an issue out of, to In progress.
+var StartsFrom = []Status{StatusBacklog, StatusTodo}
 
-// FinishesFrom lists the states that the merge of a branch linked to an issue moves it out of, to Done: every open
-// one.
-var FinishesFrom = []State{StateBacklog, StateTodo, StateInProgress, StateInReview}
+// FinishesFrom lists the statuses that the merge of a branch linked to an issue moves it out of, to Delivered: every
+// open one.
+var FinishesFrom = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged}
 
 // IssueNumberIn is the number of the issue a branch's name names under the organization's key: its first identifier that
 // stands as a word of its own, in any case, bounded by the name's ends or by anything but a letter or a digit of any
