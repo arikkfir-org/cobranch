@@ -36,11 +36,11 @@ const reads = new Map();
 let lastReadID = 0;
 
 // read asks the Console for the file at path, of the page's repository at the page's commit: its text, or, with as
-// "url", the address of its bytes, which an image takes. A file that can't be read throws why.
+// "url", the address of its bytes, which an image takes. A file that can't be read throws why, about the file.
 function read(path, as = "text") {
   return new Promise((resolve, reject) => {
     const readID = ++lastReadID;
-    reads.set(readID, (answer) => (typeof answer.error === "string" ? reject(new Error(path + " can't be read: " + answer.error)) : resolve(answer)));
+    reads.set(readID, (answer) => (typeof answer.error === "string" ? reject(located(new Error(answer.error), path)) : resolve(answer)));
     postMessage({ read: path, as, readID });
   });
 }

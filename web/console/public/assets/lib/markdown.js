@@ -50,9 +50,7 @@ onThemeChange(() => frames.forEach(({ fit, names }, frame) => {
   const style = frame.isConnected && frame.contentDocument && frame.contentDocument.getElementById("tokens");
   if (style) {
     style.textContent = tokens(names);
-    const theme = chosenTheme(), root = frame.contentDocument.documentElement;
-    if (theme) root.dataset.theme = theme;
-    else delete root.dataset.theme;
+    frame.contentDocument.documentElement.dataset.theme = drawnTheme();
     drawDiagrams(frame, fit);
   } else if (!frame.isConnected) frames.delete(frame);
 }));
@@ -63,12 +61,13 @@ function tokens(names) {
   return ":root{" + names.map((t) => t + ":" + style.getPropertyValue(t)).join(";") + ";color-scheme:" + style.colorScheme + "}";
 }
 
-// chosenTheme is the theme the person chose, light or dark, as data-theme on the Console's <html> holds it, or ""
-// while the Console follows the system's. A frame's <html> carries it too, so that a document's own rules for a theme,
-// such as an MDX page's stylesheet's, apply in its frame as they do on the docs site.
-function chosenTheme() {
+// drawnTheme is the theme the Console draws, light or dark: the person's choice, which data-theme on its <html> holds,
+// or the system's while they follow it. A frame's <html> carries it as its data-theme, as the docs site's always does,
+// so that a document's own rules for a theme, such as an MDX page's stylesheet's, apply in its frame too.
+function drawnTheme() {
   const theme = document.documentElement.dataset.theme;
-  return theme === "light" || theme === "dark" ? theme : "";
+  if (theme === "light" || theme === "dark") return theme;
+  return getComputedStyle(document.documentElement).colorScheme === "dark" ? "dark" : "light";
 }
 
 // renderedFrame shows a document's HTML, which the API rendered and sanitized, in a frame that runs nothing and loads
@@ -82,9 +81,8 @@ export function renderedFrame(html, extraStyle = "") {
   const mentions = html.includes('class="mention"');
   const style = frameStyle + (mentions ? principalStyle() : "") + extraStyle, names = tokensOf(style);
   const policy = "default-src 'none'; img-src * data:; style-src 'unsafe-inline' " + fonts.origin + "; font-src " + fonts.origin;
-  const theme = chosenTheme();
   const frame = h("iframe", { class: "markdown", sandbox: "allow-same-origin", title: "Rendered document",
-    srcdoc: '<!doctype html>' + (theme ? '<html data-theme="' + theme + '">' : "") +
+    srcdoc: '<!doctype html><html data-theme="' + drawnTheme() + '">' +
       '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
       '<link rel="stylesheet" href="' + fonts.href + '"><style id="tokens">' + tokens(names) + "</style><style>" + style + "</style><body>" + html });
   let width = 0;
