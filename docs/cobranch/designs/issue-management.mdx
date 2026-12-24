@@ -453,7 +453,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 | A branch's issues                     | `GET /repos/{repo}/branches/{branch}/issues`                         | `list_branch_issues`                             |
 | Link, set the verb, unlink            | `PUT`, `DELETE /repos/{repo}/branches/{branch}/issues/{number}`      | `link_branch_issue`, `unlink_branch_issue`       |
 | An issue's branches, each with its verb and stage | `GET /issues/{number}/branches`                          | `list_issue_branches`                            |
-| The issues a view or a filter matches | `GET /issues?view=` or `?filter=&sort=&group=`                       | `list_issues`                                    |
+| The issues a view or a filter matches | `GET /issues?view=` or `?filter=&sort=&groupBy=`                     | `list_issues`                                    |
 | A view's groups and their counts      | `GET /issues/groups?view=` or `?filter=&groupBy=`                    | `list_issue_groups`                              |
 | Views                                 | `GET`, `POST /issue-views`, `GET`, `PATCH`, `DELETE /issue-views/{id}` | `list_issue_views` and one tool per operation  |
 | Pin a view                            | `PUT`, `DELETE /issue-views/{id}/pin`                                | `pin_issue_view`, `unpin_issue_view`             |
