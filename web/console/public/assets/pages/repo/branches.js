@@ -2,7 +2,7 @@ import { annotationStatuses, commitAnnotations } from "../../lib/annotations.js"
 import { api, apiPage } from "../../lib/api.js";
 import { archivedNamed } from "../../lib/archived.js";
 import { autoMergeOffParts, autoMergedFor, autoMergedHow, mergeMethods } from "../../lib/automerge.js";
-import { branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat, reviewingCheck } from "../../lib/branches.js";
+import { branchBadge, branchNumber, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat, reviewingCheck } from "../../lib/branches.js";
 import { branchSubject, headAuthorOf } from "../../lib/chat.js";
 import { copyBranchName } from "../../lib/code.js";
 import { dialog } from "../../lib/dialog.js";
@@ -182,7 +182,7 @@ function branchHeader(ctx, b, envs) {
     const open = list.filter((e) => e.url);
     if (open.length === 1) actions.prepend(h("a", { class: "btn", href: open[0].url, target: "_blank", rel: "noopener", title: "Open " + open[0].url }, "Environment", icon("external-link")));
   }, () => {});
-  return h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" }, title, h("p", { class: "branch-meta" }, branchMeta(ctx, b))), actions);
+  return h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" }, title, h("p", { class: "branch-meta" }, branchNumber(b), branchMeta(ctx, b))), actions);
 }
 
 // addToQueue is Queue when ready, which turns b's auto-merge on for the viewer. That puts b in its base's merge queue

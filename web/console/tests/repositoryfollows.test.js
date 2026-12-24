@@ -1,5 +1,6 @@
 // Tests of how a repository's pages show what changes elsewhere: the shell (lib/repository.js) follows what a page
-// read together with the mirrors its heading counts, and draws again once either changes. Run with
+// read together with the mirrors its heading counts, and draws again once either changes; and of how a number alone
+// opens the page of the branch that has it. Run with
 // `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -101,6 +102,35 @@ test("a repository's page draws again once what it shows changes elsewhere", asy
       assert.ok(wait, "the page doesn't follow " + c.changed);
       wait.change();
       assert.ok(await within(() => reads.includes(c.want)), "the page didn't read " + c.want + " again");
+      unfollow();
+    });
+  }
+});
+
+test("a number alone opens the page of the branch that has it", async (t) => {
+  const numbers = "/orgs/acme/repos/web/branch-numbers/";
+  answers[numbers + "412"] = { number: 412, id: "b412", name: "feature/push worker", archived: false };
+  answers[numbers + "7"] = { number: 7, id: "b7", name: "fix/one", archived: true };
+  const cases = [
+    { name: "a live branch's, by its name", number: "412", want: "/acme/web/branches/feature/push%20worker" },
+    { name: "a live branch's, at the tab and message the address names", number: "412", search: "?tab=changes", hash: "#m1",
+      want: "/acme/web/branches/feature/push%20worker?tab=changes#m1" },
+    { name: "an archived branch's, by its ID", number: "7", want: "/acme/web/archived/b7" },
+    { name: "the repository's branches, for a number none has", number: "99", status: 404, want: "/acme/web" },
+  ];
+  const { fetch } = globalThis;
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      Object.assign(location, { pathname: "/acme/web/" + c.number, search: c.search || "", hash: c.hash || "" });
+      if (c.status) {
+        globalThis.fetch = (url, init) => url.endsWith(numbers + c.number)
+          ? Promise.resolve({ status: c.status, ok: false, headers: { get: () => null }, json: async () => ({ code: "branch.not_found" }) }) : fetch(url, init);
+      }
+      let opened = null;
+      history.replaceState = (_, __, url) => { opened ??= url; };
+      await showRepository(org, (p) => org.viewerPermissions.includes(p), { label: "Acme" }, {}, "web", c.number, []);
+      Object.assign(globalThis, { fetch });
+      assert.equal(opened, c.want);
       unfollow();
     });
   }
