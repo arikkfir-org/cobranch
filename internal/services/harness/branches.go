@@ -287,9 +287,18 @@ func writeFound(b *strings.Builder, heading string, branches []Branch, more bool
 	b.WriteString("\n")
 }
 
+// numbered is the branch's name behind its number, or the name alone while a server of a release without numbers answers
+// for it, during an upgrade.
+func numbered(b Branch) string {
+	if b.Number == 0 {
+		return b.Name
+	}
+	return "#" + strconv.Itoa(b.Number) + " " + b.Name
+}
+
 // branchLine is a branch as find lists it, on one line.
 func branchLine(b Branch) string {
-	line := "- #" + strconv.Itoa(b.Number) + " " + b.Name + ", ID " + b.ID.String() + ": "
+	line := "- " + numbered(b) + ", ID " + b.ID.String() + ": "
 	if b.Archived {
 		line += "archived " + when(b.ArchivedAt) + " by " + who(b.ArchivedBy) + ", " + map[bool]string{true: "merged", false: "not merged"}[b.Merged]
 	} else {
@@ -438,7 +447,7 @@ func writeBranch(w *strings.Builder, b Branch) {
 	if b.Archived {
 		state = "archived"
 	}
-	w.WriteString("Branch #" + strconv.Itoa(b.Number) + " " + b.Name + ", " + state + ", ID " + b.ID.String() + ".\n")
+	w.WriteString("Branch " + numbered(b) + ", " + state + ", ID " + b.ID.String() + ".\n")
 	if b.Commit.SHA == "" {
 		w.WriteString("Head: " + b.Head + ", a commit no push recorded.\n")
 	} else {

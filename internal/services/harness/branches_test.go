@@ -244,7 +244,7 @@ func readBranchCases() []chatCase {
 }
 
 // readArchivedBranchCases are TestChat's cases of the branches tool's read of an archived branch that merged before
-// its last push, and of a name that more archived branches hold or have than a page of them.
+// its last push, of a name that more archived branches hold or have than a page of them, and of one without a number.
 func readArchivedBranchCases() []chatCase {
 	mergedHead := strings.Repeat("e", 40)
 	pushedSince := branchesCall("an archived branch merged, then pushed to", `{"action":"read","id":"`+footerID.String()+`"}`,
@@ -260,7 +260,11 @@ func readArchivedBranchCases() []chatCase {
 	manyTidy := branchesCall("a live branch by its name, with more archived ones of its name than a read lists", `{"action":"read","name":"tidy"}`,
 		both(answered(false, "\nOther branches of this name, archived:\n- #2 tidy, ID "+oldTidyID.String()+": archived", "\nOlder ones are left out.\n")))
 	manyTidy.repo.branches = append(manyTidy.repo.branches, archived(func(int) string { return "tidy" }, 50)...)
-	return []chatCase{pushedSince, pastPage, manyTidy}
+	// A server of a release without numbers answers for the earlier tidy.
+	unnumbered := branchesCall("a branch the API answers without a number", `{"action":"read","name":"tidy"}`,
+		both(answered(false, "\nOther branches of this name, archived:\n- tidy, ID "+oldTidyID.String()+": archived"), missing("#0")))
+	unnumbered.repo.branches[3].Number = 0
+	return []chatCase{pushedSince, pastPage, manyTidy, unnumbered}
 }
 
 // archived is count archived branches, named by name from their index, that nobody merged.
