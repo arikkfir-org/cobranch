@@ -23,13 +23,17 @@ const frameStyle = "html,body{margin:0;background:transparent}body{color:var(--c
   "figure.diagram{overflow:auto;text-align:center}figure.diagram svg{max-width:100%;height:auto;vertical-align:top}p.diagram-error{color:var(--color-status-danger-fg)}" +
   "figure.diagram-shrunk{cursor:zoom-in;border-radius:var(--radius-sm)}figure.diagram-shrunk:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}";
 
-// principalStyle is the component stylesheet's rules that draw a Principal, its avatar and their glyph, as the page
-// has them, which a document with mentions draws them with (lib/principal.js mentionsIn): read from the page once.
-let principalRules = null;
-const principalStyle = () => principalRules ??= [...document.styleSheets]
+// pageRules are the rules of the page's stylesheets whose selectors match pattern, as the page has them, which a
+// document draws the Console's components with.
+export const pageRules = (pattern) => [...document.styleSheets]
   .flatMap((sheet) => { try { return [...sheet.cssRules]; } catch { return []; } }) // another origin's sheet keeps its rules
-  .filter((rule) => rule.selectorText && /\.(principal(-name)?|avatar(-[a-z0-9]+)?|icon)(?![\w-])/.test(rule.selectorText))
+  .filter((rule) => rule.selectorText && pattern.test(rule.selectorText))
   .map((rule) => rule.cssText).join("");
+
+// principalStyle is the component stylesheet's rules that draw a Principal, its avatar and their glyph, which a
+// document with mentions draws them with (lib/principal.js mentionsIn): read from the page once.
+let principalRules = null;
+const principalStyle = () => principalRules ??= pageRules(/\.(principal(-name)?|avatar(-[a-z0-9]+)?|icon)(?![\w-])/);
 
 // tokensOf are the tokens a style draws with.
 const tokensOf = (style) => [...new Set(style.match(/--[a-z0-9-]+/g))];
@@ -46,6 +50,7 @@ onThemeChange(() => frames.forEach(({ fit, names }, frame) => {
   const style = frame.isConnected && frame.contentDocument && frame.contentDocument.getElementById("tokens");
   if (style) {
     style.textContent = tokens(names);
+    frame.contentDocument.documentElement.dataset.theme = drawnTheme();
     drawDiagrams(frame, fit);
   } else if (!frame.isConnected) frames.delete(frame);
 }));
@@ -54,6 +59,15 @@ onThemeChange(() => frames.forEach(({ fit, names }, frame) => {
 function tokens(names) {
   const style = getComputedStyle(document.documentElement);
   return ":root{" + names.map((t) => t + ":" + style.getPropertyValue(t)).join(";") + ";color-scheme:" + style.colorScheme + "}";
+}
+
+// drawnTheme is the theme the Console draws, light or dark: the person's choice, which data-theme on its <html> holds,
+// or the system's while they follow it. A frame's <html> carries it as its data-theme, as the docs site's always does,
+// so that a document's own rules for a theme, such as an MDX page's stylesheet's, apply in its frame too.
+function drawnTheme() {
+  const theme = document.documentElement.dataset.theme;
+  if (theme === "light" || theme === "dark") return theme;
+  return getComputedStyle(document.documentElement).colorScheme === "dark" ? "dark" : "light";
 }
 
 // renderedFrame shows a document's HTML, which the API rendered and sanitized, in a frame that runs nothing and loads
@@ -68,7 +82,8 @@ export function renderedFrame(html, extraStyle = "") {
   const style = frameStyle + (mentions ? principalStyle() : "") + extraStyle, names = tokensOf(style);
   const policy = "default-src 'none'; img-src * data:; style-src 'unsafe-inline' " + fonts.origin + "; font-src " + fonts.origin;
   const frame = h("iframe", { class: "markdown", sandbox: "allow-same-origin", title: "Rendered document",
-    srcdoc: '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
+    srcdoc: '<!doctype html><html data-theme="' + drawnTheme() + '">' +
+      '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
       '<link rel="stylesheet" href="' + fonts.href + '"><style id="tokens">' + tokens(names) + "</style><style>" + style + "</style><body>" + html });
   let width = 0;
   const fit = () => {

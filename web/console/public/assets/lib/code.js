@@ -4,11 +4,12 @@ import { linesAnchor } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
 import { fromNow, plural, shortSHA, size, subject, whenExactly } from "./format.js";
-import { failure, field, input, textarea } from "./forms.js";
+import { banner, failure, field, input, textarea } from "./forms.js";
 import { icon } from "./icons.js";
 import { followingBranch } from "./listchange.js";
 import { readTagged } from "./live.js";
-import { renderedFrame } from "./markdown.js";
+import { pageRules, renderedFrame } from "./markdown.js";
+import { renderMDX, sentence } from "./mdx.js";
 import { mentionMenu } from "./mentionmenu.js";
 import { popover } from "./menu.js";
 import { author, authorFace, authorParts, principal } from "./principal.js";
@@ -343,7 +344,7 @@ const imageFile = (name) => /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i.test(nam
 const languages = new Map(Object.entries({ go: "Go", js: "JavaScript", mjs: "JavaScript", cjs: "JavaScript", jsx: "JavaScript", ts: "TypeScript",
   tsx: "TypeScript", py: "Python", rb: "Ruby", rs: "Rust", java: "Java", kt: "Kotlin", swift: "Swift", c: "C", h: "C", cc: "C++", cpp: "C++",
   hpp: "C++", cs: "C#", php: "PHP", sh: "Shell", bash: "Shell", zsh: "Shell", sql: "SQL", html: "HTML", css: "CSS", scss: "SCSS", json: "JSON",
-  yaml: "YAML", yml: "YAML", toml: "TOML", xml: "XML", md: "Markdown", markdown: "Markdown", proto: "Protocol Buffers", tf: "Terraform",
+  yaml: "YAML", yml: "YAML", toml: "TOML", xml: "XML", md: "Markdown", markdown: "Markdown", mdx: "MDX", proto: "Protocol Buffers", tf: "Terraform",
   lua: "Lua", graphql: "GraphQL", svg: "SVG", txt: "Text", dockerfile: "Dockerfile", makefile: "Makefile", "go.mod": "Go module", "go.sum": "Go checksums" }));
 const language = (name) => {
   const lower = name.toLowerCase();
@@ -351,10 +352,10 @@ const language = (name) => {
 };
 
 // repositoryFile shows the file at path of ref in a card, as the File screen draws it: its name and facts over its
-// lines, which a Markdown file shows rendered first; its image; or, for a binary file or one past 1 MiB, why it isn't
-// shown, with a link to its bytes. A symlink shows its target; a directory's path goes to its directory's page, and a
-// file that can't be read says why in its card. On a branch, a text file's lines start threads of the branch's chat,
-// and the chat's threads on the file are listed.
+// lines, which a Markdown file and an MDX page show rendered first; its image; or, for a binary file or one past 1 MiB,
+// why it isn't shown, with a link to its bytes. A symlink shows its target; a directory's path goes to its directory's
+// page, and a file that can't be read says why in its card. On a branch, a text file's lines start threads of the
+// branch's chat, and the chat's threads on the file are listed.
 async function repositoryFile(repo, path, at, ref, file, branch, can) {
   const name = file.split("/").pop();
   const historyLink = h("a", { class: "btn btn-ghost btn-sm", href: at.history(ref, false, file), "data-nav": "" }, icon("clock"), "History");
@@ -395,7 +396,8 @@ async function repositoryFile(repo, path, at, ref, file, branch, can) {
   const count = f.text === "" ? 0 : f.text.replace(/\n$/, "").split("\n").length;
   const code = count ? fileLines(f.text, lines) : h("div", { class: "card-body" }, h("p", { class: "muted" }, "This file is empty."));
   const fileFacts = [plural(count, "line"), size(f.size), language(f.name), f.mode === "100755" ? "executable" : null];
-  const fileView = f.html !== undefined ? markdownFile(f, code, lines) : { views: null, body: code, source: () => {} };
+  const fileView = f.html !== undefined ? markdownFile(f, code, lines) : /\.mdx$/i.test(f.name) ? mdxFile(path, at, ref, f, code, lines)
+    : { views: null, body: code, source: () => {} };
   const blame = count ? blameButton(path, at, f, code, fileView.source) : null;
   const actions = [h("a", { class: "btn btn-ghost btn-sm", href: at.raw(f.commitSHA, f.path), target: "_blank", rel: "noopener" }, "Raw"),
     blame && blame.button, historyLink, copyIcon(f.text, "Copy the file's text")];
@@ -474,10 +476,39 @@ function unannotate(code) {
   code.classList.remove("blamed");
 }
 
-// markdownFile is a Markdown file's views: rendered, or its lines, which it shows first when the page's anchor names
-// lines, and the segmented control that picks between them.
-function markdownFile(f, code, lines) {
-  const preview = h("div", { class: "file-markdown" }, renderedFrame(f.html));
+// markdownFile is a Markdown file's views: rendered, or its lines (renderedFile).
+const markdownFile = (f, code, lines) => renderedFile(h("div", { class: "file-markdown" }, renderedFrame(f.html)), code, lines);
+
+// mdxStyle draws the Console's components that stand in for Starlight's in an MDX page (frames/starlight.js), with
+// their rules as the page has them, read once, and spaced as the document's other blocks are.
+let mdxRules = null;
+const mdxStyle = () => mdxRules ??= pageRules(/\.(tag|banner(-[a-z]+)?|card(-[a-z]+)?|tone-[a-z]+|icon)(?![\w-])/) +
+  ".banner,.card,.card-grid{margin:0 0 var(--space-12)}.banner-text>:last-child,.card-body>:last-child{margin-bottom:0}" +
+  ".card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:var(--space-16)}";
+
+// mdxFile is an MDX page's views, as a Markdown file's (renderedFile): its page, which the browser renders with the
+// components it imports (lib/mdx.js), or its lines. Its Preview says Rendering… until the page shows, and why it
+// can't be shown when it can't. The page reads the files it imports from the repository at path, at its own commit,
+// and its links open the Console's pages at ref, as a Markdown file's do.
+function mdxFile(path, at, ref, f, code, lines) {
+  const preview = h("div", { class: "file-markdown" }, h("p", { class: "muted" }, "Rendering…"));
+  const read = async (p, as) => {
+    if (as === "url") return { url: new URL(at.raw(f.commitSHA, p), location.href).href };
+    const b = await api("GET", path + "/blob?" + new URLSearchParams({ ref: f.commitSHA, path: p }));
+    const why = b.kind !== "blob" ? "it is a link" : b.binary ? "it is binary" : b.truncated ? "it is over 1 MiB" : null;
+    return why ? { error: why } : { text: b.text };
+  };
+  const links = { blob: (p) => at.blob(ref, p), tree: (p) => at.tree(ref, p), raw: (p) => at.raw(f.commitSHA, p) };
+  renderMDX(f.text, f.path, read, links).catch((err) => ({ error: String((err && err.message) || err) })).then((page) => {
+    const why = page.error === undefined ? null : sentence(page.error);
+    preview.replaceChildren(why ? banner("danger", "This page can't be shown", why) : renderedFrame(page.html, mdxStyle() + page.style));
+  });
+  return renderedFile(preview, code, lines);
+}
+
+// renderedFile is a rendered file's views: preview, or code, its lines, which it shows first when the page's anchor
+// names lines, and the segmented control that picks between them.
+function renderedFile(preview, code, lines) {
   const atLines = lines.picked() !== null;
   (atLines ? preview : code).hidden = true;
   const view = (label, shown) => h("button", { type: "button", "aria-pressed": String(shown), onclick: (e) => {
