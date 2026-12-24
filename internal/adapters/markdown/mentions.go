@@ -92,7 +92,7 @@ func (r *Renderer) refer(ctx context.Context, sanitized string, doc code.Documen
 	body := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
 	nodes, err := html.ParseFragment(strings.NewReader(sanitized), body)
 	if err != nil {
-		return "", fmt.Errorf("parsing the HTML of %s for mentions: %w", doc.Path, err)
+		return "", fmt.Errorf("parsing the HTML of %s for its references: %w", doc.Path, err)
 	}
 	for _, n := range nodes {
 		body.AppendChild(n)

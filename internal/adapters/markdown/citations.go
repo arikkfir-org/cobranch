@@ -58,12 +58,16 @@ func endsNumber(text string, end int) bool {
 // any repository of doc's own organization, which nobody looks up: a link says nothing of a repository its reader may
 // not see. Any other number stays as written.
 func (r *Renderer) cited(ctx context.Context, texts []*html.Node, doc code.Document, references map[*html.Node][]reference) error {
-	names, err := r.citedNames(ctx, texts, doc)
+	possible := make([][]citation, len(texts))
+	for i, t := range texts {
+		possible[i] = citations(t.Data)
+	}
+	names, err := r.citedNames(ctx, slices.Concat(possible...), doc)
 	if err != nil {
 		return err
 	}
-	for _, t := range texts {
-		for _, c := range citations(t.Data) {
+	for i, t := range texts {
+		for _, c := range possible[i] {
 			name, ok := names[c.number]
 			if c.repo != "" {
 				name, ok = "", c.org == doc.Org && repos.ValidateSlug(c.repo) == nil
@@ -78,14 +82,15 @@ func (r *Renderer) cited(ctx context.Context, texts []*html.Node, doc code.Docum
 	return nil
 }
 
-// citedNames answers the names of the branches of doc's own repository that texts cite by a number alone, by number.
-func (r *Renderer) citedNames(ctx context.Context, texts []*html.Node, doc code.Document) (map[int32]string, error) {
+// citedNames answers the names of the branches of doc's own repository that those of possible cite by a number alone, by
+// number.
+func (r *Renderer) citedNames(ctx context.Context, possible []citation, doc code.Document) (map[int32]string, error) {
 	var numbers []int32
-	for _, t := range texts {
-		for _, c := range citations(t.Data) {
-			if c.repo == "" && doc.Repo != "" && !slices.Contains(numbers, c.number) {
-				numbers = append(numbers, c.number)
-			}
+	asked := map[int32]bool{}
+	for _, c := range possible {
+		if c.repo == "" && doc.Repo != "" && !asked[c.number] {
+			asked[c.number] = true
+			numbers = append(numbers, c.number)
 		}
 	}
 	names := map[int32]string{}
