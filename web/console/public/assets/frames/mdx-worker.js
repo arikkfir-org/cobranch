@@ -7,7 +7,7 @@
 import { compile, parse, rehypeSlug, remarkFrontmatter, remarkGfm } from "../vendor/mdx/mdx.js";
 import { createElement } from "../vendor/mdx/react.js";
 import { renderToStaticMarkup } from "../vendor/mdx/react-dom-server.js";
-import { frontmatterTitle, importsOf, isFileSpecifier, kindOf, reasonOf, resolve, specifierPath, standIn, withImports } from "./mdx-modules.js";
+import { frontmatterTitle, importsOf, isFileSpecifier, kindOf, reasonOf, resolve, specifierPath, standIn, waitLoop, withImports } from "./mdx-modules.js";
 import * as starlightComponents from "./starlight.js";
 
 const vendor = (name) => new URL("../vendor/mdx/" + name, import.meta.url).href;
@@ -52,9 +52,11 @@ const located = (err, path) => {
 };
 
 // loader loads the modules of one page. Each file of the repository loads once, and its module's imports name the
-// modules the loader made. styles are the stylesheets the modules import, in the order they import them.
+// modules the loader made. styles are the stylesheets the modules import, in the order they import them. waits are
+// the files each file's module waits for while it is being made, which tell imports that go round through files
+// that load at once, such as two that the page imports and that import each other.
 function loader() {
-  const made = new Map(), styles = [];
+  const made = new Map(), styles = [], waits = new Map();
 
   // module is the URL of the module that code, the file at path, makes, once the modules it imports are made. chain
   // is the files that import it, through each other, which an import that goes round would close.
@@ -79,7 +81,11 @@ function loader() {
     if (file === null) throw located(new Error("it imports " + specifier + ", which is outside its repository"), path);
     if (chain.includes(file)) throw new Error("its imports go round: " + [...chain, file].join(" → "));
     if (kindOf(file) === "other") return blobOf(standIn(names));
-    if (!made.has(file)) made.set(file, load(file, [...chain, file]));
+    const loop = waitLoop(waits, path, file);
+    if (loop) throw new Error("its imports go round: " + loop.join(" → "));
+    if (!waits.has(path)) waits.set(path, new Set());
+    waits.get(path).add(file);
+    if (!made.has(file)) made.set(file, load(file, [...chain, file]).finally(() => waits.delete(file)));
     return made.get(file);
   }
 

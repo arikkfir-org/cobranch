@@ -74,6 +74,25 @@ export function withImports(code, imports, urls) {
   return out + code.slice(at);
 }
 
+// waitLoop is the loop that path's module would close if it waited for file's: [path, file, …, path], through waits,
+// the files each file's module waits for while it is being made. It is null when there is none. A loop of modules
+// that wait for each other would never end, so the worker stops the page with it instead.
+export function waitLoop(waits, path, file) {
+  const seen = new Set();
+  const walk = (at) => {
+    if (at === path) return [at];
+    if (seen.has(at)) return null;
+    seen.add(at);
+    for (const next of waits.get(at) ?? []) {
+      const rest = walk(next);
+      if (rest) return [at, ...rest];
+    }
+    return null;
+  };
+  const loop = walk(file);
+  return loop && [path, ...loop];
+}
+
 // standIn is the source of a module that stands in for one the worker can't load, such as a package or a component
 // that another framework compiles: each of names, the names one import takes from it, is a component that renders
 // only its children, so their text still shows. With starlight, Cobranch's own Starlight components (its url and

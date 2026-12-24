@@ -3,7 +3,7 @@
 // for the renderer. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { frontmatterTitle, importsOf, isFileSpecifier, kindOf, reasonOf, resolve, specifierPath, standIn, withImports } from "../public/assets/frames/mdx-modules.js";
+import { frontmatterTitle, importsOf, isFileSpecifier, kindOf, reasonOf, resolve, specifierPath, standIn, waitLoop, withImports } from "../public/assets/frames/mdx-modules.js";
 import { image, limits, link, renderer, rewrite, sentence } from "../public/assets/lib/mdx.js";
 
 // fakeTimers are timers a test fires by hand: fire(ms) runs the pending timeout that waits ms.
@@ -110,6 +110,20 @@ test("importsOf and withImports", async (t) => {
       'export * from "blob:null/3";\nconst lazy = () => import("blob:null/4");\nexport const y = 1;\nimport "blob:null/5";');
   });
   await t.test("leaves code without imports as it is", () => assert.equal(withImports(code, [], []), code));
+});
+
+test("waitLoop", async (t) => {
+  const cases = [
+    { name: "nothing waits", waits: {}, path: "a.js", file: "b.js", want: null },
+    { name: "the file waits for the importer", waits: { "b.js": ["a.js"] }, path: "a.js", file: "b.js", want: ["a.js", "b.js", "a.js"] },
+    { name: "through another file", waits: { "b.js": ["c.js"], "c.js": ["a.js"] }, path: "a.js", file: "b.js", want: ["a.js", "b.js", "c.js", "a.js"] },
+    { name: "branches that don't come back", waits: { "b.js": ["c.js", "d.js"], "d.js": ["e.js"] }, path: "a.js", file: "b.js", want: null },
+    { name: "a loop that doesn't hold the importer", waits: { "b.js": ["c.js"], "c.js": ["b.js"] }, path: "a.js", file: "b.js", want: null },
+    { name: "a file that imports itself", waits: {}, path: "a.js", file: "a.js", want: ["a.js", "a.js"] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.deepEqual(waitLoop(new Map(Object.entries(c.waits).map(([k, v]) => [k, new Set(v)])), c.path, c.file), c.want));
+  }
 });
 
 test("standIn", async (t) => {
