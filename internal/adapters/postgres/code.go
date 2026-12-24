@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -147,7 +148,7 @@ func (s *CodeStore) OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit
 
 // liveRow is an open branch's row as LiveBranches reads it, without its repository.
 func liveRow(r queries.OpenBranchesInRow) queries.LiveBranchesRow {
-	return queries.LiveBranchesRow{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Base: r.Base, Ahead: r.Ahead,
+	return queries.LiveBranchesRow{ID: r.ID, Number: r.Number, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Base: r.Base, Ahead: r.Ahead,
 		Behind: r.Behind, Merges: r.Merges, Status: r.Status, Checks: r.Checks, RequiredAnnotations: r.RequiredAnnotations,
 		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredReviewers: r.RequiredReviewers,
 		RequiredMergeQueueTimeoutSeconds: r.RequiredMergeQueueTimeoutSeconds, RequiredResolvedThreads: r.RequiredResolvedThreads, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
@@ -183,6 +184,18 @@ func (s *CodeStore) Branch(ctx context.Context, repoID uuid.UUID, name string) (
 		return code.Branch{}, err
 	}
 	return branches[0], nil
+}
+
+// NumberedBranch finds the repository's branch of a number, live or archived, or repos.ErrNotFound (code.Store).
+func (s *CodeStore) NumberedBranch(ctx context.Context, repoID uuid.UUID, number int) (code.NumberedBranch, error) {
+	if number < 1 || number > math.MaxInt32 {
+		return code.NumberedBranch{}, repos.ErrNotFound
+	}
+	r, err := s.db.Of(Repositories, repoID).NumberedBranch(ctx, repoID, int32(number)) //nolint:gosec // checked above
+	if err != nil {
+		return code.NumberedBranch{}, wrapRepo("finding the numbered branch", err)
+	}
+	return code.NumberedBranch{Number: number, ID: r.ID, Name: r.Name, Archived: r.Archived}, nil
 }
 
 // ArchivedBranchNamed finds the repository's branch of name archived last, with its head commit and why its auto-merge
@@ -337,8 +350,8 @@ func tasksAtWorkFrom(rows []queries.TasksAtWorkRow) []code.TaskAtWork {
 
 // archivedBranchFrom is an archived branch as its row has it, without its head commit.
 func archivedBranchFrom(r queries.ArchivedBranchesRow) code.ArchivedBranch {
-	b := code.ArchivedBranch{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, Cause: git.ArchiveCause(derefString(r.ArchiveCause)),
-		Base: derefString(r.ArchivedBase)}
+	b := code.ArchivedBranch{ID: r.ID, Number: int(r.Number), Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt,
+		Cause: git.ArchiveCause(derefString(r.ArchiveCause)), Base: derefString(r.ArchivedBase)}
 	if r.ArchivedAt != nil {
 		b.ArchivedAt = *r.ArchivedAt
 	}
@@ -379,8 +392,8 @@ func (s *CodeStore) withCommits(ctx context.Context, repoID uuid.UUID, list []co
 // branchFrom is the domain's view of a branch's row: every branch but the default merges into it, and shows
 // Processing until a push works out its status.
 func branchFrom(r queries.LiveBranchesRow) (code.Branch, error) {
-	b := code.Branch{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, SettingsError: r.SettingsError,
-		ManualJobs: r.ManualJobs}
+	b := code.Branch{ID: r.ID, Number: int(r.Number), Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		SettingsError: r.SettingsError, ManualJobs: r.ManualJobs}
 	if r.LinearHistory != nil || r.Name == git.DefaultBranch { // the default branch always requires its merge queue
 		b.Requirements = &git.Requirements{Branch: r.Name, Annotations: nonNil(r.RequiredAnnotations), LinearHistory: r.LinearHistory != nil && *r.LinearHistory,
 			MergeQueue: mergeQueueOf(r.Name, r.RequiredMergeQueueTimeoutSeconds), ResolvedThreads: r.RequiredResolvedThreads == nil || *r.RequiredResolvedThreads}

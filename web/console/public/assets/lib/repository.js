@@ -33,7 +33,7 @@ const repoSubject = (org, repo, orgCan) => privateSubject("repo:" + org.slug + "
 // ctx.follow(path, tag), and draws itself again, with the tabs' counts, once one changes or is gone (lib/live.js); one
 // that shows only some of a list follows it with ctx.follow(path, tag, same), and is drawn again only once same(data)
 // answers false for the list as it is then. Any
-// other route opens the repository's branches, its first tab.
+// other route opens the repository's branches, its first tab, but a number alone opens the page of the branch that has it.
 export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, sub, rest) {
   let repo;
   try {
@@ -45,6 +45,10 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
       h("div", {}, h("a", { class: "btn", href: base + org.slug, "data-nav": "" }, "Back to " + org.name)));
   }
   if (repo.slug !== slug) return go("/" + [org.slug, repo.slug, sub, ...rest].filter(Boolean).map(encodeURIComponent).join("/"), true);
+  if (/^[1-9]\d*$/.test(sub || "") && !rest.length) {
+    const page = await numberedPage(org, repo, sub);
+    if (page) return go(page, true);
+  }
   const can = (p) => repo.viewerPermissions.includes(p);
   const pageModule = repoPages.get(sub);
   const allowed = (m) => !m.allowed || m.allowed(can, orgCan);
@@ -128,6 +132,20 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
 
 // mirrorCounts holds how many mirrors each repository had when its heading last counted them, by their list's API path.
 const mirrorCounts = readStore(0);
+
+// numberedPage is the page of the repository's branch of a number, live or archived, under the Console's root, at the
+// tab and place the address names; null for a number no branch has.
+async function numberedPage(org, repo, number) {
+  try {
+    const b = await api("GET", "/orgs/" + org.slug + "/repos/" + repo.slug + "/branch-numbers/" + number);
+    const at = repoLinks(org, repo);
+    return (b.archived ? at.archived(b.id) : at.branchPage(b.name)).slice(base.length - 1) + location.search + location.hash;
+  } catch (err) {
+    // A number past what the API takes names no branch either.
+    if (err.status !== 404 && err.status !== 400) throw err;
+    return null;
+  }
+}
 
 // repoLinks makes the links of a repository's code: to the history of a ref, through every parent or along first
 // parents, or of a path in it, to a branch's page and to one of its tabs (lib/branches.js branchTabs), to an archived branch's page and to one of its tabs, to a commit, to the runs at a commit, to a run, to an

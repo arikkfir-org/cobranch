@@ -41,6 +41,12 @@ func (branchesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(w, http.StatusOK, tidy(true))
 	case "branches/tidy/description":
 		describe(w, r)
+	case "branch-numbers/2":
+		answer(w, http.StatusOK, NumberedBranch{Number: 2, Id: tidyID, Name: "tidy"})
+	case "branch-numbers/3":
+		answer(w, http.StatusOK, NumberedBranch{Number: 3, Id: footerID, Name: "footer", Archived: true})
+	case "branch-numbers/4":
+		answer(w, http.StatusOK, NumberedBranch{Number: 4, Id: footerID, Name: "tidy"})
 	case "archived-branches":
 		if q.Get("name") == "footer" {
 			footerNamesakes(w, q)
@@ -111,7 +117,7 @@ func describe(w http.ResponseWriter, r *http.Request) {
 
 // tidy is branch tidy as the API answers it, with its issue and description when read alone.
 func tidy(withIssue bool) Branch {
-	b := Branch{Id: tidyID, Name: "tidy", Head: strings.Repeat("a", 40), CreatedAt: branchesAt, UpdatedAt: branchesAt, Checks: []BranchCheck{},
+	b := Branch{Id: tidyID, Number: 2, Name: "tidy", Head: strings.Repeat("a", 40), CreatedAt: branchesAt, UpdatedAt: branchesAt, Checks: []BranchCheck{},
 		Status: ptr(BranchStatus("merged")), Ahead: ptr(0), Behind: ptr(1), Merge: &BranchMerge{Head: strings.Repeat("a", 40), At: branchesAt}}
 	if withIssue {
 		b.Issue = &BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", State: "done", Priority: "low", LinkedBy: "hand"}
@@ -123,7 +129,7 @@ func tidy(withIssue bool) Branch {
 // footerBranch is archived branch footer as the API answers it, with its issue when read alone.
 func footerBranch(withIssue bool) ArchivedBranch {
 	c := footerCommit()
-	b := ArchivedBranch{Id: footerID, Name: "footer", Head: footerSHA, Commit: &c, CreatedAt: branchesAt, ArchivedAt: branchesAt.Add(time.Hour),
+	b := ArchivedBranch{Id: footerID, Number: 3, Name: "footer", Head: footerSHA, Commit: &c, CreatedAt: branchesAt, ArchivedAt: branchesAt.Add(time.Hour),
 		ArchivedBy: &Principal{Id: oliviaID, DisplayName: "Olivia"}, Cause: "push", Base: ptr(strings.Repeat("8", 40)), AheadCount: ptr(3)}
 	if withIssue {
 		b.Issue = &BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", State: "done", Priority: "low", LinkedBy: "name"}
@@ -143,9 +149,9 @@ func TestBranchesReads(t *testing.T) {
 	c, ctx := codeClient(t, branchesAPI{}), context.Background()
 	olivia, noah := &agents.Principal{ID: oliviaID, DisplayName: "Olivia"}, &agents.Principal{ID: noahID, DisplayName: "Noah"}
 	commit := harness.Commit{SHA: footerSHA, Subject: "Fix the footer", Author: "Noah", AuthorPrincipal: noah, AuthoredAt: branchesAt}
-	liveTidy := harness.Branch{ID: tidyID, Name: "tidy", Head: strings.Repeat("a", 40), CreatedAt: branchesAt, UpdatedAt: branchesAt, Status: "merged",
+	liveTidy := harness.Branch{ID: tidyID, Number: 2, Name: "tidy", Head: strings.Repeat("a", 40), CreatedAt: branchesAt, UpdatedAt: branchesAt, Status: "merged",
 		Ahead: ptr(0), Behind: ptr(1), Merged: true, Merge: &harness.BranchMerge{Head: strings.Repeat("a", 40), At: branchesAt}}
-	archivedFooter := harness.Branch{ID: footerID, Name: "footer", Archived: true, Head: footerSHA, Commit: commit, CreatedAt: branchesAt,
+	archivedFooter := harness.Branch{ID: footerID, Number: 3, Name: "footer", Archived: true, Head: footerSHA, Commit: commit, CreatedAt: branchesAt,
 		ArchivedAt: branchesAt.Add(time.Hour), ArchivedBy: olivia, Cause: "push", Base: strings.Repeat("8", 40), Ahead: ptr(3)}
 	described := func(b harness.Branch) harness.Branch {
 		b.Description = "Sweeps."
@@ -170,6 +176,8 @@ func TestBranchesReads(t *testing.T) {
 			return []any{b, more}, err
 		}, []any{[]harness.Branch{archivedFooter}, true}},
 		{"an archived branch, with its issue", func() (any, error) { return c.ArchivedBranch(ctx, "acme", "website", footerID) }, withIssue(archivedFooter, "name")},
+		{"a live branch by its number", func() (any, error) { return c.NumberedBranch(ctx, "acme", "website", 2) }, described(withIssue(liveTidy, "hand"))},
+		{"an archived branch by its number", func() (any, error) { return c.NumberedBranch(ctx, "acme", "website", 3) }, withIssue(archivedFooter, "name")},
 		{"a commit, with its push and its branch", func() (any, error) { return c.Commit(ctx, "acme", "website", footerSHA) }, pushed},
 		{"an issue's branches", func() (any, error) { return c.IssueBranches(ctx, "acme", 42) }, []harness.IssueBranch{{Repo: "website", Name: "footer", Deleted: true}}},
 		{"the members", func() (any, error) { return c.Members(ctx, "acme") }, []agents.Principal{*olivia}},
@@ -224,6 +232,7 @@ func TestBranchesNotFound(t *testing.T) {
 		{"a live branch", func() error { _, err := c.Branch(ctx, "acme", "website", "gone"); return err }},
 		{"a live branch to describe", func() error { return c.DescribeBranch(ctx, "acme", "website", "gone", "Sweeps.") }},
 		{"an archived branch", func() error { _, err := c.ArchivedBranch(ctx, "acme", "website", tidyID); return err }},
+		{"a number", func() error { _, err := c.NumberedBranch(ctx, "acme", "website", 9); return err }},
 		{"a commit", func() error { _, err := c.Commit(ctx, "acme", "website", strings.Repeat("0", 40)); return err }},
 		{"an issue", func() error { _, err := c.IssueBranches(ctx, "acme", 7); return err }},
 	}
@@ -234,6 +243,9 @@ func TestBranchesNotFound(t *testing.T) {
 				t.Errorf("got %v, want harness.ErrNotFound", err)
 			}
 		})
+	}
+	if b, err := c.NumberedBranch(ctx, "acme", "website", 4); !errors.Is(err, harness.ErrNotFound) {
+		t.Errorf("NumberedBranch(4), whose name another branch took since = %+v, %v; want harness.ErrNotFound", b, err)
 	}
 	if _, _, err := c.ArchivedBranches(ctx, "acme", "website", harness.ArchivedBranchQuery{Limit: 1}); err == nil || errors.Is(err, harness.ErrNotFound) ||
 		!strings.Contains(err.Error(), "400") {

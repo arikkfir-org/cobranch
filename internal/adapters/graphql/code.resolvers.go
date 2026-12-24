@@ -327,6 +327,22 @@ func (r *repositoryResolver) Branch(ctx context.Context, obj *Repository, name s
 	return out, out.of(ctx, obj)
 }
 
+// NumberedBranch is the resolver for the numberedBranch field.
+func (r *repositoryResolver) NumberedBranch(ctx context.Context, obj *Repository, number int) (*NumberedBranch, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	b, err := r.Code.NumberedBranch(ctx, v, repoID, number)
+	switch {
+	case errors.Is(err, repos.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, fail(ctx, err, "branch", "finding the numbered branch")
+	}
+	return &NumberedBranch{Number: b.Number, ID: b.ID.String(), Name: b.Name, Archived: b.Archived}, nil
+}
+
 // MergeQueue is the resolver for the mergeQueue field.
 func (r *repositoryResolver) MergeQueue(ctx context.Context, obj *Repository) (*MergeQueue, error) {
 	queue, err := resolveRepo(ctx, obj, r.Code.MergeQueue, "reading the merge queue")

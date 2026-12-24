@@ -2,7 +2,7 @@ import { commitAnnotations } from "../../lib/annotations.js";
 import { api } from "../../lib/api.js";
 import { restoreButton } from "../../lib/archived.js";
 import { autoMergedFor, autoMergedHow } from "../../lib/automerge.js";
-import { branchBadge, descriptionCard } from "../../lib/branches.js";
+import { branchBadge, branchNumber, descriptionCard } from "../../lib/branches.js";
 import { archivedSubject } from "../../lib/chat.js";
 import { copyBranchName } from "../../lib/code.js";
 import { confirmByName, dangerCard } from "../../lib/danger.js";
@@ -134,7 +134,7 @@ function archivedTabBar({ path, at }, b, shownTab, changes) {
   return bar;
 }
 
-// archivedHeader is b's heading: its name, that it is archived, and Merged or Not merged; who merged it into main, or
+// archivedHeader is b's heading: its name, that it is archived, and Merged or Not merged; its number, who merged it into main, or
 // for whom it merged by itself, or whose head wanted to merge what, when it was created and the issue it worked on, for
 // a viewer who may read issues.
 // Copy branch name follows the name.
@@ -153,7 +153,7 @@ function archivedHeader({ org, orgCan }, b) {
   const issue = b.issue && orgCan("issues.read") ? [" · linked to ", h("a", { href: base + org.slug + "/issues/" + b.issue.identifier, "data-nav": "",
     title: b.issue.title }, b.issue.identifier)] : null;
   return h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" }, title,
-    h("p", { class: "branch-meta" }, what, " · created ", h("span", { title: whenExactly(b.createdAt) }, fromNow(b.createdAt)), issue)));
+    h("p", { class: "branch-meta" }, branchNumber(b), what, " · created ", h("span", { title: whenExactly(b.createdAt) }, fromNow(b.createdAt)), issue)));
 }
 
 // archivedBanner says who archived b and when, after its merge or without one, the head it was at, and what became of

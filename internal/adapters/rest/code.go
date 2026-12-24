@@ -66,6 +66,7 @@ type Code interface {
 	ArchiveBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string, cancelTasks bool) (uuid.UUID, error)
 	RestoreBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, name string) (string, error)
 	DeleteArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, head string) error
+	NumberedBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int) (code.NumberedBranch, error)
 	ArchivedBranchNamed(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.ArchivedBranch, error)
 	ArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.ArchivedBranch, error)
 	FollowArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (<-chan code.ArchivedBranch, error)
@@ -179,7 +180,7 @@ func annotation(a code.Annotation) Annotation {
 // branch is b as the API shows it: every branch but main with its base, status, checks and facts, any branch
 // /cobranch.yaml names with what a merge into it needs, and any branch merged with its last merge.
 func branch(b code.Branch) Branch {
-	out := Branch{Id: b.ID, Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, Checks: mapAll(b.Checks, check)}
+	out := Branch{Id: b.ID, Number: int32(b.Number), Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, Checks: mapAll(b.Checks, check)}
 	if b.Commit != nil {
 		c := commit(*b.Commit)
 		out.Commit = &c

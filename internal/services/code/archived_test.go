@@ -80,6 +80,43 @@ func diffAndCounts(want code.DiffRequest, wantErr error) []code.DiffRequest {
 	return []code.DiffRequest{want, counted}
 }
 
+// A number finds its branch, live or archived, for a viewer who reads the repository.
+func TestNumberedBranch(t *testing.T) {
+	tests := []struct {
+		name    string
+		viewer  func(f *archivedFixture) code.Viewer
+		number  int
+		want    func(f *archivedFixture) code.NumberedBranch
+		wantErr error
+	}{
+		{name: "a live branch", number: 3, want: func(f *archivedFixture) code.NumberedBranch {
+			return code.NumberedBranch{Number: 3, ID: codetest.BranchID(f.repo, "feature/x"), Name: "feature/x"}
+		}},
+		{name: "an archived branch", number: 30, want: func(f *archivedFixture) code.NumberedBranch {
+			return code.NumberedBranch{Number: 30, ID: f.one.ID, Name: "fix/one", Archived: true}
+		}},
+		{name: "a number no branch has", number: 31, wantErr: repos.ErrNotFound},
+		{name: "a viewer who doesn't read the repository finds none", number: 3, viewer: func(f *archivedFixture) code.Viewer { return f.nia },
+			wantErr: repos.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newArchivedFixture()
+			f.store.Archived[f.repo][0].Number = 30
+			viewer, want := f.max, code.NumberedBranch{}
+			if tt.viewer != nil {
+				viewer = tt.viewer(f)
+			}
+			if tt.want != nil {
+				want = tt.want(f)
+			}
+			if got, err := f.service.NumberedBranch(t.Context(), viewer, f.repo, tt.number); !sameError(err, tt.wantErr) || got != want {
+				t.Errorf("NumberedBranch(%d) = %+v, %v; want %+v, %v", tt.number, got, err, want, tt.wantErr)
+			}
+		})
+	}
+}
+
 // An archived branch's deliveries are those under its name since it was created and before another branch took the
 // name, the teardown of its archiving included, whatever became of their environments.
 func TestArchivedBranchDeliveries(t *testing.T) {

@@ -159,7 +159,7 @@ func organizationAndCodeReads(archived stacktest.Archived) []read {
 		`archivedBranches { archivedCount }`, `archivedBranch(id: "` + old + `") { name }`, `history { nextCursor }`,
 		`commit(sha: "` + a + `") { sha annotations { name } reviews { id } }`, `tags { name }`, `tree { __typename }`,
 		`treeCommits { __typename }`, `paths { __typename }`, `blob(path: "README.md") { __typename }`, `blame(path: "README.md") { __typename }`,
-		`branchDiff(name: "feature") { __typename }`, `branchDiffCounts(name: "feature") { __typename }`,
+		`numberedBranch(number: 1) { name }`, `branchDiff(name: "feature") { __typename }`, `branchDiffCounts(name: "feature") { __typename }`,
 		`archivedBranchDiff(id: "` + old + `") { __typename }`, `archivedBranchDiffCounts(id: "` + old + `") { __typename }`,
 		`commitDiff(sha: "` + a + `") { __typename }`} {
 		name, _, _ := strings.Cut(field, "(")

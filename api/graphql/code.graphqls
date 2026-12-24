@@ -14,6 +14,8 @@ extend type Repository {
   branches: [Branch!]! @visitor
   "One of the repository's live branches by name, without refs/heads/, as branches answers each: null unless it is there; takes repo.read."
   branch(name: String!): Branch @visitor
+  "The repository's branch of a number, live or archived: null when none has it, or it was deleted for good; takes repo.read."
+  numberedBranch(number: Int!): NumberedBranch @visitor
   "The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate under test, with the annotations on it; takes repo.read. It is empty to a visitor, who reads no auto-merge."
   mergeQueue: MergeQueue! @visitor
   "A page of the repository's archived branches, the latest archived first, from the latest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. name keeps the branches whose name holds it, ignoring case; personID those that principal archived, merged or wrote the head commit of; issue those that work on the organization's issue of that number; merged those that merged at their head (true) or didn't (false); since and until those archived from since on and before until. first is 1 to 100."
@@ -602,6 +604,8 @@ type MergeResult {
 type Branch {
   "Its ID, which stays its own once it is archived."
   id: ID!
+  "Its running number in the repository, such as 412 for kfirs/website#412, which stays its own once it is archived."
+  number: Int!
   "Its name, without refs/heads/."
   name: String!
   "The object it is at."
@@ -722,6 +726,8 @@ enum ArchiveCause {
 type ArchivedBranch {
   "Its ID, which names it for good; its name only until a branch of that name is pushed again."
   id: ID!
+  "Its running number in the repository, which it had while it was live and keeps for good."
+  number: Int!
   "Its name, without refs/heads/."
   name: String!
   "The object it was at when archived."
@@ -946,6 +952,18 @@ type Commit {
   push: Push
   "The branch that brought it, live or archived; null when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good."
   branch: CommitBranch
+}
+
+"The branch of a number, live or archived. A live one is read by its name (Repository.branch), an archived one by its ID (Repository.archivedBranch)."
+type NumberedBranch {
+  "Its running number in the repository."
+  number: Int!
+  "The branch's ID, which outlives its name."
+  id: ID!
+  "Its name, without refs/heads/; an archived branch's name may belong to a live one by now."
+  name: String!
+  "Whether it is archived."
+  archived: Boolean!
 }
 
 "The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read by its name (Repository.branch), an archived one by its ID (Repository.archivedBranch)."

@@ -996,6 +996,9 @@ type ArchivedBranch struct {
 
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
+
+	// Number Its running number in the repository, which it had while it was live and keeps for good.
+	Number int32 `json:"number"`
 }
 
 // Artifact A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgID, title, kind, owner and permissions.
@@ -1198,6 +1201,9 @@ type Branch struct {
 
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
+
+	// Number Its running number in the repository, such as 412 for kfirs/website#412, which it keeps for good, archived too.
+	Number int32 `json:"number"`
 
 	// Requirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name, but main, which always has its merge queue.
 	Requirements *MergeRequirements `json:"requirements,omitempty"`
@@ -1827,6 +1833,21 @@ type NewArtifactVersion struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// NumberedBranch The branch of a number, live or archived. A live one is read at branches/{name}, an archived one at archived-branches/{archivedBranchID}.
+type NumberedBranch struct {
+	// Archived Whether it is archived.
+	Archived bool `json:"archived"`
+
+	// Id The branch's ID, which outlives its name.
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Its name, without refs/heads/; an archived branch's name may belong to a live one by now.
+	Name string `json:"name"`
+
+	// Number Its running number in the repository.
+	Number int32 `json:"number"`
+}
+
 // Person A commit's author or committer as the commit writes them.
 type Person struct {
 	At    time.Time `json:"at"`
@@ -2354,6 +2375,9 @@ type ArtifactVersionNumber = int32
 
 // BranchName defines model for branch.
 type BranchName = string
+
+// BranchNumber defines model for branchNumber.
+type BranchNumber = int32
 
 // DiffPaths defines model for diffPaths.
 type DiffPaths = []string
@@ -3166,6 +3190,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/blob (the `GetBlob` operationId).
 	GetBlob(ctx context.Context, org Org, repo Repo, params *GetBlobParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetNumberedBranch The repository's branch of a number, live or archived; takes repo.read. A branch's number is given when it is created and stays its own, whatever its name becomes and once it is archived, so kfirs/website#412 always names the same branch. The answer says how the branch is read, a live one by its name and an archived one by its ID. A number no branch has, or whose branch was deleted for good, answers 404.
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/branch-numbers/{number} (the `GetNumberedBranch` operationId).
+	GetNumberedBranch(ctx context.Context, org Org, repo Repo, number BranchNumber, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListBranches The repository's live branches, main first and then the latest pushed first, by name among equals, each with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	//
@@ -4068,6 +4097,21 @@ func (c *Client) CreateArtifact(ctx context.Context, org Org, repo Repo, body Cr
 // Corresponds with GET /orgs/{org}/repos/{repo}/blob (the `GetBlob` operationId).
 func (c *Client) GetBlob(ctx context.Context, org Org, repo Repo, params *GetBlobParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetBlobRequest(c.Server, org, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetNumberedBranch The repository's branch of a number, live or archived; takes repo.read. A branch's number is given when it is created and stays its own, whatever its name becomes and once it is archived, so kfirs/website#412 always names the same branch. The answer says how the branch is read, a live one by its name and an archived one by its ID. A number no branch has, or whose branch was deleted for good, answers 404.
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/branch-numbers/{number} (the `GetNumberedBranch` operationId).
+func (c *Client) GetNumberedBranch(ctx context.Context, org Org, repo Repo, number BranchNumber, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetNumberedBranchRequest(c.Server, org, repo, number)
 	if err != nil {
 		return nil, err
 	}
@@ -6869,6 +6913,54 @@ func NewGetBlobRequest(server string, org Org, repo Repo, params *GetBlobParams)
 	return req, nil
 }
 
+// NewGetNumberedBranchRequest constructs an http.Request for the GetNumberedBranch method
+func NewGetNumberedBranchRequest(server string, org Org, repo Repo, number BranchNumber) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int32"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s/branch-numbers/%s", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListBranchesRequest constructs an http.Request for the ListBranches method
 func NewListBranchesRequest(server string, org Org, repo Repo, params *ListBranchesParams) (*http.Request, error) {
 	var err error
@@ -9047,6 +9139,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/blob (the `GetBlob` operationId).
 	GetBlobWithResponse(ctx context.Context, org Org, repo Repo, params *GetBlobParams, reqEditors ...RequestEditorFn) (*GetBlobResponse, error)
+
+	// GetNumberedBranchWithResponse The repository's branch of a number, live or archived; takes repo.read. A branch's number is given when it is created and stays its own, whatever its name becomes and once it is archived, so kfirs/website#412 always names the same branch. The answer says how the branch is read, a live one by its name and an archived one by its ID. A number no branch has, or whose branch was deleted for good, answers 404.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/branch-numbers/{number} (the `GetNumberedBranch` operationId).
+	GetNumberedBranchWithResponse(ctx context.Context, org Org, repo Repo, number BranchNumber, reqEditors ...RequestEditorFn) (*GetNumberedBranchResponse, error)
 
 	// ListBranchesWithResponse The repository's live branches, main first and then the latest pushed first, by name among equals, each with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	//
@@ -12165,6 +12264,75 @@ func (r GetBlobResponse) ContentType() string {
 	return ""
 }
 
+type GetNumberedBranchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *NumberedBranch
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetNumberedBranchResponse) GetJSON200() *NumberedBranch {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetNumberedBranchResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetNumberedBranchResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetNumberedBranchResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetNumberedBranchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetNumberedBranchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetNumberedBranchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetNumberedBranchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetNumberedBranchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ListBranchesResponse200Headers the declared response headers of an HTTP 200 response for ListBranches
 type ListBranchesResponse200Headers struct {
 	ETag string
@@ -14776,6 +14944,19 @@ func (c *ClientWithResponses) GetBlobWithResponse(ctx context.Context, org Org, 
 		return nil, err
 	}
 	return ParseGetBlobResponse(rsp)
+}
+
+// GetNumberedBranchWithResponse The repository's branch of a number, live or archived; takes repo.read. A branch's number is given when it is created and stays its own, whatever its name becomes and once it is archived, so kfirs/website#412 always names the same branch. The answer says how the branch is read, a live one by its name and an archived one by its ID. A number no branch has, or whose branch was deleted for good, answers 404.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/branch-numbers/{number} (the `GetNumberedBranch` operationId).
+func (c *ClientWithResponses) GetNumberedBranchWithResponse(ctx context.Context, org Org, repo Repo, number BranchNumber, reqEditors ...RequestEditorFn) (*GetNumberedBranchResponse, error) {
+	rsp, err := c.GetNumberedBranch(ctx, org, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetNumberedBranchResponse(rsp)
 }
 
 // ListBranchesWithResponse The repository's live branches, main first and then the latest pushed first, by name among equals, each with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
@@ -17865,6 +18046,60 @@ func ParseGetBlobResponse(rsp *http.Response) (*GetBlobResponse, error) {
 			headers.ETag = value
 		}
 		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetNumberedBranchResponse parses an HTTP response from a GetNumberedBranchWithResponse call
+func ParseGetNumberedBranchResponse(rsp *http.Response) (*GetNumberedBranchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetNumberedBranchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NumberedBranch
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

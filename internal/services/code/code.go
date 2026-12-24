@@ -67,6 +67,15 @@ type CommitBranch struct {
 	Archived bool
 }
 
+// NumberedBranch is a repository's branch as its number finds it: its ID, its name and whether it is archived, which
+// say how the rest of it is read, a live branch by its name and an archived one by its ID.
+type NumberedBranch struct {
+	Number   int
+	ID       uuid.UUID
+	Name     string
+	Archived bool
+}
+
 // Push is a push that brought commits: who pushed, over which transport, and when Cobranch recorded it.
 type Push struct {
 	ID uuid.UUID
@@ -82,7 +91,9 @@ type Push struct {
 // object no push recorded as a commit. Every branch but the default is a request to merge into its base.
 type Branch struct {
 	// ID names the branch's row, which outlives its name: a branch archived and pushed again is another branch.
-	ID        uuid.UUID
+	ID uuid.UUID
+	// Number is its running number in its repository, given when it was created and kept for good, archived too.
+	Number    int
 	Name      string
 	Head      string
 	CreatedAt time.Time

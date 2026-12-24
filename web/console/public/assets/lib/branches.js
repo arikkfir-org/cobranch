@@ -12,6 +12,10 @@ import { mentionMenu } from "./mentionmenu.js";
 import { principal } from "./principal.js";
 import { reviewerState, reviewerStates, reviewingShort } from "./reviewerdata.js";
 
+// branchNumber starts the line under a branch's name with its running number in the repository, live or archived; empty
+// from an API that numbers none yet.
+export const branchNumber = (b) => b.number ? "#" + b.number + " · " : "";
+
 // The branch statuses as the design system draws them, the same way.
 export const branchStatuses = {
   processing: { word: "Processing", icon: "loader-circle", tone: "info" },

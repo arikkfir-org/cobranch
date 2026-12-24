@@ -32,7 +32,9 @@ type ArchiveRequest struct {
 // gone"). It keeps the head it was at, that commit when a push recorded it, when it was created and archived, who
 // archived it, nil when no one was recorded or they are gone, why, and its last merge, nil when none was recorded.
 type ArchivedBranch struct {
-	ID         uuid.UUID
+	ID uuid.UUID
+	// Number is its running number in its repository, which it had while it was live and keeps for good.
+	Number     int
 	Name       string
 	Head       string
 	Commit     *Commit
@@ -308,6 +310,22 @@ func (s *Service) ArchivedBranch(ctx context.Context, v Viewer, repoID, id uuid.
 	}
 	if err != nil {
 		return ArchivedBranch{}, recordFailure(span, "reading the archived branch", err)
+	}
+	return b, nil
+}
+
+// NumberedBranch finds the repository's branch of a number, live or archived; it takes repo.read, and answers
+// repos.ErrNotFound for a number no branch has, or whose branch was deleted for good.
+func (s *Service) NumberedBranch(ctx context.Context, v Viewer, repoID uuid.UUID, number int) (NumberedBranch, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.NumberedBranch")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int("cobranch.branch.number", number))
+	if _, err := s.reads(ctx, v, repoID); err != nil {
+		return NumberedBranch{}, recordFailure(span, "finding the numbered branch", err)
+	}
+	b, err := s.store.NumberedBranch(ctx, repoID, number)
+	if err != nil {
+		return NumberedBranch{}, recordFailure(span, "finding the numbered branch", err)
 	}
 	return b, nil
 }

@@ -165,11 +165,15 @@ func BranchID(repoID uuid.UUID, name string) uuid.UUID {
 }
 
 // SetBranch makes the repository's branch name live at head, with its commit when the repository holds it, as the
-// branch of BranchID.
+// branch of BranchID, numbered after the branches set before it; one set again keeps its number.
 func (s *Store) SetBranch(repoID uuid.UUID, name, head string) {
 	b := code.Branch{ID: BranchID(repoID, name), Name: name, Head: head}
 	if c, ok := s.Commits[repoID][head]; ok {
 		b.Commit = &c
+	}
+	b.Number = len(s.BranchList[repoID]) + 1
+	if i := slices.IndexFunc(s.BranchList[repoID], func(o code.Branch) bool { return o.Name == name }); i >= 0 {
+		b.Number = s.BranchList[repoID][i].Number
 	}
 	s.BranchList[repoID] = slices.DeleteFunc(s.BranchList[repoID], func(o code.Branch) bool { return o.Name == name })
 	s.BranchList[repoID] = append(s.BranchList[repoID], b)
@@ -205,6 +209,24 @@ func (s *Store) Branch(_ context.Context, repoID uuid.UUID, name string) (code.B
 		}
 	}
 	return code.Branch{}, repos.ErrNotFound
+}
+
+// NumberedBranch finds the repository's branch of a number, live or archived, or repos.ErrNotFound.
+func (s *Store) NumberedBranch(_ context.Context, repoID uuid.UUID, number int) (code.NumberedBranch, error) {
+	if s.Fail != nil {
+		return code.NumberedBranch{}, s.Fail
+	}
+	for _, b := range s.BranchList[repoID] {
+		if b.Number == number {
+			return code.NumberedBranch{Number: number, ID: b.ID, Name: b.Name}, nil
+		}
+	}
+	for _, b := range s.Archived[repoID] {
+		if b.Number == number {
+			return code.NumberedBranch{Number: number, ID: b.ID, Name: b.Name, Archived: true}, nil
+		}
+	}
+	return code.NumberedBranch{}, repos.ErrNotFound
 }
 
 // ArchivedBranchNamed finds the repository's branch of name archived last, or repos.ErrNotFound when there is none or

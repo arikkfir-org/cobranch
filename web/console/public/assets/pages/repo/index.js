@@ -2,7 +2,7 @@ import { annotationIcons } from "../../lib/annotations.js";
 import { api } from "../../lib/api.js";
 import { archivedCount, archivedList, stateSwitch } from "../../lib/archived.js";
 import { autoMergedFor, autoMergedHow } from "../../lib/automerge.js";
-import { archiveDialog, branchBadge, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
+import { archiveDialog, branchBadge, branchNumber, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
 import { copyBranchName, copyTagName } from "../../lib/code.js";
 import { h } from "../../lib/dom.js";
 import { fromNow, plural, shortSHA } from "../../lib/format.js";
@@ -103,14 +103,14 @@ function branchFilters(rows, none, states) {
     h("div", { class: "branch-groups", role: "group", "aria-label": "Show branches" }, buttons));
 }
 
-// branchRow is a branch as a Branch row: its name, over what it would merge, when it moved and by whose head, and
+// branchRow is a branch as a Branch row: its name, over its number, what it would merge, when it moved and by whose head, and
 // where it stands; its place in the merge queue while its auto-merge is on, its status, the avatar of its head's
 // author, and Archive for a viewer who may archive it, which asks as the branch's page does and leaves the repository's
 // branches drawn without it.
 // Copy branch name follows the name.
 function branchRow({ org, path, at, can }, b) {
   const author = b.commit && b.commit.author;
-  const meta = h("span", { class: "row-meta" }, branchMeta(b));
+  const meta = h("span", { class: "row-meta" }, branchNumber(b), branchMeta(b));
   meta.title = meta.textContent;
   const label = "Archive " + b.name;
   return h("li", { class: "branch-row" }, icon("git-branch"),

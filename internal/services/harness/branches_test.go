@@ -50,13 +50,13 @@ func website() (*repository, map[uuid.UUID]*thread) {
 	footer := harness.Commit{SHA: footerHead, Subject: "Fix the footer", Author: "Noah", AuthorPrincipal: &noah, AuthoredAt: at(3, 9)}
 	repo := &repository{
 		branches: []harness.Branch{
-			{ID: mainID, Name: "main", Head: strings.Repeat("9", 40), CreatedAt: at(1, 8), UpdatedAt: at(4, 8)},
-			{ID: tidyID, Name: "tidy", Head: tidyHead, CreatedAt: at(4, 9), UpdatedAt: at(5, 9), Status: "ready", Ahead: &ahead, Behind: &behind,
+			{ID: mainID, Number: 1, Name: "main", Head: strings.Repeat("9", 40), CreatedAt: at(1, 8), UpdatedAt: at(4, 8)},
+			{ID: tidyID, Number: 4, Name: "tidy", Head: tidyHead, CreatedAt: at(4, 9), UpdatedAt: at(5, 9), Status: "ready", Ahead: &ahead, Behind: &behind,
 				Commit: harness.Commit{SHA: tidyHead, Subject: "Sweep the hall", Author: "Olivia", AuthorPrincipal: &olivia, AuthoredAt: at(5, 9)}},
-			{ID: footerID, Name: "footer", Archived: true, Head: footerHead, Commit: footer, CreatedAt: at(2, 9), ArchivedAt: at(3, 11),
+			{ID: footerID, Number: 3, Name: "footer", Archived: true, Head: footerHead, Commit: footer, CreatedAt: at(2, 9), ArchivedAt: at(3, 11),
 				ArchivedBy: &cobranchItself, Cause: "request", Merged: true, Merge: &harness.BranchMerge{Head: footerHead, By: &noah, At: at(3, 10)},
 				Issue: &harness.BranchIssue{Identifier: "ACME-42", Number: 42, Title: "The footer overflows", State: "done", LinkedBy: "name"}},
-			{ID: oldTidyID, Name: "tidy", Archived: true, Head: oldTidyHead, CreatedAt: at(1, 9), ArchivedAt: at(2, 8), ArchivedBy: &olivia, Cause: "push",
+			{ID: oldTidyID, Number: 2, Name: "tidy", Archived: true, Head: oldTidyHead, CreatedAt: at(1, 9), ArchivedAt: at(2, 8), ArchivedBy: &olivia, Cause: "push",
 				Base: strings.Repeat("8", 40), Ahead: &aheadThen},
 		},
 		commits: map[string]harness.Commit{
@@ -117,9 +117,9 @@ func both(checks ...func(t *testing.T, c *cobranch, m *model)) func(t *testing.T
 
 // The lines find lists website's branches with: tidy, live, and footer and the earlier tidy, archived.
 var (
-	tidyLine    = "- tidy, ID " + tidyID.String() + ": live, ready, 2 commits ahead of main and 0 behind; head aaaaaaaaaaaa \"Sweep the hall\" by Olivia (ID " + olivia.ID.String() + ")"
-	footerLine  = "- footer, ID " + footerID.String() + ": archived 2026-11-03 11:00 UTC by Cobranch (ID " + cobranchItself.ID.String() + "), merged; head ffffffffffff \"Fix the footer\" by Noah"
-	oldTidyLine = "- tidy, ID " + oldTidyID.String() + ": archived 2026-11-02 08:00 UTC by Olivia (ID " + olivia.ID.String() + "), not merged; head 000000000000"
+	tidyLine    = "- #4 tidy, ID " + tidyID.String() + ": live, ready, 2 commits ahead of main and 0 behind; head aaaaaaaaaaaa \"Sweep the hall\" by Olivia (ID " + olivia.ID.String() + ")"
+	footerLine  = "- #3 footer, ID " + footerID.String() + ": archived 2026-11-03 11:00 UTC by Cobranch (ID " + cobranchItself.ID.String() + "), merged; head ffffffffffff \"Fix the footer\" by Noah"
+	oldTidyLine = "- #2 tidy, ID " + oldTidyID.String() + ": archived 2026-11-02 08:00 UTC by Olivia (ID " + olivia.ID.String() + "), not merged; head 000000000000"
 )
 
 // findBranchesCases are TestChat's cases of who is offered the branches tool, and of its find by commit.
@@ -150,7 +150,7 @@ func findBranchesCases() []chatCase {
 			answered(true, "no push brought a commit abc123 to website: give its full SHA, as git log or git blame -l print it")),
 		branchesCall("a commit with other filters", `{"action":"find","commit":"`+tidyHead+`","name":"tidy"}`,
 			answered(true, "commit finds the one branch that brought it: leave out name, issue, person and archived")),
-		branchesCall("find with a thread", `{"action":"find","thread":"`+footerThread.String()+`"}`, answered(true, "find takes no id or thread: read does")),
+		branchesCall("find with a thread", `{"action":"find","thread":"`+footerThread.String()+`"}`, answered(true, "find takes no id, number or thread: read does")),
 		branchesCall("neither find nor read", `{"action":"list"}`, answered(true, `action "list" is neither find nor read`)),
 	}
 }
@@ -198,7 +198,7 @@ func filterBranchesCases() []chatCase {
 
 // readBranchCases are TestChat's cases of the branches tool's read.
 func readBranchCases() []chatCase {
-	footerRecord := "Branch footer, archived, ID " + footerID.String() + ".\n" +
+	footerRecord := "Branch #3 footer, archived, ID " + footerID.String() + ".\n" +
 		"Head: " + footerHead + " \"Fix the footer\", written by Noah (ID " + noah.ID.String() + ") at 2026-11-03 09:00 UTC.\n" +
 		"Created 2026-11-02 09:00 UTC; archived 2026-11-03 11:00 UTC by Cobranch (ID " + cobranchItself.ID.String() + "), at someone's request.\n" +
 		"Merged into main at its head, by Noah (ID " + noah.ID.String() + ") at 2026-11-03 10:00 UTC.\n" +
@@ -213,33 +213,38 @@ func readBranchCases() []chatCase {
 			answered(false, "Thread "+footerThread.String()+" of branch footer's conversation, ID "+footerID.String()+":\n\nFrom Olivia at 2026-11-02 10:00 UTC",
 				"Why   a fixed\nwidth here?", "From Noah at 2026-11-02 11:00 UTC", "Phones cut it off otherwise.")),
 		branchesCall("an unmerged archived branch, whose head the workspace fetches", `{"action":"read","id":"`+oldTidyID.String()+`"}`,
-			answered(false, "Branch tidy, archived, ID "+oldTidyID.String()+".\nHead: "+oldTidyHead+", a commit no push recorded.\n",
+			answered(false, "Branch #2 tidy, archived, ID "+oldTidyID.String()+".\nHead: "+oldTidyHead+", a commit no push recorded.\n",
 				"archived 2026-11-02 08:00 UTC by Olivia (ID "+olivia.ID.String()+"), because a push deleted its ref.\n",
 				"Never merged into main: 3 commits ahead of main's tip "+strings.Repeat("8", 40)+" when archived. Its head is kept: git fetch origin "+
 					oldTidyHead+" brings it into the workspace.\n", "Conversation: no threads.")),
 		branchesCall("a live branch by its name, with the archived ones of its name", `{"action":"read","name":"tidy"}`, both(
-			answered(false, "Branch tidy, live, ID "+tidyID.String()+".\n", "Created 2026-11-04 09:00 UTC; last pushed 2026-11-05 09:00 UTC. "+
+			answered(false, "Branch #4 tidy, live, ID "+tidyID.String()+".\n", "Created 2026-11-04 09:00 UTC; last pushed 2026-11-05 09:00 UTC. "+
 				"Status: ready, 2 commits ahead of main and 0 behind.\nNever merged into main.\n",
-				"\nOther branches of this name, archived:\n- tidy, ID "+oldTidyID.String()+": archived", "Conversation: no threads."),
+				"\nOther branches of this name, archived:\n- #2 tidy, ID "+oldTidyID.String()+": archived", "Conversation: no threads."),
 			missing("Issue:"))),
-		branchesCall("a live branch by its ID", `{"action":"read","id":"`+tidyID.String()+`"}`, answered(false, "Branch tidy, live, ID "+tidyID.String()+".\n")),
+		branchesCall("a live branch by its ID", `{"action":"read","id":"`+tidyID.String()+`"}`, answered(false, "Branch #4 tidy, live, ID "+tidyID.String()+".\n")),
 		branchesCall("main", `{"action":"read","name":"main"}`, both(
-			answered(false, "Branch main, live, ID "+mainID.String()+".\n", "It is main, which the other branches merge into.\n"), missing("merged"))),
+			answered(false, "Branch #1 main, live, ID "+mainID.String()+".\n", "It is main, which the other branches merge into.\n"), missing("merged"))),
 		branchesCall("an archived branch by its name", `{"action":"read","name":"footer"}`, both(answered(false, footerRecord), missing("Other branches"))),
 		branchesCall("a name no branch has", `{"action":"read","name":"gone"}`,
 			answered(true, "repository website has no branch named gone, live or archived: find lists those whose name holds it")),
 		branchesCall("an ID no branch has", `{"action":"read","id":"`+footerThread.String()+`"}`,
 			answered(true, "repository website has no branch of ID "+footerThread.String()+", live or archived")),
+		branchesCall("a live branch by its number", `{"action":"read","number":4}`, answered(false, "Branch #4 tidy, live, ID "+tidyID.String()+".\n")),
+		branchesCall("an archived branch by its number", `{"action":"read","number":3}`, answered(false, footerRecord)),
+		branchesCall("a number no branch has", `{"action":"read","number":9}`, answered(true, "repository website has no branch #9, live or archived")),
+		branchesCall("a number and a name", `{"action":"read","number":4,"name":"tidy"}`,
+			answered(true, "read takes the branch's id, its number or its name, one of them")),
 		branchesCall("an ID and a name", `{"action":"read","id":"`+tidyID.String()+`","name":"tidy"}`,
-			answered(true, "read takes the branch's id or its name, one of them")),
+			answered(true, "read takes the branch's id, its number or its name, one of them")),
 		branchesCall("read with find's filters", `{"action":"read","name":"tidy","person":"olivia"}`,
-			answered(true, "read takes the branch's id or name, and a thread: find takes commit, issue, person and archived")),
+			answered(true, "read takes the branch's id, number or name, and a thread: find takes commit, issue, person and archived")),
 		branchesCall("a malformed thread", `{"action":"read","name":"tidy","thread":"7"}`, answered(true, `thread "7" is no thread's ID`)),
 	}
 }
 
 // readArchivedBranchCases are TestChat's cases of the branches tool's read of an archived branch that merged before
-// its last push, and of a name that more archived branches hold or have than a page of them.
+// its last push, of a name that more archived branches hold or have than a page of them, and of one without a number.
 func readArchivedBranchCases() []chatCase {
 	mergedHead := strings.Repeat("e", 40)
 	pushedSince := branchesCall("an archived branch merged, then pushed to", `{"action":"read","id":"`+footerID.String()+`"}`,
@@ -250,12 +255,16 @@ func readArchivedBranchCases() []chatCase {
 	// A page of the API's names that hold footer, all archived after it, and more archived branches named tidy than a
 	// read lists, all archived before the earlier one.
 	pastPage := branchesCall("an archived branch by its name, past a page of the names that hold it", `{"action":"read","name":"footer"}`,
-		both(answered(false, "Branch footer, archived, ID "+footerID.String()+".\n"), missing("Other branches")))
+		both(answered(false, "Branch #3 footer, archived, ID "+footerID.String()+".\n"), missing("Other branches")))
 	pastPage.repo.branches = slices.Insert(pastPage.repo.branches, 2, archived(func(i int) string { return "footer-" + strconv.Itoa(i) }, 60)...)
 	manyTidy := branchesCall("a live branch by its name, with more archived ones of its name than a read lists", `{"action":"read","name":"tidy"}`,
-		both(answered(false, "\nOther branches of this name, archived:\n- tidy, ID "+oldTidyID.String()+": archived", "\nOlder ones are left out.\n")))
+		both(answered(false, "\nOther branches of this name, archived:\n- #2 tidy, ID "+oldTidyID.String()+": archived", "\nOlder ones are left out.\n")))
 	manyTidy.repo.branches = append(manyTidy.repo.branches, archived(func(int) string { return "tidy" }, 50)...)
-	return []chatCase{pushedSince, pastPage, manyTidy}
+	// A server of a release without numbers answers for the earlier tidy.
+	unnumbered := branchesCall("a branch the API answers without a number", `{"action":"read","name":"tidy"}`,
+		both(answered(false, "\nOther branches of this name, archived:\n- tidy, ID "+oldTidyID.String()+": archived"), missing("#0")))
+	unnumbered.repo.branches[3].Number = 0
+	return []chatCase{pushedSince, pastPage, manyTidy, unnumbered}
 }
 
 // archived is count archived branches, named by name from their index, that nobody merged.
@@ -322,6 +331,17 @@ func (c *cobranch) ArchivedBranches(_ context.Context, org, repo string, q harne
 		out = append(out, b)
 	}
 	return out[:min(len(out), q.Limit)], len(out) > q.Limit, nil
+}
+
+func (c *cobranch) NumberedBranch(_ context.Context, org, repo string, number int32) (harness.Branch, error) {
+	r, err := c.branchesOf(org, repo)
+	if err != nil {
+		return harness.Branch{}, err
+	}
+	if i := slices.IndexFunc(r.branches, func(b harness.Branch) bool { return b.Number == int(number) }); i >= 0 {
+		return r.branches[i], nil
+	}
+	return harness.Branch{}, harness.ErrNotFound
 }
 
 // mergedBy is who merged the branch; nil for none.
