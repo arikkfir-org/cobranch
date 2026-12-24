@@ -95,10 +95,12 @@ The script keeps nothing: you hold the place. The `--from` you started it with s
 | `unqueued` | The branch left the merge queue without merging | With auto-merge still on, see what holds it back with `get_branch`. With it off, find the cause, fix it, push and add the branch again |
 | `delivery` | A delivery of the branch, or of `main` with the branch's merge, failed, or delivered a commit | Failed: read why with `read_delivery_logs` and say what went wrong. Succeeded: the change is live there, so say so and check it works if you can |
 | `stalled` | Cobranch has failed to start a run, a delivery or an agent's task for ten minutes | Tell your person what waits and why. Cobranch keeps trying, and nothing in the branch is at fault: change nothing for it |
-| `push` | Someone pushed to the branch, or deleted it | Pull before you go on |
-| `ready` | The branch met everything `main` requires | Merge it if your person asked you to ship it |
+| `push` | Someone pushed to the branch, or deleted it. Only when named | Pull before you go on |
+| `ready` | The branch met everything `main` requires. Only when named | Merge it if your person asked you to ship it |
 
-Everything else passes in silence: a run that starts, passes or is cancelled, an agent's messages, whose review ends the wait instead, a delivery that was cancelled or applied nothing.
+`push` and `ready` end a wait only when you name them, and `--on` replaces the seven, it doesn't add to them. So to wait for a branch to become Ready, pass `--on "failed review message unqueued ready"`.
+
+Everything else passes in silence: a run that starts, passes or is cancelled, an agent's messages, whose review ends the wait instead, a delivery that was cancelled, and a dry run or a teardown that succeeded.
 
 ### Your own events
 

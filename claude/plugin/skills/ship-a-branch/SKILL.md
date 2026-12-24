@@ -23,7 +23,7 @@ Write the description with `set_branch_description`, as you would a pull request
 
 ## 3. Follow it until it is Ready
 
-`get_branch` shows the branch's status, its checks and what a merge still needs. Don't ask it again and again while the branch is Processing: wait with the script, as `working-in-cobranch` says under "Waiting for events", and read the branch when the wait ends.
+`get_branch` shows the branch's status, its checks and what a merge still needs. Don't ask it again and again while the branch is Processing: wait with the script, as `working-in-cobranch` says under "Waiting for events", and read the branch when the wait ends. Becoming Ready ends a wait only when you name `ready`, which a wait doesn't take by itself: pass `--on "failed review message unqueued ready"`. Once the branch is in the merge queue you need no `ready`: the merge ends the wait.
 
 | Status | What to do |
 | --- | --- |
