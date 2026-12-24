@@ -13,11 +13,11 @@ import { lengthReason, resolve } from "../frames/mdx-modules.js";
 // the worker and their modules from.
 const assets = new URL("../", import.meta.url);
 
-// limits bound what a page may take: readCount files it imports, htmlLength characters of HTML and stylesheets it
-// renders to, which the Console's own thread cleans, and quietTimeoutMs of work between two words from the renderer.
+// limits bound what a page may take: readCount files it imports, importLength characters of them together,
+// htmlLength characters of HTML and stylesheets it renders to, which the Console's own thread cleans, and quietTimeoutMs of work between two words from the renderer.
 // A renderer that doesn't say it is ready within loadTimeoutMs has failed to load, and a file that isn't read within
 // readTimeoutMs stops the page.
-export const limits = { readCount: 200, htmlLength: 5 << 20, quietTimeoutMs: 20000, loadTimeoutMs: 30000, readTimeoutMs: 30000 };
+export const limits = { readCount: 200, importLength: 10 << 20, htmlLength: 5 << 20, quietTimeoutMs: 20000, loadTimeoutMs: 30000, readTimeoutMs: 30000 };
 
 // renderer renders a page in a renderer that start(receive) starts, as lib/diagrams.js's drawer does: a renderer has
 // post(message) and stop(), and hands each message of its frame to receive. Once the renderer is ready, it gets
@@ -26,9 +26,9 @@ export const limits = { readCount: 200, htmlLength: 5 << 20, quietTimeoutMs: 200
 // { text }, { url } with as "url", or { error }. It answers the page's { html, css, title }, or { error }, why it
 // can't be shown. Its work stops at the first answer, and the renderer with it. The clock stops while a read is
 // pending, so only the renderer's own work counts against quietTimeoutMs, and each read has readTimeoutMs of its own.
-export function renderer(start, request, read, { readCount, htmlLength, quietTimeoutMs, loadTimeoutMs, readTimeoutMs } = limits, timers = globalThis) {
+export function renderer(start, request, read, { readCount, importLength, htmlLength, quietTimeoutMs, loadTimeoutMs, readTimeoutMs } = limits, timers = globalThis) {
   return new Promise((done) => {
-    let frame = null, timeoutID, finished = false, readsMade = 0, readsPending = 0;
+    let frame = null, timeoutID, finished = false, readsMade = 0, readsPending = 0, importedLength = 0;
     const readTimeoutIDs = new Set();
     const finish = (answer) => {
       if (finished) return;
@@ -57,6 +57,9 @@ export function renderer(start, request, read, { readCount, htmlLength, quietTim
       timers.clearTimeout(readTimeoutID);
       readTimeoutIDs.delete(readTimeoutID);
       if (finished) return;
+      if (typeof answer.text === "string" && (importedLength += answer.text.length) > importLength) {
+        return finish({ error: "its imports are more than " + (importLength >> 20) + " MiB together" });
+      }
       if (--readsPending === 0) wait(quietTimeoutMs, "it took too long to render");
       frame.post({ readID: message.readID, ...answer });
     };

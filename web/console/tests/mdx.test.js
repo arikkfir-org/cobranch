@@ -268,7 +268,7 @@ test("sentence", async (t) => {
 
 test("renderer", async (t) => {
   const request = { id: "page", source: "# Hi", path: "docs/page.mdx" };
-  const options = { ...limits, readCount: 2, htmlLength: 1 << 20 };
+  const options = { ...limits, readCount: 2, importLength: 1 << 20, htmlLength: 1 << 20 };
 
   await t.test("sends the page once the renderer is ready, and answers its document", async () => {
     const timers = fakeTimers(), r = fakeRenderer();
@@ -315,6 +315,12 @@ test("renderer", async (t) => {
       r.receive({ ready: true });
       for (let readID = 1; readID <= 3; readID++) r.receive({ read: "f" + readID + ".js", readID });
     }, want: "it imports more than 2 files" },
+    { name: "a page whose imports are too long together", read: async () => ({ text: "x".repeat(600 << 10) }), act: async (r) => {
+      r.receive({ ready: true });
+      r.receive({ read: "docs/a.js", readID: 1 });
+      await settled();
+      r.receive({ read: "docs/b.js", readID: 2 });
+    }, want: "its imports are more than 1 MiB together" },
     { name: "a page that renders too much", act: (r) => { r.receive({ ready: true }); r.receive({ id: "page", html: "x".repeat(1 << 20), css: "y" }); }, want: "it renders to more than 1 MiB" },
     { name: "a read that never ends", read: () => new Promise(() => {}), act: (r, timers) => {
       r.receive({ ready: true });
