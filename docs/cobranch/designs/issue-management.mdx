@@ -455,7 +455,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 - **A filter is data:** a JSON object of conditions. The Console, an agent and a script write the same filter.
 - **Events and webhooks.** `issue.changed` carries the status and what set it. `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
 - **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
-- **Old names go when the new ones arrive, in every API.** No release answers both. In slice 1, `state` becomes `status` in REST, in GraphQL (`Issue.state`, `IssueFilter.states`) and in the arguments of `update_issue` and `list_issues`. In slice 3, GraphQL's `Branch.issue` becomes a list, and its `linkBranch` and `unlinkBranch` take the issue they act on.
+- **Old names go when the new ones arrive, in every API.** No release answers both. In slice 1, `state` becomes `status` in REST, in GraphQL (`Issue.state`, `IssueFilter.states`) and in the arguments of `update_issue` and `list_issues`. In slice 3, GraphQL's `Branch.issue` and `ArchivedBranch.issue` become lists, `linkBranch` gains the verb, and `unlinkBranch` gains the issue it unlinks.
 - **Duplicate is set through its relation.** `PUT /issues/{number}/relations/duplicates/{other}` and `add_issue_relation` set it. `PATCH` and `update_issue` refuse status `duplicate`.
 - **`statusOrigin` is read-only.** `GET` and the `issue.changed` event carry it. A `PATCH` that sends `status` sets it to `hand`. A `PATCH` that sends `statusOrigin` is refused.
 
