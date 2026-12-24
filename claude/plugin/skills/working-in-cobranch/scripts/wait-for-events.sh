@@ -70,10 +70,11 @@ feedURL="${COBRANCH_URL:-https://cobranch.app/api}/v1/orgs/${repoPath%%/*}/repos
 feedURL="$feedURL?limit=100&waitSeconds=15&branch=$(jq -rn --arg v "$branch" '$v | @uri')$kindsQuery"
 # The place the next wait starts from, as --from takes it: what the caller gave until a read answers a cursor.
 position="$from"
+timePattern='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$' # RFC 3339
 cursorPattern='^[0-9]+\.[0-9a-f-]{36}\.[0-9]+(\.[0-9]+\.[0-9-]+)?$' # as a read answers one: safe in a URL as it is
 if test -z "$from"; then
   startQuery=""
-elif [[ "$from" == [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T* ]]; then
+elif [[ "$from" =~ $timePattern ]]; then
   startQuery="&since=$(jq -rn --arg v "$from" '$v | @uri')"
 elif [[ "$from" =~ $cursorPattern ]]; then
   startQuery="&cursor=$from"
