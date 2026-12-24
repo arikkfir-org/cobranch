@@ -205,6 +205,7 @@ stateDiagram-v2
   Active --> Abandoned: archived without merging
   Reviewed --> Abandoned: archived without merging
   Abandoned --> Active: restored
+  Abandoned --> Reviewed: restored, if it had a review
 ```
 
 | Stage     | The branch                                                                                   |
@@ -217,8 +218,8 @@ stateDiagram-v2
 
 - **A job's review doesn't count,** as it doesn't count toward approvals ([reviews](./reviews.mdx)). A job runs the branch's own code, so a branch could otherwise review itself.
 - **A branch with nothing to merge yet is Active.** Branch status calls it Empty. Someone made it for the issue, so the issue is In progress.
-- **New commits on a merged branch make it Active again.**
-- **Reviewed sticks.** A push after the review keeps the branch Reviewed.
+- **Reviewed sticks until the merge.** A push after the review keeps an unmerged branch Reviewed. A branch restored from the archive is Reviewed again if it had a review.
+- **New commits on a merged branch start again.** The branch is Active until those commits get a review of their own.
 - **Delivered means healthy.** An environment holds the merge once a delivery of a commit that contains it succeeded and the environment is Healthy. A failed delivery leaves the branch Merged. The next delivery that succeeds delivers it.
 - **A paused environment is waited for. A dry one doesn't count,** since it applies nothing.
 - **No environment follows `main`: delivered at the merge.** The repository delivers nothing, so nothing is left to wait for ([question 1](#open-questions)).
@@ -482,7 +483,7 @@ erDiagram
     bool unlinked "a person unlinked it"
   }
   branches {
-    timestamptz reviewed_at "its first review"
+    timestamptz reviewed_at "its first review since its last merge"
     timestamptz delivered_at "main's environments hold its merge"
   }
   issue_views {
