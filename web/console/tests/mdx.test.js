@@ -275,7 +275,7 @@ test("renderer", async (t) => {
     const answer = renderer(r.start, request, () => assert.fail("no read"), options, timers);
     assert.deepEqual(r.posted, []);
     r.receive({ ready: true });
-    assert.deepEqual(r.posted, [request]);
+    assert.deepEqual(r.posted, [{ ...request, htmlLength: options.htmlLength }]);
     r.receive({ id: "page", html: "<p>Hi</p>", css: ".a{}", title: "Hi" });
     assert.deepEqual(await answer, { html: "<p>Hi</p>", css: ".a{}", title: "Hi" });
     assert.equal(r.stopped, true);

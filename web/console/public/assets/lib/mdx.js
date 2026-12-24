@@ -7,7 +7,7 @@
 // and its title. The Console keeps only what a document may hold of that HTML, points its links and images where the
 // Console reads them, as the API does for a Markdown file, and shows it in a document's frame, which runs nothing
 // (lib/markdown.js renderedFrame).
-import { resolve } from "../frames/mdx-modules.js";
+import { lengthReason, resolve } from "../frames/mdx-modules.js";
 
 // assets is where the Console's files came from, under their release, which the renderer frame loads its script,
 // the worker and their modules from.
@@ -21,7 +21,8 @@ export const limits = { readCount: 200, htmlLength: 5 << 20, quietTimeoutMs: 200
 
 // renderer renders a page in a renderer that start(receive) starts, as lib/diagrams.js's drawer does: a renderer has
 // post(message) and stop(), and hands each message of its frame to receive. Once the renderer is ready, it gets
-// request, the page's source and path, and asks for the files the page imports, which read(path, as) answers:
+// request, the page's source and path, with htmlLength, so that the worker sends no page that is too long. It asks
+// for the files the page imports, which read(path, as) answers:
 // { text }, { url } with as "url", or { error }. It answers the page's { html, css, title }, or { error }, why it
 // can't be shown. Its work stops at the first answer, and the renderer with it. The clock stops while a read is
 // pending, so only the renderer's own work counts against quietTimeoutMs, and each read has readTimeoutMs of its own.
@@ -63,12 +64,12 @@ export function renderer(start, request, read, { readCount, htmlLength, quietTim
       if (finished || !message || typeof message !== "object") return;
       if (message.ready) {
         wait(quietTimeoutMs, "it took too long to render");
-        frame.post(request);
+        frame.post({ ...request, htmlLength });
       } else if (typeof message.read === "string") {
         answerRead(message);
       } else if (typeof message.html === "string") {
         const css = String(message.css ?? "");
-        finish(message.html.length + css.length > htmlLength ? { error: "it renders to more than " + (htmlLength >> 20) + " MiB" }
+        finish(message.html.length + css.length > htmlLength ? { error: lengthReason(htmlLength) }
           : { html: message.html, css, title: String(message.title ?? "") });
       } else if (typeof message.error === "string" || typeof message.failed === "string") {
         finish({ error: message.error ?? message.failed });

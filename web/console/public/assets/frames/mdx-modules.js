@@ -127,6 +127,9 @@ export function frontmatterTitle(yaml) {
   return value.replace(/\s+#.*$/, "");
 }
 
+// lengthReason is why a page that renders to more than htmlLength characters of HTML and stylesheets can't be shown.
+export const lengthReason = (htmlLength) => "it renders to more than " + (htmlLength >> 20) + " MiB";
+
 // reasonOf is why a page can't be shown, from err as MDX, acorn or the page's own code threw it: the first line of its
 // message, after the file it is about when it isn't the page itself (err.path) and the line MDX or acorn names. The
 // places the message names itself, such as (7:17-7:24), go: the line says where.

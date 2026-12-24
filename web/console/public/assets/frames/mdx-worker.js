@@ -7,7 +7,7 @@
 import { compile, parse, rehypeSlug, remarkFrontmatter, remarkGfm } from "../vendor/mdx/mdx.js";
 import { createElement } from "../vendor/mdx/react.js";
 import { renderToStaticMarkup } from "../vendor/mdx/react-dom-server.js";
-import { frontmatterTitle, importsOf, isFileSpecifier, kindOf, reasonOf, resolve, specifierPath, standIn, waitLoop, withImports } from "./mdx-modules.js";
+import { frontmatterTitle, importsOf, isFileSpecifier, kindOf, lengthReason, reasonOf, resolve, specifierPath, standIn, waitLoop, withImports } from "./mdx-modules.js";
 import * as starlightComponents from "./starlight.js";
 
 const vendor = (name) => new URL("../vendor/mdx/" + name, import.meta.url).href;
@@ -111,14 +111,16 @@ function loader() {
 }
 
 // render renders source, the MDX page at path, and answers its HTML, stylesheets and title, or why it can't be
-// shown.
-async function render({ id, source, path }) {
+// shown. A page longer than htmlLength isn't sent: the Console would refuse it, but only once its thread had copied it.
+async function render({ id, source, path, htmlLength }) {
   try {
     const page = await compiled(source);
     const { module, styles } = loader();
     const { default: Content } = await import(await module(path, String(page), [path]));
     const html = renderToStaticMarkup(createElement(Content));
-    postMessage({ id, html, css: styles.join("\n"), title: frontmatterTitle(page.data.frontmatter) });
+    const css = styles.join("\n");
+    if (html.length + css.length > htmlLength) postMessage({ id, error: lengthReason(htmlLength) });
+    else postMessage({ id, html, css, title: frontmatterTitle(page.data.frontmatter) });
   } catch (err) {
     postMessage({ id, error: reasonOf(err) });
   }
