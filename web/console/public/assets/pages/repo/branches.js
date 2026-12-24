@@ -532,7 +532,7 @@ function linkDialog({ org, path, fail }, b) {
     e.currentTarget.disabled = true;
     api("DELETE", path + "/branches/" + encodeURIComponent(b.name) + "/issue").then(() => { el.close(); render(); }, (err) => { el.close(); fail(err); });
   };
-  const now = b.issue ? h("div", { class: "linked-issue" }, h("span", {}, "It works on ", h("code", {}, b.issue.identifier), " ", subjectLine(b.issue.title)), issueBadge(b.issue.status),
+  const now = b.issue ? h("div", { class: "linked-issue" }, h("span", {}, "It works on ", h("code", {}, b.issue.identifier), " ", subjectLine(b.issue.title, "small")), issueBadge(b.issue.status),
     h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: unlink }, "Unlink")) : null;
   const link = () => {
     const number = issue.validity.valid && /(\d+)\s*$/.exec(issue.value);

@@ -36,8 +36,9 @@ function pieces(text, make) {
 
 // subjectLine is an issue's subject line as the Console shows it wherever an issue shows: its inline Markdown rendered,
 // code, bold, italic and strikethrough, and a link as its text. It builds elements, never HTML, so the line can hold
-// nothing but text and those marks.
-export const subjectLine = (text) => h("span", { class: "subject-line" }, pieces(text, (tag, children) => h(tag, {}, children)));
+// nothing but text and those marks. size is the Subject line's Size, "large" or "small"; left out, it is Medium.
+export const subjectLine = (text, size) =>
+  h("span", { class: size ? "subject-line subject-line-" + size : "subject-line" }, pieces(text, (tag, children) => h(tag, {}, children)));
 
 // plainSubject is a subject line's words without their marks, for a tooltip, a page title or a branch name.
 export const plainSubject = (text) => pieces(text, (_, children) => children.join("")).join("");

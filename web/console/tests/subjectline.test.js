@@ -43,6 +43,12 @@ test("subjectLine", async (t) => {
     });
   }
   await t.test("HTML is a string, not an element", () => assert.deepEqual(subjectLine("<img src=x>").children, ["<img src=x>"]));
+  const sizes = [
+    { name: "Medium when no size is given", size: undefined, want: "subject-line" },
+    { name: "Large", size: "large", want: "subject-line subject-line-large" },
+    { name: "Small", size: "small", want: "subject-line subject-line-small" },
+  ];
+  for (const c of sizes) await t.test(c.name, () => assert.equal(subjectLine("Fix `go vet`", c.size).className, c.want));
 });
 
 test("plainSubject", async (t) => {

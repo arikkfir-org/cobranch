@@ -70,11 +70,7 @@ func TestIssueStatusesMigration(t *testing.T) {
 func TestIssueStatusesMigrationDown(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	pool := testDatabase(t)
-	schema := newSchema(t, pool, migrations.FS, migrations.Go...)
-	if err := schema.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := schemaDatabase(t)
 	org := insertOrganizationWithAgents(ctx, t, pool, nil)
 	delivered, merged, actor := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	exec(ctx, t, pool, "INSERT INTO principals (id, kind, display_name) VALUES ($1, 'user', 'Olivia')", actor)
@@ -84,7 +80,7 @@ func TestIssueStatusesMigrationDown(t *testing.T) {
 		"($1, $2, 'issue.changed', $5, $6::jsonb)",
 		actor, org, delivered, `{"changes": [{"field": "status", "from": "merged", "to": "delivered"}]}`,
 		merged, `{"changes": [{"field": "title", "from": "a", "to": "b"}, {"field": "status", "from": "in_progress", "to": "merged"}]}`)
-	if _, err := schema.provider.DownTo(ctx, 159); err != nil {
+	if _, err := newSchema(t, pool, migrations.FS, migrations.Go...).provider.DownTo(ctx, 159); err != nil {
 		t.Fatalf("rolling 00160 back = %v", err)
 	}
 	tests := []struct {

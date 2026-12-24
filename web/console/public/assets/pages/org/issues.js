@@ -238,7 +238,7 @@ function issueHeader({ org, issue, can, save, fail, path, tag }) {
   return h("header", { class: "issue-header" },
     h("div", { class: "issue-key" }, h("code", { class: "row-mono" }, issue.identifier), statusTag(issue.status), h("span", { class: "issue-spacer" }),
       can("issues.write") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: edit }, icon("pencil"), "Edit") : null, more),
-    h("h1", { class: "page-header-title" }, subjectLine(issue.title)));
+    h("h1", { class: "page-header-title" }, subjectLine(issue.title, "large")));
 }
 
 // branchesCard is the card of the branches linked to an issue: each as a Branch row, its name, linked to its page,
@@ -277,7 +277,7 @@ function eventWords(issue, e) {
   const word = (names, v) => (names[v] ? names[v].word : v);
   return e.changes.map((c) => {
     switch (c.field) {
-      case "title": return ["renamed it to “", subjectLine(c.to), "”"];
+      case "title": return ["renamed it to “", subjectLine(c.to, "small"), "”"];
       case "description": return "edited its description";
       case "status": return "moved it to " + word(issueStatuses, c.to);
       case "priority": return "set its priority to " + word(issuePriorities, c.to);

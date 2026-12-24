@@ -86,7 +86,7 @@ function current(href) {
 // pulses while what the row names is working (Pulsing). An issue's label holds its subject line, which renders.
 export function subItem(i) {
   const glyph = i.avatar === "agent" ? avatar(i.label, true) : icon(i.icon || "circle");
-  const label = i.subject ? subjectLine(i.label) : i.label;
+  const label = i.subject ? subjectLine(i.label, "small") : i.label;
   return h("a", { class: "nav-sub-item", href: i.href, "data-nav": "", "aria-current": current(i.href) ? "page" : null, title: i.title || (i.subject ? plainSubject(i.label) : i.label) },
     glyph, h(i.code ? "code" : "span", { class: "nav-sub-item-label" }, label),
     i.dot ? h("span", { class: "nav-sub-item-dot tone-" + i.dot + (i.pulsing ? " nav-sub-item-dot-pulsing" : ""), role: "img", "aria-label": i.dotLabel || null }) : null,
