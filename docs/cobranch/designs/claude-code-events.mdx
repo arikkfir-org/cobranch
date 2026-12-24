@@ -120,7 +120,8 @@ On cobranch.app and a project's thread, 2026-12-24.
 | The script prints its place when the tool's timeout stops it                                | Yes                                                       |
 | The script ends on a review, and skips the session's own messages by ID                     | Yes, on this design's own branches                        |
 | A wait from a time gets what happened since, on cobranch.app at 682045f                     | Yes: the time noted, a push, then a wait from that time ended on the push |
-| A plugin update reaches a running cloud session, with the script beside its skill           | Not yet tested: after the plugin's slice merges           |
+| A plugin update reaches a running cloud session, with the script beside its skill           | No: the thread kept the plugin it started with through 70 minutes of turns after the merge, and when its machine was replaced. Claude Code downloads a cloud session's plugins when it starts |
+| A thread started after the merge has the script                                             | Not yet seen: none has started                            |
 
 What ends a wait, what each line says, what a wait asks Cobranch for and how each ending says where to wait from are held by tests that run the script itself against a local server (`claude/tests/wait.test.js`).
 

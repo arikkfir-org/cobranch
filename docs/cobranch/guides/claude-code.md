@@ -60,7 +60,7 @@ The claude.ai website and the desktop app add plugins to your account, and sessi
 
 If you already have a connector at `https://cobranch.app/mcp`, Claude refuses a second one at the same address: remove yours under **Customize > Connectors** first and add the plugin's, or cancel the dialog and keep yours, which the skills use the same way. On another installation, cancel it, and add a custom connector with your installation's MCP server under **Customize > Connectors** ([the MCP guide](mcp-server.md#signing-in-as-you-with-oauth)).
 
-Claude loads the plugin into your cloud sessions and a Claude project's threads, as Claude Code's [synced plugins](https://code.claude.com/docs/en/plugins/loading#synced-plugins) do. Sessions and threads that are already running get it at their next turn. Claude Code on your computers gets it too, the next time you start it signed in to that account.
+Claude loads the plugin into your cloud sessions and a Claude project's threads, as Claude Code's [synced plugins](https://code.claude.com/docs/en/plugins/loading#synced-plugins) do. A session or a thread downloads it when it starts, and keeps that copy for as long as it runs: one that is already running gets neither the plugin nor a later update of it, so start a new one. Claude Code on your computers gets it too, the next time you start it signed in to that account.
 
 The plugin list marks a plugin **Installed locally** when it lives on one computer only, as `claude plugin install` puts it there. Cloud sessions and threads don't see that copy: add the plugin to your account as above.
 
@@ -216,4 +216,4 @@ Until 2026-12-24 the plugin told Claude of events in two other ways. Both are go
 | The script says Cobranch answered `401` or `404` | No token reaches Cobranch, or it expired, was revoked or may not read the repository: see [A token for waiting](#a-token-for-waiting). On a computer, a session started before you set `COBRANCH_TOKEN` doesn't have it. On another installation, `COBRANCH_URL` isn't its REST API |
 | The script says Cobranch answered `403` | The token lacks one of its four permissions, most often `issues.read`, which a person's messages need: make a new token with all four |
 | The script says Cobranch answered `400` | The installation is older than the plugin's skills need: upgrade it |
-| Claude can't find the script | The session's plugin is older than the script: turn updates on, as [above](#turn-updates-on-first). A cloud session gets the new plugin at its next turn |
+| Claude can't find the script | The session's plugin is older than the script: turn updates on, as [above](#turn-updates-on-first). A cloud session or thread keeps the plugin it started with, so start a new one |
