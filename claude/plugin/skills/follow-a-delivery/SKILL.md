@@ -9,7 +9,7 @@ A repository's `main` `/cobranch.yaml` maps branches to delivery targets, each a
 
 ## Before you start
 
-This skill is written for Cobranch built from `main` at commit a48cd3a or later; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
+This skill is written for Cobranch built from `main` at commit 682045f or later; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
 
 ## 1. Find the delivery
 
@@ -17,17 +17,15 @@ This skill is written for Cobranch built from `main` at commit a48cd3a or later;
 2. `list_environments`, for the branch: each environment's state, health and newest delivery.
 3. `list_deliveries` for an environment, newest first, and `get_delivery` for one: its commit, state and why it ended. After a merge, look for the delivery of the commit `main` moved to.
 
-**After a merge, wait to be told.** The end of a delivery is an event, `delivery.ended`, and a delivery of `main` names the branches whose merges it carries (`delivery.branches`): the delivery of your merge's own commit, or a later one that brings it when a newer merge passed yours by. So you don't poll for it:
+**After a merge, wait to be told.** The end of a delivery is an event, `delivery.ended`, and a delivery of `main` names the branches whose merges it carries (`delivery.branches`): the delivery of your merge's own commit, or a later one that brings it when a newer merge passed yours by. So you don't poll for it: wait for your branch with the script, as `working-in-cobranch` says under "Waiting for events", with `delivery` among its names. Its line names the delivery, its commit and its target, and says when it carries your branch's merge.
 
-- In a session on your own computer, the plugin's mod gives you a turn when a delivery that carries your branch's merge succeeds or fails, and when your branch's own environment is delivered. The line names the delivery, its commit and its target.
-- In a thread of a claude.ai project, the project's webhook sends the same event, and its line names your branch, as `working-in-cobranch` says under project threads.
-- Any other client reads `list_repository_webhook_events` with `kind` `delivery.ended` and `branch` your branch's name, from a cursor, with `waitSeconds`.
+**A tag's delivery has no wait in the background yet.** The script waits for a branch, and a delivery of a tag names none. Follow one within the turn, as the end of this section says, and tell your person when it is still running once you have nothing else to do.
 
-**A delivery that can't start says so.** When Cobranch has failed to start a queued delivery, or one of its roots, for ten minutes, the same channels bring `delivery.stalled` with `action` `stalled`: the delivery's `startProblem` (and a root's, in `list_delivery_roots`) says the step that failed, since when and when it is tried next. Cobranch keeps trying, up to once an hour, and it starts once it can; the cause is the installation's, not the commit's, so change nothing in the branch for it. Tell your person, who can ask the installation's operator or cancel the delivery. A run that can't start says the same with `run.stalled`. So does a running root, or a running run, whose pod the cluster hasn't started for ten minutes (no node for it, an image it can't pull): its `startProblem` has `attemptCount` 0, and `retryAt` is when it fails if its pod still waits. An image that can't be pulled may be the commit's own: check the image the job or root names.
+**A delivery that can't start says so.** When Cobranch has failed to start a queued delivery, or one of its roots, for ten minutes, the wait ends on `stalled`, the event `delivery.stalled` with `action` `stalled`: the delivery's `startProblem` (and a root's, in `list_delivery_roots`) says the step that failed, since when and when it is tried next. Cobranch keeps trying, up to once an hour, and it starts once it can; the cause is the installation's, not the commit's, so change nothing in the branch for it. Tell your person, who can ask the installation's operator or cancel the delivery. A run that can't start says the same with `run.stalled`. So does a running root, or a running run, whose pod the cluster hasn't started for ten minutes (no node for it, an image it can't pull): its `startProblem` has `attemptCount` 0, and `retryAt` is when it fails if its pod still waits. An image that can't be pulled may be the commit's own: check the image the job or root names.
 
-A succeeded delivery of a commit means the change is live in that target: say so, and check it works if you can. A dry delivery, which the mod names so and the thread's line marks `dry`, applied nothing: its change is not live, whatever its state. An installation older than this gives no such turn for a merged branch, and a repository that delivers nothing gives none: then find the delivery as above.
+A succeeded delivery of a commit means the change is live in that target: say so, and check it works if you can. A dry delivery applied nothing: its change is not live, whatever its state, and one that succeeds ends no wait. A repository that delivers nothing ends none either: then find the delivery as above.
 
-`get_delivery` answers at once and doesn't wait. To wait for the newest delivery to end, pass `get_environment`'s `etag` as `ifNoneMatch` with `waitSeconds` 50: it answers when the environment changes, its newest delivery included, and you ask again until that delivery has ended. `list_deliveries` waits the same way for the rest of the environment's deliveries.
+`get_delivery` answers at once and doesn't wait. To wait within a turn for the newest delivery to end, pass `get_environment`'s `etag` as `ifNoneMatch` with `waitSeconds` 50: it answers when the environment changes, its newest delivery included, and you ask again until that delivery has ended. `list_deliveries` waits the same way for the rest of the environment's deliveries.
 
 ## 2. When it failed, find out why
 

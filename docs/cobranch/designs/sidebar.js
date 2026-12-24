@@ -63,7 +63,7 @@ export default [
     ['MCP server', 'mcp-server'],
     ['Claude Code', 'claude-code'],
     ['Live in Claude Code', 'claude-code-live'],
-    ['Events in cloud threads', 'claude-code-cloud-events'],
+    ['Events in Claude Code sessions', 'claude-code-events'],
   ] },
   { label: 'Working together', designs: [
     ['Issues', 'issues'],

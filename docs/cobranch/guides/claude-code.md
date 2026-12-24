@@ -1,8 +1,8 @@
 # Cobranch in Claude Code
 
-The line above the prompt, the pane and the turns that Cobranch's events give Claude work only in sessions on your own computer, in the Mac app's Code tab or a terminal. They don't work in cloud sessions or a project's threads. A project's threads get Cobranch's events another way: see [Waking a Claude project's threads](#waking-a-claude-projects-threads).
+The line above the prompt and the pane work only in sessions on your own computer, in the Mac app's Code tab or a terminal. Waiting for Cobranch's events works in every session, a cloud session and a project's thread included: see [Waiting for events](#waiting-for-events).
 
-Cobranch's plugin for Claude Code brings three things in one install: the connection to Cobranch's [MCP server](mcp-server.md) at `https://cobranch.app/mcp`; skills that teach Claude how work goes in Cobranch, so it pushes a branch, follows its runs and reviews, and merges it without being told how; and, in a session on your computer, a line above the prompt and a pane that show the session's branches, kept current by Cobranch's events, which also give Claude a turn when they need it ([the band, the pane and live events](#the-band-the-pane-and-live-events)). Cobranch's own repository is the plugin's marketplace, and the plugin updates from it once you turn updates on. The [design](../designs/claude-code.mdx) says why it is built this way.
+Cobranch's plugin for Claude Code brings three things in one install: the connection to Cobranch's [MCP server](mcp-server.md) at `https://cobranch.app/mcp`; skills that teach Claude how work goes in Cobranch, so it pushes a branch, follows its runs and reviews, and merges it without being told how, with the script a session waits for Cobranch's events with ([waiting for events](#waiting-for-events)); and, in a session on your computer, a line above the prompt and a pane that show the session's branches, kept current by Cobranch's events ([the band and the pane](#the-band-and-the-pane)). Cobranch's own repository is the plugin's marketplace, and the plugin updates from it once you turn updates on. The [design](../designs/claude-code.mdx) says why it is built this way.
 
 ```mermaid
 flowchart LR
@@ -48,7 +48,7 @@ The Mac app's Code tab runs a session on your Mac, which takes the plugins of yo
 
 Typing `/plugin install …` in the app doesn't install anything: it opens **Settings › Plugins**. A plugin you add, update or remove reaches only the sessions you start after it. `/reload-plugins` doesn't change a session already open.
 
-The plugin's own server, `plugin:cobranch:cobranch`, needs a sign-in of its own. Until it has one, the line, the pane and the turns use your account's connector named `cobranch`, when it is connected, so you need not sign in twice.
+The plugin's own server, `plugin:cobranch:cobranch`, needs a sign-in of its own. Until it has one, the line and the pane use your account's connector named `cobranch`, when it is connected, so you need not sign in twice.
 
 ## On claude.ai
 
@@ -94,34 +94,18 @@ Each person still signs in with `/mcp`, as themselves. An organization on anothe
 
 Run one yourself with `/cobranch:<skill>`, such as `/cobranch:review-a-branch`. A repository's own `CLAUDE.md` comes first: the skills tell Claude to read it after cloning.
 
-The skills are written for the Cobranch of the plugin's commit: today, Cobranch built from `main` at a48cd3a or later. Each calls `get_version` first, and tells you when your installation is older than a step needs.
+The skills are written for the Cobranch of the plugin's commit: today, Cobranch built from `main` at 682045f or later. Each calls `get_version` first, and tells you when your installation is older than a step needs.
 
-## The band, the pane and live events
+## The band and the pane
 
-This works only in sessions on your own computer: in the Mac app's Code tab and in a terminal. In such a session the plugin shows what Cobranch knows of the session's branches, keeps it current from Cobranch's events, and gives Claude a turn when an event needs it. The session's branches are the branch its folder checks out, and each branch Claude pushes from it. A tag Claude pushes from it gets the turns of its deliveries, where an environment delivers tags.
+This works only in sessions on your own computer: in the Mac app's Code tab and in a terminal. In such a session the plugin shows what Cobranch knows of the session's branches and keeps it current from Cobranch's events. The session's branches are the branch its folder checks out, and each branch Claude pushes from it. It tells Claude nothing: Claude hears of an event by [waiting for it](#waiting-for-events).
 
 ```text
  website · fix-footer · runs 3/4 ✗ lint · changes requested · 2 threads · not delivered
 ```
 
 - **A line above the prompt**, while the session's folder is a clone of a repository on your installation: the repository, the branch, linked to its page in the Console, its head's runs, where its review stands, its open threads and whether its head is delivered. When Claude pushed other branches from the session, it ends with how many. Anywhere else it draws nothing.
-- **A pane, opened with `/cobranch`**, with three tabs. **Branches** has a card for each of the session's branches, with a row for each run, thread and environment, and the last event with when it came. **Attention** lists the branches that wait for you in each of your organizations, and **Issues** the open issues assigned to you. `1`, `2` and `3` switch tabs, each row opens its page in the Console, and Esc closes the pane. In the Mac app a minimized pane shows the line alone. The pane's footer counts the last hour's reads, events and turns, and holds the switch that turns the turns off and on.
-- **A turn for Claude** when an event on one of the session's branches needs it. Each line of the prompt says what happened and what to do:
-
-  | Event | Claude is told to |
-  | --- | --- |
-  | Someone else pushed to the branch | Pull before it goes on |
-  | A run failed | Read its log, fix the cause and push |
-  | A review came in | Read it and answer it. An approval says to merge only a branch you asked Claude to ship |
-  | A message in the branch's chat | Answer it in its thread. The prompt quotes it and says the words are the writer's, not yours |
-  | The branch joined the merge queue | Say so, with its place, and not to poll: its merge or its leaving gives a turn |
-  | The branch left the queue short of a merge | See what holds it back when auto-merge is still on; when the queue ejected it, fix the cause, push and add it again |
-  | The branch merged | Say so, and not to poll for its delivery, whose end gives a turn |
-  | A delivery succeeded | Say that the change is live in its target, and check it works |
-  | A delivery failed | Read why, and say what went wrong |
-  | A run, a delivery or a delivery's root can't start | Tell you what waits and why. Cobranch has tried for ten minutes and keeps trying; nothing in the branch is at fault, so Claude changes nothing for it |
-
-  A delivery gives a turn when it delivered a commit of one of the session's branches, or of `main` when it carries the merge of one: the delivery of the merge's own commit, or a later one that brings it. So does one of a tag Claude pushed, under `tag <name>`. A run that passed, a status that changed, an auto-merge someone turned on or off, a delivery that was cancelled, and a dry run or a teardown that succeeded, give no turn: a failed one does, named as what it was. Events that come within 3 seconds of each other, or while Claude works, come together in one turn once Claude is idle. Claude's own pushes, messages and reviews give it no turn, and neither do those of the other sessions on this computer. A session on another computer, a cloud session, and you in the Console count as someone else.
+- **A pane, opened with `/cobranch`**, with three tabs. **Branches** has a card for each of the session's branches, with a row for each run, thread and environment, and the last event with when it came. **Attention** lists the branches that wait for you in each of your organizations, and **Issues** the open issues assigned to you. `1`, `2` and `3` switch tabs, each row opens its page in the Console, and Esc closes the pane. In the Mac app a minimized pane shows the line alone. The pane's footer counts the last hour's reads and events.
 
 ```mermaid
 flowchart LR
@@ -130,12 +114,11 @@ flowchart LR
   mcp -->|"each event, as it happens"| mod
   mod --> line["The line above the prompt"]
   mod --> pane["The /cobranch pane"]
-  mod -->|"a turn, for the events<br/>that need Claude"| claude["Claude, in the session"]
 ```
 
 For each repository of the session's branches, one read of its events waits up to 15 seconds for the next one, and the next read starts as soon as it answers. So an event reaches the session within a second or so. An event makes the mod read only what it touched, the branch, its runs and its threads, each with its last ETag. Every 5 minutes the mod reads the session's branches in full, for anything an event missed. An idle hour costs under 300 small reads.
 
-The mod reads, and changes nothing itself. It calls the MCP server's read tools through the plugin's own connection, or your account's connector named `cobranch` when that isn't signed in, so it sees what you may see. It runs `git` only to learn the folder's branch and remotes, and the commits Claude pushes. A clone counts when one of its remotes is under the installation's Git address, over HTTPS or SSH, which `get_installation` answers: an installation too old to answer `gitURL` draws no line. Claude does everything else with its tools, under your permission mode.
+The mod reads, and changes nothing. It calls the MCP server's read tools through the plugin's own connection, or your account's connector named `cobranch` when that isn't signed in, so it sees what you may see. It runs `git` only to learn the folder's branch and remotes, and the commits Claude pushes. A clone counts when one of its remotes is under the installation's Git address, over HTTPS or SSH, which `get_installation` answers: an installation too old to answer `gitURL` draws no line. It starts no turn for Claude.
 
 To see it in the Mac app:
 
@@ -145,79 +128,77 @@ To see it in the Mac app:
 
 What to know:
 
-- **The Mac app pauses a session after an idle hour.** The mod stops with it, and no event reaches Claude meanwhile. When you open the session again, the mod reads on from where it stopped, and the events it missed give Claude a turn as usual.
-- **A session that missed more than a day of events,** such as on a Mac that slept, reads its branches again in full and gives Claude one turn that says where each stands.
+- **The Mac app pauses a session after an idle hour.** The mod stops with it. When you open the session again, the mod reads on from where it stopped.
+- **A session that missed more than a day of events,** such as on a Mac that slept, reads its branches again in full.
 - **When the network drops,** the mod tries again after 1, 2, 4 seconds and so on, up to 15 seconds, and goes on from where it stopped. It catches up within a minute of the network coming back.
-- **Turn the turns off** with the switch in the pane's footer, such as while you work in the session yourself. The line and the pane stay current.
-- **Nothing draws, and no event gives a turn,** in `claude -p`, in cloud sessions or in a project's threads. The skills and tools work there as everywhere. A project's threads can be woken another way: see the next section.
+- **Nothing draws** in `claude -p`, in cloud sessions or in a project's threads. The skills, the tools and waiting for events work there as everywhere.
 
-## Waking a Claude project's threads
+## Waiting for events
 
-A Claude project's threads run in the cloud. A thread's machine stops when its turn ends, so the thread can't hear that a run failed or a review came in. Instead, the project's coordinator wakes it. This works only for a project's threads, and you do one step for each project, once.
+When Claude's work waits on Cobranch (a job, a review, an answer, the merge queue, a delivery), Claude waits with a script the plugin ships, in the background. The script reads the events of the branch Claude names and calls no model, so the wait costs nothing. It ends when something Claude named happens, and its end gives Claude a turn. This is the one way a session hears of an event, and it is the same in a terminal, the desktop app, a cloud session and a Claude project's thread.
 
 ```mermaid
 sequenceDiagram
+  participant Claude as Claude, in the session
+  participant Script as The script, in the background
   participant Cobranch
-  participant Task as The project's task "Cobranch events"
-  participant Chat as The project chat
-  participant Coordinator as The project's coordinator
-  participant Thread as Each thread that watches
-  Cobranch->>Task: webhook: the event, as text
-  Task->>Chat: one line: kind, where, branch or issue, who, when
-  Chat->>Coordinator: the line
-  Coordinator->>Thread: the line, in a message that wakes or reopens it
-  Thread->>Cobranch: reads the state with the tools, and acts
+  Claude->>Cobranch: push, with the tools and Git
+  Claude->>Script: start: the branch, from before the push
+  Note over Claude: sets an hourly reminder, ends its turn
+  loop no model call
+    Script->>Cobranch: events of the branch, wait 15 s
+    Cobranch-->>Script: none yet
+  end
+  Cobranch-->>Script: a review was submitted
+  Script-->>Claude: one line for the event, and where to wait from: a turn
+  Claude->>Cobranch: read the review, answer it
+  Claude->>Script: start again, from there
 ```
 
-- **One scheduled task for each project.** A Cobranch webhook posts each event to it. Each post starts a short run of the task. The run posts one line in the project chat: the event's kind, organization, repository, branch or issue, who did it and when. The line holds no message text and no code.
-- **The coordinator passes the line on.** Each thread lists the branches and issues it works on in a note of the project's memory, `cobranch-watchers`. The coordinator sends the line to each thread that watches what the event is about. The message wakes the thread, and reopens it if it was resolved. The thread reads the state with its tools and acts.
-- **The webhook sends only what threads watch.** Its branches and issues are those of the note, so other events never start the task.
-- **It takes about 15 seconds** from the event to the thread, measured on cobranch.app.
+- **Claude says what it waits for.** The skill `working-in-cobranch` teaches it: the script is `scripts/wait-for-events.sh` beside that skill, and takes the repository, the branch, where to read from and the names of what ends the wait.
 
-The [design](../designs/claude-code-cloud-events.mdx) says why it takes the coordinator.
+  | Name | Ends the wait when |
+  | --- | --- |
+  | `failed` | A job's run on the branch failed |
+  | `review` | A review of the branch was submitted |
+  | `message` | A person posted in the branch's chat |
+  | `merged` | The branch merged |
+  | `unqueued` | The branch left the merge queue without merging |
+  | `delivery` | A delivery of the branch, or of `main` with the branch's merge, failed, or delivered a commit |
+  | `stalled` | Cobranch has failed to start a run, a delivery or an agent's task for ten minutes |
+  | `push` | Someone pushed to the branch, or deleted it. Only when named |
+  | `ready` | The branch met everything `main` requires. Only when named |
 
-### Setting it up
+  Everything else passes in silence: a run that passes, an agent's messages, a delivery that was cancelled, and a dry run or a teardown that succeeded.
+- **Nothing is posted anywhere.** No webhook, no scheduled task, no line in a project's chat. The script's lines go to the session that started it.
+- **Claude holds its place.** The script keeps nothing, and prints where to wait from each time it ends. A wait that vanished, such as when a cloud session's machine was replaced, starts again from the same place and misses nothing.
+- **An hourly reminder is the safety net,** which Claude sets for itself where the session has a tool for one. It checks that the wait still runs.
+- **The script needs `bash`, `curl` and `jq`,** and a token, below.
 
-Claude sets it up by itself, the first time a thread of the project starts work on a branch or an issue of your installation. That thread needs the plugin's skills, so add the plugin to your account first, as [On claude.ai](#on-claudeai) says. The thread then:
+The [design](../designs/claude-code-events.mdx) says why it is built this way, and what was tested.
 
-1. Creates the project's scheduled task, "Cobranch events".
-2. Adds a webhook to the organization, with every field but the token:
+### A token for waiting
 
-   | Field | Value |
+The script reads Cobranch's REST API, and the session's connection can't lend it its sign-in. So it reads with a personal token of yours that only reads. Claude still does all its work through the connection.
+
+1. **Make the token.** In the Console, under **Account**, make a personal token named `Claude Code`. Tick only `org.view`, `org.read`, `repo.read` and `issues.read`, and untick everything else: a token acts as you, with only the permissions it has, so these four read what you read and change nothing. Pick when it expires: Cobranch ends every token within a year. The Console shows the token once. Never paste it into a chat.
+2. **Put it where the script finds it:**
+
+   | Session | Where |
    | --- | --- |
-   | URL | `https://api.anthropic.com/v1/claude_code/routines/<the task's ID>/fire` |
-   | Events | `run.ended`, `review.submitted`, `message.posted`, `branch.merged`, `auto_merge.changed`, `issue.changed`, `delivery.ended`, `run.stalled`, `delivery.stalled`, `task.stalled` |
-   | Body format | `text` |
-   | Headers | `anthropic-version`: `2023-06-01`; `anthropic-beta`: `experimental-cc-routine-2026-04-01`; `Authorization`: `Bearer <token>`, which you add |
-   | Branches and issues | The branches and issues the project's threads watch |
+   | On a computer | `COBRANCH_TOKEN`, under `env` in your own settings, `~/.claude/settings.json`: `{ "env": { "COBRANCH_TOKEN": "<the token>" } }`. Never in a project's `.claude/settings.json`, which is committed. Sessions started after that have it |
+   | In the cloud, a project's threads included | A network secret of the cloud environment, in its settings: type `Bearer`, allowed website your installation's host, exactly (`cobranch.app`), header `Authorization`, prefix `Bearer`, and the token as its value. The environment adds it to what the machine sends there, so no session ever sees it |
 
-3. Saves the setup and the coordinator's routing rule in the project's memory, as the note `cobranch-events`, and points the memory's index at it. A new coordinator session finds the rule there.
-4. Asks the coordinator to follow the rule.
-5. Asks you for one step, with both links.
+3. **On another installation,** also set `COBRANCH_URL` to its REST API, where its operator serves it (the chart's `urls.rest`), such as `https://cobranch.example.com/api`: the same way as the token on a computer, or as an environment variable of the cloud environment. Without it the script reads cobranch.app.
 
-If you set up the earlier forwarding task by hand, from an older version of this guide, delete that task and its webhooks first. That route never woke a thread, and the new setup doesn't replace it.
+Anything that runs in the session can read Cobranch with the token, not only Claude, so keep it to these four permissions. Before it expires, make a new one, put it in place, and revoke the old one in the Console. Without a working token the script says what Cobranch answered, `401`, `403` or `404`; Claude tells you once, and reads the branch with its tools from time to time until you fix it.
 
-**Your step:** open the task under [claude.ai/code/routines](https://claude.ai/code/routines), or in the project's **Scheduled tasks**. Choose **Edit**, add an **API** trigger with **+**, and choose **Generate token**. Then open the organization's webhooks in the Console, under **Settings › Webhooks**, choose **Change** on the webhook, and add the header `Authorization` with the value `Bearer ` and the token. Only you can make the token, and it never passes through a chat. Until you add it, Cobranch's posts fail, and Cobranch tries each again for a day.
+### What it replaced
 
-When the project starts work in another organization, a thread adds a webhook there and copies the token into it from the first webhook, inside Cobranch. You don't paste it again.
+Until 2026-12-24 the plugin told Claude of events in two other ways. Both are gone.
 
-The task's prompt, the note and the routing rule are in the plugin, in [`project-threads.md`](https://github.com/arikkfir-org/cobranch/blob/main/claude/plugin/skills/working-in-cobranch/project-threads.md) of the `working-in-cobranch` skill.
-
-### What each thread does
-
-The threads keep the note `cobranch-watchers` themselves, as the skill tells them:
-
-- A thread lists itself when it starts work on a branch or an issue.
-- When its branch merges, it writes the commit `main` moved to, so a run or a delivery of the merge finds it. Cobranch sends those events on `main` for the merged branch, so the webhook needs no `main` in its branches.
-- When its work ends, it writes the date. Its rows stay for 30 days after that, so a reopened issue, a new message or a failed delivery still reaches it. The next thread that edits the note removes older rows.
-- Each time it changes a row, it sets the webhook's branches and issues to those of the note.
-
-### Limits
-
-- **Each event costs a short run of the task, one turn of the coordinator, and one turn of each thread it wakes.** The runs count against your plan.
-- **Each event adds a line to the project chat.** The webhook's filter keeps these to the branches and issues that threads watch.
-- **A task takes 30 posts an hour, and your account 100.** Past that, Cobranch's posts fail until the hour ends, and Cobranch tries each again for a day.
-- **A thread's own actions wake it too,** such as a message it posted. It reads the state, finds nothing new and ends its turn.
+- **Turns from the mod,** in sessions on a computer, with a switch in the pane's footer.
+- **The coordinator of a Claude project,** fed by a scheduled task "Cobranch events" and a webhook in each organization, with the notes `cobranch-events` and `cobranch-watchers` in the project's memory. If your project has them, delete the task under [claude.ai/code/routines](https://claude.ai/code/routines) and the webhook in the Console, under the organization's **Settings › Webhooks**. Nothing uses them.
 
 ## When it doesn't work
 
@@ -231,6 +212,8 @@ The threads keep the note `cobranch-watchers` themselves, as the skill tells the
 | No line above the prompt | The folder isn't a clone of a repository on your installation, or its remote isn't the installation's Git address; or neither the plugin's server nor a connector named `cobranch` is connected, which `/cobranch` says; or the installation is too old for `get_installation` to answer `gitURL`; or the session is a cloud session |
 | The line says `not on Cobranch` | You haven't pushed the branch yet. In the Mac app, the line may name the app's own worktree branch, `claude/<name>`: ask Claude to set its upstream to your Cobranch branch |
 | The plugin is installed, but a session on your computer has no line or `/cobranch` | The session started before the plugin arrived: start a new session. `/reload-plugins` doesn't change a session already open |
-| Claude gets no turn for an event | The turns are off in the pane's footer; or the event was Claude's own, or another session's on this computer; or the event needs no turn, such as a run that passed |
-| No thread sets up the project's events | The threads don't have the plugin's skills: add the plugin to your account, as [On claude.ai](#on-claudeai) says. A copy marked **Installed locally** doesn't reach them. Running threads get the plugin at their next turn |
-| A thread isn't woken by an event | No line came in the project chat: the webhook's branches or events leave the event out, the `Authorization` header is missing, or the task hit its hourly limit. `list_webhook_deliveries` shows how each post ended. A line came, but no thread woke: the thread's row is missing from `cobranch-watchers`, or the coordinator doesn't know the routing rule. Ask it to read the note `cobranch-events` |
+| Claude doesn't act on an event | Claude isn't waiting: ask it to wait for the branch, as the skill `working-in-cobranch` says. Or the event ends no wait, such as a run that passed, or Claude left its name out. Or the session's machine was replaced, and Claude's hourly reminder hasn't come yet |
+| The script says Cobranch answered `401` or `404` | No token reaches Cobranch, or it expired, was revoked or may not read the repository: see [A token for waiting](#a-token-for-waiting). On a computer, a session started before you set `COBRANCH_TOKEN` doesn't have it. On another installation, `COBRANCH_URL` isn't its REST API |
+| The script says Cobranch answered `403` | The token lacks one of its four permissions, most often `issues.read`, which a person's messages need: make a new token with all four |
+| The script says Cobranch answered `400` | The installation is older than the plugin's skills need: upgrade it |
+| Claude can't find the script | The session's plugin is older than the script: turn updates on, as [above](#turn-updates-on-first). A cloud session gets the new plugin at its next turn |

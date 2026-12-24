@@ -276,7 +276,7 @@ A webhook can watch only some branches and issues. Give it `branches`, by exact 
 
 A header can copy its value from another webhook instead of having one. Name the header and set `fromWebhookID` to a webhook whose header of the same name holds the value, such as one where a person entered a routine's token. Cobranch copies the value inside, and no answer shows it. The other webhook may be in any organization where you hold `webhooks.manage`.
 
-To wake the threads of a Claude project that work on a branch or an issue, rather than start a routine of its own, set up [Cobranch in Claude Code](claude-code.md#waking-a-claude-projects-threads).
+A Claude Code session needs no webhook to hear of a branch's events: it waits for them, as [Cobranch in Claude Code](claude-code.md#waiting-for-events) says.
 
 ## Subscribing to events
 
