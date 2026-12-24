@@ -158,7 +158,7 @@ flowchart LR
 
 - **One row, two names.** A relation is stored once. Each side shows it under its own name.
 - **Inside one organization.** Both issues belong to it. An issue never relates to itself.
-- **Duplicate and its relation go together.** Marking an issue a duplicate asks which issue it duplicates. Every place that sets a status asks the same way: the issue's page, a table cell, and a card dropped on a board's Duplicate column. Closing the question without an answer leaves the status as it was. The API refuses Duplicate without the issue it duplicates. A bulk change doesn't offer Duplicate. Removing the relation moves the issue to Backlog.
+- **Duplicate and its relation go together.** Marking an issue a duplicate asks which issue it duplicates. Every place that sets a status asks the same way: the issue's page, a table cell, and a card dropped on a board's Duplicate column. Closing the question without an answer leaves the status as it was. The API refuses Duplicate without the issue it duplicates. A bulk change doesn't offer Duplicate. Removing the relation moves the issue to Backlog. Moving the issue out of Duplicate by hand removes the relation.
 - **A duplicate points at the original.** An issue duplicates one issue. Pointing at an issue that is itself a duplicate is refused, and the refusal names the original. An issue that others duplicate can't become a duplicate itself. That refusal names the issues that duplicate it.
 - **Blocked changes no status.** It is a mark, a filter and a card property.
 - **"Fixed by" lists every branch,** whether the branch says `fixes` or `part-of`. Each row shows the branch's verb, its repository and how far it got.
@@ -555,7 +555,7 @@ flowchart LR
 
 - **Each slice ships on its own** and leaves `main` working. Slice 1 renames `state` and moves Done to Delivered in one step. It adds Merged, and leaves Duplicate out. Slice 2 adds Duplicate together with its relation, so Duplicate never exists without it.
 - **Until slice 4, a merge still finishes an issue.** Today a linked branch's merge moves its issue to Done. From slice 1 it moves it to Delivered, so nothing waits in Merged with nothing to deliver it. Slice 4 changes the merge to Merged, and adds the move to Delivered.
-- **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first.
+- **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first. Slices 1 and 2 start there too, for less: Merged, Delivered and Duplicate each get an icon and a tone in Figma before the Console draws them.
 - **One Linear project holds the slices,** one issue each, created now that this design is agreed.
 
 ## Later: an agent drives an issue
