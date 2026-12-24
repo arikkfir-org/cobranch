@@ -542,7 +542,7 @@ erDiagram
 - **A filter is input too.** The query takes it as a value. It is never part of the query's text. Its size and depth are capped.
 - **A status can lag a delivery.** If the transaction that records a delivery fails, the status stays Merged. The next delivery, or the hourly maintenance run, sets it right. Slice 4 adds that step to maintenance.
 - **A wrong key in a branch name moves the wrong issue.** The activity log names the branch. Unlinking it by hand keeps it unlinked. The issue then follows the branches it has left. If it has none left, its status stays where the branch moved it, and a person moves it back.
-- **A view that a viewer may not fully read shows less, not an error.** A filter never reveals an issue the viewer doesn't read, and counts leave them out.
+- **A view that a viewer may not fully read shows less, not an error.** A filter never reveals an issue the viewer doesn't read, and counts leave them out. A condition on branches or relations matches only the branches and issues the viewer reads. One that names a branch or an issue they don't read matches nothing.
 
 ## Slices
 
