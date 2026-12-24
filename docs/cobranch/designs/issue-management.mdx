@@ -437,7 +437,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 
 | Operation                             | REST                                                                 | MCP tool                                         |
 | ------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------ |
-| Read and change an issue              | `GET`, `PATCH /issues/{number}`: `status`, `estimate`, `statusOrigin` | `get_issue`, `update_issue`                      |
+| Read and change an issue              | `GET`, `PATCH /issues/{number}`: `status`, `estimate`                | `get_issue`, `update_issue`                      |
 | An issue's relations                  | `GET /issues/{number}/relations`                                     | `list_issue_relations`                           |
 | Add or remove a relation              | `PUT`, `DELETE /issues/{number}/relations/{kind}/{other}`            | `add_issue_relation`, `remove_issue_relation`    |
 | A branch's issues                     | `GET /repos/{repo}/branches/{branch}/issues`                         | `list_branch_issues`                             |
@@ -451,6 +451,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 - **A filter is data:** a JSON object of conditions. The Console, an agent and a script write the same filter.
 - **Events and webhooks.** `issue.changed` carries the status and what set it. `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
 - **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
+- **`statusOrigin` is read-only.** `GET` and the `issue.changed` event carry it. A `PATCH` that sends `status` sets it to `hand`. A `PATCH` that sends `statusOrigin` is refused.
 
 ## Data model
 
@@ -503,6 +504,7 @@ erDiagram
 - **The status is stored, not computed on read.** The transaction that changes a branch's stage also moves its issues. Lists filter and sort on a plain column.
 - **`status_origin` says who set the status last:** a person or the branches. It is what lets a restored branch reopen an issue its branches canceled, and not one a person canceled.
 - **The new tables carry the organization, row-level security and the audit trigger,** as every table of the organization's data does.
+- **Visitors read what joins issues they read.** A visitor reads a row of `issue_relations` only when they read both of its issues. `issue_views` and `issue_view_pins` are closed to visitors. A visitor gets the built-in views, and saves none.
 
 ## Decisions
 
@@ -548,6 +550,7 @@ flowchart LR
 ```
 
 - **Each slice ships on its own** and leaves `main` working. Slice 1 renames `state` and moves Done to Delivered in one step. It adds Merged, and leaves Duplicate out. Slice 2 adds Duplicate together with its relation, so Duplicate never exists without it.
+- **Until slice 4, a merge still finishes an issue.** Today a linked branch's merge moves its issue to Done. From slice 1 it moves it to Delivered, so nothing waits in Merged with nothing to deliver it. Slice 4 changes the merge to Merged, and adds the move to Delivered.
 - **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first.
 - **One Linear project holds the slices,** one issue each, created once this design is agreed.
 
