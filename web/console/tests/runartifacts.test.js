@@ -104,3 +104,19 @@ test("jobYAML writes the cloud a job signs in to", () => {
     assert.deepEqual(from < 0 ? [] : lines.slice(from, from + c.want.length), c.want, c.name + ": " + lines.join("\n"));
   }
 });
+
+test("jobYAML writes the queue a job waits its turn in, after its triggers", () => {
+  const job = { name: "apply/network", kind: "script", on: { push: {} }, permissions: ["repo.read"], checkout: true, script: "make" };
+  const cases = [
+    { name: "none", queue: undefined, want: [] },
+    { name: "a queue", queue: "terraform", want: ["  queue: terraform"] },
+    { name: "a name with a slash", queue: "infra/apply", want: ["  queue: infra/apply"] },
+  ];
+  for (const c of cases) {
+    const lines = jobYAML({ ...job, queue: c.queue });
+    const at = lines.findIndex((l) => l.startsWith("  queue:"));
+    assert.deepEqual(at < 0 ? [] : [lines[at]], c.want, c.name + ": " + lines.join("\n"));
+    const permissionsAt = lines.findIndex((l) => l.startsWith("  permissions:"));
+    if (at >= 0) assert.ok(lines.indexOf("  on:") < at && at < permissionsAt, c.name + ": " + lines.join("\n"));
+  }
+});

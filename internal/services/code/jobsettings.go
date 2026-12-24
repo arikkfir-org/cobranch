@@ -98,7 +98,7 @@ func parseJob(name string, node *yaml.Node) (jobs.Job, error) {
 	if isNull(node) {
 		return job, &SettingsError{Line: node.Line, Message: what + " needs on and one of pod, script, webhook or agent"}
 	}
-	if err := onlyKeys(node, what, "on", "pod", "script", "image", "webhook", "agent", "secrets", "permissions", "timeout", "checkout", "artifacts", "cloud"); err != nil {
+	if err := onlyKeys(node, what, "on", "pod", "script", "image", "webhook", "agent", "secrets", "permissions", "timeout", "checkout", "artifacts", "cloud", "queue"); err != nil {
 		return job, err
 	}
 	var err error
@@ -126,10 +126,24 @@ func parseJob(name string, node *yaml.Node) (jobs.Job, error) {
 			return job, &SettingsError{Line: n.Line, Message: "checkout must be true or false"}
 		}
 	}
+	if job.Queue, err = parseQueue(valueOf(node, "queue")); err != nil {
+		return job, err
+	}
 	if err := parseCloud(&job, valueOf(node, "cloud")); err != nil {
 		return job, err
 	}
 	return job, parseArtifacts(&job, valueOf(node, "artifacts"))
+}
+
+// parseQueue reads the queue a job's runs wait their turn in, named as a job is; none when node is absent or null.
+func parseQueue(node *yaml.Node) (string, error) {
+	if node == nil || isNull(node) {
+		return "", nil
+	}
+	if node.Kind != yaml.ScalarNode || node.Tag != "!!str" || ValidateAnnotationName(node.Value) != nil {
+		return "", &SettingsError{Line: node.Line, Message: "a queue's name must be 1 to 100 lowercase letters, digits, '-', '_', '.' and '/', starting with a letter or digit"}
+	}
+	return node.Value, nil
 }
 
 // parseWork reads the work a job does: exactly one of pod, script, with an optional image, webhook and agent. An

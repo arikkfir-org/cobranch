@@ -1440,6 +1440,8 @@ type Job struct {
 	Takes []*JobTakenArtifact `json:"takes"`
 	// The clouds a run finds itself signed in to, for a pod or a script; null for none.
 	Cloud *JobCloud `json:"cloud,omitempty"`
+	// The queue of the repository its runs wait their turn in, one run of the queue at a time; null for a job whose newer run supersedes its older.
+	Queue *string `json:"queue,omitempty"`
 }
 
 // A directory a job's run keeps as one archive, a run artifact.
