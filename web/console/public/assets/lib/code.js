@@ -9,7 +9,7 @@ import { icon } from "./icons.js";
 import { followingBranch } from "./listchange.js";
 import { readTagged } from "./live.js";
 import { pageRules, renderedFrame } from "./markdown.js";
-import { renderMDX } from "./mdx.js";
+import { renderMDX, sentence } from "./mdx.js";
 import { mentionMenu } from "./mentionmenu.js";
 import { popover } from "./menu.js";
 import { author, authorFace, authorParts, principal } from "./principal.js";
@@ -500,7 +500,7 @@ function mdxFile(path, at, ref, f, code, lines) {
   };
   const links = { blob: (p) => at.blob(ref, p), tree: (p) => at.tree(ref, p), raw: (p) => at.raw(f.commitSHA, p) };
   renderMDX(f.text, f.path, read, links).catch((err) => ({ error: String((err && err.message) || err) })).then((page) => {
-    const why = page.error === undefined ? null : (page.error || "it failed").replace(/^./, (c) => c.toUpperCase()) + ".";
+    const why = page.error === undefined ? null : sentence(page.error);
     preview.replaceChildren(why ? banner("danger", "This page can't be shown", why) : renderedFrame(page.html, mdxStyle() + page.style));
   });
   return renderedFile(preview, code, lines);

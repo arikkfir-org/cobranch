@@ -155,10 +155,11 @@ const idLists = ["id", "name", "for", "aria-labelledby", "aria-describedby", "ar
 // (internal/adapters/markdown element): its ids prefixed, and each reference to one (#id, url(#id)) with them; its
 // links and images pointed where the Console reads them; an element's other links, such as an SVG use's, kept only
 // to a part of the page; only disabled checkboxes of its inputs; and no mention, which a page can't make.
-function rewrite(el, path, links) {
+export function rewrite(el, path, links) {
   for (const name of idLists) if (el.hasAttribute(name)) el.setAttribute(name, prefixed(el.getAttribute(name)));
   for (const { name, value } of [...el.attributes]) {
-    if (value.includes("url(#")) el.setAttribute(name, value.replace(/url\((\s*['"]?)#(?!user-content-)/g, "url($1#" + idPrefix));
+    const named = value.replace(/url\((\s*['"]?)#(?!user-content-)/g, "url($1#" + idPrefix);
+    if (named !== value) el.setAttribute(name, named);
   }
   el.removeAttribute("srcset");
   el.classList.remove("mention");
@@ -194,6 +195,11 @@ async function documentOf(answer, path, links) {
   }
   return { html: body.innerHTML, style: answer.css.replaceAll("<", "\\3c ") };
 }
+
+// sentence is reason, why a page can't be shown, as a sentence: with a capital first, unless it starts with a file's
+// path, which keeps its own case, and a full stop last.
+export const sentence = (reason) =>
+  (reason || "it failed").replace(/^[a-z](?=[^\s,./]*(?:[\s,]|$))/, (c) => c.toUpperCase()).replace(/\.?$/, ".");
 
 // renderMDX renders source, the MDX page at path, and answers its document, { html, style }, for a document's frame,
 // or { error }, why it can't be shown. read answers the files the page imports (renderer), and links points the

@@ -89,7 +89,7 @@ The time a read of a file takes doesn't count against the 20 seconds.
 - **The browser renders the page.** MDX is JavaScript, and its components are too. Cobranch's servers are Go, and they run no one's code.
 - **The page's code runs in a worker, in a frame of its own.** The frame runs script and nothing else. It has no origin, so it holds no session, no cookie and no storage. Its Content Security Policy lets it load only the Console's files and the modules the worker makes, and call nowhere.
 - **The worker asks the Console for each file.** The Console reads it with the viewer's own session, from the page's repository at the page's commit. The viewer may read those files already, and so could the page's author.
-- **The page shows in the document's frame, which runs nothing.** The Console first cleans the HTML as strictly as a Markdown file's, with DOMPurify. Its links and images point where a Markdown file's do.
+- **The page shows in the document's frame, which runs nothing.** The Console first cleans the HTML with DOMPurify. That takes out scripts, event handlers, frames, forms and style elements. The Console also drops `srcset`, and every input but a checkbox, which it disables. It keeps `style` attributes and classes, because the design drawings need them. A Markdown file keeps neither, so an MDX page keeps more. That is safe, because the frame runs no script. Links and images point where a Markdown file's do.
 - **The API does not change.** It answers an `.mdx` file as text, as before. REST, GraphQL and agents read its source.
 
 <Sequence
@@ -122,7 +122,7 @@ The time a read of a file takes doesn't count against the 20 seconds.
 </Sequence>
 
 - **One renderer for each page.** The Console stops it at its first answer.
-- **Loaded only when needed.** A page with no `.mdx` file loads nothing new. An MDX page loads about 250 KB of compressed code, once. The browser keeps it.
+- **Loaded only when needed.** Every Console page loads two small new modules, about 7 KB compressed, because the shell loads every module of `lib/`. The renderer, its worker and about 250 KB of compressed code load only when an `.mdx` page opens, once. The browser keeps them.
 - **MDX, React and DOMPurify ship with the Console's image.** Their versions and checksums are pinned in the Console's lock file. esbuild bundles them into one copy of React for them all, and their licenses go beside them. Nothing is fetched from another host when a page renders.
 
 ## The Console beside Figma
@@ -148,7 +148,7 @@ The sidebars differ because the local installation has other data. The diagram d
 | D5 | The Console reads the files, from the page's repository at the page's commit                 | The frame reading them itself: it would need the network and the session. Other repositories: the viewer may not read them                                |
 | D6 | The Console's own components stand in for Starlight's                                        | Starlight's: they are Astro components, which only Astro builds                                                                                           |
 | D7 | Any other package shows only what it holds                                                   | Loading packages from a CDN: an installation must work with no outside host, and the page would run code from anywhere                                    |
-| D8 | The Console cleans the page's HTML, as strictly as a Markdown file's                         | Trusting the worker's HTML: the page's code wrote it                                                                                                      |
+| D8 | The Console cleans the page's HTML with DOMPurify                                            | Trusting the worker's HTML: the page's code wrote it                                                                                                      |
 | D9 | MDX, React and DOMPurify come in the Console's image, from its lock file                     | Committing their built files to the repository                                                                                                            |
 
 ## Security and failure modes

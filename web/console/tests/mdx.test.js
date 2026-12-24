@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { frontmatterTitle, importsOf, isFileSpecifier, kindOf, reasonOf, resolve, specifierPath, standIn, withImports } from "../public/assets/frames/mdx-modules.js";
-import { image, limits, link, renderer } from "../public/assets/lib/mdx.js";
+import { image, limits, link, renderer, rewrite, sentence } from "../public/assets/lib/mdx.js";
 
 // fakeTimers are timers a test fires by hand: fire(ms) runs the pending timeout that waits ms.
 function fakeTimers() {
@@ -190,6 +190,63 @@ test("image", async (t) => {
     { name: "nothing", src: " ", want: null },
   ];
   for (const c of cases) await t.test(c.name, () => assert.equal(image(c.src, "docs/page.mdx", links), c.want));
+});
+
+// element is an element of a page's HTML, as rewrite reads and changes it: its name and its attributes, and whether
+// it was removed.
+class element {
+  constructor(localName, attributes = {}) {
+    this.localName = localName;
+    this.attrs = new Map(Object.entries(attributes));
+    this.removed = false;
+    this.classList = { remove: (name) => this.attrs.has("class") && this.attrs.set("class", this.attrs.get("class").split(" ").filter((c) => c !== name).join(" ")) };
+  }
+  get attributes() { return [...this.attrs].map(([name, value]) => ({ name, value })); }
+  hasAttribute(name) { return this.attrs.has(name); }
+  getAttribute(name) { return this.attrs.get(name) ?? null; }
+  setAttribute(name, value) { this.attrs.set(name, value); }
+  removeAttribute(name) { this.attrs.delete(name); }
+  remove() { this.removed = true; }
+}
+
+test("rewrite", async (t) => {
+  const cases = [
+    { name: "a heading's id", tag: "h2", attrs: { id: "the-screen" }, want: { id: "user-content-the-screen" } },
+    { name: "an id already prefixed", tag: "h2", attrs: { id: "user-content-x" }, want: { id: "user-content-x" } },
+    { name: "a list of ids", tag: "svg", attrs: { "aria-labelledby": "title desc" }, want: { "aria-labelledby": "user-content-title user-content-desc" } },
+    { name: "a fill from a gradient", tag: "path", attrs: { fill: "url(#grad)" }, want: { fill: "url(#user-content-grad)" } },
+    { name: "a marker, quoted", tag: "path", attrs: { "marker-end": "url('#arrow')" }, want: { "marker-end": "url('#user-content-arrow')" } },
+    { name: "a link beside", tag: "a", attrs: { href: "./merge-queue.mdx" }, want: { href: "/acme/site/blob/main/docs/merge-queue.mdx" } },
+    { name: "a script link", tag: "a", attrs: { href: "javascript:alert(1)" }, want: {} },
+    { name: "an SVG use of a part of the page", tag: "use", attrs: { href: "#icon" }, want: { href: "#user-content-icon" } },
+    { name: "an SVG use of another file", tag: "use", attrs: { "xlink:href": "https://example.com/s.svg#a" }, want: {} },
+    { name: "an SVG image", tag: "image", attrs: { href: "./logo.png" }, want: { href: "https://api.test/raw?path=docs/logo.png" } },
+    { name: "an image beside, without its srcset", tag: "img", attrs: { src: "./logo.png", srcset: "big.png 2x" }, want: { src: "https://api.test/raw?path=docs/logo.png" } },
+    { name: "an image of another scheme", tag: "img", attrs: { src: "file:///etc/passwd" }, want: null },
+    { name: "a checkbox", tag: "input", attrs: { type: "checkbox" }, want: { type: "checkbox", disabled: "" } },
+    { name: "a text input", tag: "input", attrs: { type: "text" }, want: null },
+    { name: "a mention", tag: "span", attrs: { class: "tag mention" }, want: { class: "tag" } },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const el = new element(c.tag, c.attrs);
+      rewrite(el, "docs/page.mdx", links);
+      assert.deepEqual(el.removed ? null : Object.fromEntries(el.attrs), c.want);
+    });
+  }
+});
+
+test("sentence", async (t) => {
+  const cases = [
+    { name: "at a line", reason: "line 7: Expected a closing tag", want: "Line 7: Expected a closing tag." },
+    { name: "in an imported file", reason: "components/index.js, line 3: Unexpected token", want: "components/index.js, line 3: Unexpected token." },
+    { name: "in a file at the root", reason: "index.js, line 3: Unexpected token", want: "index.js, line 3: Unexpected token." },
+    { name: "a file that can't be read", reason: "docs/a.mdx can't be read: it is over 1 MiB", want: "docs/a.mdx can't be read: it is over 1 MiB." },
+    { name: "a word alone", reason: "timeout", want: "Timeout." },
+    { name: "already a sentence", reason: "It is too long.", want: "It is too long." },
+    { name: "nothing", reason: "", want: "It failed." },
+  ];
+  for (const c of cases) await t.test(c.name, () => assert.equal(sentence(c.reason), c.want));
 });
 
 test("renderer", async (t) => {
