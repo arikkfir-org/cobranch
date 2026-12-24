@@ -12276,11 +12276,11 @@ components:
       description: >-
         The time the read starts from, in place of a cursor, for a caller that acted before it read, or lost its
         cursor: it answers the events recorded since a minute before that time, and the cursor the next read starts
-        from. The minute covers a caller's clock that differs from Cobranch's, and an event whose transaction began
+        from. The minute covers a caller's clock within a minute of Cobranch's, and an event whose transaction began
         before the time and ended after it, which is dated when it began; so events from shortly before the time are
         among them, and a caller treats one it has already seen as a repeat. An event whose transaction ran for longer
-        than that across the time is missed: a caller that can afford to miss none takes a cursor before it acts, with
-        a read that names neither. A time further back than events are kept answers truncated, as an old cursor does.
+        than that across the time is missed, and so are the events before a time from a clock more than a minute
+        ahead: a caller that can afford to miss none takes a cursor before it acts, with a read that names neither. A time further back than events are kept answers truncated, as an old cursor does.
         400 event.since_with_cursor beside a cursor.
       schema:
         type: string
