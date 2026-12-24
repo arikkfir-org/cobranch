@@ -43,7 +43,7 @@ If your claude.ai account also has a Cobranch connector, Claude Code shows the i
 
 The Mac app's Code tab runs a session on your Mac, which takes the plugins of your claude.ai account. You need no terminal:
 
-1. Add the plugin to your account, as [On claude.ai](#on-claudeai) says, with **Sync automatically** on.
+1. Add the plugin to your account, as [On claude.ai](#on-claudeai) says, with **Sync automatically** on. After a change to the plugin, select **Check for updates** there too.
 2. Start a new session in the Code tab, on a folder that clones one of your installation's repositories.
 
 Typing `/plugin install …` in the app doesn't install anything: it opens **Settings › Plugins**. A plugin you add, update or remove reaches only the sessions you start after it. `/reload-plugins` doesn't change a session already open.
@@ -54,7 +54,7 @@ The plugin's own server, `plugin:cobranch:cobranch`, needs a sign-in of its own.
 
 The claude.ai website and the desktop app add plugins to your account, and sessions in the cloud, a Claude project's threads and scheduled tasks load them from it, with the account's connectors.
 
-1. **Customize > Plugins > Add > Add marketplace**, and enter `arikkfir-org/cobranch`. Turn on **Sync automatically** for it, so changes arrive by themselves.
+1. **Customize > Plugins > Add > Add marketplace**, and enter `arikkfir-org/cobranch`. Turn on **Sync automatically** for it. Don't count on it yet to bring the plugin's changes promptly: `arikkfir-org/cobranch` is a mirror of Cobranch's repository on cobranch.app, and claude.ai was seen to miss the mirror's pushes for hours. After a change to the plugin, select **Check for updates** in the marketplace's menu, under **Add > Manage marketplaces**.
 2. Add the plugin `cobranch` from it.
 3. Connect its connector: open the plugin, and under **Connectors** add the one it brings, or choose **Finish setup**. The dialog holds `https://cobranch.app/mcp`; add it, then Connect and allow it on Cobranch's consent page ([signing in](mcp-server.md#signing-in-as-you-with-oauth)).
 
@@ -206,7 +206,7 @@ Until 2026-12-24 the plugin told Claude of events in two other ways. Both are go
 | --- | --- |
 | No Cobranch tools in a session on a computer | The plugin's server isn't signed in: `/mcp`, then `plugin:cobranch:cobranch`. On another installation, add its server yourself, as [On a computer](#on-a-computer) says |
 | The skills never change | Updates are off for the marketplace: turn them on as [above](#turn-updates-on-first), or run `/plugin marketplace update cobranch` |
-| A new cloud session or thread has an older plugin | claude.ai didn't sync the marketplace by itself: **Customize > Plugins > Add > Manage marketplaces**, and **Check for updates** in the menu beside `cobranch`. claude.ai numbers each copy it syncs (`v21`), and the plugin's **Files** tab then shows a higher number |
+| A new cloud session or thread has an older plugin | claude.ai hasn't synced the marketplace yet, as [On claude.ai](#on-claudeai) says: **Customize > Plugins > Add > Manage marketplaces**, and **Check for updates** in the menu beside `cobranch`. claude.ai numbers each copy it syncs (`v21`), and the plugin's **Files** tab then shows a higher number |
 | A skill says the installation is older than it needs | The plugin follows Cobranch's newest code, and your installation runs an older version: upgrade it, or work with the tools it has |
 | No Cobranch tools in a cloud session or a project's thread | No Cobranch connector is connected on your claude.ai account: connect the plugin's, as [On claude.ai](#on-claudeai) says |
 | "You already have a connector with this URL" | A connector at `https://cobranch.app/mcp` is already on your account: remove it first, or cancel and keep it, as [On claude.ai](#on-claudeai) says |
@@ -217,4 +217,4 @@ Until 2026-12-24 the plugin told Claude of events in two other ways. Both are go
 | The script says Cobranch answered `401` or `404` | No token reaches Cobranch, or it expired, was revoked or may not read the repository: see [A token for waiting](#a-token-for-waiting). On a computer, a session started before you set `COBRANCH_TOKEN` doesn't have it. On another installation, `COBRANCH_URL` isn't its REST API |
 | The script says Cobranch answered `403` | The token lacks one of its four permissions, most often `issues.read`, which a person's messages need: make a new token with all four |
 | The script says Cobranch answered `400` | The installation is older than the plugin's skills need: upgrade it |
-| Claude can't find the script | The session's plugin is older than the script. On a computer, turn updates on, as [above](#turn-updates-on-first). For cloud sessions, turn on **Sync automatically** for the marketplace [on claude.ai](#on-claudeai), then start a new session or thread: a running one keeps the plugin it started with |
+| Claude can't find the script | The session's plugin is older than the script. On a computer, turn updates on, as [above](#turn-updates-on-first). For cloud sessions, select **Check for updates** for the marketplace [on claude.ai](#on-claudeai), then start a new session or thread: a running one keeps the plugin it started with |
