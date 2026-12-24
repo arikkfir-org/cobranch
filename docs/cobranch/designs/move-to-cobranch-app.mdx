@@ -1,0 +1,73 @@
+---
+title: "Plan: move Cobranch's repository to cobranch.app"
+description: "The plan that moved Cobranch's repository from GitHub to kfirs/cobranch on cobranch.app in one sitting, with the shortcuts it took."
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Done 2026-12-24" variant="success" /> · [ENG-619](https://linear.app/arikkfir/issue/ENG-619) · What it left: [the Cobranch repository](./repository.mdx)
+
+Nobody uses Cobranch yet, so the move is one sitting: push the repository to `kfirs/cobranch`, run there what Cobranch’s jobs can run today, and file the rest. cobranch.app may be down or stale while it happens.
+
+```mermaid
+flowchart LR
+  subgraph repo["kfirs/cobranch on cobranch.app"]
+    B["Jobs on a branch<br/>build, lint, tests,<br/>images, docs"] --> Q["Merge queue<br/>runs the jobs again"]
+    Q --> M["main<br/>every merge"]
+    M --> P["Publish<br/>a delivery copies the images<br/>a job pushes the chart"]
+  end
+  P --> R[("Artifact Registry<br/>three images and the chart")]
+  R --> A["cobranch.app<br/>installs the newest chart"]
+  A -->|"hosts the repository"| repo
+  repo -->|"every branch and tag"| G["GitHub mirror<br/>arikkfir-org/cobranch"]
+```
+
+After the move, cobranch.app builds and publishes the code it runs.
+
+## Steps
+
+```mermaid
+flowchart LR
+  S1["1 Grants<br/>kfirs/infra: Google<br/>trusts the new home"] --> S2["2 Push<br/>main, the tag,<br/>branches to keep"]
+  S2 --> S3["3 Jobs<br/>cobranch.yaml<br/>replaces Tekton"]
+  S3 --> S4["4 Mirror<br/>GitHub becomes<br/>read-only"]
+  S4 --> S5["5 Check<br/>cobranch.app runs<br/>the first merge"]
+```
+
+The move is five steps in one sitting. Later, in no hurry: links to GitHub, go get from cobranch.app, the old CI tenant, then tooling.
+
+1. **Grants.** One branch of `kfirs/infra`: the delivery from `main` writes registry `cobranch` and the docs layer; jobs read the Go cache; jobs `warm` and `chart` on `main` write the cache and push the chart.
+2. **Push.** Merge or drop GitHub’s open pull requests, then push everything to a public `kfirs/cobranch`.
+3. **Jobs.** One branch swaps `.octomaton.yaml` and `.tekton/` for `cobranch.yaml`, and updates the README, `CLAUDE.md` and the repository’s design.
+4. **Mirror.** Root `github` declares GitHub’s `cobranch` a mirror, and the mirror is added in the repository’s settings.
+5. **Check.** cobranch.app reports the short SHA of the first commit merged there.
+
+## Shortcuts taken
+
+Three parts move as they are, three take a shortcut, two are dropped for now.
+
+| Today, on GitHub               | On cobranch.app                                      | What happens to it           |
+|--------------------------------|------------------------------------------------------|------------------------------|
+| CI: build, lint, tests         | Jobs that run the same commands                      | Moves as it is               |
+| main: builds the images again  | Built once by a job, copied by the delivery          | Moves as it is               |
+| AI review by arikkfir-reviewer | kfirs-reviewer, which already takes the organization | Moves as it is               |
+| CI: chart installed on kind    | Lint only: jobs can't be privileged                  | Shortcut, with an issue filed |
+| main: pushes the chart         | A job pushes it, holding the registry's write access | Shortcut, with an issue filed |
+| warm: saves the Go caches      | A job, with the same bucket and scripts              | Shortcut, with an issue filed |
+| tag: publishes versions        | Nothing, until a pushed tag can publish one          | Dropped for now              |
+| Dependabot security updates    | None: it can't push to a mirror                      | Dropped for now              |
+
+| Shortcut                       | What it costs                                                                        | Issue to file                                                                              |
+|--------------------------------|--------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
+| Chart linted, not installed    | A chart that breaks on install shows up on cobranch.app                              | A job can test the chart on a cluster ([ENG-620](https://linear.app/arikkfir/issue/ENG-620)) |
+| A job pushes the chart         | A job on `main` can write the registry                                               | A delivery publishes a chart ([ENG-621](https://linear.app/arikkfir/issue/ENG-621))        |
+| Caches through today’s scripts | Scripts that sign in to a bucket                                                     | Jobs have a cache ([ENG-622](https://linear.app/arikkfir/issue/ENG-622))                   |
+| No versions                    | Nothing publishes `X.Y.Z`. Only `v0.0.1` was ever cut                                | A pushed tag publishes a version ([ENG-623](https://linear.app/arikkfir/issue/ENG-623))    |
+| No trial or rehearsal          | The first runs are the test. A broken cobranch.app is rolled back with Helm, by hand | None                                                                                       |
+
+## Unknowns the first runs answer
+
+- Whether a job’s pod can run PostgreSQL beside the tests and end when they do.
+- Whether kaniko builds image `cobranch` in reasonable time without `docker build`’s cache mounts. If not, the image is assembled from the binary that job build compiles.
+- How long a run takes, and how the one-at-a-time merge queue feels at that length.
+- Which pull requests are open on GitHub: this session can’t list them.
