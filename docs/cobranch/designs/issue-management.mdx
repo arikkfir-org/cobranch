@@ -108,14 +108,16 @@ flowchart LR
 flowchart TD
   backlog(["Backlog"]) --> todo(["Todo"])
   todo -->|"a branch<br/>is pushed"| prog(["In progress"])
-  prog -->|"every branch<br/>has a review"| rev(["In review"])
-  rev -->|"every branch<br/>is merged"| merged(["Merged"])
-  merged -->|"every branch<br/>is delivered"| delivered(["Delivered"])
+  prog -->|"every branch left<br/>has a review"| rev(["In review"])
+  rev -->|"every branch left<br/>is merged"| merged(["Merged"])
+  merged -->|"every branch left<br/>is delivered"| delivered(["Delivered"])
   prog -.->|"every branch is<br/>archived unmerged"| canceled(["Canceled"])
   todo -.->|"a person marks<br/>it a duplicate"| duplicate(["Duplicate"])
   classDef closed stroke-width:3px
   class delivered,canceled,duplicate closed
 ```
+
+"Every branch left" leaves out the branches archived unmerged. [Branches drive the status](#branches-drive-the-status) has the whole rule.
 
 The three statuses with a thick border close an issue. Solid arrows are the usual path. Dashed arrows are the two other ways an issue closes.
 
