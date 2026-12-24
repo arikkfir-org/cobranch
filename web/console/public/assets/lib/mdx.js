@@ -14,7 +14,8 @@ import { lengthReason, resolve } from "../frames/mdx-modules.js";
 const assets = new URL("../", import.meta.url);
 
 // limits bound what a page may take: readCount files it imports, importLength characters of them together,
-// htmlLength characters of HTML and stylesheets it renders to, which the Console's own thread cleans, and quietTimeoutMs of work between two words from the renderer.
+// htmlLength characters of HTML and stylesheets it renders to, which the Console's own thread cleans, and
+// quietTimeoutMs of work between two words from the renderer.
 // A renderer that doesn't say it is ready within loadTimeoutMs has failed to load, and a file that isn't read within
 // readTimeoutMs stops the page.
 export const limits = { readCount: 200, importLength: 10 << 20, htmlLength: 5 << 20, quietTimeoutMs: 20000, loadTimeoutMs: 30000, readTimeoutMs: 30000 };
@@ -208,9 +209,11 @@ async function documentOf(answer, path, links) {
 }
 
 // sentence is reason, why a page can't be shown, as a sentence: with a capital first, unless it starts with a file's
-// path, which keeps its own case, and a full stop last.
+// path, which keeps its own case, and a full stop last, unless it ends in one, a question mark or an exclamation
+// mark.
 export const sentence = (reason) =>
-  (reason || "it failed").replace(/^[a-z](?=[^\s,./]*(?:[\s,]|$))/, (c) => c.toUpperCase()).replace(/\.?$/, ".");
+  (String(reason || "").replace(/[\s:;,]+$/, "") || "it failed")
+    .replace(/^[a-z](?=[^\s,./]*(?:[\s,]|$))/, (c) => c.toUpperCase()).replace(/([^.?!])$/, "$1.");
 
 // renderMDX renders source, the MDX page at path, and answers its document, { html, style }, for a document's frame,
 // or { error }, why it can't be shown. read answers the files the page imports (renderer), and links points the

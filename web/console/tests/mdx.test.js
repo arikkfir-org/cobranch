@@ -261,6 +261,10 @@ test("sentence", async (t) => {
     { name: "a file that can't be read", reason: "docs/a.mdx can't be read: it is over 1 MiB", want: "docs/a.mdx can't be read: it is over 1 MiB." },
     { name: "a word alone", reason: "timeout", want: "Timeout." },
     { name: "already a sentence", reason: "It is too long.", want: "It is too long." },
+    { name: "a question", reason: "line 2: Did you mean Card?", want: "Line 2: Did you mean Card?" },
+    { name: "an exclamation", reason: "No!", want: "No!" },
+    { name: "a colon", reason: "it failed:", want: "It failed." },
+    { name: "a colon alone", reason: ":", want: "It failed." },
     { name: "nothing", reason: "", want: "It failed." },
   ];
   for (const c of cases) await t.test(c.name, () => assert.equal(sentence(c.reason), c.want));
