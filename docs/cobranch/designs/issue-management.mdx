@@ -108,7 +108,7 @@ flowchart LR
 flowchart TD
   backlog(["Backlog"]) --> todo(["Todo"])
   todo -->|"a branch<br/>is pushed"| prog(["In progress"])
-  prog -->|"every branch left<br/>has a review"| rev(["In review"])
+  prog -->|"every branch left has<br/>a review, or is merged"| rev(["In review"])
   rev -->|"every branch left is merged,<br/>and one of them fixes it"| merged(["Merged"])
   merged -->|"every branch left<br/>is delivered"| delivered(["Delivered"])
   prog -.->|"every branch is<br/>archived unmerged"| canceled(["Canceled"])
@@ -126,7 +126,7 @@ The three statuses with a thick border close an issue. Solid arrows are the usua
 | Backlog     | `backlog`     | Known, not planned                            | Open   | A person       |
 | Todo        | `todo`        | Planned, not started                          | Open   | A person       |
 | In progress | `in_progress` | A branch works on it                          | Open   | Its branches   |
-| In review   | `in_review`   | Every branch left has a review                | Open   | Its branches   |
+| In review   | `in_review`   | Every branch left has a review, or is merged  | Open   | Its branches   |
 | Merged      | `merged`      | Its work is in `main` and waits for delivery  | Open   | Its branches   |
 | Delivered   | `delivered`   | Its work runs where `main` is delivered       | Closed | Its branches   |
 | Canceled    | `canceled`    | It won't be done                              | Closed | Either         |
@@ -458,6 +458,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 | Views                                 | `GET`, `POST /issue-views`, `GET`, `PATCH`, `DELETE /issue-views/{id}` | `list_issue_views` and one tool per operation  |
 | Pin a view                            | `PUT`, `DELETE /issue-views/{id}/pin`                                | `pin_issue_view`, `unpin_issue_view`             |
 
+- **Two grouping levels are two values.** `groupBy=status,assignee` groups by status, and by assignee within it. `list_issues` and `list_issue_groups` take the same list.
 - **A filter is data:** a JSON object of conditions. The Console, an agent and a script write the same filter.
 - **Events and webhooks.** `issue.changed` carries the status and what set it. `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
 - **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/branches/{branch}/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
