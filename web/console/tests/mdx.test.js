@@ -288,7 +288,8 @@ test("renderer", async (t) => {
     const answer = renderer(r.start, request, (path, as) => new Promise((done) => { readDone = () => done({ text: path + " as " + as }); }), options, timers);
     r.receive({ ready: true });
     r.receive({ read: "docs/a.js", as: "text", readID: 1 });
-    assert.equal(timers.pendingCount(), 0);
+    assert.equal(timers.pendingCount(), 1, "only the read's own clock runs");
+    assert.throws(() => timers.fire(options.quietTimeoutMs));
     readDone();
     await settled();
     assert.deepEqual(r.posted[1], { readID: 1, text: "docs/a.js as text" });
@@ -315,14 +316,20 @@ test("renderer", async (t) => {
       for (let readID = 1; readID <= 3; readID++) r.receive({ read: "f" + readID + ".js", readID });
     }, want: "it imports more than 2 files" },
     { name: "a page that renders too much", act: (r) => { r.receive({ ready: true }); r.receive({ id: "page", html: "x".repeat(1 << 20), css: "y" }); }, want: "it renders to more than 1 MiB" },
+    { name: "a read that never ends", read: () => new Promise(() => {}), act: (r, timers) => {
+      r.receive({ ready: true });
+      r.receive({ read: "docs/a.js", readID: 1 });
+      timers.fire(options.readTimeoutMs);
+    }, want: "docs/a.js took too long to read" },
   ];
   for (const c of failures) {
     await t.test(c.name, async () => {
       const timers = fakeTimers(), r = fakeRenderer();
-      const answer = renderer(r.start, request, async () => ({ text: "" }), options, timers);
+      const answer = renderer(r.start, request, c.read ?? (async () => ({ text: "" })), options, timers);
       await c.act(r, timers);
       assert.deepEqual(await answer, { error: c.want });
       assert.equal(r.stopped, true);
+      assert.equal(timers.pendingCount(), 0, "no clock runs on");
       r.receive({ id: "page", html: "late" });
       assert.deepEqual(await answer, { error: c.want }, "a later word changes nothing");
     });

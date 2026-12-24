@@ -57,9 +57,10 @@ The Preview shows a danger Banner, "This page can't be shown", with the reason. 
 | The page's HTML and styles                    | 5 MiB       |
 | Time without a word from the renderer         | 20 seconds  |
 | Time for the renderer to load                 | 30 seconds  |
+| Time to read one imported file                | 30 seconds  |
 | An imported file                              | 1 MiB, text |
 
-The time a read of a file takes doesn't count against the 20 seconds.
+The time a read of a file takes doesn't count against the 20 seconds. Each read has its own 30 seconds instead, so a read that never ends still stops the page.
 
 ## How it is made
 
