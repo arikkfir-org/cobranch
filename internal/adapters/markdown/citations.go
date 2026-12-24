@@ -13,10 +13,11 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/repos"
 )
 
-// citationCandidate matches what may cite a branch in a text's words: #412, or acme/website#412 with its
-// organization's slug and its repository's (orgs.ParseSlug, repos.ParseSlug), which citations then checks.
+// citationCandidate matches what may cite a branch in a text's words: #412, or acme/website#412 with what looks like
+// an organization's slug and a repository's, which cited then checks.
 var citationCandidate = regexp.MustCompile(`(?:([a-z0-9-]+)/([a-z0-9][a-z0-9._-]*))?#([1-9][0-9]*)`)
 
 // citation is a possible citation of a branch in a text: the bytes it spans, the organization and the repository it
@@ -65,7 +66,7 @@ func (r *Renderer) cited(ctx context.Context, texts []*html.Node, doc code.Docum
 		for _, c := range citations(t.Data) {
 			name, ok := names[c.number]
 			if c.repo != "" {
-				name, ok = "", c.org == doc.Org
+				name, ok = "", c.org == doc.Org && repos.ValidateSlug(c.repo) == nil
 			}
 			if ok {
 				link := r.citationLink(doc, c, t.Data[c.start:c.end], name)
@@ -89,7 +90,7 @@ func (r *Renderer) citedNames(ctx context.Context, texts []*html.Node, doc code.
 	}
 	names := map[int32]string{}
 	if len(numbers) > 0 {
-		found, err := r.mentions.CitedBranches(ctx, doc.MentionOrgID, doc.Repo, numbers)
+		found, err := r.references.CitedBranches(ctx, doc.MentionOrgID, doc.Repo, numbers)
 		if err != nil {
 			return nil, fmt.Errorf("finding the branches %s cites: %w", doc.Path, err)
 		}

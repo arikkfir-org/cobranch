@@ -47,10 +47,10 @@ func newMentionsFixture(t *testing.T) *mentionsFixture {
 	return f
 }
 
-func TestMentionStoreMentionable(t *testing.T) {
+func TestReferenceStoreMentionable(t *testing.T) {
 	t.Parallel()
 	f := newMentionsFixture(t)
-	s := NewMentionStore(f.pool)
+	s := NewReferenceStore(f.pool)
 	everyone := []string{"dana", "eve", "fay", "scout", "lint", "bot", "nobody"}
 	tests := []struct {
 		name string
@@ -85,12 +85,12 @@ func TestMentionStoreMentionable(t *testing.T) {
 	}
 }
 
-// TestMentionStoreCitedBranches checks that a text's numbers find the branches of its own repository, live and
+// TestReferenceStoreCitedBranches checks that a text's numbers find the branches of its own repository, live and
 // archived, and that a visitor finds those of a public repository alone.
-func TestMentionStoreCitedBranches(t *testing.T) {
+func TestReferenceStoreCitedBranches(t *testing.T) {
 	t.Parallel()
 	f := newVisitorsFixture(t)
-	s := NewMentionStore(f.pool)
+	s := NewReferenceStore(f.pool)
 	numbers := map[string]int32{}
 	for name, repo := range map[string]uuid.UUID{"ledger": f.ledger, "vault": f.vault} {
 		f.exec(t, `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at, archived_at, archive_cause)

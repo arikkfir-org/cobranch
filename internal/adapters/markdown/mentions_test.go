@@ -14,7 +14,7 @@ import (
 	"cobranch.dev/internal/services/code"
 )
 
-// mentionable is a fake code.Mentions: the people and agents of org, by username, and every call it answered.
+// mentionable is a fake code.References: the people and agents of org, by username, and every call it answered.
 type mentionable struct {
 	org    uuid.UUID
 	held   map[string]code.Mention
@@ -86,7 +86,7 @@ func TestMentions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			m := &mentionable{org: mentionOrg, held: map[string]code.Mention{"dana": dana, "scout": scout}}
-			r := markdown.New(mustURL(t, "https://console.example.com/"), mustURL(t, "https://api.example.com")).WithMentions(m)
+			r := markdown.New(mustURL(t, "https://console.example.com/"), mustURL(t, "https://api.example.com")).WithReferences(m)
 			got, err := r.Render(t.Context(), []byte(tt.src), code.Document{Org: "acme", Path: "issues/ACME-1", MentionOrgID: mentionOrg})
 			if err != nil {
 				t.Fatal(err)
@@ -131,7 +131,7 @@ func TestMentionsNowhere(t *testing.T) {
 			m := &mentionable{org: mentionOrg, held: map[string]code.Mention{"dana": dana}, failed: tt.failed}
 			r := markdown.New(nil, nil)
 			if tt.withPort {
-				r = r.WithMentions(m)
+				r = r.WithReferences(m)
 			}
 			got, err := r.Render(t.Context(), []byte("Hi @dana\n"), tt.doc)
 			if (err != nil) != tt.wantErr {

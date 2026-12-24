@@ -20,7 +20,8 @@ import (
 // organization's, such as an issue's description, names no repository: its path is its Console page's under the
 // organization's, its relative links resolve beside that page, and it has no relative images. MentionOrgID is the
 // organization whose members and agents a text someone wrote in Cobranch (a message, a review, a description) names
-// by its @usernames; uuid.Nil for a file of a repository, or an artifact, which mention nobody
+// by its @usernames, and whose branches it cites by their numbers; uuid.Nil for a file of a repository, or an
+// artifact, which mention nobody and cite no branch
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mentions.mdx).
 type Document struct {
 	Org          string
@@ -47,9 +48,9 @@ type CitedBranch struct {
 	Name   string
 }
 
-// Mentions finds the people and agents texts mention and the branches they cite, which a Renderer asks while it renders one: an adapter
-// implements it over the database.
-type Mentions interface {
+// References finds what texts refer to, the people and agents they mention and the branches they cite, which a
+// Renderer asks while it renders one: an adapter implements it over the database.
+type References interface {
 	// Mentionable answers who of usernames, each lower case, are organization orgID's own: its members and its
 	// agents, an organization's or a repository's. A username nobody there holds is left out, whoever holds it
 	// elsewhere.

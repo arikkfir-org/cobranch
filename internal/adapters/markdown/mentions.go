@@ -26,11 +26,11 @@ var usernameShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 // maxUsernameLength is the longest a username is (auth.MaxUsernameLength).
 const maxUsernameLength = 39
 
-// WithMentions has r find, with m, the people and agents of its organization that a text someone wrote in Cobranch
+// WithReferences has r find, with m, the people and agents of its organization that a text someone wrote in Cobranch
 // mentions by their @usernames, and the branches it cites by their numbers (a document with a MentionOrgID), and
 // returns r.
-func (r *Renderer) WithMentions(m code.Mentions) *Renderer {
-	r.mentions = m
+func (r *Renderer) WithReferences(m code.References) *Renderer {
+	r.references = m
 	return r
 }
 
@@ -86,7 +86,7 @@ type reference struct {
 // sanitized, so no HTML of a writer's own makes a mention, nor looks like one. A document with no MentionOrgID, or a
 // Renderer without mentions, names nothing.
 func (r *Renderer) refer(ctx context.Context, sanitized string, doc code.Document) (string, error) {
-	if r.mentions == nil || doc.MentionOrgID == uuid.Nil || !strings.ContainsAny(sanitized, "@#") {
+	if r.references == nil || doc.MentionOrgID == uuid.Nil || !strings.ContainsAny(sanitized, "@#") {
 		return sanitized, nil
 	}
 	body := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
@@ -114,7 +114,7 @@ func (r *Renderer) refer(ctx context.Context, sanitized string, doc code.Documen
 	var out strings.Builder
 	for n := body.FirstChild; n != nil; n = n.NextSibling {
 		if err := html.Render(&out, n); err != nil {
-			return "", fmt.Errorf("writing the HTML of %s with its mentions: %w", doc.Path, err)
+			return "", fmt.Errorf("writing the HTML of %s with its links: %w", doc.Path, err)
 		}
 	}
 	return out.String(), nil
@@ -135,7 +135,7 @@ func (r *Renderer) mentioned(ctx context.Context, texts []*html.Node, doc code.D
 	if len(usernames) == 0 {
 		return nil
 	}
-	found, err := r.mentions.Mentionable(ctx, doc.MentionOrgID, usernames)
+	found, err := r.references.Mentionable(ctx, doc.MentionOrgID, usernames)
 	if err != nil {
 		return fmt.Errorf("finding who %s mentions: %w", doc.Path, err)
 	}

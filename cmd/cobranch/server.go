@@ -190,7 +190,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 		return services{}, nil, fmt.Errorf("configuring: %w", err)
 	}
 	quotas := limitsService(pool, cfg.Limits)
-	renderer := markdown.New(cfg.Console.URL, cfg.REST.URL).WithMentions(postgres.NewMentionStore(pool))
+	renderer := markdown.New(cfg.Console.URL, cfg.REST.URL).WithReferences(postgres.NewReferenceStore(pool))
 	idTokens := idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).WithIssuers(publicURL(cfg.REST))
 	administration.SetIDTokenKeys(idTokens)
 	administration.SetModelCatalog(modelCatalogService(cfg.ModelCatalogURL, pool))

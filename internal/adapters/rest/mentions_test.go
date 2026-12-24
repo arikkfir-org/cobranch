@@ -88,9 +88,14 @@ func TestCitationsThroughTheAPI(t *testing.T) {
 	t.Parallel()
 	s := newLeakStack(t)
 	thread, message := s.BranchThread(t, stacktest.Website, "feature")
-	s.Exec(t, `UPDATE chat_messages SET body = 'After #1, not #9999; see acme/website#1' WHERE id = $1`, message)
+	var number string
+	if err := s.Pool.QueryRow(t.Context(), `SELECT number::text FROM branches WHERE repo_id = $1 AND name = 'main'`, stacktest.Website).Scan(&number); err != nil {
+		t.Fatalf("reading main's number: %v", err)
+	}
+	s.Exec(t, `UPDATE chat_messages SET body = 'After #' || $2 || ', not #9999; see acme/website#' || $2 WHERE id = $1`, message, number)
 	path := websitePath + "/branches/feature/chat/threads/" + thread.String() + "/messages/" + message.String()
-	want := `After <a href="/acme/website/1" title="main">#1</a>, not #9999; see <a href="/acme/website/1">acme/website#1</a>`
+	want := `After <a href="/acme/website/` + number + `" title="main">#` + number + `</a>, not #9999; see <a href="/acme/website/` +
+		number + `">acme/website#` + number + `</a>`
 	for _, caller := range []string{"max", "anyone"} {
 		var m ChatMessage
 		decodeInto(t, s.call(caller, http.MethodGet, path), &m)

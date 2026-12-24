@@ -11,22 +11,22 @@ import (
 	"cobranch.dev/internal/services/code"
 )
 
-// MentionStore finds the people and agents of an organization that its texts mention by their @usernames, and the
-// branches they cite by their numbers (code.Mentions), for the Markdown renderer.
-type MentionStore struct {
+// ReferenceStore finds the people and agents of an organization that its texts mention by their @usernames, and the
+// branches they cite by their numbers (code.References), for the Markdown renderer.
+type ReferenceStore struct {
 	db *DB
 }
 
-// NewMentionStore returns the mentions' store on pool's database.
-func NewMentionStore(pool *pgxpool.Pool) *MentionStore {
-	return &MentionStore{db: newDB(pool)}
+// NewReferenceStore returns the references' store on pool's database.
+func NewReferenceStore(pool *pgxpool.Pool) *ReferenceStore {
+	return &ReferenceStore{db: newDB(pool)}
 }
 
-var _ code.Mentions = (*MentionStore)(nil)
+var _ code.References = (*ReferenceStore)(nil)
 
 // Mentionable answers who of usernames are organization orgID's members and agents, in the organization's scope: a
 // visitor's request reads them as a member's does, since what a visitor reads names them already.
-func (s *MentionStore) Mentionable(ctx context.Context, orgID uuid.UUID, usernames []string) ([]code.Mention, error) {
+func (s *ReferenceStore) Mentionable(ctx context.Context, orgID uuid.UUID, usernames []string) ([]code.Mention, error) {
 	rows, err := s.db.In(orgID).MentionablePrincipals(ctx, usernames, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("finding the mentioned of organization %s: %w", orgID, err)
@@ -40,7 +40,7 @@ func (s *MentionStore) Mentionable(ctx context.Context, orgID uuid.UUID, usernam
 
 // CitedBranches answers which of numbers are of a branch of organization orgID's repository of slug repo, live or
 // archived. A visitor finds those of a public repository alone.
-func (s *MentionStore) CitedBranches(ctx context.Context, orgID uuid.UUID, repo string, numbers []int32) ([]code.CitedBranch, error) {
+func (s *ReferenceStore) CitedBranches(ctx context.Context, orgID uuid.UUID, repo string, numbers []int32) ([]code.CitedBranch, error) {
 	rows, err := s.db.In(orgID).BranchesNumbered(ctx, orgID, repo, numbers)
 	if err != nil {
 		return nil, fmt.Errorf("finding the cited branches of repository %s of organization %s: %w", repo, orgID, err)

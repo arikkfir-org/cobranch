@@ -42,11 +42,11 @@ var dataImage = regexp.MustCompile(`^data:image/(png|jpeg|gif|webp);base64,`)
 // Cobranch then links the people and agents of its organization that its @usernames name, and the branches it cites by
 // their numbers.
 type Renderer struct {
-	console  string
-	rest     string
-	md       goldmark.Markdown
-	policy   *bluemonday.Policy
-	mentions code.Mentions
+	console    string
+	rest       string
+	md         goldmark.Markdown
+	policy     *bluemonday.Policy
+	references code.References
 }
 
 // New returns a Renderer whose links reach the Console at console and whose images reach the REST API at rest, each

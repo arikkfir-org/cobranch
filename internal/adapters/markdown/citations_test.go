@@ -13,7 +13,7 @@ import (
 	"cobranch.dev/internal/services/code"
 )
 
-// citable is a fake code.Mentions: Dana, and the names of repository website's branches by their numbers, with every
+// citable is a fake code.References: Dana, and the names of repository website's branches by their numbers, with every
 // call for them it answered.
 type citable struct {
 	branches map[int32]string
@@ -62,6 +62,7 @@ func TestCitations(t *testing.T) {
 		{name: "a number past any branch's", src: "#4120000000000", want: "<p>#4120000000000</p>"},
 		{name: "in code and in a link", src: "`#412` [#412](https://example.org)", want: `<p><code>#412</code> <a href="https://example.org" rel="nofollow">#412</a></p>`},
 		{name: "another repository's branch, which nobody looks up", src: "See acme/hand_book.js#9.", want: "See " + link("hand_book.js", "9", "", "acme/hand_book.js#9") + "."},
+		{name: "what no repository may be named", src: "acme/website.git#412 acme/settings#412", want: "<p>acme/website.git#412 acme/settings#412</p>"},
 		{name: "another organization's", src: "globex/website#412", want: "<p>globex/website#412</p>"},
 		{name: "a repository without its organization, and a longer path", src: "website#412 x/acme/website#412", want: "<p>website#412 x/acme/website#412</p>"},
 		{name: "outside a repository, a number alone", src: "#412", outside: true, want: "<p>#412</p>"},
@@ -71,7 +72,7 @@ func TestCitations(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			c := &citable{branches: map[int32]string{412: "fix-login", 7: "feature/push & pull"}}
-			r := markdown.New(mustURL(t, "https://console.example.com/"), nil).WithMentions(c)
+			r := markdown.New(mustURL(t, "https://console.example.com/"), nil).WithReferences(c)
 			doc := code.Document{Org: "acme", Repo: "website", Ref: "main", Commit: "c1", MentionOrgID: mentionOrg}
 			if tt.outside {
 				doc = code.Document{Org: "acme", Path: "issues/ACME-1", MentionOrgID: mentionOrg}
@@ -96,7 +97,7 @@ func TestCitations(t *testing.T) {
 func TestCitationsNowhere(t *testing.T) {
 	t.Parallel()
 	c := &citable{branches: map[int32]string{412: "fix-login"}, failed: errors.New("down")}
-	r := markdown.New(nil, nil).WithMentions(c)
+	r := markdown.New(nil, nil).WithReferences(c)
 	doc := code.Document{Org: "acme", Repo: "website", Ref: "main", Commit: "c1", Path: "README.md"}
 	if got, err := r.Render(t.Context(), []byte("See #412"), doc); err != nil || strings.TrimSpace(got) != "<p>See #412</p>" || len(c.asked) != 0 {
 		t.Errorf("Render(a file) = %s, %v, asked %v; want the text as written", got, err, c.asked)
