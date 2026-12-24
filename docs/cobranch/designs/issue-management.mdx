@@ -109,7 +109,7 @@ flowchart TD
   backlog(["Backlog"]) --> todo(["Todo"])
   todo -->|"a branch<br/>is pushed"| prog(["In progress"])
   prog -->|"every branch left<br/>has a review"| rev(["In review"])
-  rev -->|"every branch left<br/>is merged"| merged(["Merged"])
+  rev -->|"every branch left is merged,<br/>and one of them fixes it"| merged(["Merged"])
   merged -->|"every branch left<br/>is delivered"| delivered(["Delivered"])
   prog -.->|"every branch is<br/>archived unmerged"| canceled(["Canceled"])
   todo -.->|"a person marks<br/>it a duplicate"| duplicate(["Duplicate"])
@@ -117,7 +117,7 @@ flowchart TD
   class delivered,canceled,duplicate closed
 ```
 
-"Every branch left" leaves out the branches archived unmerged. [Branches drive the status](#branches-drive-the-status) has the whole rule.
+The diagram draws the usual path only. "Every branch left" leaves out the branches archived unmerged. A branch moves an issue from Backlog as it does from Todo. Branches cancel an issue from In review too. A person marks an issue a duplicate from any status. [Branches drive the status](#branches-drive-the-status) has the whole rule.
 
 The three statuses with a thick border close an issue. Solid arrows are the usual path. Dashed arrows are the two other ways an issue closes.
 
