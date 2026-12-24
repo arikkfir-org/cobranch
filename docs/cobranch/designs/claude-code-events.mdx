@@ -1,0 +1,144 @@
+---
+title: Cobranch events in Claude Code sessions
+description: A session waits for the events it names with one script, which the plugin ships.
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow, Sequence } from './components/index.js';
+
+<Badge text="Agreed 2026-12-24" variant="success" /> · [ENG-627](https://linear.app/arikkfir/issue/ENG-627), [ENG-630](https://linear.app/arikkfir/issue/ENG-630) · Linear project [Cobranch events in every Claude Code session](https://linear.app/arikkfir/project/1f96ac7a-1d3a-422f-b80c-91824e9e58dd) · One way in every session · The session says what it waits for · No model call while it waits · Nothing in the chat · Replaces the coordinator route of 2026-12-19 and the mod's turns
+
+A session that waits on Cobranch runs one script in the background. The script reads the events of the branch the session names, and ends when one of the events it named happens. Its end gives the session a turn. The session handles the event and starts the script again. That is the whole mechanism, and it is the same in a terminal, the desktop app, a cloud session and a thread of a Claude project.
+
+## How a session waits
+
+<Sequence
+  id="fig-wait"
+  title="A session waits for its branch with a script, and wakes when the script ends"
+  label="The session notes the time, pushes its branch, and starts the plugin’s script in the background, from that time. It sets itself a reminder for an hour later and ends its turn. The script reads cobranch.app’s events of that branch, holding each read for up to 15 seconds, and calls no model. A reviewer submits a review. The next read answers the event. The script prints one line for it and where to wait from, and ends. Its end gives the session a turn. The session reads the review with its tools, answers it, and starts the script again from the place the script printed."
+  number
+  actors={[
+      { id: 'se', name: 'Session', tone: 'accent' },
+      { id: 'sc', name: 'Script, in the background' },
+      { id: 'cb', name: 'cobranch.app' },
+      { id: 'who', name: 'A reviewer' },
+    ]}
+  steps={[
+      { note: 'Notes the time, then pushes', over: ['se'] },
+      { from: 'se', to: 'sc', text: 'start: the branch, from that time', wrap: 170 },
+      { note: 'Sets an hourly reminder, ends its turn', over: ['se'] },
+      { frame: 'loop', label: 'no model call' },
+      { from: 'sc', to: 'cb', text: 'events of the branch after my place, wait 15 s', wrap: 180 },
+      { from: 'cb', to: 'sc', text: 'none, and the next place', reply: true, wrap: 170 },
+      { end: true },
+      { from: 'who', to: 'cb', text: 'submit a review' },
+      { from: 'cb', to: 'sc', text: 'the review’s event', reply: true, tone: 'success', wrap: 170 },
+      { from: 'sc', to: 'se', text: 'prints the event and its place, and ends: a turn', tone: 'success', wrap: 190 },
+      { from: 'se', to: 'cb', text: 'read the review with the tools, answer it', wrap: 170 },
+      { from: 'se', to: 'sc', text: 'start again, from that place', wrap: 170 },
+    ]}
+>
+  The script keeps nothing. The session holds its place, so a script that vanished starts again from the same place and misses nothing.
+</Sequence>
+
+## What it had to do
+
+The owner set six requirements on 2026-12-24, after two designs failed them.
+
+| Requirement                                                          | How                                                                                                                                                  |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A session defines what it listens to, and nobody else does           | The session starts the script with a repository, a branch and the names of what ends the wait. Nothing infers them                                    |
+| An idle session, and one whose machine was taken away, still wake    | A background command's end gives the session a turn. The session's own hourly reminder wakes it when its machine, and the script with it, are gone    |
+| A session changes what it listens to as it goes                      | Each wait is one command: the next names other events, or another branch                                                                             |
+| No chat noise                                                        | Nothing posts anywhere. The script's output goes to the session that started it                                                                      |
+| Cheap: a turn for what the session asked for, and for nothing else   | The script calls no model. Cobranch filters by branch and kind, the script by how a run or a delivery ended and by who acted                          |
+| Robust: events, with polling only as a rare safety net               | The script follows Cobranch's event feed from a place the session holds. The reminder is hourly                                                      |
+
+## The parts
+
+<Flow
+  id="fig-parts"
+  title="Cobranch keeps the events, the plugin ships the script, the session holds its place"
+  label="cobranch.app keeps one feed of events for a day, and answers the events of one branch after a place or a time. The plugin’s skill working-in-cobranch ships the script wait-for-events.sh and says how to wait. The session runs the script in the background, holds the place to wait from, and sets its own hourly reminder. A personal token that only reads lets the script read."
+  nodes={[
+      { id: 'feed', x: 16, y: 40, w: 176, h: 84, title: 'Event feed', lines: ['one day of events,', 'read after a place or a time'] },
+      { id: 'script', x: 208, y: 40, w: 176, h: 84, title: 'Script', lines: ['in the plugin’s skill;', 'bash, curl and jq'], tone: 'accent' },
+      { id: 'session', x: 400, y: 40, w: 168, h: 84, title: 'Session', lines: ['holds its place,', 'sets its reminder'] },
+      { id: 'token', x: 584, y: 40, w: 160, h: 84, title: 'Token', lines: ['the person’s,', 'reads only'] },
+    ]}
+  edges={[
+      { from: 'script', to: 'feed' },
+      { from: 'session', to: 'script' },
+      { from: 'token', to: 'script' },
+    ]}
+>
+  Cobranch holds no subscription and knows no client: a wait is a read.
+</Flow>
+
+- **The feed is Cobranch's own.** One table of events, kept for a day, read after a cursor or from a time, filtered by kind and branch, held for up to 15 seconds ([Events](./mcp-server.mdx#events)). A read from a time is what lets a session act first and wait second: it notes the time, pushes, then reads from that time, and misses nothing in between. Cobranch keeps no subscription, so there is nothing to create, expire or clean up when a session ends.
+- **The script is `wait-for-events.sh`,** in the skill `working-in-cobranch`. It takes `<org>/<repo>`, a branch, `--from` a time or a place, `--on` the names of what ends the wait, and `--skip` the session's own messages, reviews and commits. It prints one line for each event, oldest first, then where to wait from, and ends. Whatever ends it (an event, the tool's timeout, a refusal), it prints that last line.
+- **Names, not kinds.** `failed`, `review`, `message`, `merged`, `unqueued`, `delivery` and `stalled` end a wait unless the session names fewer; `push` and `ready` when it names them. A run that passes, an agent's messages, a cancelled delivery and a dry run pass in silence. The skill's table says what to do after each.
+- **The session holds its place.** The script writes no file. The place it was started from stays good until it prints another, so the session starts a lost wait again from what it already has.
+- **The reminder is the session's own,** hourly, where the session has a tool for one. It checks that the wait still runs. It is the only polling here, and it reads nothing from Cobranch while the wait runs.
+- **The plugin's mod starts no turn.** It still draws the band and the pane in a local session, from the same feed ([Live in Claude Code](./claude-code-live.mdx)). Until 2026-12-24 it also gave Claude a turn for an event, in local sessions only, for the branches it saw Claude push. Two ways to hear one event meant two turns for it, and a session that didn't choose what it heard.
+
+## The token
+
+The script reads Cobranch's REST API, which the session's connection can't lend it: a connector's tools are calls only the model makes. So the script carries a personal token of the session's person, which only reads.
+
+| Session            | Where the token is                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| In the cloud       | A network secret of the cloud environment: its proxy adds the token to requests for the installation's host  |
+| On a computer      | `COBRANCH_TOKEN`, in the `env` of Claude Code's settings (the owner's pick, 2026-12-24)                      |
+
+- **It only reads:** `org.view`, `org.read`, `repo.read` and `issues.read`, and nothing else. Claude still does all its work through the connection, as the person.
+- **Never in the chat, a command line or a repository.** The person makes it in the Console and puts it in place themselves. The script hands it to `curl` through a file descriptor, never as an argument.
+- **Anything that runs in the session can read Cobranch with it,** not only Claude: a build script, or a command that injected text gets the model to run. That is the cost of waiting without the model, and why the token reads only and expires.
+- **Without it the script answers `401` or `404`** and says so. The session tells its person once, and reads the branch with its tools when its reminder comes.
+
+## When it fails
+
+| What happens                                           | What the session sees                                    | What it does                                                        |
+| ------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------- |
+| The tool's timeout stops the script, after two hours   | `Stopped before any event it waits for.`, and the place  | Starts it again from that place                                     |
+| The machine restarts or is replaced                    | Nothing: the script is gone                              | Its reminder wakes it within the hour; it starts the wait again      |
+| The place is more than a day old                       | `Events were cut short`, and a new place                 | Reads the branch with the tools, then waits from the new place      |
+| Cobranch or the network is down                        | `Gave up after 20 reads in a row failed`, after 5 minutes | Starts it again when its reminder comes                             |
+| The session's own message or review comes back         | A line for it                                            | Stops the wait before it posts, then starts it again with the ID in `--skip`. The script reads as the person, so it can't tell |
+
+## What was tested
+
+On cobranch.app and a project's thread, 2026-12-24.
+
+| Claim                                                                                       | Result                                                    |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| A background script that ends wakes a session that sat idle for 60 minutes                   | Yes, within 5 seconds                                     |
+| A session's reminder wakes it after its machine is gone                                     | Yes, about 2.5 minutes late                               |
+| A machine outlives a long wait                                                              | No: the platform replaced one 8 hours after it started, and woke nobody. Hence the reminder |
+| The script prints its place when the tool's timeout stops it                                | Yes                                                       |
+| The script ends on a review, and skips the session's own messages by ID                     | Yes, on this design's own branches                        |
+| A plugin update reaches a running cloud session, with the script beside its skill           | Not yet tested: after the plugin's slice merges           |
+
+## Decisions
+
+| Decision                                                             | Why                                                                                                               | Rejected                                                                                                                                                                                                    |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One way to wait, in every kind of session                            | Two mechanisms gave two turns for one event, and two sets of instructions that disagreed                          | The mod's turns in local sessions beside a script in cloud ones                                                                                                                                             |
+| The session names what it waits for                                  | Only the session knows what its work waits on                                                                     | The mod inferring it from the session's git commands                                                                                                                                                        |
+| The script's end wakes the session                                   | Tested, and it needs nothing outside the session                                                                  | The coordinator route of 2026-12-19: a webhook fired a scheduled task that posted each event in the project chat for the coordinator to pass on. It filled the chat and took a token pasted once per project |
+| Cobranch keeps a feed, and no subscriptions                          | A client that holds its place needs no state on the server, and nothing is left behind when it stops              | A subscription per client, with an expiry; a stream per kind of event                                                                                                                                       |
+| The script ships in the plugin                                       | It updates with the skills that describe it                                                                       | A copy in each organization's own setup; a script that fetches its own updates                                                                                                                              |
+| The hourly reminder stays                                            | Nothing tells a session that its machine was replaced                                                             | Trusting the script to outlive the wait                                                                                                                                                                     |
+
+## Rollout
+
+1. [ENG-627](https://linear.app/arikkfir/issue/ENG-627): a read of the feed starts from a time.
+2. [ENG-630](https://linear.app/arikkfir/issue/ENG-630): the script and the skills' one way to wait; the mod's turns and their switch removed, and with them the skill's `project-threads.md`, which set up the coordinator route.
+
+A project set up for the coordinator route may still have a scheduled task "Cobranch events" and a webhook in each organization. Neither does anything for this: the person deletes the task on claude.ai and the webhook in the Console.
+
+## Open questions
+
+- **The feed's only guardrail is age.** A cap on its size, with a way to tell a reader it was cut, is [ENG-631](https://linear.app/arikkfir/issue/ENG-631).
+- **An event doesn't say which of a person's sessions caused it,** so a session names its own messages and reviews for the script to skip. An event that named the credential or the client that acted would let Cobranch leave them out.
+- **The band and the pane don't draw in cloud sessions.** When Claude Code draws mods there, the mod needs no change.

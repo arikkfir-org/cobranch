@@ -65,14 +65,10 @@ export function pane(ui, view, tab, onTab, placement) {
   return ui.Box({ flexDirection: 'column', children: [tabs, ui.Text({ children: [' '] }), ...body(ui, view, tab), ui.Text({ children: [' '] }), ...footer(ui, view)] })
 }
 
-// footer is what the mod did in the last hour, which the test reads, and the switch that stops its turns.
+// footer is what the mod did in the last hour, which the test reads.
 function footer(ui, view) {
   const c = view.counts
-  const turns = c.turns + (c.turns === 1 ? ' turn' : ' turns')
-  return [
-    ui.Text({ dimColor: true, wrap: 'truncate-end', children: [`This hour: ${c.waits} event reads, ${c.reads} other reads, ${c.events} events, ${turns}`] }),
-    ui.Button({ key: 'mute', label: view.muted ? 'Turns are off. Press m to turn them on' : 'Turns are on. Press m to turn them off', hotkey: 'm', plain: true, onPress: view.onMute }),
-  ]
+  return [ui.Text({ dimColor: true, wrap: 'truncate-end', children: [`This hour: ${c.waits} event reads, ${c.reads} other reads, ${c.events} events`] })]
 }
 
 // body is what the open tab shows, or why there is nothing to show.

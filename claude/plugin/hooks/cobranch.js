@@ -1,21 +1,19 @@
 // Cobranch's mod: a band above the prompt with the session's branches, and a pane, opened with /cobranch, with each of
 // them in full, the branches that wait for the person and their open issues. It follows the events of each repository
-// the session's branches are in, through one read that waits for the next event, and gives Claude a turn for the
-// events that need it. A full read every 5 minutes is its safety net.
+// the session's branches are in, through one read that waits for the next event, to keep both current. A full read
+// every 5 minutes is its safety net. It tells Claude nothing and starts no turn: a session waits for events with the
+// script of the skill working-in-cobranch, the same way in every session.
 //
-// The session's branches are the branch checked out in the session's folder, and each branch the session pushed. A tag
-// the session pushed gets the turns of its deliveries, as an environment of tags delivers it.
-// It reads Cobranch through the session's own connection to the plugin's server, with read tools only, and acts only
-// by starting turns: Claude does everything else with its tools. In a session on Anthropic's hosted servers, a cloud
-// session, it follows no events and starts no turns.
+// The session's branches are the branch checked out in the session's folder, and each branch the session pushed.
+// It reads Cobranch through the session's own connection to the plugin's server, with read tools only, and changes
+// nothing. In a session on Anthropic's hosted servers, a cloud session, where nothing draws, it follows no events.
 //
 // What it may call is held to a list by internal/adapters/mcpserver/mod_test.go: $.mcp.connect and $.mcp.call (read
 // tools only, each named as a string), $.process.run (git only), $.session.cwd, $.session.id, $.session.info and
-// $.session.surfaces, $.clock.every, $.clock.after and $.clock.now, $.command.register, $.prompt.submit, $.ui and
-// $.store.
+// $.session.surfaces, $.clock.every, $.clock.after and $.clock.now, $.command.register, $.ui and $.store.
 
 import { bandLine, pane } from './draw.js'
-import { Counter, KINDS, WAIT_SECONDS, backoffMs, carriesMerge, catchUpText, deliveryTag, eventBranches, eventText, isPush, messageLine, ownPush, pushedTags, promptText, reviewComment, turnFor, uuidsIn } from './live.js'
+import { Counter, KINDS, WAIT_SECONDS, backoffMs, eventBranches, eventText, isPush, ownPush } from './live.js'
 import { answerOf, cloneOf, latestRuns, openThreads, withETag } from './summary.js'
 
 // PANE is the pane's ID, and the command that opens it.
@@ -35,28 +33,21 @@ const READ_TIMEOUT_MS = WAIT_SECONDS * 1000 + 15_000
 // SESSION_KEY starts the store's key of each session's record: the record of this session is SESSION_KEY and its ID.
 const SESSION_KEY = 'session:'
 
-// OWN_KEPT is how many of its own commits, and of the IDs of what it posted, a session keeps in its record.
+// OWN_KEPT is how many of its own commits a session keeps in its record.
 const OWN_KEPT = 200
 
 // RECORD_KEPT_MS is how long the store keeps the record of a session that saved nothing since: 30 days.
 const RECORD_KEPT_MS = 30 * 24 * 3_600_000
 
-// BURST_MS is how long the mod gathers events before it gives Claude one turn for all of them.
-const BURST_MS = 3_000
-
 // SERVERS are the names the plugin's server may go by, in the order tried: its key in the plugin's .mcp.json, then
 // the account connector the Claude apps show it as.
 const SERVERS = ['cobranch', 'claude.ai cobranch']
-
-// STOPPED and DROPPED are what a refused or dropped prompt says, which the mod submits again after the next turn.
-const STOPPED = 'the session was stopped and nobody has sent input since'
-const DROPPED = 'was removed from the queue before it ran'
 
 // state is what the mod last read, which its drawings show.
 const state = {
   // starting is the mod's start once it began: see start.
   starting: null,
-  // live is whether the mod follows events and gives Claude turns: not in a session on Anthropic's hosted servers.
+  // live is whether the mod follows events: not in a session on Anthropic's hosted servers.
   live: false,
   server: null,
   // lastServer is the server the mod last connected, which it calls again when no server answers connected.
@@ -70,20 +61,11 @@ const state = {
   branches: new Map(),
   // pushed are the branches the session pushed, { org, repo, branch }, kept in the store.
   pushed: [],
-  // tags are the tags the session pushed, { org, repo, tag }, kept in the store.
-  tags: [],
   // follows holds the event reads, one per repository by org/repo.
   follows: new Map(),
-  // own are the commits the session's clone held when Claude pushed, and the IDs of what Claude posted.
-  own: { ownSHAs: new Set(), ownIDs: new Set() },
-  burst: [],
-  burstTimer: null,
-  // working is whether Claude is in a turn, or one the mod submitted is about to start; waiting are the events that
-  // wait for that turn to end.
-  working: false,
-  waiting: [],
-  pendingText: null,
-  muted: false,
+  // ownSHAs are the commits the session's clone held when Claude pushed: a push of one puts its branch among the
+  // session's.
+  ownSHAs: new Set(),
   counter: new Counter(),
   work: blankWork(),
   tab: 'branch',
@@ -157,9 +139,8 @@ export function register(on) {
     return pane($.ui.resolve(e), await view($), state.tab, onTab, e.props.placement)
   })
 
-  // Claude's own pushes: the commits its clone holds when it pushes, so their events give it no turn.
-  // They are saved at once, for the other sessions on this machine, which see the push's event soon after.
-  // Any other git command may move the branch the folder checks out, or its upstream: the mod looks at it after.
+  // Claude's own pushes: the commits its clone holds when it pushes, so that the push's event puts its branch among
+  // the session's. Any other git command may move the branch the folder checks out, or its upstream: the mod looks at it after.
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     if (!isPush(e.command)) {
       const result = await next(e)
@@ -175,26 +156,8 @@ export function register(on) {
     return result
   })
 
-  // Claude's own messages and reviews: what it posted, so their events give it no turn.
-  on('tool.call', { tool: /__(post_branch_message|start_branch_thread|submit_review)$/ }, async ($, e, next) => {
-    if (typeof e.id === 'string') state.own.ownIDs.add(e.id)
-    const result = await next(e)
-    for (const id of uuidsIn(result)) state.own.ownIDs.add(id)
-    await save($)
-    return result
-  })
-
-  on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) state.working = true
-    return next(e)
-  })
-
   on('turn.complete', async ($, e, next) => {
-    if (e.agentId === undefined) {
-      state.working = false
-      startQueued($)
-      nudge($)
-    }
+    if (e.agentId === undefined) nudge($)
     return next(e)
   })
 }
@@ -295,13 +258,6 @@ async function view($) {
     work: state.work,
     now,
     counts: state.counter.lastHour(now),
-    muted: state.muted,
-    onMute: () => {
-      state.muted = !state.muted
-      if (state.muted) dropQueued()
-      save($)
-      $.ui.invalidate('ui.render')
-    },
   }
 }
 
@@ -325,21 +281,18 @@ function isSessionBranch(org, repo, branch) {
   return sessionBranches().some((b) => b.org === org && b.repo === repo && b.branch === branch)
 }
 
-// restore reads what the store keeps of this session: the branches it pushed, the event reads' cursors, the mute, and
-// its own commits and posts. It also drops the records of sessions that saved nothing for 30 days.
+// restore reads what the store keeps of this session: the branches it pushed, the event reads' cursors and its own
+// commits. It also drops the records of sessions that saved nothing for 30 days.
 async function restore($) {
   try {
     state.sessionID = await $.session.id()
     const kept = (await $.store.get(SESSION_KEY + state.sessionID)) || {}
     state.pushed = Array.isArray(kept.pushed) ? kept.pushed : []
-    state.tags = Array.isArray(kept.tags) ? kept.tags : []
-    state.muted = kept.muted === true
     for (const [key, cursor] of Object.entries(kept.cursors || {})) {
       const [org, repo] = key.split('/')
       state.follows.set(key, newFollow(org, repo, cursor))
     }
-    for (const sha of kept.own?.shas || []) state.own.ownSHAs.add(sha)
-    for (const id of kept.own?.ids || []) state.own.ownIDs.add(id)
+    for (const sha of kept.own?.shas || []) state.ownSHAs.add(sha)
     await dropOldRecords($)
   } catch {
     // Nothing kept, or no store: the session starts from now.
@@ -356,36 +309,17 @@ async function dropOldRecords($) {
   }
 }
 
-// save keeps what restore reads. The other sessions on this machine read its own commits and posts too: see
-// machineOwn.
+// save keeps what restore reads.
 async function save($) {
   if (!state.sessionID) return
   const cursors = {}
   for (const [key, f] of state.follows) if (f.cursor) cursors[key] = f.cursor
-  const own = { shas: [...state.own.ownSHAs].slice(-OWN_KEPT), ids: [...state.own.ownIDs].slice(-OWN_KEPT) }
+  const own = { shas: [...state.ownSHAs].slice(-OWN_KEPT) }
   try {
-    await $.store.set(SESSION_KEY + state.sessionID, { pushed: state.pushed, tags: state.tags, muted: state.muted, cursors, own, savedAt: await $.clock.now() })
+    await $.store.set(SESSION_KEY + state.sessionID, { pushed: state.pushed, cursors, own, savedAt: await $.clock.now() })
   } catch {
     // The store refused: the session goes on, and forgets this after a restart.
   }
-}
-
-// machineOwn are the commits and the IDs of posts that this session and the other sessions on this machine noted as
-// their own, as the store keeps them. None of their pushes and posts gives Claude a turn. A session on another
-// machine, or a cloud session, still counts as someone else, as the person does when they post in the Console.
-async function machineOwn($) {
-  const own = { ownSHAs: new Set(state.own.ownSHAs), ownIDs: new Set(state.own.ownIDs) }
-  try {
-    for (const key of await $.store.keys()) {
-      if (!key.startsWith(SESSION_KEY) || key === SESSION_KEY + state.sessionID) continue
-      const kept = await $.store.get(key)
-      for (const sha of kept?.own?.shas || []) own.ownSHAs.add(sha)
-      for (const id of kept?.own?.ids || []) own.ownIDs.add(id)
-    }
-  } catch {
-    // The store can't be read: only this session's own pushes and posts give no turn.
-  }
-  return own
 }
 
 // tick looks at the clone's branch, reads the session's branches in full when that is due, and reads the pane's
@@ -506,7 +440,7 @@ async function findClone($) {
 async function noteOwnCommits($) {
   const cwd = await $.session.cwd()
   const tips = await git($, cwd, ['for-each-ref', '--format=%(objectname)', 'refs/heads'])
-  for (const sha of (tips || '').split('\n')) if (sha) state.own.ownSHAs.add(sha.trim())
+  for (const sha of (tips || '').split('\n')) if (sha) state.ownSHAs.add(sha.trim())
 }
 
 // git is what a git command run in cwd printed, trimmed, or null when it failed.
@@ -541,9 +475,8 @@ function newFollow(org, repo, cursor) {
 
 // hold makes one read of a repository's events that waits for the next one, handles what it answers, and starts the
 // next read at once. A read that fails, or doesn't answer within READ_TIMEOUT_MS, is tried again after 1, 2, 4 seconds
-// and so on, up to 15 seconds; the one that next succeeds reads the session's branches in full first. A cursor older
-// than a day reads them in full and gives Claude one turn that says what they are now. When the full read is due, a
-// read that succeeds starts it.
+// and so on, up to 15 seconds; the one that next succeeds reads the session's branches in full first, as a cursor
+// older than a day does. When the full read is due, a read that succeeds starts it.
 async function hold($, key) {
   const f = state.follows.get(key)
   if (!f || f.running) return
@@ -570,15 +503,11 @@ async function hold($, key) {
     const recovering = f.failures > 0
     const resumed = f.cursor !== ''
     f.failures = 0
-    if (page.truncated && resumed) {
-      await catchUp($, f)
-    } else {
-      if (recovering) await readRepository($, f)
-      for (const event of page.events || []) {
-        if (f.handled.has(event.id)) continue
-        await onEvent($, f, event)
-        f.handled.add(event.id)
-      }
+    if (recovering || (page.truncated && resumed)) await readRepository($, f)
+    for (const event of page.events || []) {
+      if (f.handled.has(event.id)) continue
+      await onEvent($, f, event)
+      f.handled.add(event.id)
     }
     // The cursor moves past the page only once all of it is handled: a read that fails halfway reads it again.
     f.handled.clear()
@@ -620,160 +549,26 @@ async function readRepository($, f) {
   for (const b of sessionBranches()) if (b.org === f.org && b.repo === f.repo) await readBranch($, b)
 }
 
-// catchUp reads the session's branches in a repository in full after their events were cut short, and gives Claude
-// one turn that says where each stands.
-async function catchUp($, f) {
-  const changes = []
-  for (const b of sessionBranches()) {
-    if (b.org !== f.org || b.repo !== f.repo) continue
-    await readBranch($, b)
-    changes.push({ org: b.org, repo: b.repo, branch: b.branch, line: standing(b) })
-  }
-  if (!state.muted && changes.length) queueTurn($, catchUpText(changes))
-}
-
-// standing says in a few words where a branch stands as last read.
-function standing(b) {
-  if (b.missing) return 'not on Cobranch'
-  if (!b.value) return 'could not be read'
-  const failed = b.runs.list.filter((run) => run.state === 'failed').map((run) => run.definition?.name || '#' + run.number)
-  const open = [...b.threads.values()].filter((thread) => thread.open).length
-  return [`status ${b.value.status} at ${(b.value.head || '').slice(0, 7)}`, failed.length ? 'failed: ' + failed.join(', ') : 'no failed runs', open + ' open threads']
-    .join(', ')
-}
-
 // onEvent handles one event of a repository: a push of a commit Claude's clone holds puts its branch among the
-// session's, and one of a tag the clone holds there puts the tag among the session's tags; an event on one of the
-// session's branches reads that branch again, and joins the burst that gives Claude a turn, as a delivery of one of
-// its tags does.
+// session's, and an event on one of the session's branches reads that branch again.
 async function onEvent($, f, event) {
   state.counter.add('events', await $.clock.now())
   const names = eventBranches(event)
   if (event.kind === 'push') {
     for (const name of names) {
-      if (ownPush(event, name, state.own.ownSHAs) && !isSessionBranch(f.org, f.repo, name)) {
+      if (ownPush(event, name, state.ownSHAs) && !isSessionBranch(f.org, f.repo, name)) {
         state.pushed.push({ org: f.org, repo: f.repo, branch: name })
         await save($)
       }
     }
-    await noteOwnTags($, f, event)
   }
   for (const name of names) {
     if (!isSessionBranch(f.org, f.repo, name)) continue
     const b = state.branches.get(keyOf(f.org, f.repo, name))
     b.lastEvent = { text: eventText(event, name), at: event.at }
     await readBranch($, b)
-    joinBurst($, { event, org: f.org, repo: f.repo, branch: name })
   }
-  const tag = deliveryTag(event)
-  if (tag && isSessionTag(f.org, f.repo, tag)) joinBurst($, { event, org: f.org, repo: f.repo, branch: 'tag ' + tag })
   $.ui.invalidate('ui.render')
-}
-
-// joinBurst adds an event on one of the session's branches or tags to the burst that gives Claude a turn, unless the
-// mod is muted.
-function joinBurst($, item) {
-  if (state.muted) return
-  state.burst.push(item)
-  if (!state.burstTimer) state.burstTimer = $.clock.after(BURST_MS, () => flush($))
-}
-
-// isSessionTag reports whether a repository's tag is one the session pushed.
-function isSessionTag(org, repo, tag) {
-  return state.tags.some((t) => t.org === org && t.repo === repo && t.tag === tag)
-}
-
-// noteOwnTags puts among the session's tags each tag a push of the clone's repository created or moved to the object
-// the clone's own tag of that name is at: a tag Claude pushed.
-async function noteOwnTags($, f, event) {
-  if (state.clone?.org !== f.org || state.clone?.repo !== f.repo) return
-  const cwd = await $.session.cwd()
-  for (const { tag, sha } of pushedTags(event)) {
-    if (isSessionTag(f.org, f.repo, tag) || (await git($, cwd, ['rev-parse', '-q', '--verify', 'refs/tags/' + tag])) !== sha) continue
-    state.tags.push({ org: f.org, repo: f.repo, tag })
-    await save($)
-  }
-}
-
-// flush turns the burst's events into lines for Claude: those that need it, with each message's words read. Claude
-// gets them now when idle, otherwise once its turn ends.
-async function flush($) {
-  state.burstTimer = null
-  if (state.muted) return dropQueued()
-  const own = await machineOwn($)
-  // A delivery of main that carries a branch's merge touches that branch and main, in that order: when both are the
-  // session's, each such branch gets its line, and main's is left out.
-  const deliveriesTold = new Set()
-  for (const { event, org, repo, branch } of state.burst.splice(0)) {
-    const delivery = event.kind === 'delivery.ended' || event.kind === 'delivery.stalled'
-    const carried = delivery && carriesMerge(event, branch)
-    if (delivery && !carried && deliveriesTold.has(event.id)) continue
-    const place = state.branches.get(keyOf(org, repo, branch))?.value?.autoMerge?.queue?.position || 0
-    let line = turnFor(event, branch, own, place)
-    if (line && carried) deliveriesTold.add(event.id)
-    if (line === 'message') {
-      const thread = await readThread($, org, repo, branch, event)
-      const message = (thread?.messages || []).find((m) => m.id === event.message?.id) || null
-      line = reviewComment(thread, event.message?.id, own.ownIDs) ? '' : messageLine(event, message)
-    }
-    if (line) state.waiting.push({ org, repo, branch, line })
-  }
-  startQueued($)
-}
-
-// queueTurn holds a whole prompt's text for Claude's next turn, and starts that turn when Claude is idle.
-function queueTurn($, text) {
-  state.pendingText = state.pendingText === null ? text : state.pendingText + '\n\n' + text
-  startQueued($)
-}
-
-// startQueued gives Claude one turn for everything held for it, unless Claude is in a turn. The call is not awaited:
-// it resolves only once the turn starts.
-function startQueued($) {
-  if (state.working) return
-  if (state.muted) return dropQueued()
-  const texts = []
-  if (state.pendingText !== null) texts.push(state.pendingText)
-  if (state.waiting.length) texts.push(promptText(state.waiting.splice(0)))
-  state.pendingText = null
-  if (texts.length) submit($, texts.join('\n\n'))
-}
-
-// dropQueued forgets every event held for a turn, once the person turned turns off.
-function dropQueued() {
-  state.burst.length = 0
-  state.waiting.length = 0
-  state.pendingText = null
-}
-
-// submit starts a turn with text. A prompt refused after the person stopped a turn, or dropped from the queue, is
-// submitted again once a turn ends.
-async function submit($, text) {
-  state.working = true
-  let reason = ''
-  try {
-    const result = await $.prompt.submit({ text })
-    reason = result?.drop ?? ''
-  } catch (error) {
-    reason = String(error?.message ?? error)
-  }
-  if (!reason) {
-    state.counter.add('turns', await $.clock.now())
-    $.ui.invalidate('ui.render')
-    return
-  }
-  state.working = false
-  if (reason.includes(STOPPED) || reason.includes(DROPPED)) state.pendingText = state.pendingText === null ? text : text + '\n\n' + state.pendingText
-}
-
-// readThread reads the thread whose message an event names, with its messages, or null when it can't.
-async function readThread($, org, repo, branch, event) {
-  try {
-    const answer = answerOf(await counted($, await $.mcp.call(state.server, 'get_branch_thread', { org, repo, branch, thread: event.thread?.id })))
-    return answer.value || null
-  } catch {
-    return null
-  }
 }
 
 // readBranch reads a branch, then its head's runs, its threads and its environments, each from its last etag or
