@@ -69,7 +69,7 @@ func newArchivedFixture(t *testing.T) *archivedFixture {
 	f := &archivedFixture{codeFixture: newCodeFixture(t)}
 	ctx := context.Background()
 	issue, err := NewIssueStore(f.pool).Create(ctx, f.olivia, issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Title: "Log in",
-		State: issues.StateTodo, CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
+		Status: issues.StatusTodo, CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -66,7 +66,7 @@ func (q *Queries) IssueBranches(ctx context.Context, issueID *uuid.UUID) ([]Issu
 }
 
 const issueByID = `-- name: IssueByID :one
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
@@ -106,7 +106,7 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (IssueByIDRow, er
 		&i.Issue.Number,
 		&i.Issue.Title,
 		&i.Issue.Description,
-		&i.Issue.State,
+		&i.Issue.Status,
 		&i.Issue.Priority,
 		&i.Issue.AssigneeID,
 		&i.Issue.RepoID,
@@ -115,6 +115,7 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (IssueByIDRow, er
 		&i.Issue.UpdatedAt,
 		&i.Issue.ClosedAt,
 		&i.Issue.Version,
+		&i.Issue.Estimate,
 		&i.OrgSlug,
 		&i.IssueKey,
 		&i.AssigneeName,
@@ -271,20 +272,20 @@ func (q *Queries) MergedIssues(ctx context.Context, repoID uuid.UUID, ids []uuid
 }
 
 const moveIssue = `-- name: MoveIssue :one
-WITH old AS (SELECT o.id, o.state FROM issues o WHERE o.id = $2 AND o.state = ANY ($3::text[]) FOR UPDATE)
-UPDATE issues i SET state = $1::text, updated_at = now(),
-    closed_at = CASE WHEN $1::text IN ('done', 'canceled') THEN now() END
+WITH old AS (SELECT o.id, o.status FROM issues o WHERE o.id = $2 AND o.status = ANY ($3::text[]) FOR UPDATE)
+UPDATE issues i SET status = $1::text, updated_at = now(),
+    closed_at = CASE WHEN $1::text IN ('delivered', 'canceled') THEN now() END
 FROM old WHERE i.id = old.id
-RETURNING old.state AS old_state
+RETURNING old.status AS old_status
 `
 
-// MoveIssue moves an issue to a state from one of the states it may leave, as its branches do, and stamps when it
+// MoveIssue moves an issue to a status from one of the statuses it may leave, as its branches do, and stamps when it
 // closed: no row when it is in none of them now.
-func (q *Queries) MoveIssue(ctx context.Context, state string, iD uuid.UUID, fromStates []string) (string, error) {
-	row := q.db.QueryRow(ctx, moveIssue, state, iD, fromStates)
-	var old_state string
-	err := row.Scan(&old_state)
-	return old_state, err
+func (q *Queries) MoveIssue(ctx context.Context, status string, iD uuid.UUID, fromStatuses []string) (string, error) {
+	row := q.db.QueryRow(ctx, moveIssue, status, iD, fromStatuses)
+	var old_status string
+	err := row.Scan(&old_status)
+	return old_status, err
 }
 
 const setBranchIssue = `-- name: SetBranchIssue :exec

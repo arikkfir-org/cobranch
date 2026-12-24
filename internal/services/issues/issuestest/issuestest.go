@@ -175,12 +175,12 @@ func (s *Store) List(_ context.Context, orgID uuid.UUID, q issues.Query) ([]issu
 
 // Counts counts the organization's issues that q matches in any state and on any page: open, then closed.
 func (s *Store) Counts(_ context.Context, orgID uuid.UUID, q issues.Query) (int, int, error) {
-	q.States, q.Below = issues.States, 0
+	q.Statuses, q.Below = issues.Statuses, 0
 	var openCount, closedCount int
 	for _, i := range s.Issues {
 		switch {
 		case i.OrgID != orgID || !matches(i, q):
-		case slices.Contains(issues.OpenStates, i.State):
+		case slices.Contains(issues.OpenStatuses, i.Status):
 			openCount++
 		default:
 			closedCount++
@@ -192,7 +192,7 @@ func (s *Store) Counts(_ context.Context, orgID uuid.UUID, q issues.Query) (int,
 func matches(i issues.Issue, q issues.Query) bool {
 	text := strings.ToLower(q.Text)
 	switch {
-	case !slices.Contains(q.States, i.State), q.Below != 0 && i.Number >= q.Below:
+	case !slices.Contains(q.Statuses, i.Status), q.Below != 0 && i.Number >= q.Below:
 		return false
 	case q.AssigneeID != nil && *q.AssigneeID != idOf(i.Assignee):
 		return false
@@ -380,10 +380,10 @@ func (s *Store) link(actor uuid.UUID, branch issues.Branch, issueID *uuid.UUID, 
 	}
 	s.linkEvent(actor, to, "issue.branch_linked", cur, by)
 	i := slices.IndexFunc(s.Issues, func(i issues.Issue) bool { return i.ID == to })
-	if i >= 0 && slices.Contains(issues.StartsFrom, s.Issues[i].State) {
-		from := s.Issues[i].State
-		s.Issues[i].State, s.Issues[i].Version = issues.StateInProgress, s.Issues[i].Version+1
-		s.event(actor, to, "issue.changed", []issues.Change{{Field: "state", From: string(from), To: string(issues.StateInProgress)}})
+	if i >= 0 && slices.Contains(issues.StartsFrom, s.Issues[i].Status) {
+		from := s.Issues[i].Status
+		s.Issues[i].Status, s.Issues[i].Version = issues.StatusInProgress, s.Issues[i].Version+1
+		s.event(actor, to, "issue.changed", []issues.Change{{Field: "status", From: string(from), To: string(issues.StatusInProgress)}})
 	}
 	return nil
 }

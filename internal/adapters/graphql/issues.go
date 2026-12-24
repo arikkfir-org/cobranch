@@ -31,23 +31,20 @@ type Issues interface {
 	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) error
 }
 
-// issueStates maps the domain's states to the schema's.
-var issueStates = map[issues.State]IssueState{
-	issues.StateBacklog: IssueStateBacklog, issues.StateTodo: IssueStateTodo, issues.StateInProgress: IssueStateInProgress,
-	issues.StateInReview: IssueStateInReview, issues.StateDone: IssueStateDone, issues.StateCanceled: IssueStateCanceled,
-}
-
 // issuePriorities maps the domain's priorities to the schema's, by number.
 var issuePriorities = []IssuePriority{IssuePriorityNone, IssuePriorityUrgent, IssuePriorityHigh, IssuePriorityMedium, IssuePriorityLow}
 
-// stateOf is the domain's state of the schema's.
-func stateOf(s IssueState) issues.State {
-	for domain, schema := range issueStates {
-		if schema == s {
-			return domain
-		}
+// statusOf is the domain's status of the schema's, which names it in capitals.
+func statusOf(s IssueStatus) issues.Status {
+	return issues.Status(strings.ToLower(string(s)))
+}
+
+// estimateOf is the domain's estimate of the schema's, which names it in capitals.
+func estimateOf(e IssueEstimate) issues.Estimate {
+	if e == IssueEstimateNone {
+		return issues.EstimateNone
 	}
-	return issues.State(s)
+	return issues.Estimate(strings.ToLower(string(e)))
 }
 
 // priorityOf is the domain's priority of the schema's.
@@ -70,7 +67,8 @@ func issuePrincipal(p *issues.Principal) *IssuePrincipal {
 // issueOf is i as the API shows it.
 func issueOf(i issues.Issue) *Issue {
 	out := &Issue{ID: i.ID.String(), OrganizationID: i.OrgID.String(), Number: i.Number, Identifier: i.Identifier(), Title: i.Title,
-		Description: i.Description, State: issueStates[i.State], Priority: issuePriorities[i.Priority], Assignee: issuePrincipal(i.Assignee),
+		Description: i.Description, Status: IssueStatus(strings.ToUpper(string(i.Status))), Priority: issuePriorities[i.Priority],
+		Estimate: IssueEstimate(strings.ToUpper(i.Estimate.String())), Assignee: issuePrincipal(i.Assignee),
 		CreatedBy: issuePrincipal(i.CreatedBy), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(), Version: int(i.Version)}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML
@@ -189,8 +187,8 @@ func issueFilter(ctx context.Context, filter *IssueFilter, first int, after *str
 	if filter == nil {
 		return f, nil
 	}
-	for _, s := range filter.States {
-		f.States = append(f.States, stateOf(s))
+	for _, s := range filter.Statuses {
+		f.Statuses = append(f.Statuses, statusOf(s))
 	}
 	if filter.Text != nil {
 		f.Text = *filter.Text
@@ -225,11 +223,14 @@ func issueInput(ctx context.Context, input IssueInput) (issues.Input, error) {
 	if input.Description != nil {
 		in.Description = *input.Description
 	}
-	if input.State != nil {
-		in.State = stateOf(*input.State)
+	if input.Status != nil {
+		in.Status = statusOf(*input.Status)
 	}
 	if input.Priority != nil {
 		in.Priority = priorityOf(*input.Priority)
+	}
+	if input.Estimate != nil {
+		in.Estimate = estimateOf(*input.Estimate)
 	}
 	for _, id := range []struct {
 		field string
@@ -253,13 +254,17 @@ func issueInput(ctx context.Context, input IssueInput) (issues.Input, error) {
 // issuePatch is input as the domain takes it: null clears an assignee or a repository.
 func issuePatch(ctx context.Context, input IssuePatch) (issues.Patch, error) {
 	p := issues.Patch{Title: input.Title, Description: input.Description}
-	if input.State != nil {
-		s := stateOf(*input.State)
-		p.State = &s
+	if input.Status != nil {
+		s := statusOf(*input.Status)
+		p.Status = &s
 	}
 	if input.Priority != nil {
 		priority := priorityOf(*input.Priority)
 		p.Priority = &priority
+	}
+	if input.Estimate != nil {
+		estimate := estimateOf(*input.Estimate)
+		p.Estimate = &estimate
 	}
 	var err error
 	if p.AssigneeID, err = idOrClear(ctx, "assigneeID", input.AssigneeID); err != nil {

@@ -17,8 +17,9 @@ type demoIssue struct {
 	id                 uuid.UUID
 	org                demoOrganization
 	title, description string
-	state              string
-	priority           int16 // 0 for none, then urgent (1) to low (4)
+	status             string
+	priority           int16  // 0 for none, then urgent (1) to low (4)
+	estimate           string // "" for none, then xs to xl
 	assignee, repo     uuid.UUID
 	creator            uuid.UUID
 	changes            []demoChange
@@ -30,31 +31,35 @@ type demoChange struct {
 	fields []map[string]string
 }
 
-// demoIssues are Acme's issues in every state, priority and repository, assigned to Olivia, to Max and to nobody,
-// some of them changed since, and one of Globex's, so the Issues page shows its groups, filters and activity at once.
-// Gwen, a Guest, reads none of them.
+// demoIssues are Acme's issues in every status, priority and repository, assigned to Olivia, to Max and to nobody,
+// some of them changed since, some estimated and some with inline Markdown in their subject lines, and one of Globex's,
+// so the Issues page shows its groups, filters and activity at once. Gwen, a Guest, reads none of them. Acme's merged
+// issue comes last, after Globex's, so the issues before it keep their places, which the other seeds name.
 var demoIssues = []demoIssue{
-	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d301"), org: demoOrganizations[0], title: "Publish the pricing page", state: "done", priority: 3,
+	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d301"), org: demoOrganizations[0], title: "Publish the pricing page", status: "delivered", priority: 3,
 		assignee: demoUsers[1].id, repo: demoRepositories[0].id, creator: demoUsers[0].id,
-		changes: []demoChange{{by: demoUsers[1].id, fields: []map[string]string{{"field": "state", "from": "in_progress", "to": "done"}}}}},
-	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d302"), org: demoOrganizations[0], title: "Show the latest pushes on the home page",
+		changes: []demoChange{{by: demoUsers[1].id, fields: []map[string]string{{"field": "status", "from": "in_progress", "to": "delivered"}}}}},
+	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d302"), org: demoOrganizations[0], title: "Show the latest pushes to `main` on the home page",
 		description: "Visitors should see what changed lately:\n\n- the five latest pushes to `main`\n- each with its author and time\n\n" +
 			"It follows [the pricing page](ACME-1).",
-		state: "in_progress", priority: 2, assignee: demoUsers[1].id, repo: demoRepositories[0].id, creator: demoUsers[0].id,
+		status: "in_progress", priority: 2, estimate: "m", assignee: demoUsers[1].id, repo: demoRepositories[0].id, creator: demoUsers[0].id,
 		changes: []demoChange{{by: demoUsers[0].id, fields: []map[string]string{{"field": "assignee", "to": demoUsers[1].name, "toId": demoUsers[1].id.String()}}},
-			{by: demoUsers[1].id, fields: []map[string]string{{"field": "state", "from": "todo", "to": "in_progress"}}}}},
+			{by: demoUsers[1].id, fields: []map[string]string{{"field": "status", "from": "todo", "to": "in_progress"}}}}},
 	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d303"), org: demoOrganizations[0], title: "Fix the footer's links on phones",
-		description: "The footer's links overlap below 400 pixels.", state: "todo", priority: 1, repo: demoRepositories[0].id, creator: demoUsers[1].id},
-	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d304"), org: demoOrganizations[0], title: "Write the onboarding guide",
-		description: "A newcomer's first week, step by step.", state: "todo", priority: 3, assignee: demoUsers[0].id, repo: demoRepositories[1].id, creator: demoUsers[0].id},
-	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d305"), org: demoOrganizations[0], title: "Review the security policy", state: "in_review", priority: 2,
+		description: "The footer's links overlap below 400 pixels.", status: "todo", priority: 1, estimate: "xs", repo: demoRepositories[0].id, creator: demoUsers[1].id},
+	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d304"), org: demoOrganizations[0], title: "Write the **onboarding** guide",
+		description: "A newcomer's first week, step by step.", status: "todo", priority: 3, estimate: "l", assignee: demoUsers[0].id, repo: demoRepositories[1].id, creator: demoUsers[0].id},
+	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d305"), org: demoOrganizations[0], title: "Review the security policy", status: "in_review", priority: 2,
 		assignee: demoUsers[0].id, repo: demoRepositories[1].id, creator: demoUsers[0].id},
-	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d306"), org: demoOrganizations[0], title: "Plan next quarter's launches", state: "backlog", creator: demoUsers[1].id},
-	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d307"), org: demoOrganizations[0], title: "Move the blog to its own host", state: "canceled", priority: 4,
+	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d306"), org: demoOrganizations[0], title: "Plan next quarter's launches", status: "backlog", creator: demoUsers[1].id},
+	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d307"), org: demoOrganizations[0], title: "Move the blog to its own host", status: "canceled", priority: 4,
 		repo: demoRepositories[0].id, creator: demoUsers[0].id,
-		changes: []demoChange{{by: demoUsers[0].id, fields: []map[string]string{{"field": "state", "from": "backlog", "to": "canceled"}}}}},
-	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d308"), org: demoOrganizations[1], title: "Close October's books", state: "todo", priority: 2,
+		changes: []demoChange{{by: demoUsers[0].id, fields: []map[string]string{{"field": "status", "from": "backlog", "to": "canceled"}}}}},
+	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d308"), org: demoOrganizations[1], title: "Close October's books", status: "todo", priority: 2,
 		assignee: demoUsers[1].id, repo: demoRepositories[2].id, creator: demoUsers[1].id},
+	{id: uuid.MustParse("00000000-0000-7000-8000-00000000d309"), org: demoOrganizations[0], title: "Add a dark theme to the docs", status: "merged", priority: 3,
+		estimate: "s", assignee: demoUsers[0].id, repo: demoRepositories[0].id, creator: demoUsers[1].id,
+		changes: []demoChange{{by: demoUsers[0].id, fields: []map[string]string{{"field": "status", "from": "in_review", "to": "merged"}}}}},
 }
 
 // issues seeds the demo issues, numbered in their organizations from 1, with their organizations' counters and the
@@ -65,7 +70,8 @@ func issues(ctx context.Context, tx *sql.Tx) error {
 	for _, i := range demoIssues {
 		numbers[i.org.id]++
 		if err := q.InsertSeedIssue(ctx, queries.InsertSeedIssueParams{ID: i.id, OrgID: i.org.id, Number: numbers[i.org.id], Title: i.title,
-			Description: i.description, State: i.state, Priority: i.priority, AssigneeID: nullable(i.assignee), RepoID: nullable(i.repo),
+			Description: i.description, Status: i.status, Priority: i.priority, Estimate: sql.NullString{String: i.estimate, Valid: i.estimate != ""},
+			AssigneeID: nullable(i.assignee), RepoID: nullable(i.repo),
 			CreatedBy: uuid.NullUUID{UUID: i.creator, Valid: true}}); err != nil {
 			return fmt.Errorf("seeding issue %q of %s: %w", i.title, i.org.slug, err)
 		}

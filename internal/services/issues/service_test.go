@@ -95,17 +95,27 @@ func TestCreate(t *testing.T) {
 		want   error
 	}{
 		{"a member", func(f *fixture) issues.Viewer { return f.max }, func(f *fixture) issues.Input {
-			return issues.Input{Title: "  Show pushes ", Description: "**Now**", Priority: issues.PriorityHigh, AssigneeID: f.olivia.ID, RepositoryID: f.website.ID}
+			return issues.Input{Title: "  Show pushes ", Description: "**Now**", Priority: issues.PriorityHigh, Estimate: issues.EstimateL,
+				AssigneeID: f.olivia.ID, RepositoryID: f.website.ID}
 		}, nil},
-		{"done from the start", func(f *fixture) issues.Viewer { return f.olivia }, func(*fixture) issues.Input {
-			return issues.Input{Title: "Done", State: issues.StateDone}
+		{"delivered from the start", func(f *fixture) issues.Viewer { return f.olivia }, func(*fixture) issues.Input {
+			return issues.Input{Title: "Delivered", Status: issues.StatusDelivered}
+		}, nil},
+		{"merged, still open", func(f *fixture) issues.Viewer { return f.olivia }, func(*fixture) issues.Input {
+			return issues.Input{Title: "Merged", Status: issues.StatusMerged}
 		}, nil},
 		{"a guest", func(f *fixture) issues.Viewer { return f.gwen }, func(*fixture) issues.Input { return issues.Input{Title: "x"} }, auth.ErrForbidden},
 		{"no member", func(f *fixture) issues.Viewer { return f.nia }, func(*fixture) issues.Input { return issues.Input{Title: "x"} }, orgs.ErrNotFound},
 		{"no title", func(f *fixture) issues.Viewer { return f.max }, func(*fixture) issues.Input { return issues.Input{Title: " "} }, &orgs.ValidationError{}},
 		{"two lines", func(f *fixture) issues.Viewer { return f.max }, func(*fixture) issues.Input { return issues.Input{Title: "a\nb"} }, &orgs.ValidationError{}},
-		{"an unknown state", func(f *fixture) issues.Viewer { return f.max }, func(*fixture) issues.Input {
-			return issues.Input{Title: "x", State: "doing"}
+		{"an unknown status", func(f *fixture) issues.Viewer { return f.max }, func(*fixture) issues.Input {
+			return issues.Input{Title: "x", Status: "doing"}
+		}, &orgs.ValidationError{}},
+		{"the old Done", func(f *fixture) issues.Viewer { return f.max }, func(*fixture) issues.Input {
+			return issues.Input{Title: "x", Status: "done"}
+		}, &orgs.ValidationError{}},
+		{"an unknown estimate", func(f *fixture) issues.Viewer { return f.max }, func(*fixture) issues.Input {
+			return issues.Input{Title: "x", Estimate: "xxl"}
 		}, &orgs.ValidationError{}},
 		{"an unknown priority", func(f *fixture) issues.Viewer { return f.max }, func(*fixture) issues.Input {
 			return issues.Input{Title: "x", Priority: 5}
@@ -129,15 +139,22 @@ func TestCreate(t *testing.T) {
 			if got.Number != 1 || got.Identifier() != "ACME-1" || got.CreatedBy == nil || got.CreatedBy.ID != tc.viewer(f).ID || got.Version != 1 {
 				t.Errorf("Create() = %+v", got)
 			}
-			if got.State.Closed() != (got.ClosedAt != nil) {
-				t.Errorf("Create() in %s closed at %v", got.State, got.ClosedAt)
+			if got.Status.Closed() != (got.ClosedAt != nil) {
+				t.Errorf("Create() in %s closed at %v", got.Status, got.ClosedAt)
+			}
+			if got.Estimate != tc.in(f).Estimate {
+				t.Errorf("Create() estimated %q, want %q", got.Estimate, tc.in(f).Estimate)
 			}
 		})
 	}
+}
+
+func TestCreateNormalizes(t *testing.T) {
 	f := newFixture(t)
 	got := f.create(t, f.max, issues.Input{Title: "  Show pushes ", Description: "**Now**", AssigneeID: f.olivia.ID, RepositoryID: f.website.ID})
-	if got.Title != "Show pushes" || got.State != issues.StateBacklog || got.Assignee == nil || got.Assignee.DisplayName != "Olivia" ||
-		got.Repository == nil || got.Repository.Slug != "website" || got.DescriptionHTML != `<div data-doc="acme/@::issues/ACME-1">**Now**</div>` {
+	if got.Title != "Show pushes" || got.Status != issues.StatusBacklog || got.Estimate != issues.EstimateNone || got.Assignee == nil ||
+		got.Assignee.DisplayName != "Olivia" || got.Repository == nil || got.Repository.Slug != "website" ||
+		got.DescriptionHTML != `<div data-doc="acme/@::issues/ACME-1">**Now**</div>` {
 		t.Errorf("Create() = %+v", got)
 	}
 }
@@ -171,7 +188,7 @@ func TestList(t *testing.T) {
 	for _, title := range []string{"One", "Two", "Three"} {
 		f.create(t, f.max, issues.Input{Title: title})
 	}
-	f.create(t, f.max, issues.Input{Title: "Four", State: issues.StateCanceled})
+	f.create(t, f.max, issues.Input{Title: "Four", Status: issues.StatusCanceled})
 	page, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{Limit: 2})
 	if err != nil || len(page.Issues) != 2 || page.Issues[0].Number != 3 || page.Next == "" {
 		t.Fatalf("List(limit 2) = %+v, %v", page, err)
@@ -183,16 +200,16 @@ func TestList(t *testing.T) {
 	if page.OpenCount != 3 || page.ClosedCount != 1 || rest.OpenCount != 3 || rest.ClosedCount != 1 {
 		t.Errorf("List()'s counts = %d open and %d closed, then %d and %d; want 3 and 1 on every page", page.OpenCount, page.ClosedCount, rest.OpenCount, rest.ClosedCount)
 	}
-	all, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{States: issues.States})
+	all, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{Statuses: issues.Statuses})
 	if err != nil || len(all.Issues) != 4 {
-		t.Errorf("List(every state) = %d, %v; want 4", len(all.Issues), err)
+		t.Errorf("List(every status) = %d, %v; want 4", len(all.Issues), err)
 	}
-	byID, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{States: issues.States, Text: "acme-4"})
+	byID, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{Statuses: issues.Statuses, Text: "acme-4"})
 	if err != nil || len(byID.Issues) != 1 || byID.Issues[0].Number != 4 || byID.OpenCount != 0 || byID.ClosedCount != 1 {
 		t.Errorf("List(acme-4) = %+v, %v; want ACME-4, closed", byID, err)
 	}
 	for name, filter := range map[string]issues.Filter{
-		"a cursor that isn't": {Cursor: "nope"}, "a state that isn't": {States: []issues.State{"doing"}}, "too many": {Limit: 101},
+		"a cursor that isn't": {Cursor: "nope"}, "a status that isn't": {Statuses: []issues.Status{"doing"}}, "too many": {Limit: 101},
 	} {
 		var verr *orgs.ValidationError
 		if _, err := f.service.List(ctx, f.max, f.acme.ID, filter); !errors.As(err, &verr) {
@@ -208,10 +225,11 @@ func TestUpdate(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	f.create(t, f.max, issues.Input{Title: "Show pushes", AssigneeID: f.max.ID})
-	state, title, nobody, website := issues.StateDone, "Show every push", uuid.Nil, f.website.ID
-	got, err := f.service.Update(ctx, f.max, f.acme.ID, 1, issues.Patch{Title: &title, State: &state, AssigneeID: &nobody, RepositoryID: &website, Version: 1})
-	if err != nil || got.Title != title || got.State != issues.StateDone || got.ClosedAt == nil || !got.ClosedAt.Equal(now) || got.Assignee != nil ||
-		got.Repository == nil || got.Version != 2 {
+	status, estimate, title, nobody, website := issues.StatusDelivered, issues.EstimateM, "Show every push", uuid.Nil, f.website.ID
+	got, err := f.service.Update(ctx, f.max, f.acme.ID, 1, issues.Patch{Title: &title, Status: &status, Estimate: &estimate, AssigneeID: &nobody,
+		RepositoryID: &website, Version: 1})
+	if err != nil || got.Title != title || got.Status != issues.StatusDelivered || got.ClosedAt == nil || !got.ClosedAt.Equal(now) ||
+		got.Estimate != issues.EstimateM || got.Assignee != nil || got.Repository == nil || got.Version != 2 {
 		t.Fatalf("Update() = %+v, %v", got, err)
 	}
 	activity, err := f.service.Activity(ctx, f.max, f.acme.ID, 1)
@@ -222,8 +240,9 @@ func TestUpdate(t *testing.T) {
 	for _, c := range activity[1].Changes {
 		fields = append(fields, c.Field)
 	}
-	if !slices.Equal(fields, []string{"title", "state", "assignee", "repository"}) || activity[1].Changes[1].From != "backlog" ||
-		activity[1].Changes[2].From != "Max" || activity[1].Changes[3].To != "website" {
+	if !slices.Equal(fields, []string{"title", "status", "estimate", "assignee", "repository"}) || activity[1].Changes[1].From != "backlog" ||
+		activity[1].Changes[2].From != "none" || activity[1].Changes[2].To != "m" || activity[1].Changes[3].From != "Max" ||
+		activity[1].Changes[4].To != "website" {
 		t.Errorf("Activity()'s changes = %+v", activity[1].Changes)
 	}
 
@@ -234,13 +253,21 @@ func TestUpdate(t *testing.T) {
 	if err != nil || same.Version != 2 {
 		t.Errorf("Update() that changes nothing = %+v, %v; want version 2 still", same, err)
 	}
-	canceled := issues.StateCanceled
-	if again, err := f.service.Update(ctx, f.max, f.acme.ID, 1, issues.Patch{State: &canceled}); err != nil || again.ClosedAt == nil {
+	canceled := issues.StatusCanceled
+	if again, err := f.service.Update(ctx, f.max, f.acme.ID, 1, issues.Patch{Status: &canceled}); err != nil || again.ClosedAt == nil {
 		t.Errorf("Update(canceled) = %+v, %v; want it closed still", again, err)
 	}
-	reopen := issues.StateTodo
-	if open, err := f.service.Update(ctx, f.max, f.acme.ID, 1, issues.Patch{State: &reopen}); err != nil || open.ClosedAt != nil {
-		t.Errorf("Update(todo) = %+v, %v; want it open", open, err)
+	merged := issues.StatusMerged
+	if open, err := f.service.Update(ctx, f.max, f.acme.ID, 1, issues.Patch{Status: &merged}); err != nil || open.ClosedAt != nil {
+		t.Errorf("Update(merged) = %+v, %v; want it open", open, err)
+	}
+	none, unknown := issues.EstimateNone, issues.Estimate("xxl")
+	if cleared, err := f.service.Update(ctx, f.max, f.acme.ID, 1, issues.Patch{Estimate: &none}); err != nil || cleared.Estimate != issues.EstimateNone {
+		t.Errorf("Update(no estimate) = %+v, %v; want no estimate", cleared, err)
+	}
+	var estimateErr *orgs.ValidationError
+	if _, err := f.service.Update(ctx, f.max, f.acme.ID, 1, issues.Patch{Estimate: &unknown}); !errors.As(err, &estimateErr) || estimateErr.Field != "estimate" {
+		t.Errorf("Update() to an unknown estimate = %v, want a validation error of the estimate", err)
 	}
 	secret := f.secret.ID
 	var verr *orgs.ValidationError
@@ -313,6 +340,20 @@ func TestPriority(t *testing.T) {
 	}
 	if _, err := issues.ParsePriority("asap"); err == nil {
 		t.Error("ParsePriority(asap) took it")
+	}
+}
+
+func TestEstimate(t *testing.T) {
+	for name, want := range map[string]issues.Estimate{"none": issues.EstimateNone, "xs": issues.EstimateXS, "s": issues.EstimateS, "m": issues.EstimateM,
+		"l": issues.EstimateL, "xl": issues.EstimateXL} {
+		if got, err := issues.ParseEstimate(name); err != nil || got != want || got.String() != name {
+			t.Errorf("ParseEstimate(%q) = %q, %v; want %q", name, got, err, want)
+		}
+	}
+	for _, name := range []string{"", "xxl", "M", "3"} {
+		if _, err := issues.ParseEstimate(name); err == nil {
+			t.Errorf("ParseEstimate(%q) took it", name)
+		}
 	}
 }
 

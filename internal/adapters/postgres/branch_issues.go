@@ -18,7 +18,7 @@ import (
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "Branches"): a branch's link is a
 // row of branch_issues, made by its name, by the push worker and by the creation of the issue it names, or by hand.
 // Each link moves its issue from Backlog or Todo to In progress, and the merge of a linked branch moves its issue to
-// Done, both for whoever linked or pushed.
+// Delivered, both for whoever linked or pushed.
 
 // ByID finds an issue by its ID, or issues.ErrNotFound (issues.Store).
 func (s *IssueStore) ByID(ctx context.Context, issueID uuid.UUID) (issues.Issue, error) {
@@ -121,7 +121,7 @@ func (s *IssueStore) Link(ctx context.Context, actor uuid.UUID, branch issues.Br
 		if err := linkEvent(ctx, q, actor, "issue.branch_linked", *issueID, ref, issues.LinkedByHand); err != nil {
 			return err
 		}
-		return moveIssue(ctx, q, branch.OrgID, actor, *issueID, issues.StateInProgress, issues.StartsFrom)
+		return moveIssue(ctx, q, branch.OrgID, actor, *issueID, issues.StatusInProgress, issues.StartsFrom)
 	})
 }
 
@@ -150,17 +150,17 @@ func linkByName(ctx context.Context, q *queries.Queries, actor uuid.UUID, b bran
 	if err := linkEvent(ctx, q, actor, "issue.branch_linked", issueID, b, issues.LinkedByName); err != nil {
 		return false, err
 	}
-	return true, moveIssue(ctx, q, b.orgID, actor, issueID, issues.StateInProgress, issues.StartsFrom)
+	return true, moveIssue(ctx, q, b.orgID, actor, issueID, issues.StatusInProgress, issues.StartsFrom)
 }
 
-// moveIssue moves the issue to state to, as actor, when it is in one of the states from, and appends event
-// issue.changed with the change; it leaves an issue in any other state as it is.
-func moveIssue(ctx context.Context, q *queries.Queries, orgID, actor, issueID uuid.UUID, to issues.State, from []issues.State) error {
-	states := make([]string, 0, len(from))
+// moveIssue moves the issue to status to, as actor, when it is in one of the statuses from, and appends event
+// issue.changed with the change; it leaves an issue in any other status as it is.
+func moveIssue(ctx context.Context, q *queries.Queries, orgID, actor, issueID uuid.UUID, to issues.Status, from []issues.Status) error {
+	statuses := make([]string, 0, len(from))
 	for _, s := range from {
-		states = append(states, string(s))
+		statuses = append(statuses, string(s))
 	}
-	old, err := q.MoveIssue(ctx, string(to), issueID, states)
+	old, err := q.MoveIssue(ctx, string(to), issueID, statuses)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -168,7 +168,7 @@ func moveIssue(ctx context.Context, q *queries.Queries, orgID, actor, issueID uu
 		return fmt.Errorf("moving the issue to %s: %w", to, err)
 	}
 	return issueEvent(ctx, q, orgID, actor, "issue.changed", issueID,
-		map[string]any{"changes": []change{{Field: "state", From: old, To: string(to)}}})
+		map[string]any{"changes": []change{{Field: "status", From: old, To: string(to)}}})
 }
 
 // linkNaming links the organization's live branches that have no link and whose names name the issue, which was just
@@ -224,7 +224,7 @@ func linkPushed(ctx context.Context, q *queries.Queries, push queries.ClaimPushR
 }
 
 // finishMerged moves, in the push worker's transaction, the open issues linked to the branches the claimed push
-// merged to Done, for the pusher, once each, after recordMerges recorded the merges: a branch by the ID the push kept,
+// merged to Delivered, for the pusher, once each, after recordMerges recorded the merges: a branch by the ID the push kept,
 // so a merge finishes its issue though the branch is deleted before the worker gets to it. A push whose pusher is gone
 // moves none, since an event names its actor.
 func finishMerged(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
@@ -254,7 +254,7 @@ func finishMerged(ctx context.Context, q *queries.Queries, push queries.ClaimPus
 			continue
 		}
 		done[r.IssueID] = true
-		if err := moveIssue(ctx, q, r.OrgID, *push.PusherID, r.IssueID, issues.StateDone, issues.FinishesFrom); err != nil {
+		if err := moveIssue(ctx, q, r.OrgID, *push.PusherID, r.IssueID, issues.StatusDelivered, issues.FinishesFrom); err != nil {
 			return err
 		}
 	}

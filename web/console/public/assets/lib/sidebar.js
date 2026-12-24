@@ -15,6 +15,7 @@ import { popover } from "./menu.js";
 import { busyUntil, readStore } from "./reads.js";
 import { go } from "./router.js";
 import { base, me, orgs } from "./state.js";
+import { plainSubject, subjectLine } from "./subjectline.js";
 import { revealedRange, shownRange } from "./subwindow.js";
 
 // subItemCount is how many sub items a section shows.
@@ -82,11 +83,12 @@ function current(href) {
 
 // subItem is a section's row (Nav/Sub item): its leading icon or an agent's avatar, its label, its status dot, and a
 // small icon after the dot for an item with a badge (a repository's visibility, which badgeLabel names). The dot
-// pulses while what the row names is working (Pulsing).
+// pulses while what the row names is working (Pulsing). An issue's label holds its subject line, which renders.
 export function subItem(i) {
   const glyph = i.avatar === "agent" ? avatar(i.label, true) : icon(i.icon || "circle");
-  return h("a", { class: "nav-sub-item", href: i.href, "data-nav": "", "aria-current": current(i.href) ? "page" : null, title: i.title || i.label },
-    glyph, h(i.code ? "code" : "span", { class: "nav-sub-item-label" }, i.label),
+  const label = i.subject ? subjectLine(i.label) : i.label;
+  return h("a", { class: "nav-sub-item", href: i.href, "data-nav": "", "aria-current": current(i.href) ? "page" : null, title: i.title || (i.subject ? plainSubject(i.label) : i.label) },
+    glyph, h(i.code ? "code" : "span", { class: "nav-sub-item-label" }, label),
     i.dot ? h("span", { class: "nav-sub-item-dot tone-" + i.dot + (i.pulsing ? " nav-sub-item-dot-pulsing" : ""), role: "img", "aria-label": i.dotLabel || null }) : null,
     i.badge ? h("span", { class: "nav-sub-item-badge", role: "img", "aria-label": i.badgeLabel || null }, icon(i.badge)) : null);
 }

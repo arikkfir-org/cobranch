@@ -9,7 +9,7 @@ import { h } from "../../lib/dom.js";
 import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
-import { branchHref, issueChoices, issueList, issuePath, issueStates, item, labelTag, labelTones, listTabLinks } from "../../lib/issues.js";
+import { branchHref, issueChoices, issueList, issuePath, issueStatuses, item, labelTag, labelTones, listTabLinks } from "../../lib/issues.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame } from "../../lib/markdown.js";
@@ -20,6 +20,7 @@ import { principal } from "../../lib/principal.js";
 import { go } from "../../lib/router.js";
 import { remember } from "../../lib/sidebar.js";
 import { base, me } from "../../lib/state.js";
+import { plainSubject, subjectLine } from "../../lib/subjectline.js";
 
 // nav puts Issues in the sidebar, counting the open ones, with the newest five open issues under it, after those the
 // viewer opened last, and follows them.
@@ -68,14 +69,18 @@ const issuePriorities = {
   low: { word: "Low", icon: "signal-low" },
   none: { word: "No priority", icon: "minus" },
 };
-// stateTag is an issue's state as a Tag in its tone.
-const stateTag = (state) => h("span", { class: "tag tone-" + issueStates[state].tone }, issueStates[state].word);
-// issueItem is an issue as the sidebar's Issues lists it: its identifier and title.
-const issueItem = (org, i) => ({ key: String(i.number), label: i.identifier + " " + i.title, href: base + issuePath(org, i).slice(1), icon: "circle-dot" });
-// branchName is the name to give a branch that works on an issue: its identifier and title in lowercase words,
-// cut at a word within 60 characters, as Linear's "Copy git branch name" does.
+// The estimates, smallest first: a size, not a number.
+const issueEstimates = {
+  none: { word: "No estimate" }, xs: { word: "XS" }, s: { word: "S" }, m: { word: "M" }, l: { word: "L" }, xl: { word: "XL" },
+};
+// statusTag is an issue's status as a Tag in its tone.
+const statusTag = (status) => h("span", { class: "tag tone-" + issueStatuses[status].tone }, issueStatuses[status].word);
+// issueItem is an issue as the sidebar's Issues lists it: its identifier and subject line.
+const issueItem = (org, i) => ({ key: String(i.number), label: i.identifier + " " + i.title, subject: true, href: base + issuePath(org, i).slice(1), icon: "circle-dot" });
+// branchName is the name to give a branch that works on an issue: its identifier and the words of its subject line in
+// lowercase, cut at a word within 60 characters, as Linear's "Copy git branch name" does.
 function branchName(i) {
-  const words = i.title.toLowerCase().normalize("NFKD").replace(/[̀-ͯ'’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const words = plainSubject(i.title).toLowerCase().normalize("NFKD").replace(/[̀-ͯ'’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const name = (i.identifier.toLowerCase() + "-" + words).replace(/-$/, "");
   return name.length <= 60 ? name : name.slice(0, 61).replace(/-[^-]*$/, "");
 }
@@ -162,7 +167,7 @@ async function labelsNamed(org, labels, text, manage) {
   return ids;
 }
 
-// showIssue is an issue's page: its key, state and title over its rendered description, the branches linked to it
+// showIssue is an issue's page: its key, status and title over its rendered description, the branches linked to it
 // and its activity, oldest first, without its comments, which the conversation pane holds; beside them, its
 // properties, each changed from its menu for a viewer with issues.write, from the version the page shows, and Assign
 // to an agent. It opens the issue by the number its identifier ends in, so a link made before the organization
@@ -208,7 +213,7 @@ async function showIssue(org, main, can, identifier, notice) {
     () => drawAgain(() => showIssue(org, main, can, issue.identifier), still), { gone: true });
 }
 
-// issueHeader is the top of an issue's page: its key line, its key and state, then, for a viewer with issues.write,
+// issueHeader is the top of an issue's page: its key line, its key and status, then, for a viewer with issues.write,
 // Edit, which edits its title and description, and, for a member, More: its branch name and its link to copy, and
 // Delete for issues.manage; then its title.
 function issueHeader({ org, issue, can, save, fail, path, tag }) {
@@ -231,9 +236,9 @@ function issueHeader({ org, issue, can, save, fail, path, tag }) {
       submit: () => save({ title: title.value, description: description.value }) });
   };
   return h("header", { class: "issue-header" },
-    h("div", { class: "issue-key" }, h("code", { class: "row-mono" }, issue.identifier), stateTag(issue.state), h("span", { class: "issue-spacer" }),
+    h("div", { class: "issue-key" }, h("code", { class: "row-mono" }, issue.identifier), statusTag(issue.status), h("span", { class: "issue-spacer" }),
       can("issues.write") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: edit }, icon("pencil"), "Edit") : null, more),
-    h("h1", { class: "page-header-title" }, issue.title));
+    h("h1", { class: "page-header-title" }, subjectLine(issue.title)));
 }
 
 // branchesCard is the card of the branches linked to an issue: each as a Branch row, its name, linked to its page,
@@ -255,10 +260,11 @@ function branchesCard(org, issue, branches) {
 const issueActivity = (issue, events) => h("section", { class: "issue-activity" },
   h("div", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "Activity"))),
   h("ol", { class: "issue-events" }, [...events].reverse().map((e) => h("li", { class: "event-row" },
-    h("span", {}, e.actor ? principal(e.actor) : "Someone since gone", (e.app ? " via " + e.app.name : "") + " " + eventWords(issue, e)),
+    h("span", {}, e.actor ? principal(e.actor) : "Someone since gone", (e.app ? " via " + e.app.name : "") + " ", eventWords(issue, e)),
     h("time", { datetime: e.at, title: whenExactly(e.at) }, capitalized(ago(e.at)))))));
 
-// eventWords says what an event did to issue, a change each field it changed, joined by dots.
+// eventWords says what an event did to issue, a change each field it changed, joined by dots: a new subject line
+// shows as it renders.
 function eventWords(issue, e) {
   if (e.kind === "issue.created") return "opened " + issue.identifier;
   if (e.kind === "issue.task_started") return "started task #" + e.task.number + (e.task.branch ? " on " + e.task.branch : "");
@@ -271,26 +277,27 @@ function eventWords(issue, e) {
   const word = (names, v) => (names[v] ? names[v].word : v);
   return e.changes.map((c) => {
     switch (c.field) {
-      case "title": return "renamed it to “" + c.to + "”";
+      case "title": return ["renamed it to “", subjectLine(c.to), "”"];
       case "description": return "edited its description";
-      case "state": return "moved it to " + word(issueStates, c.to);
+      case "status": return "moved it to " + word(issueStatuses, c.to);
       case "priority": return "set its priority to " + word(issuePriorities, c.to);
+      case "estimate": return c.to === "none" ? "took off its estimate" : "estimated it " + word(issueEstimates, c.to);
       case "assignee": return c.to ? "assigned " + c.to : "unassigned " + (c.from || "it");
       case "repository": return c.to ? "made it about " + c.to : "made it about no repository";
       case "labels": return c.to ? "labeled it " + c.to : "took off its labels";
     }
     return "changed its " + c.field;
-  }).join(" · ");
+  }).flatMap((words, n) => (n ? [" · ", words] : [words]));
 }
 
 // taskAtWork are the states of a task still at work on its issue, which the issue's Task row shows as a Quiet badge.
 const taskAtWork = { queued: { word: "Queued", tone: "neutral" }, running: { word: "Running", tone: "ai" }, waiting: { word: "Waiting", tone: "neutral" } };
 
-// issueFacts are an issue's properties as Fact rows: its state, priority, assignee, the task its agent works on it
-// in, labels, repository, and when and by whom it was created and closed. For a viewer with issues.write each of the
-// first is a Small Ghost button that opens a Menu of its choices, checked as the issue stands, and saves a pick at
-// once, showing it saving (showSaving); its labels open a check menu (checkButton), which saves them all once it
-// closes.
+// issueFacts are an issue's properties as Fact rows: its status, priority, estimate, assignee, the task its agent
+// works on it in, labels, repository, and when and by whom it was created and closed. For a viewer with issues.write
+// each of the first is a Small Ghost button that opens a Menu of its choices, checked as the issue stands, and saves a
+// pick at once, showing it saving (showSaving); its labels open a check menu (checkButton), which saves them all once
+// it closes.
 function issueFacts({ org, issue, can, choices, save }) {
   const write = can("issues.write");
   const fact = (label, ...value) => h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, label), h("div", { class: "fact-value" }, value));
@@ -306,10 +313,12 @@ function issueFacts({ org, issue, can, choices, save }) {
   const labelIDs = issue.labels.map((l) => l.id);
   const offered = agents.filter((a) => (can("agents.assign") && worksIn(a, issue.repository?.id)) || a.id === issue.assignee?.id);
   return [
-    menu("Status", issueStates[issue.state].word, (choose) => Object.entries(issueStates).map(([s, st]) =>
-      item(st.word, s === issue.state, () => choose(st.word, { state: s }), icon(st.icon)))),
+    menu("Status", issueStatuses[issue.status].word, (choose) => Object.entries(issueStatuses).map(([s, st]) =>
+      item(st.word, s === issue.status, () => choose(st.word, { status: s }), icon(st.icon)))),
     menu("Priority", issuePriorities[issue.priority].word, (choose) => Object.entries(issuePriorities).map(([p, pr]) =>
       item(pr.word, p === issue.priority, () => choose(pr.word, { priority: p }), icon(pr.icon)))),
+    menu("Estimate", issueEstimates[issue.estimate].word, (choose) => Object.entries(issueEstimates).map(([e, es]) =>
+      item(es.word, e === issue.estimate, () => choose(es.word, { estimate: e })))),
     menu("Assignee", issue.assignee ? issue.assignee.displayName : "Nobody yet", (choose) => [item("Nobody", !issue.assignee, () => choose("Nobody yet", { assigneeID: null })),
       members.map((m) => item(m.displayName + (m.userID === me.id ? " (you)" : ""), m.userID === issue.assignee?.id, () => choose(m.displayName, { assigneeID: m.userID }), avatar(m.displayName))),
       offered.map((a) => item(a.name, a.id === issue.assignee?.id, () => choose(a.name, { assigneeID: a.id }), avatar(a.name, true)))]),

@@ -10,6 +10,7 @@ import { checkButton } from "../lib/menu.js";
 import { principal } from "../lib/principal.js";
 import { reviewStates } from "../lib/reviews.js";
 import { base } from "../lib/state.js";
+import { subjectLine } from "../lib/subjectline.js";
 import { onThemeChange, setTheme, theme, themes } from "../lib/theme.js";
 
 // Help: the Console's reference pages, behind the sign-in. /help/components draws every component of components.css
@@ -256,7 +257,7 @@ function patterns() {
       ["Table/Row Muted, Selected", ".row-muted .row-selected"], ["Copy field", ".copy-field"], ["Fact row", ".facts .fact-row .fact-label .fact-value .fact-row-person .fact-person .fact-person-name .fact-person-email .fact-row-code .fact-row-who"], ["Activity/Event", ".event-row"],
       ["Swatch", ".swatches .swatch .is-chosen"], ["Pattern/Agent row", ".agent-row"], ["Pattern/Reviewer row", ".reviewer-row .principal .reviewer-row-detail"], ["Activity/Item", ".activity-list .activity-item"],
       ["Run/Step row", ".step-row .step-row-name .step-row-time .step-row-quiet"], ["Log/Line", ".log .log-line .log-time .log-text .log-note"],
-      ["Pattern/Inline code", ".inline-code .code-marks-box .code-marks .code-marks-span"], ["Draft comment", ".draft-comment .draft-comment-header .draft-comment-text"]],
+      ["Pattern/Inline code", ".inline-code .code-marks-box .code-marks .code-marks-span"], ["Subject line", ".subject-line"], ["Draft comment", ".draft-comment .draft-comment-header .draft-comment-text"]],
     h("ul", { class: "list" },
       h("li", { class: "commit-row" }, h("span", { class: "avatar avatar-24" }, icon("user")), text("Hand pushes to the push worker before returning", "Noa Levi committed 12 minutes ago"),
         h("a", { class: "row-branch", href: "#" }, icon("archive"), "feature/push-worker"), ghost("copy", "Copy branch name feature/push-worker"), h("span", { class: "row-icons" }, [annotationStatuses.successful, annotationStatuses.successful, annotationStatuses.in_progress].map((s) => h("span", { class: "tone-" + s.tone }, icon(s.icon, s.word)))),
@@ -275,6 +276,7 @@ function patterns() {
       h("div", { class: "log" }, h("p", { class: "log-note" }, "This installation keeps no logs: it has no object store for them."))),
     h("div", { class: "specimens-fields" }, h("p", {}, "Where does ", h("code", { class: "inline-code" }, "writeStatus"), " keep the branch status?"),
       (() => { const t = textarea({ rows: 2, "aria-label": "Inline code as it is typed" }); t.value = "Is `ask.busy` covered by a test?"; return markCode(t); })()),
+    h("p", {}, subjectLine("Show pushes before `git push` returns, **not** after")),
     h("div", { class: "draft-comment" }, h("div", { class: "draft-comment-header" }, h("span", { class: "tag tone-info" }, "Draft"), h("span", { class: "muted" }, "Sent with your review"),
       h("span", { class: "spacer" }), h("button", { class: "btn btn-sm btn-ghost", type: "button" }, "Edit"), h("button", { class: "btn btn-sm btn-ghost", type: "button" }, "Remove")),
       h("p", { class: "draft-comment-text" }, "Agreed: the ack stays last. The next push writes the graph, recomputes, then acknowledges.")),

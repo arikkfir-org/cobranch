@@ -803,6 +803,7 @@ type ComplexityRoot struct {
 		CreatedBy       func(childComplexity int) int
 		Description     func(childComplexity int) int
 		DescriptionHTML func(childComplexity int) int
+		Estimate        func(childComplexity int) int
 		ID              func(childComplexity int) int
 		Identifier      func(childComplexity int) int
 		Labels          func(childComplexity int) int
@@ -810,7 +811,7 @@ type ComplexityRoot struct {
 		OrganizationID  func(childComplexity int) int
 		Priority        func(childComplexity int) int
 		Repository      func(childComplexity int) int
-		State           func(childComplexity int) int
+		Status          func(childComplexity int) int
 		Task            func(childComplexity int) int
 		Title           func(childComplexity int) int
 		UpdatedAt       func(childComplexity int) int
@@ -5636,6 +5637,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.DescriptionHTML(childComplexity), true
+	case "Issue.estimate":
+		if e.ComplexityRoot.Issue.Estimate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Issue.Estimate(childComplexity), true
 	case "Issue.id":
 		if e.ComplexityRoot.Issue.ID == nil {
 			break
@@ -5678,12 +5685,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.Repository(childComplexity), true
-	case "Issue.state":
-		if e.ComplexityRoot.Issue.State == nil {
+	case "Issue.status":
+		if e.ComplexityRoot.Issue.Status == nil {
 			break
 		}
 
-		return e.ComplexityRoot.Issue.State(childComplexity), true
+		return e.ComplexityRoot.Issue.Status(childComplexity), true
 	case "Issue.task":
 		if e.ComplexityRoot.Issue.Task == nil {
 			break
@@ -15072,14 +15079,14 @@ enum DeliveryState {
   CANCELLED
 }
 `, BuiltIn: false},
-	{Name: "../../../api/graphql/issues.graphqls", Input: `# An organization's issues: the work its members create, assign and move through six states, each named by the
+	{Name: "../../../api/graphql/issues.graphqls", Input: `# An organization's issues: the work its members create, assign and move through seven statuses, each named by the
 # organization's issue key and a number, such as ACME-42
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx).
 
 extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
-  "A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
+  "A page of the organization's issues that filter matches, newest first, open ones unless filter names statuses: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
   issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage! @visitor
   "One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
   issue(number: Int!): Issue @visitor
@@ -15089,8 +15096,8 @@ extend type Organization {
 
 "Which of an organization's issues a list shows."
 input IssueFilter {
-  "The states it shows; left out or empty, the open ones (BACKLOG, TODO, IN_PROGRESS, IN_REVIEW)."
-  states: [IssueState!]
+  "The statuses it shows; left out or empty, the open ones (BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, MERGED)."
+  statuses: [IssueStatus!]
   "Those assigned to one principal, by ID, or to nobody, for none."
   assigneeID: ID
   "Those about one repository, by ID, or about none, for none."
@@ -15107,7 +15114,7 @@ type IssuePage {
   issues: [Issue!]!
   "Where the next page starts, for after; null after the last."
   nextCursor: String
-  "How many of the organization's issues the filter matches in any state, open and closed, whichever states it shows."
+  "How many of the organization's issues the filter matches in any status, open and closed, whichever statuses it shows."
   counts: IssueCounts!
 }
 
@@ -15124,8 +15131,8 @@ type IssueLiveBranch {
   name: String!
 }
 
-"Where an issue stands: DONE and CANCELED close it."
-enum IssueState {
+"Where an issue stands: DELIVERED and CANCELED close it."
+enum IssueStatus {
   "Known, not planned."
   BACKLOG
   "Planned, not started."
@@ -15134,10 +15141,22 @@ enum IssueState {
   IN_PROGRESS
   "Its work waits for review."
   IN_REVIEW
-  "Its work is merged."
-  DONE
+  "Its work is merged into main and waits for its delivery."
+  MERGED
+  "Its work is delivered."
+  DELIVERED
   "It won't be done."
   CANCELED
+}
+
+"How big an issue is: a size from XS to XL, or NONE."
+enum IssueEstimate {
+  NONE
+  XS
+  S
+  M
+  L
+  XL
 }
 
 "How urgent an issue is."
@@ -15157,13 +15176,15 @@ type Issue {
   number: Int!
   "Its organization's issue key and its number, such as ACME-42; a changed key renames it."
   identifier: String!
+  "Its subject line, one line of Markdown."
   title: String!
   "Markdown."
   description: String!
   "The description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description."
   descriptionHTML: String
-  state: IssueState!
+  status: IssueStatus!
   priority: IssuePriority!
+  estimate: IssueEstimate!
   "Who works on it; null for nobody, or once they are gone."
   assignee: IssuePrincipal
   "The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, for a viewer who doesn't read the repository the task works in, and for a visitor, who reads no agent's work."
@@ -15178,7 +15199,7 @@ type Issue {
   createdBy: IssuePrincipal
   createdAt: Time!
   updatedAt: Time!
-  "When it was last done or canceled; null while it is open."
+  "When it was last delivered or canceled; null while it is open."
   closedAt: Time
   "Counts its changes from 1: a change names it in expectedVersion to refuse one made meanwhile."
   version: Int!
@@ -15330,9 +15351,9 @@ type IssueEventTask {
   branch: String
 }
 
-"A field a change changed, with its values as people read them: a state's and a priority's names, an assignee's display name, a repository's slug, the labels' names by name, comma-separated. A description's change names no values, and a repository's only those the viewer reads."
+"A field a change changed, with its values as people read them: a status's, a priority's and an estimate's names, an assignee's display name, a repository's slug, the labels' names by name, comma-separated. A description's change names no values, and a repository's only those the viewer reads."
 type IssueChange {
-  "title, description, state, priority, assignee, repository or labels."
+  "title, description, status, priority, estimate, assignee, repository or labels."
   field: String!
   from: String
   to: String
@@ -15340,14 +15361,16 @@ type IssueChange {
 
 "What creates an issue."
 input IssueInput {
-  "1 to 200 characters on one line."
+  "1 to 200 characters on one line, of Markdown."
   title: String!
   "Markdown, at most 65536 characters."
   description: String
   "BACKLOG when left out."
-  state: IssueState
+  status: IssueStatus
   "NONE when left out."
   priority: IssuePriority
+  "NONE when left out."
+  estimate: IssueEstimate
   "One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads."
   assigneeID: ID
   "One of the organization's repositories, which the viewer reads."
@@ -15358,10 +15381,12 @@ input IssueInput {
 
 "What changes an issue: a field left out keeps its value, and null clears an assignee or a repository."
 input IssuePatch {
+  "1 to 200 characters on one line, of Markdown."
   title: String
   description: String
-  state: IssueState
+  status: IssueStatus
   priority: IssuePriority
+  estimate: IssueEstimate
   "One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended."
   assigneeID: ID
   "One of the organization's repositories, which the viewer reads, or null for none."
@@ -18869,10 +18894,12 @@ func (ec *executionContext) childFields_Issue(ctx context.Context, field graphql
 		return ec.fieldContext_Issue_description(ctx, field)
 	case "descriptionHTML":
 		return ec.fieldContext_Issue_descriptionHTML(ctx, field)
-	case "state":
-		return ec.fieldContext_Issue_state(ctx, field)
+	case "status":
+		return ec.fieldContext_Issue_status(ctx, field)
 	case "priority":
 		return ec.fieldContext_Issue_priority(ctx, field)
+	case "estimate":
+		return ec.fieldContext_Issue_estimate(ctx, field)
 	case "assignee":
 		return ec.fieldContext_Issue_assignee(ctx, field)
 	case "task":
@@ -39678,27 +39705,27 @@ func (ec *executionContext) fieldContext_Issue_descriptionHTML(_ context.Context
 	return graphql.NewScalarFieldContext("Issue", field, false, false, "String")
 }
 
-func (ec *executionContext) _Issue_state(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+func (ec *executionContext) _Issue_status(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Issue_state(ctx, field)
+			return ec.fieldContext_Issue_status(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.State, nil
+			return obj.Status, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v IssueState) graphql.Marshaler {
-			return ec.marshalNIssueState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueState(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v IssueStatus) graphql.Marshaler {
+			return ec.marshalNIssueStatus2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Issue_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "IssueState")
+func (ec *executionContext) fieldContext_Issue_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Issue", field, false, false, "IssueStatus")
 }
 
 func (ec *executionContext) _Issue_priority(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
@@ -39722,6 +39749,29 @@ func (ec *executionContext) _Issue_priority(ctx context.Context, field graphql.C
 }
 func (ec *executionContext) fieldContext_Issue_priority(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Issue", field, false, false, "IssuePriority")
+}
+
+func (ec *executionContext) _Issue_estimate(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Issue_estimate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Estimate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueEstimate) graphql.Marshaler {
+			return ec.marshalNIssueEstimate2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEstimate(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Issue_estimate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Issue", field, false, false, "IssueEstimate")
 }
 
 func (ec *executionContext) _Issue_assignee(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
@@ -68415,20 +68465,20 @@ func (ec *executionContext) unmarshalInputIssueFilter(ctx context.Context, obj a
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"states", "assigneeID", "repositoryID", "labelIDs", "text"}
+	fieldsInOrder := [...]string{"statuses", "assigneeID", "repositoryID", "labelIDs", "text"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "states":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("states"))
-			data, err := ec.unmarshalOIssueState2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStateᚄ(ctx, v)
+		case "statuses":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("statuses"))
+			data, err := ec.unmarshalOIssueStatus2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatusᚄ(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.States = data
+			it.Statuses = data
 		case "assigneeID":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("assigneeID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
@@ -68485,7 +68535,7 @@ func (ec *executionContext) unmarshalInputIssueInput(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"title", "description", "state", "priority", "assigneeID", "repositoryID", "labelIDs"}
+	fieldsInOrder := [...]string{"title", "description", "status", "priority", "estimate", "assigneeID", "repositoryID", "labelIDs"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -68506,13 +68556,13 @@ func (ec *executionContext) unmarshalInputIssueInput(ctx context.Context, obj an
 				return it, err
 			}
 			it.Description = data
-		case "state":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("state"))
-			data, err := ec.unmarshalOIssueState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueState(ctx, v)
+		case "status":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("status"))
+			data, err := ec.unmarshalOIssueStatus2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.State = data
+			it.Status = data
 		case "priority":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("priority"))
 			data, err := ec.unmarshalOIssuePriority2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssuePriority(ctx, v)
@@ -68520,6 +68570,13 @@ func (ec *executionContext) unmarshalInputIssueInput(ctx context.Context, obj an
 				return it, err
 			}
 			it.Priority = data
+		case "estimate":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("estimate"))
+			data, err := ec.unmarshalOIssueEstimate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEstimate(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Estimate = data
 		case "assigneeID":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("assigneeID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
@@ -68569,7 +68626,7 @@ func (ec *executionContext) unmarshalInputIssuePatch(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"title", "description", "state", "priority", "assigneeID", "repositoryID", "labelIDs"}
+	fieldsInOrder := [...]string{"title", "description", "status", "priority", "estimate", "assigneeID", "repositoryID", "labelIDs"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -68590,13 +68647,13 @@ func (ec *executionContext) unmarshalInputIssuePatch(ctx context.Context, obj an
 				return it, err
 			}
 			it.Description = data
-		case "state":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("state"))
-			data, err := ec.unmarshalOIssueState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueState(ctx, v)
+		case "status":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("status"))
+			data, err := ec.unmarshalOIssueStatus2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.State = data
+			it.Status = data
 		case "priority":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("priority"))
 			data, err := ec.unmarshalOIssuePriority2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssuePriority(ctx, v)
@@ -68604,6 +68661,13 @@ func (ec *executionContext) unmarshalInputIssuePatch(ctx context.Context, obj an
 				return it, err
 			}
 			it.Priority = data
+		case "estimate":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("estimate"))
+			data, err := ec.unmarshalOIssueEstimate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEstimate(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Estimate = data
 		case "assigneeID":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("assigneeID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
@@ -75419,13 +75483,18 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "state":
-			out.Values[i] = ec._Issue_state(ctx, field, obj)
+		case "status":
+			out.Values[i] = ec._Issue_status(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "priority":
 			out.Values[i] = ec._Issue_priority(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "estimate":
+			out.Values[i] = ec._Issue_estimate(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -85589,6 +85658,16 @@ func (ec *executionContext) marshalNIssueCounts2ᚖcobranchᚗdevᚋinternalᚋa
 	return ec._IssueCounts(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNIssueEstimate2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEstimate(ctx context.Context, v any) (IssueEstimate, error) {
+	var res IssueEstimate
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNIssueEstimate2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEstimate(ctx context.Context, sel ast.SelectionSet, v IssueEstimate) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNIssueEvent2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEventᚄ(ctx context.Context, sel ast.SelectionSet, v []*IssueEvent) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -85673,13 +85752,13 @@ func (ec *executionContext) marshalNIssueRepository2ᚖcobranchᚗdevᚋinternal
 	return ec._IssueRepository(ctx, sel, v)
 }
 
-func (ec *executionContext) unmarshalNIssueState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueState(ctx context.Context, v any) (IssueState, error) {
-	var res IssueState
+func (ec *executionContext) unmarshalNIssueStatus2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx context.Context, v any) (IssueStatus, error) {
+	var res IssueStatus
 	err := res.UnmarshalGQL(v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) marshalNIssueState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueState(ctx context.Context, sel ast.SelectionSet, v IssueState) graphql.Marshaler {
+func (ec *executionContext) marshalNIssueStatus2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx context.Context, sel ast.SelectionSet, v IssueStatus) graphql.Marshaler {
 	return v
 }
 
@@ -88610,6 +88689,22 @@ func (ec *executionContext) marshalOIssue2ᚖcobranchᚗdevᚋinternalᚋadapter
 	return ec._Issue(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalOIssueEstimate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEstimate(ctx context.Context, v any) (*IssueEstimate, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(IssueEstimate)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOIssueEstimate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEstimate(ctx context.Context, sel ast.SelectionSet, v *IssueEstimate) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
 func (ec *executionContext) marshalOIssueEventBranch2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEventBranch(ctx context.Context, sel ast.SelectionSet, v *IssueEventBranch) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -88669,16 +88764,16 @@ func (ec *executionContext) marshalOIssueRepository2ᚖcobranchᚗdevᚋinternal
 	return ec._IssueRepository(ctx, sel, v)
 }
 
-func (ec *executionContext) unmarshalOIssueState2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStateᚄ(ctx context.Context, v any) ([]IssueState, error) {
+func (ec *executionContext) unmarshalOIssueStatus2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatusᚄ(ctx context.Context, v any) ([]IssueStatus, error) {
 	if v == nil {
 		return nil, nil
 	}
 	vSlice := graphql.CoerceList(v)
 	var err error
-	res := make([]IssueState, len(vSlice))
+	res := make([]IssueStatus, len(vSlice))
 	for i := range vSlice {
 		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
-		res[i], err = ec.unmarshalNIssueState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueState(ctx, vSlice[i])
+		res[i], err = ec.unmarshalNIssueStatus2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx, vSlice[i])
 		if err != nil {
 			return nil, err
 		}
@@ -88686,14 +88781,14 @@ func (ec *executionContext) unmarshalOIssueState2ᚕcobranchᚗdevᚋinternalᚋ
 	return res, nil
 }
 
-func (ec *executionContext) marshalOIssueState2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStateᚄ(ctx context.Context, sel ast.SelectionSet, v []IssueState) graphql.Marshaler {
+func (ec *executionContext) marshalOIssueStatus2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatusᚄ(ctx context.Context, sel ast.SelectionSet, v []IssueStatus) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
-		return ec.marshalNIssueState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueState(ctx, sel, v[i])
+		return ec.marshalNIssueStatus2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {
@@ -88705,16 +88800,16 @@ func (ec *executionContext) marshalOIssueState2ᚕcobranchᚗdevᚋinternalᚋad
 	return ret
 }
 
-func (ec *executionContext) unmarshalOIssueState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueState(ctx context.Context, v any) (*IssueState, error) {
+func (ec *executionContext) unmarshalOIssueStatus2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx context.Context, v any) (*IssueStatus, error) {
 	if v == nil {
 		return nil, nil
 	}
-	var res = new(IssueState)
+	var res = new(IssueStatus)
 	err := res.UnmarshalGQL(v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) marshalOIssueState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueState(ctx context.Context, sel ast.SelectionSet, v *IssueState) graphql.Marshaler {
+func (ec *executionContext) marshalOIssueStatus2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx context.Context, sel ast.SelectionSet, v *IssueStatus) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}

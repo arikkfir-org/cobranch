@@ -20,6 +20,7 @@ import { commitReviews } from "../../lib/reviews.js";
 import { go } from "../../lib/router.js";
 import { branchJobs } from "../../lib/runs.js";
 import { base } from "../../lib/state.js";
+import { plainSubject } from "../../lib/subjectline.js";
 import { countTabs } from "../../lib/tabs.js";
 import { branchTabs, tabShown } from "./branches.js";
 import { author as authorPrincipal, principal } from "../../lib/principal.js";
@@ -151,7 +152,7 @@ function archivedHeader({ org, orgCan }, b) {
   else if (b.merged) what = [merger ? [principal(merger), " merged it"] : "Merged", ...into];
   else what = [author ? [authorPrincipal(author), " wanted to merge "] : "Wanted to merge ", commits, ...into];
   const issue = b.issue && orgCan("issues.read") ? [" · linked to ", h("a", { href: base + org.slug + "/issues/" + b.issue.identifier, "data-nav": "",
-    title: b.issue.title }, b.issue.identifier)] : null;
+    title: plainSubject(b.issue.title) }, b.issue.identifier)] : null;
   return h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" }, title,
     h("p", { class: "branch-meta" }, branchNumber(b), what, " · created ", h("span", { title: whenExactly(b.createdAt) }, fromNow(b.createdAt)), issue)));
 }

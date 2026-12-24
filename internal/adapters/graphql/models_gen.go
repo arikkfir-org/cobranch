@@ -1219,13 +1219,15 @@ type Issue struct {
 	Number int `json:"number"`
 	// Its organization's issue key and its number, such as ACME-42; a changed key renames it.
 	Identifier string `json:"identifier"`
-	Title      string `json:"title"`
+	// Its subject line, one line of Markdown.
+	Title string `json:"title"`
 	// Markdown.
 	Description string `json:"description"`
 	// The description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description.
 	DescriptionHTML *string       `json:"descriptionHTML,omitempty"`
-	State           IssueState    `json:"state"`
+	Status          IssueStatus   `json:"status"`
 	Priority        IssuePriority `json:"priority"`
+	Estimate        IssueEstimate `json:"estimate"`
 	// Who works on it; null for nobody, or once they are gone.
 	Assignee *IssuePrincipal `json:"assignee,omitempty"`
 	// The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, for a viewer who doesn't read the repository the task works in, and for a visitor, who reads no agent's work.
@@ -1240,7 +1242,7 @@ type Issue struct {
 	CreatedBy *IssuePrincipal `json:"createdBy,omitempty"`
 	CreatedAt time.Time       `json:"createdAt"`
 	UpdatedAt time.Time       `json:"updatedAt"`
-	// When it was last done or canceled; null while it is open.
+	// When it was last delivered or canceled; null while it is open.
 	ClosedAt *time.Time `json:"closedAt,omitempty"`
 	// Counts its changes from 1: a change names it in expectedVersion to refuse one made meanwhile.
 	Version int `json:"version"`
@@ -1266,9 +1268,9 @@ type IssueBranch struct {
 	LinkedAt time.Time     `json:"linkedAt"`
 }
 
-// A field a change changed, with its values as people read them: a state's and a priority's names, an assignee's display name, a repository's slug, the labels' names by name, comma-separated. A description's change names no values, and a repository's only those the viewer reads.
+// A field a change changed, with its values as people read them: a status's, a priority's and an estimate's names, an assignee's display name, a repository's slug, the labels' names by name, comma-separated. A description's change names no values, and a repository's only those the viewer reads.
 type IssueChange struct {
-	// title, description, state, priority, assignee, repository or labels.
+	// title, description, status, priority, estimate, assignee, repository or labels.
 	Field string  `json:"field"`
 	From  *string `json:"from,omitempty"`
 	To    *string `json:"to,omitempty"`
@@ -1317,8 +1319,8 @@ type IssueEventTask struct {
 
 // Which of an organization's issues a list shows.
 type IssueFilter struct {
-	// The states it shows; left out or empty, the open ones (BACKLOG, TODO, IN_PROGRESS, IN_REVIEW).
-	States []IssueState `json:"states,omitempty"`
+	// The statuses it shows; left out or empty, the open ones (BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, MERGED).
+	Statuses []IssueStatus `json:"statuses,omitempty"`
 	// Those assigned to one principal, by ID, or to nobody, for none.
 	AssigneeID *string `json:"assigneeID,omitempty"`
 	// Those about one repository, by ID, or about none, for none.
@@ -1331,14 +1333,16 @@ type IssueFilter struct {
 
 // What creates an issue.
 type IssueInput struct {
-	// 1 to 200 characters on one line.
+	// 1 to 200 characters on one line, of Markdown.
 	Title string `json:"title"`
 	// Markdown, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
 	// BACKLOG when left out.
-	State *IssueState `json:"state,omitempty"`
+	Status *IssueStatus `json:"status,omitempty"`
 	// NONE when left out.
 	Priority *IssuePriority `json:"priority,omitempty"`
+	// NONE when left out.
+	Estimate *IssueEstimate `json:"estimate,omitempty"`
 	// One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads.
 	AssigneeID *string `json:"assigneeID,omitempty"`
 	// One of the organization's repositories, which the viewer reads.
@@ -1367,16 +1371,18 @@ type IssuePage struct {
 	Issues []*Issue `json:"issues"`
 	// Where the next page starts, for after; null after the last.
 	NextCursor *string `json:"nextCursor,omitempty"`
-	// How many of the organization's issues the filter matches in any state, open and closed, whichever states it shows.
+	// How many of the organization's issues the filter matches in any status, open and closed, whichever statuses it shows.
 	Counts *IssueCounts `json:"counts"`
 }
 
 // What changes an issue: a field left out keeps its value, and null clears an assignee or a repository.
 type IssuePatch struct {
+	// 1 to 200 characters on one line, of Markdown.
 	Title       *string        `json:"title,omitempty"`
 	Description *string        `json:"description,omitempty"`
-	State       *IssueState    `json:"state,omitempty"`
+	Status      *IssueStatus   `json:"status,omitempty"`
 	Priority    *IssuePriority `json:"priority,omitempty"`
+	Estimate    *IssueEstimate `json:"estimate,omitempty"`
 	// One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended.
 	AssigneeID graphql.Omittable[*string] `json:"assigneeID,omitempty"`
 	// One of the organization's repositories, which the viewer reads, or null for none.
@@ -2058,7 +2064,7 @@ type Organization struct {
 	Conversation *ChatPage `json:"conversation"`
 	// The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read.
 	IssueKey *string `json:"issueKey,omitempty"`
-	// A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100.
+	// A page of the organization's issues that filter matches, newest first, open ones unless filter names statuses: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100.
 	Issues *IssuePage `json:"issues"`
 	// One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository.
 	Issue *Issue `json:"issue,omitempty"`
@@ -5374,6 +5380,70 @@ func (e HistoryParents) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// How big an issue is: a size from XS to XL, or NONE.
+type IssueEstimate string
+
+const (
+	IssueEstimateNone IssueEstimate = "NONE"
+	IssueEstimateXs   IssueEstimate = "XS"
+	IssueEstimateS    IssueEstimate = "S"
+	IssueEstimateM    IssueEstimate = "M"
+	IssueEstimateL    IssueEstimate = "L"
+	IssueEstimateXl   IssueEstimate = "XL"
+)
+
+var AllIssueEstimate = []IssueEstimate{
+	IssueEstimateNone,
+	IssueEstimateXs,
+	IssueEstimateS,
+	IssueEstimateM,
+	IssueEstimateL,
+	IssueEstimateXl,
+}
+
+func (e IssueEstimate) IsValid() bool {
+	switch e {
+	case IssueEstimateNone, IssueEstimateXs, IssueEstimateS, IssueEstimateM, IssueEstimateL, IssueEstimateXl:
+		return true
+	}
+	return false
+}
+
+func (e IssueEstimate) String() string {
+	return string(e)
+}
+
+func (e *IssueEstimate) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueEstimate(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueEstimate", str)
+	}
+	return nil
+}
+
+func (e IssueEstimate) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueEstimate) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueEstimate) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // How urgent an issue is.
 type IssuePriority string
 
@@ -5436,63 +5506,66 @@ func (e IssuePriority) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Where an issue stands: DONE and CANCELED close it.
-type IssueState string
+// Where an issue stands: DELIVERED and CANCELED close it.
+type IssueStatus string
 
 const (
 	// Known, not planned.
-	IssueStateBacklog IssueState = "BACKLOG"
+	IssueStatusBacklog IssueStatus = "BACKLOG"
 	// Planned, not started.
-	IssueStateTodo IssueState = "TODO"
+	IssueStatusTodo IssueStatus = "TODO"
 	// Someone works on it.
-	IssueStateInProgress IssueState = "IN_PROGRESS"
+	IssueStatusInProgress IssueStatus = "IN_PROGRESS"
 	// Its work waits for review.
-	IssueStateInReview IssueState = "IN_REVIEW"
-	// Its work is merged.
-	IssueStateDone IssueState = "DONE"
+	IssueStatusInReview IssueStatus = "IN_REVIEW"
+	// Its work is merged into main and waits for its delivery.
+	IssueStatusMerged IssueStatus = "MERGED"
+	// Its work is delivered.
+	IssueStatusDelivered IssueStatus = "DELIVERED"
 	// It won't be done.
-	IssueStateCanceled IssueState = "CANCELED"
+	IssueStatusCanceled IssueStatus = "CANCELED"
 )
 
-var AllIssueState = []IssueState{
-	IssueStateBacklog,
-	IssueStateTodo,
-	IssueStateInProgress,
-	IssueStateInReview,
-	IssueStateDone,
-	IssueStateCanceled,
+var AllIssueStatus = []IssueStatus{
+	IssueStatusBacklog,
+	IssueStatusTodo,
+	IssueStatusInProgress,
+	IssueStatusInReview,
+	IssueStatusMerged,
+	IssueStatusDelivered,
+	IssueStatusCanceled,
 }
 
-func (e IssueState) IsValid() bool {
+func (e IssueStatus) IsValid() bool {
 	switch e {
-	case IssueStateBacklog, IssueStateTodo, IssueStateInProgress, IssueStateInReview, IssueStateDone, IssueStateCanceled:
+	case IssueStatusBacklog, IssueStatusTodo, IssueStatusInProgress, IssueStatusInReview, IssueStatusMerged, IssueStatusDelivered, IssueStatusCanceled:
 		return true
 	}
 	return false
 }
 
-func (e IssueState) String() string {
+func (e IssueStatus) String() string {
 	return string(e)
 }
 
-func (e *IssueState) UnmarshalGQL(v any) error {
+func (e *IssueStatus) UnmarshalGQL(v any) error {
 	str, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("enums must be strings")
 	}
 
-	*e = IssueState(str)
+	*e = IssueStatus(str)
 	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid IssueState", str)
+		return fmt.Errorf("%s is not a valid IssueStatus", str)
 	}
 	return nil
 }
 
-func (e IssueState) MarshalGQL(w io.Writer) {
+func (e IssueStatus) MarshalGQL(w io.Writer) {
 	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
-func (e *IssueState) UnmarshalJSON(b []byte) error {
+func (e *IssueStatus) UnmarshalJSON(b []byte) error {
 	s, err := strconv.Unquote(string(b))
 	if err != nil {
 		return err
@@ -5500,7 +5573,7 @@ func (e *IssueState) UnmarshalJSON(b []byte) error {
 	return e.UnmarshalGQL(s)
 }
 
-func (e IssueState) MarshalJSON() ([]byte, error) {
+func (e IssueStatus) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

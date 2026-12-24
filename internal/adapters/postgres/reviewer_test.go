@@ -234,7 +234,8 @@ func TestReviewerSeed(t *testing.T) {
 				if err := newSchema(t, pool, migrationsBefore(t, "00040")).Migrate(context.Background()); err != nil {
 					t.Fatal(err)
 				}
-				seed(t, pool, slices.DeleteFunc(slices.Clone(seeds.Go), func(m *goose.Migration) bool { return m.Version >= 12 }))
+				// Seeds 8 and later write the issues' status, a column of a later migration. They run on the whole schema.
+				seed(t, pool, slices.DeleteFunc(slices.Clone(seeds.Go), func(m *goose.Migration) bool { return m.Version >= 8 }))
 			}
 			if err := newSchema(t, pool, migrations.FS, migrations.Go...).Migrate(context.Background()); err != nil {
 				t.Fatal(err)

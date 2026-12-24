@@ -120,7 +120,7 @@ func tidy(withIssue bool) Branch {
 	b := Branch{Id: tidyID, Number: 2, Name: "tidy", Head: strings.Repeat("a", 40), CreatedAt: branchesAt, UpdatedAt: branchesAt, Checks: []BranchCheck{},
 		Status: ptr(BranchStatus("merged")), Ahead: ptr(0), Behind: ptr(1), Merge: &BranchMerge{Head: strings.Repeat("a", 40), At: branchesAt}}
 	if withIssue {
-		b.Issue = &BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", State: "done", Priority: "low", LinkedBy: "hand"}
+		b.Issue = &BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", Status: "delivered", Priority: "low", LinkedBy: "hand"}
 		b.Description = &BranchDescription{Description: "Sweeps.", DescriptionHTML: "<p>Sweeps.</p>", Version: 1}
 	}
 	return b
@@ -132,7 +132,7 @@ func footerBranch(withIssue bool) ArchivedBranch {
 	b := ArchivedBranch{Id: footerID, Number: 3, Name: "footer", Head: footerSHA, Commit: &c, CreatedAt: branchesAt, ArchivedAt: branchesAt.Add(time.Hour),
 		ArchivedBy: &Principal{Id: oliviaID, DisplayName: "Olivia"}, Cause: "push", Base: ptr(strings.Repeat("8", 40)), AheadCount: ptr(3)}
 	if withIssue {
-		b.Issue = &BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", State: "done", Priority: "low", LinkedBy: "name"}
+		b.Issue = &BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", Status: "delivered", Priority: "low", LinkedBy: "name"}
 	}
 	return b
 }
@@ -158,7 +158,7 @@ func TestBranchesReads(t *testing.T) {
 		return b
 	}
 	withIssue := func(b harness.Branch, linkedBy string) harness.Branch {
-		b.Issue = &harness.BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", State: "done", LinkedBy: linkedBy}
+		b.Issue = &harness.BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", Status: "delivered", LinkedBy: linkedBy}
 		return b
 	}
 	pushed := commit

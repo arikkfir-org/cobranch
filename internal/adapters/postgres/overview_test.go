@@ -50,8 +50,8 @@ func seedOverview(t *testing.T, f *agentFixture) {
 	for name, status := range map[string]string{"feature": "ready", "stray": "blocked"} {
 		exec(ctx, t, f.pool, "UPDATE branches SET status = $1 WHERE repo_id = $2 AND name = $3 AND archived_at IS NULL", status, f.website.ID, name)
 	}
-	exec(ctx, t, f.pool, `INSERT INTO issues (id, org_id, number, title, state, created_at, updated_at, closed_at)
-		VALUES ($1, $2, 1, 'Opened', 'todo', $3, $3, NULL), ($4, $2, 2, 'Closed', 'done', $5, $5, $5)`,
+	exec(ctx, t, f.pool, `INSERT INTO issues (id, org_id, number, title, status, created_at, updated_at, closed_at)
+		VALUES ($1, $2, 1, 'Opened', 'todo', $3, $3, NULL), ($4, $2, 2, 'Closed', 'delivered', $5, $5, $5)`,
 		uuid.New(), f.acme.ID, at(8), uuid.New(), at(-48))
 }
 

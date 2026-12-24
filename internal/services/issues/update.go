@@ -51,7 +51,7 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	return s.rendered(ctx, shown(issue, readable))
 }
 
-// apply is cur with p's fields, validated, and the changes they make: the time it closed when its state closes it,
+// apply is cur with p's fields, validated, and the changes they make: the time it closed when its status closes it,
 // none when it opens again.
 func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch) (Issue, []Change, error) {
 	next, changes := cur, []Change(nil)
@@ -71,18 +71,24 @@ func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch) (Issu
 			next.Description, changes = *p.Description, append(changes, Change{Field: "description"})
 		}
 	}
-	if p.State != nil {
-		if err := ValidateState("state", *p.State); err != nil {
+	if p.Status != nil {
+		if err := ValidateStatus("status", *p.Status); err != nil {
 			return Issue{}, nil, err
 		}
-		next.State, changes = *p.State, changed(changes, "state", string(cur.State), string(*p.State))
-		next.ClosedAt = closedAt(cur, *p.State, s.now())
+		next.Status, changes = *p.Status, changed(changes, "status", string(cur.Status), string(*p.Status))
+		next.ClosedAt = closedAt(cur, *p.Status, s.now())
 	}
 	if p.Priority != nil {
 		if err := ValidatePriority(*p.Priority); err != nil {
 			return Issue{}, nil, err
 		}
 		next.Priority, changes = *p.Priority, changed(changes, "priority", cur.Priority.String(), p.Priority.String())
+	}
+	if p.Estimate != nil {
+		if err := ValidateEstimate(*p.Estimate); err != nil {
+			return Issue{}, nil, err
+		}
+		next.Estimate, changes = *p.Estimate, changed(changes, "estimate", cur.Estimate.String(), p.Estimate.String())
 	}
 	var err error
 	if next, changes, err = s.reassign(ctx, cur, next, changes, p.AssigneeID); err != nil {
@@ -147,13 +153,13 @@ func changed(changes []Change, field, from, to string) []Change {
 	return append(changes, Change{Field: field, From: from, To: to})
 }
 
-// closedAt is when an issue that was cur, now in state, closed: now when state closes it and cur was open, when cur
+// closedAt is when an issue that was cur, now in status, closed: now when status closes it and cur was open, when cur
 // closed while it stays closed, and nil while it is open.
-func closedAt(cur Issue, state State, now time.Time) *time.Time {
+func closedAt(cur Issue, status Status, now time.Time) *time.Time {
 	switch {
-	case !state.Closed():
+	case !status.Closed():
 		return nil
-	case cur.State.Closed():
+	case cur.Status.Closed():
 		return cur.ClosedAt
 	}
 	return &now

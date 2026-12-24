@@ -1,5 +1,5 @@
-// Package issues is the domain of an organization's issues: the work its members create, assign and move through six
-// states, each named by the organization's issue key and a number, such as ACME-42. It knows nothing of HTTP or
+// Package issues is the domain of an organization's issues: the work its members create, assign and move through seven
+// statuses, each named by the organization's issue key and a number, such as ACME-42. It knows nothing of HTTP or
 // PostgreSQL: adapters bring those through its port, Store, and every permission check goes through sign-in's
 // authorizer (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx).
 package issues
@@ -21,28 +21,30 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// State is where an issue stands. Six are fixed, in Linear's order; Done and Canceled close an issue.
-type State string
+// Status is where an issue stands. Seven are fixed, in the order work goes through them. Merged means the work is in
+// main and waits for its delivery, so the issue is still open. Delivered and Canceled close an issue.
+type Status string
 
-// The six states.
+// The seven statuses.
 const (
-	StateBacklog    State = "backlog"
-	StateTodo       State = "todo"
-	StateInProgress State = "in_progress"
-	StateInReview   State = "in_review"
-	StateDone       State = "done"
-	StateCanceled   State = "canceled"
+	StatusBacklog    Status = "backlog"
+	StatusTodo       Status = "todo"
+	StatusInProgress Status = "in_progress"
+	StatusInReview   Status = "in_review"
+	StatusMerged     Status = "merged"
+	StatusDelivered  Status = "delivered"
+	StatusCanceled   Status = "canceled"
 )
 
-// States lists the states in their order.
-var States = []State{StateBacklog, StateTodo, StateInProgress, StateInReview, StateDone, StateCanceled}
+// Statuses lists the statuses in their order.
+var Statuses = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged, StatusDelivered, StatusCanceled}
 
-// OpenStates lists the states of an open issue, which a list shows when it names none.
-var OpenStates = []State{StateBacklog, StateTodo, StateInProgress, StateInReview}
+// OpenStatuses lists the statuses of an open issue, which a list shows when it names none.
+var OpenStatuses = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged}
 
-// Closed reports whether the state closes an issue: Done or Canceled.
-func (s State) Closed() bool {
-	return s == StateDone || s == StateCanceled
+// Closed reports whether the status closes an issue: Delivered or Canceled.
+func (s Status) Closed() bool {
+	return s == StatusDelivered || s == StatusCanceled
 }
 
 // Priority is how urgent an issue is: none, or urgent (1) to low (4), as Linear numbers them.
@@ -75,6 +77,42 @@ func ParsePriority(name string) (Priority, error) {
 		return PriorityNone, &orgs.ValidationError{Field: "priority", Code: "priority.invalid", Message: "none, urgent, high, medium or low"}
 	}
 	return Priority(i), nil
+}
+
+// Estimate is how big an issue is: a size from XS to XL, or none. It is a size, not a number: nothing adds them up.
+type Estimate string
+
+// The sizes. EstimateNone is an issue nobody sized.
+const (
+	EstimateNone Estimate = ""
+	EstimateXS   Estimate = "xs"
+	EstimateS    Estimate = "s"
+	EstimateM    Estimate = "m"
+	EstimateL    Estimate = "l"
+	EstimateXL   Estimate = "xl"
+)
+
+// Estimates lists the sizes, smallest first, after none.
+var Estimates = []Estimate{EstimateNone, EstimateXS, EstimateS, EstimateM, EstimateL, EstimateXL}
+
+// String is the size's name: none for EstimateNone.
+func (e Estimate) String() string {
+	if e == EstimateNone {
+		return "none"
+	}
+	return string(e)
+}
+
+// ParseEstimate is the size name names, or a *orgs.ValidationError: none, xs, s, m, l or xl.
+func ParseEstimate(name string) (Estimate, error) {
+	e := Estimate(name)
+	if name == "none" {
+		e = EstimateNone
+	}
+	if name == "" || !slices.Contains(Estimates, e) {
+		return EstimateNone, &orgs.ValidationError{Field: "estimate", Code: "estimate.invalid", Message: "none, xs, s, m, l or xl"}
+	}
+	return e, nil
 }
 
 // Principal is who an issue is assigned to, who created it, or who changed it.
@@ -117,12 +155,14 @@ type Issue struct {
 	OrgSlug string
 	Key     string
 	Number  int
-	Title   string
+	// Title is its subject line: one line of Markdown.
+	Title string
 	// Description is Markdown; DescriptionHTML is it rendered, which only reading one issue answers.
 	Description     string
 	DescriptionHTML string
-	State           State
+	Status          Status
 	Priority        Priority
+	Estimate        Estimate
 	// Assignee is who works on it; nil for nobody, or once they are gone.
 	Assignee *Principal
 	// Task is the task its assignee works on it in, when its assignee is an agent; nil otherwise, and for a viewer who
@@ -138,7 +178,7 @@ type Issue struct {
 	CreatedBy *Principal
 	CreatedAt time.Time
 	UpdatedAt time.Time
-	// ClosedAt is when it was last Done or Canceled; nil while it is open.
+	// ClosedAt is when it was last Delivered or Canceled; nil while it is open.
 	ClosedAt *time.Time
 	// Version counts its changes from 1: it is its ETag, which a change names to refuse one made meanwhile.
 	Version int64
@@ -149,12 +189,13 @@ func (i Issue) Identifier() string {
 	return fmt.Sprintf("%s-%d", i.Key, i.Number)
 }
 
-// Input is what creates an issue. A zero State is Backlog; a nil AssigneeID or RepositoryID is none.
+// Input is what creates an issue. A zero Status is Backlog; a nil AssigneeID or RepositoryID is none.
 type Input struct {
 	Title        string
 	Description  string
-	State        State
+	Status       Status
 	Priority     Priority
+	Estimate     Estimate
 	AssigneeID   uuid.UUID
 	RepositoryID uuid.UUID
 	// LabelIDs are the organization's labels it carries.
@@ -165,8 +206,9 @@ type Input struct {
 type Patch struct {
 	Title        *string
 	Description  *string
-	State        *State
+	Status       *Status
 	Priority     *Priority
+	Estimate     *Estimate
 	AssigneeID   *uuid.UUID
 	RepositoryID *uuid.UUID
 	// LabelIDs are the labels it carries from now on, in place of those it did; empty for none.
@@ -178,8 +220,8 @@ type Patch struct {
 
 // Filter is which of an organization's issues a list shows.
 type Filter struct {
-	// States are the states it shows; empty, the open ones.
-	States []State
+	// Statuses are the statuses it shows; empty, the open ones.
+	Statuses []Status
 	// AssigneeID shows those assigned to one principal, or to nobody for uuid.Nil; nil, anyone's.
 	AssigneeID *uuid.UUID
 	// RepositoryID shows those about one repository; nil, any.
@@ -204,15 +246,16 @@ const (
 type Page struct {
 	Issues []Issue
 	Next   string
-	// OpenCount and ClosedCount count the issues the filter matches in every state, open and closed: those its tabs offer.
+	// OpenCount and ClosedCount count the issues the filter matches in every status, open and closed: those its tabs
+	// offer.
 	OpenCount, ClosedCount int
 }
 
-// Query is a Filter as the store runs it: its states and text resolved, and its cursor decoded into the number the
+// Query is a Filter as the store runs it: its statuses and text resolved, and its cursor decoded into the number the
 // page's issues are below; 0 from the newest. RepositoryIDs, unless nil, keeps only the issues attached to one of
 // them: the repositories whose issues the viewer reads, when it reads no others.
 type Query struct {
-	States        []State
+	Statuses      []Status
 	AssigneeID    *uuid.UUID
 	RepositoryID  *uuid.UUID
 	RepositoryIDs []uuid.UUID
@@ -223,9 +266,9 @@ type Query struct {
 	Limit         int
 }
 
-// Change is a field an issue's change changed, with its value before and after as people read it: a state's and a
-// priority's names, an assignee's display name, a repository's slug, the labels' names by name, comma-separated; ""
-// for none. FromID and ToID are the assignee or
+// Change is a field an issue's change changed, with its value before and after as people read it: a status's, a
+// priority's and an estimate's names, an assignee's display name, a repository's slug, the labels' names by name,
+// comma-separated; "" for none. FromID and ToID are the assignee or
 // repository they name.
 type Change struct {
 	Field  string
@@ -297,10 +340,18 @@ func ValidateDescription(description string) error {
 	return nil
 }
 
-// ValidateState refuses a state that isn't one of the six.
-func ValidateState(field string, s State) error {
-	if !slices.Contains(States, s) {
-		return &orgs.ValidationError{Field: field, Code: "state.invalid", Message: "backlog, todo, in_progress, in_review, done or canceled"}
+// ValidateStatus refuses a status that isn't one of the seven.
+func ValidateStatus(field string, s Status) error {
+	if !slices.Contains(Statuses, s) {
+		return &orgs.ValidationError{Field: field, Code: "status.invalid", Message: "backlog, todo, in_progress, in_review, merged, delivered or canceled"}
+	}
+	return nil
+}
+
+// ValidateEstimate refuses an estimate that isn't none or one of the five sizes.
+func ValidateEstimate(e Estimate) error {
+	if !slices.Contains(Estimates, e) {
+		return &orgs.ValidationError{Field: "estimate", Code: "estimate.invalid", Message: "none, xs, s, m, l or xl"}
 	}
 	return nil
 }
@@ -313,14 +364,15 @@ func ValidatePriority(p Priority) error {
 	return nil
 }
 
-// Validate normalizes in, or refuses it: its title, description, state (Backlog when empty) and priority.
+// Validate normalizes in, or refuses it: its title, description, status (Backlog when empty), priority and estimate.
 func Validate(in Input) (Input, error) {
-	if in.State == "" {
-		in.State = StateBacklog
+	if in.Status == "" {
+		in.Status = StatusBacklog
 	}
 	title, err := ValidateTitle(in.Title)
 	in.Title = title
-	if err := errors.Join(err, ValidateDescription(in.Description), ValidateState("state", in.State), ValidatePriority(in.Priority)); err != nil {
+	if err := errors.Join(err, ValidateDescription(in.Description), ValidateStatus("status", in.Status), ValidatePriority(in.Priority),
+		ValidateEstimate(in.Estimate)); err != nil {
 		return in, err
 	}
 	return in, nil

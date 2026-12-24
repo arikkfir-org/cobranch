@@ -67,7 +67,7 @@ func (s *Service) FollowBranches(ctx context.Context, v Viewer, orgID uuid.UUID,
 // FollowBranchLink sends the issue a repository's branch works on, as OfBranch answers it, at once, then again each
 // time it changes (the branch linked to an issue, or unlinked), until ctx ends or a read fails, and then closes the
 // channel. It follows the repository, which a link names (migration 00076): a branch's page follows it beside the
-// branch, and the issue's own title and state show at the page's next ask.
+// branch, and the issue's own title and status show at the page's next ask.
 func (s *Service) FollowBranchLink(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string) (<-chan *Link, error) {
 	link, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (*Link, error) {
 		link, err := s.OfBranch(ctx, v, orgID, repoID, name)
@@ -77,7 +77,7 @@ func (s *Service) FollowBranchLink(ctx context.Context, v Viewer, orgID, repoID 
 }
 
 // FollowArchivedBranchLink sends the issue an archived branch of the organization's repository worked on, as
-// OfArchivedBranch answers it, at once, then again each time it changes (the issue renamed, moved to another state or
+// OfArchivedBranch answers it, at once, then again each time it changes (the issue renamed, moved to another status or
 // priority, or deleted: the link itself is the archived branch's for good), until ctx ends or a read fails, and then
 // closes the channel. It follows the organization, which an issue's change names: an archived branch's page follows it
 // beside the branch, so what it shows of the issue is never older than the issue.

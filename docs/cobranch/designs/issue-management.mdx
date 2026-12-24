@@ -5,7 +5,7 @@ description: Issues follow their branches from the first push to delivery, and t
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-24" variant="success" />. Nothing is built yet · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+<Badge text="Agreed 2026-12-24" variant="success" />. Slice 1 is built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
 Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
@@ -67,22 +67,22 @@ flowchart LR
   issue --> comments["Comments, in threads"]
 ```
 
-| Field        | Holds                                                                                | Today                          |
-| ------------ | ------------------------------------------------------------------------------------ | ------------------------------ |
-| Subject line | One line of at most 200 characters. Inline Markdown renders: code, bold, italic, strikethrough | Plain text, called the title   |
-| Description  | Markdown, or MDX when it uses a component ([below](#the-description))                | Markdown                       |
-| Status       | One of eight ([below](#statuses))                                                    | Six states, field `state`      |
-| Priority     | None, Urgent, High, Medium or Low                                                    | The same                       |
-| Assignee     | One principal of the organization                                                    | The same                       |
-| Estimate     | None, XS, S, M, L or XL                                                              | New                            |
-| Labels       | Up to 20 of the organization's labels                                                | The same                       |
-| Repository   | Optional: the repository the issue is about                                          | The same                       |
-| Related      | Other issues, and the branches that fix it ([below](#relations))                     | One list of branches           |
-| Activity log | Every change, with who made it and when                                              | The same, with the new events  |
-| Comments     | Threads of Markdown messages                                                         | The same                       |
+| Field        | Holds                                                                                          | Today                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Subject line | One line of at most 200 characters. Inline Markdown renders: code, bold, italic, strikethrough | Built in slice 1. Plain text before, called the title                    |
+| Description  | Markdown, or MDX when it uses a component ([below](#the-description))                          | Markdown                                                                 |
+| Status       | One of eight ([below](#statuses))                                                              | Seven since slice 1, all but Duplicate. Six states before, field `state` |
+| Priority     | None, Urgent, High, Medium or Low                                                              | The same                                                                 |
+| Assignee     | One principal of the organization                                                              | The same                                                                 |
+| Estimate     | None, XS, S, M, L or XL                                                                        | Built in slice 1                                                         |
+| Labels       | Up to 20 of the organization's labels                                                          | The same                                                                 |
+| Repository   | Optional: the repository the issue is about                                                    | The same                                                                 |
+| Related      | Other issues, and the branches that fix it ([below](#relations))                               | One list of branches                                                     |
+| Activity log | Every change, with who made it and when                                                        | The same, with the new events                                            |
+| Comments     | Threads of Markdown messages                                                                   | The same                                                                 |
 
 - **The subject line links nowhere.** A link in it renders as its text. The whole line is already a link in every list.
-- **The API calls the field `status`.** It is `state` today. The rename happens in one step, with no period where both work.
+- **The API calls the field `status`.** It was `state` before slice 1, which renamed it in one step, with no period where both worked.
 - **The estimate is a size, not a number.** Sorting orders it XS to XL. Nothing sums it.
 
 ### The description
@@ -134,7 +134,8 @@ The three statuses with a thick border close an issue. Solid arrows are the usua
 
 - **A person may set any status at any time.** An issue with no branch, such as a task done by hand, is closed by setting Delivered.
 - **Merged is still open.** The work has not reached anyone yet, and its delivery can fail. Lists of open issues show it.
-- **Every Done issue becomes Delivered** when this ships. Done meant finished, and Delivered is the finished status.
+- **Every Done issue became Delivered** when slice 1 shipped. Done meant finished, and Delivered is the finished status.
+- **Until slice 4, a person sets Merged.** Until then a linked branch's merge moves its issue straight to Delivered ([Slices](#slices)).
 
 ## Relations
 
@@ -462,7 +463,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 - **A filter is data:** a JSON object of conditions. The Console, an agent and a script write the same filter.
 - **Events and webhooks.** `issue.changed` carries the status and what set it. `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
 - **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/branches/{branch}/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
-- **Old names go when the new ones arrive, in every API.** No release answers both. In slice 1, `state` becomes `status` in REST, in GraphQL (`Issue.state`, `IssueFilter.states`) and in the arguments of `update_issue` and `list_issues`. In slice 3, GraphQL's `Branch.issue` and `ArchivedBranch.issue` become lists, `linkBranch` gains the verb, and `unlinkBranch` gains the issue it unlinks.
+- **Old names go when the new ones arrive, in every API.** No release answers both. Slice 1 renamed `state` to `status` in REST, in GraphQL (`Issue.state`, `IssueFilter.states`, the inputs and the enum `IssueState`) and in the arguments of `update_issue` and `list_issues`. In slice 3, GraphQL's `Branch.issue` and `ArchivedBranch.issue` become lists, `linkBranch` gains the verb, and `unlinkBranch` gains the issue it unlinks.
 - **Duplicate is set through its relation.** `PUT /issues/{number}/relations/duplicates/{other}` and `add_issue_relation` set it. `PATCH` and `update_issue` refuse status `duplicate`.
 - **`statusOrigin` is read-only.** `GET` and the `issue.changed` event carry it. A `PATCH` that sends `status` sets it to `hand`. A `PATCH` that sends `statusOrigin` is refused.
 
@@ -563,9 +564,9 @@ flowchart LR
   s9 --> s10
 ```
 
-- **Each slice ships on its own** and leaves `main` working. Slice 1 renames `state` and moves Done to Delivered in one step. It adds Merged, and leaves Duplicate out. Slice 2 adds Duplicate together with its relation, so Duplicate never exists without it.
-- **Until slice 4, a merge still finishes an issue.** Today a linked branch's merge moves its issue to Done. From slice 1 it moves it to Delivered, so nothing waits in Merged with nothing to deliver it. Slice 4 changes the merge to Merged, and adds the move to Delivered. From slice 3 until then, only a `fixes` branch's merge finishes an issue. A `part-of` branch's merge leaves it.
-- **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first. Slices 1 and 2 start there too, for less: Merged, Delivered and Duplicate each get an icon and a tone in Figma before the Console draws them.
+- **Each slice ships on its own** and leaves `main` working. Slice 1 renamed `state` and moved Done to Delivered in one step. It added Merged, and left Duplicate out. Slice 2 adds Duplicate together with its relation, so Duplicate never exists without it.
+- **Until slice 4, a merge still finishes an issue.** Before slice 1, a linked branch's merge moved its issue to Done. Since slice 1 it moves it to Delivered, so nothing waits in Merged with nothing to deliver it. Slice 4 changes the merge to Merged, and adds the move to Delivered. From slice 3 until then, only a `fixes` branch's merge finishes an issue. A `part-of` branch's merge leaves it.
+- **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first. Slices 1 and 2 start there too, for less: Merged, Delivered and Duplicate each get an icon and a tone in Figma before the Console draws them. Slice 1 also added the subject line, the Estimate row and the Status and Estimate menus ([design system](./design-system.mdx#screens)).
 - **One Linear project holds the slices,** one issue each, created now that this design is agreed.
 
 ## Later: an agent drives an issue

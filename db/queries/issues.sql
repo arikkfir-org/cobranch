@@ -6,8 +6,8 @@ ON CONFLICT (org_id) DO UPDATE SET last = issue_numbers.last + 1
 RETURNING last;
 
 -- name: InsertIssue :exec
-INSERT INTO issues (id, org_id, number, title, description, state, priority, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
-VALUES (@id, @org_id, @number, @title, @description, @state, @priority, sqlc.narg(assignee_id), sqlc.narg(repo_id), sqlc.narg(created_by),
+INSERT INTO issues (id, org_id, number, title, description, status, priority, estimate, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
+VALUES (@id, @org_id, @number, @title, @description, @status, @priority, sqlc.narg(estimate), sqlc.narg(assignee_id), sqlc.narg(repo_id), sqlc.narg(created_by),
         @created_at, @created_at, sqlc.narg(closed_at));
 
 -- IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
@@ -29,7 +29,7 @@ FROM issues i
 WHERE i.org_id = $1 AND i.number = $2;
 
 -- ListIssues lists a page of an organization's issues, newest first, as IssueByNumber answers each: those in the
--- states, assigned to the assignee (nobody for the nil UUID, anyone for none), about the repository (none for the nil
+-- statuses, assigned to the assignee (nobody for the nil UUID, anyone for none), about the repository (none for the nil
 -- UUID, any for none) and attached to one of the repositories (any, or none, for none), carrying every one of the
 -- labels, whose title or description matches the pattern or whose number the text names (any for an empty pattern),
 -- and numbered below below (any for 0).
@@ -47,7 +47,7 @@ FROM issues i
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
 WHERE i.org_id = @org_id
-  AND i.state = ANY (@states::text[])
+  AND i.status = ANY (@statuses::text[])
   AND (sqlc.narg(assignee_id)::uuid IS NULL
        OR i.assignee_id IS NOT DISTINCT FROM nullif(sqlc.narg(assignee_id)::uuid, '00000000-0000-0000-0000-000000000000'))
   AND (sqlc.narg(repo_id)::uuid IS NULL
@@ -59,11 +59,11 @@ WHERE i.org_id = @org_id
 ORDER BY i.number DESC
 LIMIT @lim::integer;
 
--- IssueCounts counts an organization's issues that ListIssues' filters but its states and page match: those open and
+-- IssueCounts counts an organization's issues that ListIssues' filters but its statuses and page match: those open and
 -- those closed.
 -- name: IssueCounts :one
-SELECT count(*) FILTER (WHERE i.state = ANY (@open_states::text[]))::integer AS open_count,
-       count(*) FILTER (WHERE NOT i.state = ANY (@open_states::text[]))::integer AS closed_count
+SELECT count(*) FILTER (WHERE i.status = ANY (@open_statuses::text[]))::integer AS open_count,
+       count(*) FILTER (WHERE NOT i.status = ANY (@open_statuses::text[]))::integer AS closed_count
 FROM issues i
 WHERE i.org_id = @org_id
   AND (sqlc.narg(assignee_id)::uuid IS NULL
@@ -76,7 +76,7 @@ WHERE i.org_id = @org_id
 
 -- UpdateIssue writes an issue's fields over the version it was read at: no row when it is at another now.
 -- name: UpdateIssue :one
-UPDATE issues SET title = @title, description = @description, state = @state, priority = @priority,
+UPDATE issues SET title = @title, description = @description, status = @status, priority = @priority, estimate = sqlc.narg(estimate),
     assignee_id = sqlc.narg(assignee_id), repo_id = sqlc.narg(repo_id), closed_at = sqlc.narg(closed_at), updated_at = now()
 WHERE id = @id AND version = @version
 RETURNING version, updated_at;

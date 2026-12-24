@@ -161,8 +161,8 @@ func TestReassignFromAnAgent(t *testing.T) {
 	if task := f.task(t, 2); task.State != agents.TaskSucceeded {
 		t.Errorf("an ended task = %s; want it as it ended", task.State)
 	}
-	done := issues.StateDone
-	if _, err = f.service.Update(context.Background(), f.max, f.acme.ID, created.Number, issues.Patch{AssigneeID: &builder, State: &done}); err != nil {
+	done := issues.StatusDelivered
+	if _, err = f.service.Update(context.Background(), f.max, f.acme.ID, created.Number, issues.Patch{AssigneeID: &builder, Status: &done}); err != nil {
 		t.Fatal(err)
 	}
 	if task := f.task(t, 3); task.State != agents.TaskQueued {

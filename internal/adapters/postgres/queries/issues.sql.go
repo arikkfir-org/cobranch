@@ -36,9 +36,9 @@ func (q *Queries) DeleteIssueEvents(ctx context.Context, issueID *uuid.UUID) err
 }
 
 const insertIssue = `-- name: InsertIssue :exec
-INSERT INTO issues (id, org_id, number, title, description, state, priority, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-        $11, $11, $12)
+INSERT INTO issues (id, org_id, number, title, description, status, priority, estimate, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+        $12, $12, $13)
 `
 
 type InsertIssueParams struct {
@@ -47,8 +47,9 @@ type InsertIssueParams struct {
 	Number      int32
 	Title       string
 	Description string
-	State       string
+	Status      string
 	Priority    int16
+	Estimate    *string
 	AssigneeID  *uuid.UUID
 	RepoID      *uuid.UUID
 	CreatedBy   *uuid.UUID
@@ -63,8 +64,9 @@ func (q *Queries) InsertIssue(ctx context.Context, arg InsertIssueParams) error 
 		arg.Number,
 		arg.Title,
 		arg.Description,
-		arg.State,
+		arg.Status,
 		arg.Priority,
+		arg.Estimate,
 		arg.AssigneeID,
 		arg.RepoID,
 		arg.CreatedBy,
@@ -103,7 +105,7 @@ func (q *Queries) IssueAssignee(ctx context.Context, principalID uuid.UUID, orgI
 }
 
 const issueByNumber = `-- name: IssueByNumber :one
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
@@ -145,7 +147,7 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 		&i.Issue.Number,
 		&i.Issue.Title,
 		&i.Issue.Description,
-		&i.Issue.State,
+		&i.Issue.Status,
 		&i.Issue.Priority,
 		&i.Issue.AssigneeID,
 		&i.Issue.RepoID,
@@ -154,6 +156,7 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 		&i.Issue.UpdatedAt,
 		&i.Issue.ClosedAt,
 		&i.Issue.Version,
+		&i.Issue.Estimate,
 		&i.OrgSlug,
 		&i.IssueKey,
 		&i.AssigneeName,
@@ -170,8 +173,8 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 }
 
 const issueCounts = `-- name: IssueCounts :one
-SELECT count(*) FILTER (WHERE i.state = ANY ($1::text[]))::integer AS open_count,
-       count(*) FILTER (WHERE NOT i.state = ANY ($1::text[]))::integer AS closed_count
+SELECT count(*) FILTER (WHERE i.status = ANY ($1::text[]))::integer AS open_count,
+       count(*) FILTER (WHERE NOT i.status = ANY ($1::text[]))::integer AS closed_count
 FROM issues i
 WHERE i.org_id = $2
   AND ($3::uuid IS NULL
@@ -184,14 +187,14 @@ WHERE i.org_id = $2
 `
 
 type IssueCountsParams struct {
-	OpenStates []string
-	OrgID      uuid.UUID
-	AssigneeID *uuid.UUID
-	RepoID     *uuid.UUID
-	RepoIDs    []uuid.UUID
-	LabelIDs   []uuid.UUID
-	Pattern    string
-	Number     int32
+	OpenStatuses []string
+	OrgID        uuid.UUID
+	AssigneeID   *uuid.UUID
+	RepoID       *uuid.UUID
+	RepoIDs      []uuid.UUID
+	LabelIDs     []uuid.UUID
+	Pattern      string
+	Number       int32
 }
 
 type IssueCountsRow struct {
@@ -199,11 +202,11 @@ type IssueCountsRow struct {
 	ClosedCount int32
 }
 
-// IssueCounts counts an organization's issues that ListIssues' filters but its states and page match: those open and
+// IssueCounts counts an organization's issues that ListIssues' filters but its statuses and page match: those open and
 // those closed.
 func (q *Queries) IssueCounts(ctx context.Context, arg IssueCountsParams) (IssueCountsRow, error) {
 	row := q.db.QueryRow(ctx, issueCounts,
-		arg.OpenStates,
+		arg.OpenStatuses,
 		arg.OrgID,
 		arg.AssigneeID,
 		arg.RepoID,
@@ -361,7 +364,7 @@ func (q *Queries) IssueTasks(ctx context.Context, issueIds []uuid.UUID) ([]Issue
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
@@ -374,7 +377,7 @@ FROM issues i
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
 WHERE i.org_id = $1
-  AND i.state = ANY ($2::text[])
+  AND i.status = ANY ($2::text[])
   AND ($3::uuid IS NULL
        OR i.assignee_id IS NOT DISTINCT FROM nullif($3::uuid, '00000000-0000-0000-0000-000000000000'))
   AND ($4::uuid IS NULL
@@ -389,7 +392,7 @@ LIMIT $10::integer
 
 type ListIssuesParams struct {
 	OrgID      uuid.UUID
-	States     []string
+	Statuses   []string
 	AssigneeID *uuid.UUID
 	RepoID     *uuid.UUID
 	RepoIDs    []uuid.UUID
@@ -416,14 +419,14 @@ type ListIssuesRow struct {
 }
 
 // ListIssues lists a page of an organization's issues, newest first, as IssueByNumber answers each: those in the
-// states, assigned to the assignee (nobody for the nil UUID, anyone for none), about the repository (none for the nil
+// statuses, assigned to the assignee (nobody for the nil UUID, anyone for none), about the repository (none for the nil
 // UUID, any for none) and attached to one of the repositories (any, or none, for none), carrying every one of the
 // labels, whose title or description matches the pattern or whose number the text names (any for an empty pattern),
 // and numbered below below (any for 0).
 func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListIssuesRow, error) {
 	rows, err := q.db.Query(ctx, listIssues,
 		arg.OrgID,
-		arg.States,
+		arg.Statuses,
 		arg.AssigneeID,
 		arg.RepoID,
 		arg.RepoIDs,
@@ -446,7 +449,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 			&i.Issue.Number,
 			&i.Issue.Title,
 			&i.Issue.Description,
-			&i.Issue.State,
+			&i.Issue.Status,
 			&i.Issue.Priority,
 			&i.Issue.AssigneeID,
 			&i.Issue.RepoID,
@@ -455,6 +458,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 			&i.Issue.UpdatedAt,
 			&i.Issue.ClosedAt,
 			&i.Issue.Version,
+			&i.Issue.Estimate,
 			&i.OrgSlug,
 			&i.IssueKey,
 			&i.AssigneeName,
@@ -511,17 +515,18 @@ func (q *Queries) OrganizationRepository(ctx context.Context, orgID uuid.UUID, i
 }
 
 const updateIssue = `-- name: UpdateIssue :one
-UPDATE issues SET title = $1, description = $2, state = $3, priority = $4,
-    assignee_id = $5, repo_id = $6, closed_at = $7, updated_at = now()
-WHERE id = $8 AND version = $9
+UPDATE issues SET title = $1, description = $2, status = $3, priority = $4, estimate = $5,
+    assignee_id = $6, repo_id = $7, closed_at = $8, updated_at = now()
+WHERE id = $9 AND version = $10
 RETURNING version, updated_at
 `
 
 type UpdateIssueParams struct {
 	Title       string
 	Description string
-	State       string
+	Status      string
 	Priority    int16
+	Estimate    *string
 	AssigneeID  *uuid.UUID
 	RepoID      *uuid.UUID
 	ClosedAt    *time.Time
@@ -539,8 +544,9 @@ func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Updat
 	row := q.db.QueryRow(ctx, updateIssue,
 		arg.Title,
 		arg.Description,
-		arg.State,
+		arg.Status,
 		arg.Priority,
+		arg.Estimate,
 		arg.AssigneeID,
 		arg.RepoID,
 		arg.ClosedAt,

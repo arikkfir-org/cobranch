@@ -415,13 +415,13 @@ var reviewerTools = []Tool{
 // issueTools file and track an organization's issues, link branches to them, and manage its labels.
 var issueTools = []Tool{
 	{Name: "list_issues", Operation: "listIssues",
-		Description: "A page of an organization's issues, newest first: the open ones unless state names others, narrowed by assignee, repository, labels or text, with how many match open and closed. A page with one after it answers nextCursor: pass it as cursor for the next."},
+		Description: "A page of an organization's issues, newest first: the open ones unless status names others, narrowed by assignee, repository, labels or text, with how many match open and closed. A page with one after it answers nextCursor: pass it as cursor for the next."},
 	{Name: "get_issue", Operation: "getIssue",
-		Description: "One of an organization's issues by its number, such as 42 for ACME-42, with its description, state, priority, assignee, repository, labels and version."},
+		Description: "One of an organization's issues by its number, such as 42 for ACME-42, with its description, status, priority, estimate, assignee, repository, labels and version."},
 	{Name: "create_issue", Operation: "createIssue",
 		Description: "Files an issue in an organization, numbered after its last, with the caller its creator. A branch named after it, such as acme-42-login, works on it once pushed."},
 	{Name: "update_issue", Operation: "updateIssue",
-		Description: "Changes the fields given of an issue: its title, description, state (done or canceled closes it), priority, assignee, labels, which replace those it carries, or repository, which moves it; null unassigns it or makes it about no repository. ifMatch is the etag of the issue as last read, or its version."},
+		Description: "Changes the fields given of an issue: its title, description, status (delivered or canceled closes it), priority, estimate, assignee, labels, which replace those it carries, or repository, which moves it; null unassigns it or makes it about no repository. ifMatch is the etag of the issue as last read, or its version."},
 	{Name: "delete_issue", Operation: "deleteIssue",
 		Description: "Deletes an issue with its activity, for one filed by mistake: work that won't be done is closed as canceled with update_issue instead. ifMatch is the etag of the issue as last read, or its version."},
 	{Name: "list_issue_branches", Operation: "listIssueBranches",

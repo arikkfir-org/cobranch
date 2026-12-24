@@ -469,7 +469,7 @@ func writeBranch(w *strings.Builder, b Branch) {
 		w.WriteString(merge(b) + "\n")
 	}
 	if i := b.Issue; i != nil {
-		w.WriteString("Issue: " + i.Identifier + " " + quote(i.Title) + ", " + i.State + ", linked by " +
+		w.WriteString("Issue: " + i.Identifier + " " + quote(i.Title) + ", " + i.Status + ", linked by " +
 			map[bool]string{true: "its name", false: "hand"}[i.LinkedBy == "name"] + ".\n")
 	}
 	if b.Description != "" {

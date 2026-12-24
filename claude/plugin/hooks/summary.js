@@ -220,7 +220,7 @@ export function needText(need) {
   return { fix: 'blocked, yours to fix', review: 'waiting for your review', merge: 'yours to merge', watch: 'yours, being checked' }[need] || need
 }
 
-// issueStateText is an issue's state in words.
-export function issueStateText(state) {
-  return { backlog: 'backlog', todo: 'to do', in_progress: 'in progress', in_review: 'in review' }[state] || state
+// issueStatusText is an issue's status in words.
+export function issueStatusText(status) {
+  return { backlog: 'backlog', todo: 'to do', in_progress: 'in progress', in_review: 'in review', merged: 'merged' }[status] || status
 }

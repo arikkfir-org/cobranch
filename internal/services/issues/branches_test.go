@@ -68,40 +68,40 @@ func TestLink(t *testing.T) {
 		repo   func(f *fixture) uuid.UUID
 		number int
 		want   error
-		state  issues.State
+		status issues.Status
 	}{
 		{"a member links a branch", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, nil,
-			issues.StateInProgress},
-		{"an issue done already stays done", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 2,
-			nil, issues.StateDone},
+			issues.StatusInProgress},
+		{"an issue delivered already stays delivered", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 2,
+			nil, issues.StatusDelivered},
 		{"a guest", func(f *fixture) issues.Viewer { return f.gwen }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, auth.ErrForbidden,
-			issues.StateBacklog},
-		{"a writer who reads no issues", (*fixture).writer, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, nil, issues.StateInProgress},
+			issues.StatusBacklog},
+		{"a writer who reads no issues", (*fixture).writer, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, nil, issues.StatusInProgress},
 		{"a repository the viewer doesn't read", func(f *fixture) issues.Viewer { return f.max }, "deploy", func(f *fixture) uuid.UUID { return f.secret.ID },
-			1, issues.ErrBranchNotFound, issues.StateBacklog},
+			1, issues.ErrBranchNotFound, issues.StatusBacklog},
 		{"no such branch", func(f *fixture) issues.Viewer { return f.max }, "nope", func(f *fixture) uuid.UUID { return f.website.ID }, 1,
-			issues.ErrBranchNotFound, issues.StateBacklog},
+			issues.ErrBranchNotFound, issues.StatusBacklog},
 		{"the default branch", func(f *fixture) issues.Viewer { return f.olivia }, "main", func(f *fixture) uuid.UUID { return f.website.ID }, 1,
-			&orgs.ValidationError{}, issues.StateBacklog},
+			&orgs.ValidationError{}, issues.StatusBacklog},
 		{"no such issue", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 9,
-			&orgs.ValidationError{}, issues.StateBacklog},
+			&orgs.ValidationError{}, issues.StatusBacklog},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
 			first := f.create(t, f.olivia, issues.Input{Title: "Log in"})
-			done := f.create(t, f.olivia, issues.Input{Title: "Done", State: issues.StateDone})
+			done := f.create(t, f.olivia, issues.Input{Title: "Done", Status: issues.StatusDelivered})
 			f.store.AddBranch(f.website.ID, "login")
 			f.store.AddBranch(f.website.ID, "main")
 			f.store.AddBranch(f.secret.ID, "deploy")
 			ctx := context.Background()
 			link, err := f.service.Link(ctx, tc.viewer(f), f.acme.ID, tc.repo(f), tc.branch, tc.number)
 			if failed(t, "Link", err, tc.want) {
-				if got, _ := f.store.ByID(ctx, first.ID); got.State != tc.state {
-					t.Fatalf("the issue is %s, want %s", got.State, tc.state)
+				if got, _ := f.store.ByID(ctx, first.ID); got.Status != tc.status {
+					t.Fatalf("the issue is %s, want %s", got.Status, tc.status)
 				}
 				return
 			}
-			if link.LinkedBy != issues.LinkedByHand || link.Issue.Number != tc.number || link.Issue.State != tc.state {
+			if link.LinkedBy != issues.LinkedByHand || link.Issue.Number != tc.number || link.Issue.Status != tc.status {
 				t.Fatalf("Link = %+v", link)
 			}
 			want := []string{"issue.created", "issue.branch_linked", "issue.changed"}
@@ -119,7 +119,7 @@ func TestRelinkAndUnlink(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	first := f.create(t, f.olivia, issues.Input{Title: "Log in"})
-	second := f.create(t, f.olivia, issues.Input{Title: "Sign up", State: issues.StateInReview})
+	second := f.create(t, f.olivia, issues.Input{Title: "Sign up", Status: issues.StatusInReview})
 	f.store.AddBranch(f.website.ID, "login")
 	if _, err := f.service.Link(ctx, f.max, f.acme.ID, f.website.ID, "login", first.Number); err != nil {
 		t.Fatal(err)
@@ -134,8 +134,8 @@ func TestRelinkAndUnlink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if link.Issue.State != issues.StateInReview {
-		t.Fatalf("an issue in review moved to %s", link.Issue.State)
+	if link.Issue.Status != issues.StatusInReview {
+		t.Fatalf("an issue in review moved to %s", link.Issue.Status)
 	}
 	if got := kinds(f.store.Events[first.ID]); got[len(got)-1] != "issue.branch_unlinked" {
 		t.Fatalf("the first issue's events %v, want the unlink last", got)

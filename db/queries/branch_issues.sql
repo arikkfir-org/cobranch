@@ -97,11 +97,11 @@ FROM branches b
 WHERE b.repo_id = @repo_id AND (b.id = ANY (@ids::uuid[]) OR (b.name = ANY (@names::text[]) AND b.archived_at IS NULL))
 ORDER BY b.name;
 
--- MoveIssue moves an issue to a state from one of the states it may leave, as its branches do, and stamps when it
+-- MoveIssue moves an issue to a status from one of the statuses it may leave, as its branches do, and stamps when it
 -- closed: no row when it is in none of them now.
 -- name: MoveIssue :one
-WITH old AS (SELECT o.id, o.state FROM issues o WHERE o.id = @id AND o.state = ANY (@from_states::text[]) FOR UPDATE)
-UPDATE issues i SET state = @state::text, updated_at = now(),
-    closed_at = CASE WHEN @state::text IN ('done', 'canceled') THEN now() END
+WITH old AS (SELECT o.id, o.status FROM issues o WHERE o.id = @id AND o.status = ANY (@from_statuses::text[]) FOR UPDATE)
+UPDATE issues i SET status = @status::text, updated_at = now(),
+    closed_at = CASE WHEN @status::text IN ('delivered', 'canceled') THEN now() END
 FROM old WHERE i.id = old.id
-RETURNING old.state AS old_state;
+RETURNING old.status AS old_status;

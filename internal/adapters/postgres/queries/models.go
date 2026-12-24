@@ -416,7 +416,7 @@ type Issue struct {
 	Number      int32
 	Title       string
 	Description string
-	State       string
+	Status      string
 	Priority    int16
 	AssigneeID  *uuid.UUID
 	RepoID      *uuid.UUID
@@ -425,6 +425,7 @@ type Issue struct {
 	UpdatedAt   time.Time
 	ClosedAt    *time.Time
 	Version     int64
+	Estimate    *string
 }
 
 type JobRun struct {
