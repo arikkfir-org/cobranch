@@ -2424,17 +2424,20 @@ paths:
         The organization's events of the kinds asked for, its repositories' among them, that happened after a cursor,
         oldest first, each as a webhook's post carries it: thin, with the IDs, names and URLs of what it happened to,
         which the caller reads through the API. Without a cursor it answers none and a cursor at now, from which the next
-        read answers what happened since. Events are kept for a day: a cursor older than that answers truncated, with no
-        events and a cursor at now. Takes what an organization's webhook of those kinds takes, repo.read at the
+        read answers what happened since; with since in its place, it answers the events recorded since a minute before
+        that time.
+        Events are kept for a day: a cursor or a time older than that answers truncated, with no events and a cursor at
+        now. Takes what an organization's webhook of those kinds takes, repo.read at the
         organization and issues.read there for issue.changed and message.posted, checked on every read; 403
         event.forbidden otherwise. A read answers no ETag and takes no If-None-Match: its cursor moves on with every
-        read, one that finds no events too, so no answer is ever the one the caller already holds. With a cursor and
-        waitSeconds, a read that finds no events yet waits up to waitSeconds for one and answers it as soon as it is
+        read, one that finds no events too, so no answer is ever the one the caller already holds. With a cursor or a
+        time, and waitSeconds, a read that finds no events yet waits up to waitSeconds for one and answers it as soon as it is
         recorded, so a client follows the events by asking again with each answer's cursor.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/webhookEventKinds"
         - $ref: "#/components/parameters/webhookEventCursor"
+        - $ref: "#/components/parameters/webhookEventSince"
         - $ref: "#/components/parameters/webhookEventLimit"
         - $ref: "#/components/parameters/webhookEventWait"
       responses:
@@ -6340,7 +6343,7 @@ paths:
       operationId: listRepositoryWebhookEvents
       summary: >-
         The repository's events of the kinds asked for, or only those of one of its branches, that happened after a
-        cursor, oldest first, each as a webhook's post carries it, and with listOrganizationWebhookEvents' cursors. Takes what a
+        cursor or since a time, oldest first, each as a webhook's post carries it, and with listOrganizationWebhookEvents' cursors. Takes what a
         repository's webhook of those kinds takes, repo.read on the repository and issues.read there for issue.changed
         and message.posted, checked on every read; 403 event.forbidden otherwise. No ETag, and waitSeconds waits for an
         event, as listOrganizationWebhookEvents.
@@ -6359,6 +6362,7 @@ paths:
             minLength: 1
             maxLength: 255
         - $ref: "#/components/parameters/webhookEventCursor"
+        - $ref: "#/components/parameters/webhookEventSince"
         - $ref: "#/components/parameters/webhookEventLimit"
         - $ref: "#/components/parameters/webhookEventWait"
       responses:
@@ -12266,6 +12270,21 @@ components:
         after. Now when left out, which answers none. Opaque.
       schema:
         type: string
+    webhookEventSince:
+      name: since
+      in: query
+      description: >-
+        The time the read starts from, in place of a cursor, for a caller that acted before it read, or lost its
+        cursor: it answers the events recorded since a minute before that time, and the cursor the next read starts
+        from. The minute covers a caller's clock within a minute of Cobranch's, and an event whose transaction began
+        before the time and ended after it, which is dated when it began; so events from shortly before the time are
+        among them, and a caller treats one it has already seen as a repeat. An event whose transaction ran for longer
+        than that across the time is missed, and so are the events before a time from a clock more than a minute
+        ahead: a caller that can afford to miss none takes a cursor before it acts, with a read that names neither. A time further back than events are kept answers truncated, as an old cursor does.
+        400 event.since_with_cursor beside a cursor.
+      schema:
+        type: string
+        format: date-time
     webhookEventLimit:
       name: limit
       in: query
@@ -12279,8 +12298,8 @@ components:
       name: waitSeconds
       in: query
       description: >-
-        How many seconds a read from a cursor waits for an event when none has happened after the cursor yet; at most
-        15, so a server that stops lets every wait end first. 0, or without a cursor, answers at once.
+        How many seconds a read from a cursor, or from a time, waits for an event when it finds none yet; at most
+        15, so a server that stops lets every wait end first. 0, or with neither, answers at once.
       schema:
         type: integer
         minimum: 0

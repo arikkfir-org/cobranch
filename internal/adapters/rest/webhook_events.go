@@ -14,8 +14,8 @@ import (
 	"cobranch.dev/internal/services/webhooks"
 )
 
-// ListOrganizationWebhookEvents reads the organization's events of the kinds asked for after the cursor, its
-// repositories' among them, and links the next read when this one is full.
+// ListOrganizationWebhookEvents reads the organization's events of the kinds asked for after the cursor or since the
+// time, its repositories' among them, and links the next read when this one is full.
 func (a api) ListOrganizationWebhookEvents(ctx context.Context, req ListOrganizationWebhookEventsRequestObject) (ListOrganizationWebhookEventsResponseObject,
 	error) {
 	if err := a.webhooksServed(); err != nil {
@@ -30,15 +30,15 @@ func (a api) ListOrganizationWebhookEvents(ctx context.Context, req ListOrganiza
 		return nil, err
 	}
 	body, link, err := a.webhookEvents(ctx, v, org.ID, uuid.Nil, "organization", webhookEventsQuery{kinds: req.Params.Kind, cursor: req.Params.Cursor,
-		limit: req.Params.Limit, wait: req.Params.WaitSeconds})
+		since: req.Params.Since, limit: req.Params.Limit, wait: req.Params.WaitSeconds})
 	if err != nil {
 		return nil, err
 	}
 	return ListOrganizationWebhookEvents200JSONResponse{Body: body, Headers: ListOrganizationWebhookEvents200ResponseHeaders{Link: link}}, nil
 }
 
-// ListRepositoryWebhookEvents reads the repository's events of the kinds asked for after the cursor, or only those of
-// one of its branches, and links the next read when this one is full.
+// ListRepositoryWebhookEvents reads the repository's events of the kinds asked for after the cursor or since the time,
+// or only those of one of its branches, and links the next read when this one is full.
 func (a api) ListRepositoryWebhookEvents(ctx context.Context, req ListRepositoryWebhookEventsRequestObject) (ListRepositoryWebhookEventsResponseObject, error) {
 	if err := a.webhooksServed(); err != nil {
 		return nil, err
@@ -52,7 +52,7 @@ func (a api) ListRepositoryWebhookEvents(ctx context.Context, req ListRepository
 		return nil, err
 	}
 	body, link, err := a.webhookEvents(ctx, v, repo.OrgID, repo.ID, "repository", webhookEventsQuery{kinds: req.Params.Kind, branch: req.Params.Branch,
-		cursor: req.Params.Cursor, limit: req.Params.Limit, wait: req.Params.WaitSeconds})
+		cursor: req.Params.Cursor, since: req.Params.Since, limit: req.Params.Limit, wait: req.Params.WaitSeconds})
 	if err != nil {
 		return nil, err
 	}
@@ -63,16 +63,21 @@ func (a api) ListRepositoryWebhookEvents(ctx context.Context, req ListRepository
 type webhookEventsQuery struct {
 	kinds          []WebhookEventKind
 	branch, cursor *string
+	since          *time.Time
 	limit, wait    *int
 }
 
 // webhookEvents reads the events q asks for of the organization (repoID uuid.Nil) or of one of its repositories, kind
 // naming which for a 404, as the API answers them, and the link to the next read when this one is full. A read from a
-// cursor waits up to q's wait for an event when none follows the cursor yet.
+// cursor or a time waits up to q's wait for an event when it finds none yet.
 func (a api) webhookEvents(ctx context.Context, v webhooks.Viewer, orgID, repoID uuid.UUID, kind string, q webhookEventsQuery) (WebhookEventPage, *string,
 	error) {
 	query := webhooks.EventQuery{Kinds: mapAll(q.kinds, func(k WebhookEventKind) webhooks.Kind { return webhooks.Kind(k) }), Branch: deref(q.branch),
-		Limit: deref(q.limit)}
+		Since: deref(q.since), Limit: deref(q.limit)}
+	if q.since != nil && q.since.IsZero() {
+		// Year 1's first moment is Go's zero time, which the service reads as no time: the nanosecond after it is as old.
+		query.Since = q.since.Add(time.Nanosecond)
+	}
 	if q.wait != nil {
 		// The seconds are checked before they become a duration, which a huge number would overflow.
 		if *q.wait < 0 || *q.wait > int(maxWait/time.Second) {
