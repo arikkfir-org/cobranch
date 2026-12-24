@@ -171,6 +171,23 @@ func TestReadEventsWaits(t *testing.T) {
 	})
 }
 
+func TestReadEventsWaitsFromATime(t *testing.T) {
+	t.Parallel()
+	runManageCases(t, []manageCase{
+		{name: "an event recorded while a read from a time waits answers before the wait ends", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			service, n := f.notified()
+			f.store.Snapshot = settledAt(20)
+			since := time.Now()
+			read := f.startWaiting(ctx, t, service, n, uuid.Nil, webhooks.EventQuery{Kinds: []webhooks.Kind{webhooks.KindPush}, Since: since, Wait: webhooks.MaxEventWait})
+			push := f.pushAt(21)
+			push.RecordedAt = since
+			f.store.Record(settledAt(22), push)
+			n.Wake(f.acme)
+			return answeredSoon(t, answered(t, read), push)
+		}},
+	})
+}
+
 func TestReadEventsWaitEnds(t *testing.T) {
 	t.Parallel()
 	pushes := func(cursor webhooks.EventCursor, wait time.Duration) webhooks.EventQuery {

@@ -15,16 +15,17 @@ import (
 	"cobranch.dev/internal/services/webhooks/webhookstest"
 )
 
-// withRecentEvents records three settled events of Acme's, a push to website's main, a run on its feature and an
-// issue changed, below the horizon 20, with 20 and 24 running, and answers a cursor before them, read an hour ago.
+// withRecentEvents records three settled events of Acme's, a push to website's main two hours ago, a run on its
+// feature half an hour ago and an issue changed ten minutes ago, below the horizon 20, with 20 and 24 running, and
+// answers a cursor before them, read an hour ago.
 func (f *orgFixture) withRecentEvents() string {
-	event := func(transactionID int64, kind webhooks.Kind, branch string) webhookstest.Recent {
+	event := func(transactionID int64, kind webhooks.Kind, branch string, age time.Duration) webhookstest.Recent {
 		body := `{"id":"` + uuid.NewString() + `","kind":"` + string(kind) + `","organization":{"slug":"acme"},"repository":{"slug":"website"}}`
-		return webhookstest.Recent{OrgID: f.acme.ID, RepoID: f.website.ID, Kind: kind, Branch: branch,
+		return webhookstest.Recent{OrgID: f.acme.ID, RepoID: f.website.ID, Kind: kind, Branch: branch, RecordedAt: time.Now().Add(-age),
 			RecordedEvent: webhooks.RecordedEvent{Position: webhooks.Position{TransactionID: transactionID, EventID: uuid.New()}, Event: json.RawMessage(body)}}
 	}
-	f.webhookStore.Recent = []webhookstest.Recent{event(10, webhooks.KindPush, "main"), event(11, webhooks.KindRunEnded, "feature"),
-		event(12, webhooks.KindIssueChanged, "")}
+	f.webhookStore.Recent = []webhookstest.Recent{event(10, webhooks.KindPush, "main", 2*time.Hour), event(11, webhooks.KindRunEnded, "feature", 30*time.Minute),
+		event(12, webhooks.KindIssueChanged, "", 10*time.Minute)}
 	f.webhookStore.Snapshot = webhooks.TransactionSnapshot{OldestRunningID: 20, RunningIDs: []int64{20, 24}, NextID: 25}
 	return url.QueryEscape(webhookEventCursorString(webhooks.EventCursor{Position: webhooks.Position{TransactionID: 5}, ReadAt: time.Now().Add(-time.Hour)}))
 }
@@ -105,6 +106,56 @@ func TestWebhookEventsAPI(t *testing.T) {
 		{name: "from outside", viewer: nia, method: "GET", path: eventsPath("webhook-events", "kind=push"), wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "issues' events as a Member who reads no repository", viewer: maxim, method: "GET", path: eventsPath("webhook-events", "kind=issue.changed"),
 			wantStatus: 403, wantCode: "event.forbidden"},
+	})
+}
+
+func TestWebhookEventsSinceAPI(t *testing.T) {
+	t.Parallel()
+	since := func(at string) func(*orgFixture) string {
+		return func(f *orgFixture) string {
+			f.withRecentEvents()
+			return "/v1/orgs/acme/webhook-events?kind=push&since=" + url.QueryEscape(at)
+		}
+	}
+	cutShort := func(t *testing.T, _ *orgFixture, body []byte) {
+		if got := decode[WebhookEventPage](t, body); len(got.Events) != 0 || !got.Truncated || !strings.HasPrefix(got.Cursor, "20.") {
+			t.Errorf("page = %s", body)
+		}
+	}
+	runOrgCases(t, []orgCase{
+		{name: "the organization's since a time, a full read linking the next from its cursor", viewer: olivia, method: "GET", wantStatus: 200,
+			path: func(f *orgFixture) string {
+				f.withRecentEvents()
+				since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+				return "/v1/orgs/acme/webhook-events?kind=issue.changed&kind=push&kind=run.ended&limit=1&since=" + url.QueryEscape(since)
+			},
+			checkAnswer: func(t *testing.T, _ *orgFixture, rec *httptest.ResponseRecorder) {
+				got := decode[WebhookEventPage](t, rec.Body.Bytes())
+				if eventKinds(t, got) != "run.ended" || got.Truncated || !strings.HasPrefix(got.Cursor, "11.") {
+					t.Errorf("page = %s", rec.Body)
+				}
+				want := "<?cursor=" + url.QueryEscape(got.Cursor) + "&kind=issue.changed&kind=push&kind=run.ended&limit=1>; rel=\"next\""
+				if link := rec.Header().Get("Link"); link != want {
+					t.Errorf("Link = %q, want %q", link, want)
+				}
+			}},
+		{name: "a repository's branch's since a time", viewer: olivia, method: "GET", wantStatus: 200,
+			path: func(f *orgFixture) string {
+				f.withRecentEvents()
+				since := time.Now().Add(-3 * time.Hour).UTC().Format(time.RFC3339)
+				return "/v1/orgs/acme/repos/website/webhook-events?kind=push&kind=run.ended&branch=main&since=" + url.QueryEscape(since)
+			},
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[WebhookEventPage](t, body); eventKinds(t, got) != "push" || !strings.HasPrefix(got.Cursor, "20.") {
+					t.Errorf("page = %s", body)
+				}
+			}},
+		{name: "a time older than a day", viewer: olivia, method: "GET", wantStatus: 200,
+			path: since(time.Now().Add(-25 * time.Hour).UTC().Format(time.RFC3339)), check: cutShort},
+		{name: "the first time there is, Go's zero", viewer: olivia, method: "GET", wantStatus: 200, path: since("0001-01-01T00:00:00Z"), check: cutShort},
+		{name: "a time beside a cursor", viewer: olivia, method: "GET",
+			path: eventsPath("webhook-events", "kind=push&cursor=CURSOR&since=2026-12-24T10%3A00%3A00Z"), wantStatus: 400, wantCode: "event.since_with_cursor"},
+		{name: "a time that isn't", viewer: olivia, method: "GET", path: eventsPath("webhook-events", "kind=push&since=yesterday"), wantStatus: 400},
 	})
 }
 

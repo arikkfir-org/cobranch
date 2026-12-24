@@ -20,8 +20,9 @@ import (
 // eventsHorizon is the oldest transaction still running in withRecent's database.
 const eventsHorizon = 20
 
-// recent are the events withRecent records: a push to website's main, an issue changed, a run on website's feature
-// and an event of another organization, all settled, and a push still running.
+// recent are the events withRecent records: a push to website's main two hours ago, an issue changed half an hour
+// ago, a run on website's feature ten minutes ago and an event of another organization, all settled, and a push still
+// running.
 type recent struct {
 	push, issue, run, elsewhere, running webhookstest.Recent
 }
@@ -29,16 +30,16 @@ type recent struct {
 // withRecent records recent's events in the fixture's store, below and above eventsHorizon, with the transaction at
 // eventsHorizon and the running push's running.
 func (f *fixture) withRecent() recent {
-	event := func(transactionID int64, orgID uuid.UUID, kind webhooks.Kind, branch string) webhookstest.Recent {
+	event := func(transactionID int64, orgID uuid.UUID, kind webhooks.Kind, branch string, age time.Duration) webhookstest.Recent {
 		id := uuid.New()
 		body := `{"id":"` + id.String() + `","kind":"` + string(kind) + `","organization":{"id":"` + orgID.String() + `","slug":"acme"},` +
 			`"repository":{"id":"` + f.website.String() + `","slug":"website"}}`
-		return webhookstest.Recent{OrgID: orgID, RepoID: f.website, Kind: kind, Branch: branch,
+		return webhookstest.Recent{OrgID: orgID, RepoID: f.website, Kind: kind, Branch: branch, RecordedAt: time.Now().Add(-age),
 			RecordedEvent: webhooks.RecordedEvent{Position: webhooks.Position{TransactionID: transactionID, EventID: id}, Event: json.RawMessage(body)}}
 	}
-	r := recent{push: event(10, f.acme, webhooks.KindPush, "main"), issue: event(11, f.acme, webhooks.KindIssueChanged, ""),
-		run: event(12, f.acme, webhooks.KindRunEnded, "feature"), elsewhere: event(12, uuid.New(), webhooks.KindPush, "main"),
-		running: event(eventsHorizon+5, f.acme, webhooks.KindPush, "main")}
+	r := recent{push: event(10, f.acme, webhooks.KindPush, "main", 2*time.Hour), issue: event(11, f.acme, webhooks.KindIssueChanged, "", 30*time.Minute),
+		run: event(12, f.acme, webhooks.KindRunEnded, "feature", 10*time.Minute), elsewhere: event(12, uuid.New(), webhooks.KindPush, "main", 10*time.Minute),
+		running: event(eventsHorizon+5, f.acme, webhooks.KindPush, "main", time.Minute)}
 	f.store.Recent = []webhookstest.Recent{r.push, r.issue, r.run, r.elsewhere, r.running}
 	f.store.Snapshot = webhooks.TransactionSnapshot{OldestRunningID: eventsHorizon, RunningIDs: []int64{eventsHorizon, eventsHorizon + 5}, NextID: eventsHorizon + 10}
 	return r
@@ -167,6 +168,93 @@ func TestReadEventsFromNow(t *testing.T) {
 			if err == nil && (page.Cursor.Position != webhooks.Position{TransactionID: 40} || page.Cursor.Unsettled != nil) {
 				t.Errorf("page = %+v", page)
 			}
+			return passed(err)
+		}},
+	})
+}
+
+func TestReadEventsSince(t *testing.T) {
+	runManageCases(t, []manageCase{
+		{name: "those recorded since the time, settled, and a cursor at now", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			r := f.withRecent()
+			page, err := f.service.Events(ctx, f.olivia, f.acme, uuid.Nil, webhooks.EventQuery{Kinds: allKinds, Since: time.Now().Add(-time.Hour)})
+			if err == nil && (!sameIDs(eventIDs(t, page.Events), r.issue, r.run) || !atNow(page.Cursor) || page.Cursor.Unsettled != nil || page.Truncated ||
+				page.Full) {
+				t.Errorf("page = %+v", page)
+			}
+			next, err := f.service.Events(ctx, f.olivia, f.acme, uuid.Nil, webhooks.EventQuery{Kinds: allKinds, Cursor: page.Cursor})
+			if err == nil && len(next.Events) != 0 {
+				t.Errorf("next = %+v", next)
+			}
+			return passed(err)
+		}},
+		{name: "a full read starts the next after its last, at the time", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			r := f.withRecent()
+			since := time.Now().Add(-time.Hour)
+			page, err := f.service.Events(ctx, f.olivia, f.acme, uuid.Nil, webhooks.EventQuery{Kinds: allKinds, Since: since, Limit: 1})
+			if err == nil && (!sameIDs(eventIDs(t, page.Events), r.issue) || !page.Full ||
+				page.Cursor != webhooks.EventCursor{Position: r.issue.Position, ReadAt: since}) {
+				t.Errorf("page = %+v", page)
+			}
+			next, err := f.service.Events(ctx, f.olivia, f.acme, uuid.Nil, webhooks.EventQuery{Kinds: allKinds, Cursor: page.Cursor})
+			if err == nil && (!sameIDs(eventIDs(t, next.Events), r.run) || !atNow(next.Cursor)) {
+				t.Errorf("next = %+v", next)
+			}
+			return passed(err)
+		}},
+	})
+}
+
+func TestReadEventsSinceSlack(t *testing.T) {
+	runManageCases(t, []manageCase{
+		{name: "one recorded within the slack before the time too, none recorded before the slack", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			r := f.withRecent()
+			page, err := f.service.Events(ctx, f.olivia, f.acme, uuid.Nil,
+				webhooks.EventQuery{Kinds: allKinds, Since: r.run.RecordedAt.Add(webhooks.SinceSlack - time.Second)})
+			if err == nil && !sameIDs(eventIDs(t, page.Events), r.run) {
+				t.Errorf("within the slack = %+v", page)
+			}
+			page, err = f.service.Events(ctx, f.olivia, f.acme, uuid.Nil,
+				webhooks.EventQuery{Kinds: allKinds, Since: r.run.RecordedAt.Add(webhooks.SinceSlack + time.Second)})
+			if err == nil && len(page.Events) != 0 {
+				t.Errorf("before the slack = %+v", page)
+			}
+			return passed(err)
+		}},
+	})
+}
+
+func TestReadEventsSinceBounds(t *testing.T) {
+	runManageCases(t, []manageCase{
+		{name: "a repository's branch's since the time", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			r := f.withRecent()
+			page, err := f.service.Events(ctx, f.gwen, f.acme, f.website, webhooks.EventQuery{Kinds: []webhooks.Kind{webhooks.KindPush, webhooks.KindRunEnded},
+				Branch: "feature", Since: time.Now().Add(-3 * time.Hour)})
+			if err == nil && !sameIDs(eventIDs(t, page.Events), r.run) {
+				t.Errorf("page = %+v", page)
+			}
+			return passed(err)
+		}},
+		{name: "a time ahead of now, none and a cursor at now", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			f.withRecent()
+			page, err := f.service.Events(ctx, f.olivia, f.acme, uuid.Nil, webhooks.EventQuery{Kinds: allKinds, Since: time.Now().Add(time.Minute)})
+			if err == nil && (len(page.Events) != 0 || !atNow(page.Cursor) || page.Truncated) {
+				t.Errorf("page = %+v", page)
+			}
+			return passed(err)
+		}},
+		{name: "a time older than a day, cut short", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			f.withRecent()
+			page, err := f.service.Events(ctx, f.olivia, f.acme, uuid.Nil,
+				webhooks.EventQuery{Kinds: allKinds, Since: time.Now().Add(-webhooks.KeepEvents - time.Minute)})
+			if err == nil && (len(page.Events) != 0 || !page.Truncated || !atNow(page.Cursor) || page.Cursor.Unsettled == nil) {
+				t.Errorf("page = %+v", page)
+			}
+			return passed(err)
+		}},
+		{name: "beside a cursor", wantErr: &auth.ValidationError{Code: "event.since_with_cursor"}, run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+			f.withRecent()
+			_, err := f.service.Events(ctx, f.olivia, f.acme, uuid.Nil, webhooks.EventQuery{Kinds: allKinds, Cursor: anHourAgo(), Since: time.Now().Add(-time.Hour)})
 			return passed(err)
 		}},
 	})

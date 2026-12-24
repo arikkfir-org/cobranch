@@ -68,9 +68,9 @@ func settleTransactions(t *testing.T, f *gitFixture, store *WebhookStore) {
 }
 
 // TestRecentEvents records a repository's pushes, runs, branches, reviews and issues with no webhook to want them, and
-// reads them back in the order they were recorded: the organization's, a branch's and some kinds', none of a
-// transaction still running until it commits, and from a snapshot, only those of the transactions it found unsettled;
-// then forgets them.
+// reads them back in the order they were recorded: the organization's, a branch's, some kinds' and those since a time,
+// none of a transaction still running until it commits, and from a snapshot, only those of the transactions it found
+// unsettled; then forgets them.
 func TestRecentEvents(t *testing.T) {
 	t.Parallel()
 	f := newJobsFixture(t)
@@ -80,6 +80,10 @@ func TestRecentEvents(t *testing.T) {
 	f.push(t, pushOf(f.website.ID, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
 		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "main", "blob-1", jobsFile))
 	feature := pushFeature(t, f)
+	var pushedAt time.Time
+	if err := f.pool.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&pushedAt); err != nil {
+		t.Fatal(err)
+	}
 	exec(ctx, t, f.pool, "UPDATE branches SET status = 'ready' WHERE id = $1", feature)
 	exec(ctx, t, f.pool, "INSERT INTO events (actor_id, kind, subject_id, details, org_id) VALUES ($1, 'review.submitted', $2, $3::jsonb, $4)",
 		f.max, uuid.New(), `{"repo": "`+f.website.ID.String()+`", "sha": "`+shaC+`", "state": "approved"}`, f.acme.ID)
@@ -101,6 +105,9 @@ func TestRecentEvents(t *testing.T) {
 		{"main's", webhooks.RecentQuery{RepoID: f.website.ID, Branch: "main"}, []webhooks.Kind{webhooks.KindPush, webhooks.KindPush, webhooks.KindRunEnded}},
 		{"another repository's", webhooks.RecentQuery{RepoID: f.secret.ID}, nil},
 		{"runs' alone", webhooks.RecentQuery{Kinds: []webhooks.Kind{webhooks.KindRunEnded}}, []webhooks.Kind{webhooks.KindRunEnded}},
+		{"since feature's push", webhooks.RecentQuery{Since: pushedAt}, []webhooks.Kind{webhooks.KindBranchStatusChanged, webhooks.KindReviewSubmitted}},
+		{"main's since feature's push", webhooks.RecentQuery{RepoID: f.website.ID, Branch: "main", Since: pushedAt}, nil},
+		{"since an hour from now", webhooks.RecentQuery{Since: time.Now().Add(time.Hour)}, nil},
 	} {
 		if got, _ := recentKinds(t, store, f.acme.ID, c.q); !slices.Equal(got, c.want) {
 			t.Errorf("%s = %v, want %v", c.name, got, c.want)

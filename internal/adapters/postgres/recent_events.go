@@ -31,6 +31,9 @@ func (s *WebhookStore) RecentEvents(ctx context.Context, orgID uuid.UUID, q webh
 	if q.Branch != "" {
 		params.Branch = &q.Branch
 	}
+	if !q.Since.IsZero() {
+		params.Since = &q.Since
+	}
 	if q.Unsettled != nil {
 		params.UnsettledNextID, params.UnsettledIDs = &q.Unsettled.NextID, q.Unsettled.IDs
 	}

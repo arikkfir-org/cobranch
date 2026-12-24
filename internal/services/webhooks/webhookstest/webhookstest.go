@@ -41,11 +41,12 @@ type Store struct {
 }
 
 // Recent is a recent event as the store keeps it: its organization, its repository (uuid.Nil for none), its kind, the
-// branch it names (empty for none), and the event as recorded.
+// branch it names (empty for none), when it was recorded, and the event as recorded.
 type Recent struct {
 	OrgID, RepoID uuid.UUID
 	Kind          webhooks.Kind
 	Branch        string
+	RecordedAt    time.Time
 	webhooks.RecordedEvent
 }
 
@@ -220,7 +221,7 @@ func (s *Store) RecentEvents(_ context.Context, orgID uuid.UUID, q webhooks.Rece
 		settled := q.Unsettled != nil && e.TransactionID < q.Unsettled.NextID && !slices.Contains(q.Unsettled.IDs, e.TransactionID)
 		switch {
 		case e.OrgID != orgID, !slices.Contains(q.Kinds, e.Kind), q.RepoID != uuid.Nil && e.RepoID != q.RepoID, q.Branch != "" && e.Branch != q.Branch,
-			!after, e.TransactionID >= q.Horizon, settled:
+			!after, e.TransactionID >= q.Horizon, e.RecordedAt.Before(q.Since), settled:
 			continue
 		}
 		if out = append(out, e.RecordedEvent); len(out) == q.Limit {

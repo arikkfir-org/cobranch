@@ -220,7 +220,7 @@ Making an agent takes `agents.create`, and changing one `org.principals.manage`;
 | `replace_webhook`, `delete_webhook` | Changes a webhook, keeping a header's value where the header is given without one; deletes it |
 | `replace_webhook_signing_secret` | Replaces a webhook's signing secret, and answers the new one, this once |
 | `list_webhook_deliveries` | A webhook's deliveries, newest first, with how each ended |
-| `list_organization_webhook_events`, `list_repository_webhook_events` | The events of the kinds asked for after a cursor, oldest first, those of a repository's branch when asked: a day of them, the same a webhook would post. Without a cursor, none and a cursor at now |
+| `list_organization_webhook_events`, `list_repository_webhook_events` | The events of the kinds asked for after a cursor, oldest first, those of a repository's branch when asked: a day of them, the same a webhook would post. Without a cursor, none and a cursor at now; with `since`, a time, in its place, those recorded since a minute before it |
 
 Managing an organization's webhooks takes `webhooks.manage` there, which Owner gives, and a repository's takes it there, which Maintainer gives too. Adding or changing one, or reading its deliveries, also takes reading what its events carry: `repo.read` where the webhook lives, and `issues.read` there for `issue.changed` and `message.posted`. Reading the events takes no webhook and no `webhooks.manage`, only reading what they carry, the same way, there.
 

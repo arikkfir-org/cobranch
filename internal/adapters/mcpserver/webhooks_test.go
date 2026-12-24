@@ -27,8 +27,8 @@ func TestWebhookToolsTakeTheirOperationsArguments(t *testing.T) {
 		{tool: "delete_webhook", wantRequired: []string{"ifMatch", "org", "webhookID"}, wantOptional: []string{}, wantDestructive: true},
 		{tool: "replace_webhook_signing_secret", wantRequired: []string{"org", "webhookID"}, wantOptional: []string{}},
 		{tool: "list_webhook_deliveries", wantRequired: []string{"org", "webhookID"}, wantOptional: []string{"cursor", "ifNoneMatch", "limit", "waitSeconds"}, wantReadOnly: true},
-		{tool: "list_organization_webhook_events", wantRequired: []string{"kind", "org"}, wantOptional: []string{"cursor", "limit", "waitSeconds"}, wantReadOnly: true},
-		{tool: "list_repository_webhook_events", wantRequired: []string{"kind", "org", "repo"}, wantOptional: []string{"branch", "cursor", "limit", "waitSeconds"},
+		{tool: "list_organization_webhook_events", wantRequired: []string{"kind", "org"}, wantOptional: []string{"cursor", "limit", "since", "waitSeconds"}, wantReadOnly: true},
+		{tool: "list_repository_webhook_events", wantRequired: []string{"kind", "org", "repo"}, wantOptional: []string{"branch", "cursor", "limit", "since", "waitSeconds"},
 			wantReadOnly: true},
 	}
 	for _, tt := range tests {
