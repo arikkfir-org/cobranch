@@ -97,7 +97,7 @@ test("an event the wait names ends it with a line that says what happened, and e
     { name: "several events, oldest first", events: [review("r-1", "approved"), run("failed"), merged], want: ["Reviewer submitted review r-1 of abc1234: approved.", "Run #7 (lint) failed at abc1234.", mergedLine] },
   ];
   for (const c of cases) {
-    const args = ["acme/website", branch, "--from", "0"];
+    const args = ["acme/website", branch, "--from", "41.00000000-0000-0000-0000-000000000000.17"];
     if (c.on) args.push("--on", c.on);
     if (c.skip) args.push("--skip", c.skip);
     // A page that ends no wait is followed by the merge, which ends every wait here.
@@ -133,16 +133,16 @@ test("a wait without a token sends none, for an environment that adds its own", 
 
 test("a wait that ends without an event says why, and where to wait from", async () => {
   const problem = (status, detail) => ({ status, type: "application/problem+json", body: { title: "Refused", detail } });
-  const from = ["--from", "41"];
+  const from = ["--from", "41.00000000-0000-0000-0000-000000000000.17"];
   const cases = [
     { name: "events cut short", pages: [{ status: 200, body: { events: [], cursor: "9", truncated: true } }], code: 3, out: /^Events were cut short/, last: "Wait again with --from 9" },
-    { name: "a dead token", pages: [problem(401, "The token is unknown.")], code: 1, err: /Cobranch answered 401: The token is unknown\.\nThe token is unknown, expired or revoked/, last: "Wait again with --from 41" },
-    { name: "a token without a permission", pages: [problem(403, "It takes issues.read.")], code: 1, err: /Cobranch answered 403: It takes issues\.read\.\nThe token lacks a permission/, last: "Wait again with --from 41" },
-    { name: "no token, or a repository it can't read", pages: [problem(404, "There is no such repository.")], code: 1, err: /Cobranch answered 404: There is no such repository\.\nNo token reached Cobranch, or it may not read acme\/website/, last: "Wait again with --from 41" },
-    { name: "an installation too old for what the wait asks", pages: [problem(400, "kind task.stalled is none of the kinds.")], code: 1, err: /Cobranch answered 400: kind task\.stalled is none of the kinds\.\nThe installation refused/, last: "Wait again with --from 41" },
+    { name: "a dead token", pages: [problem(401, "The token is unknown.")], code: 1, err: /Cobranch answered 401: The token is unknown\.\nThe token is unknown, expired or revoked/, last: "Wait again with --from 41.00000000-0000-0000-0000-000000000000.17" },
+    { name: "a token without a permission", pages: [problem(403, "It takes issues.read.")], code: 1, err: /Cobranch answered 403: It takes issues\.read\.\nThe token lacks a permission/, last: "Wait again with --from 41.00000000-0000-0000-0000-000000000000.17" },
+    { name: "no token, or a repository it can't read", pages: [problem(404, "There is no such repository.")], code: 1, err: /Cobranch answered 404: There is no such repository\.\nNo token reached Cobranch, or it may not read acme\/website/, last: "Wait again with --from 41.00000000-0000-0000-0000-000000000000.17" },
+    { name: "an installation too old for what the wait asks", pages: [problem(400, "kind task.stalled is none of the kinds.")], code: 1, err: /Cobranch answered 400: kind task\.stalled is none of the kinds\.\nThe installation refused/, last: "Wait again with --from 41.00000000-0000-0000-0000-000000000000.17" },
     { name: "a refusal before any place is known", args: [], pages: [problem(401, "The token is unknown.")], code: 1, err: /Cobranch answered 401/, last: "Wait again without --from" },
     { name: "the tool's timeout, during a read", pages: [[]], stopAt: 1, code: 4, out: /^Stopped before any event it waits for\.$/, last: "Wait again with --from 1" },
-    { name: "an answer that isn't Cobranch's, then the tool's timeout during the pause", pages: [{ status: 200, type: "text/html", body: "<html>a proxy's page</html>" }], stopAt: 0, code: 4, out: /^Stopped before/, last: "Wait again with --from 41" },
+    { name: "an answer that isn't Cobranch's, then the tool's timeout during the pause", pages: [{ status: 200, type: "text/html", body: "<html>a proxy's page</html>" }], stopAt: 0, code: 4, out: /^Stopped before/, last: "Wait again with --from 41.00000000-0000-0000-0000-000000000000.17" },
   ];
   for (const c of cases) {
     // A stop comes a moment after the read it follows, once the script waits again: on a held read, or in its pause.
@@ -156,7 +156,7 @@ test("a wait that ends without an event says why, and where to wait from", async
 });
 
 test("a wait refuses what it can't read: a name it doesn't know, a place that is neither a time nor a cursor, no branch", async () => {
-  for (const args of [["acme/website", branch, "--on", "failed pushed"], ["acme/website", branch, "--from", "yesterday"], ["acme/website"], ["website", branch]]) {
+  for (const args of [["acme/website", branch, "--on", "failed pushed"], ["acme/website", branch, "--from", "yesterday"], ["acme/website", branch, "--from", "2026-12-24"], ["acme/website", branch, "--from", "350431.00000000-0000"], ["acme/website"], ["website", branch]]) {
     const { code, lines, reads } = await wait(args, []);
     assert.deepEqual({ code, lines, reads: reads.length }, { code: 2, lines: [], reads: 0 }, args.join(" "));
   }

@@ -110,6 +110,8 @@ The script reads as you, so it can't tell what you did from what your person did
 
 The tools answer each message's and review's `id` when you post it. A commit matters only with `push` among the names.
 
+A review's ID covers its verdict alone. Each comment of your review, and each reply it posts, is a message of its own with an ID of its own, which `submit_review` doesn't answer. After you submit a review, call `list_branch_threads`: the threads that carry your review's `reviewID` hold your comments, and so do the messages that carry it. Name each of those message IDs in `--skip` beside the review's.
+
 A wait that already runs can't learn what to skip. So before you post a message or submit a review on a branch you wait on, stop its wait: it prints where it stopped. Post, then start it again from there with `--skip`. Otherwise your own message ends the wait and costs you a turn.
 
 ### When a wait ends another way

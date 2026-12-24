@@ -65,12 +65,17 @@ feedURL="${COBRANCH_URL:-https://cobranch.app/api}/v1/orgs/${repoPath%%/*}/repos
 feedURL="$feedURL?limit=100&waitSeconds=15&branch=$(jq -rn --arg v "$branch" '$v | @uri')$kindsQuery"
 # The place the next wait starts from, as --from takes it: what the caller gave until a read answers a cursor.
 position="$from"
-case "$from" in
-  "") startQuery="" ;;
-  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*) startQuery="&since=$(jq -rn --arg v "$from" '$v | @uri')" ;;
-  *[!0-9a-f.-]*) echo "--from: $from is neither a time nor a cursor" >&2; exit 2 ;;
-  *) startQuery="&cursor=$from" ;;
-esac
+cursorPattern='^[0-9]+\.[0-9a-f-]{36}\.[0-9]+(\.[0-9]+\.[0-9-]+)?$' # as a read answers one: safe in a URL as it is
+if test -z "$from"; then
+  startQuery=""
+elif [[ "$from" == [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T* ]]; then
+  startQuery="&since=$(jq -rn --arg v "$from" '$v | @uri')"
+elif [[ "$from" =~ $cursorPattern ]]; then
+  startQuery="&cursor=$from"
+else
+  echo "--from: $from is neither a time, as date -u +%Y-%m-%dT%H:%M:%SZ prints it, nor a cursor a wait printed" >&2
+  exit 2
+fi
 
 pageFile="$(mktemp)" statusFile="$(mktemp)"
 childPID="" status="" failureCount=0
