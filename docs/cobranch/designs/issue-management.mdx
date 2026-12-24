@@ -186,7 +186,7 @@ flowchart TD
 - **The name links one issue, as `fixes`.** The first key in the name wins, as today.
 - **The description links every key it holds.** The word before a key picks the verb. A key with no such word links as `fixes`. A key inside code doesn't link.
 - **The description beats the name on the verb.** Branch `acme-42-login` whose description says `Part of ACME-42` is part-of.
-- **Links follow the text.** A key removed from the description removes the link the description made, unless the name still holds it. A link made by hand stands. Then the link stays, and its verb is `fixes` again, unless a person set the verb.
+- **Links follow the text.** A key removed from the description removes the link the description made. If the name still holds the key, the link stays, and its verb is `fixes` again, unless a person set the verb. A link made by hand stands.
 - **A person's choice stands.** A link or an unlink made by hand is never undone by the name or the description.
 - **A verb set by hand stands while the link does.** The description no longer changes it. If the link came from the text and the text stops naming the issue, the link goes, and its verb with it.
 - **The text is read when it changes.** The push worker reads the name, as today. Saving a description reads the description. A new issue links the live branches that already name it, in their name or in their description.
