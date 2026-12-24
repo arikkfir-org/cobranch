@@ -10,6 +10,10 @@ const tones = { default: "neutral", note: "info", tip: "success", success: "succ
 // asideTitles are the titles Starlight gives an Aside of each type that has none of its own.
 const asideTitles = { note: "Note", tip: "Tip", caution: "Caution", danger: "Danger" };
 
+// own is what table holds under name, a variant or a type the page gave, or undefined for a name it doesn't hold,
+// such as toString.
+const own = (table, name) => (Object.hasOwn(table, name) ? table[name] : undefined);
+
 // glyphs are the icons a Banner of each tone shows, as lib/icons.js draws them; the worker can't import that module.
 const glyphs = {
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
@@ -18,13 +22,13 @@ const glyphs = {
   danger: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
 };
 
-export const Badge = ({ text, variant }) => jsx("span", { className: "tag tone-" + (tones[variant] || "neutral"), children: text });
+export const Badge = ({ text, variant }) => jsx("span", { className: "tag tone-" + (own(tones, variant) || "neutral"), children: text });
 
 export const Aside = ({ type = "note", title, children }) => {
-  const tone = tones[type] || "info";
+  const tone = own(tones, type) || "info";
   return jsxs("div", { className: "banner banner-" + tone, role: "note", children: [
     jsx("span", { className: "icon", "aria-hidden": "true", children: jsx("svg", { viewBox: "0 0 24 24", dangerouslySetInnerHTML: { __html: glyphs[tone] } }) }),
-    jsxs("div", { className: "banner-text", children: [jsx("span", { className: "banner-title", children: title || asideTitles[type] || "Note" }), children] }),
+    jsxs("div", { className: "banner-text", children: [jsx("span", { className: "banner-title", children: title || own(asideTitles, type) || "Note" }), children] }),
   ] });
 };
 

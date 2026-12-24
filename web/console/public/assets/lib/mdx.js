@@ -22,14 +22,14 @@ export const limits = { readCount: 200, importLength: 10 << 20, htmlLength: 5 <<
 
 // renderer renders a page in a renderer that start(receive) starts, as lib/diagrams.js's drawer does: a renderer has
 // post(message) and stop(), and hands each message of its frame to receive. Once the renderer is ready, it gets
-// request, the page's source and path, with htmlLength, so that the worker sends no page that is too long. It asks
-// for the files the page imports, which read(path, as) answers:
-// { text }, { url } with as "url", or { error }. It answers the page's { html, css, title }, or { error }, why it
-// can't be shown. Its work stops at the first answer, and the renderer with it. The clock stops while a read is
-// pending, so only the renderer's own work counts against quietTimeoutMs, and each read has readTimeoutMs of its own.
+// request, the page's source and path, with htmlLength, so that the worker sends no page that is too long. It asks for
+// the files the page imports, which read(path, as) answers: { text }, { url } with as "url", or { error }. It answers
+// the page's { html, css, title }, or { error }, why it can't be shown. Its work stops at the first answer, and the
+// renderer with it. A renderer that says it is ready again gets nothing more. The clock stops while a read is pending,
+// so only the renderer's own work counts against quietTimeoutMs, and each read has readTimeoutMs of its own.
 export function renderer(start, request, read, { readCount, importLength, htmlLength, quietTimeoutMs, loadTimeoutMs, readTimeoutMs } = limits, timers = globalThis) {
   return new Promise((done) => {
-    let frame = null, timeoutID, finished = false, readsMade = 0, readsPending = 0, importedLength = 0;
+    let frame = null, timeoutID, finished = false, requested = false, readsMade = 0, readsPending = 0, importedLength = 0;
     const readTimeoutIDs = new Set();
     const finish = (answer) => {
       if (finished) return;
@@ -67,6 +67,8 @@ export function renderer(start, request, read, { readCount, importLength, htmlLe
     frame = start((message) => {
       if (finished || !message || typeof message !== "object") return;
       if (message.ready) {
+        if (requested) return;
+        requested = true;
         wait(quietTimeoutMs, "it took too long to render");
         frame.post({ ...request, htmlLength });
       } else if (typeof message.read === "string") {

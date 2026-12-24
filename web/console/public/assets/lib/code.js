@@ -352,10 +352,10 @@ const language = (name) => {
 };
 
 // repositoryFile shows the file at path of ref in a card, as the File screen draws it: its name and facts over its
-// lines, which a Markdown file and an MDX page show rendered first; its image; or, for a binary file or one past 1 MiB, why it isn't
-// shown, with a link to its bytes. A symlink shows its target; a directory's path goes to its directory's page, and a
-// file that can't be read says why in its card. On a branch, a text file's lines start threads of the branch's chat,
-// and the chat's threads on the file are listed.
+// lines, which a Markdown file and an MDX page show rendered first; its image; or, for a binary file or one past 1 MiB,
+// why it isn't shown, with a link to its bytes. A symlink shows its target; a directory's path goes to its directory's
+// page, and a file that can't be read says why in its card. On a branch, a text file's lines start threads of the
+// branch's chat, and the chat's threads on the file are listed.
 async function repositoryFile(repo, path, at, ref, file, branch, can) {
   const name = file.split("/").pop();
   const historyLink = h("a", { class: "btn btn-ghost btn-sm", href: at.history(ref, false, file), "data-nav": "" }, icon("clock"), "History");

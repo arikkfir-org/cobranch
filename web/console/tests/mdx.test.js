@@ -286,6 +286,18 @@ test("renderer", async (t) => {
     assert.equal(timers.pendingCount(), 0);
   });
 
+  await t.test("sends the page once, however often the renderer says it is ready", async () => {
+    const timers = fakeTimers(), r = fakeRenderer();
+    const answer = renderer(r.start, request, () => assert.fail("no read"), options, timers);
+    r.receive({ ready: true });
+    r.receive({ ready: true });
+    r.receive({ ready: true });
+    assert.equal(r.posted.length, 1);
+    assert.equal(timers.pendingCount(), 1, "the quiet clock runs once, from the first ready");
+    timers.fire(options.quietTimeoutMs);
+    assert.deepEqual(await answer, { error: "it took too long to render" });
+  });
+
   await t.test("answers the files the page reads, and stops the clock while they are read", async () => {
     const timers = fakeTimers(), r = fakeRenderer();
     let readDone;
