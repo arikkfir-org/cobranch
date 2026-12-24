@@ -7,6 +7,7 @@ export default [
     ['Product', 'product'],
     ['Architecture', 'architecture'],
     ['Repository', 'repository'],
+    ['Move to cobranch.app', 'move-to-cobranch-app'],
     ['Helm chart', 'helm-chart'],
     ['Design system', 'design-system'],
   ] },
