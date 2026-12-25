@@ -26,13 +26,13 @@ flowchart LR
 
 Each has a recommendation, and the rest of the page is written as if it were agreed.
 
-| #   | Question                                 | Recommended                                                                                          | The other way                                                                           |
-| --- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| 1   | When is the agent done?                  | When the issue is Delivered. A failed delivery is still its problem                                  | At the merge. Cheaper, but a person is left with the failed delivery                    |
-| 2   | Does every plan wait for a yes?          | Yes, always. It is the one moment a person steers cheaply                                            | Skip it for issues of size XS and S                                                     |
-| 3   | Who merges?                              | The agent turns on auto-merge, and `main`'s requirements decide. The plan can hold a branch back     | A person merges every branch                                                            |
-| 4   | What may one issue cost?                 | A budget on the issue, filled in from the agent's own setting. At the limit the agent stops and asks | Only today's cap on each task, which doesn't bound an issue                             |
-| 5   | Does the approval apply to agents alone? | Yes. A person assigned an issue writes no plan                                                       | Offer plans to people too, since agents and people are otherwise the same kind of actor |
+| # | Question                                 | Recommended                                                                                                                    | The other way                                                                           |
+| - | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| 1 | When is the agent done?                  | When the issue is Delivered. A failed delivery is still its problem                                                            | At the merge. Cheaper, but a person is left with the failed delivery                    |
+| 2 | Does every plan wait for a yes?          | Yes, always. It is the one moment a person steers cheaply                                                                      | Skip it for issues of size XS and S                                                     |
+| 3 | Who merges?                              | The agent turns on auto-merge, and `main`'s requirements decide. The plan can hold a branch back                               | A person merges every branch                                                            |
+| 4 | What may one issue cost?                 | At most what the agent's setting allows for an issue. At the limit it stops and asks. Raising it takes `org.principals.manage` | Only today's cap on each task, which doesn't bound an issue                             |
+| 5 | Does the approval apply to agents alone? | Yes. A person assigned an issue writes no plan                                                                                 | Offer plans to people too, since agents and people are otherwise the same kind of actor |
 
 Choice 5 is there because it departs from a standing rule: whatever one kind of actor has, the other has too.
 
@@ -60,6 +60,7 @@ stateDiagram-v2
   Working --> NeedsYou: a question, or the budget is spent
   Asleep --> Ended: issue Delivered
   NeedsYou --> Ended: taken over or stopped
+  Planning --> Ended: taken over or stopped
   Working --> Ended: taken over or stopped
   Asleep --> Ended: taken over or stopped
 ```
@@ -122,7 +123,7 @@ Cobranch already records all of these as events. The drive follows the events of
 
 - **What doesn't wake it:** its own actions, a job that succeeds, an approval with no comments, a delivery that succeeds with nothing left to do.
 - **Events that come while it works** wait, and the next task gets them all together.
-- **An example of how often.** On 2026-12-25, 17 branches of Cobranch's own repository merged. Each had 1 to 9 reviews, 3 in the middle, and the queue put 4 of them out at least once.
+- **An example of how often.** Cobranch's own repository merged 17 branches between 10:00 and 16:45 UTC on 2026-12-25. Each had 1 to 9 reviews, 3 in the middle, and the queue put 4 of them out at least once.
 
 ## When it stops and asks
 
@@ -145,12 +146,13 @@ flowchart LR
   w -- yes --> save["The agent is told to push<br/>and write its notes"]
   save --> f{"100%?"}
   f -- yes --> stop["The task ends.<br/>The issue shows Needs you"]
-  stop --> more["A person raises the budget"]
+  stop --> more["A person who manages<br/>agents raises the budget"]
   stop --> take["Or takes over"]
 ```
 
 - **The budget covers the issue:** planning, every branch and every wake. Reviews are the review agent's own spend.
-- **The assignment sets it.** The agent's setting fills it in, and the person who assigns may change it. An agent with no setting has no budget, as with today's cap. Agents never change a budget.
+- **The agent's setting is the limit.** An agent gets a second setting beside its cap for a task: the most one issue may cost. The person who assigns may lower it for an issue. Going above it, then or later, takes `org.principals.manage`, as changing an agent's cap does today. An agent with no setting has no budget, as with today's cap. Agents never change a budget.
+- **Each task keeps its own cap too.** A task that reaches its cap ends, and the issue shows Needs you.
 - **It can go over by one turn,** as today's cap can, because a turn's price is known only once it is answered.
 - **Nothing pushed is lost.** The branches stay as they are.
 
@@ -201,7 +203,7 @@ Each part ships on its own. The budget comes before the wakes, so an agent never
 | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | An agent's task can turn on auto-merge, within its assigner's rights             | Ran a test against the service                                                |
 | The landing doesn't check the assigner                                           | Read the queue's code, and ran the permission check as the queue does it      |
-| Reviews, merges, the queue and deliveries reach the event feed with their branch | Read a day of cobranch.app's own events                                       |
+| Reviews, merges, the queue and deliveries reach the event feed with their branch | Read part of a day of cobranch.app's own events                               |
 | How often a branch would wake its agent                                          | Counted in the same events                                                    |
 | The 24 hours include waiting, and the 200 turns                                  | Read in the code, not run                                                     |
 | An agent may resolve review threads on a branch it pushed                        | Read in the code, not run                                                     |
