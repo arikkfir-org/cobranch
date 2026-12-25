@@ -61,7 +61,7 @@ export function messageBody(html) {
     else if (tag === "INPUT") Object.assign(el, { type: "checkbox", checked: node.hasAttribute("checked"), disabled: true });
     else if (tag === "CODE" && /^language-[\w+#.-]+$/.test(node.className)) el.className = node.className;
     else if ((tag === "TD" || tag === "TH") && /^(left|right|center)$/.test(node.getAttribute("align") || "")) el.style.textAlign = node.getAttribute("align");
-    if (tag === "A" && node.hasAttribute("title")) el.title = node.getAttribute("title");
+    if (tag === "A" && u && node.hasAttribute("title")) el.title = node.getAttribute("title");
     el.append(...children.flat(Infinity).filter(Boolean));
     return el;
   };

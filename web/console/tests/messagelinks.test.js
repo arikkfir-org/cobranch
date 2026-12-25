@@ -323,6 +323,7 @@ test("a link in a message keeps its title", async (t) => {
     { name: "a branch's number, titled with its name", attributes: { href: "http://console.test/acme/web/412", title: "fix-login" }, want: "fix-login" },
     { name: "another site's page", attributes: { href: "https://example.org/", title: "An example" }, want: "An example" },
     { name: "no title", attributes: { href: "http://console.test/acme/web/412" }, want: "" },
+    { name: "an address nobody may follow", attributes: { href: "javascript:void 0", title: "Click" }, want: "" },
   ];
   globalThis.Node = { TEXT_NODE: 3, ELEMENT_NODE: 1 };
   Object.assign(globalThis.location, { href: "http://console.test/acme/web/branches/x", origin: "http://console.test" });
