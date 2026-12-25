@@ -171,18 +171,30 @@ func (s *IssueStore) DeliverMerges(ctx context.Context) (int, error) {
 	}
 	deliveredCount, errs := 0, []error(nil)
 	for _, repoID := range repoIDs {
-		var n int
-		err := s.db.Of(Repositories, repoID).Transact(ctx, "delivering the repository's merges", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
-			var err error
-			n, err = deliverMerges(ctx, q, repoID)
-			return err
-		})
-		if err == nil {
-			deliveredCount += n
-		}
+		n, err := deliverMergesAlone(ctx, s.db, repoID)
+		deliveredCount += n
 		errs = append(errs, err)
 	}
 	return deliveredCount, errors.Join(errs...)
+}
+
+// deliverMergesAlone runs deliverMerges in a transaction of its own, and answers how many merges it recorded, none
+// when it fails. It takes the repository's delivery queue first. A push takes it too before it locks a branch, so the
+// two never wait on each other's branches.
+func deliverMergesAlone(ctx context.Context, db *DB, repoID uuid.UUID) (int, error) {
+	var deliveredCount int
+	err := db.Of(Repositories, repoID).Transact(ctx, "delivering the repository's merges", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.LockDeliveryQueue(ctx, repoID); err != nil {
+			return fmt.Errorf("locking the repository's deliveries: %w", err)
+		}
+		var err error
+		deliveredCount, err = deliverMerges(ctx, q, repoID)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return deliveredCount, nil
 }
 
 // markReviewed records that reviewer's review of the repository's commit reached the branches at it, and moves their

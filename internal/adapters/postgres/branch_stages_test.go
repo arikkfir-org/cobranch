@@ -351,7 +351,7 @@ func TestBranchStagesLeastAdvanced(t *testing.T) {
 
 // TestBranchStagesMigration checks that migration 00165 works out the stages of branches made before it, as the
 // pushes, reviews and deliveries since work them out: it takes the stages away, runs the migration again, and
-// compares.
+// compares. A second run checks that an environment that isn't Healthy holds no merge.
 func TestBranchStagesMigration(t *testing.T) {
 	t.Parallel()
 	f := newStageFixture(t, "live")
@@ -363,20 +363,47 @@ func TestBranchStagesMigration(t *testing.T) {
 	f.pushAs(t, f.olivia, []git.RefUpdate{{Name: "refs/heads/main", Old: shaB, New: shaC}}, nil, git.Head{Branch: "acme-2-sign-up", SHA: shaC})
 	f.setProduction(t, shaB, code.Healthy)
 	f.deliverByMaintenance(t)
+	// reopened merged, got new commits, and then a review of the head it merged, which doesn't count.
+	f.pushAs(t, f.nia, []git.RefUpdate{created("reopened", sha("4"))}, []git.Commit{commit(sha("4"), author, shaC)})
+	f.pushAs(t, f.olivia, []git.RefUpdate{{Name: "refs/heads/main", Old: shaC, New: sha("4")}}, nil, git.Head{Branch: "reopened", SHA: sha("4")})
+	f.pushAs(t, f.nia, []git.RefUpdate{{Name: "refs/heads/reopened", Old: sha("4"), New: sha("5")}}, []git.Commit{commit(sha("5"), author, sha("4"))})
+	// sticky got a review of its head, and then new commits, which keep it reviewed.
+	f.pushAs(t, f.nia, []git.RefUpdate{created("sticky", sha("6"))}, []git.Commit{commit(sha("6"), author, shaC)})
 	for _, b := range []struct{ name, sha string }{{"reviewed", sha("1")}, {"self-reviewed", sha("2")}, {"abandoned", sha("3")}} {
 		f.pushAs(t, f.nia, []git.RefUpdate{created(b.name, b.sha)}, []git.Commit{commit(b.sha, author, shaC)})
 	}
-	for reviewer, head := range map[uuid.UUID]string{f.olivia: sha("1"), f.nia: sha("2")} {
-		if _, err := f.cs.SubmitReview(context.Background(), reviewer, f.website.ID, head, code.ReviewInput{State: code.ReviewApproved}); err != nil {
+	for _, r := range []struct {
+		reviewer uuid.UUID
+		head     string
+	}{{f.olivia, sha("1")}, {f.nia, sha("2")}, {f.olivia, sha("4")}, {f.olivia, sha("6")}} {
+		if _, err := f.cs.SubmitReview(context.Background(), r.reviewer, f.website.ID, r.head, code.ReviewInput{State: code.ReviewApproved}); err != nil {
 			t.Fatal(err)
 		}
 	}
+	f.pushAs(t, f.nia, []git.RefUpdate{{Name: "refs/heads/sticky", Old: sha("6"), New: sha("7")}}, []git.Commit{commit(sha("7"), author, sha("6"))})
 	f.pushAs(t, f.nia, []git.RefUpdate{{Name: "refs/heads/abandoned", Old: sha("3"), New: git.ZeroSHA}}, nil)
-	want := map[string]string{"main": "active", "acme-1-login": "delivered", "acme-2-sign-up": "merged", "reviewed": "reviewed",
-		"self-reviewed": "active", "abandoned": "abandoned"}
+	want := map[string]string{"main": "active", "acme-1-login": "delivered", "acme-2-sign-up": "merged", "reopened": "active", "sticky": "reviewed",
+		"reviewed": "reviewed", "self-reviewed": "active", "abandoned": "abandoned"}
 	if got := f.stages(t); !maps.Equal(got, want) {
 		t.Fatalf("stages = %v, want %v", got, want)
 	}
+	f.migrateAgain(t)
+	if got := f.stages(t); !maps.Equal(got, want) {
+		t.Errorf("stages after the migration = %v, want %v", got, want)
+	}
+	// Production now runs a commit that holds both merges, but isn't Healthy: the migration delivers neither.
+	f.setProduction(t, shaC, code.Progressing)
+	f.migrateAgain(t)
+	want["acme-1-login"] = "merged"
+	if got := f.stages(t); !maps.Equal(got, want) {
+		t.Errorf("stages after the migration, with production Progressing = %v, want %v", got, want)
+	}
+}
+
+// migrateAgain takes website's database down to before migration 00165, checks that the stages are gone, and
+// migrates it up again.
+func (f *stageFixture) migrateAgain(t *testing.T) {
+	t.Helper()
 	schema := newSchema(t, f.pool, migrations.FS, migrations.Go...)
 	if _, err := schema.provider.DownTo(context.Background(), 162); err != nil {
 		t.Fatal(err)
@@ -386,9 +413,6 @@ func TestBranchStagesMigration(t *testing.T) {
 	}
 	if err := schema.Migrate(context.Background()); err != nil {
 		t.Fatal(err)
-	}
-	if got := f.stages(t); !maps.Equal(got, want) {
-		t.Errorf("stages after the migration = %v, want %v", got, want)
 	}
 }
 

@@ -317,6 +317,22 @@ func renderOf(ctx context.Context, q *queries.Queries, kind code.DeliveryKind, d
 	return manifests, true, nil
 }
 
+// startRecord starts Record's transaction: it deletes the delivery's token. For a commit's delivery that succeeded, it
+// first takes the repository's delivery queue, as a push does before it locks a branch, since the delivery records
+// merges (deliverOnSuccess).
+func startRecord(ctx context.Context, q *queries.Queries, o deliverer.Outcome) error {
+	a := o.Apply
+	if a.Kind == code.DeliverCommit && o.State == code.DeliverySucceeded {
+		if err := q.LockDeliveryQueue(ctx, a.RepoID); err != nil {
+			return fmt.Errorf("locking the repository's deliveries: %w", err)
+		}
+	}
+	if err := q.DeleteDeliveryToken(ctx, a.ID); err != nil {
+		return fmt.Errorf("deleting delivery %s's token: %w", a.ID, err)
+	}
+	return nil
+}
+
 // deliverOnSuccess records the merges of the repository that a commit's delivery delivered, when the delivery
 // succeeded (deliverMerges).
 func deliverOnSuccess(ctx context.Context, q *queries.Queries, state code.DeliveryState, repoID uuid.UUID) error {
@@ -335,8 +351,8 @@ func deliverOnSuccess(ctx context.Context, q *queries.Queries, state code.Delive
 func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 	a := o.Apply
 	return s.db.Everywhere(controllerQueues).Transact(ctx, "recording the delivery's apply", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
-		if err := q.DeleteDeliveryToken(ctx, a.ID); err != nil {
-			return fmt.Errorf("deleting delivery %s's token: %w", a.ID, err)
+		if err := startRecord(ctx, q, o); err != nil {
+			return err
 		}
 		row, err := q.FinishDelivery(ctx, string(o.State), o.Reason, a.ID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -644,11 +660,13 @@ func (s *DeliveryStore) Objects(ctx context.Context, environmentID uuid.UUID) ([
 }
 
 // SetHealth records the health of an environment's objects and its own and, when its own changed, sets the annotation
-// of its revision's delivery to report. An environment that turned Healthy may deliver merges (deliverMerges)
-// (deliverer.Store).
+// of its revision's delivery to report (deliverer.Store). An environment that turned Healthy may deliver merges. It
+// records them in a second transaction (deliverMergesAlone), because this one locks the environment before any branch.
+// When the second fails, the hourly maintenance run records them.
 func (s *DeliveryStore) SetHealth(ctx context.Context, environmentID uuid.UUID, objects []deliverer.Object, health code.Health,
 	report code.AnnotationInput) error {
-	return s.db.Everywhere(controllerQueues).Transact(ctx, "recording the environment's health", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+	healthyRepoID := uuid.Nil // the repository of the environment, once it turned Healthy at a revision
+	err := s.db.Everywhere(controllerQueues).Transact(ctx, "recording the environment's health", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		p := queries.SetObjectHealthsParams{EnvironmentID: environmentID}
 		for i, o := range objects {
 			p.Positions, p.Healths, p.Messages = append(p.Positions, int32(i)), append(p.Healths, string(o.Health)), append(p.Messages, o.Message) //nolint:gosec // an inventory holds far fewer than 2^31 objects
@@ -667,12 +685,15 @@ func (s *DeliveryStore) SetHealth(ctx context.Context, environmentID uuid.UUID, 
 			return nil
 		}
 		if health == code.Healthy {
-			if _, err := deliverMerges(ctx, q, row.RepoID); err != nil {
-				return err
-			}
+			healthyRepoID = row.RepoID
 		}
 		return annotate(ctx, q, deliveryTarget{OrgID: row.OrgID, RepoID: row.RepoID, Sha: *row.Revision, TargetID: row.TargetID, TargetName: row.TargetName}, report)
 	})
+	if err != nil || healthyRepoID == uuid.Nil {
+		return err
+	}
+	_, err = deliverMergesAlone(ctx, s.db, healthyRepoID)
+	return err
 }
 
 // objectsOf reads an environment's inventory, in order.

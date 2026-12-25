@@ -58,8 +58,11 @@ func TestIssues(t *testing.T) {
 			document: fixed(`{ organization(slug: "acme") { issues(filter: {assigneeID: "max"}) { issues { identifier } } } }`),
 			wantCode: badUserInput, wantReason: "assignee.invalid"},
 		{name: "one, rendered, with its activity", viewer: withIssues(maxim),
-			document: fixed(`{ organization(slug: "acme") { issue(number: 3) { identifier descriptionFormat descriptionHTML version activity { kind actor { displayName } changes { field } } } } }`),
-			want:     []string{`"identifier":"ACME-3","descriptionFormat":"MARKDOWN"`, `\u003cstrong\u003eSoon`, `"activity":[{"kind":"issue.created","actor":{"displayName":"Olivia"},"changes":[]}]`}},
+			document: fixed(`{ organization(slug: "acme") { issue(number: 3) { identifier statusOrigin descriptionFormat descriptionHTML version activity { kind actor { displayName } changes { field } } } } }`),
+			want:     []string{`"identifier":"ACME-3","statusOrigin":"HAND","descriptionFormat":"MARKDOWN"`, `\u003cstrong\u003eSoon`, `"activity":[{"kind":"issue.created","actor":{"displayName":"Olivia"},"changes":[]}]`}},
+		{name: "a move its branches made", viewer: withBranchMove(withIssues(maxim)),
+			document: fixed(`{ organization(slug: "acme") { issue(number: 1) { activity { kind statusOrigin cause { repository branch event } } } } }`),
+			want:     []string{`{"kind":"issue.changed","statusOrigin":"BRANCHES","cause":{"repository":"website","branch":"acme-1-login","event":"REVIEWED"}}`}},
 		{name: "one that isn't there", viewer: maxim, document: fixed(`{ organization(slug: "acme") { issue(number: 9) { identifier } } }`),
 			want: []string{`"issue":null`}},
 		{name: "a member creates one", viewer: maxim,
@@ -92,6 +95,21 @@ func TestIssues(t *testing.T) {
 			},
 			want: []string{`"issueKey":"AC"`}},
 	})
+}
+
+// withBranchMove is viewer's fixture with a move of ACME-1 by its branches: a review of website's acme-1-login.
+func withBranchMove(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		v := viewer(f)
+		for _, issue := range f.issueStore.Issues {
+			if issue.Number == 1 {
+				f.issueStore.Events[issue.ID] = append(f.issueStore.Events[issue.ID], issues.Event{ID: uuid.New(), Kind: "issue.changed", At: time.Now(),
+					StatusOrigin: issues.StatusOriginBranches, Changes: []issues.Change{{Field: "status", From: "in_progress", To: "in_review"}},
+					Cause: &issues.EventCause{RepositoryID: f.website.ID, RepositorySlug: "website", Branch: "acme-1-login", Event: issues.BranchReviewed}})
+			}
+		}
+		return v
+	}
 }
 
 // withRelations is withIssues with ACME-1 blocking ACME-3, by Olivia.

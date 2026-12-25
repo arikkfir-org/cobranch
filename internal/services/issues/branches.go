@@ -335,8 +335,8 @@ func (s *Service) linkable(ctx context.Context, v Viewer, orgID, repoID uuid.UUI
 // Link links a live branch of the organization's repository to one of its issues by hand, for v, beside the issues it
 // already works on, and answers the link, with the issue as the link left it. It takes issues.write, and repo.read on
 // the repository. A verb sets the link's verb by hand, and the text no longer changes it. Without one, a new link
-// takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A new link
-// moves an issue in Backlog or Todo to In progress, for v. The default branch and Cobranch's own branches work on no
+// takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link
+// moves the issue as far as its least advanced branch, for v. The default branch and Cobranch's own branches work on no
 // issue.
 func (s *Service) Link(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string, number int, verb Verb) (Link, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Link")

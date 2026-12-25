@@ -136,7 +136,8 @@ func TestGetIssueAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "one, rendered, its links beside it", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
 			wantStatus: 200, wantHeader: http.Header{"Etag": {`"1-ACME"`}, "Cache-Control": {"private, no-cache"}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if i := decode[Issue](t, body); i.DescriptionHTML == nil || !strings.Contains(*i.DescriptionHTML, `href="/acme/issues/ACME-4"`) {
+				if i := decode[Issue](t, body); i.DescriptionHTML == nil || !strings.Contains(*i.DescriptionHTML, `href="/acme/issues/ACME-4"`) ||
+					i.StatusOrigin != IssueStatusOriginHand {
 					t.Errorf("issue = %s", body)
 				}
 			}},
@@ -156,10 +157,13 @@ func TestUpdateIssueAPI(t *testing.T) {
 			body: `{"status":"in_progress","estimate":"l","assigneeID":null,"repositoryID":null}`, header: mergePatchAt(`"1-ACME"`), wantStatus: 200,
 			wantHeader: http.Header{"Etag": {`"2-ACME"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
-				if i.Status != "in_progress" || i.Estimate != "l" || i.Assignee != nil || i.Repository != nil || i.Title != "Show pushes" || i.Priority != "high" || i.Version != 2 {
+				if i.Status != "in_progress" || i.StatusOrigin != IssueStatusOriginHand || i.Estimate != "l" || i.Assignee != nil || i.Repository != nil ||
+					i.Title != "Show pushes" || i.Priority != "high" || i.Version != 2 {
 					t.Errorf("issue = %s", body)
 				}
 			}},
+		{name: "who set the status is Cobranch's to say", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
+			body: `{"statusOrigin":"branches"}`, header: mergePatchAt("*"), wantStatus: 400, wantCode: "statusOrigin.read_only"},
 		{name: "a merge patch that assigns", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/2"),
 			body: `{"status":"todo","estimate":"none"}`, header: mergePatchAt("*"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); i.ClosedAt != nil || i.Estimate != "none" {
@@ -212,6 +216,58 @@ func TestIssueActivityAPI(t *testing.T) {
 				}
 			}},
 	})
+}
+
+// TestIssueActivityAPIBranchMoves checks how the activity shows the moves an issue's branches made: who set the
+// status, and the branch and the event behind the move. A branch of a repository the viewer doesn't read comes
+// without its repository's slug and its name.
+func TestIssueActivityAPIBranchMoves(t *testing.T) {
+	t.Parallel()
+	runOrgCases(t, []orgCase{
+		{name: "the moves its branches made", viewer: withBranchMoves(withIssues(maxim)), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1/activity"),
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				events := decode[struct{ Events []IssueEvent }](t, body).Events
+				if len(events) != 3 {
+					t.Fatalf("events = %s, want 3", body)
+				}
+				for i, want := range []struct {
+					repository, branch *string
+					event              IssueEventCauseEvent
+				}{{new("website"), new("acme-1-login"), IssueEventCauseEventReviewed}, {nil, nil, IssueEventCauseEventMerged}} {
+					e := events[i+1]
+					if e.StatusOrigin == nil || *e.StatusOrigin != IssueStatusOriginBranches || e.Cause == nil || e.Cause.Event != want.event ||
+						!equalPtr(e.Cause.Repository, want.repository) || !equalPtr(e.Cause.Branch, want.branch) {
+						t.Errorf("event %d = %+v, want %s by the branches, of %v/%v", i+1, e, want.event, want.repository, want.branch)
+					}
+				}
+			}},
+	})
+}
+
+// withBranchMoves is viewer's fixture with two moves of ACME-1 by its branches: a review of website's acme-1-login,
+// and a merge of a branch whose repository the viewer doesn't read.
+func withBranchMoves(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		v := viewer(f)
+		for _, issue := range f.issueStore.Issues {
+			if issue.Number != 1 {
+				continue
+			}
+			f.issueStore.Events[issue.ID] = append(f.issueStore.Events[issue.ID],
+				issues.Event{ID: uuid.New(), Kind: "issue.changed", At: time.Now(), StatusOrigin: issues.StatusOriginBranches,
+					Changes: []issues.Change{{Field: "status", From: string(issues.StatusInProgress), To: string(issues.StatusInReview)}},
+					Cause:   &issues.EventCause{RepositoryID: f.website.ID, RepositorySlug: "website", Branch: "acme-1-login", Event: issues.BranchReviewed}},
+				issues.Event{ID: uuid.New(), Kind: "issue.changed", At: time.Now(), StatusOrigin: issues.StatusOriginBranches,
+					Changes: []issues.Change{{Field: "status", From: string(issues.StatusInReview), To: string(issues.StatusMerged)}},
+					Cause:   &issues.EventCause{RepositoryID: uuid.New(), RepositorySlug: "secret", Branch: "acme-1-api", Event: issues.BranchMerged}})
+		}
+		return v
+	}
+}
+
+// equalPtr says whether got and want point to equal values, or are both nil.
+func equalPtr[T comparable](got, want *T) bool {
+	return (got == nil) == (want == nil) && (got == nil || *got == *want)
 }
 
 // withTaskStart is viewer's fixture with an agent's start of task 318 on ACME-1, on website's feature/push-worker.

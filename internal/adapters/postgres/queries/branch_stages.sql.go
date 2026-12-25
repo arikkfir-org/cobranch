@@ -19,20 +19,25 @@ WITH RECURSIVE environments_of_main AS (
 ), waiting AS (
     SELECT b.id, b.merged_head, b.merged_base, b.merged_at FROM branches b
     WHERE b.repo_id = $1 AND b.merged_head IS NOT NULL AND b.delivered_at IS NULL
-), chain (environment_id, sha, parents, depth) AS (
-    SELECT e.id, c.sha, c.parents, 1 FROM environments_of_main e JOIN commits c ON c.repo_id = $1 AND c.sha = e.revision
+), chain (environment_id, sha, parents) AS (
+    SELECT e.id, c.sha, c.parents FROM environments_of_main e JOIN commits c ON c.repo_id = $1 AND c.sha = e.revision
     WHERE e.health = 'healthy' AND EXISTS (SELECT 1 FROM waiting)
-    UNION ALL
-    SELECT chain.environment_id, c.sha, c.parents, chain.depth + 1
+    UNION
+    SELECT chain.environment_id, c.sha, c.parents
     FROM chain JOIN commits c ON c.repo_id = $1 AND c.sha = chain.parents[1]
-    WHERE chain.depth < 1000 AND chain.sha IS DISTINCT FROM (SELECT w.merged_base FROM waiting w ORDER BY w.merged_at, w.id LIMIT 1)
+    WHERE chain.sha IS DISTINCT FROM (SELECT w.merged_base FROM waiting w ORDER BY w.merged_at, w.id LIMIT 1)
 ), held AS (
     SELECT w.id FROM waiting w
     WHERE NOT EXISTS (SELECT 1 FROM environments_of_main e WHERE NOT EXISTS (SELECT 1 FROM chain
         WHERE chain.environment_id = e.id AND (chain.sha = w.merged_head OR w.merged_head = ANY (chain.parents[2:]))))
+), locked AS (
+    SELECT b.id FROM branches b JOIN held ON held.id = b.id
+    WHERE b.delivered_at IS NULL
+    ORDER BY b.id
+    FOR UPDATE OF b
 )
 UPDATE branches b SET delivered_at = now()
-FROM held WHERE b.id = held.id
+FROM locked WHERE b.id = locked.id
 RETURNING b.id
 `
 
@@ -40,8 +45,8 @@ RETURNING b.id
 // branches whose merges waited for it, and answers those branches. An environment counts while it is live and doesn't
 // run dry. It holds a merge when it is Healthy at a commit that is the head merged, or has it as a later parent of a
 // merge, or descends from one that does along main's first parents. The walk from each environment's commit stops at
-// the base of the oldest merge that waits, and after 1000 commits. With no environment that counts, every merge is
-// delivered at once. An environment that isn't Healthy holds none.
+// the base of the oldest merge that waits. With no environment that counts, every merge is delivered at once. An
+// environment that isn't Healthy holds none. It locks the branches in the order of their IDs, as restage does.
 func (q *Queries) DeliverMerges(ctx context.Context, repoID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, deliverMerges, repoID)
 	if err != nil {
@@ -192,18 +197,25 @@ func (q *Queries) LockIssueStatus(ctx context.Context, id uuid.UUID) (LockIssueS
 }
 
 const markReviewed = `-- name: MarkReviewed :many
+WITH marked AS (
+    SELECT b.id FROM branches b
+    WHERE b.repo_id = $1 AND b.head = $2::text AND b.archived_at IS NULL AND b.reviewed_at IS NULL
+      AND b.merged_head IS DISTINCT FROM b.head AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/')
+      AND NOT EXISTS (SELECT 1 FROM principals p WHERE p.id = $3 AND p.kind = 'job')
+      AND NOT EXISTS (SELECT 1 FROM commits c LEFT JOIN pushes pu ON pu.id = c.first_push_id
+          WHERE c.repo_id = $1 AND c.sha = $2::text AND (c.author_id = $3 OR pu.pusher_id = $3))
+    ORDER BY b.id
+    FOR UPDATE OF b
+)
 UPDATE branches b SET reviewed_at = now()
-WHERE b.repo_id = $1 AND b.head = $2::text AND b.archived_at IS NULL AND b.reviewed_at IS NULL
-  AND b.merged_head IS DISTINCT FROM b.head AND NOT starts_with(b.name, 'cobranch/')
-  AND NOT EXISTS (SELECT 1 FROM principals p WHERE p.id = $3 AND p.kind = 'job')
-  AND NOT EXISTS (SELECT 1 FROM commits c LEFT JOIN pushes pu ON pu.id = c.first_push_id
-      WHERE c.repo_id = $1 AND c.sha = $2::text AND (c.author_id = $3 OR pu.pusher_id = $3))
+FROM marked WHERE b.id = marked.id
 RETURNING b.id
 `
 
-// MarkReviewed records that a review of a repository's commit reached the live branches at it: those that got no
-// review since their last merge, and have something to merge. A job's review doesn't count, and neither does one by
-// the commit's author or by the pusher who first brought it. It answers the branches it marked.
+// MarkReviewed records that a review of a repository's commit reached the live branches at it, but main: those that
+// got no review since their last merge, and have something to merge. A job's review doesn't count, and neither does one by
+// the commit's author or by the pusher who first brought it. It locks the branches in the order of their IDs, as
+// restage does, and answers the branches it marked.
 func (q *Queries) MarkReviewed(ctx context.Context, repoID uuid.UUID, sha string, reviewerID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, markReviewed, repoID, sha, reviewerID)
 	if err != nil {

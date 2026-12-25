@@ -19,8 +19,10 @@ ALTER TABLE issues ADD COLUMN status_origin text NOT NULL DEFAULT 'hand' CHECK (
 -- The merges that wait for their delivery, which every delivery of main and the hourly maintenance run look for.
 CREATE INDEX branches_undelivered ON branches (repo_id) WHERE merged_head IS NOT NULL AND delivered_at IS NULL;
 
--- A branch was reviewed at the first review that counts since its last merge, of its head or of a commit it brought.
--- A job's review doesn't count, and neither does one by the commit's author or by the pusher who first brought it.
+-- A branch other than main was reviewed at the first review that counts since its last merge, as MarkReviewed records
+-- one: a review of the commit that was the branch's head at the time, and isn't the head it merged. The head at the
+-- time is the commit that the last push to the branch before the review moved it to. A job's review doesn't count,
+-- and neither does one by the commit's author or by the pusher who first brought it.
 UPDATE branches b SET reviewed_at = r.first_at
 FROM (
     SELECT b.id, min(rv.submitted_at) AS first_at
@@ -29,21 +31,27 @@ FROM (
     JOIN reviews rv ON rv.repo_id = c.repo_id AND rv.sha = c.sha
     JOIN principals p ON p.id = rv.reviewer_id
     LEFT JOIN pushes pu ON pu.id = c.first_push_id
-    WHERE b.head IS DISTINCT FROM b.merged_head AND (b.merged_at IS NULL OR rv.submitted_at > b.merged_at) AND p.kind <> 'job'
+    WHERE b.name <> 'main' AND b.head IS DISTINCT FROM b.merged_head AND (b.merged_at IS NULL OR rv.submitted_at > b.merged_at)
+      AND rv.sha IS DISTINCT FROM b.merged_head AND p.kind <> 'job'
       AND rv.reviewer_id IS DISTINCT FROM c.author_id AND rv.reviewer_id IS DISTINCT FROM pu.pusher_id
+      AND rv.sha = (SELECT u ->> 'new' FROM pushes hp, jsonb_array_elements(hp.ref_updates) u
+          WHERE hp.repo_id = b.repo_id AND hp.committed_at <= rv.submitted_at AND u ->> 'name' = 'refs/heads/' || b.name
+          ORDER BY hp.committed_at DESC LIMIT 1)
     GROUP BY b.id
 ) r
 WHERE b.id = r.id;
 
--- A merge was delivered when every live environment that follows main, and doesn't run dry, holds it: the commit of
--- its last delivery that succeeded is the head merged, or has it as a later parent of a merge, or descends from one
--- that does along main's first parents. A repository with no such environment delivered it at the merge. The time it
--- was delivered isn't recorded, so the time of the merge stands for it.
+-- A merge was delivered when every live environment that follows main, and doesn't run dry, holds it, as
+-- DeliverMerges works it out: the environment is Healthy, and the commit of its last delivery that succeeded is the
+-- head merged, or has it as a later parent of a merge, or descends from one that does along main's first parents. An
+-- environment that isn't Healthy holds none. A repository with no such environment delivered it at the merge. The time
+-- it was delivered isn't recorded, so the time of the merge stands for it.
 WITH RECURSIVE environments_of_main AS (
-    SELECT e.id, e.repo_id, e.revision FROM environments e
+    SELECT e.id, e.repo_id, e.revision, e.health FROM environments e
     WHERE e.deleted_at IS NULL AND e.branch = 'main' AND NOT e.dry_run
 ), chain (environment_id, repo_id, sha, parents) AS (
     SELECT e.id, e.repo_id, c.sha, c.parents FROM environments_of_main e JOIN commits c ON c.repo_id = e.repo_id AND c.sha = e.revision
+    WHERE e.health = 'healthy'
     UNION
     SELECT chain.environment_id, chain.repo_id, c.sha, c.parents FROM chain JOIN commits c ON c.repo_id = chain.repo_id AND c.sha = chain.parents[1]
 )
