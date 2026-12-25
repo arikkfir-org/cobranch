@@ -16,6 +16,7 @@ import (
 
 // listParams are the parameters listIssues and listIssueGroups share.
 type listParams struct {
+	view       *string
 	filter     *IssueFilter
 	groupBy    *string
 	sort       *string
@@ -25,6 +26,9 @@ type listParams struct {
 // listRequest is the request a list's parameters make, with the group, cursor and limit of a page of it.
 func listRequest(p listParams, group, cursor *string, limit *int) issues.ListRequest {
 	req := issues.ListRequest{RepositoryID: p.repository}
+	if p.view != nil {
+		req.View = *p.view
+	}
 	if p.filter != nil {
 		f := filterOf(*p.filter)
 		req.Filter = &f
@@ -73,6 +77,19 @@ func sortOf(keys []string) []issues.SortKey {
 	return out
 }
 
+// sortNames is a sort as the API names it.
+func sortNames(sort []issues.SortKey) []string {
+	out := []string{}
+	for _, k := range sort {
+		name := string(k.Property)
+		if k.Descending {
+			name = "-" + name
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
 // filterOf is a filter the API takes, for the domain.
 func filterOf(f IssueFilter) issues.Filter {
 	out := issues.Filter{}
@@ -91,6 +108,23 @@ func filterOf(f IssueFilter) issues.Filter {
 	return out
 }
 
+// issueFilter is f as the API shows it.
+func issueFilter(f issues.Filter) IssueFilter {
+	match := IssueFilterMatch(f.Match)
+	if match == "" {
+		match = IssueFilterMatchAll
+	}
+	conditions := []IssueCondition{}
+	for _, c := range f.Conditions {
+		values := c.Values
+		if values == nil {
+			values = []string{}
+		}
+		conditions = append(conditions, IssueCondition{Property: IssueConditionProperty(c.Property), Operator: IssueConditionOperator(c.Operator), Values: &values})
+	}
+	return IssueFilter{Match: &match, Conditions: &conditions}
+}
+
 // ListIssues lists a page of the organization's issues, and links the next, or 304 while the caller holds that page,
 // after waiting for it to change as wait asks.
 func (a api) ListIssues(ctx context.Context, req ListIssuesRequestObject) (ListIssuesResponseObject, error) {
@@ -102,13 +136,13 @@ func (a api) ListIssues(ctx context.Context, req ListIssuesRequestObject) (ListI
 	if p.Limit != nil && *p.Limit == 0 {
 		return nil, refuse(http.StatusBadRequest, "limit.invalid", "A page holds 1 to 100 issues.")
 	}
-	list := listRequest(listParams{filter: p.Filter, groupBy: p.GroupBy, sort: p.Sort, repository: p.Repository}, p.Group, p.Cursor, p.Limit)
+	list := listRequest(listParams{view: p.View, filter: p.Filter, groupBy: p.GroupBy, sort: p.Sort, repository: p.Repository}, p.Group, p.Cursor, p.Limit)
 	return readList(ctx, waits, func(ctx context.Context) (issues.Page, error) {
 		page, err := a.issues.List(ctx, v, org.ID, list)
-		return page, failIssue(err)
+		return page, failView(err)
 	}, func(ctx context.Context) (<-chan issues.Page, error) {
 		pages, err := a.issues.FollowList(ctx, v, org.ID, list)
-		return pages, failIssue(err)
+		return pages, failView(err)
 	}, func(page issues.Page) (ListIssuesResponseObject, bool, error) {
 		out := ListIssues200JSONResponse{}
 		out.Body.Issues = mapAll(page.Issues, issueOf)
@@ -142,7 +176,7 @@ func nextIssues(p ListIssuesParams, cursor string) (url.Values, error) {
 		}
 		next.Set("filter", string(filter))
 	}
-	for name, value := range map[string]*string{"groupBy": p.GroupBy, "sort": p.Sort, "group": p.Group} {
+	for name, value := range map[string]*string{"view": p.View, "groupBy": p.GroupBy, "sort": p.Sort, "group": p.Group} {
 		if value != nil {
 			next.Set(name, *value)
 		}
@@ -164,13 +198,13 @@ func (a api) ListIssueGroups(ctx context.Context, req ListIssueGroupsRequestObje
 		return nil, err
 	}
 	p := req.Params
-	list := listRequest(listParams{filter: p.Filter, groupBy: p.GroupBy, repository: p.Repository}, nil, nil, nil)
+	list := listRequest(listParams{view: p.View, filter: p.Filter, groupBy: p.GroupBy, repository: p.Repository}, nil, nil, nil)
 	return readList(ctx, waits, func(ctx context.Context) (issues.Groups, error) {
 		groups, err := a.issues.Groups(ctx, v, org.ID, list)
-		return groups, failIssue(err)
+		return groups, failView(err)
 	}, func(ctx context.Context) (<-chan issues.Groups, error) {
 		groups, err := a.issues.FollowGroups(ctx, v, org.ID, list)
-		return groups, failIssue(err)
+		return groups, failView(err)
 	}, func(groups issues.Groups) (ListIssueGroupsResponseObject, bool, error) {
 		body := IssueGroups{Count: groups.Count, GroupBy: []IssueGroupProperty{}, Groups: mapAll(groups.Groups, issueGroupOf)}
 		for _, p := range groups.GroupBy {

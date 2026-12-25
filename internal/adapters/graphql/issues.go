@@ -20,6 +20,13 @@ type Issues interface {
 	DeleteLabel(ctx context.Context, v issues.Viewer, orgID, labelID uuid.UUID, version int64) error
 	List(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (issues.Page, error)
 	Groups(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (issues.Groups, error)
+	Views(ctx context.Context, v issues.Viewer, orgID uuid.UUID) ([]issues.View, error)
+	View(ctx context.Context, v issues.Viewer, orgID uuid.UUID, key string) (issues.View, error)
+	CreateView(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.ViewInput) (issues.View, error)
+	UpdateView(ctx context.Context, v issues.Viewer, orgID uuid.UUID, key string, p issues.ViewPatch, version int64) (issues.View, error)
+	DeleteView(ctx context.Context, v issues.Viewer, orgID uuid.UUID, key string, version int64) error
+	Pin(ctx context.Context, v issues.Viewer, orgID uuid.UUID, key string) (issues.View, error)
+	Unpin(ctx context.Context, v issues.Viewer, orgID uuid.UUID, key string) error
 	Create(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.Input) (issues.Issue, error)
 	Preview(ctx context.Context, v issues.Viewer, orgID uuid.UUID, orgSlug, description string) (issues.Preview, error)
 	Get(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (issues.Issue, error)

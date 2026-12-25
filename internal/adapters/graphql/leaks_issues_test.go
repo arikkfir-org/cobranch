@@ -24,6 +24,8 @@ func TestVisitorsReadIssues(t *testing.T) {
 				`createLabel(organizationID: ` + acmeID + `, input: {name: "spam"}) { id }`,
 				`addIssueRelation(organizationID: ` + acmeID + `, number: 1, kind: RELATED, other: 2) { kind }`,
 				`removeIssueRelation(organizationID: ` + acmeID + `, number: 1, kind: RELATED, other: 2)`,
+				`createIssueView(organizationID: ` + acmeID + `, input: {name: "spam"}) { id }`,
+				`pinIssueView(organizationID: ` + acmeID + `, id: "all") { id }`,
 			})
 		})
 	}
@@ -85,6 +87,7 @@ func issuesReads(s *leakStack) []read {
 	cases := []read{
 		{document: acme(`issues { issues { number } }`), path: in("issues", "issues", "0")},
 		{document: acme(`issueGroups(groupBy: [REPOSITORY]) { groups { repository { slug } } }`), path: in("issueGroups", "groups", "0", "repository", "slug")},
+		{document: acme(`issueViews { id }`), path: in("issueViews", "0", "id")},
 		{document: `{ organization(slug: "globex") { issueGroups { count } } }`, path: in("issueGroups"), hidden: true},
 		{document: website(`branch(name: "feature") { issues { issue { number } } }`), path: in("repository", "branch", "issues", "0", "issue", "number")},
 		{document: website(`archivedBranch(id: "` + s.archived.Old.String() + `") { issues { issue { number } } }`),

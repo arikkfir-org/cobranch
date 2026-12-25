@@ -19,6 +19,7 @@ import (
 // Issues is what the API needs of the issues' service, its organizations' labels included.
 type Issues interface {
 	Labels
+	IssueViews
 	List(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (issues.Page, error)
 	FollowList(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (<-chan issues.Page, error)
 	Groups(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (issues.Groups, error)

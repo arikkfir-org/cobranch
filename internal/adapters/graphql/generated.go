@@ -946,6 +946,43 @@ type ComplexityRoot struct {
 		State  func(childComplexity int) int
 	}
 
+	IssueView struct {
+		BuiltIn    func(childComplexity int) int
+		CreatedAt  func(childComplexity int) int
+		Definition func(childComplexity int) int
+		ID         func(childComplexity int) int
+		Name       func(childComplexity int) int
+		Owner      func(childComplexity int) int
+		Pinned     func(childComplexity int) int
+		Shared     func(childComplexity int) int
+		UpdatedAt  func(childComplexity int) int
+		Version    func(childComplexity int) int
+	}
+
+	IssueViewCondition struct {
+		Operator func(childComplexity int) int
+		Property func(childComplexity int) int
+		Values   func(childComplexity int) int
+	}
+
+	IssueViewDefinition struct {
+		Filter     func(childComplexity int) int
+		GroupBy    func(childComplexity int) int
+		Layout     func(childComplexity int) int
+		Properties func(childComplexity int) int
+		Sort       func(childComplexity int) int
+	}
+
+	IssueViewFilter struct {
+		Conditions func(childComplexity int) int
+		Match      func(childComplexity int) int
+	}
+
+	IssueViewSortKey struct {
+		Descending func(childComplexity int) int
+		Property   func(childComplexity int) int
+	}
+
 	Job struct {
 		Agent             func(childComplexity int) int
 		AgentInstructions func(childComplexity int) int
@@ -1216,6 +1253,7 @@ type ComplexityRoot struct {
 		CreateAgent                 func(childComplexity int, organizationID string, input AgentInput) int
 		CreateArtifact              func(childComplexity int, organizationID string, repositoryID *string, input NewArtifact) int
 		CreateIssue                 func(childComplexity int, organizationID string, input IssueInput) int
+		CreateIssueView             func(childComplexity int, organizationID string, input IssueViewInput) int
 		CreateLabel                 func(childComplexity int, organizationID string, input LabelInput) int
 		CreateMirror                func(childComplexity int, organizationID string, repositoryID string, input NewMirror) int
 		CreateOrganization          func(childComplexity int, slug string, name string) int
@@ -1239,6 +1277,7 @@ type ComplexityRoot struct {
 		DeleteConversationMessage   func(childComplexity int, scope ConversationScope, threadID string, messageID string, expectedVersion *int) int
 		DeleteIssue                 func(childComplexity int, organizationID string, number int, expectedVersion *int) int
 		DeleteIssueChatMessage      func(childComplexity int, organizationID string, number int, threadID string, messageID string, expectedVersion *int) int
+		DeleteIssueView             func(childComplexity int, organizationID string, id string, expectedVersion *int) int
 		DeleteLabel                 func(childComplexity int, organizationID string, id string, expectedVersion *int) int
 		DeleteMirror                func(childComplexity int, organizationID string, repositoryID string, id string, expectedVersion *int) int
 		DeleteOrganization          func(childComplexity int, id string, expectedVersion *int) int
@@ -1265,6 +1304,7 @@ type ComplexityRoot struct {
 		LinkBranch                  func(childComplexity int, organizationID string, repositoryID string, branch string, number int, verb *LinkVerb) int
 		MergeBranch                 func(childComplexity int, repositoryID string, branch string, input *MergeInput) int
 		PauseEnvironment            func(childComplexity int, repositoryID string, environmentID string) int
+		PinIssueView                func(childComplexity int, organizationID string, id string) int
 		PostChatMessage             func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, input ChatMessageInput) int
 		PostConversationMessage     func(childComplexity int, scope ConversationScope, threadID string, input ChatMessageInput) int
 		PostEvent                   func(childComplexity int, repositoryID string, name string, branch *string, data any) int
@@ -1313,11 +1353,13 @@ type ComplexityRoot struct {
 		SubmitReview                func(childComplexity int, repositoryID string, sha string, input ReviewInput) int
 		SyncMirror                  func(childComplexity int, organizationID string, repositoryID string, id string, planID *string) int
 		UnlinkBranch                func(childComplexity int, organizationID string, repositoryID string, branch string, number int) int
+		UnpinIssueView              func(childComplexity int, organizationID string, id string) int
 		UnshareArtifact             func(childComplexity int, organizationID string, id string, principalID string) int
 		UnshareMyArtifacts          func(childComplexity int, principalID string) int
 		UpdateAgent                 func(childComplexity int, organizationID string, id string, input AgentPatch, expectedVersion *int) int
 		UpdateArtifact              func(childComplexity int, organizationID string, id string, input ArtifactPatch, expectedVersion *int) int
 		UpdateIssue                 func(childComplexity int, organizationID string, number int, input IssuePatch, expectedVersion *int) int
+		UpdateIssueView             func(childComplexity int, organizationID string, id string, input IssueViewPatch, expectedVersion *int) int
 		UpdateLabel                 func(childComplexity int, organizationID string, id string, input LabelPatch, expectedVersion *int) int
 		UpdateMirror                func(childComplexity int, organizationID string, repositoryID string, id string, input MirrorChange, expectedVersion *int) int
 		UpdateOrganization          func(childComplexity int, id string, input OrganizationSettings, expectedVersion *int) int
@@ -1369,9 +1411,11 @@ type ComplexityRoot struct {
 		Invitations             func(childComplexity int) int
 		Issue                   func(childComplexity int, number int) int
 		IssueDescriptionPreview func(childComplexity int, description string) int
-		IssueGroups             func(childComplexity int, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string) int
+		IssueGroups             func(childComplexity int, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string) int
 		IssueKey                func(childComplexity int) int
-		Issues                  func(childComplexity int, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, first int, after *string) int
+		IssueView               func(childComplexity int, id string) int
+		IssueViews              func(childComplexity int) int
+		Issues                  func(childComplexity int, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, first int, after *string) int
 		JoinRequests            func(childComplexity int) int
 		Labels                  func(childComplexity int) int
 		Members                 func(childComplexity int) int
@@ -2259,6 +2303,11 @@ type MutationResolver interface {
 	CreateLabel(ctx context.Context, organizationID string, input LabelInput) (*Label, error)
 	UpdateLabel(ctx context.Context, organizationID string, id string, input LabelPatch, expectedVersion *int) (*Label, error)
 	DeleteLabel(ctx context.Context, organizationID string, id string, expectedVersion *int) (bool, error)
+	CreateIssueView(ctx context.Context, organizationID string, input IssueViewInput) (*IssueView, error)
+	UpdateIssueView(ctx context.Context, organizationID string, id string, input IssueViewPatch, expectedVersion *int) (*IssueView, error)
+	DeleteIssueView(ctx context.Context, organizationID string, id string, expectedVersion *int) (bool, error)
+	PinIssueView(ctx context.Context, organizationID string, id string) (*IssueView, error)
+	UnpinIssueView(ctx context.Context, organizationID string, id string) (bool, error)
 	UnlinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int) (bool, error)
 	AddIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (*IssueRelation, error)
 	RemoveIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (bool, error)
@@ -2339,8 +2388,10 @@ type OrganizationResolver interface {
 	Activity(ctx context.Context, obj *Organization, first int, after *string) (*ActivityPage, error)
 	Conversation(ctx context.Context, obj *Organization, first int, after *string) (*ChatPage, error)
 
-	Issues(ctx context.Context, obj *Organization, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, first int, after *string) (*IssuePage, error)
-	IssueGroups(ctx context.Context, obj *Organization, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string) (*IssueGroups, error)
+	Issues(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, first int, after *string) (*IssuePage, error)
+	IssueGroups(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string) (*IssueGroups, error)
+	IssueViews(ctx context.Context, obj *Organization) ([]*IssueView, error)
+	IssueView(ctx context.Context, obj *Organization, id string) (*IssueView, error)
 	Issue(ctx context.Context, obj *Organization, number int) (*Issue, error)
 	IssueDescriptionPreview(ctx context.Context, obj *Organization, description string) (*IssueDescriptionPreview, error)
 	Labels(ctx context.Context, obj *Organization) ([]*Label, error)
@@ -6261,6 +6312,143 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IssueTask.State(childComplexity), true
 
+	case "IssueView.builtIn":
+		if e.ComplexityRoot.IssueView.BuiltIn == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueView.BuiltIn(childComplexity), true
+	case "IssueView.createdAt":
+		if e.ComplexityRoot.IssueView.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueView.CreatedAt(childComplexity), true
+	case "IssueView.definition":
+		if e.ComplexityRoot.IssueView.Definition == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueView.Definition(childComplexity), true
+	case "IssueView.id":
+		if e.ComplexityRoot.IssueView.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueView.ID(childComplexity), true
+	case "IssueView.name":
+		if e.ComplexityRoot.IssueView.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueView.Name(childComplexity), true
+	case "IssueView.owner":
+		if e.ComplexityRoot.IssueView.Owner == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueView.Owner(childComplexity), true
+	case "IssueView.pinned":
+		if e.ComplexityRoot.IssueView.Pinned == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueView.Pinned(childComplexity), true
+	case "IssueView.shared":
+		if e.ComplexityRoot.IssueView.Shared == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueView.Shared(childComplexity), true
+	case "IssueView.updatedAt":
+		if e.ComplexityRoot.IssueView.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueView.UpdatedAt(childComplexity), true
+	case "IssueView.version":
+		if e.ComplexityRoot.IssueView.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueView.Version(childComplexity), true
+
+	case "IssueViewCondition.operator":
+		if e.ComplexityRoot.IssueViewCondition.Operator == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewCondition.Operator(childComplexity), true
+	case "IssueViewCondition.property":
+		if e.ComplexityRoot.IssueViewCondition.Property == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewCondition.Property(childComplexity), true
+	case "IssueViewCondition.values":
+		if e.ComplexityRoot.IssueViewCondition.Values == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewCondition.Values(childComplexity), true
+
+	case "IssueViewDefinition.filter":
+		if e.ComplexityRoot.IssueViewDefinition.Filter == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewDefinition.Filter(childComplexity), true
+	case "IssueViewDefinition.groupBy":
+		if e.ComplexityRoot.IssueViewDefinition.GroupBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewDefinition.GroupBy(childComplexity), true
+	case "IssueViewDefinition.layout":
+		if e.ComplexityRoot.IssueViewDefinition.Layout == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewDefinition.Layout(childComplexity), true
+	case "IssueViewDefinition.properties":
+		if e.ComplexityRoot.IssueViewDefinition.Properties == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewDefinition.Properties(childComplexity), true
+	case "IssueViewDefinition.sort":
+		if e.ComplexityRoot.IssueViewDefinition.Sort == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewDefinition.Sort(childComplexity), true
+
+	case "IssueViewFilter.conditions":
+		if e.ComplexityRoot.IssueViewFilter.Conditions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewFilter.Conditions(childComplexity), true
+	case "IssueViewFilter.match":
+		if e.ComplexityRoot.IssueViewFilter.Match == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewFilter.Match(childComplexity), true
+
+	case "IssueViewSortKey.descending":
+		if e.ComplexityRoot.IssueViewSortKey.Descending == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewSortKey.Descending(childComplexity), true
+	case "IssueViewSortKey.property":
+		if e.ComplexityRoot.IssueViewSortKey.Property == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewSortKey.Property(childComplexity), true
+
 	case "Job.agent":
 		if e.ComplexityRoot.Job.Agent == nil {
 			break
@@ -7518,6 +7706,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateIssue(childComplexity, args["organizationID"].(string), args["input"].(IssueInput)), true
+	case "Mutation.createIssueView":
+		if e.ComplexityRoot.Mutation.CreateIssueView == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createIssueView_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateIssueView(childComplexity, args["organizationID"].(string), args["input"].(IssueViewInput)), true
 	case "Mutation.createLabel":
 		if e.ComplexityRoot.Mutation.CreateLabel == nil {
 			break
@@ -7771,6 +7970,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteIssueChatMessage(childComplexity, args["organizationID"].(string), args["number"].(int), args["threadID"].(string), args["messageID"].(string), args["expectedVersion"].(*int)), true
+	case "Mutation.deleteIssueView":
+		if e.ComplexityRoot.Mutation.DeleteIssueView == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteIssueView_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteIssueView(childComplexity, args["organizationID"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.deleteLabel":
 		if e.ComplexityRoot.Mutation.DeleteLabel == nil {
 			break
@@ -8057,6 +8267,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PauseEnvironment(childComplexity, args["repositoryID"].(string), args["environmentID"].(string)), true
+	case "Mutation.pinIssueView":
+		if e.ComplexityRoot.Mutation.PinIssueView == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_pinIssueView_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PinIssueView(childComplexity, args["organizationID"].(string), args["id"].(string)), true
 	case "Mutation.postChatMessage":
 		if e.ComplexityRoot.Mutation.PostChatMessage == nil {
 			break
@@ -8585,6 +8806,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UnlinkBranch(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["branch"].(string), args["number"].(int)), true
+	case "Mutation.unpinIssueView":
+		if e.ComplexityRoot.Mutation.UnpinIssueView == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unpinIssueView_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UnpinIssueView(childComplexity, args["organizationID"].(string), args["id"].(string)), true
 	case "Mutation.unshareArtifact":
 		if e.ComplexityRoot.Mutation.UnshareArtifact == nil {
 			break
@@ -8640,6 +8872,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateIssue(childComplexity, args["organizationID"].(string), args["number"].(int), args["input"].(IssuePatch), args["expectedVersion"].(*int)), true
+	case "Mutation.updateIssueView":
+		if e.ComplexityRoot.Mutation.UpdateIssueView == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateIssueView_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateIssueView(childComplexity, args["organizationID"].(string), args["id"].(string), args["input"].(IssueViewPatch), args["expectedVersion"].(*int)), true
 	case "Mutation.updateLabel":
 		if e.ComplexityRoot.Mutation.UpdateLabel == nil {
 			break
@@ -8973,13 +9216,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Organization.IssueGroups(childComplexity, args["filter"].(*IssueFilter), args["groupBy"].([]IssueGroupProperty), args["repositoryID"].(*string)), true
+		return e.ComplexityRoot.Organization.IssueGroups(childComplexity, args["view"].(*string), args["filter"].(*IssueFilter), args["groupBy"].([]IssueGroupProperty), args["repositoryID"].(*string)), true
 	case "Organization.issueKey":
 		if e.ComplexityRoot.Organization.IssueKey == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Organization.IssueKey(childComplexity), true
+	case "Organization.issueView":
+		if e.ComplexityRoot.Organization.IssueView == nil {
+			break
+		}
+
+		args, err := ec.field_Organization_issueView_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Organization.IssueView(childComplexity, args["id"].(string)), true
+	case "Organization.issueViews":
+		if e.ComplexityRoot.Organization.IssueViews == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Organization.IssueViews(childComplexity), true
 	case "Organization.issues":
 		if e.ComplexityRoot.Organization.Issues == nil {
 			break
@@ -8990,7 +9250,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Organization.Issues(childComplexity, args["filter"].(*IssueFilter), args["groupBy"].([]IssueGroupProperty), args["sort"].([]*IssueSortKey), args["group"].([]string), args["repositoryID"].(*string), args["first"].(int), args["after"].(*string)), true
+		return e.ComplexityRoot.Organization.Issues(childComplexity, args["view"].(*string), args["filter"].(*IssueFilter), args["groupBy"].([]IssueGroupProperty), args["sort"].([]*IssueSortKey), args["group"].([]string), args["repositoryID"].(*string), args["first"].(int), args["after"].(*string)), true
 	case "Organization.joinRequests":
 		if e.ComplexityRoot.Organization.JoinRequests == nil {
 			break
@@ -12712,6 +12972,9 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("IssueInput", ec.unmarshalInputIssueInput),
 			graphql.NewInputUnmarshaler("IssuePatch", ec.unmarshalInputIssuePatch),
 			graphql.NewInputUnmarshaler("IssueSortKey", ec.unmarshalInputIssueSortKey),
+			graphql.NewInputUnmarshaler("IssueViewDefinitionInput", ec.unmarshalInputIssueViewDefinitionInput),
+			graphql.NewInputUnmarshaler("IssueViewInput", ec.unmarshalInputIssueViewInput),
+			graphql.NewInputUnmarshaler("IssueViewPatch", ec.unmarshalInputIssueViewPatch),
 			graphql.NewInputUnmarshaler("LabelInput", ec.unmarshalInputLabelInput),
 			graphql.NewInputUnmarshaler("LabelPatch", ec.unmarshalInputLabelPatch),
 			graphql.NewInputUnmarshaler("LogFindingPatch", ec.unmarshalInputLogFindingPatch),
@@ -15440,10 +15703,14 @@ enum DeliveryState {
 extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
-  "A page of the organization's issues that filter shows, grouped and sorted as groupBy and sort say: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the issues before the page, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a filter it lists every issue. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100."
-  issues(filter: IssueFilter, groupBy: [IssueGroupProperty!], sort: [IssueSortKey!], group: [String!], repositoryID: ID, first: Int! = 50, after: String): IssuePage! @visitor
-  "How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count."
-  issueGroups(filter: IssueFilter, groupBy: [IssueGroupProperty!], repositoryID: ID): IssueGroups! @visitor
+  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100."
+  issues(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], sort: [IssueSortKey!], group: [String!], repositoryID: ID, first: Int! = 50, after: String): IssuePage! @visitor
+  "How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count."
+  issueGroups(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], repositoryID: ID): IssueGroups! @visitor
+  "The views of the organization's issues that the viewer reads: the built-in views (all, board and mine), then the shared views and the viewer's own personal ones, by name. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone."
+  issueViews: [IssueView!]! @visitor
+  "One of the views issueViews lists, by its id: null unless the viewer reads it."
+  issueView(id: String!): IssueView @visitor
   "One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
   issue(number: Int!): Issue @visitor
   "A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write at the organization, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address."
@@ -15544,7 +15811,7 @@ type IssuePage {
 
 "How many issues a list holds, in all and in each of its groups."
 type IssueGroups {
-  "What the list groups by, as the request says."
+  "What the list groups by, the view's grouping or the request's."
   groupBy: [IssueGroupProperty!]!
   "Every issue the list holds, each once."
   count: Int!
@@ -15560,6 +15827,107 @@ type IssueGroup {
   label: IssueLabel
   repository: IssueRepository
   groups: [IssueGroup!]!
+}
+
+"How a view lays its issues out."
+enum IssueViewLayout {
+  "Rows, a group's under its header."
+  TABLE
+  "Columns, one for each group of its first grouping, and swim-lanes for its second."
+  BOARD
+}
+
+"What a view shows of each issue besides its subject line."
+enum IssueViewProperty {
+  IDENTIFIER
+  STATUS
+  PRIORITY
+  ESTIMATE
+  ASSIGNEE
+  CREATOR
+  LABELS
+  REPOSITORY
+  BRANCHES
+  BLOCKED
+  CREATED
+  UPDATED
+  CLOSED
+}
+
+"A way to look at the organization's issues, one of the built-in views or one that someone saved."
+type IssueView {
+  "A saved view's ID, or a built-in view's name (all, board or mine)."
+  id: String!
+  name: String!
+  "Whether the view is the organization's. A personal view is its owner's alone. Every built-in view is shared."
+  shared: Boolean!
+  "Whether it is one of the built-in views, which nobody changes or pins."
+  builtIn: Boolean!
+  "Who saved it; null for a built-in view, and once they are gone."
+  owner: IssuePrincipal
+  definition: IssueViewDefinition!
+  "Whether the viewer pinned it, which the Console shows under Issues in the sidebar."
+  pinned: Boolean!
+  "When it was saved; null for a built-in view."
+  createdAt: Time
+  "When it last changed; null for a built-in view."
+  updatedAt: Time
+  "Counts a saved view's changes from 1, 0 for a built-in view: a change names it in expectedVersion to refuse one made meanwhile."
+  version: Int!
+}
+
+"What a view shows: its layout, which issues, how it groups and sorts them, and what of each it shows."
+type IssueViewDefinition {
+  layout: IssueViewLayout!
+  filter: IssueViewFilter!
+  groupBy: [IssueGroupProperty!]!
+  sort: [IssueViewSortKey!]!
+  properties: [IssueViewProperty!]!
+}
+
+"A view's filter, as IssueFilter takes it."
+type IssueViewFilter {
+  match: IssueFilterMatch!
+  conditions: [IssueViewCondition!]!
+}
+
+"One condition of a view's filter, as IssueCondition takes it."
+type IssueViewCondition {
+  property: IssueFilterProperty!
+  operator: IssueFilterOperator!
+  values: [String!]!
+}
+
+"One level of a view's sort, as IssueSortKey takes it."
+type IssueViewSortKey {
+  property: IssueSortProperty!
+  descending: Boolean!
+}
+
+"What a view shows, as IssueViewDefinition says. A board groups by status when it names no grouping, and never by the creator. Properties left out are identifier, status, priority, estimate, assignee, labels, repository and updated."
+input IssueViewDefinitionInput {
+  layout: IssueViewLayout
+  filter: IssueFilter
+  "At most two."
+  groupBy: [IssueGroupProperty!]
+  "At most three."
+  sort: [IssueSortKey!]
+  properties: [IssueViewProperty!]
+}
+
+"What saves a view."
+input IssueViewInput {
+  "1 to 100 characters on one line."
+  name: String!
+  shared: Boolean = false
+  definition: IssueViewDefinitionInput
+}
+
+"A change to a saved view, of the fields it names. Each part its definition names replaces that part of the view's."
+input IssueViewPatch {
+  name: String
+  shared: Boolean
+  definition: IssueViewDefinitionInput
 }
 
 "The live branch linked to an issue last: its repository, by ID and slug, and its name."
@@ -16008,6 +16376,16 @@ extend type Mutation {
   updateLabel(organizationID: ID!, id: ID!, input: LabelPatch!, expectedVersion: Int): Label!
   "Deletes one of the organization's labels, which takes it off every issue, and answers true; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
   deleteLabel(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
+  "Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write at the organization. One principal saves at most 100 views in an organization (CONFLICT, issue_view.too_many)."
+  createIssueView(organizationID: ID!, input: IssueViewInput!): IssueView!
+  "Changes the fields input names of one of the organization's saved views and answers it as it now is. A personal view is its owner's alone to change. A shared view takes issues.write for its owner and issues.manage for anyone else. Sharing a personal view takes issues.write. A view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays shared. A built-in view can't be changed (CONFLICT, issue_view.built_in). With expectedVersion, a view at another version is refused (CONFLICT, precondition.failed)."
+  updateIssueView(organizationID: ID!, id: String!, input: IssueViewPatch!, expectedVersion: Int): IssueView!
+  "Deletes one of the organization's saved views, with everyone's pins of it, and answers true; takes what updateIssueView takes."
+  deleteIssueView(organizationID: ID!, id: String!, expectedVersion: Int): Boolean!
+  "Pins one of the organization's saved views for the viewer and answers it. It takes a saved view the viewer reads; a visitor pins none. A built-in view always shows in the sidebar, so it has no pin (CONFLICT, issue_view.built_in). Pinning a view again changes nothing."
+  pinIssueView(organizationID: ID!, id: String!): IssueView!
+  "Takes one of the organization's saved views off the viewer's pins and answers true; takes what pinIssueView takes."
+  unpinIssueView(organizationID: ID!, id: String!): Boolean!
   "Unlinks one of the organization's repository's live branches from one of its issues by hand, for the viewer, so its name and its description never link it again, and answers true; takes issues.write, and repo.read. A branch that doesn't work on the issue answers true too, and its text won't link it either."
   unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): Boolean!
   "Relates one of the organization's issues to another as kind says, in its own words, for the viewer, and answers the relation as the issue shows it. Takes issues.write, and the viewer reads both issues. Two issues have one relation at most: the same one again changes nothing, and another is refused (CONFLICT, relation.exists). DUPLICATES makes the issue a DUPLICATE, and DUPLICATED_BY makes the other one. A duplicate points at the original: CONFLICT, relation.duplicate_of_duplicate, when the original is itself a duplicate; relation.already_duplicate when the duplicate duplicates another issue already; relation.has_duplicates when other issues duplicate it. An issue never relates to itself (BAD_USER_INPUT, relation.self)."
@@ -19783,6 +20161,80 @@ func (ec *executionContext) childFields_IssueTask(ctx context.Context, field gra
 	return nil, fmt.Errorf("no field named %q was found under type IssueTask", field.Name)
 }
 
+func (ec *executionContext) childFields_IssueView(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_IssueView_id(ctx, field)
+	case "name":
+		return ec.fieldContext_IssueView_name(ctx, field)
+	case "shared":
+		return ec.fieldContext_IssueView_shared(ctx, field)
+	case "builtIn":
+		return ec.fieldContext_IssueView_builtIn(ctx, field)
+	case "owner":
+		return ec.fieldContext_IssueView_owner(ctx, field)
+	case "definition":
+		return ec.fieldContext_IssueView_definition(ctx, field)
+	case "pinned":
+		return ec.fieldContext_IssueView_pinned(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_IssueView_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_IssueView_updatedAt(ctx, field)
+	case "version":
+		return ec.fieldContext_IssueView_version(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IssueView", field.Name)
+}
+
+func (ec *executionContext) childFields_IssueViewCondition(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "property":
+		return ec.fieldContext_IssueViewCondition_property(ctx, field)
+	case "operator":
+		return ec.fieldContext_IssueViewCondition_operator(ctx, field)
+	case "values":
+		return ec.fieldContext_IssueViewCondition_values(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IssueViewCondition", field.Name)
+}
+
+func (ec *executionContext) childFields_IssueViewDefinition(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "layout":
+		return ec.fieldContext_IssueViewDefinition_layout(ctx, field)
+	case "filter":
+		return ec.fieldContext_IssueViewDefinition_filter(ctx, field)
+	case "groupBy":
+		return ec.fieldContext_IssueViewDefinition_groupBy(ctx, field)
+	case "sort":
+		return ec.fieldContext_IssueViewDefinition_sort(ctx, field)
+	case "properties":
+		return ec.fieldContext_IssueViewDefinition_properties(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IssueViewDefinition", field.Name)
+}
+
+func (ec *executionContext) childFields_IssueViewFilter(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "match":
+		return ec.fieldContext_IssueViewFilter_match(ctx, field)
+	case "conditions":
+		return ec.fieldContext_IssueViewFilter_conditions(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IssueViewFilter", field.Name)
+}
+
+func (ec *executionContext) childFields_IssueViewSortKey(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "property":
+		return ec.fieldContext_IssueViewSortKey_property(ctx, field)
+	case "descending":
+		return ec.fieldContext_IssueViewSortKey_descending(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IssueViewSortKey", field.Name)
+}
+
 func (ec *executionContext) childFields_Job(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "name":
@@ -20399,6 +20851,10 @@ func (ec *executionContext) childFields_Organization(ctx context.Context, field 
 		return ec.fieldContext_Organization_issues(ctx, field)
 	case "issueGroups":
 		return ec.fieldContext_Organization_issueGroups(ctx, field)
+	case "issueViews":
+		return ec.fieldContext_Organization_issueViews(ctx, field)
+	case "issueView":
+		return ec.fieldContext_Organization_issueView(ctx, field)
 	case "issue":
 		return ec.fieldContext_Organization_issue(ctx, field)
 	case "issueDescriptionPreview":
@@ -22501,6 +22957,28 @@ func (ec *executionContext) field_Mutation_createArtifact_args(ctx context.Conte
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_createIssueView_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (IssueViewInput, error) {
+			return ec.unmarshalNIssueViewInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_createIssue_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -23196,6 +23674,36 @@ func (ec *executionContext) field_Mutation_deleteIssueChatMessage_args(ctx conte
 		return nil, err
 	}
 	args["expectedVersion"] = arg4
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteIssueView_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg2
 	return args, nil
 }
 
@@ -24030,6 +24538,28 @@ func (ec *executionContext) field_Mutation_pauseEnvironment_args(ctx context.Con
 		return nil, err
 	}
 	args["environmentID"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_pinIssueView_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
 	return args, nil
 }
 
@@ -25529,6 +26059,28 @@ func (ec *executionContext) field_Mutation_unlinkBranch_args(ctx context.Context
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_unpinIssueView_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_unshareArtifact_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -25633,6 +26185,44 @@ func (ec *executionContext) field_Mutation_updateArtifact_args(ctx context.Conte
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (ArtifactPatch, error) {
 			return ec.unmarshalNArtifactPatch2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPatch(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_updateIssueView_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (IssueViewPatch, error) {
+			return ec.unmarshalNIssueViewPatch2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewPatch(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -26146,30 +26736,52 @@ func (ec *executionContext) field_Organization_issueDescriptionPreview_args(ctx 
 func (ec *executionContext) field_Organization_issueGroups_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "view",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["view"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
 		func(ctx context.Context, v any) (*IssueFilter, error) {
 			return ec.unmarshalOIssueFilter2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueFilter(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["filter"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "groupBy",
+	args["filter"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "groupBy",
 		func(ctx context.Context, v any) ([]IssueGroupProperty, error) {
 			return ec.unmarshalOIssueGroupProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueGroupPropertyᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["groupBy"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+	args["groupBy"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOID2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryID"] = arg2
+	args["repositoryID"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Organization_issueView_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -26190,62 +26802,70 @@ func (ec *executionContext) field_Organization_issue_args(ctx context.Context, r
 func (ec *executionContext) field_Organization_issues_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
-		func(ctx context.Context, v any) (*IssueFilter, error) {
-			return ec.unmarshalOIssueFilter2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueFilter(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["filter"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "groupBy",
-		func(ctx context.Context, v any) ([]IssueGroupProperty, error) {
-			return ec.unmarshalOIssueGroupProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueGroupPropertyᚄ(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["groupBy"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "sort",
-		func(ctx context.Context, v any) ([]*IssueSortKey, error) {
-			return ec.unmarshalOIssueSortKey2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueSortKeyᚄ(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["sort"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "group",
-		func(ctx context.Context, v any) ([]string, error) {
-			return ec.unmarshalOString2ᚕstringᚄ(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["group"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
-		func(ctx context.Context, v any) (*string, error) {
-			return ec.unmarshalOID2ᚖstring(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["repositoryID"] = arg4
-	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "first",
-		func(ctx context.Context, v any) (int, error) {
-			return ec.unmarshalNInt2int(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["first"] = arg5
-	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "view",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["after"] = arg6
+	args["view"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*IssueFilter, error) {
+			return ec.unmarshalOIssueFilter2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "groupBy",
+		func(ctx context.Context, v any) ([]IssueGroupProperty, error) {
+			return ec.unmarshalOIssueGroupProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueGroupPropertyᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["groupBy"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "sort",
+		func(ctx context.Context, v any) ([]*IssueSortKey, error) {
+			return ec.unmarshalOIssueSortKey2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueSortKeyᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["sort"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "group",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["group"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg6
+	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg7
 	return args, nil
 }
 
@@ -42973,6 +43593,557 @@ func (ec *executionContext) fieldContext_IssueTask_state(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("IssueTask", field, false, false, "TaskState")
 }
 
+func (ec *executionContext) _IssueView_id(ctx context.Context, field graphql.CollectedField, obj *IssueView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueView_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueView_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueView", field, false, false, "String")
+}
+
+func (ec *executionContext) _IssueView_name(ctx context.Context, field graphql.CollectedField, obj *IssueView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueView_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueView_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueView", field, false, false, "String")
+}
+
+func (ec *executionContext) _IssueView_shared(ctx context.Context, field graphql.CollectedField, obj *IssueView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueView_shared(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Shared, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueView_shared(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueView", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _IssueView_builtIn(ctx context.Context, field graphql.CollectedField, obj *IssueView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueView_builtIn(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BuiltIn, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueView_builtIn(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueView", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _IssueView_owner(ctx context.Context, field graphql.CollectedField, obj *IssueView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueView_owner(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Owner, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssuePrincipal) graphql.Marshaler {
+			return ec.marshalOIssuePrincipal2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssuePrincipal(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueView_owner(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueView",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssuePrincipal(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssueView_definition(ctx context.Context, field graphql.CollectedField, obj *IssueView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueView_definition(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Definition, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssueViewDefinition) graphql.Marshaler {
+			return ec.marshalNIssueViewDefinition2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewDefinition(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueView_definition(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueView",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueViewDefinition(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssueView_pinned(ctx context.Context, field graphql.CollectedField, obj *IssueView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueView_pinned(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Pinned, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueView_pinned(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueView", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _IssueView_createdAt(ctx context.Context, field graphql.CollectedField, obj *IssueView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueView_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueView_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueView", field, false, false, "Time")
+}
+
+func (ec *executionContext) _IssueView_updatedAt(ctx context.Context, field graphql.CollectedField, obj *IssueView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueView_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueView_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueView", field, false, false, "Time")
+}
+
+func (ec *executionContext) _IssueView_version(ctx context.Context, field graphql.CollectedField, obj *IssueView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueView_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueView_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueView", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IssueViewCondition_property(ctx context.Context, field graphql.CollectedField, obj *IssueViewCondition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewCondition_property(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Property, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueFilterProperty) graphql.Marshaler {
+			return ec.marshalNIssueFilterProperty2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueFilterProperty(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewCondition_property(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueViewCondition", field, false, false, "IssueFilterProperty")
+}
+
+func (ec *executionContext) _IssueViewCondition_operator(ctx context.Context, field graphql.CollectedField, obj *IssueViewCondition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewCondition_operator(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Operator, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueFilterOperator) graphql.Marshaler {
+			return ec.marshalNIssueFilterOperator2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueFilterOperator(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewCondition_operator(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueViewCondition", field, false, false, "IssueFilterOperator")
+}
+
+func (ec *executionContext) _IssueViewCondition_values(ctx context.Context, field graphql.CollectedField, obj *IssueViewCondition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewCondition_values(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Values, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewCondition_values(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueViewCondition", field, false, false, "String")
+}
+
+func (ec *executionContext) _IssueViewDefinition_layout(ctx context.Context, field graphql.CollectedField, obj *IssueViewDefinition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewDefinition_layout(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Layout, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueViewLayout) graphql.Marshaler {
+			return ec.marshalNIssueViewLayout2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewLayout(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewDefinition_layout(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueViewDefinition", field, false, false, "IssueViewLayout")
+}
+
+func (ec *executionContext) _IssueViewDefinition_filter(ctx context.Context, field graphql.CollectedField, obj *IssueViewDefinition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewDefinition_filter(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Filter, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssueViewFilter) graphql.Marshaler {
+			return ec.marshalNIssueViewFilter2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewFilter(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewDefinition_filter(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueViewDefinition",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueViewFilter(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssueViewDefinition_groupBy(ctx context.Context, field graphql.CollectedField, obj *IssueViewDefinition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewDefinition_groupBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GroupBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []IssueGroupProperty) graphql.Marshaler {
+			return ec.marshalNIssueGroupProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueGroupPropertyᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewDefinition_groupBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueViewDefinition", field, false, false, "IssueGroupProperty")
+}
+
+func (ec *executionContext) _IssueViewDefinition_sort(ctx context.Context, field graphql.CollectedField, obj *IssueViewDefinition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewDefinition_sort(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Sort, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*IssueViewSortKey) graphql.Marshaler {
+			return ec.marshalNIssueViewSortKey2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewSortKeyᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewDefinition_sort(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueViewDefinition",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueViewSortKey(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssueViewDefinition_properties(ctx context.Context, field graphql.CollectedField, obj *IssueViewDefinition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewDefinition_properties(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Properties, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []IssueViewProperty) graphql.Marshaler {
+			return ec.marshalNIssueViewProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewPropertyᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewDefinition_properties(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueViewDefinition", field, false, false, "IssueViewProperty")
+}
+
+func (ec *executionContext) _IssueViewFilter_match(ctx context.Context, field graphql.CollectedField, obj *IssueViewFilter) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewFilter_match(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Match, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueFilterMatch) graphql.Marshaler {
+			return ec.marshalNIssueFilterMatch2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueFilterMatch(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewFilter_match(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueViewFilter", field, false, false, "IssueFilterMatch")
+}
+
+func (ec *executionContext) _IssueViewFilter_conditions(ctx context.Context, field graphql.CollectedField, obj *IssueViewFilter) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewFilter_conditions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Conditions, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*IssueViewCondition) graphql.Marshaler {
+			return ec.marshalNIssueViewCondition2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewConditionᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewFilter_conditions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueViewFilter",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueViewCondition(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssueViewSortKey_property(ctx context.Context, field graphql.CollectedField, obj *IssueViewSortKey) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewSortKey_property(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Property, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueSortProperty) graphql.Marshaler {
+			return ec.marshalNIssueSortProperty2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueSortProperty(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewSortKey_property(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueViewSortKey", field, false, false, "IssueSortProperty")
+}
+
+func (ec *executionContext) _IssueViewSortKey_descending(ctx context.Context, field graphql.CollectedField, obj *IssueViewSortKey) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewSortKey_descending(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Descending, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewSortKey_descending(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueViewSortKey", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _Job_name(ctx context.Context, field graphql.CollectedField, obj *Job) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -50296,6 +51467,226 @@ func (ec *executionContext) fieldContext_Mutation_deleteLabel(ctx context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_createIssueView(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_createIssueView(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateIssueView(ctx, fc.Args["organizationID"].(string), fc.Args["input"].(IssueViewInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssueView) graphql.Marshaler {
+			return ec.marshalNIssueView2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueView(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_createIssueView(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueView(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createIssueView_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateIssueView(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateIssueView(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateIssueView(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["input"].(IssueViewPatch), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssueView) graphql.Marshaler {
+			return ec.marshalNIssueView2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueView(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateIssueView(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueView(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateIssueView_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteIssueView(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deleteIssueView(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteIssueView(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deleteIssueView(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteIssueView_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_pinIssueView(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_pinIssueView(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PinIssueView(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssueView) graphql.Marshaler {
+			return ec.marshalNIssueView2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueView(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_pinIssueView(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueView(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_pinIssueView_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_unpinIssueView(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_unpinIssueView(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UnpinIssueView(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_unpinIssueView(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_unpinIssueView_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_unlinkBranch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -54085,7 +55476,7 @@ func (ec *executionContext) _Organization_issues(ctx context.Context, field grap
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Organization().Issues(ctx, obj, fc.Args["filter"].(*IssueFilter), fc.Args["groupBy"].([]IssueGroupProperty), fc.Args["sort"].([]*IssueSortKey), fc.Args["group"].([]string), fc.Args["repositoryID"].(*string), fc.Args["first"].(int), fc.Args["after"].(*string))
+			return ec.Resolvers.Organization().Issues(ctx, obj, fc.Args["view"].(*string), fc.Args["filter"].(*IssueFilter), fc.Args["groupBy"].([]IssueGroupProperty), fc.Args["sort"].([]*IssueSortKey), fc.Args["group"].([]string), fc.Args["repositoryID"].(*string), fc.Args["first"].(int), fc.Args["after"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *IssuePage) graphql.Marshaler {
@@ -54129,7 +55520,7 @@ func (ec *executionContext) _Organization_issueGroups(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Organization().IssueGroups(ctx, obj, fc.Args["filter"].(*IssueFilter), fc.Args["groupBy"].([]IssueGroupProperty), fc.Args["repositoryID"].(*string))
+			return ec.Resolvers.Organization().IssueGroups(ctx, obj, fc.Args["view"].(*string), fc.Args["filter"].(*IssueFilter), fc.Args["groupBy"].([]IssueGroupProperty), fc.Args["repositoryID"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *IssueGroups) graphql.Marshaler {
@@ -54157,6 +55548,82 @@ func (ec *executionContext) fieldContext_Organization_issueGroups(ctx context.Co
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Organization_issueGroups_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Organization_issueViews(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Organization_issueViews(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Organization().IssueViews(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*IssueView) graphql.Marshaler {
+			return ec.marshalNIssueView2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Organization_issueViews(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Organization",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueView(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Organization_issueView(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Organization_issueView(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Organization().IssueView(ctx, obj, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssueView) graphql.Marshaler {
+			return ec.marshalOIssueView2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueView(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Organization_issueView(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Organization",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueView(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Organization_issueView_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -70835,6 +72302,192 @@ func UnmarshalIssueSortKey(ctx context.Context, raw any) (IssueSortKey, error) {
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputIssueViewDefinitionInput(ctx context.Context, obj any) (IssueViewDefinitionInput, error) {
+	var it IssueViewDefinitionInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"layout", "filter", "groupBy", "sort", "properties"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "layout":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("layout"))
+			data, err := ec.unmarshalOIssueViewLayout2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewLayout(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Layout = data
+		case "filter":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("filter"))
+			data, err := ec.unmarshalOIssueFilter2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Filter = data
+		case "groupBy":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("groupBy"))
+			data, err := ec.unmarshalOIssueGroupProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueGroupPropertyᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GroupBy = data
+		case "sort":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sort"))
+			data, err := ec.unmarshalOIssueSortKey2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueSortKeyᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Sort = data
+		case "properties":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("properties"))
+			data, err := ec.unmarshalOIssueViewProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewPropertyᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Properties = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalIssueViewDefinitionInput unmarshals raw into the IssueViewDefinitionInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalIssueViewDefinitionInput(ctx context.Context, raw any) (IssueViewDefinitionInput, error) {
+	var out IssueViewDefinitionInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "IssueViewDefinitionInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputIssueViewInput(ctx context.Context, obj any) (IssueViewInput, error) {
+	var it IssueViewInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	if _, present := asMap["shared"]; !present {
+		asMap["shared"] = false
+	}
+
+	fieldsInOrder := [...]string{"name", "shared", "definition"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "shared":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("shared"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Shared = data
+		case "definition":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("definition"))
+			data, err := ec.unmarshalOIssueViewDefinitionInput2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewDefinitionInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Definition = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalIssueViewInput unmarshals raw into the IssueViewInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalIssueViewInput(ctx context.Context, raw any) (IssueViewInput, error) {
+	var out IssueViewInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "IssueViewInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputIssueViewPatch(ctx context.Context, obj any) (IssueViewPatch, error) {
+	var it IssueViewPatch
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "shared", "definition"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "shared":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("shared"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Shared = data
+		case "definition":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("definition"))
+			data, err := ec.unmarshalOIssueViewDefinitionInput2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewDefinitionInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Definition = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalIssueViewPatch unmarshals raw into the IssueViewPatch input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalIssueViewPatch(ctx context.Context, raw any) (IssueViewPatch, error) {
+	var out IssueViewPatch
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "IssueViewPatch", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputLabelInput(ctx context.Context, obj any) (LabelInput, error) {
 	var it LabelInput
 	if obj == nil {
@@ -78574,6 +80227,256 @@ func (ec *executionContext) _IssueTask(ctx context.Context, sel ast.SelectionSet
 	return out
 }
 
+var issueViewImplementors = []string{"IssueView"}
+
+func (ec *executionContext) _IssueView(ctx context.Context, sel ast.SelectionSet, obj *IssueView) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, issueViewImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IssueView")
+		case "id":
+			out.Values[i] = ec._IssueView_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._IssueView_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "shared":
+			out.Values[i] = ec._IssueView_shared(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "builtIn":
+			out.Values[i] = ec._IssueView_builtIn(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "owner":
+			out.Values[i] = ec._IssueView_owner(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "definition":
+			out.Values[i] = ec._IssueView_definition(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pinned":
+			out.Values[i] = ec._IssueView_pinned(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._IssueView_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._IssueView_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._IssueView_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var issueViewConditionImplementors = []string{"IssueViewCondition"}
+
+func (ec *executionContext) _IssueViewCondition(ctx context.Context, sel ast.SelectionSet, obj *IssueViewCondition) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, issueViewConditionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IssueViewCondition")
+		case "property":
+			out.Values[i] = ec._IssueViewCondition_property(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "operator":
+			out.Values[i] = ec._IssueViewCondition_operator(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "values":
+			out.Values[i] = ec._IssueViewCondition_values(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var issueViewDefinitionImplementors = []string{"IssueViewDefinition"}
+
+func (ec *executionContext) _IssueViewDefinition(ctx context.Context, sel ast.SelectionSet, obj *IssueViewDefinition) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, issueViewDefinitionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IssueViewDefinition")
+		case "layout":
+			out.Values[i] = ec._IssueViewDefinition_layout(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "filter":
+			out.Values[i] = ec._IssueViewDefinition_filter(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "groupBy":
+			out.Values[i] = ec._IssueViewDefinition_groupBy(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sort":
+			out.Values[i] = ec._IssueViewDefinition_sort(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "properties":
+			out.Values[i] = ec._IssueViewDefinition_properties(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var issueViewFilterImplementors = []string{"IssueViewFilter"}
+
+func (ec *executionContext) _IssueViewFilter(ctx context.Context, sel ast.SelectionSet, obj *IssueViewFilter) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, issueViewFilterImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IssueViewFilter")
+		case "match":
+			out.Values[i] = ec._IssueViewFilter_match(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "conditions":
+			out.Values[i] = ec._IssueViewFilter_conditions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var issueViewSortKeyImplementors = []string{"IssueViewSortKey"}
+
+func (ec *executionContext) _IssueViewSortKey(ctx context.Context, sel ast.SelectionSet, obj *IssueViewSortKey) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, issueViewSortKeyImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IssueViewSortKey")
+		case "property":
+			out.Values[i] = ec._IssueViewSortKey_property(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "descending":
+			out.Values[i] = ec._IssueViewSortKey_descending(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var jobImplementors = []string{"Job"}
 
 func (ec *executionContext) _Job(ctx context.Context, sel ast.SelectionSet, obj *Job) graphql.Marshaler {
@@ -80695,6 +82598,41 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "createIssueView":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createIssueView(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateIssueView":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateIssueView(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteIssueView":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteIssueView(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pinIssueView":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_pinIssueView(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unpinIssueView":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_unpinIssueView(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "unlinkBranch":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_unlinkBranch(ctx, field)
@@ -81452,6 +83390,18 @@ func (ec *executionContext) _Organization(ctx context.Context, sel ast.Selection
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Organization_issueGroups(ctx, field, obj)
+				})
+		case "issueViews":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Organization_issueViews(ctx, field, obj)
+				})
+		case "issueView":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Organization_issueView(ctx, field, obj)
 				})
 		case "issue":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -88262,6 +90212,16 @@ func (ec *executionContext) marshalNIssueEvent2ᚖcobranchᚗdevᚋinternalᚋad
 	return ec._IssueEvent(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNIssueFilterMatch2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueFilterMatch(ctx context.Context, v any) (IssueFilterMatch, error) {
+	var res IssueFilterMatch
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNIssueFilterMatch2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueFilterMatch(ctx context.Context, sel ast.SelectionSet, v IssueFilterMatch) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNIssueFilterOperator2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueFilterOperator(ctx context.Context, v any) (IssueFilterOperator, error) {
 	var res IssueFilterOperator
 	err := res.UnmarshalGQL(v)
@@ -88471,6 +90431,154 @@ func (ec *executionContext) unmarshalNIssueStatus2cobranchᚗdevᚋinternalᚋad
 
 func (ec *executionContext) marshalNIssueStatus2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx context.Context, sel ast.SelectionSet, v IssueStatus) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNIssueView2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewᚄ(ctx context.Context, sel ast.SelectionSet, v []*IssueView) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNIssueView2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueView(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNIssueView2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueView(ctx context.Context, sel ast.SelectionSet, v *IssueView) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "IssueView!")
+		return graphql.Null
+	}
+	return ec._IssueView(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNIssueViewCondition2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewConditionᚄ(ctx context.Context, sel ast.SelectionSet, v []*IssueViewCondition) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNIssueViewCondition2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewCondition(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNIssueViewCondition2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewCondition(ctx context.Context, sel ast.SelectionSet, v *IssueViewCondition) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "IssueViewCondition!")
+		return graphql.Null
+	}
+	return ec._IssueViewCondition(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNIssueViewDefinition2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewDefinition(ctx context.Context, sel ast.SelectionSet, v *IssueViewDefinition) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "IssueViewDefinition!")
+		return graphql.Null
+	}
+	return ec._IssueViewDefinition(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNIssueViewFilter2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewFilter(ctx context.Context, sel ast.SelectionSet, v *IssueViewFilter) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "IssueViewFilter!")
+		return graphql.Null
+	}
+	return ec._IssueViewFilter(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNIssueViewInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewInput(ctx context.Context, v any) (IssueViewInput, error) {
+	res, err := ec.unmarshalInputIssueViewInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNIssueViewLayout2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewLayout(ctx context.Context, v any) (IssueViewLayout, error) {
+	var res IssueViewLayout
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNIssueViewLayout2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewLayout(ctx context.Context, sel ast.SelectionSet, v IssueViewLayout) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNIssueViewPatch2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewPatch(ctx context.Context, v any) (IssueViewPatch, error) {
+	res, err := ec.unmarshalInputIssueViewPatch(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNIssueViewProperty2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewProperty(ctx context.Context, v any) (IssueViewProperty, error) {
+	var res IssueViewProperty
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNIssueViewProperty2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewProperty(ctx context.Context, sel ast.SelectionSet, v IssueViewProperty) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNIssueViewProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewPropertyᚄ(ctx context.Context, v any) ([]IssueViewProperty, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]IssueViewProperty, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNIssueViewProperty2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewProperty(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNIssueViewProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewPropertyᚄ(ctx context.Context, sel ast.SelectionSet, v []IssueViewProperty) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNIssueViewProperty2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewProperty(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNIssueViewSortKey2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewSortKeyᚄ(ctx context.Context, sel ast.SelectionSet, v []*IssueViewSortKey) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNIssueViewSortKey2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewSortKey(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNIssueViewSortKey2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewSortKey(ctx context.Context, sel ast.SelectionSet, v *IssueViewSortKey) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "IssueViewSortKey!")
+		return graphql.Null
+	}
+	return ec._IssueViewSortKey(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNJob2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐJob(ctx context.Context, sel ast.SelectionSet, v *Job) graphql.Marshaler {
@@ -91634,6 +93742,73 @@ func (ec *executionContext) marshalOIssueTask2ᚖcobranchᚗdevᚋinternalᚋada
 		return graphql.Null
 	}
 	return ec._IssueTask(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOIssueView2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueView(ctx context.Context, sel ast.SelectionSet, v *IssueView) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._IssueView(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOIssueViewDefinitionInput2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewDefinitionInput(ctx context.Context, v any) (*IssueViewDefinitionInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputIssueViewDefinitionInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOIssueViewLayout2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewLayout(ctx context.Context, v any) (*IssueViewLayout, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(IssueViewLayout)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOIssueViewLayout2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewLayout(ctx context.Context, sel ast.SelectionSet, v *IssueViewLayout) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOIssueViewProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewPropertyᚄ(ctx context.Context, v any) ([]IssueViewProperty, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]IssueViewProperty, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNIssueViewProperty2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewProperty(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalOIssueViewProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewPropertyᚄ(ctx context.Context, sel ast.SelectionSet, v []IssueViewProperty) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNIssueViewProperty2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewProperty(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalOJobCloud2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐJobCloud(ctx context.Context, sel ast.SelectionSet, v *JobCloud) graphql.Marshaler {

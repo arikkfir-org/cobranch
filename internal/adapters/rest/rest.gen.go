@@ -1544,6 +1544,75 @@ func (e IssueStatusOrigin) Valid() bool {
 	}
 }
 
+// Defines values for IssueViewDefinitionLayout.
+const (
+	Board IssueViewDefinitionLayout = "board"
+	Table IssueViewDefinitionLayout = "table"
+)
+
+// Valid indicates whether the value is a known member of the IssueViewDefinitionLayout enum.
+func (e IssueViewDefinitionLayout) Valid() bool {
+	switch e {
+	case Board:
+		return true
+	case Table:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueViewDefinitionProperties.
+const (
+	IssueViewDefinitionPropertiesAssignee   IssueViewDefinitionProperties = "assignee"
+	IssueViewDefinitionPropertiesBlocked    IssueViewDefinitionProperties = "blocked"
+	IssueViewDefinitionPropertiesBranches   IssueViewDefinitionProperties = "branches"
+	IssueViewDefinitionPropertiesClosed     IssueViewDefinitionProperties = "closed"
+	IssueViewDefinitionPropertiesCreated    IssueViewDefinitionProperties = "created"
+	IssueViewDefinitionPropertiesCreator    IssueViewDefinitionProperties = "creator"
+	IssueViewDefinitionPropertiesEstimate   IssueViewDefinitionProperties = "estimate"
+	IssueViewDefinitionPropertiesIdentifier IssueViewDefinitionProperties = "identifier"
+	IssueViewDefinitionPropertiesLabels     IssueViewDefinitionProperties = "labels"
+	IssueViewDefinitionPropertiesPriority   IssueViewDefinitionProperties = "priority"
+	IssueViewDefinitionPropertiesRepository IssueViewDefinitionProperties = "repository"
+	IssueViewDefinitionPropertiesStatus     IssueViewDefinitionProperties = "status"
+	IssueViewDefinitionPropertiesUpdated    IssueViewDefinitionProperties = "updated"
+)
+
+// Valid indicates whether the value is a known member of the IssueViewDefinitionProperties enum.
+func (e IssueViewDefinitionProperties) Valid() bool {
+	switch e {
+	case IssueViewDefinitionPropertiesAssignee:
+		return true
+	case IssueViewDefinitionPropertiesBlocked:
+		return true
+	case IssueViewDefinitionPropertiesBranches:
+		return true
+	case IssueViewDefinitionPropertiesClosed:
+		return true
+	case IssueViewDefinitionPropertiesCreated:
+		return true
+	case IssueViewDefinitionPropertiesCreator:
+		return true
+	case IssueViewDefinitionPropertiesEstimate:
+		return true
+	case IssueViewDefinitionPropertiesIdentifier:
+		return true
+	case IssueViewDefinitionPropertiesLabels:
+		return true
+	case IssueViewDefinitionPropertiesPriority:
+		return true
+	case IssueViewDefinitionPropertiesRepository:
+		return true
+	case IssueViewDefinitionPropertiesStatus:
+		return true
+	case IssueViewDefinitionPropertiesUpdated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for JobKind.
 const (
 	JobKindAgent   JobKind = "agent"
@@ -5410,7 +5479,7 @@ type IssueGroups struct {
 	// Count Every issue the list holds, each once.
 	Count int `json:"count"`
 
-	// GroupBy What the list groups by, as the request says.
+	// GroupBy What the list groups by, the view's grouping or the request's.
 	GroupBy []IssueGroupProperty `json:"groupBy"`
 	Groups  []IssueGroup         `json:"groups"`
 }
@@ -5543,6 +5612,81 @@ type IssueTask struct {
 
 	// State Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
 	State TaskState `json:"state"`
+}
+
+// IssueView A way to look at the organization's issues, one of the built-in views or one that someone saved.
+type IssueView struct {
+	// BuiltIn Whether it is one of the built-in views, which nobody changes or pins.
+	BuiltIn bool `json:"builtIn"`
+
+	// CreatedAt When it was saved; absent for a built-in view.
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
+
+	// Definition What a view shows: its layout, which issues, how it groups and sorts them, and what of each it shows besides its subject line. A board's columns are its first grouping, by status when it names none, and never by the creator. Its swim-lanes are its second.
+	Definition IssueViewDefinition `json:"definition"`
+
+	// Id A saved view's ID, or a built-in view's name (all, board or mine).
+	Id   string `json:"id"`
+	Name string `json:"name"`
+
+	// Owner Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	Owner *Principal `json:"owner,omitempty"`
+
+	// Pinned Whether the viewer pinned it.
+	Pinned bool `json:"pinned"`
+
+	// Shared Whether the view is the organization's. A personal view is its owner's alone. Every built-in view is shared.
+	Shared bool `json:"shared"`
+
+	// UpdatedAt When it last changed; absent for a built-in view.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
+
+	// Version Counts a saved view's changes from 1; 0 for a built-in view.
+	Version int64 `json:"version"`
+}
+
+// IssueViewDefinition What a view shows: its layout, which issues, how it groups and sorts them, and what of each it shows besides its subject line. A board's columns are its first grouping, by status when it names none, and never by the creator. Its swim-lanes are its second.
+type IssueViewDefinition struct {
+	// Filter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest.
+	Filter  *IssueFilter               `json:"filter,omitempty"`
+	GroupBy *[]IssueGroupProperty      `json:"groupBy,omitempty"`
+	Layout  *IssueViewDefinitionLayout `json:"layout,omitempty"`
+
+	// Properties What a table's columns or a board's cards show; when none are named, identifier, status, priority, estimate, assignee, labels, repository and updated.
+	Properties *[]IssueViewDefinitionProperties `json:"properties,omitempty"`
+
+	// Sort Each a property, from the smallest, or from the largest with - before it, as listIssues' sort takes them.
+	Sort *[]string `json:"sort,omitempty"`
+}
+
+// IssueViewDefinitionLayout defines model for IssueViewDefinition.Layout.
+type IssueViewDefinitionLayout string
+
+// IssueViewDefinitionProperties defines model for IssueViewDefinition.Properties.
+type IssueViewDefinitionProperties string
+
+// IssueViewInput What saves a view.
+type IssueViewInput struct {
+	// Definition What a view shows: its layout, which issues, how it groups and sorts them, and what of each it shows besides its subject line. A board's columns are its first grouping, by status when it names none, and never by the creator. Its swim-lanes are its second.
+	Definition *IssueViewDefinition `json:"definition,omitempty"`
+
+	// Name 1 to 100 characters on one line.
+	Name string `json:"name"`
+
+	// Shared Whether the view is the organization's, which takes issues.write; a personal view is its owner's alone.
+	Shared *bool `json:"shared,omitempty"`
+}
+
+// IssueViewPatch A change to a saved view, of the fields it names. Each part its definition names replaces that part of the view's, so a change of its sort keeps its filter.
+type IssueViewPatch struct {
+	// Definition What a view shows: its layout, which issues, how it groups and sorts them, and what of each it shows besides its subject line. A board's columns are its first grouping, by status when it names none, and never by the creator. Its swim-lanes are its second.
+	Definition *IssueViewDefinition `json:"definition,omitempty"`
+
+	// Name 1 to 100 characters on one line.
+	Name *string `json:"name,omitempty"`
+
+	// Shared Whether the view is the organization's. Sharing a personal view takes issues.write.
+	Shared *bool `json:"shared,omitempty"`
 }
 
 // IssuerDiscovery An issuer's OpenID Provider metadata (OpenID Connect Discovery 1.0), as far as verifying a token needs it.
@@ -8493,6 +8637,9 @@ type IfMatchFinding = string
 // IfMatchIssue defines model for ifMatchIssue.
 type IfMatchIssue = string
 
+// IfMatchIssueView defines model for ifMatchIssueView.
+type IfMatchIssueView = string
+
 // IfMatchLabel defines model for ifMatchLabel.
 type IfMatchLabel = string
 
@@ -8558,6 +8705,12 @@ type IssueListRepository = openapi_types.UUID
 
 // IssueListSort defines model for issueListSort.
 type IssueListSort = string
+
+// IssueListView defines model for issueListView.
+type IssueListView = string
+
+// IssueViewPath defines model for issueViewPath.
+type IssueViewPath = string
 
 // IssuerOrgID defines model for issuerOrgID.
 type IssuerOrgID = openapi_types.UUID
@@ -9009,24 +9162,45 @@ type InviteJSONBody struct {
 	RoleID *openapi_types.UUID `json:"roleID,omitempty"`
 }
 
+// DeleteIssueViewParams defines parameters for DeleteIssueView.
+type DeleteIssueViewParams struct {
+	// IfMatch The ETag of the view the change was made from; a change made meanwhile is refused with 412.
+	IfMatch *IfMatchIssueView `json:"If-Match,omitempty"`
+}
+
+// GetIssueViewParams defines parameters for GetIssueView.
+type GetIssueViewParams struct {
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// UpdateIssueViewParams defines parameters for UpdateIssueView.
+type UpdateIssueViewParams struct {
+	// IfMatch The ETag of the view the change was made from; a change made meanwhile is refused with 412.
+	IfMatch *IfMatchIssueView `json:"If-Match,omitempty"`
+}
+
 // ListIssuesParams defines parameters for ListIssues.
 type ListIssuesParams struct {
-	// Filter Which issues the list shows: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue.
+	// View The view whose filter, grouping and sort the list takes, by its ID or a built-in view's name (all, board or mine).
+	View *IssueListView `form:"view,omitempty" json:"view,omitempty"`
+
+	// Filter Which issues the list shows, in place of the view's filter: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue.
 	Filter *IssueListFilter `form:"filter,omitempty" json:"filter,omitempty"`
 
-	// GroupBy What the list groups by: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
+	// GroupBy What the list groups by, in place of the view's grouping: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
 	GroupBy *IssueListGroupBy `form:"groupBy,omitempty" json:"groupBy,omitempty"`
 
-	// Sort What the list sorts by within its groups: up to three properties, comma-separated, each from the smallest, or from the largest with - before it, such as sort=-priority,-updated. Priority runs from low to urgent, so -priority lists the urgent issues first. Issues without a property come last either way. Newest first breaks every tie. An empty value sorts by nothing but that.
+	// Sort What the list sorts by within its groups, in place of the view's sort: up to three properties, comma-separated, each from the smallest, or from the largest with - before it, such as sort=-priority,-updated. Priority runs from low to urgent, so -priority lists the urgent issues first. Issues without a property come last either way. Newest first breaks every tie. An empty value sorts by nothing but that.
 	Sort *IssueListSort `form:"sort,omitempty" json:"sort,omitempty"`
 
 	// Group Only the issues of one group, by its value at each level of the grouping, comma-separated, as a listed issue's group says: such as group=todo, or group=todo,none for the issues in Todo assigned to nobody. A value for the first level alone lists the whole group. A value that a filter on the level's property would refuse is refused here too, with group.invalid.
 	Group *string `form:"group,omitempty" json:"group,omitempty"`
 
-	// Repository Only the issues about this repository, by ID, besides what the filter shows, as a repository's Issues tab lists them.
+	// Repository Only the issues about this repository, by ID, besides what the view or the filter shows, as a repository's Issues tab lists them.
 	Repository *IssueListRepository `form:"repository,omitempty" json:"repository,omitempty"`
 
-	// Cursor Where the page starts, from the previous page's Link; absent for the first. It counts the issues before the page, so when the list changes between two pages, the next page can repeat an issue or skip one.
+	// Cursor Where the page starts, from the previous page's Link; absent for the first. It counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 
 	// Limit How many issues the page holds, 1 to 100.
@@ -9041,13 +9215,16 @@ type ListIssuesParams struct {
 
 // ListIssueGroupsParams defines parameters for ListIssueGroups.
 type ListIssueGroupsParams struct {
-	// Filter Which issues the list shows: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue.
+	// View The view whose filter, grouping and sort the list takes, by its ID or a built-in view's name (all, board or mine).
+	View *IssueListView `form:"view,omitempty" json:"view,omitempty"`
+
+	// Filter Which issues the list shows, in place of the view's filter: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue.
 	Filter *IssueListFilter `form:"filter,omitempty" json:"filter,omitempty"`
 
-	// GroupBy What the list groups by: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
+	// GroupBy What the list groups by, in place of the view's grouping: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
 	GroupBy *IssueListGroupBy `form:"groupBy,omitempty" json:"groupBy,omitempty"`
 
-	// Repository Only the issues about this repository, by ID, besides what the filter shows, as a repository's Issues tab lists them.
+	// Repository Only the issues about this repository, by ID, besides what the view or the filter shows, as a repository's Issues tab lists them.
 	Repository *IssueListRepository `form:"repository,omitempty" json:"repository,omitempty"`
 
 	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
@@ -10581,6 +10758,12 @@ type EditOrganizationConversationMessageApplicationMergePatchPlusJSONRequestBody
 // InviteJSONRequestBody defines body for Invite for application/json ContentType.
 type InviteJSONRequestBody InviteJSONBody
 
+// CreateIssueViewJSONRequestBody defines body for CreateIssueView for application/json ContentType.
+type CreateIssueViewJSONRequestBody = IssueViewInput
+
+// UpdateIssueViewApplicationMergePatchPlusJSONRequestBody defines body for UpdateIssueView for application/merge-patch+json ContentType.
+type UpdateIssueViewApplicationMergePatchPlusJSONRequestBody = IssueViewPatch
+
 // CreateIssueJSONRequestBody defines body for CreateIssue for application/json ContentType.
 type CreateIssueJSONRequestBody = IssueInput
 
@@ -11045,13 +11228,34 @@ type ServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(w http.ResponseWriter, r *http.Request, org Org, id Id)
-	// ListIssues A page of the organization's issues that a filter shows, grouped and sorted as the request says: grouped first, then sorted, then newest first. Without a filter it lists every issue. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board and mine), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
+	// (GET /orgs/{org}/issue-views)
+	ListIssueViews(w http.ResponseWriter, r *http.Request, org Org)
+	// CreateIssueView Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write at the organization. One principal saves at most 100 views in an organization.
+	// (POST /orgs/{org}/issue-views)
+	CreateIssueView(w http.ResponseWriter, r *http.Request, org Org)
+	// DeleteIssueView Deletes one of the organization's saved views, with everyone's pins of it; takes what updateIssueView takes. The deletion names the ETag it was made from in If-Match; without it, the answer is 428.
+	// (DELETE /orgs/{org}/issue-views/{view})
+	DeleteIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath, params DeleteIssueViewParams)
+	// GetIssueView One of the views of the organization's issues that the viewer reads; takes what listIssueViews takes.
+	// (GET /orgs/{org}/issue-views/{view})
+	GetIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath, params GetIssueViewParams)
+	// UpdateIssueView Changes the fields the merge patch (RFC 7396) names of one of the organization's saved views, and the parts of its definition the patch names. A personal view is its owner's alone to change. A shared view takes issues.write for its owner and issues.manage for anyone else. Sharing a personal view takes issues.write. A view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays shared. A built-in view can't be changed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// (PATCH /orgs/{org}/issue-views/{view})
+	UpdateIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath, params UpdateIssueViewParams)
+	// UnpinIssueView Takes one of the organization's saved views off the viewer's pins; takes what pinIssueView takes.
+	// (DELETE /orgs/{org}/issue-views/{view}/pin)
+	UnpinIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath)
+	// PinIssueView Pins one of the organization's saved views for the viewer, which the Console shows under Issues in the sidebar. It takes a saved view the viewer reads; a visitor pins none. A built-in view always shows there, so it has no pin. Pinning a view again changes nothing.
+	// (PUT /orgs/{org}/issue-views/{view}/pin)
+	PinIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath)
+	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(w http.ResponseWriter, r *http.Request, org Org, params ListIssuesParams)
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(w http.ResponseWriter, r *http.Request, org Org)
-	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
+	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(w http.ResponseWriter, r *http.Request, org Org, params ListIssueGroupsParams)
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
@@ -15575,6 +15779,305 @@ func (siw *ServerInterfaceWrapper) CancelInvitation(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListIssueViews operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueViews(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueViews(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIssueView operation middleware
+func (siw *ServerInterfaceWrapper) CreateIssueView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIssueView(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteIssueView operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIssueView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view IssueViewPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteIssueViewParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchIssueView
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIssueView(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIssueView operation middleware
+func (siw *ServerInterfaceWrapper) GetIssueView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view IssueViewPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetIssueViewParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIssueView(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateIssueView operation middleware
+func (siw *ServerInterfaceWrapper) UpdateIssueView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view IssueViewPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateIssueViewParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchIssueView
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateIssueView(w, r, org, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnpinIssueView operation middleware
+func (siw *ServerInterfaceWrapper) UnpinIssueView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view IssueViewPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnpinIssueView(w, r, org, view)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PinIssueView operation middleware
+func (siw *ServerInterfaceWrapper) PinIssueView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "view" -------------
+	var view IssueViewPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PinIssueView(w, r, org, view)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIssues operation middleware
 func (siw *ServerInterfaceWrapper) ListIssues(w http.ResponseWriter, r *http.Request) {
 
@@ -15592,6 +16095,19 @@ func (siw *ServerInterfaceWrapper) ListIssues(w http.ResponseWriter, r *http.Req
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListIssuesParams
+
+	// ------------- Optional query parameter "view" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "view", r.URL.Query(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "view"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "filter" -------------
 
@@ -15774,6 +16290,19 @@ func (siw *ServerInterfaceWrapper) ListIssueGroups(w http.ResponseWriter, r *htt
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListIssueGroupsParams
+
+	// ------------- Optional query parameter "view" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "view", r.URL.Query(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "view"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "filter" -------------
 
@@ -30928,6 +31457,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message}", wrapper.GetIssueChatMessage)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message}", wrapper.EditIssueChatMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/chat/updates", wrapper.ListIssueChatUpdates)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issue-views", wrapper.ListIssueViews)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issue-views", wrapper.CreateIssueView)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issue-views/{view}", wrapper.DeleteIssueView)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issue-views/{view}", wrapper.GetIssueView)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/issue-views/{view}", wrapper.UpdateIssueView)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issue-views/{view}/pin", wrapper.UnpinIssueView)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/issue-views/{view}/pin", wrapper.PinIssueView)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/labels", wrapper.ListLabels)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/labels", wrapper.CreateLabel)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/labels/{label}", wrapper.DeleteLabel)
@@ -39749,6 +40285,789 @@ type CancelInvitationdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CancelInvitationdefaultApplicationProblemPlusJSONResponse) VisitCancelInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueViewsRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type ListIssueViewsResponseObject interface {
+	VisitListIssueViewsResponse(w http.ResponseWriter) error
+}
+
+type ListIssueViews200JSONResponse struct {
+	Views []IssueView `json:"views"`
+}
+
+func (response ListIssueViews200JSONResponse) VisitListIssueViewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueViews401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListIssueViews401ApplicationProblemPlusJSONResponse) VisitListIssueViewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueViews403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIssueViews403ApplicationProblemPlusJSONResponse) VisitListIssueViewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueViews404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIssueViews404ApplicationProblemPlusJSONResponse) VisitListIssueViewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueViewsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueViewsdefaultApplicationProblemPlusJSONResponse) VisitListIssueViewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueViewRequestObject struct {
+	Org  Org `json:"org"`
+	Body *CreateIssueViewJSONRequestBody
+}
+
+type CreateIssueViewResponseObject interface {
+	VisitCreateIssueViewResponse(w http.ResponseWriter) error
+}
+
+type CreateIssueView201ResponseHeaders struct {
+	ETag     string
+	Location string
+}
+
+type CreateIssueView201JSONResponse struct {
+	Body    IssueView
+	Headers CreateIssueView201ResponseHeaders
+}
+
+func (response CreateIssueView201JSONResponse) VisitCreateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueView400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateIssueView400ApplicationProblemPlusJSONResponse) VisitCreateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueView401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIssueView401ApplicationProblemPlusJSONResponse) VisitCreateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueView403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIssueView403ApplicationProblemPlusJSONResponse) VisitCreateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueView404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIssueView404ApplicationProblemPlusJSONResponse) VisitCreateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueView409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIssueView409ApplicationProblemPlusJSONResponse) VisitCreateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateIssueViewdefaultApplicationProblemPlusJSONResponse) VisitCreateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIssueViewRequestObject struct {
+	Org    Org           `json:"org"`
+	View   IssueViewPath `json:"view"`
+	Params DeleteIssueViewParams
+}
+
+type DeleteIssueViewResponseObject interface {
+	VisitDeleteIssueViewResponse(w http.ResponseWriter) error
+}
+
+type DeleteIssueView204Response struct {
+}
+
+func (response DeleteIssueView204Response) VisitDeleteIssueViewResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteIssueView401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteIssueView401ApplicationProblemPlusJSONResponse) VisitDeleteIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIssueView403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIssueView403ApplicationProblemPlusJSONResponse) VisitDeleteIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIssueView404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIssueView404ApplicationProblemPlusJSONResponse) VisitDeleteIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIssueView409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIssueView409ApplicationProblemPlusJSONResponse) VisitDeleteIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIssueView412ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIssueView412ApplicationProblemPlusJSONResponse) VisitDeleteIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIssueView428ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIssueView428ApplicationProblemPlusJSONResponse) VisitDeleteIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIssueViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteIssueViewdefaultApplicationProblemPlusJSONResponse) VisitDeleteIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueViewRequestObject struct {
+	Org    Org           `json:"org"`
+	View   IssueViewPath `json:"view"`
+	Params GetIssueViewParams
+}
+
+type GetIssueViewResponseObject interface {
+	VisitGetIssueViewResponse(w http.ResponseWriter) error
+}
+
+type GetIssueView200ResponseHeaders struct {
+	ETag string
+}
+
+type GetIssueView200JSONResponse struct {
+	Body    IssueView
+	Headers GetIssueView200ResponseHeaders
+}
+
+func (response GetIssueView200JSONResponse) VisitGetIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueView304ResponseHeaders struct {
+	ETag string
+}
+
+type GetIssueView304Response struct {
+	Headers GetIssueView304ResponseHeaders
+}
+
+func (response GetIssueView304Response) VisitGetIssueViewResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetIssueView401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetIssueView401ApplicationProblemPlusJSONResponse) VisitGetIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueView403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIssueView403ApplicationProblemPlusJSONResponse) VisitGetIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueView404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIssueView404ApplicationProblemPlusJSONResponse) VisitGetIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetIssueViewdefaultApplicationProblemPlusJSONResponse) VisitGetIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueViewRequestObject struct {
+	Org    Org           `json:"org"`
+	View   IssueViewPath `json:"view"`
+	Params UpdateIssueViewParams
+	Body   *UpdateIssueViewApplicationMergePatchPlusJSONRequestBody
+}
+
+type UpdateIssueViewResponseObject interface {
+	VisitUpdateIssueViewResponse(w http.ResponseWriter) error
+}
+
+type UpdateIssueView200ResponseHeaders struct {
+	ETag string
+}
+
+type UpdateIssueView200JSONResponse struct {
+	Body    IssueView
+	Headers UpdateIssueView200ResponseHeaders
+}
+
+func (response UpdateIssueView200JSONResponse) VisitUpdateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueView400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateIssueView400ApplicationProblemPlusJSONResponse) VisitUpdateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueView401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIssueView401ApplicationProblemPlusJSONResponse) VisitUpdateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueView403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIssueView403ApplicationProblemPlusJSONResponse) VisitUpdateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueView404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIssueView404ApplicationProblemPlusJSONResponse) VisitUpdateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueView409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIssueView409ApplicationProblemPlusJSONResponse) VisitUpdateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueView412ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIssueView412ApplicationProblemPlusJSONResponse) VisitUpdateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueView428ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIssueView428ApplicationProblemPlusJSONResponse) VisitUpdateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateIssueViewdefaultApplicationProblemPlusJSONResponse) VisitUpdateIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnpinIssueViewRequestObject struct {
+	Org  Org           `json:"org"`
+	View IssueViewPath `json:"view"`
+}
+
+type UnpinIssueViewResponseObject interface {
+	VisitUnpinIssueViewResponse(w http.ResponseWriter) error
+}
+
+type UnpinIssueView204Response struct {
+}
+
+func (response UnpinIssueView204Response) VisitUnpinIssueViewResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnpinIssueView401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UnpinIssueView401ApplicationProblemPlusJSONResponse) VisitUnpinIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnpinIssueView403ApplicationProblemPlusJSONResponse Problem
+
+func (response UnpinIssueView403ApplicationProblemPlusJSONResponse) VisitUnpinIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnpinIssueView404ApplicationProblemPlusJSONResponse Problem
+
+func (response UnpinIssueView404ApplicationProblemPlusJSONResponse) VisitUnpinIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnpinIssueView409ApplicationProblemPlusJSONResponse Problem
+
+func (response UnpinIssueView409ApplicationProblemPlusJSONResponse) VisitUnpinIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnpinIssueViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnpinIssueViewdefaultApplicationProblemPlusJSONResponse) VisitUnpinIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PinIssueViewRequestObject struct {
+	Org  Org           `json:"org"`
+	View IssueViewPath `json:"view"`
+}
+
+type PinIssueViewResponseObject interface {
+	VisitPinIssueViewResponse(w http.ResponseWriter) error
+}
+
+type PinIssueView200ResponseHeaders struct {
+	ETag string
+}
+
+type PinIssueView200JSONResponse struct {
+	Body    IssueView
+	Headers PinIssueView200ResponseHeaders
+}
+
+func (response PinIssueView200JSONResponse) VisitPinIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PinIssueView401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PinIssueView401ApplicationProblemPlusJSONResponse) VisitPinIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PinIssueView403ApplicationProblemPlusJSONResponse Problem
+
+func (response PinIssueView403ApplicationProblemPlusJSONResponse) VisitPinIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PinIssueView404ApplicationProblemPlusJSONResponse Problem
+
+func (response PinIssueView404ApplicationProblemPlusJSONResponse) VisitPinIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PinIssueView409ApplicationProblemPlusJSONResponse Problem
+
+func (response PinIssueView409ApplicationProblemPlusJSONResponse) VisitPinIssueViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PinIssueViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PinIssueViewdefaultApplicationProblemPlusJSONResponse) VisitPinIssueViewResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -66525,13 +67844,34 @@ type StrictServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(ctx context.Context, request CancelInvitationRequestObject) (CancelInvitationResponseObject, error)
-	// ListIssues A page of the organization's issues that a filter shows, grouped and sorted as the request says: grouped first, then sorted, then newest first. Without a filter it lists every issue. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board and mine), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
+	// (GET /orgs/{org}/issue-views)
+	ListIssueViews(ctx context.Context, request ListIssueViewsRequestObject) (ListIssueViewsResponseObject, error)
+	// CreateIssueView Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write at the organization. One principal saves at most 100 views in an organization.
+	// (POST /orgs/{org}/issue-views)
+	CreateIssueView(ctx context.Context, request CreateIssueViewRequestObject) (CreateIssueViewResponseObject, error)
+	// DeleteIssueView Deletes one of the organization's saved views, with everyone's pins of it; takes what updateIssueView takes. The deletion names the ETag it was made from in If-Match; without it, the answer is 428.
+	// (DELETE /orgs/{org}/issue-views/{view})
+	DeleteIssueView(ctx context.Context, request DeleteIssueViewRequestObject) (DeleteIssueViewResponseObject, error)
+	// GetIssueView One of the views of the organization's issues that the viewer reads; takes what listIssueViews takes.
+	// (GET /orgs/{org}/issue-views/{view})
+	GetIssueView(ctx context.Context, request GetIssueViewRequestObject) (GetIssueViewResponseObject, error)
+	// UpdateIssueView Changes the fields the merge patch (RFC 7396) names of one of the organization's saved views, and the parts of its definition the patch names. A personal view is its owner's alone to change. A shared view takes issues.write for its owner and issues.manage for anyone else. Sharing a personal view takes issues.write. A view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays shared. A built-in view can't be changed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// (PATCH /orgs/{org}/issue-views/{view})
+	UpdateIssueView(ctx context.Context, request UpdateIssueViewRequestObject) (UpdateIssueViewResponseObject, error)
+	// UnpinIssueView Takes one of the organization's saved views off the viewer's pins; takes what pinIssueView takes.
+	// (DELETE /orgs/{org}/issue-views/{view}/pin)
+	UnpinIssueView(ctx context.Context, request UnpinIssueViewRequestObject) (UnpinIssueViewResponseObject, error)
+	// PinIssueView Pins one of the organization's saved views for the viewer, which the Console shows under Issues in the sidebar. It takes a saved view the viewer reads; a visitor pins none. A built-in view always shows there, so it has no pin. Pinning a view again changes nothing.
+	// (PUT /orgs/{org}/issue-views/{view}/pin)
+	PinIssueView(ctx context.Context, request PinIssueViewRequestObject) (PinIssueViewResponseObject, error)
+	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(ctx context.Context, request ListIssuesRequestObject) (ListIssuesResponseObject, error)
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(ctx context.Context, request CreateIssueRequestObject) (CreateIssueResponseObject, error)
-	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
+	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(ctx context.Context, request ListIssueGroupsRequestObject) (ListIssueGroupsResponseObject, error)
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
@@ -69789,6 +71129,210 @@ func (sh *strictHandler) CancelInvitation(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CancelInvitationResponseObject); ok {
 		if err := validResponse.VisitCancelInvitationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssueViews operation middleware
+func (sh *strictHandler) ListIssueViews(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ListIssueViewsRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListIssueViews(ctx, request.(ListIssueViewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueViews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueViewsResponseObject); ok {
+		if err := validResponse.VisitListIssueViewsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIssueView operation middleware
+func (sh *strictHandler) CreateIssueView(w http.ResponseWriter, r *http.Request, org Org) {
+	var request CreateIssueViewRequestObject
+
+	request.Org = org
+
+	var body CreateIssueViewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateIssueView(ctx, request.(CreateIssueViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIssueView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIssueViewResponseObject); ok {
+		if err := validResponse.VisitCreateIssueViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIssueView operation middleware
+func (sh *strictHandler) DeleteIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath, params DeleteIssueViewParams) {
+	var request DeleteIssueViewRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteIssueView(ctx, request.(DeleteIssueViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIssueView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIssueViewResponseObject); ok {
+		if err := validResponse.VisitDeleteIssueViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIssueView operation middleware
+func (sh *strictHandler) GetIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath, params GetIssueViewParams) {
+	var request GetIssueViewRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetIssueView(ctx, request.(GetIssueViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIssueView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIssueViewResponseObject); ok {
+		if err := validResponse.VisitGetIssueViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateIssueView operation middleware
+func (sh *strictHandler) UpdateIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath, params UpdateIssueViewParams) {
+	var request UpdateIssueViewRequestObject
+
+	request.Org = org
+	request.View = view
+	request.Params = params
+
+	var body UpdateIssueViewApplicationMergePatchPlusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateIssueView(ctx, request.(UpdateIssueViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIssueView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateIssueViewResponseObject); ok {
+		if err := validResponse.VisitUpdateIssueViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnpinIssueView operation middleware
+func (sh *strictHandler) UnpinIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath) {
+	var request UnpinIssueViewRequestObject
+
+	request.Org = org
+	request.View = view
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UnpinIssueView(ctx, request.(UnpinIssueViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnpinIssueView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnpinIssueViewResponseObject); ok {
+		if err := validResponse.VisitUnpinIssueViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PinIssueView operation middleware
+func (sh *strictHandler) PinIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath) {
+	var request PinIssueViewRequestObject
+
+	request.Org = org
+	request.View = view
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PinIssueView(ctx, request.(PinIssueViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PinIssueView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PinIssueViewResponseObject); ok {
+		if err := validResponse.VisitPinIssueViewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

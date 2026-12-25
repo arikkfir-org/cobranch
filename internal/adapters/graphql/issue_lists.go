@@ -65,9 +65,12 @@ func sortOf(sort []*IssueSortKey) []issues.SortKey {
 
 // listRequest is the request a list's arguments make, with the group, cursor and size of a page of it. The group's
 // values may be in capitals, as a filter's may: a list groups only by namedValues.
-func listRequest(ctx context.Context, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string,
+func listRequest(ctx context.Context, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string,
 	repositoryID *string) (issues.ListRequest, error) {
 	req := issues.ListRequest{Group: mapAll(group, strings.ToLower)}
+	if view != nil {
+		req.View = *view
+	}
 	if filter != nil {
 		f := filterOf(filter)
 		req.Filter = &f
