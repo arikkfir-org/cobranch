@@ -181,6 +181,63 @@ func (q *Queries) BranchesNaming(ctx context.Context, usernames []string) ([]Bra
 	return items, nil
 }
 
+const branchesRequiringIssue = `-- name: BranchesRequiringIssue :many
+SELECT b.id, b.repo_id, b.name, b.head, b.base, b.ahead, b.behind, b.merges, b.pending_push_id, b.merged_head, b.changed_paths FROM branches b
+WHERE b.id = ANY ($1::uuid[]) AND b.archived_at IS NULL AND b.pending_push_id IS NULL
+  AND EXISTS (SELECT 1 FROM merge_requirements r WHERE r.repo_id = b.repo_id AND r.branch = b.base AND r.linked_issue)
+ORDER BY b.id
+FOR UPDATE
+`
+
+type BranchesRequiringIssueRow struct {
+	ID            uuid.UUID
+	RepoID        uuid.UUID
+	Name          string
+	Head          string
+	Base          *string
+	Ahead         *int32
+	Behind        *int32
+	Merges        *int32
+	PendingPushID *uuid.UUID
+	MergedHead    *string
+	ChangedPaths  []string
+}
+
+// BranchesRequiringIssue lists those of the live branches of ids whose base requires a linked issue, but those that
+// wait for the push worker, by ID, locked until the transaction ends: those whose status a change of their links to
+// issues works out again.
+func (q *Queries) BranchesRequiringIssue(ctx context.Context, branchIds []uuid.UUID) ([]BranchesRequiringIssueRow, error) {
+	rows, err := q.db.Query(ctx, branchesRequiringIssue, branchIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BranchesRequiringIssueRow
+	for rows.Next() {
+		var i BranchesRequiringIssueRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.Name,
+			&i.Head,
+			&i.Base,
+			&i.Ahead,
+			&i.Behind,
+			&i.Merges,
+			&i.PendingPushID,
+			&i.MergedHead,
+			&i.ChangedPaths,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const branchesWaitingFor = `-- name: BranchesWaitingFor :many
 SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head, changed_paths FROM branches
 WHERE pending_push_id = $1 AND archived_at IS NULL
@@ -284,6 +341,31 @@ func (q *Queries) IncomingBranches(ctx context.Context, repoID uuid.UUID, names 
 	return items, nil
 }
 
+const linkedBranches = `-- name: LinkedBranches :many
+SELECT DISTINCT branch_id FROM branch_issues WHERE branch_id = ANY ($1::uuid[]) AND NOT unlinked
+`
+
+// LinkedBranches finds which of the branches are linked to an issue.
+func (q *Queries) LinkedBranches(ctx context.Context, branchIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, linkedBranches, branchIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var branch_id uuid.UUID
+		if err := rows.Scan(&branch_id); err != nil {
+			return nil, err
+		}
+		items = append(items, branch_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const liveBranchIDs = `-- name: LiveBranchIDs :many
 SELECT id, name FROM branches WHERE repo_id = $1 AND name = ANY ($2::text[]) AND archived_at IS NULL
 `
@@ -327,7 +409,7 @@ func (q *Queries) LockLiveBranches(ctx context.Context, repoID uuid.UUID) error 
 }
 
 const mergeRequirementsOf = `-- name: MergeRequirementsOf :one
-SELECT annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds, resolved_threads FROM merge_requirements WHERE repo_id = $1 AND branch = $2
+SELECT annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds, resolved_threads, linked_issue FROM merge_requirements WHERE repo_id = $1 AND branch = $2
 `
 
 type MergeRequirementsOfRow struct {
@@ -337,6 +419,7 @@ type MergeRequirementsOfRow struct {
 	Reviewers                []string
 	MergeQueueTimeoutSeconds *int32
 	ResolvedThreads          bool
+	LinkedIssue              bool
 }
 
 // MergeRequirementsOf finds what a merge into a repository's branch needs: none when /cobranch.yaml names no such
@@ -351,6 +434,7 @@ func (q *Queries) MergeRequirementsOf(ctx context.Context, repoID uuid.UUID, bra
 		&i.Reviewers,
 		&i.MergeQueueTimeoutSeconds,
 		&i.ResolvedThreads,
+		&i.LinkedIssue,
 	)
 	return i, err
 }

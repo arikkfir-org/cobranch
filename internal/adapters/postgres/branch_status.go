@@ -98,7 +98,7 @@ func replaceRequirements(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 	rows := make([]queries.InsertMergeRequirementsParams, 0, len(push.Requirements))
 	for _, r := range push.Requirements {
 		row := queries.InsertMergeRequirementsParams{RepoID: push.RepoID, Branch: r.Branch, OrgID: orgID,
-			Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory, Reviewers: []string{}, ResolvedThreads: r.ResolvedThreads}
+			Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory, Reviewers: []string{}, ResolvedThreads: r.ResolvedThreads, LinkedIssue: r.LinkedIssue}
 		if r.Reviews != nil {
 			row.Approvals, row.Reviewers = int32Of(&r.Reviews.Approvals), nonNil(r.Reviews.Reviewers)
 		}
@@ -194,18 +194,14 @@ func restatus(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branche
 		return nil
 	}
 	heads := make([]string, 0, len(branches))
-	requirements := map[string]git.Requirements{}
 	for _, b := range branches {
 		if !slices.Contains(heads, b.Head) {
 			heads = append(heads, b.Head)
 		}
-		if _, ok := requirements[b.Base]; !ok {
-			req, err := requirementsOf(ctx, q, repoID, b.Base)
-			if err != nil {
-				return err
-			}
-			requirements[b.Base] = req
-		}
+	}
+	requirements, err := basesRequirements(ctx, q, repoID, branches)
+	if err != nil {
+		return err
 	}
 	annotations, err := annotationsAt(ctx, q, repoID, heads)
 	if err != nil {
@@ -223,12 +219,17 @@ func restatus(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branche
 	if err != nil {
 		return err
 	}
+	linked, err := linkedOf(ctx, q, branches)
+	if err != nil {
+		return err
+	}
 	var readyIDs, otherIDs []uuid.UUID
 	var readyHeads []string
 	for _, b := range branches {
 		merged := b.MergedHead != nil && *b.MergedHead == b.Head
 		status, err := setStatus(ctx, q, b.ID, code.Standing{Requirements: requirements[b.Base], Facts: b.Facts, Annotations: annotations[b.Head],
-			Reviews: reviews[b.Head], Authors: authors[b.Head], Required: reviewing[b.ID].required, Tasks: reviewing[b.ID].tasks, OpenThreads: openThreads[b.ID], Merged: merged})
+			Reviews: reviews[b.Head], Authors: authors[b.Head], Required: reviewing[b.ID].required, Tasks: reviewing[b.ID].tasks, OpenThreads: openThreads[b.ID],
+			LinkedIssue: linked[b.ID], Merged: merged})
 		if err != nil {
 			return err
 		}
@@ -239,6 +240,22 @@ func restatus(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branche
 		}
 	}
 	return queueAutoMerges(ctx, q, readyIDs, readyHeads, otherIDs)
+}
+
+// basesRequirements is what a merge into each of branches' bases in the repository needs, by the base's name.
+func basesRequirements(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branches []statusBranch) (map[string]git.Requirements, error) {
+	out := map[string]git.Requirements{}
+	for _, b := range branches {
+		if _, ok := out[b.Base]; ok {
+			continue
+		}
+		req, err := requirementsOf(ctx, q, repoID, b.Base)
+		if err != nil {
+			return nil, err
+		}
+		out[b.Base] = req
+	}
+	return out, nil
 }
 
 // openThreadsOf counts the open threads that reviews' comments started in each of branches' chats.
@@ -258,6 +275,38 @@ func openThreadsOf(ctx context.Context, q *queries.Queries, branches []statusBra
 		}
 	}
 	return out, nil
+}
+
+// linkedOf finds which of branches are linked to an issue.
+func linkedOf(ctx context.Context, q *queries.Queries, branches []statusBranch) (map[uuid.UUID]bool, error) {
+	ids := make([]uuid.UUID, 0, len(branches))
+	for _, b := range branches {
+		ids = append(ids, b.ID)
+	}
+	linkedIDs, err := q.LinkedBranches(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("finding the branches linked to issues: %w", err)
+	}
+	out := make(map[uuid.UUID]bool, len(linkedIDs))
+	for _, id := range linkedIDs {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// restatusLinked works out again the status of the live branches of branchIDs whose base requires a linked issue, in
+// the transaction of a change to their links to issues; but those that wait for the push worker, which then works
+// theirs out.
+func restatusLinked(ctx context.Context, q *queries.Queries, branchIDs ...uuid.UUID) error {
+	rows, err := q.BranchesRequiringIssue(ctx, branchIDs)
+	if err != nil {
+		return fmt.Errorf("finding the branches that require a linked issue: %w", err)
+	}
+	branches := make([]queries.BranchesWaitingForRow, len(rows))
+	for i, r := range rows {
+		branches[i] = queries.BranchesWaitingForRow(r)
+	}
+	return restatusEach(ctx, q, branches)
 }
 
 // restatusCommented works out again the status of the repository's live branch of branchID, in the transaction of a
@@ -301,7 +350,7 @@ func requirementsOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, b
 		return git.Requirements{}, fmt.Errorf("reading the merge requirements of branch %s: %w", branch, err)
 	}
 	req := git.Requirements{Branch: branch, Annotations: row.Annotations, LinearHistory: row.LinearHistory,
-		MergeQueue: mergeQueueOf(branch, row.MergeQueueTimeoutSeconds), ResolvedThreads: row.ResolvedThreads}
+		MergeQueue: mergeQueueOf(branch, row.MergeQueueTimeoutSeconds), ResolvedThreads: row.ResolvedThreads, LinkedIssue: row.LinkedIssue}
 	if row.Approvals != nil {
 		req.Reviews = &git.ReviewRequirements{Approvals: int(*row.Approvals), Reviewers: row.Reviewers}
 	}

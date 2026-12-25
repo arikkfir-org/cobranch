@@ -425,6 +425,7 @@ const (
 	BranchCheckKindAnnotation       BranchCheckKind = "annotation"
 	BranchCheckKindApprovals        BranchCheckKind = "approvals"
 	BranchCheckKindChangesRequested BranchCheckKind = "changes_requested"
+	BranchCheckKindIssue            BranchCheckKind = "issue"
 	BranchCheckKindLinearHistory    BranchCheckKind = "linear_history"
 	BranchCheckKindReviewer         BranchCheckKind = "reviewer"
 	BranchCheckKindThreads          BranchCheckKind = "threads"
@@ -441,6 +442,8 @@ func (e BranchCheckKind) Valid() bool {
 	case BranchCheckKindApprovals:
 		return true
 	case BranchCheckKindChangesRequested:
+		return true
+	case BranchCheckKindIssue:
 		return true
 	case BranchCheckKindLinearHistory:
 		return true
@@ -3938,7 +3941,7 @@ type BranchCheck struct {
 	// Count For approvals, the approvals that count; for threads, the review comments' threads that are open.
 	Count *int `json:"count,omitempty"`
 
-	// Kind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; threads, every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
+	// Kind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; threads, every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false; issue, an issue linked to it, with either verb, which the base requires when its requires.linkedIssue is true: it says whether one is linked, never which; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
 	Kind BranchCheckKind `json:"kind"`
 	Met  bool            `json:"met"`
 
@@ -3964,7 +3967,7 @@ type BranchCheck struct {
 	Status *AnnotationStatus `json:"status,omitempty"`
 }
 
-// BranchCheckKind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; threads, every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
+// BranchCheckKind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; threads, every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false; issue, an issue linked to it, with either verb, which the base requires when its requires.linkedIssue is true: it says whether one is linked, never which; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
 type BranchCheckKind string
 
 // BranchCheckReviewerKind For reviewer, whether principalID is a person (user) or an agent; left out with it.
@@ -6125,6 +6128,9 @@ type MergeRequirements struct {
 
 	// LinearHistory Whether no merge commit may come in by a push; never true of main, whose merge queue lands merge commits.
 	LinearHistory bool `json:"linearHistory"`
+
+	// LinkedIssue Whether a merge needs the incoming branch linked to an issue, by its name, its description or by hand, with either verb; false unless the file's requires.linkedIssue is true.
+	LinkedIssue bool `json:"linkedIssue"`
 
 	// MergeQueue Main's merge queue, which every merge into main goes through; left out of every other branch. Only the queue, or a push by someone holding repo.bypass, moves main.
 	MergeQueue *MergeQueueRequirement `json:"mergeQueue,omitempty"`

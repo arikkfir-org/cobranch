@@ -1813,6 +1813,8 @@ type MergeRequirements struct {
 	LinearHistory bool `json:"linearHistory"`
 	// Whether a merge waits for every thread that a review's comment started in the incoming branch's chat to be resolved; true unless the file's requires.resolvedThreads is false.
 	ResolvedThreads bool `json:"resolvedThreads"`
+	// Whether a merge needs the incoming branch linked to an issue, by its name, its description or by hand, with either verb; false unless the file's requires.linkedIssue is true.
+	LinkedIssue bool `json:"linkedIssue"`
 	// The reviews a merge needs of the incoming head; null when it requires none.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
 	// Main's merge queue, which every merge into main goes through; null for every other branch. Only the queue, or a push by someone holding repo.bypass, moves main.
@@ -4388,6 +4390,8 @@ const (
 	BranchCheckKindReviewer BranchCheckKind = "REVIEWER"
 	// Every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false.
 	BranchCheckKindThreads BranchCheckKind = "THREADS"
+	// An issue linked to it, with either verb, which the base requires when its requires.linkedIssue is true. It says whether one is linked, never which.
+	BranchCheckKindIssue BranchCheckKind = "ISSUE"
 	// A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again.
 	BranchCheckKindChangesRequested BranchCheckKind = "CHANGES_REQUESTED"
 	// The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again.
@@ -4402,6 +4406,7 @@ var AllBranchCheckKind = []BranchCheckKind{
 	BranchCheckKindApprovals,
 	BranchCheckKindReviewer,
 	BranchCheckKindThreads,
+	BranchCheckKindIssue,
 	BranchCheckKindChangesRequested,
 	BranchCheckKindAi,
 	BranchCheckKindUpToDate,
@@ -4409,7 +4414,7 @@ var AllBranchCheckKind = []BranchCheckKind{
 
 func (e BranchCheckKind) IsValid() bool {
 	switch e {
-	case BranchCheckKindAnnotation, BranchCheckKindLinearHistory, BranchCheckKindApprovals, BranchCheckKindReviewer, BranchCheckKindThreads, BranchCheckKindChangesRequested, BranchCheckKindAi, BranchCheckKindUpToDate:
+	case BranchCheckKindAnnotation, BranchCheckKindLinearHistory, BranchCheckKindApprovals, BranchCheckKindReviewer, BranchCheckKindThreads, BranchCheckKindIssue, BranchCheckKindChangesRequested, BranchCheckKindAi, BranchCheckKindUpToDate:
 		return true
 	}
 	return false

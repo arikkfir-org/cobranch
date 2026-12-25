@@ -93,6 +93,8 @@ func blockedBy(b Incoming) string {
 			return "1 review comment is open"
 		case c.Kind == CheckThreads:
 			return fmt.Sprintf("%d review comments are open", c.Count)
+		case c.Kind == CheckIssue:
+			return "no issue is linked to it"
 		}
 	}
 	return "it is Blocked"

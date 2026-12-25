@@ -14,6 +14,7 @@ This skill is written for Cobranch built from a `main` that has commit 08be671; 
 ## 1. Name it and push it
 
 - **Name the branch after its issue** when it has one: the issue's key and number, lowercase, then a few words, such as `acme-42-fix-login` for ACME-42. Cobranch links it to the issue by its name, as fixing it. The description links the issues it names too: `Part of ACME-30` links one the branch is part of, and `Fixes ACME-43` one it fixes. Otherwise `link_branch_issue` links it by hand, with the verb `fixes` or `part-of`.
+- **Link an issue where `main` requires one.** A repository's `/cobranch.yaml` may say `linkedIssue: true` under `main`'s requirements. There a branch without a linked issue is Blocked (check `issue`) and can't join the merge queue. A link made in any of those ways, with either verb, meets it without a push. If the work has no issue yet, file one as `work-an-issue` says.
 - **Never push to `main`.** It moves only by merges.
 - Push with a credential `create_git_credential` made with `access` `write`.
 
@@ -28,7 +29,7 @@ Write the description with `set_branch_description`, as you would a pull request
 | Status | What to do |
 | --- | --- |
 | Processing | Wait: Cobranch is working out the last push, or a required check or review is still running |
-| Blocked | Read what holds it back in the requirements and checks: a failed run, a missing review, changes requested, a review comment still open |
+| Blocked | Read what holds it back in the requirements and checks: a failed run, a missing review, changes requested, a review comment still open, no issue linked |
 | Empty | Nothing to merge: the branch is at `main`'s commit |
 | Ready | Merge it, below |
 | Ready, with `autoMerge.queue` | It is in the merge queue: `queue.position` is its place, and `queue.candidate` is there while the queue tests it. Wait for the merge; the Console shows it as "In queue" |

@@ -19,7 +19,8 @@ import (
 // issues"): each of a branch's links is a row of branch_issues. The branch's text makes links: its name, which the push
 // worker and the creation of the issue it names read, and its description, which saving it reads too. A person links
 // and unlinks by hand. A link, an unlink and a change of verb move the issue as far as its least advanced branch, for
-// whoever linked, described or pushed.
+// whoever linked, described or pushed. Where the branch's base requires a linked issue, its status follows its links in
+// the same transaction.
 
 // ByID finds an issue by its ID, or issues.ErrNotFound (issues.Store).
 func (s *IssueStore) ByID(ctx context.Context, issueID uuid.UUID) (issues.Issue, error) {
@@ -123,8 +124,10 @@ func (s *IssueStore) Link(ctx context.Context, actor uuid.UUID, branch issues.Br
 			out, err = setVerb(ctx, q, actor, b, current, verb)
 			return err
 		}
-		out, err = linkByHand(ctx, q, actor, b, issueID, verb)
-		return err
+		if out, err = linkByHand(ctx, q, actor, b, issueID, verb); err != nil {
+			return err
+		}
+		return restatusLinked(ctx, q, b.ID)
 	})
 	return out, err
 }
@@ -187,7 +190,10 @@ func (s *IssueStore) Unlink(ctx context.Context, actor uuid.UUID, branch issues.
 		if err := linkEvent(ctx, q, actor, "issue.branch_unlinked", issueID, b, map[string]any{"by": issues.LinkOriginHand}); err != nil {
 			return err
 		}
-		return followLink(ctx, q, actor, b, issueID, issues.BranchUnlinked)
+		if err := followLink(ctx, q, actor, b, issueID, issues.BranchUnlinked); err != nil {
+			return err
+		}
+		return restatusLinked(ctx, q, b.ID)
 	})
 }
 
@@ -268,8 +274,8 @@ func textLinkTo(named []issueTextLink, issueID uuid.UUID) (issues.TextLink, bool
 // description made goes when the description no longer names its issue. A verb the text set follows
 // the text, and is fixes again once the text names the issue no more. A link or an unlink by hand stands, and so does
 // a verb set by hand. A link read under an older issue key follows the text under that key too, so text written
-// before the key changed keeps its links. After each change of a link, its issue follows its branches. A branch
-// deleted meanwhile changes nothing.
+// before the key changed keeps its links. After each change of a link, its issue follows its branches, and the branch's
+// status follows its links at the end. A branch deleted meanwhile changes nothing.
 func linkText(ctx context.Context, q *queries.Queries, actor, branchID uuid.UUID) error {
 	b, links, err := lockedLinks(ctx, q, branchID)
 	if errors.Is(err, issues.ErrBranchNotFound) {
@@ -296,7 +302,7 @@ func linkText(ctx context.Context, q *queries.Queries, actor, branchID uuid.UUID
 			return err
 		}
 	}
-	return nil
+	return restatusLinked(ctx, q, b.ID)
 }
 
 // followText makes one of the branch's links follow the links its text makes, for actor, as linkText says.

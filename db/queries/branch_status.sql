@@ -8,13 +8,13 @@ SELECT id FROM branches WHERE repo_id = $1 AND archived_at IS NULL ORDER BY id F
 DELETE FROM merge_requirements WHERE repo_id = $1;
 
 -- name: InsertMergeRequirements :batchexec
-INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds, resolved_threads)
-VALUES (@repo_id, @branch, @org_id, @annotations, @linear_history, sqlc.narg(approvals), @reviewers::text[], sqlc.narg(merge_queue_timeout_seconds), @resolved_threads);
+INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds, resolved_threads, linked_issue)
+VALUES (@repo_id, @branch, @org_id, @annotations, @linear_history, sqlc.narg(approvals), @reviewers::text[], sqlc.narg(merge_queue_timeout_seconds), @resolved_threads, @linked_issue);
 
 -- MergeRequirementsOf finds what a merge into a repository's branch needs: none when /cobranch.yaml names no such
 -- branch.
 -- name: MergeRequirementsOf :one
-SELECT annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds, resolved_threads FROM merge_requirements WHERE repo_id = $1 AND branch = $2;
+SELECT annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds, resolved_threads, linked_issue FROM merge_requirements WHERE repo_id = $1 AND branch = $2;
 
 -- SetBranchFacts stores what a push's objects say of a live branch against its base, and has it wait for the push,
 -- when the push moved it or its base (force), or the facts changed, or none were stored before.
@@ -55,6 +55,20 @@ FOR UPDATE;
 SELECT branch_id, count(*)::integer AS open_count FROM chat_threads
 WHERE branch_id = ANY (@branch_ids::uuid[]) AND review_id IS NOT NULL AND resolved_at IS NULL
 GROUP BY branch_id;
+
+-- LinkedBranches finds which of the branches are linked to an issue.
+-- name: LinkedBranches :many
+SELECT DISTINCT branch_id FROM branch_issues WHERE branch_id = ANY (@branch_ids::uuid[]) AND NOT unlinked;
+
+-- BranchesRequiringIssue lists those of the live branches of ids whose base requires a linked issue, but those that
+-- wait for the push worker, by ID, locked until the transaction ends: those whose status a change of their links to
+-- issues works out again.
+-- name: BranchesRequiringIssue :many
+SELECT b.id, b.repo_id, b.name, b.head, b.base, b.ahead, b.behind, b.merges, b.pending_push_id, b.merged_head, b.changed_paths FROM branches b
+WHERE b.id = ANY (@branch_ids::uuid[]) AND b.archived_at IS NULL AND b.pending_push_id IS NULL
+  AND EXISTS (SELECT 1 FROM merge_requirements r WHERE r.repo_id = b.repo_id AND r.branch = b.base AND r.linked_issue)
+ORDER BY b.id
+FOR UPDATE;
 
 -- OrgBranches lists an organization's live branches that have a base, but those that wait for the push worker, by ID,
 -- locked until the transaction ends: those whose status a change of the organization's reviewers works out again.

@@ -339,6 +339,10 @@ func gone(ctx context.Context, q *queries.Queries, issue issues.Issue) error {
 // transaction that acts for actor (issues.Store).
 func (s *IssueStore) Delete(ctx context.Context, actor uuid.UUID, issue issues.Issue, version int64) error {
 	return s.db.In(issue.OrgID).Transact(ctx, "deleting the issue", actor, func(ctx context.Context, q *queries.Queries) error {
+		branchIDs, err := q.LockIssueBranches(ctx, issue.ID) // before the issue, as every link change locks them
+		if err != nil {
+			return fmt.Errorf("locking the issue's branches: %w", err)
+		}
 		deletedCount, err := q.DeleteIssue(ctx, issue.ID, version)
 		if err != nil {
 			return fmt.Errorf("deleting the issue: %w", err)
@@ -348,6 +352,9 @@ func (s *IssueStore) Delete(ctx context.Context, actor uuid.UUID, issue issues.I
 		}
 		if err := q.DeleteIssueEvents(ctx, &issue.ID); err != nil {
 			return fmt.Errorf("deleting the issue's activity: %w", err)
+		}
+		if err := restatusLinked(ctx, q, branchIDs...); err != nil {
+			return err
 		}
 		// Its subject is the organization's, not the issue's: the issue's activity went with it. Its repository is for
 		// the repository's webhooks.

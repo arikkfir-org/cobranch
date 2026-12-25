@@ -1108,6 +1108,7 @@ type ComplexityRoot struct {
 	MergeRequirements struct {
 		Annotations     func(childComplexity int) int
 		LinearHistory   func(childComplexity int) int
+		LinkedIssue     func(childComplexity int) int
 		MergeQueue      func(childComplexity int) int
 		ResolvedThreads func(childComplexity int) int
 		Reviews         func(childComplexity int) int
@@ -6987,6 +6988,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MergeRequirements.LinearHistory(childComplexity), true
+	case "MergeRequirements.linkedIssue":
+		if e.ComplexityRoot.MergeRequirements.LinkedIssue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MergeRequirements.LinkedIssue(childComplexity), true
 	case "MergeRequirements.mergeQueue":
 		if e.ComplexityRoot.MergeRequirements.MergeQueue == nil {
 			break
@@ -14923,6 +14930,8 @@ enum BranchCheckKind {
   REVIEWER
   "Every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false."
   THREADS
+  "An issue linked to it, with either verb, which the base requires when its requires.linkedIssue is true. It says whether one is linked, never which."
+  ISSUE
   "A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again."
   CHANGES_REQUESTED @deprecated(reason: "Changes requested hold a branch back only from a required agent, which REVIEWER checks.")
   "The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again."
@@ -15023,6 +15032,8 @@ type MergeRequirements {
   linearHistory: Boolean!
   "Whether a merge waits for every thread that a review's comment started in the incoming branch's chat to be resolved; true unless the file's requires.resolvedThreads is false."
   resolvedThreads: Boolean!
+  "Whether a merge needs the incoming branch linked to an issue, by its name, its description or by hand, with either verb; false unless the file's requires.linkedIssue is true."
+  linkedIssue: Boolean!
   "The reviews a merge needs of the incoming head; null when it requires none."
   reviews: ReviewRequirements
   "Main's merge queue, which every merge into main goes through; null for every other branch. Only the queue, or a push by someone holding repo.bypass, moves main."
@@ -20613,6 +20624,8 @@ func (ec *executionContext) childFields_MergeRequirements(ctx context.Context, f
 		return ec.fieldContext_MergeRequirements_linearHistory(ctx, field)
 	case "resolvedThreads":
 		return ec.fieldContext_MergeRequirements_resolvedThreads(ctx, field)
+	case "linkedIssue":
+		return ec.fieldContext_MergeRequirements_linkedIssue(ctx, field)
 	case "reviews":
 		return ec.fieldContext_MergeRequirements_reviews(ctx, field)
 	case "mergeQueue":
@@ -46365,6 +46378,29 @@ func (ec *executionContext) _MergeRequirements_resolvedThreads(ctx context.Conte
 	)
 }
 func (ec *executionContext) fieldContext_MergeRequirements_resolvedThreads(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MergeRequirements", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _MergeRequirements_linkedIssue(ctx context.Context, field graphql.CollectedField, obj *MergeRequirements) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MergeRequirements_linkedIssue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LinkedIssue, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MergeRequirements_linkedIssue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MergeRequirements", field, false, false, "Boolean")
 }
 
@@ -81761,6 +81797,11 @@ func (ec *executionContext) _MergeRequirements(ctx context.Context, sel ast.Sele
 			}
 		case "resolvedThreads":
 			out.Values[i] = ec._MergeRequirements_resolvedThreads(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "linkedIssue":
+			out.Values[i] = ec._MergeRequirements_linkedIssue(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

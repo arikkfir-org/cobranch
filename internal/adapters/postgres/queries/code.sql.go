@@ -518,7 +518,7 @@ func (q *Queries) FirstParents(ctx context.Context, arg FirstParentsParams) ([]F
 
 const liveBranch = `-- name: LiveBranch :one
 SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, r.linked_issue AS required_linked_issue, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -547,6 +547,7 @@ type LiveBranchRow struct {
 	RequiredReviewers                []string
 	RequiredMergeQueueTimeoutSeconds *int32
 	RequiredResolvedThreads          *bool
+	RequiredLinkedIssue              *bool
 	MergedHead                       *string
 	MergedBase                       *string
 	MergedBy                         *uuid.UUID
@@ -579,6 +580,7 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 		&i.RequiredReviewers,
 		&i.RequiredMergeQueueTimeoutSeconds,
 		&i.RequiredResolvedThreads,
+		&i.RequiredLinkedIssue,
 		&i.MergedHead,
 		&i.MergedBase,
 		&i.MergedBy,
@@ -593,7 +595,7 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 
 const liveBranches = `-- name: LiveBranches :many
 SELECT b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, r.linked_issue AS required_linked_issue, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -623,6 +625,7 @@ type LiveBranchesRow struct {
 	RequiredReviewers                []string
 	RequiredMergeQueueTimeoutSeconds *int32
 	RequiredResolvedThreads          *bool
+	RequiredLinkedIssue              *bool
 	MergedHead                       *string
 	MergedBase                       *string
 	MergedBy                         *uuid.UUID
@@ -666,6 +669,7 @@ func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBra
 			&i.RequiredReviewers,
 			&i.RequiredMergeQueueTimeoutSeconds,
 			&i.RequiredResolvedThreads,
+			&i.RequiredLinkedIssue,
 			&i.MergedHead,
 			&i.MergedBase,
 			&i.MergedBy,
@@ -708,7 +712,7 @@ func (q *Queries) NumberedBranch(ctx context.Context, repoID uuid.UUID, number i
 
 const openBranchesIn = `-- name: OpenBranchesIn :many
 SELECT b.repo_id, rp.slug AS repo_slug, b.id, coalesce(b.number, 0)::integer AS number, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, r.resolved_threads AS required_resolved_threads, r.linked_issue AS required_linked_issue, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -743,6 +747,7 @@ type OpenBranchesInRow struct {
 	RequiredReviewers                []string
 	RequiredMergeQueueTimeoutSeconds *int32
 	RequiredResolvedThreads          *bool
+	RequiredLinkedIssue              *bool
 	MergedHead                       *string
 	MergedBase                       *string
 	MergedBy                         *uuid.UUID
@@ -786,6 +791,7 @@ func (q *Queries) OpenBranchesIn(ctx context.Context, repoIDs []uuid.UUID, lim i
 			&i.RequiredReviewers,
 			&i.RequiredMergeQueueTimeoutSeconds,
 			&i.RequiredResolvedThreads,
+			&i.RequiredLinkedIssue,
 			&i.MergedHead,
 			&i.MergedBase,
 			&i.MergedBy,

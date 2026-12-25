@@ -255,10 +255,12 @@ function mergeStatus(ctx, b, tab, required, parts, headRuns) {
 }
 
 // statusReason is the title of b's merge card, the sentence beneath it, and the link to what it names, if any: the
-// reviews on the Overview and Files changed tabs, the annotations on the Overview, which alone show them. A Ready
+// reviews on the Overview and Files changed tabs, the annotations on the Overview, which alone show them, or the
+// button that links an issue, for a viewer who may link one. A Ready
 // branch's sentence says what the merge queue does with it next, for a viewer who reads its auto-merge (queued), and
 // one in the queue is titled so.
-function statusReason({ at }, b, tab, queued) {
+function statusReason(ctx, b, tab, queued) {
+  const { at, orgCan } = ctx;
   const s = branchStatuses[b.status];
   const go = (href, label) => h("a", { class: "btn btn-ghost btn-sm", href, "data-nav": href.startsWith("#") ? null : "" }, label);
   if (b.status === "merged") {
@@ -275,13 +277,15 @@ function statusReason({ at }, b, tab, queued) {
   // view.
   const reviewed = c.kind === "approvals" || (c.kind === "reviewer" && !["not_reviewing", "missing", "cannot_approve"].includes(c.reviewerState));
   const action = reviewed && (tab === "" || tab === "changes") ? go("#reviews", "View reviews")
-    : c.kind === "annotation" && tab === "" ? go("#annotations", "View annotations") : null;
-  const again = c.kind === "threads" ? " Resolving the last one checks the branch again." : " Every push checks the branch again.";
-  return [s.word + ": " + checkShort(c), [whyNot(at, b), again], action];
+    : c.kind === "annotation" && tab === "" ? go("#annotations", "View annotations")
+    : c.kind === "issue" && orgCan("issues.write") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => linkDialog(ctx, b) }, "Link to an issue") : null;
+  const again = { threads: " Resolving the last one checks the branch again.", issue: " A link checks the branch again, without a push." };
+  return [s.word + ": " + checkShort(c), [whyNot(at, b), again[c.kind] || " Every push checks the branch again."], action];
 }
 
 // checkRows are b's merge requirements as check rows: its required annotations together, then its approvals, each
-// required reviewer's approval, a person's or an agent's, by username, and the change requests that are only advice,
+// required reviewer's approval, a person's or an agent's, by username, its review comments resolved, an issue linked,
+// and the change requests that are only advice,
 // each with how it stands on b's head. An agent's review that its approvals or its approval wait for links its task.
 // The annotations' row also says how long the runs at b's head, headRuns, took in all, kept current while one hasn't
 // ended. The last row says that the merge queue brings in the base's newer commits.
@@ -315,6 +319,8 @@ function checkRows({ org, at }, b, headRuns) {
   }
   const threads = of("threads")[0];
   if (threads) rows.push(checkRow(...met(threads), "Review comments resolved", threads.count ? plural(threads.count, "review comment") + " open" : "None open"));
+  const issue = of("issue")[0];
+  if (issue) rows.push(checkRow(...met(issue), "Issue linked", issue.met ? "Linked" : "None linked"));
   for (const reviewer of adviceFrom(b, b.commit ? b.commit.reviews : [])) {
     rows.push(checkRow("message-square", "neutral", [principal(reviewer), " requested changes"], "Advice: not a required reviewer"));
   }
@@ -449,6 +455,7 @@ function whyNot(at, b) {
   if (c.kind === "annotation") return [c.name + (c.status === "failed" ? " failed on " : " isn't Successful on "), head, "."];
   if (c.kind === "approvals") return b.base + " requires " + plural(c.required, "approval") + " of its head, and it has " + (c.count || "none") + ".";
   if (c.kind === "threads") return b.base + " requires every review comment resolved, and " + plural(c.count, "review comment") + (c.count === 1 ? " is" : " are") + " open.";
+  if (c.kind === "issue") return b.base + " requires a linked issue: name one in the branch's description, or link one by hand.";
   return reviewerState(c.reviewerState).why(c.name, head, c.reason);
 }
 

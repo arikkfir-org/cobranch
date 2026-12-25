@@ -162,7 +162,7 @@ func (f *orgFixture) addBranches() {
 	f.codeStore.SetBranch(f.website.ID, "feature", shaOf("d"))
 	f.codeStore.SetBranch(f.website.ID, "feature/login", shaOf("c"))
 	f.codeStore.UpdateBranch(f.website.ID, "main", func(b *code.Branch) {
-		b.Requirements = &git.Requirements{Branch: "main", Annotations: []string{"ci/build"}}
+		b.Requirements = &git.Requirements{Branch: "main", Annotations: []string{"ci/build"}, LinkedIssue: true}
 	})
 	f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
 		b.Base, b.Status, b.Facts = "main", code.StatusBlocked, &git.Facts{Branch: "feature", Ahead: 1, Behind: 2}
