@@ -70,6 +70,40 @@ export function fromNow(at) {
 // its page says why it is queued, and no more.
 export const cantStart = (x) => Boolean(x && x.startProblem && x.startProblem.stalled);
 
+// roughly is a number of seconds as an estimate says it, in units' seconds, minutes and hours: to ten seconds under a
+// minute, then to the minute, and to the hour from an hour and a half.
+const roughly = (seconds, [second, minute, hour]) => (seconds < 55 ? Math.max(10, Math.round(seconds / 10) * 10) + second
+  : seconds < 5400 ? Math.round(seconds / 60) + minute : Math.round(seconds / 3600) + hour);
+
+// secondsLeft is how long what was queued at queuedAt, and began at beganAt if it did, has until it ends, if it goes
+// as estimate says its job or target usually does: what is left of the usual wait, then the usual run. It is zero or
+// less once it ran longer than usual, and null without an estimate.
+export function secondsLeft(estimate, queuedAt, beganAt, now = Date.now()) {
+  if (!estimate || estimate.runSeconds == null) return null;
+  if (beganAt) return estimate.runSeconds - (now - Date.parse(beganAt)) / 1000;
+  return Math.max(0, (estimate.waitSeconds || 0) - (now - Date.parse(queuedAt)) / 1000) + estimate.runSeconds;
+}
+
+// timeLeft says secondsLeft in units: "about 3m left", and "over its usual 4m" once it ran longer than usual. It is
+// null without an estimate.
+export function timeLeft(estimate, queuedAt, beganAt, units, now = Date.now()) {
+  const seconds = secondsLeft(estimate, queuedAt, beganAt, now);
+  if (seconds === null) return null;
+  return seconds > 0 ? "about " + roughly(seconds, units) + " left" : "over its usual " + roughly(estimate.runSeconds, units);
+}
+
+// successRates says how often a job's runs, or a target's deliveries, succeeded over each span of performance, of
+// those that succeeded or failed: "Success rate: 96% of 50 runs in 7 days · 94% of 191 in 30 days · 91% of 563 in 90
+// days". one and many name what it counts. It is null when none ended in any span.
+export function successRates(performance, [one, many]) {
+  const spans = (performance || []).map((p) => ({ days: p.days, endedCount: p.successCount + p.failureCount, successCount: p.successCount }));
+  if (!spans.some((p) => p.endedCount)) return null;
+  // A rate that rounds up to all of them, while some failed, says 99.
+  const rate = (p) => Math.min(Math.round(100 * p.successCount / p.endedCount), p.successCount < p.endedCount ? 99 : 100) + "%";
+  const counted = (p, i) => (!p.endedCount ? (i ? "none" : "no " + many) : rate(p) + " of " + p.endedCount + (i ? "" : " " + (p.endedCount === 1 ? one : many)));
+  return "Success rate: " + spans.map((p, i) => counted(p, i) + " in " + p.days + " days").join(" · ");
+}
+
 // doing is what delivery d's roots are doing while it renders, where it says so: publishing files, copying images.
 export const doing = (d) => (d.state === "rendering" && d.reason ? plainText(d.reason) : "");
 

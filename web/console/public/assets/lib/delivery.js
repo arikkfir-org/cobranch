@@ -5,7 +5,7 @@ import { h, replaceKeepingScroll } from "./dom.js";
 import { cantStart, cantStartText, capitalized, doing, fromNow, plural, subject, whenExactly } from "./format.js";
 import { rootCard } from "./deliveryroots.js";
 import { awaitedRuns, busyDelivery, rootWaitNote, waitParts, waitReason } from "./deliverywaits.js";
-import { deliveryGlyphs, deliveryWaitedThenRan, dryBadge, emptyCentred, ended, sha, tagLink, took, tries, wouldChange } from "./environments.js";
+import { deliveryGlyphs, deliveryLeft, deliveryWaitedThenRan, dryBadge, emptyCentred, ended, sha, tagLink, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { newLines, shownLog } from "./livelog.js";
@@ -13,7 +13,7 @@ import { logText } from "./logtext.js";
 import { candidateFor } from "./mergequeue.js";
 import { principal } from "./principal.js";
 import { render } from "./router.js";
-import { candidateParts, duration } from "./runs.js";
+import { candidateParts, duration, ratesLine } from "./runs.js";
 import { config, follows } from "./state.js";
 import { followStream } from "./stream.js";
 
@@ -70,7 +70,8 @@ export async function deliveryPage(ctx) {
   // The line under the title and its banners, drawn again as the stream brings the delivery and its roots: a start
   // that fails shows there without a change of state.
   const meta = h("div", { class: "run-meta-slot" });
-  const drawMeta = () => meta.replaceChildren(...[metaLine(at, view.d, e), outcome(at, view.d, e, view.awaited), ...rootsCantStart(view.roots)].filter(Boolean));
+  const drawMeta = () => meta.replaceChildren(...[metaLine(at, view.d, e), ratesLine(view.d.performance, ["delivery", "deliveries"]), outcome(at, view.d, e, view.awaited),
+    ...rootsCantStart(view.roots)].filter(Boolean));
   // draw draws the body again and keeps the Roots list scrolled where it was. It runs when the viewer picks a root, and
   // when the log the page shows changed.
   const draw = () => {
@@ -120,7 +121,7 @@ function stateBadge(d) {
 
 // metaLine is the line under a delivery's title: its branch, or the tag it delivers, and its commit, linked, then the
 // commit's subject (a teardown of an environment no tag reached has neither branch nor tag), or that it tears its environment down, what queued it and who started it, and when it started,
-// how long it waited and then ran, or that it hasn't.
+// how long it waited and then ran, or that it hasn't, and how long it has left.
 // Copy branch name follows the branch, and Copy tag name the tag. A merge queue candidate's delivery shows the queued
 // branch and the candidate instead, with no Copy branch name: the candidate's own branch is hidden. A visitor's
 // candidate names the merge queue in place of the queued branch.
@@ -132,7 +133,7 @@ export function metaLine(at, d, e) {
   else if (!d.startedAt) {
     parts.push(h("span", { title: whenExactly(d.queuedAt) }, "queued " + fromNow(d.queuedAt)));
     // A delivery that ended before it started waited all along; one that waits says so by when it was queued.
-    if (d.endedAt) parts.push(deliveryWaitedThenRan(d));
+    parts.push(d.endedAt ? deliveryWaitedThenRan(d) : deliveryLeft(d));
   } else parts.push(h("span", { title: whenExactly(d.startedAt) }, "started " + fromNow(d.startedAt)), deliveryWaitedThenRan(d));
   const ref = d.tag ? [icon("tag"), tagLink(at, d.tag)] : candidate ? [candidate.branch ? null : icon("git-branch"), candidateParts(at, candidate)]
     : d.branch ? [at.branchIcon({ name: d.branch }), h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch)] : null;

@@ -33,18 +33,19 @@
 .runs-table th:nth-child(4) { width: 120px; }
 .runs-table th:nth-child(5) { width: 110px; }
 .runs-table th:nth-child(6) { width: 90px; }
-.runs-table th:nth-child(7) { width: 90px; }
+.runs-table th:nth-child(7) { width: 190px; }
 .runs-table th:nth-child(8) { width: 56px; }
 .runs-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runs-menu { width: 260px; max-height: 360px; overflow-y: auto; }
 /* Narrower, as beside the conversation pane, the table drops its Commit column and narrows Branch, then drops Branch
-   and Started, so a run's job keeps its room. */
+   and Started and narrows Duration, which cuts how long a run has left, so a run's job keeps its room. */
 @container (max-width: 1000px) {
   .runs-table :is(th, td):nth-child(3) { display: none; }
   .runs-table th:nth-child(2) { width: 180px; }
 }
 @container (max-width: 720px) {
   .runs-table :is(th, td):is(:nth-child(2), :nth-child(5)) { display: none; }
+  .runs-table th:nth-child(7) { width: 90px; }
   .runs-filters > .filters-count { flex-basis: 100%; }
 }
 

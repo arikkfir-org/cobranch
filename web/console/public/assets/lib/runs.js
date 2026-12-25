@@ -3,7 +3,7 @@ import { plainText } from "./ansi.js";
 import { api, apiPage } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
-import { cantStart, capitalized, commitLink, plural, shortSHA, since, whenExactly } from "./format.js";
+import { cantStart, capitalized, commitLink, plural, shortSHA, since, successRates, timeLeft, whenExactly } from "./format.js";
 import { icon, machineAvatar } from "./icons.js";
 import { candidateFor, candidateName, candidateWords } from "./mergequeue.js";
 import { principalFace } from "./principal.js";
@@ -63,9 +63,19 @@ export function ran(r, steps = []) {
   return at ? clock(at, r.endedAt) : "—";
 }
 
-// waitedThenRan says how long a run waited, and how long it ran once it began: "waited 35s · ran 2m 50s".
+// runLeft says how long a run has until it ends, if it goes as its job's runs usually do (timeLeft): "about 3m left". It
+// is null once the run ended, while it can't start, and without an estimate.
+export const runLeft = (r, steps = []) => (r.endedAt || cantStart(r) ? null : timeLeft(r.estimate, r.queuedAt, began(r, steps), ["s", "m", "h"]));
+
+// waitedThenRan says how long a run waited, how long it ran once it began, and how long it has left while it hasn't
+// ended: "waited 35s · ran 2m 50s · about 1m left".
 export const waitedThenRan = (r, steps = []) =>
-  ["waited " + waited(r, steps), began(r, steps) ? "ran " + ran(r, steps) : null].filter(Boolean).join(" · ");
+  ["waited " + waited(r, steps), began(r, steps) ? "ran " + ran(r, steps) : null, runLeft(r, steps)].filter(Boolean).join(" · ");
+
+// ratesLine is the line under a run's or a delivery's own line, which says how often its job's runs, or its target's
+// deliveries, succeeded (successRates) over each span of performance; null when none ended in any. nouns name what
+// it counts, one and many.
+export const ratesLine = (performance, nouns) => (successRates(performance, nouns) ? h("p", { class: "run-meta" }, successRates(performance, nouns)) : null);
 
 // current are the words that the page shown keeps current, each with what says it, and what stops them all.
 let current = null;
@@ -297,8 +307,8 @@ export const noRuns = (glyph, title, text, action = null) => h("section", { clas
   h("div", { class: "empty-icon" }, icon(glyph)), h("h2", { class: "empty-title" }, title), h("p", { class: "empty-description" }, text), action));
 
 // runRow is a run's row in the Jobs table: its job and number, linking to its page; its branch, linking to its page,
-// or tag; its commit; its status; when it started, or was queued while it waits; how long it waited, then ran; and who
-// caused it.
+// or tag; its commit; its status; when it started, or was queued while it waits; how long it waited, then ran, and
+// how long it has left, kept current while it hasn't ended (keptCurrent); and who caused it.
 // Copy branch name follows a branch.
 const runRow = (at, r) => {
   const ref = r.ref.replace(/^refs\/(heads|tags)\//, "");
@@ -311,8 +321,8 @@ const runRow = (at, r) => {
     h("td", { class: "cell-mono" }, h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha))),
     h("td", {}, runStatus(r)),
     h("td", { class: "cell-muted", title: whenExactly(r.startedAt || r.queuedAt) }, since(r.startedAt || r.queuedAt)),
-    h("td", {}, waited(r)),
-    h("td", {}, ran(r)),
+    h("td", {}, keptCurrent(() => waited(r), !r.endedAt)),
+    h("td", {}, keptCurrent(() => [began(r) ? ran(r) : null, runLeft(r)].filter(Boolean).join(" · ") || "—", !r.endedAt)),
     h("td", {}, causer(r)));
 };
 
