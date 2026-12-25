@@ -26,7 +26,10 @@ func (s *Server) markGenerated(ctx context.Context, dir, to string, files []code
 	var undecided []int
 	var objects []string
 	for i, f := range files {
-		attribute := attributes[f.Path]
+		attribute, found := attributes[f.Path]
+		if !found {
+			attribute = code.AttributeUnspecified
+		}
 		object := headObject(f)
 		if attribute != code.AttributeUnspecified || code.GeneratedPath(f.Path) || object == "" {
 			files[i].Generated = code.Generated(f.Path, attribute, nil)
@@ -39,7 +42,7 @@ func (s *Server) markGenerated(ctx context.Context, dir, to string, files []code
 		return err
 	}
 	for _, i := range undecided {
-		files[i].Generated = code.GeneratedHead(heads[headObject(files[i])])
+		files[i].Generated = code.GeneratedHead(files[i].Path, heads[headObject(files[i])])
 	}
 	return nil
 }
@@ -130,11 +133,14 @@ func (s *Server) sizes(ctx context.Context, dir string, objects []string) (map[s
 	sizes := make(map[string]int64, len(objects))
 	for line := range strings.Lines(string(out)) {
 		fields := strings.Fields(line)
-		if len(fields) == 2 && fields[1] == "missing" {
+		if len(fields) != 2 {
+			return nil, fmt.Errorf("git cat-file printed %q", strings.TrimSpace(line))
+		}
+		if fields[1] == "missing" {
 			continue
 		}
-		size, err := strconv.ParseInt(fields[len(fields)-1], 10, 64)
-		if len(fields) != 2 || err != nil {
+		size, err := strconv.ParseInt(fields[1], 10, 64)
+		if err != nil {
 			return nil, fmt.Errorf("git cat-file printed %q", strings.TrimSpace(line))
 		}
 		sizes[fields[0]] = size

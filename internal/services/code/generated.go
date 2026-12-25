@@ -63,6 +63,13 @@ var minifiedSuffixes = []string{".min.js", ".min.css", ".js.map", ".css.map"}
 // commentStarts are how a comment's line starts in the languages whose generated files carry a marker.
 var commentStarts = []string{"//", "#", "/*", "*", "--", "<!--", ";"}
 
+// proseCommentStarts are how a comment's line starts in prose, where # starts a heading and * a list's item, so that
+// a page that quotes a marker isn't taken for generated: an HTML comment in Markdown, MDX's own too, and none in plain
+// text.
+var proseCommentStarts = map[string][]string{
+	".md": {"<!--"}, ".markdown": {"<!--"}, ".mdx": {"<!--", "{/*"}, ".txt": nil, ".rst": nil,
+}
+
 // Generated says whether the file at path is generated: what attribute says of it, or when it says nothing, whether its
 // path is a well-known generated file's (GeneratedPath) or head, its first GeneratedHeadBytes, holds a marker
 // (GeneratedHead).
@@ -73,7 +80,7 @@ func Generated(path string, attribute GeneratedAttribute, head []byte) bool {
 	case AttributeUnset:
 		return false
 	}
-	return GeneratedPath(path) || GeneratedHead(head)
+	return GeneratedPath(path) || GeneratedHead(path, head)
 }
 
 // GeneratedPath says whether path is a well-known generated file's: a package manager's lockfile, a file under a
@@ -95,17 +102,21 @@ func GeneratedPath(p string) bool {
 	return false
 }
 
-// GeneratedHead says whether head, a file's first bytes, marks the file generated: one of its first lines is a comment
-// that says @generated, or says both generated and do not edit, in any case. That covers Go's convention,
+// GeneratedHead says whether head, the first bytes of the file at p, marks the file generated: one of its first lines
+// is a comment that says @generated, or says both generated and do not edit, in any case. That covers Go's convention,
 // "// Code generated … DO NOT EDIT.", and the markers most other generators write. A line of code that only quotes a
 // marker, such as a generator's own, doesn't start as a comment, so it doesn't count.
-func GeneratedHead(head []byte) bool {
+func GeneratedHead(p string, head []byte) bool {
+	starts, prose := proseCommentStarts[strings.ToLower(path.Ext(p))]
+	if !prose {
+		starts = commentStarts
+	}
 	for i, line := range bytes.Split(head, []byte("\n")) {
 		if i == generatedHeadLines {
 			break
 		}
 		text := strings.ToLower(strings.TrimSpace(string(line)))
-		if !commentLine(text) {
+		if !commentLine(text, starts) {
 			continue
 		}
 		if strings.Contains(text, "@generated") || (strings.Contains(text, "generated") && strings.Contains(text, "do not edit")) {
@@ -115,9 +126,9 @@ func GeneratedHead(head []byte) bool {
 	return false
 }
 
-// commentLine says whether text, a trimmed line, starts as a comment.
-func commentLine(text string) bool {
-	for _, start := range commentStarts {
+// commentLine says whether text, a trimmed line, starts as a comment does: with one of starts.
+func commentLine(text string, starts []string) bool {
+	for _, start := range starts {
 		if strings.HasPrefix(text, start) {
 			return true
 		}
