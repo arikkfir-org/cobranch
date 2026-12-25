@@ -95,7 +95,7 @@ func (q *Queries) CountOrganizationRoles(ctx context.Context, principalID uuid.U
 }
 
 const credentialByToken = `-- name: CredentialByToken :one
-SELECT c.id, c.kind, c.token_hash, c.principal_id, c.hint, c.created_at, c.created_by, c.expires_at, c.last_used_at, c.revoked_at, c.name, c.permissions, c.issuer, c.subject, c.public_key, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by, p.username, p.version FROM credentials c JOIN principals p ON p.id = c.principal_id WHERE c.token_hash = $1
+SELECT c.id, c.kind, c.token_hash, c.principal_id, c.hint, c.created_at, c.created_by, c.expires_at, c.last_used_at, c.revoked_at, c.name, c.permissions, c.issuer, c.subject, c.public_key, c.version, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by, p.username, p.version FROM credentials c JOIN principals p ON p.id = c.principal_id WHERE c.token_hash = $1
 `
 
 type CredentialByTokenRow struct {
@@ -123,6 +123,7 @@ func (q *Queries) CredentialByToken(ctx context.Context, tokenHash []byte) (Cred
 		&i.Credential.Issuer,
 		&i.Credential.Subject,
 		&i.Credential.PublicKey,
+		&i.Credential.Version,
 		&i.Principal.ID,
 		&i.Principal.Kind,
 		&i.Principal.DisplayName,
@@ -201,7 +202,7 @@ func (q *Queries) InsertCredential(ctx context.Context, arg InsertCredentialPara
 }
 
 const organizationCredentials = `-- name: OrganizationCredentials :many
-SELECT c.id, c.kind, c.token_hash, c.principal_id, c.hint, c.created_at, c.created_by, c.expires_at, c.last_used_at, c.revoked_at, c.name, c.permissions, c.issuer, c.subject, c.public_key FROM credentials c JOIN principals p ON p.id = c.principal_id
+SELECT c.id, c.kind, c.token_hash, c.principal_id, c.hint, c.created_at, c.created_by, c.expires_at, c.last_used_at, c.revoked_at, c.name, c.permissions, c.issuer, c.subject, c.public_key, c.version FROM credentials c JOIN principals p ON p.id = c.principal_id
 WHERE p.org_id = $1::uuid ORDER BY c.created_at, c.id
 `
 
@@ -231,6 +232,7 @@ func (q *Queries) OrganizationCredentials(ctx context.Context, orgID uuid.UUID) 
 			&i.Issuer,
 			&i.Subject,
 			&i.PublicKey,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}

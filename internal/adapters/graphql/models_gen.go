@@ -2495,6 +2495,8 @@ type PersonalToken struct {
 	// When the token stops working.
 	ExpiresAt  time.Time  `json:"expiresAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	// Counts the changes of what the token may do, from 1.
+	Version int `json:"version"`
 }
 
 // A personal token and its secret, which is shown here and never again.

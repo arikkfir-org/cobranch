@@ -186,6 +186,26 @@ func (s *Store) Tokens(_ context.Context, userID uuid.UUID) ([]auth.Credential, 
 	return out, nil
 }
 
+// SetTokenPermissions gives a user's personal token permissions, as the real store does.
+func (s *Store) SetTokenPermissions(_ context.Context, userID, id uuid.UUID, version int64, permissions []string) (auth.Credential, error) {
+	if s.Fail != nil {
+		return auth.Credential{}, s.Fail
+	}
+	for k, c := range s.Credentials {
+		if c.ID != id || c.Kind != auth.CredentialPersonalToken || c.PrincipalID != userID || !c.RevokedAt.IsZero() {
+			continue
+		}
+		if version != auth.AnyVersion && version != c.Version {
+			return auth.Credential{}, auth.ErrChanged
+		}
+		c.Permissions = permissions
+		c.Version++
+		s.Credentials[k] = c
+		return c, nil
+	}
+	return auth.Credential{}, auth.ErrNotFound
+}
+
 // RevokeToken revokes a user's personal token.
 func (s *Store) RevokeToken(_ context.Context, userID, id uuid.UUID, at time.Time) error {
 	if s.Fail != nil {

@@ -174,6 +174,7 @@ type Credential struct {
 	Issuer      string
 	Subject     string
 	PublicKey   string
+	Version     int64
 }
 
 type Delivery struct {

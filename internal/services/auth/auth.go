@@ -235,6 +235,9 @@ type Credential struct {
 	Name string
 	// Permissions are the permissions a personal token may use, sorted; nil for an API key's secret.
 	Permissions []string
+	// Version counts the changes of a personal token's permissions, from 1, and is its ETag; its use changes nothing of
+	// it. 0 for a token that isn't among the credentials, such as a run's.
+	Version int64
 	// Issuer and Subject name the identity of the session that made a personal token; empty for an API key's secret.
 	Issuer, Subject string
 	// PublicKey is an SSH key's public half, its type and base64, as an authorized_keys line has it without a comment;

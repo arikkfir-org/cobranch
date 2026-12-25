@@ -44,13 +44,11 @@ func ValidateToken(in TokenInput, now time.Time) (TokenInput, error) {
 	if len(in.Permissions) == 0 {
 		in.Permissions = DefaultTokenPermissions
 	}
-	catalog := Permissions()
-	for _, p := range in.Permissions {
-		if !slices.Contains(catalog, p) {
-			return in, &ValidationError{Field: "permissions", Code: "token.permission_unknown", Message: fmt.Sprintf("%q is no permission", p)}
-		}
+	permissions, err := tokenPermissions(in.Permissions)
+	if err != nil {
+		return in, err
 	}
-	in.Permissions = slices.Compact(slices.Sorted(slices.Values(in.Permissions)))
+	in.Permissions = permissions
 	switch {
 	case in.ExpiresAt.IsZero():
 		in.ExpiresAt = now.Add(TokenLifetime)
@@ -60,6 +58,18 @@ func ValidateToken(in TokenInput, now time.Time) (TokenInput, error) {
 		return in, &ValidationError{Field: "expiresAt", Code: "token.expiry_invalid", Message: "a token ends within a year"}
 	}
 	return in, nil
+}
+
+// tokenPermissions is permissions as a personal token keeps them, sorted and each once, or the refusal of one that isn't
+// in the catalog.
+func tokenPermissions(permissions []string) ([]string, error) {
+	catalog := Permissions()
+	for _, p := range permissions {
+		if !slices.Contains(catalog, p) {
+			return nil, &ValidationError{Field: "permissions", Code: "token.permission_unknown", Message: fmt.Sprintf("%q is no permission", p)}
+		}
+	}
+	return slices.Compact(slices.Sorted(slices.Values(permissions))), nil
 }
 
 // CreateToken makes a personal token for the user a signs in, from a session only: never from another token or an API
@@ -82,7 +92,7 @@ func (s *Service) CreateToken(ctx context.Context, a Authentication, in TokenInp
 	secret := NewSecret(PrefixPersonalToken)
 	token := Credential{
 		ID: id, Kind: CredentialPersonalToken, PrincipalID: a.User.ID, Hint: Hint(secret), CreatedAt: now, CreatedBy: a.User.ID,
-		ExpiresAt: in.ExpiresAt, Name: in.Name, Permissions: in.Permissions, Issuer: a.Session.Issuer, Subject: a.Session.Subject,
+		ExpiresAt: in.ExpiresAt, Name: in.Name, Permissions: in.Permissions, Version: 1, Issuer: a.Session.Issuer, Subject: a.Session.Subject,
 	}
 	if err := s.store.CreateToken(ctx, token, Hash(secret)); err != nil {
 		return Credential{}, "", fmt.Errorf("recording the token: %w", err)
@@ -97,6 +107,29 @@ func (s *Service) Tokens(ctx context.Context, userID uuid.UUID) ([]Credential, e
 		return nil, fmt.Errorf("listing the tokens: %w", err)
 	}
 	return tokens, nil
+}
+
+// SetTokenPermissions gives personal token id of the user a signs in permissions, from version or from any version for
+// AnyVersion, and answers the token as it now is; its next request follows them, and its secret and its end stay. As
+// CreateToken, it takes a session, so no token gives itself or another more than it was made with (ErrForbidden). It
+// refuses no permission at all, ErrNotFound a token that is revoked or another's, and ErrChanged one that changed since
+// version.
+func (s *Service) SetTokenPermissions(ctx context.Context, a Authentication, id uuid.UUID, version int64, permissions []string) (Credential, error) {
+	if a.Session.ID == uuid.Nil || a.User.Kind != KindUser {
+		return Credential{}, fmt.Errorf("%w: only a signed-in user changes a personal token, never a token or a key", ErrForbidden)
+	}
+	if len(permissions) == 0 {
+		return Credential{}, &ValidationError{Field: "permissions", Code: "token.permissions_empty", Message: "a token has at least one permission"}
+	}
+	permissions, err := tokenPermissions(permissions)
+	if err != nil {
+		return Credential{}, err
+	}
+	token, err := s.store.SetTokenPermissions(ctx, a.User.ID, id, version, permissions)
+	if err != nil {
+		return Credential{}, fmt.Errorf("changing the token's permissions: %w", err)
+	}
+	return token, nil
 }
 
 // RevokeToken revokes personal token id of user userID, or ErrNotFound; the next request with it fails. An app's token

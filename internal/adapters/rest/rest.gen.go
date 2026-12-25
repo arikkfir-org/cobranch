@@ -7141,6 +7141,9 @@ type PersonalToken struct {
 
 	// Permissions The permissions the token may use, sorted; a check under it holds only what both these and the user's grants give.
 	Permissions []string `json:"permissions"`
+
+	// Version Counts the changes of what the token may do, from 1; its use changes nothing of it. A change names it in If-Match.
+	Version int64 `json:"version"`
 }
 
 // PersonalTokenCreated A personal token and its secret, which is shown here and never again.
@@ -7162,6 +7165,12 @@ type PersonalTokenInput struct {
 
 	// Permissions The permissions the token may use, from the catalog; repo.read and repo.push when absent or empty.
 	Permissions *[]string `json:"permissions,omitempty"`
+}
+
+// PersonalTokenPatch What changes about a personal token.
+type PersonalTokenPatch struct {
+	// Permissions All the permissions the token may use from now on, from the catalog; at least one.
+	Permissions []string `json:"permissions"`
 }
 
 // PostedEvent What a posted event queued.
@@ -8913,6 +8922,9 @@ type IfMatchSecret = string
 // IfMatchTask defines model for ifMatchTask.
 type IfMatchTask = string
 
+// IfMatchToken defines model for ifMatchToken.
+type IfMatchToken = string
+
 // IfMatchViewed defines model for ifMatchViewed.
 type IfMatchViewed = string
 
@@ -9097,6 +9109,12 @@ type GetMyPreferencesParams struct {
 type UpdateMyPreferencesParams struct {
 	// IfMatch The ETag of the preferences the change was made from, "0" before the first change, or * for whichever are there; a change made meanwhile is refused with 412.
 	IfMatch *IfMatchPreferences `json:"If-Match,omitempty"`
+}
+
+// UpdateMyTokenParams defines parameters for UpdateMyToken.
+type UpdateMyTokenParams struct {
+	// IfMatch The version of the token the change was made from, quoted, or its ETag, or * for whichever is there; a change made meanwhile is refused with 412.
+	IfMatch *IfMatchToken `json:"If-Match,omitempty"`
 }
 
 // GetMyUsageParams defines parameters for GetMyUsage.
@@ -10926,6 +10944,9 @@ type RecordMyTaskSpendJSONRequestBody = TaskUsage
 // CreateMyTokenJSONRequestBody defines body for CreateMyToken for application/json ContentType.
 type CreateMyTokenJSONRequestBody = PersonalTokenInput
 
+// UpdateMyTokenApplicationMergePatchPlusJSONRequestBody defines body for UpdateMyToken for application/merge-patch+json ContentType.
+type UpdateMyTokenApplicationMergePatchPlusJSONRequestBody = PersonalTokenPatch
+
 // CreateOrganizationJSONRequestBody defines body for CreateOrganization for application/json ContentType.
 type CreateOrganizationJSONRequestBody CreateOrganizationJSONBody
 
@@ -11291,6 +11312,9 @@ type ServerInterface interface {
 	// RevokeMyToken Revokes one of the user's personal tokens; the next request with it fails.
 	// (DELETE /me/tokens/{id})
 	RevokeMyToken(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UpdateMyToken Changes what one of the user's personal tokens may do, from its next request on; its secret and its end stay. Only from a session, never from a token or an API key (403 token.session_required), so no token widens itself. The change names the token's version in If-Match, or * for whichever is there; without it, the answer is 428.
+	// (PATCH /me/tokens/{id})
+	UpdateMyToken(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateMyTokenParams)
 	// GetMyUsage What the user takes of what the limits cap, each against the limit that applies; the user's own, so it takes no permission.
 	// (GET /me/usage)
 	GetMyUsage(w http.ResponseWriter, r *http.Request, params GetMyUsageParams)
@@ -12887,6 +12911,56 @@ func (siw *ServerInterfaceWrapper) RevokeMyToken(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeMyToken(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMyToken operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMyToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateMyTokenParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMyToken(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31579,6 +31653,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/tokens", wrapper.ListMyTokens)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/tokens", wrapper.CreateMyToken)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/tokens/{id}", wrapper.RevokeMyToken)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/me/tokens/{id}", wrapper.UpdateMyToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/connected-apps", wrapper.ListMyConnectedApps)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/connected-apps/{id}", wrapper.EndMyConnectedApp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/ssh-keys", wrapper.ListMySSHKeys)
@@ -33933,6 +34008,141 @@ type RevokeMyTokendefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeMyTokendefaultApplicationProblemPlusJSONResponse) VisitRevokeMyTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyTokenRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params UpdateMyTokenParams
+	Body   *UpdateMyTokenApplicationMergePatchPlusJSONRequestBody
+}
+
+type UpdateMyTokenResponseObject interface {
+	VisitUpdateMyTokenResponse(w http.ResponseWriter) error
+}
+
+type UpdateMyToken200ResponseHeaders struct {
+	ETag string
+}
+
+type UpdateMyToken200JSONResponse struct {
+	Body    PersonalToken
+	Headers UpdateMyToken200ResponseHeaders
+}
+
+func (response UpdateMyToken200JSONResponse) VisitUpdateMyTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyToken400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMyToken400ApplicationProblemPlusJSONResponse) VisitUpdateMyTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyToken401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateMyToken401ApplicationProblemPlusJSONResponse) VisitUpdateMyTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyToken403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateMyToken403ApplicationProblemPlusJSONResponse) VisitUpdateMyTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyToken404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateMyToken404ApplicationProblemPlusJSONResponse) VisitUpdateMyTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyToken412ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateMyToken412ApplicationProblemPlusJSONResponse) VisitUpdateMyTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyToken428ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateMyToken428ApplicationProblemPlusJSONResponse) VisitUpdateMyTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateMyTokendefaultApplicationProblemPlusJSONResponse) VisitUpdateMyTokenResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -68059,6 +68269,9 @@ type StrictServerInterface interface {
 	// RevokeMyToken Revokes one of the user's personal tokens; the next request with it fails.
 	// (DELETE /me/tokens/{id})
 	RevokeMyToken(ctx context.Context, request RevokeMyTokenRequestObject) (RevokeMyTokenResponseObject, error)
+	// UpdateMyToken Changes what one of the user's personal tokens may do, from its next request on; its secret and its end stay. Only from a session, never from a token or an API key (403 token.session_required), so no token widens itself. The change names the token's version in If-Match, or * for whichever is there; without it, the answer is 428.
+	// (PATCH /me/tokens/{id})
+	UpdateMyToken(ctx context.Context, request UpdateMyTokenRequestObject) (UpdateMyTokenResponseObject, error)
 	// GetMyUsage What the user takes of what the limits cap, each against the limit that applies; the user's own, so it takes no permission.
 	// (GET /me/usage)
 	GetMyUsage(ctx context.Context, request GetMyUsageRequestObject) (GetMyUsageResponseObject, error)
@@ -69705,6 +69918,40 @@ func (sh *strictHandler) RevokeMyToken(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeMyTokenResponseObject); ok {
 		if err := validResponse.VisitRevokeMyTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateMyToken operation middleware
+func (sh *strictHandler) UpdateMyToken(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateMyTokenParams) {
+	var request UpdateMyTokenRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body UpdateMyTokenApplicationMergePatchPlusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateMyToken(ctx, request.(UpdateMyTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMyToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMyTokenResponseObject); ok {
+		if err := validResponse.VisitUpdateMyTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

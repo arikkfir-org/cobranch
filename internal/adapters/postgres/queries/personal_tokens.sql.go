@@ -48,8 +48,22 @@ func (q *Queries) InsertPersonalToken(ctx context.Context, arg InsertPersonalTok
 	return err
 }
 
+const lockPersonalToken = `-- name: LockPersonalToken :one
+SELECT version FROM credentials
+WHERE id = $1 AND principal_id = $2 AND kind = 'personal_token' AND revoked_at IS NULL FOR UPDATE
+`
+
+// LockPersonalToken answers the version of the user's personal token id, unless it is revoked, and keeps it until the
+// transaction ends.
+func (q *Queries) LockPersonalToken(ctx context.Context, iD uuid.UUID, principalID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, lockPersonalToken, iD, principalID)
+	var version int64
+	err := row.Scan(&version)
+	return version, err
+}
+
 const personalTokens = `-- name: PersonalTokens :many
-SELECT id, kind, token_hash, principal_id, hint, created_at, created_by, expires_at, last_used_at, revoked_at, name, permissions, issuer, subject, public_key FROM credentials WHERE principal_id = $1 AND kind = 'personal_token' AND revoked_at IS NULL
+SELECT id, kind, token_hash, principal_id, hint, created_at, created_by, expires_at, last_used_at, revoked_at, name, permissions, issuer, subject, public_key, version FROM credentials WHERE principal_id = $1 AND kind = 'personal_token' AND revoked_at IS NULL
 ORDER BY created_at DESC, id
 `
 
@@ -79,6 +93,7 @@ func (q *Queries) PersonalTokens(ctx context.Context, principalID uuid.UUID) ([]
 			&i.Issuer,
 			&i.Subject,
 			&i.PublicKey,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -101,4 +116,33 @@ func (q *Queries) RevokePersonalToken(ctx context.Context, revokedAt time.Time, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setPersonalTokenPermissions = `-- name: SetPersonalTokenPermissions :one
+UPDATE credentials SET permissions = $1::text[]
+WHERE id = $2 AND principal_id = $3 AND kind = 'personal_token' AND revoked_at IS NULL RETURNING id, kind, token_hash, principal_id, hint, created_at, created_by, expires_at, last_used_at, revoked_at, name, permissions, issuer, subject, public_key, version
+`
+
+func (q *Queries) SetPersonalTokenPermissions(ctx context.Context, permissions []string, iD uuid.UUID, principalID uuid.UUID) (Credential, error) {
+	row := q.db.QueryRow(ctx, setPersonalTokenPermissions, permissions, iD, principalID)
+	var i Credential
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.TokenHash,
+		&i.PrincipalID,
+		&i.Hint,
+		&i.CreatedAt,
+		&i.CreatedBy,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+		&i.Name,
+		&i.Permissions,
+		&i.Issuer,
+		&i.Subject,
+		&i.PublicKey,
+		&i.Version,
+	)
+	return i, err
 }

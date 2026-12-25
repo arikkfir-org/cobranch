@@ -33,6 +33,19 @@ func TestMyTokens(t *testing.T) {
 			wantStatus: 400, wantCode: "token.expiry_invalid"},
 		{name: "make one under a token", viewer: underToken, method: "POST", path: fixedPath("/v1/me/tokens"), body: `{"name":"Laptop"}`,
 			wantStatus: 403, wantCode: "token.session_required"},
+		{name: "change one as anonymous", method: "PATCH", path: tokenPath, ifMatch: `"1"`, body: `{"permissions":["repo.read"]}`, wantStatus: 401, wantCode: "auth.unauthenticated"},
+		{name: "change one", viewer: self, method: "PATCH", path: tokenPath, ifMatch: `"1"`, body: `{"permissions":["repo.read","org.read"]}`, wantStatus: 200, check: checkChanged},
+		{name: "change one from any version", viewer: self, method: "PATCH", path: tokenPath, ifMatch: "*", body: `{"permissions":["repo.read","org.read"]}`, wantStatus: 200, check: checkChanged},
+		{name: "change one from no version", viewer: self, method: "PATCH", path: tokenPath, body: `{"permissions":["repo.read"]}`, wantStatus: 428, wantCode: "precondition.required"},
+		{name: "change one from another version", viewer: self, method: "PATCH", path: tokenPath, ifMatch: `"2"`, body: `{"permissions":["repo.read"]}`,
+			wantStatus: 412, wantCode: "precondition.failed"},
+		{name: "change one to none", viewer: self, method: "PATCH", path: tokenPath, ifMatch: `"1"`, body: `{"permissions":[]}`, wantStatus: 400, wantCode: "token.permissions_empty"},
+		{name: "change one to a permission that isn't one", viewer: self, method: "PATCH", path: tokenPath, ifMatch: `"1"`, body: `{"permissions":["repo.all"]}`,
+			wantStatus: 400, wantCode: "token.permission_unknown"},
+		{name: "change one under a token", viewer: underToken, method: "PATCH", path: tokenPath, ifMatch: `"1"`, body: `{"permissions":["org.manage"]}`,
+			wantStatus: 403, wantCode: "token.session_required"},
+		{name: "change one nobody has", viewer: self, method: "PATCH", path: fixedPath("/v1/me/tokens/" + uuid.NewString()), ifMatch: "*", body: `{"permissions":["repo.read"]}`,
+			wantStatus: 404, wantCode: "token.not_found"},
 		{name: "revoke as anonymous", method: "DELETE", path: tokenPath, wantStatus: 401, wantCode: "auth.unauthenticated"},
 		{name: "revoke one", viewer: self, method: "DELETE", path: tokenPath, wantStatus: 204,
 			check: func(t *testing.T, service *auth.Service, alice auth.Authentication, _ []byte) {
@@ -53,6 +66,7 @@ type tokenCase struct {
 	method     string
 	path       func(token uuid.UUID) string
 	body       string
+	ifMatch    string
 	wantStatus int
 	wantCode   string
 	check      func(t *testing.T, service *auth.Service, alice auth.Authentication, body []byte)
@@ -84,6 +98,12 @@ func runCredentialCases(t *testing.T, seed func(t *testing.T, service *auth.Serv
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(tt.method, tt.path(id), strings.NewReader(tt.body))
 			req.Header.Set("Content-Type", "application/json")
+			if tt.method == "PATCH" {
+				req.Header.Set("Content-Type", "application/merge-patch+json")
+			}
+			if tt.ifMatch != "" {
+				req.Header.Set("If-Match", tt.ifMatch)
+			}
 			as(viewer, NewHandler("v1", service, emptyOrgs(t), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)).ServeHTTP(rec, req)
 			if rec.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.wantStatus, rec.Body)
@@ -121,12 +141,25 @@ func checkCreated(permissions []string, expiresAt time.Time) func(t *testing.T, 
 	return func(t *testing.T, service *auth.Service, alice auth.Authentication, body []byte) {
 		t.Helper()
 		got := decode[PersonalTokenCreated](t, body)
-		if !slices.Equal(got.Token.Permissions, permissions) || !got.Token.ExpiresAt.Equal(expiresAt) || !strings.HasSuffix(got.Secret, got.Token.Hint) {
-			t.Errorf("created = %s, want %v ending %v", body, permissions, expiresAt)
+		if !slices.Equal(got.Token.Permissions, permissions) || !got.Token.ExpiresAt.Equal(expiresAt) || !strings.HasSuffix(got.Secret, got.Token.Hint) || got.Token.Version != 1 {
+			t.Errorf("created = %s, want %v ending %v, at version 1", body, permissions, expiresAt)
 		}
 		a, err := service.Authenticate(context.Background(), got.Secret)
 		if err != nil || a.User.ID != alice.User.ID || a.Credential.ID != got.Token.Id {
 			t.Errorf("Authenticate(the secret) = %+v, %v, want Alice under the token", a, err)
 		}
+	}
+}
+
+// checkChanged checks that body and the service hold the token the case starts with, with its new permissions at version 2.
+func checkChanged(t *testing.T, service *auth.Service, alice auth.Authentication, body []byte) {
+	t.Helper()
+	got := decode[PersonalToken](t, body)
+	want := []string{"org.read", "repo.read"}
+	if got.Name != "Old laptop" || !slices.Equal(got.Permissions, want) || got.Version != 2 {
+		t.Errorf("changed = %s, want %v at version 2", body, want)
+	}
+	if tokens, err := service.Tokens(context.Background(), alice.User.ID); err != nil || len(tokens) != 1 || !slices.Equal(tokens[0].Permissions, want) {
+		t.Errorf("Tokens() after the change = %+v, %v, want %v", tokens, err, want)
 	}
 }

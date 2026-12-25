@@ -23,6 +23,8 @@ type Mutation {
   revokeSession(id: ID!): Boolean!
   "Makes a personal token that acts as the viewer, narrowed to the permissions it lists, and shows it once; only from a session, never from another token or an API key."
   createPersonalToken(input: PersonalTokenInput!): PersonalTokenCreated!
+  "Changes what one of the viewer's personal tokens may do, from its next request on, and keeps its secret and its end; only from a session, never from a token or an API key (FORBIDDEN, token.session_required). permissions are all it may use from now on, at least one, from the catalog. With expectedVersion, a token at another version is refused (CONFLICT, precondition.failed)."
+  setPersonalTokenPermissions(id: ID!, permissions: [String!]!, expectedVersion: Int): PersonalToken!
   "Revokes one of the viewer's personal tokens; the next request with it fails. False when the viewer has no such token."
   revokePersonalToken(id: ID!): Boolean!
   "Ends the access the viewer gave an app; its tokens stop working at once. An app's own token ends none (FORBIDDEN, app.forbidden): an app ends its own access by revoking its token. False when the viewer gave no such app access."
@@ -140,6 +142,8 @@ type PersonalToken {
   "When the token stops working."
   expiresAt: Time!
   lastUsedAt: Time
+  "Counts the changes of what the token may do, from 1."
+  version: Int!
 }
 
 "An app a person let act as them through OAuth, as its client document names it."

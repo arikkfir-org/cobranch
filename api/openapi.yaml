@@ -447,6 +447,51 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
   /me/tokens/{id}:
+    patch:
+      operationId: updateMyToken
+      summary: >-
+        Changes what one of the user's personal tokens may do, from its next request on; its secret and its end stay.
+        Only from a session, never from a token or an API key (403 token.session_required), so no token widens itself.
+        The change names the token's version in If-Match, or * for whichever is there; without it, the answer is 428.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The token's ID, as the user's tokens list it.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ifMatchToken"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/PersonalTokenPatch"
+      responses:
+        "200":
+          description: The token as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalToken"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
     delete:
       operationId: revokeMyToken
       summary: Revokes one of the user's personal tokens; the next request with it fails.
@@ -12462,6 +12507,12 @@ components:
       description: The ETag of the user the change was made from, or their version alone, quoted, or * for whichever is there; a change made meanwhile is refused with 412.
       schema:
         type: string
+    ifMatchToken:
+      name: If-Match
+      in: header
+      description: The version of the token the change was made from, quoted, or its ETag, or * for whichever is there; a change made meanwhile is refused with 412.
+      schema:
+        type: string
     ifMatchPreferences:
       name: If-Match
       in: header
@@ -17535,7 +17586,7 @@ components:
     PersonalToken:
       type: object
       description: A personal token, as its user sees it; the token itself was shown once.
-      required: [id, name, hint, permissions, createdAt, expiresAt]
+      required: [id, name, hint, permissions, createdAt, expiresAt, version]
       properties:
         id:
           type: string
@@ -17560,6 +17611,21 @@ components:
         lastUsedAt:
           type: string
           format: date-time
+        version:
+          type: integer
+          format: int64
+          description: Counts the changes of what the token may do, from 1; its use changes nothing of it. A change names it in If-Match.
+    PersonalTokenPatch:
+      type: object
+      description: What changes about a personal token.
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          description: All the permissions the token may use from now on, from the catalog; at least one.
+          minItems: 1
+          items:
+            type: string
     PersonalTokenInput:
       type: object
       description: What makes a personal token.

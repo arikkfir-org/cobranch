@@ -238,11 +238,14 @@ A Git client over HTTPS authenticates with a password, and Cobranch stores none:
       { from: 'gs', to: 'gs', text: 'the user, narrowed to the token', wrap: 120 },
     ]}
 >
-  The token’s page lists each token’s name, hint, permissions, last use and expiry, and revokes it. REST and GraphQL take it as a bearer token too.
+  The token’s page lists each token’s name, hint, permissions, last use and expiry, changes its permissions, and revokes it. REST and GraphQL take it as a bearer token too.
 </Sequence>
 
 - **Made from a session.** Only a signed-in user makes one, in the Console, never another token or an API key; the token keeps the identity of that session, for the organizations' [providers](./principals-and-permissions.mdx#sign-in-and-sign-up).
 - **Narrowed to permissions.** A token lists the permissions it may use, `repo.read` and `repo.push` by default; a check under the token holds only what both the user's grants and the token's list give. Narrowing to organizations or repositories comes later.
+- **Its permissions change, its secret doesn't.** The pencil beside a token in Account opens its permissions, and `PATCH /v1/me/tokens/{id}` saves them ([ENG-700](https://linear.app/arikkfir/issue/ENG-700)), so whatever holds the token goes on with it and its next request follows the change. Like making one, it takes a session: a leaked token never widens itself or another. A token keeps at least one permission; its name and its end stay as they were made. The change names the token's version in `If-Match`, which counts changes of its permissions and not its uses, and the audit log keeps what it could do before and after.
+
+  [![Editing a token's permissions in Account: the Console beside the Figma screen, light above dark](./git-hosting/edit-permissions.webp)](./git-hosting/edit-permissions.webp)
 - **Must expire.** 30 days by default, a year at most, as the [lifetimes](./principals-and-permissions.mdx#lifetimes) say; revoking one stops it on the next request.
 - **The same shape** as an API key's secret: the prefix, 32 random bytes in base62 and a CRC32 checksum, kept as its SHA-256 and last four characters ([API keys](./sign-in-and-organizations.mdx#api-keys)). REST and GraphQL take it as a bearer token too.
 
@@ -451,7 +454,7 @@ A Git client over HTTPS authenticates with a password, and Cobranch stores none:
 - **A repository's page** shows its clone URL with how to make a personal token, its branches, and the default branch's history: first-parent, from PostgreSQL, a page at a time, until [code browsing](./code-browsing.mdx#history) follows every parent. Its **Settings** page renames it (General), lists every role that reaches it, granted on it or at the organization, and changes its grants (Access), and keeps its secrets (Secrets).
 - **A commit's page** shows its message, author and committer with the principals behind them, its parents, and the push that first brought it, with its pusher and the branch it brought the commit to, live or archived.
 - **As soon as the push returns.** The push's transaction committed before Git returned, so the next page load shows it; its commits' principals follow once the push worker has processed it. Live updates of an open page come with the web app's build-out, over the NOTIFY the architecture describes.
-- **Personal tokens** have a page under the viewer's own settings: make, list and revoke.
+- **Personal tokens** have a page under the viewer's own settings: make, list, change the permissions of, and revoke.
 
 ## Storage and clean-up
 

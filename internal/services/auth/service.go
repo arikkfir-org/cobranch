@@ -83,6 +83,10 @@ type Store interface {
 	CreateToken(ctx context.Context, t Credential, hash []byte) error
 	// Tokens lists a user's personal tokens that are not revoked, newest first.
 	Tokens(ctx context.Context, userID uuid.UUID) ([]Credential, error)
+	// SetTokenPermissions gives personal token id of user userID permissions, from version or from any version for
+	// AnyVersion, records its event, and answers the token as it now is; ErrNotFound, or ErrChanged when it changed
+	// since version.
+	SetTokenPermissions(ctx context.Context, userID, id uuid.UUID, version int64, permissions []string) (Credential, error)
 	// RevokeToken revokes personal token id of user userID at now, or ErrNotFound.
 	RevokeToken(ctx context.Context, userID, id uuid.UUID, now time.Time) error
 	// AddSSHKey records SSH key k, its fingerprint hash, and its event, as its user; ErrSSHKeyTaken when a user holds
