@@ -56,8 +56,12 @@ export function linkEventWords(e) {
 const branchEvents = { linked: "was linked", unlinked: "was unlinked", verb_changed: "changed its verb", pushed: "got new commits",
   reviewed: "got a review", merged: "was merged", delivered: "was delivered", archived: "was archived", restored: "was restored" };
 
-// causeWords say which branch moved an issue, and what happened to it.
+// issueEvents say what happened to the issue that moved the epic it is in, after the issue's identifier.
+const issueEvents = { joined: "joined it", left: "left it", deleted: "was deleted", status_changed: "changed status" };
+
+// causeWords say which branch moved an issue, or which of an epic's issues moved the epic, and what happened to it.
 export function causeWords(c) {
+  if (issueEvents[c.event]) return (c.issue || "an issue you don't read") + " " + issueEvents[c.event];
   const what = c.branch ? c.repository + "/" + c.branch : "a branch of a repository you don't read";
   return what + " " + (branchEvents[c.event] || c.event);
 }

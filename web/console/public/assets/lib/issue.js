@@ -294,7 +294,7 @@ export const issueActivity = (issue, events) => h("section", { class: "issue-act
     h("time", { datetime: e.at, title: whenExactly(e.at) }, capitalized(ago(e.at)))))));
 
 // eventWords says what an event did to issue, a change each field it changed, joined by dots: a new subject line
-// shows as it renders. A move that the branches made also names the branch behind it.
+// shows as it renders. A move that the branches made also names the branch behind it, and an epic's the issue.
 export function eventWords(issue, e) {
   if (e.kind === "issue.created") return "opened " + issue.identifier;
   if (e.kind === "issue.imported") return "imported " + issue.identifier;
@@ -318,6 +318,7 @@ export function eventWords(issue, e) {
       case "assignee": return c.to ? "assigned " + c.to : "unassigned " + (c.from || "it");
       case "repository": return c.to ? "made it about " + c.to : "made it about no repository";
       case "labels": return c.to ? "labeled it " + c.to : "took off its labels";
+      case "epic": return !c.to ? "took it out of epic " + c.from : c.from ? "moved it from epic " + c.from + " to " + c.to : "put it in epic " + c.to;
     }
     return "changed its " + c.field;
   }).flatMap((words, n) => (n ? [" · ", words] : [words]));

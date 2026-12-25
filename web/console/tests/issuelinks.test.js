@@ -92,6 +92,10 @@ test("causeWords", () => {
     { name: "new commits after a merge", cause: { repository: "website", branch: "feature", event: "pushed" }, want: "website/feature got new commits" },
     { name: "a change of the verb", cause: { repository: "website", branch: "feature", event: "verb_changed" }, want: "website/feature changed its verb" },
     { name: "a branch the viewer can't read", cause: { event: "archived" }, want: "a branch of a repository you don't read was archived" },
+    { name: "an issue that joined an epic", cause: { issue: "ACME-5", event: "joined" }, want: "ACME-5 joined it" },
+    { name: "an issue that left an epic", cause: { issue: "ACME-5", event: "left" }, want: "ACME-5 left it" },
+    { name: "an epic's issue, deleted", cause: { event: "deleted" }, want: "an issue you don't read was deleted" },
+    { name: "an epic's issue of another status", cause: { issue: "ACME-5", event: "status_changed" }, want: "ACME-5 changed status" },
   ];
   for (const { name, cause, want } of tt) assert.equal(causeWords(cause), want, name);
 });
