@@ -271,7 +271,7 @@ A branch works on any number of issues, and an issue has any number of branches.
 
 - **The description links every key it holds,** outside code, raw HTML and addresses. The words before a key pick its verb: `Part of ACME-42`, `Contributes to ACME-42` and `Refs ACME-42` link it as part of, and any other words as fixes. The [issue management design](./issue-management.mdx#branches-link-to-issues) has every rule.
 - **The description beats the name on the verb.** Branch `acme-42-login` whose description says `Part of ACME-42` is part of ACME-42.
-- **Links follow the text.** Saving a description, and each push, make the links follow the name and the description. A key removed from the description removes the link it made, unless the name still holds the key: then the link stays, and fixes again. After the organization changes its key, a link made under the old key follows its old identifier too, so text written before the change keeps its links.
+- **Links follow the text.** Saving a description, and each push, make the links follow the name and the description. A key removed from the description removes the link it made, unless the name still holds the key: then the link stays, and fixes again, unless its verb was set by hand. A verb set by hand stands while the link does. After the organization changes its key, a link made under the old key follows its old identifier too, so text written before the change keeps its links.
 - **Old descriptions link later.** A description saved before this release is read at the branch's next push, or when the description is next saved.
 
 ### By hand
