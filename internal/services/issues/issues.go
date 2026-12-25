@@ -1,5 +1,5 @@
-// Package issues is the domain of an organization's issues: the work its members create, assign and move through seven
-// statuses, each named by the organization's issue key and a number, such as ACME-42. It knows nothing of HTTP or
+// Package issues is the domain of an organization's issues: the work its members create, assign, relate to each other
+// and move through eight statuses, each named by the organization's issue key and a number, such as ACME-42. It knows nothing of HTTP or
 // PostgreSQL: adapters bring those through its port, Store, and every permission check goes through sign-in's
 // authorizer (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx).
 package issues
@@ -21,11 +21,12 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// Status is where an issue stands. Seven are fixed, in the order work goes through them. Merged means the work is in
-// main and waits for its delivery, so the issue is still open. Delivered and Canceled close an issue.
+// Status is where an issue stands. Eight are fixed, in the order work goes through them. Merged means the work is in
+// main and waits for its delivery, so the issue is still open. Delivered, Canceled and Duplicate close an issue. An issue
+// is a Duplicate while it duplicates another issue, and only then.
 type Status string
 
-// The seven statuses.
+// The eight statuses.
 const (
 	StatusBacklog    Status = "backlog"
 	StatusTodo       Status = "todo"
@@ -34,17 +35,18 @@ const (
 	StatusMerged     Status = "merged"
 	StatusDelivered  Status = "delivered"
 	StatusCanceled   Status = "canceled"
+	StatusDuplicate  Status = "duplicate"
 )
 
 // Statuses lists the statuses in their order.
-var Statuses = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged, StatusDelivered, StatusCanceled}
+var Statuses = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged, StatusDelivered, StatusCanceled, StatusDuplicate}
 
 // OpenStatuses lists the statuses of an open issue, which a list shows when it names none.
 var OpenStatuses = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged}
 
-// Closed reports whether the status closes an issue: Delivered or Canceled.
+// Closed reports whether the status closes an issue: Delivered, Canceled or Duplicate.
 func (s Status) Closed() bool {
-	return s == StatusDelivered || s == StatusCanceled
+	return s == StatusDelivered || s == StatusCanceled || s == StatusDuplicate
 }
 
 // Priority is how urgent an issue is: none, or urgent (1) to low (4), as Linear numbers them.
@@ -174,11 +176,16 @@ type Issue struct {
 	Branch *LiveBranch
 	// Labels are the organization's labels it carries, by name.
 	Labels []IssueLabel
+	// Blocked is whether an open issue the viewer reads blocks it. The service sets it from BlockerRepositoryIDs.
+	Blocked bool
+	// BlockerRepositoryIDs are the repositories of the open issues that block it, one for each, uuid.Nil for an issue
+	// about none, as the store reads them.
+	BlockerRepositoryIDs []uuid.UUID
 	// CreatedBy is who created it; nil once they are gone.
 	CreatedBy *Principal
 	CreatedAt time.Time
 	UpdatedAt time.Time
-	// ClosedAt is when it was last Delivered or Canceled; nil while it is open.
+	// ClosedAt is when it was last closed; nil while it is open.
 	ClosedAt *time.Time
 	// Version counts its changes from 1: it is its ETag, which a change names to refuse one made meanwhile.
 	Version int64
@@ -279,7 +286,8 @@ type Change struct {
 }
 
 // Event is something that happened to an issue, by whom and when: issue.created, issue.changed with its changes,
-// issue.branch_linked and issue.branch_unlinked with the branch, or issue.task_started, by an agent, with its task.
+// issue.branch_linked and issue.branch_unlinked with the branch, issue.relation_added and issue.relation_removed with
+// the relation, or issue.task_started, by an agent, with its task.
 type Event struct {
 	ID   uuid.UUID
 	Kind string
@@ -293,6 +301,8 @@ type Event struct {
 	Branch *EventBranch
 	// Task is the task an issue.task_started names; nil for the other kinds.
 	Task *EventTask
+	// Relation is the relation an issue.relation_added or issue.relation_removed names; nil for the other kinds.
+	Relation *EventRelation
 }
 
 // EventTask is the task an agent assignee started on an issue: its number, the repository it works in (uuid.Nil for
@@ -340,12 +350,26 @@ func ValidateDescription(description string) error {
 	return nil
 }
 
-// ValidateStatus refuses a status that isn't one of the seven.
+// ValidateStatus refuses a status that isn't one of the eight.
 func ValidateStatus(field string, s Status) error {
 	if !slices.Contains(Statuses, s) {
-		return &orgs.ValidationError{Field: field, Code: "status.invalid", Message: "backlog, todo, in_progress, in_review, merged, delivered or canceled"}
+		return &orgs.ValidationError{Field: field, Code: "status.invalid", Message: "backlog, todo, in_progress, in_review, merged, delivered, canceled or duplicate"}
 	}
 	return nil
+}
+
+// ErrSetDuplicate refuses status Duplicate where it is set by hand: an issue becomes a duplicate only by duplicating
+// another, which the relation does.
+var ErrSetDuplicate = &orgs.ValidationError{Field: "status", Code: "status.duplicate",
+	Message: "an issue becomes a duplicate by duplicating another: add the relation, PUT /v1/orgs/{org}/issues/{number}/relations/duplicates/{other}"}
+
+// ValidateSetStatus refuses a status that a new issue or a change may not set: one that isn't a status, or Duplicate,
+// which only a relation sets (ErrSetDuplicate).
+func ValidateSetStatus(s Status) error {
+	if s == StatusDuplicate {
+		return ErrSetDuplicate
+	}
+	return ValidateStatus("status", s)
 }
 
 // ValidateEstimate refuses an estimate that isn't none or one of the five sizes.
@@ -364,14 +388,15 @@ func ValidatePriority(p Priority) error {
 	return nil
 }
 
-// Validate normalizes in, or refuses it: its title, description, status (Backlog when empty), priority and estimate.
+// Validate normalizes in, or refuses it: its title, description, status (Backlog when empty, never Duplicate),
+// priority and estimate.
 func Validate(in Input) (Input, error) {
 	if in.Status == "" {
 		in.Status = StatusBacklog
 	}
 	title, err := ValidateTitle(in.Title)
 	in.Title = title
-	if err := errors.Join(err, ValidateDescription(in.Description), ValidateStatus("status", in.Status), ValidatePriority(in.Priority),
+	if err := errors.Join(err, ValidateDescription(in.Description), ValidateSetStatus(in.Status), ValidatePriority(in.Priority),
 		ValidateEstimate(in.Estimate)); err != nil {
 		return in, err
 	}

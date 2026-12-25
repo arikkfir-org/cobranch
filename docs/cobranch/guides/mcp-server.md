@@ -122,6 +122,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `create_issue`, `update_issue`, `delete_issue` | Files an issue; changes, moves or closes it; deletes one filed by mistake |
 | `list_issue_branches`, `list_issue_activity` | The branches linked to an issue; what happened to it |
 | `link_branch_issue`, `unlink_branch_issue` | Links a branch to an issue by hand; unlinks it |
+| `list_issue_relations`, `add_issue_relation`, `remove_issue_relation` | An issue's relations to other issues; relates it to another; removes a relation |
 | `list_labels`, `get_label`, `create_label`, `update_label`, `delete_label` | An organization's labels |
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.

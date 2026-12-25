@@ -65,6 +65,15 @@ type Store interface {
 	// issue.branch_linked on this one, and moves this one from a status of StartsFrom to In progress, recording
 	// issue.changed, all for actor. ErrBranchNotFound when the branch was deleted.
 	Link(ctx context.Context, actor uuid.UUID, branch Branch, issueID *uuid.UUID) error
+	// Relations lists the relations of the issue, each named as the issue shows it.
+	Relations(ctx context.Context, issueID uuid.UUID) ([]Relation, error)
+	// Relate records p for actor, with event issue.relation_added on each of its issues.
+	Relate(ctx context.Context, actor uuid.UUID, p Pair) error
+	// Unrelate removes p for actor, with event issue.relation_removed on each of its issues. It reports whether the
+	// issues related as p says.
+	Unrelate(ctx context.Context, actor uuid.UUID, p Pair) (bool, error)
+	// Lock locks the issues until the transaction of ctx ends, so another change of their relations waits for it.
+	Lock(ctx context.Context, issueIDs ...uuid.UUID) error
 }
 
 // Renderer renders an issue's description, as the code browsing design renders a repository's Markdown.
@@ -133,7 +142,32 @@ type reach struct {
 
 // covers reports whether r reaches issue, as the store keeps it.
 func (r reach) covers(issue Issue) bool {
-	return r.everyIssue || (issue.Repository != nil && slices.Contains(r.repoIDs, issue.Repository.ID))
+	if issue.Repository == nil {
+		return r.everyIssue
+	}
+	return r.coversRepository(issue.Repository.ID)
+}
+
+// coversRepository reports whether r reaches the issues about the repository of repoID; uuid.Nil is the issues about
+// none.
+func (r reach) coversRepository(repoID uuid.UUID) bool {
+	return r.everyIssue || (repoID != uuid.Nil && slices.Contains(r.repoIDs, repoID))
+}
+
+// marked is issue with its Blocked mark as a viewer who reaches r sees it: set while an open issue in r blocks it.
+func marked(issue Issue, r reach) Issue {
+	issue.Blocked = slices.ContainsFunc(issue.BlockerRepositoryIDs, r.coversRepository)
+	return issue
+}
+
+// reachOrNone is reaches for a viewer who changed an issue: it answers no issues, instead of auth.ErrForbidden, for one
+// who reads none.
+func (s *Service) reachOrNone(ctx context.Context, v Viewer, orgID uuid.UUID) (reach, error) {
+	r, err := s.reaches(ctx, v, orgID)
+	if errors.Is(err, auth.ErrForbidden) {
+		return reach{}, nil
+	}
+	return r, err
 }
 
 // reaches is which of the organization's issues v reads: orgs.ErrNotFound without org.view, as require answers, and
@@ -220,7 +254,7 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter)
 		return Page{}, recordFailure(span, "counting the issues", err)
 	}
 	for _, i := range list {
-		page.Issues = append(page.Issues, shown(i, readable))
+		page.Issues = append(page.Issues, shown(marked(i, r), readable))
 	}
 	if more && len(list) > 0 {
 		page.Next = cursor(list[len(list)-1].Number)
@@ -294,7 +328,7 @@ func (s *Service) get(ctx context.Context, v Viewer, orgID uuid.UUID, number int
 	if err != nil {
 		return Issue{}, err
 	}
-	return shown(issue, readable), nil
+	return shown(marked(issue, r), readable), nil
 }
 
 // find finds one of the organization's issues by number, its repository hidden unless v reads it, whatever v holds of
@@ -304,11 +338,15 @@ func (s *Service) find(ctx context.Context, v Viewer, orgID uuid.UUID, number in
 	if err != nil {
 		return Issue{}, wrap("finding the issue", err)
 	}
+	r, err := s.reachOrNone(ctx, v, orgID)
+	if err != nil {
+		return Issue{}, err
+	}
 	readable, err := s.readable(ctx, v, orgID)
 	if err != nil {
 		return Issue{}, err
 	}
-	return shown(issue, readable), nil
+	return shown(marked(issue, r), readable), nil
 }
 
 // rendered is issue with its description rendered, its relative links pointing at the organization's Console pages
@@ -419,7 +457,7 @@ func recordFailure(span trace.Span, what string, err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, orgs.ErrNotFound), errors.Is(err, ErrChanged), errors.As(err, &verr),
 		errors.Is(err, auth.ErrForbidden), errors.Is(err, ErrBranchNotFound), errors.Is(err, ErrLabelNotFound), errors.Is(err, ErrLabelChanged),
-		errors.Is(err, ErrLabelTaken):
+		errors.Is(err, ErrLabelTaken), errors.As(err, new(*RelationError)):
 		return err
 	}
 	span.RecordError(err)
@@ -433,7 +471,7 @@ func wrap(what string, err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrChanged), errors.Is(err, ErrBranchNotFound), errors.Is(err, ErrLabelNotFound),
-		errors.Is(err, ErrLabelChanged), errors.Is(err, ErrLabelTaken):
+		errors.Is(err, ErrLabelChanged), errors.Is(err, ErrLabelTaken), errors.As(err, new(*RelationError)):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)

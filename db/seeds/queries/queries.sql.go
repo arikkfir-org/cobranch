@@ -207,7 +207,7 @@ func (q *Queries) InsertSeedInvitation(ctx context.Context, arg InsertSeedInvita
 const insertSeedIssue = `-- name: InsertSeedIssue :exec
 INSERT INTO issues (id, org_id, number, title, description, status, priority, estimate, assignee_id, repo_id, created_by, closed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-        CASE WHEN $6::text IN ('delivered', 'canceled') THEN now() END)
+        CASE WHEN $6::text IN ('delivered', 'canceled', 'duplicate') THEN now() END)
 `
 
 type InsertSeedIssueParams struct {

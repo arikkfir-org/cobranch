@@ -9,7 +9,7 @@ An issue belongs to an organization and is named by its key and number, such as 
 
 ## Before you start
 
-This skill is written for Cobranch built from a `main` that has commit dcbb181; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
+This skill is written for Cobranch built from a `main` that has commit 246998f; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
 
 ## 1. Read it
 
@@ -29,5 +29,7 @@ Then take the branch to its merge with the `ship-a-branch` skill.
 
 - Say on the issue what you are doing when the work takes long or changes course, with the branch's name.
 - Change its fields with `update_issue`, passing the `etag` of the issue you read as `ifMatch`: assign it, set its priority, estimate or labels, or move it to another status.
-- Merging a linked branch moves the issue to Delivered by itself. When the issue ends without a merge, such as a question answered or a duplicate, close it with `update_issue`, status delivered or canceled, and say why in its chat.
+- Relate it to the issues around it with `add_issue_relation`: it blocks another, another blocks it, or it is related. `list_issue_relations` reads what it has. An issue that another blocks shows `blocked` until that issue closes.
+- Merging a linked branch moves the issue to Delivered by itself. When the issue ends without a merge, such as a question answered, close it with `update_issue`, status delivered or canceled, and say why in its chat.
+- When another issue covers the same work, mark this one a duplicate of it: `add_issue_relation` with kind `duplicates`. That closes it as Duplicate. `update_issue` refuses status duplicate.
 - Work you find along the way that is out of scope becomes an issue of its own, with `create_issue`, rather than a bigger change.

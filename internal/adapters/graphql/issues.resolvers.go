@@ -68,6 +68,19 @@ func (r *issueResolver) Branches(ctx context.Context, obj *Issue) ([]*IssueBranc
 	return mapAll(branches, issueBranch), nil
 }
 
+// Relations is the resolver for the relations field.
+func (r *issueResolver) Relations(ctx context.Context, obj *Issue) ([]*IssueRelation, error) {
+	v, orgID, err := issueOrg(ctx, obj.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	relations, err := r.IssueService.Relations(ctx, v, orgID, obj.Number)
+	if err != nil {
+		return nil, issueFail(ctx, err, "listing the issue's relations")
+	}
+	return mapAll(relations, issueRelation), nil
+}
+
 // CreateIssue is the resolver for the createIssue field.
 func (r *mutationResolver) CreateIssue(ctx context.Context, organizationID string, input IssueInput) (*Issue, error) {
 	v, orgID, err := issueOrg(ctx, organizationID)
@@ -200,6 +213,31 @@ func (r *mutationResolver) UnlinkBranch(ctx context.Context, organizationID stri
 	}
 	if err := r.IssueService.Unlink(ctx, v, orgID, repoID, branch); err != nil {
 		return false, issueFail(ctx, err, "unlinking the branch")
+	}
+	return true, nil
+}
+
+// AddIssueRelation is the resolver for the addIssueRelation field.
+func (r *mutationResolver) AddIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (*IssueRelation, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	relation, err := r.IssueService.Relate(ctx, v, orgID, number, relationKindOf(kind), other)
+	if err != nil {
+		return nil, issueFail(ctx, err, "relating the issues")
+	}
+	return issueRelation(relation), nil
+}
+
+// RemoveIssueRelation is the resolver for the removeIssueRelation field.
+func (r *mutationResolver) RemoveIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (bool, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return false, err
+	}
+	if err := r.IssueService.Unrelate(ctx, v, orgID, number, relationKindOf(kind), other); err != nil {
+		return false, issueFail(ctx, err, "removing the relation")
 	}
 	return true, nil
 }

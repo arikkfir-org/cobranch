@@ -91,6 +91,57 @@ func TestIssues(t *testing.T) {
 	})
 }
 
+// withRelations is withIssues with ACME-1 blocking ACME-3, by Olivia.
+func withRelations(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
+		if _, err := f.issues.Relate(context.Background(), f.olivia.User, f.acme.ID, 1, issues.RelationBlocks, 3); err != nil {
+			panic(err)
+		}
+		return viewer(f)
+	})
+}
+
+func TestIssueRelations(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "a member relates two issues", viewer: withIssues(maxim),
+			document: onAcme(`mutation { addIssueRelation(organizationID: "$org", number: 1, kind: BLOCKS, other: 3) { kind issue { identifier status } createdBy { displayName } } }`),
+			want:     []string{`"addIssueRelation":{"kind":"BLOCKS","issue":{"identifier":"ACME-3","status":"TODO"},"createdBy":{"displayName":"Max"}}`}},
+		{name: "each issue names the relation its own way, and the blocked one says so", viewer: withRelations(maxim),
+			document: fixed(`{ organization(slug: "acme") { one: issue(number: 1) { blocked relations { kind issue { identifier } } } three: issue(number: 3) { blocked relations { kind issue { identifier } } activity { kind relation { kind identifier deleted } } } } }`),
+			want: []string{`"one":{"blocked":false,"relations":[{"kind":"BLOCKS","issue":{"identifier":"ACME-3"}}]}`,
+				`"three":{"blocked":true,"relations":[{"kind":"BLOCKED_BY","issue":{"identifier":"ACME-1"}}]`,
+				`{"kind":"issue.relation_added","relation":{"kind":"BLOCKED_BY","identifier":"ACME-1","deleted":false}}`}},
+		{name: "another relation between the same issues", viewer: withRelations(maxim),
+			document: onAcme(`mutation { addIssueRelation(organizationID: "$org", number: 3, kind: RELATED, other: 1) { kind } }`),
+			wantCode: conflict, wantReason: "relation.exists"},
+		{name: "a duplicate", viewer: withIssues(maxim),
+			document: onAcme(`mutation { addIssueRelation(organizationID: "$org", number: 3, kind: DUPLICATES, other: 1) { kind } }`),
+			check: func(t *testing.T, f *orgFixture, body string) {
+				issue, err := f.issues.Get(context.Background(), f.olivia.User, f.acme.ID, 3)
+				if err != nil || issue.Status != issues.StatusDuplicate || !strings.Contains(body, `"kind":"DUPLICATES"`) {
+					t.Errorf("body = %s, ACME-3 = %s, %v; want it a duplicate", body, issue.Status, err)
+				}
+			}},
+		{name: "a duplicate set by hand", viewer: withIssues(maxim),
+			document: onAcme(`mutation { updateIssue(organizationID: "$org", number: 3, input: {status: DUPLICATE}) { status } }`),
+			wantCode: badUserInput, wantReason: "status.duplicate"},
+		{name: "an issue related to itself", viewer: withIssues(maxim),
+			document: onAcme(`mutation { addIssueRelation(organizationID: "$org", number: 1, kind: RELATED, other: 1) { kind } }`),
+			wantCode: badUserInput, wantReason: "relation.self"},
+		{name: "a member removes a relation", viewer: withRelations(maxim),
+			document: onAcme(`mutation { removeIssueRelation(organizationID: "$org", number: 3, kind: BLOCKED_BY, other: 1) }`),
+			check: func(t *testing.T, f *orgFixture, body string) {
+				got, err := f.issues.Relations(context.Background(), f.olivia.User, f.acme.ID, 1)
+				if err != nil || len(got) != 0 || !strings.Contains(body, `"removeIssueRelation":true`) {
+					t.Errorf("body = %s, ACME-1's relations = %+v, %v; want none", body, got, err)
+				}
+			}},
+		{name: "an outsider learns nothing", viewer: withRelations(nia),
+			document: onAcme(`mutation { removeIssueRelation(organizationID: "$org", number: 3, kind: BLOCKED_BY, other: 1) }`),
+			wantCode: notFound, wantReason: "organization.not_found"},
+	})
+}
+
 // withLinks is withIssues with website's live branches main, feature and fix, and feature linked to ACME-1 by Olivia.
 func withLinks(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
 	return withIssues(func(f *orgFixture) *auth.Authentication {
@@ -149,5 +200,13 @@ func TestBranchLinks(t *testing.T) {
 		{name: "a branch shows its issue", viewer: withLinks(olivia),
 			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { feature: branch(name: "feature") { issue { issue { identifier } linkedBy } } main: branch(name: "main") { issue { linkedBy } } } } }`),
 			want:     []string{`"feature":{"issue":{"issue":{"identifier":"ACME-1"},"linkedBy":"HAND"}}`, `"main":{"issue":null}`}},
+		{name: "a branch's issue says an open issue blocks it", viewer: withLinks(func(f *orgFixture) *auth.Authentication {
+			if _, err := f.issues.Relate(context.Background(), f.olivia.User, f.acme.ID, 3, issues.RelationBlocks, 1); err != nil {
+				panic(err)
+			}
+			return &f.max
+		}),
+			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "feature") { issue { issue { identifier blocked } } } } } }`),
+			want:     []string{`"issue":{"issue":{"identifier":"ACME-1","blocked":true}}`}},
 	})
 }

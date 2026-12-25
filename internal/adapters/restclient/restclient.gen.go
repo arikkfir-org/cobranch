@@ -515,6 +515,7 @@ const (
 	IssueStatusBacklog    IssueStatus = "backlog"
 	IssueStatusCanceled   IssueStatus = "canceled"
 	IssueStatusDelivered  IssueStatus = "delivered"
+	IssueStatusDuplicate  IssueStatus = "duplicate"
 	IssueStatusInProgress IssueStatus = "in_progress"
 	IssueStatusInReview   IssueStatus = "in_review"
 	IssueStatusMerged     IssueStatus = "merged"
@@ -529,6 +530,8 @@ func (e IssueStatus) Valid() bool {
 	case IssueStatusCanceled:
 		return true
 	case IssueStatusDelivered:
+		return true
+	case IssueStatusDuplicate:
 		return true
 	case IssueStatusInProgress:
 		return true
@@ -1298,7 +1301,7 @@ type BranchIssue struct {
 	// Priority How urgent an issue is.
 	Priority IssuePriority `json:"priority"`
 
-	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered and canceled close it.
+	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 	Status IssueStatus `json:"status"`
 
 	// Title Its subject line, one line of Markdown.
@@ -1712,7 +1715,7 @@ type IssueRepository struct {
 	Slug string             `json:"slug"`
 }
 
-// IssueStatus Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered and canceled close it.
+// IssueStatus Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 type IssueStatus string
 
 // LinkedBy How a branch was linked to its issue, or unlinked from it, by its name, or by hand, which its name never undoes.

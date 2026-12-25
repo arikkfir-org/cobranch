@@ -795,6 +795,7 @@ type ComplexityRoot struct {
 	Issue struct {
 		Activity        func(childComplexity int) int
 		Assignee        func(childComplexity int) int
+		Blocked         func(childComplexity int) int
 		Branch          func(childComplexity int) int
 		Branches        func(childComplexity int) int
 		Chat            func(childComplexity int, first int, after *string) int
@@ -810,6 +811,7 @@ type ComplexityRoot struct {
 		Number          func(childComplexity int) int
 		OrganizationID  func(childComplexity int) int
 		Priority        func(childComplexity int) int
+		Relations       func(childComplexity int) int
 		Repository      func(childComplexity int) int
 		Status          func(childComplexity int) int
 		Task            func(childComplexity int) int
@@ -840,20 +842,28 @@ type ComplexityRoot struct {
 	}
 
 	IssueEvent struct {
-		Actor   func(childComplexity int) int
-		App     func(childComplexity int) int
-		At      func(childComplexity int) int
-		Branch  func(childComplexity int) int
-		Changes func(childComplexity int) int
-		ID      func(childComplexity int) int
-		Kind    func(childComplexity int) int
-		Task    func(childComplexity int) int
+		Actor    func(childComplexity int) int
+		App      func(childComplexity int) int
+		At       func(childComplexity int) int
+		Branch   func(childComplexity int) int
+		Changes  func(childComplexity int) int
+		ID       func(childComplexity int) int
+		Kind     func(childComplexity int) int
+		Relation func(childComplexity int) int
+		Task     func(childComplexity int) int
 	}
 
 	IssueEventBranch struct {
 		LinkedBy   func(childComplexity int) int
 		Name       func(childComplexity int) int
 		Repository func(childComplexity int) int
+	}
+
+	IssueEventRelation struct {
+		Deleted    func(childComplexity int) int
+		Identifier func(childComplexity int) int
+		Kind       func(childComplexity int) int
+		Number     func(childComplexity int) int
 	}
 
 	IssueEventTask struct {
@@ -883,6 +893,13 @@ type ComplexityRoot struct {
 		DisplayName func(childComplexity int) int
 		ID          func(childComplexity int) int
 		Username    func(childComplexity int) int
+	}
+
+	IssueRelation struct {
+		CreatedAt func(childComplexity int) int
+		CreatedBy func(childComplexity int) int
+		Issue     func(childComplexity int) int
+		Kind      func(childComplexity int) int
 	}
 
 	IssueRepository struct {
@@ -1152,6 +1169,7 @@ type ComplexityRoot struct {
 	Mutation struct {
 		AcceptInvitation            func(childComplexity int, id string) int
 		AddArtifactVersion          func(childComplexity int, organizationID string, id string, input NewArtifactVersion, expectedVersion *int) int
+		AddIssueRelation            func(childComplexity int, organizationID string, number int, kind IssueRelationKind, other int) int
 		AddSSHKey                   func(childComplexity int, input SSHKeyInput) int
 		AppendTranscriptEntry       func(childComplexity int, organizationID string, number int, input TranscriptEntryInput) int
 		ApproveJoinRequest          func(childComplexity int, organizationID string, id string, roleID string) int
@@ -1220,6 +1238,7 @@ type ComplexityRoot struct {
 		PostIssueChatMessage        func(childComplexity int, organizationID string, number int, threadID string, input ChatMessageInput) int
 		RecordTaskSpend             func(childComplexity int, input TaskUsageInput) int
 		Redeliver                   func(childComplexity int, repositoryID string, environmentID string) int
+		RemoveIssueRelation         func(childComplexity int, organizationID string, number int, kind IssueRelationKind, other int) int
 		RemoveMember                func(childComplexity int, organizationID string, userID string) int
 		RemoveModel                 func(childComplexity int, organizationID string, provider string, model string, expectedVersion *int) int
 		RemoveModelProvider         func(childComplexity int, organizationID string, provider string, expectedVersion *int) int
@@ -1592,6 +1611,13 @@ type ComplexityRoot struct {
 		Name   func(childComplexity int) int
 		NewSha func(childComplexity int) int
 		OldSha func(childComplexity int) int
+	}
+
+	RelatedIssue struct {
+		Identifier func(childComplexity int) int
+		Number     func(childComplexity int) int
+		Status     func(childComplexity int) int
+		Title      func(childComplexity int) int
 	}
 
 	Render struct {
@@ -2119,6 +2145,7 @@ type EnvironmentResolver interface {
 type IssueResolver interface {
 	Activity(ctx context.Context, obj *Issue) ([]*IssueEvent, error)
 	Branches(ctx context.Context, obj *Issue) ([]*IssueBranch, error)
+	Relations(ctx context.Context, obj *Issue) ([]*IssueRelation, error)
 	Chat(ctx context.Context, obj *Issue, first int, after *string) (*ChatPage, error)
 }
 type MirrorResolver interface {
@@ -2198,6 +2225,8 @@ type MutationResolver interface {
 	UpdateLabel(ctx context.Context, organizationID string, id string, input LabelPatch, expectedVersion *int) (*Label, error)
 	DeleteLabel(ctx context.Context, organizationID string, id string, expectedVersion *int) (bool, error)
 	UnlinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string) (bool, error)
+	AddIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (*IssueRelation, error)
+	RemoveIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (bool, error)
 	CancelRun(ctx context.Context, repositoryID string, number int) (*Run, error)
 	StartRun(ctx context.Context, repositoryID string, number int) (*Run, error)
 	RerunRun(ctx context.Context, repositoryID string, number int) (*Run, error)
@@ -5584,6 +5613,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.Assignee(childComplexity), true
+	case "Issue.blocked":
+		if e.ComplexityRoot.Issue.Blocked == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Issue.Blocked(childComplexity), true
 	case "Issue.branch":
 		if e.ComplexityRoot.Issue.Branch == nil {
 			break
@@ -5679,6 +5714,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.Priority(childComplexity), true
+	case "Issue.relations":
+		if e.ComplexityRoot.Issue.Relations == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Issue.Relations(childComplexity), true
 	case "Issue.repository":
 		if e.ComplexityRoot.Issue.Repository == nil {
 			break
@@ -5833,6 +5874,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueEvent.Kind(childComplexity), true
+	case "IssueEvent.relation":
+		if e.ComplexityRoot.IssueEvent.Relation == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEvent.Relation(childComplexity), true
 	case "IssueEvent.task":
 		if e.ComplexityRoot.IssueEvent.Task == nil {
 			break
@@ -5858,6 +5905,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueEventBranch.Repository(childComplexity), true
+
+	case "IssueEventRelation.deleted":
+		if e.ComplexityRoot.IssueEventRelation.Deleted == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEventRelation.Deleted(childComplexity), true
+	case "IssueEventRelation.identifier":
+		if e.ComplexityRoot.IssueEventRelation.Identifier == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEventRelation.Identifier(childComplexity), true
+	case "IssueEventRelation.kind":
+		if e.ComplexityRoot.IssueEventRelation.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEventRelation.Kind(childComplexity), true
+	case "IssueEventRelation.number":
+		if e.ComplexityRoot.IssueEventRelation.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEventRelation.Number(childComplexity), true
 
 	case "IssueEventTask.branch":
 		if e.ComplexityRoot.IssueEventTask.Branch == nil {
@@ -5947,6 +6019,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssuePrincipal.Username(childComplexity), true
+
+	case "IssueRelation.createdAt":
+		if e.ComplexityRoot.IssueRelation.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueRelation.CreatedAt(childComplexity), true
+	case "IssueRelation.createdBy":
+		if e.ComplexityRoot.IssueRelation.CreatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueRelation.CreatedBy(childComplexity), true
+	case "IssueRelation.issue":
+		if e.ComplexityRoot.IssueRelation.Issue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueRelation.Issue(childComplexity), true
+	case "IssueRelation.kind":
+		if e.ComplexityRoot.IssueRelation.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueRelation.Kind(childComplexity), true
 
 	case "IssueRepository.id":
 		if e.ComplexityRoot.IssueRepository.ID == nil {
@@ -7083,6 +7180,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AddArtifactVersion(childComplexity, args["organizationID"].(string), args["id"].(string), args["input"].(NewArtifactVersion), args["expectedVersion"].(*int)), true
+	case "Mutation.addIssueRelation":
+		if e.ComplexityRoot.Mutation.AddIssueRelation == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_addIssueRelation_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AddIssueRelation(childComplexity, args["organizationID"].(string), args["number"].(int), args["kind"].(IssueRelationKind), args["other"].(int)), true
 	case "Mutation.addSSHKey":
 		if e.ComplexityRoot.Mutation.AddSSHKey == nil {
 			break
@@ -7831,6 +7939,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.Redeliver(childComplexity, args["repositoryID"].(string), args["environmentID"].(string)), true
+	case "Mutation.removeIssueRelation":
+		if e.ComplexityRoot.Mutation.RemoveIssueRelation == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_removeIssueRelation_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RemoveIssueRelation(childComplexity, args["organizationID"].(string), args["number"].(int), args["kind"].(IssueRelationKind), args["other"].(int)), true
 	case "Mutation.removeMember":
 		if e.ComplexityRoot.Mutation.RemoveMember == nil {
 			break
@@ -9934,6 +10053,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RefUpdate.OldSha(childComplexity), true
+
+	case "RelatedIssue.identifier":
+		if e.ComplexityRoot.RelatedIssue.Identifier == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RelatedIssue.Identifier(childComplexity), true
+	case "RelatedIssue.number":
+		if e.ComplexityRoot.RelatedIssue.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RelatedIssue.Number(childComplexity), true
+	case "RelatedIssue.status":
+		if e.ComplexityRoot.RelatedIssue.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RelatedIssue.Status(childComplexity), true
+	case "RelatedIssue.title":
+		if e.ComplexityRoot.RelatedIssue.Title == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RelatedIssue.Title(childComplexity), true
 
 	case "Render.chart":
 		if e.ComplexityRoot.Render.Chart == nil {
@@ -15079,8 +15223,8 @@ enum DeliveryState {
   CANCELLED
 }
 `, BuiltIn: false},
-	{Name: "../../../api/graphql/issues.graphqls", Input: `# An organization's issues: the work its members create, assign and move through seven statuses, each named by the
-# organization's issue key and a number, such as ACME-42
+	{Name: "../../../api/graphql/issues.graphqls", Input: `# An organization's issues: the work its members create, assign, relate to each other and move through eight statuses,
+# each named by the organization's issue key and a number, such as ACME-42
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx).
 
 extend type Organization {
@@ -15131,7 +15275,7 @@ type IssueLiveBranch {
   name: String!
 }
 
-"Where an issue stands: DELIVERED and CANCELED close it."
+"Where an issue stands: DELIVERED, CANCELED and DUPLICATE close it."
 enum IssueStatus {
   "Known, not planned."
   BACKLOG
@@ -15147,6 +15291,37 @@ enum IssueStatus {
   DELIVERED
   "It won't be done."
   CANCELED
+  "Another issue covers it: it duplicates that issue, and only its relation sets it (addIssueRelation)."
+  DUPLICATE
+}
+
+"How an issue relates to another, in its own words. RELATED reads the same from both issues. The other issue names BLOCKS as BLOCKED_BY, and DUPLICATES as DUPLICATED_BY."
+enum IssueRelationKind {
+  RELATED
+  BLOCKS
+  BLOCKED_BY
+  DUPLICATES
+  DUPLICATED_BY
+}
+
+"One of an issue's relations, as the issue shows it."
+type IssueRelation {
+  kind: IssueRelationKind!
+  "The other issue."
+  issue: RelatedIssue!
+  "Who added it; null once they are gone."
+  createdBy: IssuePrincipal
+  createdAt: Time!
+}
+
+"The other issue of a relation."
+type RelatedIssue {
+  number: Int!
+  "Its organization's issue key and its number, such as ACME-17."
+  identifier: String!
+  "Its subject line, one line of Markdown."
+  title: String!
+  status: IssueStatus!
 }
 
 "How big an issue is: a size from XS to XL, or NONE."
@@ -15195,11 +15370,13 @@ type Issue {
   branch: IssueLiveBranch
   "The organization's labels it carries, by name."
   labels: [IssueLabel!]!
+  "Whether an open issue that the viewer reads blocks it."
+  blocked: Boolean!
   "Who created it; null once they are gone."
   createdBy: IssuePrincipal
   createdAt: Time!
   updatedAt: Time!
-  "When it was last delivered or canceled; null while it is open."
+  "When it was last closed; null while it is open."
   closedAt: Time
   "Counts its changes from 1: a change names it in expectedVersion to refuse one made meanwhile."
   version: Int!
@@ -15207,6 +15384,8 @@ type Issue {
   activity: [IssueEvent!]! @visitor
   "The branches linked to it, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads."
   branches: [IssueBranch!]! @visitor
+  "Its relations to the organization's other issues, by kind (BLOCKED_BY, BLOCKS, DUPLICATES, DUPLICATED_BY, RELATED) and then by the other issue's number; takes issues.read, and lists only the relations to issues the viewer reads."
+  relations: [IssueRelation!]! @visitor
 }
 
 "A branch linked to an issue: the commit it is at, its status as a request to merge, and how it was linked. A deleted branch stays linked."
@@ -15328,7 +15507,7 @@ type IssueRepository {
 "Something that happened to an issue."
 type IssueEvent {
   id: ID!
-  "issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked or issue.task_started."
+  "issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started."
   kind: String!
   "Who did it; null once they are gone."
   actor: IssuePrincipal
@@ -15341,6 +15520,19 @@ type IssueEvent {
   branch: IssueEventBranch
   "The task an issue.task_started names; null for the other kinds. The event is left out for a viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work."
   task: IssueEventTask
+  "The relation an issue.relation_added or issue.relation_removed names; null for the other kinds. The event is left out for a viewer who doesn't read the other issue. One to an issue deleted since shows only to viewers who read every issue of the organization."
+  relation: IssueEventRelation
+}
+
+"The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue."
+type IssueEventRelation {
+  kind: IssueRelationKind!
+  "The other issue's number."
+  number: Int!
+  "The other issue's identifier, such as ACME-17."
+  identifier: String!
+  "Whether the other issue was deleted since."
+  deleted: Boolean!
 }
 
 "The task an agent assignee started on an issue."
@@ -15365,7 +15557,7 @@ input IssueInput {
   title: String!
   "Markdown, at most 65536 characters."
   description: String
-  "BACKLOG when left out."
+  "BACKLOG when left out. Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate."
   status: IssueStatus
   "NONE when left out."
   priority: IssuePriority
@@ -15384,6 +15576,7 @@ input IssuePatch {
   "1 to 200 characters on one line, of Markdown."
   title: String
   description: String
+  "Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate. A DUPLICATE moved to another status no longer duplicates its original."
   status: IssueStatus
   priority: IssuePriority
   estimate: IssueEstimate
@@ -15405,7 +15598,7 @@ extend type Mutation {
   createIssue(organizationID: ID!, input: IssueInput!): Issue!
   "Changes the fields input names of one of the organization's issues and answers it as it now is; takes issues.write, and repo.read on a repository it makes it about. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
-  "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
+  "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG."
   deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
   "Links one of the organization's repository's live branches to one of its issues by hand, in place of any issue it works on, for the viewer, and answers the link; takes issues.write, and repo.read. An issue in BACKLOG or TODO moves to IN_PROGRESS. main works on no issue (BAD_USER_INPUT, branch.default), as for an issue the organization doesn't have (issue.invalid)."
   linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): BranchIssue!
@@ -15417,6 +15610,10 @@ extend type Mutation {
   deleteLabel(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
   "Unlinks one of the organization's repository's live branches from its issue by hand, for the viewer, so its name never links it again, and answers true; takes issues.write, and repo.read."
   unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!): Boolean!
+  "Relates one of the organization's issues to another as kind says, in its own words, for the viewer, and answers the relation as the issue shows it. Takes issues.write, and the viewer reads both issues. Two issues have one relation at most: the same one again changes nothing, and another is refused (CONFLICT, relation.exists). DUPLICATES makes the issue a DUPLICATE, and DUPLICATED_BY makes the other one. A duplicate points at the original: CONFLICT, relation.duplicate_of_duplicate, when the original is itself a duplicate; relation.already_duplicate when the duplicate duplicates another issue already; relation.has_duplicates when other issues duplicate it. An issue never relates to itself (BAD_USER_INPUT, relation.self)."
+  addIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): IssueRelation!
+  "Removes the relation one of the organization's issues has to another, named kind in its own words, for the viewer, and answers true, also when the issues don't relate so. Takes issues.write, and the viewer reads both issues. Removing a DUPLICATES relation moves the duplicate to BACKLOG."
+  removeIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): Boolean!
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/jobs.graphqls", Input: `# A repository's runs of the jobs its /cobranch.yaml declares, each at a commit for the event that queued it, and what
@@ -18910,6 +19107,8 @@ func (ec *executionContext) childFields_Issue(ctx context.Context, field graphql
 		return ec.fieldContext_Issue_branch(ctx, field)
 	case "labels":
 		return ec.fieldContext_Issue_labels(ctx, field)
+	case "blocked":
+		return ec.fieldContext_Issue_blocked(ctx, field)
 	case "createdBy":
 		return ec.fieldContext_Issue_createdBy(ctx, field)
 	case "createdAt":
@@ -18924,6 +19123,8 @@ func (ec *executionContext) childFields_Issue(ctx context.Context, field graphql
 		return ec.fieldContext_Issue_activity(ctx, field)
 	case "branches":
 		return ec.fieldContext_Issue_branches(ctx, field)
+	case "relations":
+		return ec.fieldContext_Issue_relations(ctx, field)
 	case "chat":
 		return ec.fieldContext_Issue_chat(ctx, field)
 	}
@@ -18990,6 +19191,8 @@ func (ec *executionContext) childFields_IssueEvent(ctx context.Context, field gr
 		return ec.fieldContext_IssueEvent_branch(ctx, field)
 	case "task":
 		return ec.fieldContext_IssueEvent_task(ctx, field)
+	case "relation":
+		return ec.fieldContext_IssueEvent_relation(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IssueEvent", field.Name)
 }
@@ -19004,6 +19207,20 @@ func (ec *executionContext) childFields_IssueEventBranch(ctx context.Context, fi
 		return ec.fieldContext_IssueEventBranch_linkedBy(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IssueEventBranch", field.Name)
+}
+
+func (ec *executionContext) childFields_IssueEventRelation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "kind":
+		return ec.fieldContext_IssueEventRelation_kind(ctx, field)
+	case "number":
+		return ec.fieldContext_IssueEventRelation_number(ctx, field)
+	case "identifier":
+		return ec.fieldContext_IssueEventRelation_identifier(ctx, field)
+	case "deleted":
+		return ec.fieldContext_IssueEventRelation_deleted(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IssueEventRelation", field.Name)
 }
 
 func (ec *executionContext) childFields_IssueEventTask(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -19062,6 +19279,20 @@ func (ec *executionContext) childFields_IssuePrincipal(ctx context.Context, fiel
 		return ec.fieldContext_IssuePrincipal_username(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IssuePrincipal", field.Name)
+}
+
+func (ec *executionContext) childFields_IssueRelation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "kind":
+		return ec.fieldContext_IssueRelation_kind(ctx, field)
+	case "issue":
+		return ec.fieldContext_IssueRelation_issue(ctx, field)
+	case "createdBy":
+		return ec.fieldContext_IssueRelation_createdBy(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_IssueRelation_createdAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IssueRelation", field.Name)
 }
 
 func (ec *executionContext) childFields_IssueRepository(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -20196,6 +20427,20 @@ func (ec *executionContext) childFields_RefUpdate(ctx context.Context, field gra
 		return ec.fieldContext_RefUpdate_newSHA(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RefUpdate", field.Name)
+}
+
+func (ec *executionContext) childFields_RelatedIssue(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "number":
+		return ec.fieldContext_RelatedIssue_number(ctx, field)
+	case "identifier":
+		return ec.fieldContext_RelatedIssue_identifier(ctx, field)
+	case "title":
+		return ec.fieldContext_RelatedIssue_title(ctx, field)
+	case "status":
+		return ec.fieldContext_RelatedIssue_status(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RelatedIssue", field.Name)
 }
 
 func (ec *executionContext) childFields_Render(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -21441,6 +21686,44 @@ func (ec *executionContext) field_Mutation_addArtifactVersion_args(ctx context.C
 		return nil, err
 	}
 	args["expectedVersion"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_addIssueRelation_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "kind",
+		func(ctx context.Context, v any) (IssueRelationKind, error) {
+			return ec.unmarshalNIssueRelationKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRelationKind(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["kind"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "other",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["other"] = arg3
 	return args, nil
 }
 
@@ -23457,6 +23740,44 @@ func (ec *executionContext) field_Mutation_redeliver_args(ctx context.Context, r
 		return nil, err
 	}
 	args["environmentID"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_removeIssueRelation_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "kind",
+		func(ctx context.Context, v any) (IssueRelationKind, error) {
+			return ec.unmarshalNIssueRelationKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRelationKind(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["kind"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "other",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["other"] = arg3
 	return args, nil
 }
 
@@ -39934,6 +40255,29 @@ func (ec *executionContext) fieldContext_Issue_labels(_ context.Context, field g
 	return fc, nil
 }
 
+func (ec *executionContext) _Issue_blocked(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Issue_blocked(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Blocked, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Issue_blocked(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _Issue_createdBy(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40117,6 +40461,38 @@ func (ec *executionContext) fieldContext_Issue_branches(_ context.Context, field
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueBranch(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Issue_relations(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Issue_relations(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Issue().Relations(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*IssueRelation) graphql.Marshaler {
+			return ec.marshalNIssueRelation2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRelationᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Issue_relations(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Issue",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueRelation(ctx, field)
 		},
 	}
 	return fc, nil
@@ -40680,6 +41056,38 @@ func (ec *executionContext) fieldContext_IssueEvent_task(_ context.Context, fiel
 	return fc, nil
 }
 
+func (ec *executionContext) _IssueEvent_relation(ctx context.Context, field graphql.CollectedField, obj *IssueEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEvent_relation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Relation, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssueEventRelation) graphql.Marshaler {
+			return ec.marshalOIssueEventRelation2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEventRelation(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEvent_relation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueEventRelation(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _IssueEventBranch_repository(ctx context.Context, field graphql.CollectedField, obj *IssueEventBranch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40747,6 +41155,98 @@ func (ec *executionContext) _IssueEventBranch_linkedBy(ctx context.Context, fiel
 }
 func (ec *executionContext) fieldContext_IssueEventBranch_linkedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IssueEventBranch", field, false, false, "LinkedBy")
+}
+
+func (ec *executionContext) _IssueEventRelation_kind(ctx context.Context, field graphql.CollectedField, obj *IssueEventRelation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEventRelation_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueRelationKind) graphql.Marshaler {
+			return ec.marshalNIssueRelationKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRelationKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEventRelation_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEventRelation", field, false, false, "IssueRelationKind")
+}
+
+func (ec *executionContext) _IssueEventRelation_number(ctx context.Context, field graphql.CollectedField, obj *IssueEventRelation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEventRelation_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEventRelation_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEventRelation", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IssueEventRelation_identifier(ctx context.Context, field graphql.CollectedField, obj *IssueEventRelation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEventRelation_identifier(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Identifier, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEventRelation_identifier(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEventRelation", field, false, false, "String")
+}
+
+func (ec *executionContext) _IssueEventRelation_deleted(ctx context.Context, field graphql.CollectedField, obj *IssueEventRelation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEventRelation_deleted(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Deleted, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEventRelation_deleted(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEventRelation", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _IssueEventTask_number(ctx context.Context, field graphql.CollectedField, obj *IssueEventTask) (ret graphql.Marshaler) {
@@ -41087,6 +41587,116 @@ func (ec *executionContext) _IssuePrincipal_username(ctx context.Context, field 
 }
 func (ec *executionContext) fieldContext_IssuePrincipal_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IssuePrincipal", field, false, false, "String")
+}
+
+func (ec *executionContext) _IssueRelation_kind(ctx context.Context, field graphql.CollectedField, obj *IssueRelation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueRelation_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueRelationKind) graphql.Marshaler {
+			return ec.marshalNIssueRelationKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRelationKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueRelation_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueRelation", field, false, false, "IssueRelationKind")
+}
+
+func (ec *executionContext) _IssueRelation_issue(ctx context.Context, field graphql.CollectedField, obj *IssueRelation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueRelation_issue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Issue, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RelatedIssue) graphql.Marshaler {
+			return ec.marshalNRelatedIssue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRelatedIssue(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueRelation_issue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueRelation",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RelatedIssue(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssueRelation_createdBy(ctx context.Context, field graphql.CollectedField, obj *IssueRelation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueRelation_createdBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssuePrincipal) graphql.Marshaler {
+			return ec.marshalOIssuePrincipal2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssuePrincipal(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueRelation_createdBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueRelation",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssuePrincipal(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssueRelation_createdAt(ctx context.Context, field graphql.CollectedField, obj *IssueRelation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueRelation_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueRelation_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueRelation", field, false, false, "Time")
 }
 
 func (ec *executionContext) _IssueRepository_id(ctx context.Context, field graphql.CollectedField, obj *IssueRepository) (ret graphql.Marshaler) {
@@ -48565,6 +49175,94 @@ func (ec *executionContext) fieldContext_Mutation_unlinkBranch(ctx context.Conte
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_unlinkBranch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_addIssueRelation(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_addIssueRelation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AddIssueRelation(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["kind"].(IssueRelationKind), fc.Args["other"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssueRelation) graphql.Marshaler {
+			return ec.marshalNIssueRelation2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRelation(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_addIssueRelation(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueRelation(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_addIssueRelation_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_removeIssueRelation(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_removeIssueRelation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RemoveIssueRelation(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["kind"].(IssueRelationKind), fc.Args["other"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_removeIssueRelation(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_removeIssueRelation_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -57014,6 +57712,98 @@ func (ec *executionContext) _RefUpdate_newSHA(ctx context.Context, field graphql
 }
 func (ec *executionContext) fieldContext_RefUpdate_newSHA(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("RefUpdate", field, false, false, "String")
+}
+
+func (ec *executionContext) _RelatedIssue_number(ctx context.Context, field graphql.CollectedField, obj *RelatedIssue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RelatedIssue_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RelatedIssue_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RelatedIssue", field, false, false, "Int")
+}
+
+func (ec *executionContext) _RelatedIssue_identifier(ctx context.Context, field graphql.CollectedField, obj *RelatedIssue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RelatedIssue_identifier(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Identifier, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RelatedIssue_identifier(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RelatedIssue", field, false, false, "String")
+}
+
+func (ec *executionContext) _RelatedIssue_title(ctx context.Context, field graphql.CollectedField, obj *RelatedIssue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RelatedIssue_title(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Title, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RelatedIssue_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RelatedIssue", field, false, false, "String")
+}
+
+func (ec *executionContext) _RelatedIssue_status(ctx context.Context, field graphql.CollectedField, obj *RelatedIssue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RelatedIssue_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueStatus) graphql.Marshaler {
+			return ec.marshalNIssueStatus2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RelatedIssue_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RelatedIssue", field, false, false, "IssueStatus")
 }
 
 func (ec *executionContext) _Render_kind(ctx context.Context, field graphql.CollectedField, obj *Render) (ret graphql.Marshaler) {
@@ -75523,6 +76313,11 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "blocked":
+			out.Values[i] = ec._Issue_blocked(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "createdBy":
 			out.Values[i] = ec._Issue_createdBy(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -75559,6 +76354,12 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Issue_branches(ctx, field, obj)
+				})
+		case "relations":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_relations(ctx, field, obj)
 				})
 		case "chat":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -75778,6 +76579,11 @@ func (ec *executionContext) _IssueEvent(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "relation":
+			out.Values[i] = ec._IssueEvent_relation(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -75818,6 +76624,54 @@ func (ec *executionContext) _IssueEventBranch(ctx context.Context, sel ast.Selec
 			}
 		case "linkedBy":
 			out.Values[i] = ec._IssueEventBranch_linkedBy(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var issueEventRelationImplementors = []string{"IssueEventRelation"}
+
+func (ec *executionContext) _IssueEventRelation(ctx context.Context, sel ast.SelectionSet, obj *IssueEventRelation) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, issueEventRelationImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IssueEventRelation")
+		case "kind":
+			out.Values[i] = ec._IssueEventRelation_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "number":
+			out.Values[i] = ec._IssueEventRelation_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "identifier":
+			out.Values[i] = ec._IssueEventRelation_identifier(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleted":
+			out.Values[i] = ec._IssueEventRelation_deleted(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -76029,6 +76883,54 @@ func (ec *executionContext) _IssuePrincipal(ctx context.Context, sel ast.Selecti
 		case "username":
 			out.Values[i] = ec._IssuePrincipal_username(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var issueRelationImplementors = []string{"IssueRelation"}
+
+func (ec *executionContext) _IssueRelation(ctx context.Context, sel ast.SelectionSet, obj *IssueRelation) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, issueRelationImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IssueRelation")
+		case "kind":
+			out.Values[i] = ec._IssueRelation_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "issue":
+			out.Values[i] = ec._IssueRelation_issue(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdBy":
+			out.Values[i] = ec._IssueRelation_createdBy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._IssueRelation_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:
@@ -78253,6 +79155,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "unlinkBranch":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_unlinkBranch(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "addIssueRelation":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_addIssueRelation(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "removeIssueRelation":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_removeIssueRelation(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -80667,6 +81583,54 @@ func (ec *executionContext) _RefUpdate(ctx context.Context, sel ast.SelectionSet
 			}
 		case "newSHA":
 			out.Values[i] = ec._RefUpdate_newSHA(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var relatedIssueImplementors = []string{"RelatedIssue"}
+
+func (ec *executionContext) _RelatedIssue(ctx context.Context, sel ast.SelectionSet, obj *RelatedIssue) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, relatedIssueImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RelatedIssue")
+		case "number":
+			out.Values[i] = ec._RelatedIssue_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "identifier":
+			out.Values[i] = ec._RelatedIssue_identifier(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "title":
+			out.Values[i] = ec._RelatedIssue_title(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._RelatedIssue_status(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -85744,6 +86708,40 @@ func (ec *executionContext) marshalNIssuePriority2cobranchᚗdevᚋinternalᚋad
 	return v
 }
 
+func (ec *executionContext) marshalNIssueRelation2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRelationᚄ(ctx context.Context, sel ast.SelectionSet, v []*IssueRelation) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNIssueRelation2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRelation(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNIssueRelation2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRelation(ctx context.Context, sel ast.SelectionSet, v *IssueRelation) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "IssueRelation!")
+		return graphql.Null
+	}
+	return ec._IssueRelation(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNIssueRelationKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRelationKind(ctx context.Context, v any) (IssueRelationKind, error) {
+	var res IssueRelationKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNIssueRelationKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRelationKind(ctx context.Context, sel ast.SelectionSet, v IssueRelationKind) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNIssueRepository2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRepository(ctx context.Context, sel ast.SelectionSet, v *IssueRepository) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "IssueRepository!")
@@ -86771,6 +87769,14 @@ func (ec *executionContext) marshalNRefUpdate2ᚖcobranchᚗdevᚋinternalᚋada
 		return graphql.Null
 	}
 	return ec._RefUpdate(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRelatedIssue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRelatedIssue(ctx context.Context, sel ast.SelectionSet, v *RelatedIssue) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "RelatedIssue!")
+		return graphql.Null
+	}
+	return ec._RelatedIssue(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNRender2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRenderᚄ(ctx context.Context, sel ast.SelectionSet, v []*Render) graphql.Marshaler {
@@ -88710,6 +89716,13 @@ func (ec *executionContext) marshalOIssueEventBranch2ᚖcobranchᚗdevᚋinterna
 		return graphql.Null
 	}
 	return ec._IssueEventBranch(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOIssueEventRelation2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEventRelation(ctx context.Context, sel ast.SelectionSet, v *IssueEventRelation) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._IssueEventRelation(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOIssueEventTask2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEventTask(ctx context.Context, sel ast.SelectionSet, v *IssueEventTask) graphql.Marshaler {

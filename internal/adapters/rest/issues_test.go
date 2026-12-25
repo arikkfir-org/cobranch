@@ -313,9 +313,131 @@ func TestBranchLinksAPI(t *testing.T) {
 	})
 }
 
+// withRelations is withIssues with ACME-1 blocking ACME-3, by Olivia.
+func withRelations(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
+		if _, err := f.issues.Relate(context.Background(), f.olivia.User, f.acme.ID, 1, issues.RelationBlocks, 3); err != nil {
+			panic(err)
+		}
+		return viewer(f)
+	})
+}
+
+// withRelated is viewer after ACME-3 is related to ACME-1.
+func withRelated(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
+		if _, err := f.issues.Relate(context.Background(), f.olivia.User, f.acme.ID, 3, issues.RelationRelated, 1); err != nil {
+			panic(err)
+		}
+		return viewer(f)
+	})
+}
+
+// unrelated checks that ACME-1 and ACME-3 have no relation.
+func unrelated(t *testing.T, f *orgFixture, _ []byte) {
+	t.Helper()
+	for _, number := range []int{1, 3} {
+		if got, err := f.issues.Relations(context.Background(), f.olivia.User, f.acme.ID, number); err != nil || len(got) != 0 {
+			t.Errorf("ACME-%d's relations after the removal = %+v, %v", number, got, err)
+		}
+	}
+}
+
+// relationsOf reads the relations a list of an issue's relations answers.
+func relationsOf(t *testing.T, body []byte) []IssueRelation {
+	t.Helper()
+	return decode[struct{ Relations []IssueRelation }](t, body).Relations
+}
+
+func TestIssueRelationsAPI(t *testing.T) {
+	t.Parallel()
+	statusOf := func(t *testing.T, f *orgFixture, number int) issues.Status {
+		t.Helper()
+		issue, err := f.issues.Get(context.Background(), f.olivia.User, f.acme.ID, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return issue.Status
+	}
+	runOrgCases(t, []orgCase{
+		{name: "a member relates two issues", viewer: withIssues(maxim), method: http.MethodPut, path: fixed("/v1/orgs/acme/issues/1/relations/blocks/3"),
+			wantStatus: 200, check: func(t *testing.T, f *orgFixture, body []byte) {
+				r := decode[IssueRelation](t, body)
+				if r.Kind != "blocks" || r.Issue.Number != 3 || r.Issue.Identifier != "ACME-3" || r.Issue.Status != "todo" || r.CreatedBy == nil ||
+					r.CreatedBy.Id != f.max.User.ID {
+					t.Errorf("relation = %s", body)
+				}
+			}},
+		{name: "each issue names the relation its own way", viewer: withRelations(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3/relations"),
+			wantStatus: 200, wantTag: `"`, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := relationsOf(t, body); len(got) != 1 || got[0].Kind != "blocked_by" || got[0].Issue.Identifier != "ACME-1" {
+					t.Errorf("relations = %s", body)
+				}
+			}},
+		{name: "a blocked issue says so", viewer: withRelations(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"), wantStatus: 200,
+			wantHeader: http.Header{"Etag": {`"1-ACME-x"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if i := decode[Issue](t, body); !i.Blocked {
+					t.Errorf("ACME-3 = %s, want it blocked", body)
+				}
+			}},
+		{name: "the same relation again", viewer: withRelations(maxim), method: http.MethodPut, path: fixed("/v1/orgs/acme/issues/3/relations/blocked_by/1"),
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if r := decode[IssueRelation](t, body); r.Kind != "blocked_by" || r.Issue.Number != 1 {
+					t.Errorf("relation = %s", body)
+				}
+			}},
+		{name: "a duplicate", viewer: withIssues(maxim), method: http.MethodPut, path: fixed("/v1/orgs/acme/issues/3/relations/duplicates/1"),
+			wantStatus: 200, check: func(t *testing.T, f *orgFixture, _ []byte) {
+				if got := statusOf(t, f, 3); got != issues.StatusDuplicate {
+					t.Errorf("ACME-3 is %s, want duplicate", got)
+				}
+			}},
+	})
+}
+
+func TestIssueRelationsActivityAPI(t *testing.T) {
+	t.Parallel()
+	runOrgCases(t, []orgCase{
+		{name: "the relation in the activity", viewer: withRelations(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3/activity"),
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				events := decode[struct{ Events []IssueEvent }](t, body).Events
+				if len(events) != 2 || events[1].Kind != "issue.relation_added" || events[1].Relation == nil || events[1].Relation.Kind != "blocked_by" ||
+					events[1].Relation.Identifier != "ACME-1" {
+					t.Errorf("events = %s", body)
+				}
+			}},
+		{name: "a member removes a relation", viewer: withRelations(maxim), method: http.MethodDelete, path: fixed("/v1/orgs/acme/issues/3/relations/blocked_by/1"),
+			wantStatus: 204, check: unrelated},
+		{name: "a related relation removed by the issue that added it", viewer: withRelated(maxim), method: http.MethodDelete,
+			path: fixed("/v1/orgs/acme/issues/3/relations/related/1"), wantStatus: 204, check: unrelated},
+		{name: "a related relation removed by the other issue", viewer: withRelated(maxim), method: http.MethodDelete,
+			path: fixed("/v1/orgs/acme/issues/1/relations/related/3"), wantStatus: 204, check: unrelated},
+	})
+}
+
+func TestIssueRelationsRefusedAPI(t *testing.T) {
+	t.Parallel()
+	runOrgCases(t, []orgCase{
+		{name: "another relation between the same issues", viewer: withRelations(maxim), method: http.MethodPut,
+			path: fixed("/v1/orgs/acme/issues/3/relations/related/1"), wantStatus: 409, wantCode: "relation.exists"},
+		{name: "a duplicate set by hand", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/3"),
+			body: `{"status":"duplicate"}`, header: mergePatchAt("*"), wantStatus: 400, wantCode: "status.duplicate"},
+		{name: "a kind that isn't", viewer: withIssues(maxim), method: http.MethodPut, path: fixed("/v1/orgs/acme/issues/1/relations/causes/3"),
+			wantStatus: 400, wantCode: "relation.invalid"},
+		{name: "an issue related to itself", viewer: withIssues(maxim), method: http.MethodPut, path: fixed("/v1/orgs/acme/issues/1/relations/related/1"),
+			wantStatus: 400, wantCode: "relation.self"},
+		{name: "an issue that isn't", viewer: withIssues(maxim), method: http.MethodPut, path: fixed("/v1/orgs/acme/issues/1/relations/related/9"),
+			wantStatus: 404, wantCode: "issue.not_found"},
+		{name: "a token without issues.write relates nothing", viewer: withIssues(oliviaToken("org.read", "issues.read")), method: http.MethodPut,
+			path: fixed("/v1/orgs/acme/issues/1/relations/blocks/3"), wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "an outsider learns nothing", viewer: withRelations(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3/relations"),
+			wantStatus: 404, wantCode: "organization.not_found"},
+	})
+}
+
 // issueLists are what Acme's issue lists and ACME-1's page read, which a read may wait on.
 var issueLists = []string{"/v1/orgs/acme/issues", "/v1/orgs/acme/issues?status=delivered&limit=1", "/v1/orgs/acme/issues/1",
-	"/v1/orgs/acme/issues/1/activity", "/v1/orgs/acme/issues/1/branches"}
+	"/v1/orgs/acme/issues/1/activity", "/v1/orgs/acme/issues/1/branches", "/v1/orgs/acme/issues/1/relations"}
 
 func TestIssueListsTagged(t *testing.T) {
 	t.Parallel()
