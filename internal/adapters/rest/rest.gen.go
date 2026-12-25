@@ -9200,7 +9200,7 @@ type ListIssuesParams struct {
 	// Repository Only the issues about this repository, by ID, besides what the view or the filter shows, as a repository's Issues tab lists them.
 	Repository *IssueListRepository `form:"repository,omitempty" json:"repository,omitempty"`
 
-	// Cursor Where the page starts, from the previous page's Link; absent for the first. It counts the issues before the page, so when the list changes between two pages, the next page can repeat an issue or skip one.
+	// Cursor Where the page starts, from the previous page's Link; absent for the first. It counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 
 	// Limit How many issues the page holds, 1 to 100.

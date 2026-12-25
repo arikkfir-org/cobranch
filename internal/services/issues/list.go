@@ -24,8 +24,9 @@ type ListRequest struct {
 	Sort         *[]SortKey
 	Group        []string
 	RepositoryID *uuid.UUID
-	// Cursor is where the page starts: a page's Next; "" for the first. It counts the issues before the page, so when
-	// the list changes between two pages, the next page can repeat an issue or skip one.
+	// Cursor is where the page starts: a page's Next; "" for the first. It counts the rows before the page, one for
+	// each group an issue is listed under, so when the list changes between two pages, the next page can repeat an
+	// issue or skip one.
 	Cursor string
 	// Limit is the page's size: DefaultPageSize for 0, at most MaxPageSize.
 	Limit int
