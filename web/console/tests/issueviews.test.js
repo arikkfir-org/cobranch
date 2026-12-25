@@ -50,6 +50,12 @@ test("shownDefinition", () => {
     { name: "what isn't a part leaves the view's: a broken filter, unknown names, a third grouping, a fourth sort, an unknown layout",
       params: "filter=%7Bnope&groupBy=status,height,labels,priority&sort=-priority,title,height,created,updated&groupLayout=board&emptyGroups=maybe",
       want: { ...saved, groupBy: ["status", "labels"], sort: ["-priority", "title", "created"] } },
+    { name: "a filter keeps the conditions the API takes: a known property with one of its operators, a search's text; none without values holds an empty list",
+      params: "filter=" + encodeURIComponent(JSON.stringify({ conditions: [{ property: "state", operator: "is", values: ["todo"] },
+        { property: "created", operator: "is", values: ["2026-12-01T00:00:00Z"] }, { property: "status", operator: "any_of", values: ["todo", "backlog"] },
+        { property: "labels", operator: "is_set" }, { property: "text", operator: "contains", values: ["footer"] }] })),
+      want: { ...saved, filter: { match: "all", conditions: [{ property: "status", operator: "any_of", values: ["todo", "backlog"] },
+        { property: "labels", operator: "is_set", values: [] }, { property: "text", operator: "contains", values: ["footer"] }] } } },
   ];
   for (const { name, params, want } of tt) assert.deepEqual(shownDefinition(saved, new URLSearchParams(params)), want, name);
 });
@@ -101,7 +107,8 @@ test("conditionOf and operatorOf", () => {
     { name: "is one value", args: ["status", "is", ["todo"]], want: { property: "status", operator: "is", values: ["todo"] } },
     { name: "is either of two", args: ["status", "is", ["todo", "backlog"]], want: { property: "status", operator: "any_of", values: ["todo", "backlog"] } },
     { name: "is neither of two", args: ["labels", "is_not", ["l1", "l2"]], want: { property: "labels", operator: "none_of", values: ["l1", "l2"] } },
-    { name: "is set takes no value", args: ["assignee", "is_set", ["u1"]], want: { property: "assignee", operator: "is_set" } },
+    { name: "is set takes no value, and holds none as the API answers it", args: ["assignee", "is_set", ["u1"]],
+      want: { property: "assignee", operator: "is_set", values: [] } },
     { name: "before takes one day", args: ["created", "before", ["2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z"]],
       want: { property: "created", operator: "before", values: ["2026-12-01T00:00:00Z"] } },
     { name: "is, before a value is picked", args: ["priority", "is", []], want: null },

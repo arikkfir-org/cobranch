@@ -55,6 +55,10 @@ const operatorsByProperty = {
   created: ["before", "after"], updated: ["before", "after"], closed: ["before", "after", "is_set", "is_not_set"],
 };
 export const operatorsOf = (property) => operatorsByProperty[property] || [];
+// takenOperators are the operators the API takes for a property, as it names them: a menu's "is" and "is not" stand
+// for any_of and none_of too, and text, which the search writes, takes contains alone.
+const takenOperators = (property) => (property === "text" ? ["contains"]
+  : operatorsOf(property).flatMap((o) => (o === "is" ? ["is", "any_of"] : o === "is_not" ? ["is_not", "none_of"] : [o])));
 export const operatorWords = { is: "is", is_not: "is not", is_set: "is set", is_not_set: "is not set", before: "is before", after: "is after", contains: "contains" };
 // valuedOperators take values; the others none.
 const valuedOperators = ["is", "is_not", "before", "after", "contains"];
@@ -63,9 +67,10 @@ export const takesValues = (operator) => valuedOperators.includes(operator);
 // operatorOf is the operator a condition's menu shows for an API condition: any_of as "is", none_of as "is not".
 export const operatorOf = (c) => ({ any_of: "is", none_of: "is_not" })[c.operator] || c.operator;
 // conditionOf is the API's condition for a property, an operator as operatorOf names it, and its values: null while
-// an operator that takes values has none.
+// an operator that takes values has none. One that takes none holds an empty list, as the API answers it, so that a
+// condition made here equals the one a view saved.
 export function conditionOf(property, operator, values = []) {
-  if (!takesValues(operator)) return { property, operator };
+  if (!takesValues(operator)) return { property, operator, values: [] };
   if (!values.length) return null;
   if (operator === "is" && values.length > 1) return { property, operator: "any_of", values };
   if (operator === "is_not" && values.length > 1) return { property, operator: "none_of", values };
@@ -101,10 +106,9 @@ export function filterOf(text) {
     return null;
   }
   if (!f || typeof f !== "object" || Array.isArray(f)) return null;
-  const conditions = (Array.isArray(f.conditions) ? f.conditions : []).filter((c) => c && typeof c === "object" && typeof c.property === "string"
-    && typeof c.operator === "string" && (c.values === undefined || (Array.isArray(c.values) && c.values.every((v) => typeof v === "string"))));
-  return { match: f.match === "any" ? "any" : "all", conditions: conditions.map((c) => (c.values ? { property: c.property, operator: c.operator, values: c.values }
-    : { property: c.property, operator: c.operator })) };
+  const conditions = (Array.isArray(f.conditions) ? f.conditions : []).filter((c) => c && typeof c === "object" && takenOperators(c.property).includes(c.operator)
+    && (c.values === undefined || (Array.isArray(c.values) && c.values.every((v) => typeof v === "string"))));
+  return { match: f.match === "any" ? "any" : "all", conditions: conditions.map((c) => ({ property: c.property, operator: c.operator, values: c.values || [] })) };
 }
 
 // shownDefinition is what the table shows of a view whose definition is saved, as the address's params change it:

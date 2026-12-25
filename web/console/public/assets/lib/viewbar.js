@@ -54,7 +54,7 @@ export async function issuesView({ org, can, orgCan = can, repository = null, vi
   v.q = params.get("q")?.trim() || "";
   v.count = h("span", { class: "issues-count" });
   v.table = issueTable({ org, can, choices: v.choices, repository, viewID: v.view.id, fail: (err) => v.error.fail(err), empty: () => noIssues(v),
-    onCount: (n) => { v.count.textContent = plural(n, "issue"); }, onProperties: (properties) => change(v, { ...v.shown, properties }) });
+    onCount: (n) => { v.count.textContent = n === null ? "" : plural(n, "issue"); }, onProperties: (properties) => change(v, { ...v.shown, properties }) });
   v.bar = viewBar(v);
   v.filters = filterRow(v);
   await v.table.show(v.shown, v.q);
@@ -63,6 +63,7 @@ export async function issuesView({ org, can, orgCan = can, repository = null, vi
 
 // change shows v with the definition shown, writing its changes to the address in place of the ones before.
 function change(v, shown) {
+  v.error.el.hidden = true;
   v.shown = shown;
   const params = changesOf(v.saved, shown, v.q);
   history.replaceState(null, "", base + v.path.slice(1) + (params.toString() ? "?" + params : ""));
@@ -79,6 +80,9 @@ function editsView(v) {
   if (!view.shared) return view.owner?.id === me.id;
   return view.owner?.id === me.id ? v.orgCan("issues.write") : v.orgCan("issues.manage");
 }
+
+// maxSearch is the longest text the API takes as a condition's value, so the search box holds no more.
+const maxSearch = 200;
 
 // barButton is a Small Ghost button of the view bar: its icon, its label and a chevron.
 const barButton = (glyph, label) => {
@@ -279,7 +283,7 @@ function renameDialog(v, patch, again) {
 // is typed, the view's conditions as chips, Filter, which adds one, and whether the issues meet all of them or any.
 function filterRow(v) {
   let typing = 0;
-  const search = h("input", { type: "search", placeholder: "Search issues", "aria-label": "Search issues", value: v.q, oninput: () => {
+  const search = h("input", { type: "search", placeholder: "Search issues", "aria-label": "Search issues", maxlength: String(maxSearch), value: v.q, oninput: () => {
     clearTimeout(typing);
     typing = setTimeout(() => { v.q = search.value.trim(); change(v, v.shown); }, 250);
   } });

@@ -36,7 +36,7 @@ const firstLeafCount = 4;
 
 // issueTable is a view's table for org's issues, or those about repository on its tab, with choices (issueChoices) for
 // its cells' menus: show(shown, q) draws it for a definition shown (lib/issueviews.js) and the search text q, and
-// answers once it shows. onCount hears how many issues it holds; empty() is what it shows when it holds none;
+// answers once it shows. onCount hears how many issues it holds, or null when its read failed; empty() is what it shows when it holds none;
 // onProperties(properties) hears the columns' new order once the viewer moves one; fail shows what went wrong.
 export function issueTable({ org, can, choices, repository, viewID, fail, empty, onCount, onProperties }) {
   const t = { org, can, choices, repository, fail, empty, onCount, onProperties, root: h("div", { class: "issues-groups" }),
@@ -73,17 +73,29 @@ function storedWidths(key) {
 const options = (t) => ({ q: t.q, repository: t.repository?.id || "" });
 
 // show draws the table for a definition shown and the search text q from its counts, dropping what it showed before,
-// and follows its counts until it shows another or the Console another page.
+// and follows its counts until it shows another or the Console another page. Groups the viewer closed stay closed
+// while the grouping and its layout stay, since another grouping's rows may have no row to open them with. A read the
+// API refuses, such as of a filter that isn't one, leaves the table empty and says why.
 async function show(t, shown, q) {
   t.stop?.abort();
   const stop = new AbortController();
   t.stop = stop;
   follows(stop);
+  if (t.shown?.groupLayout !== shown.groupLayout || t.shown.groupBy.join() !== shown.groupBy.join()) t.closed.clear();
   t.shown = shown;
   t.q = q;
   t.leaves = new Map();
   const path = groupsPath(t.org, shown, options(t));
-  const answer = await readTagged(path);
+  let answer;
+  try {
+    answer = await readTagged(path);
+  } catch (err) {
+    if (stop.signal.aborted) return;
+    t.root.replaceChildren();
+    t.onCount(null);
+    t.fail(err);
+    return;
+  }
   if (stop.signal.aborted) return;
   t.answer = answer.data;
   await sync(t, true);
@@ -118,7 +130,8 @@ async function settled(t, signal) {
 }
 
 // sync draws the table's groups as its counts say, keeping each group it already shows with its rows, and gives the
-// focus back to what held it. With first, it answers once the first groups' rows have shown.
+// focus back to what held it: a group's row is drawn again, so its toggle by the group's key. With first, it answers
+// once the first groups' rows have shown.
 async function sync(t, first = false) {
   const answer = t.answer;
   t.onCount(answer.count);
@@ -129,7 +142,9 @@ async function sync(t, first = false) {
   for (const [key, leaf] of t.leaves) if (!wanted.has(key)) leaf.stop.abort();
   t.leaves = wanted;
   t.root.replaceChildren(...blocks);
-  if (focused?.isConnected) focused.focus({ preventScroll: true });
+  const again = focused?.isConnected ? focused
+    : [...t.root.querySelectorAll(".table-group-toggle")].find((b) => b.dataset.key === focused?.dataset.key);
+  again?.focus({ preventScroll: true });
   for (const leaf of wanted.values()) {
     for (const { tr } of leaf.rows.values()) tr.hidden = !isOpen(t, leaf);
     observe(t, leaf);
@@ -284,7 +299,7 @@ function groupRow(t, key, level, property, g) {
   };
   return h("tr", { class: "table-group-row" + (level === 2 ? " table-group-row-level-2" : ""), onclick: toggle },
     h("td", { colspan: String(1 + shownColumns(t).length) },
-      h("button", { class: "table-group-toggle", type: "button", "aria-expanded": String(open), disabled: !g.count, onclick: (e) => { e.stopPropagation(); toggle(); } },
+      h("button", { class: "table-group-toggle", type: "button", "aria-expanded": String(open), disabled: !g.count, "data-key": key, onclick: (e) => { e.stopPropagation(); toggle(); } },
         icon(open ? "chevron-down" : "chevron-right"), groupLeading(property, g), h("span", { class: "table-group-label" }, groupWord(property, g)),
         h("span", { class: "table-group-count" }, String(g.count)))));
 }
