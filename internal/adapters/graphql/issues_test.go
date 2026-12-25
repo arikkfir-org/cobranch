@@ -112,6 +112,20 @@ func withBranchMove(viewer func(f *orgFixture) *auth.Authentication) func(f *org
 	}
 }
 
+func TestIssueDescriptionPreview(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "a Markdown draft, rendered as an issue's", viewer: maxim,
+			document: fixed(`{ organization(slug: "acme") { issueDescriptionPreview(description: "**Now**") { descriptionFormat descriptionHTML } } }`),
+			want:     []string{`"descriptionFormat":"MARKDOWN"`, `\u003cstrong\u003eNow`}},
+		{name: "an MDX draft, which the Console renders", viewer: maxim,
+			document: fixed(`{ organization(slug: "acme") { issueDescriptionPreview(description: "<Aside>Now</Aside>") { descriptionFormat descriptionHTML } } }`),
+			want:     []string{`"descriptionFormat":"MDX","descriptionHTML":null`}},
+		{name: "an outsider previews nothing", viewer: nia,
+			document: fixed(`{ organization(slug: "acme") { issueDescriptionPreview(description: "x") { descriptionFormat } } }`),
+			want:     []string{`"organization":null`}},
+	})
+}
+
 // withRelations is withIssues with ACME-1 blocking ACME-3, by Olivia.
 func withRelations(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
 	return withIssues(func(f *orgFixture) *auth.Authentication {

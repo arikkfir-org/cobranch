@@ -5,7 +5,7 @@ description: Issues follow their branches from the first push to delivery, and t
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2, 3, 4 and 5 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2, 3, 4 and 5 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653)), and so is the editor's preview ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
 Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
@@ -121,7 +121,7 @@ flowchart LR
 - **Drawn where Mermaid is drawn.** The renderer frame runs script, has no origin and reaches no network ([Mermaid diagrams](./mermaid-diagrams.mdx)). It turns the description into HTML. The page shows that HTML as it shows a Markdown description: sanitized, in a frame that runs no script. The page that holds the session runs none of the description.
 - **Links work as in a Markdown description.** `ACME-4` opens that issue, a relative path opens a page of the organization, and a path from `/` opens that path in the Console. A relative image shows nothing, as in Markdown.
 - **A mention is text.** `@name` links only in a Markdown description.
-- **The editor stays a text box for now.** Its help names the components. A preview that shows what the page will show is still to come ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)).
+- **The editor previews what it will save.** The editor stays a text box, and its help names the components. Beside it, Write and Preview switch between the text and the draft as the page will show it ([below](#previewing-a-draft)).
 - **In Figma:** Issue · MDX description, its Dark, Can't be shown, its Dark, and the Steps component, in the [design system](./design-system.mdx).
 
 **The same in the dark theme**
@@ -140,6 +140,39 @@ flowchart LR
 
 A description that fails to parse, or whose component gets a property that isn't data, shows a danger Banner: "This description can't be shown", with the line and the reason. Its source shows under it, as a code block. The same Banner shows when the renderer says nothing for 20 seconds, or when the HTML would be more than 5 MiB.
 
+#### Previewing a draft
+
+**The Edit dialog under Preview: the draft as the issue's page will show it once saved**
+
+[![The Edit dialog over an issue, its description under Preview, drawn as the issue's page draws it](./issue-management/edit-preview.webp)](./issue-management/edit-preview.webp)
+
+The Edit dialog and New issue have Write and Preview beside the Description label. Preview draws the draft the way the page draws a saved description. Nothing is saved until Save.
+
+```mermaid
+sequenceDiagram
+  participant P as Person
+  participant C as Console
+  participant A as REST API
+  participant R as Renderer frame
+  P->>C: Preview
+  C->>A: POST /issues/preview, the draft in the body
+  A-->>C: descriptionFormat, and descriptionHTML for Markdown
+  alt Markdown
+    C->>P: The HTML, in a frame that runs no script
+  else MDX
+    C->>R: The draft
+    R-->>C: HTML
+    C->>P: The HTML, in a frame that runs no script
+  end
+```
+
+- **The server renders a Markdown draft.** It renders it as it renders a saved description, so links and mentions come out the same. A Markdown renderer in the browser would differ in small ways, and the preview would then show something the page doesn't.
+- **The server says whether a draft is MDX.** It tells the two apart as it does for a saved description. The browser renders an MDX draft, as it renders a saved one.
+- **A preview saves nothing.** `POST /issues/preview` takes the draft in its body and answers 200. A draft can be 65,536 characters. An address that long breaks proxies, and would land in logs and traces.
+- **Each Preview asks again.** The Console shows only the answer to the latest ask. An empty draft shows "Nothing to preview yet.", and an MDX draft with a mistake shows the same danger Banner as a saved one.
+- **It takes `issues.write`,** as saving a description does. The MCP tool `preview_issue_description` does the same for an agent.
+- **In Figma:** Issue · Edit description and Issue · Edit description · Preview, each with its Dark, and New issue · Preview, in the [design system](./design-system.mdx). New issue's Description has Write and Preview too.
+
 #### The Console beside Figma
 
 **Light: Figma on the left, the Console on the right. The MDX description above the one that can't be shown**
@@ -149,6 +182,14 @@ A description that fails to parse, or whose component gets a property that isn't
 **Dark**
 
 [![The Figma screens beside the Console, dark](./issue-management/beside-figma-dark.webp)](./issue-management/beside-figma-dark.webp)
+
+**The editor, light: the Edit dialog under Write, then under Preview, then New issue under Preview**
+
+[![The Edit dialog under Write and under Preview, and New issue under Preview: the Figma screens beside the Console, light](./issue-management/editor.webp)](./issue-management/editor.webp)
+
+**The editor, dark**
+
+[![The Edit dialog under Write and under Preview: the Figma screens beside the Console, dark](./issue-management/editor-dark.webp)](./issue-management/editor-dark.webp)
 
 The sidebars and the facts differ because the local installation has other data.
 
@@ -501,6 +542,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 | Operation                             | REST                                                                 | MCP tool                                         |
 | ------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------ |
 | Read and change an issue              | `GET`, `PATCH /issues/{number}`: `status`, `estimate`                | `get_issue`, `update_issue`                      |
+| Preview a draft of a description      | `POST /issues/preview`: `description`. Saves nothing                 | `preview_issue_description`                      |
 | An issue's relations                  | `GET /issues/{number}/relations`                                     | `list_issue_relations`                           |
 | Add or remove a relation              | `PUT`, `DELETE /issues/{number}/relations/{kind}/{other}`            | `add_issue_relation`, `remove_issue_relation`    |
 | A branch's issues                     | `GET /repos/{repo}/branches/{branch}/issues`                         | `list_branch_issues`                             |
@@ -588,6 +630,7 @@ erDiagram
 | Merged is open, Delivered is closed                                      | Merged work can still fail to deliver                                                                           | Closing at merge. A failed delivery would hide in the closed list                            |
 | The description is MDX only through a fixed set of components            | Real MDX runs code. A description is written by anyone who can write issues                                     | Running MDX as written                                                                       |
 | The server decides whether a description is MDX, and the API says so     | Every client, the Console, an agent or a script, reads the description the same way                             | Each client guessing from the text                                                           |
+| A draft's preview is a `POST` that saves nothing                         | A draft can be 65,536 characters, too long for an address. An address lands in logs and traces too              | A `GET` with the draft in its address. A Markdown renderer in the browser                    |
 | The browser renders MDX from its parse tree                              | Parsing makes no code. The components are the Console's own                                                     | Compiling it, as an MDX page is. Compiling makes JavaScript, which would then have to run    |
 | The server answers views                                                 | Views stay fast as issues grow, and agents get the same answers                                                 | Loading every issue into the browser. Fast for a few hundred, and not beyond                 |
 | A filter is evaluated by one fixed query that takes the filter as data   | SQL stays in `.sql` files, generated. No query text is built in Go                                              | Building SQL from the filter in Go                                                           |

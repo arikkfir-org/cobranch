@@ -120,6 +120,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `redeliver_environment`, `pause_environment`, `resume_environment`, `start_delivery` | Delivers the head of an environment's branch, or the tag it was last given, again; pauses it; resumes it; starts a delivery that waits for a member |
 | `list_issues`, `get_issue` | An organization's issues, by status, assignee, repository, labels or text; one of them |
 | `create_issue`, `update_issue`, `delete_issue` | Files an issue; changes, moves or closes it; deletes one filed by mistake |
+| `preview_issue_description` | Shows a draft of an issue's description as the issue will show it, and saves nothing |
 | `list_issue_branches`, `list_issue_activity` | The branches linked to an issue, each with its verb, fixes or part-of; what happened to it |
 | `list_branch_issues`, `link_branch_issue`, `unlink_branch_issue` | The issues a branch fixes or is part of; links it to one by hand, or sets the link's verb; unlinks it from one |
 | `list_issue_relations`, `add_issue_relation`, `remove_issue_relation` | An issue's relations to other issues; relates it to another; removes a relation |

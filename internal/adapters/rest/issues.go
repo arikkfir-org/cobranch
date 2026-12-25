@@ -22,6 +22,7 @@ type Issues interface {
 	List(ctx context.Context, v issues.Viewer, orgID uuid.UUID, f issues.Filter) (issues.Page, error)
 	FollowList(ctx context.Context, v issues.Viewer, orgID uuid.UUID, f issues.Filter) (<-chan issues.Page, error)
 	Create(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.Input) (issues.Issue, error)
+	Preview(ctx context.Context, v issues.Viewer, orgID uuid.UUID, orgSlug, description string) (issues.Preview, error)
 	Get(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (issues.Issue, error)
 	FollowIssue(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan issues.Issue, error)
 	Update(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, p issues.Patch) (issues.Issue, error)
@@ -281,6 +282,28 @@ func (a api) CreateIssue(ctx context.Context, req CreateIssueRequestObject) (Cre
 	}
 	location := BaseURL + "/orgs/" + url.PathEscape(org.Slug) + "/issues/" + strconv.Itoa(createdIssue.Number)
 	return CreateIssue201JSONResponse{Body: issueOf(createdIssue), Headers: CreateIssue201ResponseHeaders{ETag: issueTag(createdIssue), Location: location}}, nil
+}
+
+// PreviewIssueDescription answers a draft of an issue's description as an issue shows it once saved, and keeps
+// nothing.
+func (a api) PreviewIssueDescription(ctx context.Context, req PreviewIssueDescriptionRequestObject) (PreviewIssueDescriptionResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	org, err := a.org(ctx, v, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := a.issues.Preview(ctx, v, org.ID, org.Slug, req.Body.Description)
+	if err != nil {
+		return nil, failIssue(err)
+	}
+	out := IssueDescriptionPreview{DescriptionFormat: IssueDescriptionFormat(preview.Format)}
+	if preview.HTML != "" {
+		out.DescriptionHTML = &preview.HTML
+	}
+	return PreviewIssueDescription200JSONResponse(out), nil
 }
 
 // GetIssue answers one of the organization's issues, or 304 while the caller holds it, after waiting for it to change

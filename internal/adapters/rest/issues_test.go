@@ -131,6 +131,46 @@ func TestListIssuesAPI(t *testing.T) {
 	})
 }
 
+func TestPreviewIssueDescriptionAPI(t *testing.T) {
+	t.Parallel()
+	path := fixed("/v1/orgs/acme/issues/preview")
+	asGuest := func(f *orgFixture) *auth.Authentication {
+		f.store.AddMember(f.acme.ID, f.nia.User.ID, auth.RoleGuest)
+		return &f.nia
+	}
+	runOrgCases(t, []orgCase{
+		{name: "Markdown, rendered as an issue's, kept nowhere", viewer: maxim, method: http.MethodPost, path: path,
+			body: `{"description":"**Now**, before [the next](ACME-4)"}`, wantStatus: 200, check: func(t *testing.T, f *orgFixture, body []byte) {
+				p := decode[IssueDescriptionPreview](t, body)
+				if p.DescriptionFormat != "markdown" || p.DescriptionHTML == nil || !strings.Contains(*p.DescriptionHTML, "<strong>Now</strong>") ||
+					!strings.Contains(*p.DescriptionHTML, `href="/acme/issues/ACME-4"`) {
+					t.Errorf("preview = %s", body)
+				}
+				if page, err := f.issues.List(t.Context(), f.olivia.User, f.acme.ID, issues.Filter{}); err != nil || len(page.Issues) != 0 {
+					t.Errorf("List() = %d issues, %v; want none", len(page.Issues), err)
+				}
+			}},
+		{name: "MDX, which the Console renders", viewer: maxim, method: http.MethodPost, path: path,
+			body: `{"description":"<Aside>**Now**</Aside>"}`, wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if p := decode[IssueDescriptionPreview](t, body); p.DescriptionFormat != "mdx" || p.DescriptionHTML != nil {
+					t.Errorf("preview = %s, want MDX with no HTML", body)
+				}
+			}},
+		{name: "empty", viewer: maxim, method: http.MethodPost, path: path, body: `{"description":""}`, wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if p := decode[IssueDescriptionPreview](t, body); p.DescriptionFormat != "markdown" || p.DescriptionHTML != nil {
+					t.Errorf("preview = %s, want Markdown with no HTML", body)
+				}
+			}},
+		{name: "too long", viewer: maxim, method: http.MethodPost, path: path,
+			body: `{"description":"` + strings.Repeat("x", issues.MaxDescription+1) + `"}`, wantStatus: 400, wantCode: "description.invalid"},
+		{name: "a guest, who saves no description", viewer: asGuest, method: http.MethodPost, path: path, body: `{"description":"x"}`,
+			wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "an outsider learns nothing", viewer: nia, method: http.MethodPost, path: path, body: `{"description":"x"}`,
+			wantStatus: 404, wantCode: "organization.not_found"},
+	})
+}
+
 func TestGetIssueAPI(t *testing.T) {
 	t.Parallel()
 	runOrgCases(t, []orgCase{

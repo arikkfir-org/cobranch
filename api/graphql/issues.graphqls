@@ -9,6 +9,8 @@ extend type Organization {
   issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage! @visitor
   "One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
   issue(number: Int!): Issue @visitor
+  "A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write at the organization, as saving a description does."
+  issueDescriptionPreview(description: String!): IssueDescriptionPreview!
   "The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization."
   labels: [Label!]!
 }
@@ -135,6 +137,13 @@ enum IssueEstimate {
 enum IssueDescriptionFormat {
   MARKDOWN
   MDX
+}
+
+"A draft of an issue's description as an issue shows it once saved."
+type IssueDescriptionPreview {
+  descriptionFormat: IssueDescriptionFormat!
+  "A Markdown draft rendered, as the Console shows it; null for an empty draft and for an MDX one, which the Console renders in the browser."
+  descriptionHTML: String
 }
 
 "How urgent an issue is."

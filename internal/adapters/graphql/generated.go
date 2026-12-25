@@ -848,6 +848,11 @@ type ComplexityRoot struct {
 		OpenCount   func(childComplexity int) int
 	}
 
+	IssueDescriptionPreview struct {
+		DescriptionFormat func(childComplexity int) int
+		DescriptionHTML   func(childComplexity int) int
+	}
+
 	IssueEvent struct {
 		Actor        func(childComplexity int) int
 		App          func(childComplexity int) int
@@ -1352,6 +1357,7 @@ type ComplexityRoot struct {
 		ID                      func(childComplexity int) int
 		Invitations             func(childComplexity int) int
 		Issue                   func(childComplexity int, number int) int
+		IssueDescriptionPreview func(childComplexity int, description string) int
 		IssueKey                func(childComplexity int) int
 		Issues                  func(childComplexity int, filter *IssueFilter, first int, after *string) int
 		JoinRequests            func(childComplexity int) int
@@ -2323,6 +2329,7 @@ type OrganizationResolver interface {
 
 	Issues(ctx context.Context, obj *Organization, filter *IssueFilter, first int, after *string) (*IssuePage, error)
 	Issue(ctx context.Context, obj *Organization, number int) (*Issue, error)
+	IssueDescriptionPreview(ctx context.Context, obj *Organization, description string) (*IssueDescriptionPreview, error)
 	Labels(ctx context.Context, obj *Organization) ([]*Label, error)
 	PublicationChecks(ctx context.Context, obj *Organization, first int, after *string) (*PublicationCheckPage, error)
 	PublicationCheck(ctx context.Context, obj *Organization, id string) (*PublicationCheck, error)
@@ -5891,6 +5898,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IssueCounts.OpenCount(childComplexity), true
 
+	case "IssueDescriptionPreview.descriptionFormat":
+		if e.ComplexityRoot.IssueDescriptionPreview.DescriptionFormat == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueDescriptionPreview.DescriptionFormat(childComplexity), true
+	case "IssueDescriptionPreview.descriptionHTML":
+		if e.ComplexityRoot.IssueDescriptionPreview.DescriptionHTML == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueDescriptionPreview.DescriptionHTML(childComplexity), true
+
 	case "IssueEvent.actor":
 		if e.ComplexityRoot.IssueEvent.Actor == nil {
 			break
@@ -8870,6 +8890,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Organization.Issue(childComplexity, args["number"].(int)), true
+	case "Organization.issueDescriptionPreview":
+		if e.ComplexityRoot.Organization.IssueDescriptionPreview == nil {
+			break
+		}
+
+		args, err := ec.field_Organization_issueDescriptionPreview_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Organization.IssueDescriptionPreview(childComplexity, args["description"].(string)), true
 	case "Organization.issueKey":
 		if e.ComplexityRoot.Organization.IssueKey == nil {
 			break
@@ -15336,6 +15367,8 @@ extend type Organization {
   issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage! @visitor
   "One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
   issue(number: Int!): Issue @visitor
+  "A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write at the organization, as saving a description does."
+  issueDescriptionPreview(description: String!): IssueDescriptionPreview!
   "The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization."
   labels: [Label!]!
 }
@@ -15462,6 +15495,13 @@ enum IssueEstimate {
 enum IssueDescriptionFormat {
   MARKDOWN
   MDX
+}
+
+"A draft of an issue's description as an issue shows it once saved."
+type IssueDescriptionPreview {
+  descriptionFormat: IssueDescriptionFormat!
+  "A Markdown draft rendered, as the Console shows it; null for an empty draft and for an MDX one, which the Console renders in the browser."
+  descriptionHTML: String
 }
 
 "How urgent an issue is."
@@ -19386,6 +19426,16 @@ func (ec *executionContext) childFields_IssueCounts(ctx context.Context, field g
 	return nil, fmt.Errorf("no field named %q was found under type IssueCounts", field.Name)
 }
 
+func (ec *executionContext) childFields_IssueDescriptionPreview(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "descriptionFormat":
+		return ec.fieldContext_IssueDescriptionPreview_descriptionFormat(ctx, field)
+	case "descriptionHTML":
+		return ec.fieldContext_IssueDescriptionPreview_descriptionHTML(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IssueDescriptionPreview", field.Name)
+}
+
 func (ec *executionContext) childFields_IssueEvent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -20166,6 +20216,8 @@ func (ec *executionContext) childFields_Organization(ctx context.Context, field 
 		return ec.fieldContext_Organization_issues(ctx, field)
 	case "issue":
 		return ec.fieldContext_Organization_issue(ctx, field)
+	case "issueDescriptionPreview":
+		return ec.fieldContext_Organization_issueDescriptionPreview(ctx, field)
 	case "labels":
 		return ec.fieldContext_Organization_labels(ctx, field)
 	case "publicationChecks":
@@ -25889,6 +25941,20 @@ func (ec *executionContext) field_Organization_conversation_args(ctx context.Con
 		return nil, err
 	}
 	args["after"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Organization_issueDescriptionPreview_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "description",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["description"] = arg0
 	return args, nil
 }
 
@@ -41237,6 +41303,52 @@ func (ec *executionContext) fieldContext_IssueCounts_closedCount(_ context.Conte
 	return graphql.NewScalarFieldContext("IssueCounts", field, false, false, "Int")
 }
 
+func (ec *executionContext) _IssueDescriptionPreview_descriptionFormat(ctx context.Context, field graphql.CollectedField, obj *IssueDescriptionPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueDescriptionPreview_descriptionFormat(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DescriptionFormat, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueDescriptionFormat) graphql.Marshaler {
+			return ec.marshalNIssueDescriptionFormat2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueDescriptionFormat(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueDescriptionPreview_descriptionFormat(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueDescriptionPreview", field, false, false, "IssueDescriptionFormat")
+}
+
+func (ec *executionContext) _IssueDescriptionPreview_descriptionHTML(ctx context.Context, field graphql.CollectedField, obj *IssueDescriptionPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueDescriptionPreview_descriptionHTML(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DescriptionHTML, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueDescriptionPreview_descriptionHTML(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueDescriptionPreview", field, false, false, "String")
+}
+
 func (ec *executionContext) _IssueEvent_id(ctx context.Context, field graphql.CollectedField, obj *IssueEvent) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -53578,6 +53690,50 @@ func (ec *executionContext) fieldContext_Organization_issue(ctx context.Context,
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Organization_issue_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Organization_issueDescriptionPreview(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Organization_issueDescriptionPreview(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Organization().IssueDescriptionPreview(ctx, obj, fc.Args["description"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssueDescriptionPreview) graphql.Marshaler {
+			return ec.marshalNIssueDescriptionPreview2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueDescriptionPreview(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Organization_issueDescriptionPreview(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Organization",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueDescriptionPreview(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Organization_issueDescriptionPreview_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -77143,6 +77299,44 @@ func (ec *executionContext) _IssueCounts(ctx context.Context, sel ast.SelectionS
 	return out
 }
 
+var issueDescriptionPreviewImplementors = []string{"IssueDescriptionPreview"}
+
+func (ec *executionContext) _IssueDescriptionPreview(ctx context.Context, sel ast.SelectionSet, obj *IssueDescriptionPreview) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, issueDescriptionPreviewImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IssueDescriptionPreview")
+		case "descriptionFormat":
+			out.Values[i] = ec._IssueDescriptionPreview_descriptionFormat(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "descriptionHTML":
+			out.Values[i] = ec._IssueDescriptionPreview_descriptionHTML(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var issueEventImplementors = []string{"IssueEvent"}
 
 func (ec *executionContext) _IssueEvent(ctx context.Context, sel ast.SelectionSet, obj *IssueEvent) graphql.Marshaler {
@@ -80587,6 +80781,12 @@ func (ec *executionContext) _Organization(ctx context.Context, sel ast.Selection
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Organization_issue(ctx, field, obj)
+				})
+		case "issueDescriptionPreview":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Organization_issueDescriptionPreview(ctx, field, obj)
 				})
 		case "labels":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -87344,6 +87544,14 @@ func (ec *executionContext) unmarshalNIssueDescriptionFormat2cobranchᚗdevᚋin
 
 func (ec *executionContext) marshalNIssueDescriptionFormat2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueDescriptionFormat(ctx context.Context, sel ast.SelectionSet, v IssueDescriptionFormat) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNIssueDescriptionPreview2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueDescriptionPreview(ctx context.Context, sel ast.SelectionSet, v *IssueDescriptionPreview) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "IssueDescriptionPreview!")
+		return graphql.Null
+	}
+	return ec._IssueDescriptionPreview(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNIssueEstimate2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEstimate(ctx context.Context, v any) (IssueEstimate, error) {

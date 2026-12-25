@@ -358,19 +358,29 @@ func (s *Service) find(ctx context.Context, v Viewer, orgID uuid.UUID, number in
 	return shown(marked(issue, r), readable), nil
 }
 
-// rendered is issue with its description rendered, its relative links pointing at the organization's Console pages
-// beside the issue's; as text alone without a renderer, and for an MDX description, which the Console renders.
+// rendered is issue with its description rendered as descriptionHTML renders it.
 func (s *Service) rendered(ctx context.Context, issue Issue) (Issue, error) {
-	if s.markdown == nil || issue.Description == "" || issue.DescriptionFormat() == FormatMDX {
-		return issue, nil
-	}
-	html, err := s.markdown.Render(ctx, []byte(issue.Description), code.Document{Org: issue.OrgSlug, Path: "issues/" + issue.Identifier(),
-		MentionOrgID: issue.OrgID})
+	html, err := s.descriptionHTML(ctx, issue.OrgID, issue.OrgSlug, "issues/"+issue.Identifier(), issue.Description)
 	if err != nil {
-		return Issue{}, fmt.Errorf("rendering the description of %s: %w", issue.Identifier(), err)
+		return Issue{}, err
 	}
 	issue.DescriptionHTML = html
 	return issue, nil
+}
+
+// descriptionHTML is description, the description of an issue of the organization of orgID, rendered for the issue's
+// Console page at pagePath under the organization's, whose slug is orgSlug: its relative links point at the
+// organization's pages beside that one, and its @usernames mention the organization's people and agents. It is empty
+// without a renderer, for an empty description, and for an MDX one, which the Console renders.
+func (s *Service) descriptionHTML(ctx context.Context, orgID uuid.UUID, orgSlug, pagePath, description string) (string, error) {
+	if s.markdown == nil || description == "" || FormatOf(description) == FormatMDX {
+		return "", nil
+	}
+	html, err := s.markdown.Render(ctx, []byte(description), code.Document{Org: orgSlug, Path: pagePath, MentionOrgID: orgID})
+	if err != nil {
+		return "", fmt.Errorf("rendering the description of %s: %w", pagePath, err)
+	}
+	return html, nil
 }
 
 // Create creates an issue in the organization, numbered after its last, created by v; it takes issues.write, and

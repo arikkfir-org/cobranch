@@ -5089,6 +5089,39 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/preview:
+    post:
+      operationId: previewIssueDescription
+      summary: >-
+        Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written
+        in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX
+        draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an
+        address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueDescriptionDraft"
+      responses:
+        "200":
+          description: The draft as an issue shows it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueDescriptionPreview"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/issues/{number}:
     get:
       operationId: getIssue
@@ -14296,6 +14329,24 @@ components:
       type: string
       description: What an issue's description is written in. Nobody picks it. It is mdx when a tag outside code names one of Cobranch's components (Aside, Badge, Card, CardGrid, Steps, Tabs, TabItem, Flow or Sequence), and markdown otherwise.
       enum: [markdown, mdx]
+    IssueDescriptionDraft:
+      type: object
+      description: A draft of an issue's description, to preview.
+      required: [description]
+      properties:
+        description:
+          type: string
+          description: Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
+    IssueDescriptionPreview:
+      type: object
+      description: A draft of an issue's description as an issue shows it once saved.
+      required: [descriptionFormat]
+      properties:
+        descriptionFormat:
+          $ref: "#/components/schemas/IssueDescriptionFormat"
+        descriptionHTML:
+          type: string
+          description: A Markdown draft rendered, as the Console shows it; absent for an empty draft and for an MDX one, which the Console renders in the browser.
     Issue:
       type: object
       description: A piece of the organization's work, named by its organization's issue key and its number.

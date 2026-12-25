@@ -149,7 +149,7 @@ async function showNewIssue(org, main, can) {
   h("div", { class: "card-body" },
     field("Repository", selectBox(repository), "Optional. With a repository, its branch opens there; without one, the issue is the organization's."),
     field("Subject line", title, subjectHelp),
-    field("Description", markCode(mentionMenu(description)), descriptionHelp + " Evidence and \"Done when\" help an agent act on it."),
+    descriptionField(org, description, "new", descriptionHelp + " Evidence and \"Done when\" help an agent act on it."),
     field("Assignee", selectBox(assignee), assign ? "Nobody yet, a member, or an agent, which starts on it." : "Nobody yet, or a member."),
     field("Labels", labelsInput, can("issues.manage") ? "Comma-separated; new ones are created." : "Comma-separated, of the organization's labels.")),
   h("footer", { class: "card-footer" }, h("a", { class: "btn", href: base + org.slug + "/issues", "data-nav": "" }, "Cancel"), create)));
@@ -210,15 +210,43 @@ async function showIssue(org, main, can, identifier, notice) {
     .then(() => refresh()).catch((err) => (err.status === 412 ? refresh("Someone changed it meanwhile: here it is as they left it. Make your change again.") : error.fail(err)));
   const page = { org, issue, can, choices, save, fail: error.fail, path, tag, refresh };
   main.replaceChildren(notice ? banner("warning", null, notice) : "", error.el, h("div", { class: "issue-columns" },
-    h("div", { class: "issue-main" }, issueHeader(page), issue.descriptionFormat === "mdx" ? mdxDescription(org, issue)
-      : issue.descriptionHTML ? renderedFrame(issue.descriptionHTML)
-        : h("p", { class: "page-header-description" }, write ? "No description yet. Edit adds one." : "No description."),
+    h("div", { class: "issue-main" }, issueHeader(page), descriptionView(org, issue, write ? "No description yet. Edit adds one." : "No description."),
     relationsCard(page, relations), branchesCard(org, issue, branches), issueActivity(issue, events)),
     h("aside", { class: "issue-side" }, h("section", { class: "card" }, h("div", { class: "facts" }, issueFacts(page))),
       write && can("agents.assign") && choices.agents.some((a) => worksIn(a, issue.repository?.id)) ? assignToAgent(page) : null)));
   const still = () => error.el.isConnected;
   followLists([[path, answer.tag], [path + "/activity", activity.tag], [path + "/relations", related.tag], [path + "/branches", linkedBranches.tag]], still,
     () => drawAgain(() => showIssue(org, main, can, issue.identifier), still), { gone: true });
+}
+
+// descriptionView is an issue's description as its page shows it: MDX rendered in the browser, Markdown as the API
+// rendered it, or what nothing says when it has none.
+const descriptionView = (org, issue, nothing) => issue.descriptionFormat === "mdx" ? mdxDescription(org, issue)
+  : issue.descriptionHTML ? renderedFrame(issue.descriptionHTML) : h("p", { class: "page-header-description" }, nothing);
+
+// descriptionField is the Description field of an issue's editor: its label beside Write and Preview, then the text
+// box, or under Preview the draft as the issue's page will show it once saved, then help. The issue is identifier,
+// "new" for one not yet filed. Each Preview asks the API to render the draft, and shows the latest answer only.
+function descriptionField(org, description, identifier, help) {
+  const box = markCode(mentionMenu(description));
+  const preview = h("div", { class: "issue-description", hidden: true });
+  let asked = 0;
+  const view = (word, previewing) => h("button", { type: "button", "aria-pressed": String(!previewing), onclick: (e) => {
+    e.currentTarget.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
+    box.hidden = previewing;
+    preview.hidden = !previewing;
+    if (!previewing) return description.focus();
+    const draft = description.value, mine = ++asked;
+    preview.replaceChildren(h("p", { class: "muted" }, "Rendering…"));
+    api("POST", "/orgs/" + org.slug + "/issues/preview", { description: draft })
+      .then((rendered) => descriptionView(org, { ...rendered, description: draft, identifier }, "Nothing to preview yet."))
+      .catch((err) => banner("danger", "This draft can't be previewed", err.message))
+      .then((shown) => { if (mine === asked) preview.replaceChildren(shown); });
+  } }, word);
+  description.setAttribute("aria-label", "Description");
+  return h("div", { class: "field" }, h("div", { class: "issue-description-label" }, h("span", { class: "field-label" }, "Description"),
+    h("div", { class: "segmented issue-description-views", role: "group", "aria-label": "View" }, view("Write", false), view("Preview", true))),
+  box, preview, h("span", { class: "field-help" }, help));
 }
 
 // mdxDescription is an issue's MDX description, which the browser renders (lib/mdx.js renderDescription): Rendering…
@@ -253,7 +281,7 @@ export function issueHeader({ org, issue, can, save, fail, path, tag }) {
     const title = input({ name: "title", required: true, maxlength: 200, value: issue.title });
     const description = textarea({ name: "description", rows: 10, maxlength: 65536 });
     description.value = issue.description;
-    openDialog({ title: "Edit " + issue.identifier, action: "Save", body: [field("Subject line", title, subjectHelp), field("Description", markCode(mentionMenu(description)), descriptionHelp)],
+    openDialog({ title: "Edit " + issue.identifier, action: "Save", body: [field("Subject line", title, subjectHelp), descriptionField(org, description, issue.identifier, descriptionHelp)],
       submit: () => save({ title: title.value, description: description.value }) });
   };
   return h("header", { class: "issue-header" },
