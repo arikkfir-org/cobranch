@@ -3,6 +3,7 @@ package issues_test
 import (
 	"context"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
@@ -85,6 +86,7 @@ func TestList(t *testing.T) {
 		{"kept to a repository I don't read", f.max, issues.ListRequest{RepositoryID: &secret}, []int{}, nil},
 		{"by identifier", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, "acme-4")), []int{4}, nil},
 		{"by text", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, "THR")), []int{3}, nil},
+		{"by text between spaces", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, " thr ")), []int{3}, nil},
 		{"closed", f.max, withFilter(condition(issues.PropertyClosed, issues.OperatorIsSet)), []int{4}, nil},
 		{"created before now", f.max, withFilter(condition(issues.PropertyCreated, issues.OperatorBefore, now.Add(1).Format("2006-01-02T15:04:05.999999999Z07:00"))),
 			[]int{4, 3, 2, 1}, nil},
@@ -130,6 +132,45 @@ func TestListByRelations(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			page, err := f.service.List(ctx, tc.viewer, f.acme.ID, tc.req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := numbersOf(page.Issues); !slices.Equal(got, tc.want) {
+				t.Errorf("List = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestListByBranches filters by the branches linked to ACME-1, which has a live one, ACME-2, whose branch is of secret,
+// which Max doesn't read, ACME-3, whose branch a person unlinked, and ACME-4, whose branch is archived.
+func TestListByBranches(t *testing.T) {
+	f, _, _ := listFixture(t)
+	ctx := context.Background()
+	branches := make([]issues.Branch, 4)
+	for n, repoID := range []uuid.UUID{f.website.ID, f.secret.ID, f.website.ID, f.website.ID} {
+		branches[n] = f.store.AddBranch(repoID, "work-"+strconv.Itoa(n+1))
+		if _, err := f.store.Link(ctx, f.olivia.ID, branches[n], f.store.Issues[n].ID, issues.VerbPartOf); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.store.Unlink(ctx, f.olivia.ID, branches[2], f.store.Issues[2].ID); err != nil {
+		t.Fatal(err)
+	}
+	f.store.Archived[branches[3].ID] = f.store.Live[branches[3].ID]
+	delete(f.store.Live, branches[3].ID)
+	for _, tc := range []struct {
+		name string
+		req  issues.ListRequest
+		want []int
+	}{
+		{"with a branch", withFilter(condition(issues.PropertyBranches, issues.OperatorIsSet)), []int{4, 1}},
+		{"without one, or with one I don't read", withFilter(condition(issues.PropertyBranches, issues.OperatorIsNotSet)), []int{3, 2}},
+		{"with either of two", withFilter(condition(issues.PropertyBranches, issues.OperatorAnyOf, branches[0].ID.String(), branches[3].ID.String())), []int{4, 1}},
+		{"naming one I don't read", withFilter(condition(issues.PropertyBranches, issues.OperatorIs, branches[1].ID.String())), []int{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page, err := f.service.List(ctx, f.max, f.acme.ID, tc.req)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -238,6 +279,24 @@ func TestGroups(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestGroupsOfARenamedLabel checks that a group names its label as it is now, and comes in the order of that name.
+func TestGroupsOfARenamedLabel(t *testing.T) {
+	f, ui, bug := listFixture(t)
+	ctx := context.Background()
+	name := "accessibility"
+	if _, err := f.service.UpdateLabel(ctx, f.olivia, f.acme.ID, ui.ID, issues.LabelPatch{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	groups, err := f.service.Groups(ctx, f.max, f.acme.ID, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyLabels}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []groupCount{{ui.ID.String(), 2}, {bug.ID.String(), 1}, {issues.ValueNone, 2}}
+	if got := countsOf(groups.Groups); !slices.Equal(got, want) || groups.Groups[0].Label.Name != name {
+		t.Errorf("Groups = %+v, want %+v, the first named %s", groups.Groups, want, name)
 	}
 }
 

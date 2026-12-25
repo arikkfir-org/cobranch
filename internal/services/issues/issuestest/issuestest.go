@@ -219,11 +219,11 @@ func (s *Store) listRows(orgID uuid.UUID, q issues.Query) []listRow {
 		if i.OrgID != orgID || !s.matches(i, q) {
 			continue
 		}
-		for _, in := range s.groupsOf(i, q) {
+		listed := s.filled(i)
+		for _, in := range s.groupsOf(listed, q) {
 			if !slices.Equal(in.values[:len(q.Group)], q.Group) {
 				continue
 			}
-			listed := s.filled(i)
 			if len(q.GroupBy) > 0 {
 				listed.Group = in.values
 			}
@@ -256,6 +256,7 @@ func (s *Store) Groups(_ context.Context, orgID uuid.UUID, q issues.Query) (issu
 			continue
 		}
 		out.Count++
+		i = s.filled(i)
 		counted := map[string]bool{}
 		for _, in := range s.groupsOf(i, q) {
 			if len(in.values) == 0 {
@@ -469,7 +470,7 @@ func (s *Store) meets(i issues.Issue, c issues.Condition, q issues.Query) bool {
 	case issues.OperatorIsNotSet:
 		return len(held) == 0
 	case issues.OperatorContains:
-		text := strings.ToLower(c.Values[0])
+		text := strings.ToLower(strings.TrimSpace(c.Values[0]))
 		n, _ := issues.ParseIdentifier(c.Values[0])
 		return strings.Contains(strings.ToLower(i.Title), text) || strings.Contains(strings.ToLower(i.Description), text) || i.Number == n
 	}
@@ -516,12 +517,27 @@ func (s *Store) values(i issues.Issue, p issues.Property, q issues.Query) []stri
 			out = append(out, l.ID.String())
 		}
 		return out
+	case issues.PropertyBranches:
+		return s.linked(i.ID, q.ReadableIDs)
 	case issues.PropertyRelations:
 		return s.relatives(i.ID, q.RepositoryIDs)
 	case issues.PropertyClosed:
 		return one("closed", i.ClosedAt != nil)
 	}
 	return nil
+}
+
+// linked lists the IDs of the branches linked to the issue of id, live or archived, of the repositories in repoIDs.
+func (s *Store) linked(id uuid.UUID, repoIDs []uuid.UUID) []string {
+	var out []string
+	for _, branches := range []map[uuid.UUID]issues.Branch{s.Live, s.Archived} {
+		for _, b := range branches {
+			if l, ok := linkOf(b, id); ok && !l.Unlinked && slices.Contains(repoIDs, b.Repository.ID) {
+				out = append(out, b.ID.String())
+			}
+		}
+	}
+	return out
 }
 
 // relatives lists the IDs of the issues that relate to the issue of id, of the repositories in repoIDs, or of any when

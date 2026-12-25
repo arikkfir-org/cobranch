@@ -544,11 +544,16 @@ func TestIssueStoreListByBranches(t *testing.T) {
 			}
 		})
 	}
+	q := issues.Query{Filter: issues.Filter{Match: issues.MatchAll, Conditions: []issues.Condition{{Property: issues.PropertyBranches, Operator: issues.OperatorIsSet}}},
+		ReadableIDs: readable, Limit: 10}
+	exec(ctx, t, f.pool, "UPDATE branches SET archived_at = now(), archive_cause = 'request' WHERE id = $1", branch.ID)
+	if list, _, err := f.is.List(ctx, f.acme.ID, q); err != nil || len(list) != 1 {
+		t.Errorf("List after archiving the branch = %d issues, %v; want ACME-1, whose branch still counts", len(list), err)
+	}
+	exec(ctx, t, f.pool, "UPDATE branches SET archived_at = NULL, archive_cause = NULL WHERE id = $1", branch.ID)
 	if err := f.is.Unlink(ctx, f.olivia, branch, f.first.ID); err != nil {
 		t.Fatal(err)
 	}
-	q := issues.Query{Filter: issues.Filter{Match: issues.MatchAll, Conditions: []issues.Condition{{Property: issues.PropertyBranches, Operator: issues.OperatorIsSet}}},
-		ReadableIDs: readable, Limit: 10}
 	if list, _, err := f.is.List(ctx, f.acme.ID, q); err != nil || len(list) != 0 {
 		t.Errorf("List after unlinking by hand = %d issues, %v; want none with a branch", len(list), err)
 	}
