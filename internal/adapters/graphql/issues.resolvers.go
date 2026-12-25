@@ -248,24 +248,48 @@ func (r *mutationResolver) RemoveIssueRelation(ctx context.Context, organization
 }
 
 // Issues is the resolver for the issues field.
-func (r *organizationResolver) Issues(ctx context.Context, obj *Organization, filter *IssueFilter, first int, after *string) (*IssuePage, error) {
+func (r *organizationResolver) Issues(ctx context.Context, obj *Organization, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, first int, after *string) (*IssuePage, error) {
 	v, orgID, err := issueOrg(ctx, obj.ID)
 	if err != nil {
 		return nil, err
 	}
-	f, err := issueFilter(ctx, filter, first, after)
+	if first == 0 {
+		return nil, refuse(ctx, badUserInput, "limit.invalid", "a page holds 1 to 100 issues")
+	}
+	req, err := listRequest(ctx, filter, groupBy, sort, group, repositoryID)
 	if err != nil {
 		return nil, err
 	}
-	page, err := r.IssueService.List(ctx, v, orgID, f)
+	req.Limit = first
+	if after != nil {
+		req.Cursor = *after
+	}
+	page, err := r.IssueService.List(ctx, v, orgID, req)
 	if err != nil {
 		return nil, issueFail(ctx, err, "listing the issues")
 	}
-	out := &IssuePage{Issues: mapAll(page.Issues, issueOf), Counts: &IssueCounts{OpenCount: page.OpenCount, ClosedCount: page.ClosedCount}}
+	out := &IssuePage{Issues: mapAll(page.Issues, issueOf)}
 	if page.Next != "" {
 		out.NextCursor = &page.Next
 	}
 	return out, nil
+}
+
+// IssueGroups is the resolver for the issueGroups field.
+func (r *organizationResolver) IssueGroups(ctx context.Context, obj *Organization, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string) (*IssueGroups, error) {
+	v, orgID, err := issueOrg(ctx, obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	req, err := listRequest(ctx, filter, groupBy, nil, nil, repositoryID)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := r.IssueService.Groups(ctx, v, orgID, req)
+	if err != nil {
+		return nil, issueFail(ctx, err, "counting the issues")
+	}
+	return &IssueGroups{GroupBy: groupByNames(groups.GroupBy), Count: groups.Count, Groups: mapAll(groups.Groups, issueGroupOf)}, nil
 }
 
 // Issue is the resolver for the issue field.

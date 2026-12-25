@@ -1,0 +1,239 @@
+package issues_test
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/issues"
+	"cobranch.dev/internal/services/orgs"
+)
+
+// openIssues asks for every open issue.
+func openIssues() issues.ListRequest {
+	values := make([]string, 0, len(issues.OpenStatuses))
+	for _, s := range issues.OpenStatuses {
+		values = append(values, string(s))
+	}
+	return withFilter(issues.Condition{Property: issues.PropertyStatus, Operator: issues.OperatorAnyOf, Values: values})
+}
+
+// withFilter asks for the issues that meet every one of conditions.
+func withFilter(conditions ...issues.Condition) issues.ListRequest {
+	return issues.ListRequest{Filter: &issues.Filter{Conditions: conditions}}
+}
+
+// listFixture is newFixture with four of Acme's issues: ACME-1 in Backlog, assigned to Max, urgent and labelled ui;
+// ACME-2 in Todo, assigned to Olivia and labelled ui and bug; ACME-3 Merged, about website; and ACME-4 Canceled,
+// about secret, which Max doesn't read.
+func listFixture(t *testing.T) (f *fixture, ui, bug issues.Label) {
+	t.Helper()
+	f = newFixture(t)
+	ui, bug = f.label(t, "ui", issues.ColorBlue), f.label(t, "bug", issues.ColorRed)
+	f.create(t, f.max, issues.Input{Title: "One", AssigneeID: f.max.ID, Priority: issues.PriorityUrgent, LabelIDs: []uuid.UUID{ui.ID}})
+	f.create(t, f.max, issues.Input{Title: "Two", Status: issues.StatusTodo, AssigneeID: f.olivia.ID, LabelIDs: []uuid.UUID{ui.ID, bug.ID}})
+	f.create(t, f.max, issues.Input{Title: "Three", Status: issues.StatusMerged, RepositoryID: f.website.ID})
+	f.create(t, f.olivia, issues.Input{Title: "Four", Status: issues.StatusCanceled, RepositoryID: f.secret.ID})
+	return f, ui, bug
+}
+
+func numbersOf(list []issues.Issue) []int {
+	numbers := []int{}
+	for _, i := range list {
+		numbers = append(numbers, i.Number)
+	}
+	return numbers
+}
+
+// condition is a filter's condition on p, with values.
+func condition(p issues.Property, o issues.Operator, values ...string) issues.Condition {
+	return issues.Condition{Property: p, Operator: o, Values: values}
+}
+
+func TestList(t *testing.T) {
+	f, ui, bug := listFixture(t)
+	ctx := context.Background()
+	secret := f.secret.ID
+	for _, tc := range []struct {
+		name   string
+		viewer issues.Viewer
+		req    issues.ListRequest
+		want   []int
+		err    error
+	}{
+		{"no filter lists every issue", f.max, issues.ListRequest{}, []int{4, 3, 2, 1}, nil},
+		{"the open ones", f.max, openIssues(), []int{3, 2, 1}, nil},
+		{"assigned to me", f.max, withFilter(condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe)), []int{1}, nil},
+		{"the same, as someone else", f.olivia, withFilter(condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe)), []int{2}, nil},
+		{"any of two conditions", f.max, issues.ListRequest{Filter: &issues.Filter{Match: issues.MatchAny, Conditions: []issues.Condition{
+			condition(issues.PropertyStatus, issues.OperatorIs, "canceled"), condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe)}}},
+			[]int{4, 1}, nil},
+		{"carrying a label", f.max, withFilter(condition(issues.PropertyLabels, issues.OperatorIs, ui.ID.String())), []int{2, 1}, nil},
+		{"carrying none of a label", f.max, withFilter(condition(issues.PropertyLabels, issues.OperatorNoneOf, bug.ID.String())), []int{4, 3, 1}, nil},
+		{"carrying no label", f.max, withFilter(condition(issues.PropertyLabels, issues.OperatorIsNotSet)), []int{4, 3}, nil},
+		{"no priority", f.max, withFilter(condition(issues.PropertyPriority, issues.OperatorIs, issues.ValueNone)), []int{4, 3, 2}, nil},
+		{"a repository I don't read counts as none", f.max, withFilter(condition(issues.PropertyRepository, issues.OperatorIsNotSet)), []int{4, 2, 1}, nil},
+		{"naming it matches nothing", f.max, withFilter(condition(issues.PropertyRepository, issues.OperatorIs, secret.String())), []int{}, nil},
+		{"but its reader finds it", f.olivia, withFilter(condition(issues.PropertyRepository, issues.OperatorIs, secret.String())), []int{4}, nil},
+		{"kept to a repository I don't read", f.max, issues.ListRequest{RepositoryID: &secret}, []int{}, nil},
+		{"by identifier", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, "acme-4")), []int{4}, nil},
+		{"by text", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, "THR")), []int{3}, nil},
+		{"closed", f.max, withFilter(condition(issues.PropertyClosed, issues.OperatorIsSet)), []int{4}, nil},
+		{"created before now", f.max, withFilter(condition(issues.PropertyCreated, issues.OperatorBefore, now.Add(1).Format("2006-01-02T15:04:05.999999999Z07:00"))),
+			[]int{4, 3, 2, 1}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page, err := f.service.List(ctx, tc.viewer, f.acme.ID, tc.req)
+			if failed(t, "List", err, tc.err) {
+				return
+			}
+			if got := numbersOf(page.Issues); !slices.Equal(got, tc.want) {
+				t.Errorf("List = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestListRefuses(t *testing.T) {
+	f, _, _ := listFixture(t)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name   string
+		viewer issues.Viewer
+		req    issues.ListRequest
+		want   error
+	}{
+		{"a property that isn't", f.max, withFilter(condition("colour", issues.OperatorIs, "red")), &orgs.ValidationError{}},
+		{"an operator the property doesn't take", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIsSet)), &orgs.ValidationError{}},
+		{"a status that isn't", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "doing")), &orgs.ValidationError{}},
+		{"me for a label", f.max, withFilter(condition(issues.PropertyLabels, issues.OperatorIs, issues.ValueMe)), &orgs.ValidationError{}},
+		{"two values for is", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "todo", "backlog")), &orgs.ValidationError{}},
+		{"a time that isn't", f.max, withFilter(condition(issues.PropertyCreated, issues.OperatorBefore, "yesterday")), &orgs.ValidationError{}},
+		{"too many conditions", f.max, withFilter(slices.Repeat([]issues.Condition{condition(issues.PropertyClosed, issues.OperatorIsSet)}, 21)...),
+			&orgs.ValidationError{}},
+		{"too many values", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorAnyOf, slices.Repeat([]string{"todo"}, 101)...)),
+			&orgs.ValidationError{}},
+		{"a grouping by one property twice", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus, issues.PropertyStatus}},
+			&orgs.ValidationError{}},
+		{"a sort by text", f.max, issues.ListRequest{Sort: &[]issues.SortKey{{Property: issues.PropertyText}}}, &orgs.ValidationError{}},
+		{"a group without a grouping", f.max, issues.ListRequest{Group: []string{"todo"}}, &orgs.ValidationError{}},
+		{"a cursor that isn't", f.max, issues.ListRequest{Cursor: "nope"}, &orgs.ValidationError{}},
+		{"too large a page", f.max, issues.ListRequest{Limit: 101}, &orgs.ValidationError{}},
+		{"an outsider", f.nia, issues.ListRequest{}, orgs.ErrNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := f.service.List(ctx, tc.viewer, f.acme.ID, tc.req)
+			failed(t, "List", err, tc.want)
+		})
+	}
+}
+
+func TestListPages(t *testing.T) {
+	f, _, _ := listFixture(t)
+	ctx := context.Background()
+	page, err := f.service.List(ctx, f.max, f.acme.ID, issues.ListRequest{Limit: 3})
+	if err != nil || !slices.Equal(numbersOf(page.Issues), []int{4, 3, 2}) || page.Next == "" {
+		t.Fatalf("List(limit 3) = %+v, %v; want ACME-4 to ACME-2, then more", page, err)
+	}
+	rest, err := f.service.List(ctx, f.max, f.acme.ID, issues.ListRequest{Limit: 3, Cursor: page.Next})
+	if err != nil || !slices.Equal(numbersOf(rest.Issues), []int{1}) || rest.Next != "" {
+		t.Errorf("List(next) = %+v, %v; want ACME-1 alone", rest, err)
+	}
+}
+
+func TestGroups(t *testing.T) {
+	f, ui, bug := listFixture(t)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		viewer  issues.Viewer
+		req     issues.ListRequest
+		total   int
+		want    []groupCount
+		listed  int
+		grouped [][]string
+	}{
+		{"every issue, once in each of its labels' groups", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyLabels}}, 4,
+			[]groupCount{{ui.ID.String(), 2}, {bug.ID.String(), 1}, {issues.ValueNone, 2}}, 5, nil},
+		{"the open ones by status", f.max, func() issues.ListRequest {
+			req := openIssues()
+			req.GroupBy = &[]issues.Property{issues.PropertyStatus}
+			return req
+		}(), 3, []groupCount{{"backlog", 1}, {"todo", 1}, {"merged", 1}}, 3, nil},
+		{"by a repository I don't read", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyRepository}}, 4,
+			[]groupCount{{issues.ValueNone, 3}, {f.website.ID.String(), 1}}, 4, nil},
+		{"one group of my issues", f.max, func() issues.ListRequest {
+			req := withFilter(condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe))
+			req.GroupBy, req.Group = &[]issues.Property{issues.PropertyStatus}, []string{"backlog"}
+			return req
+		}(), 1, []groupCount{{"backlog", 1}}, 1, [][]string{{"backlog"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			groups, err := f.service.Groups(ctx, tc.viewer, f.acme.ID, tc.req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := countsOf(groups.Groups)
+			if groups.Count != tc.total || !sameCounts(got, tc.want) {
+				t.Errorf("Groups = %d in %+v, want %d in %+v", groups.Count, got, tc.total, tc.want)
+			}
+			page, err := f.service.List(ctx, tc.viewer, f.acme.ID, tc.req)
+			if err != nil || len(page.Issues) != tc.listed {
+				t.Fatalf("List = %+v, %v; want %d rows", page, err, tc.listed)
+			}
+			for n, want := range tc.grouped {
+				if !slices.Equal(page.Issues[n].Group, want) {
+					t.Errorf("row %d's group = %v, want %v", n, page.Issues[n].Group, want)
+				}
+			}
+		})
+	}
+}
+
+// groupCount is a group's value and how many issues it holds.
+type groupCount struct {
+	value string
+	count int
+}
+
+// countsOf is the value and count of each of groups.
+func countsOf(groups []issues.Group) []groupCount {
+	out := []groupCount{}
+	for _, g := range groups {
+		out = append(out, groupCount{g.Value, g.Count})
+	}
+	return out
+}
+
+// sameCounts reports whether two lists of groups' counts hold the same groups, in any order.
+func sameCounts[T comparable](a, b []T) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, x := range a {
+		if !slices.Contains(b, x) {
+			return false
+		}
+	}
+	return true
+}
+
+func TestListAsAVisitor(t *testing.T) {
+	f, _, _ := listFixture(t)
+	ctx := auth.AsVisitor(context.Background())
+	f.orgs.AllowPublicAccess(true)
+	f.orgs.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+	f.orgs.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+	anonymous := issues.Viewer{Principal: auth.Anonymous}
+	page, err := f.service.List(ctx, anonymous, f.acme.ID, issues.ListRequest{})
+	if err != nil || !slices.Equal(numbersOf(page.Issues), []int{3}) {
+		t.Errorf("a visitor's List = %+v, %v; want ACME-3 of the public repository alone", page, err)
+	}
+	groups, err := f.service.Groups(ctx, anonymous, f.acme.ID, issues.ListRequest{})
+	if err != nil || groups.Count != 1 {
+		t.Errorf("a visitor's Groups = %+v, %v; want a count of 1", groups, err)
+	}
+}

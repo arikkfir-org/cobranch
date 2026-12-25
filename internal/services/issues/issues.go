@@ -5,7 +5,6 @@
 package issues
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
@@ -192,6 +191,9 @@ type Issue struct {
 	ClosedAt *time.Time
 	// Version counts its changes from 1: it is its ETag, which a change names to refuse one made meanwhile.
 	Version int64
+	// Group is the value of each group a grouped list lists it under, one for each level of the grouping. It is empty
+	// anywhere else.
+	Group []string
 }
 
 // Identifier is how people name the issue: its organization's key and its number, such as ACME-42.
@@ -226,54 +228,6 @@ type Patch struct {
 	// Version is the version of the issue the change was made from, which refuses one made meanwhile with
 	// ErrChanged; 0 changes whichever is there.
 	Version int64
-}
-
-// Filter is which of an organization's issues a list shows.
-type Filter struct {
-	// Statuses are the statuses it shows; empty, the open ones.
-	Statuses []Status
-	// AssigneeID shows those assigned to one principal, or to nobody for uuid.Nil; nil, anyone's.
-	AssigneeID *uuid.UUID
-	// RepositoryID shows those about one repository; nil, any.
-	RepositoryID *uuid.UUID
-	// LabelIDs shows those that carry every one of these labels; empty, any.
-	LabelIDs []uuid.UUID
-	// Text shows those whose title or description holds it, in any case, or whose identifier it is.
-	Text string
-	// Cursor is where the page starts: a page's Next; "" for the first.
-	Cursor string
-	// Limit is the page's size: DefaultPageSize for 0, at most MaxPageSize.
-	Limit int
-}
-
-// The sizes of a list's pages.
-const (
-	DefaultPageSize = 50
-	MaxPageSize     = 100
-)
-
-// Page is a page of a list, newest first, and the cursor of the next; "" after the last.
-type Page struct {
-	Issues []Issue
-	Next   string
-	// OpenCount and ClosedCount count the issues the filter matches in every status, open and closed: those its tabs
-	// offer.
-	OpenCount, ClosedCount int
-}
-
-// Query is a Filter as the store runs it: its statuses and text resolved, and its cursor decoded into the number the
-// page's issues are below; 0 from the newest. RepositoryIDs, unless nil, keeps only the issues attached to one of
-// them: the repositories whose issues the viewer reads, when it reads no others.
-type Query struct {
-	Statuses      []Status
-	AssigneeID    *uuid.UUID
-	RepositoryID  *uuid.UUID
-	RepositoryIDs []uuid.UUID
-	LabelIDs      []uuid.UUID
-	Text          string
-	Number        int
-	Below         int
-	Limit         int
 }
 
 // Change is a field an issue's change changed, with its value before and after as people read it: a status's, a
@@ -414,25 +368,6 @@ func Validate(in Input) (Input, error) {
 		return in, err
 	}
 	return in, nil
-}
-
-// cursor encodes the number a page's issues are below, opaquely.
-func cursor(below int) string {
-	return base64.RawURLEncoding.EncodeToString([]byte("n" + strconv.Itoa(below)))
-}
-
-// decodeCursor is the number a cursor's page is below, or a *orgs.ValidationError; 0 for "".
-func decodeCursor(c string) (int, error) {
-	if c == "" {
-		return 0, nil
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(c)
-	if err == nil && len(raw) > 1 && raw[0] == 'n' {
-		if n, err := strconv.Atoi(string(raw[1:])); err == nil && n > 1 {
-			return n, nil
-		}
-	}
-	return 0, &orgs.ValidationError{Field: "cursor", Code: "cursor.invalid", Message: "not a page of this list"}
 }
 
 // ParseIdentifier is the number an identifier such as ACME-42 names, whatever its key and case, or of a bare number

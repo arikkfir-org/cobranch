@@ -354,7 +354,7 @@ func TestBlocked(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		page, err := f.service.List(ctx, v, f.acme.ID, issues.Filter{})
+		page, err := f.service.List(ctx, v, f.acme.ID, issues.ListRequest{})
 		if err != nil {
 			t.Fatal(err)
 		}

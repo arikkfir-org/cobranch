@@ -6,8 +6,10 @@ package issuestest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -189,56 +191,332 @@ func (s *Store) Get(_ context.Context, orgID uuid.UUID, number int) (issues.Issu
 	return s.filled(s.Issues[i]), nil
 }
 
-// List lists the issues q matches, newest first.
+// listRow is an issue as a list lists it, under one of its groupings.
+type listRow struct {
+	issue issues.Issue
+	in    grouping
+}
+
+// List lists the issues q matches as the database does: by their groups, then by q's sort, then newest first.
 func (s *Store) List(_ context.Context, orgID uuid.UUID, q issues.Query) ([]issues.Issue, bool, error) {
-	var out []issues.Issue
-	for _, i := range slices.Backward(s.Issues) {
-		if i.OrgID == orgID && matches(i, q) {
-			out = append(out, s.filled(i))
-		}
+	rows := s.listRows(orgID, q)
+	slices.SortStableFunc(rows, func(a, b listRow) int { return s.compareRows(a, b, q) })
+	out := make([]issues.Issue, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.issue)
 	}
-	slices.SortFunc(out, func(a, b issues.Issue) int { return b.Number - a.Number })
+	out = out[min(q.Offset, len(out)):]
 	if len(out) > q.Limit {
 		return out[:q.Limit], true, nil
 	}
 	return out, false, nil
 }
 
-// Counts counts the organization's issues that q matches in any state and on any page: open, then closed.
-func (s *Store) Counts(_ context.Context, orgID uuid.UUID, q issues.Query) (int, int, error) {
-	q.Statuses, q.Below = issues.Statuses, 0
-	var openCount, closedCount int
+// listRows holds each issue that q matches, once under each of its groupings that q lists.
+func (s *Store) listRows(orgID uuid.UUID, q issues.Query) []listRow {
+	var rows []listRow
 	for _, i := range s.Issues {
-		switch {
-		case i.OrgID != orgID || !matches(i, q):
-		case slices.Contains(issues.OpenStatuses, i.Status):
-			openCount++
-		default:
-			closedCount++
+		if i.OrgID != orgID || !s.matches(i, q) {
+			continue
+		}
+		for _, in := range s.groupsOf(i, q) {
+			if len(q.Group) > 0 && !slices.Equal(in.values, q.Group[:min(len(q.Group), len(in.values))]) {
+				continue
+			}
+			listed := s.filled(i)
+			if len(q.GroupBy) > 0 {
+				listed.Group = in.values
+			}
+			rows = append(rows, listRow{listed, in})
 		}
 	}
-	return openCount, closedCount, nil
+	return rows
 }
 
-func matches(i issues.Issue, q issues.Query) bool {
-	text := strings.ToLower(q.Text)
+// compareRows orders two rows by their groups, then by q's sort keys, then the newest first.
+func (s *Store) compareRows(a, b listRow, q issues.Query) int {
+	if n := compareGroupings(a.in, b.in); n != 0 {
+		return n
+	}
+	for _, k := range q.Sort {
+		if n := compareKeys(s.sortKey(a.issue, k.Property, q.ReadableIDs), s.sortKey(b.issue, k.Property, q.ReadableIDs), k.Descending); n != 0 {
+			return n
+		}
+	}
+	return b.issue.Number - a.issue.Number
+}
+
+// Groups counts the issues q matches, in all and in the groups of each level, each issue once in a group, in the
+// list's order.
+func (s *Store) Groups(_ context.Context, orgID uuid.UUID, q issues.Query) (issues.Groups, error) {
+	out := issues.Groups{Groups: []issues.Group{}}
+	ranks := map[string]string{}
+	for _, i := range s.Issues {
+		if i.OrgID != orgID || !s.matches(i, q) {
+			continue
+		}
+		out.Count++
+		counted := map[string]bool{}
+		for _, in := range s.groupsOf(i, q) {
+			if len(in.values) == 0 {
+				break
+			}
+			first := in.values[0]
+			ranks["1/"+first] = in.ranks[0]
+			if !counted[first] {
+				counted[first] = true
+				out.Groups = counted1(out.Groups, named(i, q.GroupBy[0], first))
+			}
+			if len(in.values) > 1 && !counted[first+"/"+in.values[1]] {
+				counted[first+"/"+in.values[1]] = true
+				ranks["2/"+in.values[1]] = in.ranks[1]
+				n := slices.IndexFunc(out.Groups, func(g issues.Group) bool { return g.Value == first })
+				out.Groups[n].Groups = counted1(out.Groups[n].Groups, named(i, q.GroupBy[1], in.values[1]))
+			}
+		}
+	}
+	byRank := func(level string) func(a, b issues.Group) int {
+		return func(a, b issues.Group) int {
+			return compareGroupings(grouping{[]string{a.Value}, []string{ranks[level+a.Value]}}, grouping{[]string{b.Value}, []string{ranks[level+b.Value]}})
+		}
+	}
+	slices.SortStableFunc(out.Groups, byRank("1/"))
+	for n := range out.Groups {
+		slices.SortStableFunc(out.Groups[n].Groups, byRank("2/"))
+	}
+	return out, nil
+}
+
+// counted1 counts one more issue in group among groups, adding it at their end if it is new.
+func counted1(groups []issues.Group, group issues.Group) []issues.Group {
+	n := slices.IndexFunc(groups, func(g issues.Group) bool { return g.Value == group.Value })
+	if n < 0 {
+		group.Count = 1
+		return append(groups, group)
+	}
+	groups[n].Count++
+	return groups
+}
+
+// named is the group of value, a value of the issue's p, with what its ID names, as the database's issue_group_info
+// gives it.
+func named(i issues.Issue, p issues.Property, value string) issues.Group {
+	g := issues.Group{Value: value}
 	switch {
-	case !slices.Contains(q.Statuses, i.Status), q.Below != 0 && i.Number >= q.Below:
-		return false
-	case q.AssigneeID != nil && *q.AssigneeID != idOf(i.Assignee):
-		return false
+	case value == issues.ValueNone:
+	case p == issues.PropertyAssignee:
+		g.Principal = i.Assignee
+	case p == issues.PropertyCreator:
+		g.Principal = i.CreatedBy
+	case p == issues.PropertyRepository:
+		g.Repository = i.Repository
+	case p == issues.PropertyLabels:
+		if n := slices.IndexFunc(i.Labels, func(l issues.IssueLabel) bool { return l.ID.String() == value }); n >= 0 {
+			g.Label = &i.Labels[n]
+		}
+	}
+	return g
+}
+
+// grouping is the value of each level of a group an issue falls in, with the rank each comes in, as the database's
+// issue_groups gives them: "" ranks a group of issues without the property, last.
+type grouping struct {
+	values, ranks []string
+}
+
+// compareGroupings orders two groups as the database does: by rank, a group without a rank last, then by value.
+func compareGroupings(a, b grouping) int {
+	for n := range a.values {
+		if c := compareKeys(a.ranks[n], b.ranks[n], false); c != 0 {
+			return c
+		}
+		if c := strings.Compare(a.values[n], b.values[n]); c != 0 {
+			return c
+		}
+	}
+	return 0
+}
+
+// compareKeys orders two sort keys, from the smallest or the largest, with an issue without one, "", last either way.
+func compareKeys(a, b string, descending bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a == "":
+		return 1
+	case b == "":
+		return -1
+	case descending:
+		return strings.Compare(b, a)
+	}
+	return strings.Compare(a, b)
+}
+
+// groupsOf lists the groups a list that groups as q does lists the issue under: the values of each level, one list
+// of them for each label group it falls in. Without a grouping, it is one empty list.
+func (s *Store) groupsOf(i issues.Issue, q issues.Query) []grouping {
+	out := []grouping{{}}
+	for _, p := range q.GroupBy {
+		held := s.values(i, p, q.ReadableIDs)
+		ranks := []string{}
+		for _, value := range held {
+			if p == issues.PropertyLabels {
+				n := slices.IndexFunc(i.Labels, func(l issues.IssueLabel) bool { return l.ID.String() == value })
+				ranks = append(ranks, strings.ToLower(i.Labels[n].Name))
+			} else {
+				ranks = append(ranks, s.sortKey(i, p, q.ReadableIDs))
+			}
+		}
+		if len(held) == 0 {
+			held, ranks = []string{issues.ValueNone}, []string{""}
+		}
+		var next []grouping
+		for _, prefix := range out {
+			for n, value := range held {
+				next = append(next, grouping{append(slices.Clone(prefix.values), value), append(slices.Clone(prefix.ranks), ranks[n])})
+			}
+		}
+		out = next
+	}
+	return out
+}
+
+// sortKey is what orders issues by p, as the database's issue_sort_key gives it: "" for an issue without it.
+func (s *Store) sortKey(i issues.Issue, p issues.Property, readable []uuid.UUID) string {
+	at := func(t *time.Time) string {
+		if t == nil {
+			return ""
+		}
+		return t.UTC().Format("2006-01-02T15:04:05.000000")
+	}
+	name := func(p *issues.Principal) string {
+		if p == nil {
+			return ""
+		}
+		return strings.ToLower(p.DisplayName)
+	}
+	switch p {
+	case issues.PropertyIdentifier:
+		return fmt.Sprintf("%010d", i.Number)
+	case issues.PropertyTitle:
+		return strings.ToLower(i.Title)
+	case issues.PropertyStatus:
+		return fmt.Sprintf("%02d", slices.Index(issues.Statuses, i.Status))
+	case issues.PropertyPriority:
+		if i.Priority == issues.PriorityNone {
+			return ""
+		}
+		return strconv.Itoa(int(i.Priority))
+	case issues.PropertyEstimate:
+		if i.Estimate == issues.EstimateNone {
+			return ""
+		}
+		return strconv.Itoa(slices.Index(issues.Estimates, i.Estimate))
+	case issues.PropertyAssignee:
+		return name(i.Assignee)
+	case issues.PropertyCreator:
+		return name(i.CreatedBy)
+	case issues.PropertyRepository:
+		if i.Repository == nil || !slices.Contains(readable, i.Repository.ID) {
+			return ""
+		}
+		return strings.ToLower(i.Repository.Name)
+	case issues.PropertyCreated:
+		return at(&i.CreatedAt)
+	case issues.PropertyUpdated:
+		return at(&i.UpdatedAt)
+	case issues.PropertyClosed:
+		return at(i.ClosedAt)
+	}
+	return ""
+}
+
+// matches reports whether the store lists the issue for q: one it reaches, about its repository, meeting its filter.
+func (s *Store) matches(i issues.Issue, q issues.Query) bool {
+	switch {
 	case q.RepositoryID != nil && *q.RepositoryID != repoOf(i.Repository):
 		return false
 	case q.RepositoryIDs != nil && (i.Repository == nil || !slices.Contains(q.RepositoryIDs, i.Repository.ID)):
 		return false
 	}
-	for _, id := range q.LabelIDs {
-		if !slices.ContainsFunc(i.Labels, func(l issues.IssueLabel) bool { return l.ID == id }) {
-			return false
+	met := 0
+	for _, c := range q.Filter.Conditions {
+		if s.meets(i, c, q.ReadableIDs) {
+			met++
 		}
 	}
-	return text == "" || strings.Contains(strings.ToLower(i.Title), text) || strings.Contains(strings.ToLower(i.Description), text) ||
-		i.Number == q.Number
+	if q.Filter.Match == issues.MatchAny {
+		return met > 0 || len(q.Filter.Conditions) == 0
+	}
+	return met == len(q.Filter.Conditions)
+}
+
+// meets reports whether the issue meets one resolved condition, as the database's issue_meets does.
+func (s *Store) meets(i issues.Issue, c issues.Condition, readable []uuid.UUID) bool {
+	held := s.values(i, c.Property, readable)
+	anyOf := slices.ContainsFunc(held, func(v string) bool { return slices.Contains(c.Values, v) }) ||
+		(len(held) == 0 && slices.Contains(c.Values, issues.ValueNone))
+	switch c.Operator {
+	case issues.OperatorAnyOf:
+		return anyOf
+	case issues.OperatorNoneOf:
+		return !anyOf
+	case issues.OperatorIsSet:
+		return len(held) > 0
+	case issues.OperatorIsNotSet:
+		return len(held) == 0
+	case issues.OperatorContains:
+		text := strings.ToLower(c.Values[0])
+		n, _ := issues.ParseIdentifier(c.Values[0])
+		return strings.Contains(strings.ToLower(i.Title), text) || strings.Contains(strings.ToLower(i.Description), text) || i.Number == n
+	}
+	return s.meetsTime(i, c)
+}
+
+// meetsTime reports whether the issue meets a resolved condition on a time.
+func (s *Store) meetsTime(i issues.Issue, c issues.Condition) bool {
+	at := map[issues.Property]*time.Time{issues.PropertyCreated: &i.CreatedAt, issues.PropertyUpdated: &i.UpdatedAt, issues.PropertyClosed: i.ClosedAt}[c.Property]
+	when, err := time.Parse(time.RFC3339Nano, c.Values[0])
+	switch {
+	case at == nil || err != nil:
+		return false
+	case c.Operator == issues.OperatorBefore:
+		return at.Before(when)
+	}
+	return at.After(when)
+}
+
+// values is what the issue holds of a property, as the database's issue_values answers it.
+func (s *Store) values(i issues.Issue, p issues.Property, readable []uuid.UUID) []string {
+	one := func(value string, set bool) []string {
+		if !set {
+			return nil
+		}
+		return []string{value}
+	}
+	switch p {
+	case issues.PropertyStatus:
+		return []string{string(i.Status)}
+	case issues.PropertyPriority:
+		return one(i.Priority.String(), i.Priority != issues.PriorityNone)
+	case issues.PropertyEstimate:
+		return one(i.Estimate.String(), i.Estimate != issues.EstimateNone)
+	case issues.PropertyAssignee:
+		return one(idOf(i.Assignee).String(), i.Assignee != nil)
+	case issues.PropertyCreator:
+		return one(idOf(i.CreatedBy).String(), i.CreatedBy != nil)
+	case issues.PropertyRepository:
+		return one(repoOf(i.Repository).String(), i.Repository != nil && slices.Contains(readable, i.Repository.ID))
+	case issues.PropertyLabels:
+		var out []string
+		for _, l := range i.Labels {
+			out = append(out, l.ID.String())
+		}
+		return out
+	case issues.PropertyClosed:
+		return one("closed", i.ClosedAt != nil)
+	}
+	return nil
 }
 
 func idOf(p *issues.Principal) uuid.UUID {

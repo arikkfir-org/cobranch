@@ -648,7 +648,7 @@ async function readWork($) {
     }
     if (!w.me) continue
     const listIssues = async (args) => $.mcp.call(state.server, 'list_issues', args)
-    const issues = await readPages($, listIssues, { org, assignee: w.me.id, limit: 100 }, w.issuesETags.get(org), 'issues')
+    const issues = await readPages($, listIssues, { org, filter: myOpenIssues, limit: 100 }, w.issuesETags.get(org), 'issues')
     if (issues) {
       w.issues.set(org, issues.items)
       w.issuesETags.set(org, issues.etag)
@@ -661,6 +661,14 @@ async function readWork($) {
     }
   }
   w.read = true
+}
+
+// myOpenIssues is the filter of the issues assigned to the viewer that are still open, which the pane lists.
+const myOpenIssues = {
+  conditions: [
+    { property: 'assignee', operator: 'is', values: ['me'] },
+    { property: 'status', operator: 'none_of', values: ['delivered', 'canceled'] },
+  ],
 }
 
 // readPages reads a list from its first page, with etag, through its last: null when the first page is still what etag

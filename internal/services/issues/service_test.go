@@ -217,48 +217,8 @@ func TestGetHidesRepositories(t *testing.T) {
 	}
 	// Filtering by a repository Max doesn't read finds nothing, as if no issue were about it.
 	secret := f.secret.ID
-	if page, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{RepositoryID: &secret}); err != nil || len(page.Issues) != 0 {
+	if page, err := f.service.List(ctx, f.max, f.acme.ID, issues.ListRequest{RepositoryID: &secret}); err != nil || len(page.Issues) != 0 {
 		t.Errorf("Max's List(secret) = %+v, %v; want none", page, err)
-	}
-}
-
-func TestList(t *testing.T) {
-	f := newFixture(t)
-	ctx := context.Background()
-	// ACME-3 is Merged, which is still open: the open list shows it, and the open count counts it.
-	for _, in := range []issues.Input{{Title: "One"}, {Title: "Two"}, {Title: "Three", Status: issues.StatusMerged}} {
-		f.create(t, f.max, in)
-	}
-	f.create(t, f.max, issues.Input{Title: "Four", Status: issues.StatusCanceled})
-	page, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{Limit: 2})
-	if err != nil || len(page.Issues) != 2 || page.Issues[0].Number != 3 || page.Issues[0].Status != issues.StatusMerged || page.Next == "" {
-		t.Fatalf("List(limit 2) = %+v, %v; want ACME-3, Merged, first", page, err)
-	}
-	rest, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{Limit: 2, Cursor: page.Next})
-	if err != nil || len(rest.Issues) != 1 || rest.Issues[0].Number != 1 || rest.Next != "" {
-		t.Errorf("List(next) = %+v, %v; want ACME-1 alone", rest, err)
-	}
-	if page.OpenCount != 3 || page.ClosedCount != 1 || rest.OpenCount != 3 || rest.ClosedCount != 1 {
-		t.Errorf("List()'s counts = %d open and %d closed, then %d and %d; want 3 and 1 on every page", page.OpenCount, page.ClosedCount, rest.OpenCount, rest.ClosedCount)
-	}
-	all, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{Statuses: issues.Statuses})
-	if err != nil || len(all.Issues) != 4 {
-		t.Errorf("List(every status) = %d, %v; want 4", len(all.Issues), err)
-	}
-	byID, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{Statuses: issues.Statuses, Text: "acme-4"})
-	if err != nil || len(byID.Issues) != 1 || byID.Issues[0].Number != 4 || byID.OpenCount != 0 || byID.ClosedCount != 1 {
-		t.Errorf("List(acme-4) = %+v, %v; want ACME-4, closed", byID, err)
-	}
-	for name, filter := range map[string]issues.Filter{
-		"a cursor that isn't": {Cursor: "nope"}, "a status that isn't": {Statuses: []issues.Status{"doing"}}, "too many": {Limit: 101},
-	} {
-		var verr *orgs.ValidationError
-		if _, err := f.service.List(ctx, f.max, f.acme.ID, filter); !errors.As(err, &verr) {
-			t.Errorf("%s: List() = %v, want a validation error", name, err)
-		}
-	}
-	if _, err := f.service.List(ctx, f.nia, f.acme.ID, issues.Filter{}); !errors.Is(err, orgs.ErrNotFound) {
-		t.Errorf("an outsider's List() = %v, want %v", err, orgs.ErrNotFound)
 	}
 }
 

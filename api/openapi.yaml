@@ -4967,42 +4967,29 @@ paths:
     get:
       operationId: listIssues
       x-visitor: true
-      summary: A page of the organization's issues, newest first, open ones unless statuses are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+      summary: >-
+        A page of the organization's issues that a filter shows, grouped and sorted as the request says: grouped first,
+        then sorted, then newest first. Without a filter it lists every issue. A grouped list lists an issue under each
+        group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and
+        with it held on some of the organization's repositories alone, it lists only the issues attached to them. An
+        issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A
+        condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait
+        seconds for the page to change before it answers 304, so a client follows the page by asking again with the
+        answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
-        - name: status
+        - $ref: "#/components/parameters/issueListFilter"
+        - $ref: "#/components/parameters/issueListGroupBy"
+        - $ref: "#/components/parameters/issueListSort"
+        - name: group
           in: query
-          description: The statuses to show, one parameter each; none, the open ones (backlog, todo, in_progress, in_review, merged).
-          explode: true
-          schema:
-            type: array
-            items:
-              $ref: "#/components/schemas/IssueStatus"
-        - name: assignee
-          in: query
-          description: Those assigned to one principal, by ID, or to nobody, for none.
+          description: >-
+            Only the issues of one group, by its value at each level of the grouping, comma-separated, as a listed
+            issue's group says: such as group=todo, or group=todo,none for the issues in Todo assigned to nobody. A
+            value for the first level alone lists the whole group.
           schema:
             type: string
-        - name: repository
-          in: query
-          description: Those about one repository, by ID, or about none, for none.
-          schema:
-            type: string
-        - name: label
-          in: query
-          description: Those that carry every one of these labels, by ID, one parameter each, at most 20.
-          explode: true
-          schema:
-            type: array
-            items:
-              type: string
-              format: uuid
-        - name: q
-          in: query
-          description: Those whose title or description holds this text, in any case, or whose identifier it is, such as ACME-42.
-          x-go-name: Text
-          schema:
-            type: string
+        - $ref: "#/components/parameters/issueListRepository"
         - name: cursor
           in: query
           description: Where the page starts, from the previous page's Link; absent for the first.
@@ -5018,7 +5005,7 @@ paths:
         - $ref: "#/components/parameters/waitForChange"
       responses:
         "200":
-          description: The page's issues, newest first, without their rendered descriptions.
+          description: The page's issues, in the list's order, without their rendered descriptions.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -5030,14 +5017,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [issues, counts]
+                required: [issues]
                 properties:
                   issues:
                     type: array
                     items:
                       $ref: "#/components/schemas/Issue"
-                  counts:
-                    $ref: "#/components/schemas/IssueCounts"
         "304":
           description: The page is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
@@ -5079,6 +5064,49 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Issue"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/groups:
+    get:
+      operationId: listIssueGroups
+      x-visitor: true
+      summary: >-
+        How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups:
+        each group of the grouping's first level, and within it each group of the second. Each issue counts once in a
+        group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It
+        takes what listIssues takes, and counts only what listIssues lists. With If-None-Match and wait, it waits up to
+        wait seconds for the counts to change before it answers 304.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/issueListFilter"
+        - $ref: "#/components/parameters/issueListGroupBy"
+        - $ref: "#/components/parameters/issueListSort"
+        - $ref: "#/components/parameters/issueListRepository"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The counts.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueGroups"
+        "304":
+          description: The counts are still the ones If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -12086,6 +12114,41 @@ components:
       schema:
         type: string
         format: uuid
+    issueListFilter:
+      name: filter
+      in: query
+      description: >-
+        Which issues the list shows: a JSON object, such as
+        {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {},
+        shows every issue.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/IssueFilter"
+    issueListGroupBy:
+      name: groupBy
+      in: query
+      description: >-
+        What the list groups by: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value
+        groups by nothing.
+      schema:
+        type: string
+    issueListSort:
+      name: sort
+      in: query
+      description: >-
+        What the list sorts by within its groups: up to three properties, comma-separated, each from the smallest, or from the largest with - before it, such as sort=priority,-updated.
+        Issues without a property come last either way. Newest first breaks every tie. An empty value sorts by nothing
+        but that.
+      schema:
+        type: string
+    issueListRepository:
+      name: repository
+      in: query
+      description: Only the issues about this repository, by ID, besides what the filter shows, as a repository's Issues tab lists them.
+      schema:
+        type: string
+        format: uuid
     ifMatchLabel:
       name: If-Match
       in: header
@@ -14411,6 +14474,13 @@ components:
           type: integer
           format: int64
           description: Counts its changes from 1; its ETag.
+        group:
+          type: array
+          description: >-
+            In a grouped list, the value of each group the list lists it under, one for each level of the grouping, as
+            listIssueGroups names the groups; absent elsewhere.
+          items:
+            type: string
     IssueTask:
       type: object
       description: The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, for a viewer who doesn't read the repository the task works in, and to a visitor, who reads no agent's work.
@@ -14449,15 +14519,104 @@ components:
               type: string
         name:
           type: string
-    IssueCounts:
+    IssueFilter:
       type: object
-      description: How many of the organization's issues a list's filters match in any status, open and closed, whichever statuses it shows.
-      required: [openCount, closedCount]
+      description: >-
+        Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows
+        every issue. Conditions don't nest.
       properties:
-        openCount:
+        match:
+          type: string
+          enum: [all, any]
+          default: all
+        conditions:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/IssueCondition"
+    IssueCondition:
+      type: object
+      description: >-
+        One test of a filter. Status, priority and estimate take is, is_not, any_of and none_of, and priority and
+        estimate also is_set and is_not_set, with the API's names, none for not set. Assignee, creator, labels,
+        repository and branches take those six, with IDs, or none; assignee and creator also take me, the viewer.
+        Created and updated take before and after; closed also takes is_set and is_not_set. The times are in RFC 3339.
+        Text takes contains, with the text to look for in the subject line or the description, or an identifier such as
+        ACME-42. is, is_not, before, after and contains take one value, any_of and none_of one or more, is_set and
+        is_not_set none. A filter holds at most 100 values in all.
+      required: [property, operator]
+      properties:
+        property:
+          type: string
+          enum: [status, priority, estimate, assignee, creator, labels, repository, branches, created, updated, closed, text]
+        operator:
+          type: string
+          enum: [is, is_not, any_of, none_of, is_set, is_not_set, before, after, contains]
+        values:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 200
+    IssueGroupProperty:
+      type: string
+      description: What a list groups by.
+      enum: [status, priority, estimate, assignee, labels, repository, creator]
+    IssueGroups:
+      type: object
+      description: How many issues a list holds, in all and in each of its groups.
+      required: [groupBy, count, groups]
+      properties:
+        groupBy:
+          type: array
+          description: What the list groups by, as the request says.
+          items:
+            $ref: "#/components/schemas/IssueGroupProperty"
+        count:
           type: integer
-        closedCount:
+          description: Every issue the list holds, each once.
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/IssueGroup"
+    IssueGroup:
+      type: object
+      description: >-
+        One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by
+        the second. A group of people, labels or repositories names what its ID is.
+      required: [value, count]
+      properties:
+        value:
+          type: string
+          description: A status's, a priority's or an estimate's name, a principal's, a label's or a repository's ID, or none for the issues where the property isn't set.
+        count:
           type: integer
+        principal:
+          $ref: "#/components/schemas/Principal"
+        label:
+          $ref: "#/components/schemas/IssueLabel"
+        repository:
+          $ref: "#/components/schemas/IssueRepository"
+        groups:
+          type: array
+          description: In a grouping by two properties, the group's own groups by the second.
+          items:
+            $ref: "#/components/schemas/IssueSubgroup"
+    IssueSubgroup:
+      type: object
+      description: One group of a group, by a grouping's second property, as IssueGroup says.
+      required: [value, count]
+      properties:
+        value:
+          type: string
+        count:
+          type: integer
+        principal:
+          $ref: "#/components/schemas/Principal"
+        label:
+          $ref: "#/components/schemas/IssueLabel"
+        repository:
+          $ref: "#/components/schemas/IssueRepository"
     IssueInput:
       type: object
       description: What creates an issue.

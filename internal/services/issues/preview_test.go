@@ -44,7 +44,7 @@ func TestPreview(t *testing.T) {
 			if got != tc.want {
 				t.Errorf("Preview() = %+v, want %+v", got, tc.want)
 			}
-			if page, err := f.service.List(ctx, f.olivia, f.acme.ID, issues.Filter{}); err != nil || len(page.Issues) != 0 {
+			if page, err := f.service.List(ctx, f.olivia, f.acme.ID, issues.ListRequest{}); err != nil || len(page.Issues) != 0 {
 				t.Errorf("List() = %d issues, %v; want none: a preview keeps nothing", len(page.Issues), err)
 			}
 		})

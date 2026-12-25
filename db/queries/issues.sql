@@ -31,11 +31,12 @@ FROM issues i
     LEFT JOIN repositories r ON r.id = i.repo_id
 WHERE i.org_id = $1 AND i.number = $2;
 
--- ListIssues lists a page of an organization's issues, newest first, as IssueByNumber answers each: those in the
--- statuses, assigned to the assignee (nobody for the nil UUID, anyone for none), about the repository (none for the nil
--- UUID, any for none) and attached to one of the repositories (any, or none, for none), carrying every one of the
--- labels, whose title or description matches the pattern or whose number the text names (any for an empty pattern),
--- and numbered below below (any for 0).
+-- ListIssues lists a page of an organization's issues that a filter matches, as IssueByNumber answers each. Each one
+-- comes with the groups it is listed under, ordered by the groups' ranks, then by up to three sort keys, then newest
+-- first. An issue with several labels comes once for each of its label groups. The filter is data for issue_matches.
+-- The viewer reads the repositories in readable_repo_ids, which the filter, the groups and the sort keys go by. With
+-- repo_ids, only the issues attached to those repositories come, and with repo_id, only those about that one. With a
+-- group value, only the issues listed under that group come.
 -- name: ListIssues :many
 SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
@@ -45,39 +46,49 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
         WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch,
        ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
-             WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids
+             WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids,
+       g1.value::text AS group_value_1, g2.value::text AS group_value_2
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
+    CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[]) AS g1 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, @group_by_2::text, @readable_repo_ids::uuid[]) AS g2 (value, rank)
 WHERE i.org_id = @org_id
-  AND i.status = ANY (@statuses::text[])
-  AND (sqlc.narg(assignee_id)::uuid IS NULL
-       OR i.assignee_id IS NOT DISTINCT FROM nullif(sqlc.narg(assignee_id)::uuid, '00000000-0000-0000-0000-000000000000'))
-  AND (sqlc.narg(repo_id)::uuid IS NULL
-       OR i.repo_id IS NOT DISTINCT FROM nullif(sqlc.narg(repo_id)::uuid, '00000000-0000-0000-0000-000000000000'))
   AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
-  AND (SELECT count(*) FROM issue_labels il WHERE il.issue_id = i.id AND il.label_id = ANY (@label_ids::uuid[])) = cardinality(@label_ids::uuid[])
-  AND (@pattern::text = '' OR i.title ILIKE @pattern OR i.description ILIKE @pattern OR i.number = @number::integer)
-  AND (@below::integer = 0 OR i.number < @below::integer)
-ORDER BY i.number DESC
-LIMIT @lim::integer;
+  AND (sqlc.narg(repo_id)::uuid IS NULL OR i.repo_id = sqlc.narg(repo_id)::uuid)
+  AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[])
+  AND (sqlc.narg(group_1)::text IS NULL OR g1.value = sqlc.narg(group_1)::text)
+  AND (sqlc.narg(group_2)::text IS NULL OR g2.value = sqlc.narg(group_2)::text)
+ORDER BY g1.rank NULLS LAST, g1.value, g2.rank NULLS LAST, g2.value,
+    CASE WHEN @descending_1::boolean THEN issue_sort_key(i, @sort_1::text, @readable_repo_ids::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT @descending_1::boolean THEN issue_sort_key(i, @sort_1::text, @readable_repo_ids::uuid[]) END ASC NULLS LAST,
+    CASE WHEN @descending_2::boolean THEN issue_sort_key(i, @sort_2::text, @readable_repo_ids::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT @descending_2::boolean THEN issue_sort_key(i, @sort_2::text, @readable_repo_ids::uuid[]) END ASC NULLS LAST,
+    CASE WHEN @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[]) END ASC NULLS LAST,
+    i.number DESC
+LIMIT @lim::integer OFFSET @skip::integer;
 
--- IssueCounts counts an organization's issues that ListIssues' filters but its statuses and page match: those open and
--- those closed.
--- name: IssueCounts :one
-SELECT count(*) FILTER (WHERE i.status = ANY (@open_statuses::text[]))::integer AS open_count,
-       count(*) FILTER (WHERE NOT i.status = ANY (@open_statuses::text[]))::integer AS closed_count
+-- IssueGroups counts the issues that ListIssues' filters match, but its group values, in the groups ListIssues lists
+-- them under: every issue (level 0), each group of the first grouping (level 1), and each group of the second within
+-- it (level 2). A count counts each issue once, though it may fall in several label groups. Each group comes with its
+-- rank and what it names, ordered as ListIssues orders them, each group of the first grouping before its own. Only
+-- groups that hold issues come.
+-- name: IssueGroups :many
+SELECT (CASE GROUPING(g1.value, g2.value) WHEN 3 THEN 0 WHEN 1 THEN 1 ELSE 2 END)::integer AS level,
+       coalesce(g1.value, '')::text AS value_1, coalesce(g2.value, '')::text AS value_2, count(DISTINCT i.id)::integer AS issue_count,
+       issue_group_info(@group_by_1::text, g1.value) AS info_1, issue_group_info(@group_by_2::text, g2.value) AS info_2
 FROM issues i
+    CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[]) AS g1 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, @group_by_2::text, @readable_repo_ids::uuid[]) AS g2 (value, rank)
 WHERE i.org_id = @org_id
-  AND (sqlc.narg(assignee_id)::uuid IS NULL
-       OR i.assignee_id IS NOT DISTINCT FROM nullif(sqlc.narg(assignee_id)::uuid, '00000000-0000-0000-0000-000000000000'))
-  AND (sqlc.narg(repo_id)::uuid IS NULL
-       OR i.repo_id IS NOT DISTINCT FROM nullif(sqlc.narg(repo_id)::uuid, '00000000-0000-0000-0000-000000000000'))
   AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
-  AND (SELECT count(*) FROM issue_labels il WHERE il.issue_id = i.id AND il.label_id = ANY (@label_ids::uuid[])) = cardinality(@label_ids::uuid[])
-  AND (@pattern::text = '' OR i.title ILIKE @pattern OR i.description ILIKE @pattern OR i.number = @number::integer);
+  AND (sqlc.narg(repo_id)::uuid IS NULL OR i.repo_id = sqlc.narg(repo_id)::uuid)
+  AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[])
+GROUP BY GROUPING SETS ((), (g1.value, g1.rank), (g1.value, g1.rank, g2.value, g2.rank))
+ORDER BY g1.rank NULLS LAST, g1.value NULLS FIRST, GROUPING(g2.value) DESC, g2.rank NULLS LAST, g2.value;
 
 -- UpdateIssue writes an issue's fields over the version it was read at: no row when it is at another now.
 -- name: UpdateIssue :one

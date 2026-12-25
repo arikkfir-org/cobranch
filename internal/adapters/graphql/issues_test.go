@@ -40,23 +40,11 @@ func onAcme(document string) func(*orgFixture) string {
 
 func TestIssues(t *testing.T) {
 	runOrgCases(t, []orgCase{
-		{name: "the open ones, newest first", viewer: withIssues(maxim),
-			document: fixed(`{ organization(slug: "acme") { issueKey issues { issues { identifier status priority assignee { displayName } repository { slug } descriptionHTML branch { name } } nextCursor counts { openCount closedCount } } } }`),
-			want: []string{`"issueKey":"ACME"`, `{"identifier":"ACME-3","status":"TODO","priority":"NONE","assignee":null,"repository":null,"descriptionHTML":null,"branch":null}`,
-				`{"identifier":"ACME-1","status":"BACKLOG","priority":"HIGH","assignee":{"displayName":"Max"},"repository":{"slug":"website"},"descriptionHTML":null,"branch":null}`,
-				`"nextCursor":null`, `"counts":{"openCount":2,"closedCount":1}`}},
-		{name: "the closed ones, counted with the open", viewer: withIssues(maxim),
-			document: fixed(`{ organization(slug: "acme") { issues(filter: {statuses: [DELIVERED, CANCELED], text: "o"}) { issues { identifier } counts { openCount closedCount } } } }`),
-			want:     []string{`"issues":[{"identifier":"ACME-2"}]`, `"counts":{"openCount":2,"closedCount":1}`}},
-		{name: "a page and its cursor", viewer: withIssues(maxim),
-			document: fixed(`{ organization(slug: "acme") { issues(filter: {statuses: [BACKLOG, DELIVERED]}, first: 1) { issues { identifier } nextCursor } } }`),
-			want:     []string{`"issues":[{"identifier":"ACME-2"}]`, `"nextCursor":"`}},
-		{name: "nobody's, by text", viewer: withIssues(maxim),
-			document: fixed(`{ organization(slug: "acme") { issues(filter: {assigneeID: "none", text: "docs"}) { issues { identifier } } } }`),
-			want:     []string{`"issues":[{"identifier":"ACME-3"}]`}},
-		{name: "an assignee that isn't an ID", viewer: maxim,
-			document: fixed(`{ organization(slug: "acme") { issues(filter: {assigneeID: "max"}) { issues { identifier } } } }`),
-			wantCode: badUserInput, wantReason: "assignee.invalid"},
+		{name: "every issue, newest first", viewer: withIssues(maxim),
+			document: fixed(`{ organization(slug: "acme") { issueKey issues { issues { identifier status priority assignee { displayName } repository { slug } descriptionHTML branch { name } group } nextCursor } } }`),
+			want: []string{`"issueKey":"ACME"`, `{"identifier":"ACME-3","status":"TODO","priority":"NONE","assignee":null,"repository":null,"descriptionHTML":null,"branch":null,"group":null}`,
+				`{"identifier":"ACME-1","status":"BACKLOG","priority":"HIGH","assignee":{"displayName":"Max"},"repository":{"slug":"website"},"descriptionHTML":null,"branch":null,"group":null}`,
+				`"nextCursor":null`}},
 		{name: "one, rendered, with its activity", viewer: withIssues(maxim),
 			document: fixed(`{ organization(slug: "acme") { issue(number: 3) { identifier statusOrigin descriptionFormat descriptionHTML version activity { kind actor { displayName } changes { field } } } } }`),
 			want:     []string{`"identifier":"ACME-3","statusOrigin":"HAND","descriptionFormat":"MARKDOWN"`, `\u003cstrong\u003eSoon`, `"activity":[{"kind":"issue.created","actor":{"displayName":"Olivia"},"changes":[]}]`}},
@@ -174,6 +162,35 @@ func TestIssueRelations(t *testing.T) {
 		{name: "an outsider learns nothing", viewer: withRelations(nia),
 			document: onAcme(`mutation { removeIssueRelation(organizationID: "$org", number: 3, kind: BLOCKED_BY, other: 1) }`),
 			wantCode: notFound, wantReason: "organization.not_found"},
+	})
+}
+
+func TestIssueLists(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "the closed ones, by text", viewer: withIssues(maxim),
+			document: fixed(`{ organization(slug: "acme") { issues(filter: {conditions: [{property: STATUS, operator: ANY_OF, values: ["DELIVERED", "CANCELED"]}, {property: TEXT, operator: CONTAINS, values: ["o"]}]}) { issues { identifier } } } }`),
+			want:     []string{`"issues":[{"identifier":"ACME-2"}]`}},
+		{name: "a page and its cursor", viewer: withIssues(maxim),
+			document: fixed(`{ organization(slug: "acme") { issues(filter: {match: ANY, conditions: [{property: STATUS, operator: IS, values: ["BACKLOG"]}, {property: STATUS, operator: IS, values: ["DELIVERED"]}]}, first: 1) { issues { identifier } nextCursor } } }`),
+			want:     []string{`"issues":[{"identifier":"ACME-2"}]`, `"nextCursor":"`}},
+		{name: "nobody's, by text", viewer: withIssues(maxim),
+			document: fixed(`{ organization(slug: "acme") { issues(filter: {conditions: [{property: ASSIGNEE, operator: IS, values: ["NONE"]}, {property: TEXT, operator: CONTAINS, values: ["docs"]}]}) { issues { identifier } } } }`),
+			want:     []string{`"issues":[{"identifier":"ACME-3"}]`}},
+		{name: "the viewer's", viewer: withIssues(maxim),
+			document: fixed(`{ organization(slug: "acme") { issues(filter: {conditions: [{property: ASSIGNEE, operator: IS, values: ["ME"]}]}) { issues { identifier } } } }`),
+			want:     []string{`"issues":[{"identifier":"ACME-1"}]`}},
+		{name: "grouped by status, sorted by priority, each naming its group", viewer: withIssues(maxim),
+			document: fixed(`{ organization(slug: "acme") { issues(groupBy: [STATUS], sort: [{property: PRIORITY, descending: true}]) { issues { identifier group } } } }`),
+			want:     []string{`"issues":[{"identifier":"ACME-1","group":["backlog"]},{"identifier":"ACME-3","group":["todo"]},{"identifier":"ACME-2","group":["delivered"]}]`}},
+		{name: "one group", viewer: withIssues(maxim),
+			document: fixed(`{ organization(slug: "acme") { issues(groupBy: [STATUS], group: ["todo"]) { issues { identifier } } } }`),
+			want:     []string{`"issues":[{"identifier":"ACME-3"}]`}},
+		{name: "counted by assignee, naming them", viewer: withIssues(maxim),
+			document: fixed(`{ organization(slug: "acme") { issueGroups(groupBy: [ASSIGNEE]) { groupBy count groups { value count principal { displayName } } } } }`),
+			want:     []string{`"groupBy":["ASSIGNEE"],"count":3,"groups":[{"value":"`, `","count":1,"principal":{"displayName":"Max"}},{"value":"none","count":2,"principal":null}]`}},
+		{name: "an assignee that isn't an ID", viewer: maxim,
+			document: fixed(`{ organization(slug: "acme") { issues(filter: {conditions: [{property: ASSIGNEE, operator: IS, values: ["max"]}]}) { issues { identifier } } } }`),
+			wantCode: badUserInput, wantReason: "filter.invalid"},
 	})
 }
 

@@ -72,7 +72,7 @@ func TestIssueStoreAgentTask(t *testing.T) {
 	if w, err := f.a.TaskByID(ctx, task.ID); err != nil || w.IssueKey != "ACME" || w.IssueNumber != 1 {
 		t.Errorf("TaskByID() = issue %s-%d, %v; want ACME-1", w.IssueKey, w.IssueNumber, err)
 	}
-	if list, _, err := f.is.List(ctx, f.acme.ID, issues.Query{Statuses: issues.Statuses, Limit: 10}); err != nil || len(list) != 1 || list[0].Task == nil {
+	if list, _, err := f.is.List(ctx, f.acme.ID, issues.Query{Limit: 10}); err != nil || len(list) != 1 || list[0].Task == nil {
 		t.Errorf("List() = %+v, %v; want the issue with its task", list, err)
 	}
 

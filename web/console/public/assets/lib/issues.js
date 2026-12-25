@@ -78,6 +78,21 @@ export const blockedMark = () => h("span", { class: "tag tone-danger", title: "A
 // The list's tabs, each the statuses it shows: Open, Closed (delivered, canceled and duplicate) and All.
 const listTabs = [["open", "Open"], ["closed", "Closed"], ["all", "All"]];
 const closedStatuses = ["delivered", "canceled", "duplicate"];
+// openFilter is the API's filter of the issues still open: those in no status that closes one.
+export const openFilter = { conditions: [{ property: "status", operator: "none_of", values: closedStatuses }] };
+// issuesPath is the API's path of an organization's issues, or with groups of how many there are by status, that
+// filter shows, with the query's other parameters.
+export function issuesPath(org, { filter, groups, ...query } = {}) {
+  const params = new URLSearchParams(query);
+  if (filter?.conditions?.length) params.set("filter", JSON.stringify(filter));
+  if (groups) params.set("groupBy", "status");
+  return "/orgs/" + org.slug + "/issues" + (groups ? "/groups" : "") + (params.toString() ? "?" + params : "");
+}
+// countsOf is how many issues the groups of a list by status hold open and how many closed.
+export function countsOf(groups) {
+  const closedCount = groups.groups.filter((g) => closedStatuses.includes(g.value)).reduce((sum, g) => sum + g.count, 0);
+  return { openCount: groups.count - closedCount, closedCount };
+}
 const stateOf = (params) => (["closed", "all"].includes(params.get("state")) ? params.get("state") : "open");
 // listPath is the path of the list at where, an organization's issues or a repository's, with params, each of changes
 // set to its value, or dropped for none.
@@ -133,7 +148,8 @@ const menuAlign = (button, wide) => (button.getBoundingClientRect().left + wide 
 // titles, descriptions and identifiers, and by the repository, the assignee and a label the query names. The text
 // filters as it is typed; the others reload the page. tabs holds the list's tabs (listTabLinks), which it counts and
 // keeps the filters in. A repository's list, at <repository>/issues, filters by it alone and leaves out its column.
-// The list follows its first page and counts, and loads them again once they change, dropping the pages More added.
+// The list follows its first page and its counts, and loads them again once they change, dropping the pages More
+// added.
 export async function issueList({ org, can, tabs, repository }) {
   const list = { org, repository, where: "/" + org.slug + (repository ? "/" + repository.slug : "") + "/issues",
     names: ["repository", "assignee", "label", "q"].filter((n) => !(repository && n === "repository")) };
@@ -147,6 +163,7 @@ export async function issueList({ org, can, tabs, repository }) {
   const count = h("span", { class: "filters-count" });
   const more = h("button", { class: "btn btn-sm", type: "button", hidden: true, onclick: () => load(next, true) }, "More issues");
   let next = null;
+  let counts = null;
   let totals = null;
   let typing = 0;
   const text = h("input", { type: "search", placeholder: "Filter issues", "aria-label": "Filter issues", value: paramsOf(list).get("q") || "",
@@ -165,12 +182,17 @@ export async function issueList({ org, can, tabs, repository }) {
     const params = paramsOf(list);
     const filtered = list.names.some((n) => params.get(n));
     const first = listQuery(list, params);
-    const everyIssue = listQuery(list, new URLSearchParams(), "1");
+    const counted = listQuery(list, params, { groups: true });
+    const everyIssue = listQuery(list, new URLSearchParams(), { groups: true });
     more.disabled = true;
     try {
-      const [page, all] = await Promise.all([apiPage(from || first), filtered && !adding ? readTagged(everyIssue) : null]);
-      const { issues, counts } = page.data;
-      if (!adding) totals = all ? all.data.counts : counts;
+      const [page, matched, all] = await Promise.all([apiPage(from || first), adding ? null : readTagged(counted),
+        filtered && !adding ? readTagged(everyIssue) : null]);
+      const { issues } = page.data;
+      if (!adding) {
+        counts = countsOf(matched.data);
+        totals = all ? countsOf(all.data) : counts;
+      }
       if (!adding) tbody.replaceChildren();
       tbody.append(...issues.map((i) => issueRow(list, i, choices.agentIDs)));
       next = page.next;
@@ -188,7 +210,9 @@ export async function issueList({ org, can, tabs, repository }) {
         const n = tab.querySelector(".tab-count");
         if (n) { n.textContent = String(of(totals, s)); n.hidden = false; }
       }
-      if (!adding) followLists([[first, page.tag], ...(all ? [[everyIssue, all.tag]] : [])], () => tbody.isConnected, () => load(null, false));
+      if (!adding) {
+        followLists([[first, page.tag], [counted, matched.tag], ...(all ? [[everyIssue, all.tag]] : [])], () => tbody.isConnected, () => load(null, false));
+      }
     } catch (err) {
       error.fail(err);
     } finally {
@@ -207,15 +231,19 @@ function paramsOf(list) {
   return params;
 }
 
-// listQuery is the API's query for list's first page that params name: its statuses and filters, limit (a hundred) at a
-// time, and the repository a repository's list is about.
-function listQuery(list, params, limit = "100") {
-  const query = new URLSearchParams({ limit });
+// listQuery is the API's path of list's first page that params name, a hundred at a time, or with groups of how many
+// issues its filters match by status, whatever the tab: its tab's statuses, its filters as a filter's conditions, and
+// the repository a repository's list is about.
+function listQuery(list, params, { groups = false } = {}) {
+  const conditions = [];
   const state = stateOf(params);
-  if (state !== "open") (state === "closed" ? closedStatuses : Object.keys(issueStatuses)).forEach((s) => query.append("status", s));
-  for (const name of list.names) if (params.get(name)) query.set(name, params.get(name));
-  if (list.repository) query.set("repository", list.repository.id);
-  return "/orgs/" + list.org.slug + "/issues?" + query;
+  if (!groups && state !== "all") conditions.push({ property: "status", operator: state === "open" ? "none_of" : "any_of", values: closedStatuses });
+  for (const [name, property] of [["repository", "repository"], ["assignee", "assignee"], ["label", "labels"]]) {
+    const value = list.names.includes(name) && params.get(name);
+    if (value) conditions.push(value === "none" ? { property, operator: "is_not_set" } : { property, operator: "is", values: [value] });
+  }
+  if (params.get("q")) conditions.push({ property: "text", operator: "contains", values: [params.get("q")] });
+  return issuesPath(list.org, { filter: { conditions }, groups, ...(groups ? {} : { limit: "100" }), ...(list.repository ? { repository: list.repository.id } : {}) });
 }
 
 // issueFilters are list's Repository, Assignee and Label buttons, each opening a Menu of its choices, the one the

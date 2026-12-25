@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -75,59 +76,115 @@ func TestCreateIssueAPI(t *testing.T) {
 	})
 }
 
+// filtered is the query parameter of a filter, given as JSON.
+func filtered(filter string) string {
+	return "filter=" + url.QueryEscape(filter)
+}
+
+// issuesListed checks that a page lists the issues want names, in its order.
+func issuesListed(want ...string) func(t *testing.T, f *orgFixture, body []byte) {
+	return func(t *testing.T, _ *orgFixture, body []byte) {
+		t.Helper()
+		got := []string{}
+		for _, i := range decode[struct{ Issues []Issue }](t, body).Issues {
+			got = append(got, i.Identifier)
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("issues = %v, want %v: %s", got, want, body)
+		}
+	}
+}
+
 func TestListIssuesAPI(t *testing.T) {
 	t.Parallel()
+	open := filtered(`{"conditions":[{"property":"status","operator":"none_of","values":["delivered","canceled"]}]}`)
 	runOrgCases(t, []orgCase{
-		{name: "the open ones, newest first", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues"), wantStatus: 200,
-			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				got := decode[struct {
-					Issues []Issue
-					Counts IssueCounts
-				}](t, body)
-				list := got.Issues
-				if len(list) != 2 || list[0].Identifier != "ACME-3" || list[1].Identifier != "ACME-1" || list[1].Repository == nil ||
-					list[1].Repository.Slug != "website" || list[0].DescriptionHTML != nil || list[0].Branch != nil {
-					t.Errorf("issues = %s", body)
-				}
-				if got.Counts != (IssueCounts{OpenCount: 2, ClosedCount: 1}) {
-					t.Errorf("counts = %+v, want 2 open and 1 closed", got.Counts)
-				}
-			}},
-		{name: "a page, and a link to the next", viewer: withIssues(maxim), method: http.MethodGet,
-			path: fixed("/v1/orgs/acme/issues?status=backlog&status=todo&status=delivered&limit=2"), wantStatus: 200,
-			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if list := decode[struct{ Issues []Issue }](t, body).Issues; len(list) != 2 || list[1].Identifier != "ACME-2" {
+		{name: "every issue, newest first", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues"), wantStatus: 200,
+			check: func(t *testing.T, f *orgFixture, body []byte) {
+				issuesListed("ACME-3", "ACME-2", "ACME-1")(t, f, body)
+				list := decode[struct{ Issues []Issue }](t, body).Issues
+				if list[2].Repository == nil || list[2].Repository.Slug != "website" || list[0].DescriptionHTML != nil || list[0].Branch != nil || list[0].Group != nil {
 					t.Errorf("issues = %s", body)
 				}
 			}},
-		{name: "Max's", viewer: withIssues(maxim), method: http.MethodGet, path: func(f *orgFixture) string {
-			return "/v1/orgs/acme/issues?assignee=" + f.max.User.ID.String()
-		}, wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
-			if list := decode[struct{ Issues []Issue }](t, body).Issues; len(list) != 1 || list[0].Identifier != "ACME-1" {
-				t.Errorf("issues = %s", body)
-			}
-		}},
-		{name: "nobody's", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?assignee=none&q=docs"), wantStatus: 200,
-			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if list := decode[struct{ Issues []Issue }](t, body).Issues; len(list) != 1 || list[0].Identifier != "ACME-3" {
-					t.Errorf("issues = %s", body)
+		{name: "the open ones", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?" + open), wantStatus: 200,
+			check: issuesListed("ACME-3", "ACME-1")},
+		{name: "a page, and a link to the next with the filter", viewer: withIssues(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues?" + open + "&limit=1"), wantStatus: 200, checkAnswer: func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
+				issuesListed("ACME-3")(t, f, rec.Body.Bytes())
+				link := rec.Header().Get("Link")
+				if !strings.HasPrefix(link, "<?") || !strings.Contains(link, "filter=") || !strings.HasSuffix(link, `>; rel="next"`) {
+					t.Fatalf("Link = %q", link)
+				}
+				next := "/v1/orgs/acme/issues" + strings.TrimSuffix(strings.TrimPrefix(link, "<"), `>; rel="next"`)
+				issuesListed("ACME-1")(t, f, f.call(&f.max, http.MethodGet, next, "").Body.Bytes())
+			}},
+		{name: "the viewer's", viewer: withIssues(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues?" + filtered(`{"conditions":[{"property":"assignee","operator":"is","values":["me"]}]}`)), wantStatus: 200,
+			check: issuesListed("ACME-1")},
+		{name: "nobody's, about docs", viewer: withIssues(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues?" + filtered(`{"match":"all","conditions":[{"property":"assignee","operator":"is_not_set"},`+
+				`{"property":"text","operator":"contains","values":["docs"]}]}`)), wantStatus: 200, check: issuesListed("ACME-3")},
+		{name: "either", viewer: withIssues(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues?" + filtered(`{"match":"any","conditions":[{"property":"priority","operator":"is","values":["high"]},`+
+				`{"property":"status","operator":"is","values":["delivered"]}]}`)), wantStatus: 200, check: issuesListed("ACME-2", "ACME-1")},
+		{name: "grouped by status, each issue naming its group", viewer: withIssues(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues?groupBy=status"), wantStatus: 200, check: func(t *testing.T, f *orgFixture, body []byte) {
+				issuesListed("ACME-1", "ACME-3", "ACME-2")(t, f, body)
+				if list := decode[struct{ Issues []Issue }](t, body).Issues; list[0].Group == nil || strings.Join(*list[0].Group, ",") != "backlog" {
+					t.Errorf("issues = %s, want ACME-1 in group backlog", body)
 				}
 			}},
-		{name: "the closed ones, counted with the open", viewer: withIssues(maxim), method: http.MethodGet,
-			path: fixed("/v1/orgs/acme/issues?status=delivered&status=canceled&q=o"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				got := decode[struct {
-					Issues []Issue
-					Counts IssueCounts
-				}](t, body)
-				if len(got.Issues) != 1 || got.Issues[0].Identifier != "ACME-2" || got.Counts != (IssueCounts{OpenCount: 2, ClosedCount: 1}) {
-					t.Errorf("issues = %s", body)
-				}
-			}},
-		{name: "an assignee that isn't an ID", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?assignee=max"),
-			wantStatus: 400, wantCode: "assignee.invalid"},
-		{name: "a status that isn't", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?status=doing"), wantStatus: 400},
+		{name: "one group", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?groupBy=status&group=todo"),
+			wantStatus: 200, check: issuesListed("ACME-3")},
+		{name: "sorted by priority, from the highest", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?sort=-priority"),
+			wantStatus: 200, check: issuesListed("ACME-1", "ACME-3", "ACME-2")},
+		{name: "a filter that isn't JSON", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?filter=status"), wantStatus: 400},
+		{name: "an assignee that isn't an ID", viewer: maxim, method: http.MethodGet,
+			path:       fixed("/v1/orgs/acme/issues?" + filtered(`{"conditions":[{"property":"assignee","operator":"is","values":["max"]}]}`)),
+			wantStatus: 400, wantCode: "filter.invalid"},
+		{name: "a grouping by the subject line", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?groupBy=title"),
+			wantStatus: 400, wantCode: "group_by.invalid"},
+		{name: "a sort by four properties", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?sort=status,priority,estimate,created"),
+			wantStatus: 400, wantCode: "sort.invalid"},
 		{name: "a cursor that isn't", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?cursor=x"),
 			wantStatus: 400, wantCode: "cursor.invalid"},
+	})
+}
+
+func TestListIssueGroupsAPI(t *testing.T) {
+	t.Parallel()
+	runOrgCases(t, []orgCase{
+		{name: "by status", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/groups?groupBy=status"), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[IssueGroups](t, body)
+				if got.Count != 3 || len(got.Groups) != 3 || got.Groups[0].Value != "backlog" || got.Groups[0].Count != 1 || got.Groups[2].Value != "delivered" {
+					t.Errorf("groups = %s", body)
+				}
+			}},
+		{name: "by assignee, then status, naming the assignee", viewer: withIssues(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues/groups?groupBy=assignee,status"), wantStatus: 200, check: func(t *testing.T, f *orgFixture, body []byte) {
+				got := decode[IssueGroups](t, body)
+				if len(got.Groups) != 2 || got.Groups[0].Principal == nil || got.Groups[0].Principal.Id != f.max.User.ID || got.Groups[1].Value != "none" ||
+					got.Groups[1].Count != 2 || got.Groups[1].Groups == nil || len(*got.Groups[1].Groups) != 2 {
+					t.Errorf("groups = %s, want Max's, then nobody's in two statuses", body)
+				}
+			}},
+		{name: "grouped by status", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/groups?groupBy=status"), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[IssueGroups](t, body); len(got.GroupBy) != 1 || got.GroupBy[0] != "status" || got.Count != 3 {
+					t.Errorf("groups = %s", body)
+				}
+			}},
+		{name: "a filter's issues alone", viewer: withIssues(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues/groups?" + filtered(`{"conditions":[{"property":"status","operator":"is","values":["todo"]}]}`)), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[IssueGroups](t, body); got.Count != 1 || len(got.Groups) != 0 || len(got.GroupBy) != 0 {
+					t.Errorf("groups = %s, want one issue and no groups", body)
+				}
+			}},
+		{name: "an outsider learns nothing", viewer: withIssues(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/groups"),
+			wantStatus: 404, wantCode: "organization.not_found"},
 	})
 }
 
@@ -146,7 +203,7 @@ func TestPreviewIssueDescriptionAPI(t *testing.T) {
 					!strings.Contains(*p.DescriptionHTML, `href="/acme/issues/ACME-4"`) {
 					t.Errorf("preview = %s", body)
 				}
-				if page, err := f.issues.List(t.Context(), f.olivia.User, f.acme.ID, issues.Filter{}); err != nil || len(page.Issues) != 0 {
+				if page, err := f.issues.List(t.Context(), f.olivia.User, f.acme.ID, issues.ListRequest{}); err != nil || len(page.Issues) != 0 {
 					t.Errorf("List() = %d issues, %v; want none", len(page.Issues), err)
 				}
 			}},
@@ -604,8 +661,8 @@ func TestIssueRelationsRefusedAPI(t *testing.T) {
 }
 
 // issueLists are what Acme's issue lists and ACME-1's page read, which a read may wait on.
-var issueLists = []string{"/v1/orgs/acme/issues", "/v1/orgs/acme/issues?status=delivered&limit=1", "/v1/orgs/acme/issues/1",
-	"/v1/orgs/acme/issues/1/activity", "/v1/orgs/acme/issues/1/branches", "/v1/orgs/acme/issues/1/relations"}
+var issueLists = []string{"/v1/orgs/acme/issues", "/v1/orgs/acme/issues?groupBy=status&limit=1", "/v1/orgs/acme/issues/groups?groupBy=status",
+	"/v1/orgs/acme/issues/1", "/v1/orgs/acme/issues/1/activity", "/v1/orgs/acme/issues/1/branches", "/v1/orgs/acme/issues/1/relations"}
 
 func TestIssueListsTagged(t *testing.T) {
 	t.Parallel()

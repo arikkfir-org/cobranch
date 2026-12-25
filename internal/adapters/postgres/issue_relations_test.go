@@ -88,7 +88,7 @@ func TestIssueStoreBlockers(t *testing.T) {
 	if _, err := f.is.Update(ctx, f.olivia, blocker, blocker.Version, nil); err != nil {
 		t.Fatal(err)
 	}
-	if list, _, err := f.is.List(ctx, f.acme.ID, issues.Query{Statuses: issues.Statuses, Limit: 10}); err != nil || len(list) != 3 ||
+	if list, _, err := f.is.List(ctx, f.acme.ID, issues.Query{Limit: 10}); err != nil || len(list) != 3 ||
 		len(list[1].BlockerRepositoryIDs) != 0 {
 		t.Errorf("List() = %+v, %v; want no blocker once the blocker closed", list, err)
 	}

@@ -91,7 +91,7 @@ func (f *linkFixture) linked(t *testing.T, issueID uuid.UUID) []string {
 // or none for "".
 func (f *linkFixture) shows(t *testing.T, issueID uuid.UUID, branch string) {
 	t.Helper()
-	list, _, err := f.is.List(context.Background(), f.acme.ID, issues.Query{Statuses: issues.Statuses, Limit: 10})
+	list, _, err := f.is.List(context.Background(), f.acme.ID, issues.Query{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,5 +503,53 @@ func TestBranchLinksMergeOfDeletedBranch(t *testing.T) {
 				t.Fatalf("ACME-1's branches = %v", got)
 			}
 		})
+	}
+}
+
+func TestIssueStoreListByBranches(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	ctx := context.Background()
+	f.push(t, []git.RefUpdate{created("main", shaA), created("acme-1-login", shaA)})
+	branch, err := f.is.Branch(ctx, f.acme.ID, f.website.ID, "acme-1-login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readable, none := []uuid.UUID{f.website.ID}, []uuid.UUID{}
+	for _, tc := range []struct {
+		name     string
+		readable []uuid.UUID
+		c        issues.Condition
+		want     []int
+	}{
+		{"with a branch", readable, issues.Condition{Property: issues.PropertyBranches, Operator: issues.OperatorIsSet}, []int{1}},
+		{"without one", readable, issues.Condition{Property: issues.PropertyBranches, Operator: issues.OperatorIsNotSet}, []int{2}},
+		{"with that branch", readable, issues.Condition{Property: issues.PropertyBranches, Operator: issues.OperatorAnyOf, Values: []string{branch.ID.String()}},
+			[]int{1}},
+		{"with a branch the viewer doesn't read", none, issues.Condition{Property: issues.PropertyBranches, Operator: issues.OperatorIsSet}, []int{}},
+		{"naming it", none, issues.Condition{Property: issues.PropertyBranches, Operator: issues.OperatorAnyOf, Values: []string{branch.ID.String()}}, []int{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := issues.Query{Filter: issues.Filter{Match: issues.MatchAll, Conditions: []issues.Condition{tc.c}}, ReadableIDs: tc.readable, Limit: 10}
+			list, _, err := f.is.List(ctx, f.acme.ID, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := []int{}
+			for _, i := range list {
+				got = append(got, i.Number)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("List = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	if err := f.is.Unlink(ctx, f.olivia, branch, f.first.ID); err != nil {
+		t.Fatal(err)
+	}
+	q := issues.Query{Filter: issues.Filter{Match: issues.MatchAll, Conditions: []issues.Condition{{Property: issues.PropertyBranches, Operator: issues.OperatorIsSet}}},
+		ReadableIDs: readable, Limit: 10}
+	if list, _, err := f.is.List(ctx, f.acme.ID, q); err != nil || len(list) != 0 {
+		t.Errorf("List after unlinking by hand = %d issues, %v; want none with a branch", len(list), err)
 	}
 }

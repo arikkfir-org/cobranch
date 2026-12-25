@@ -101,7 +101,7 @@ func TestIssueStoreCreate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	page, more, err := f.is.List(ctx, f.acme.ID, issues.Query{Statuses: issues.Statuses, Limit: 10})
+	page, more, err := f.is.List(ctx, f.acme.ID, issues.Query{Limit: 10})
 	if err != nil || more || len(page) != 6 {
 		t.Fatalf("List() = %d issues, %v, %v", len(page), more, err)
 	}
@@ -126,66 +126,205 @@ func TestIssueStoreCreate(t *testing.T) {
 	}
 }
 
-func TestIssueStoreList(t *testing.T) {
-	t.Parallel()
-	f := newIssueFixture(t)
-	ctx := context.Background()
+// listedIssues is newIssueFixture with three of Acme's issues: ACME-1, "Fix the 100% login", assigned to Max, high
+// and m, labelled bug; ACME-2, "Write docs", about website, labelled bug and ui; and ACME-3, "Done already",
+// Delivered.
+func listedIssues(t *testing.T) (f *issueFixture, bug, ui issues.Label) {
+	t.Helper()
+	f = newIssueFixture(t)
+	bug, ui = f.newLabel(t, "bug", issues.ColorRed), f.newLabel(t, "ui", issues.ColorBlue)
 	login := f.newIssue("Fix the 100% login")
-	login.Assignee = &issues.Principal{ID: f.max}
+	login.Assignee, login.Priority, login.Estimate = &issues.Principal{ID: f.max}, issues.PriorityHigh, issues.EstimateM
+	login.Labels = []issues.IssueLabel{{ID: bug.ID}}
 	f.create(t, login)
 	docs := f.newIssue("Write docs")
 	docs.Repository, docs.Description = &issues.Repository{ID: f.website.ID}, "About the login page"
+	docs.Labels = []issues.IssueLabel{{ID: bug.ID}, {ID: ui.ID}}
 	f.create(t, docs)
 	done := f.newIssue("Done already")
 	done.Status, done.ClosedAt = issues.StatusDelivered, &now
 	f.create(t, done)
+	return f, bug, ui
+}
 
-	nobody, maxID, website := uuid.Nil, f.max, f.website.ID
-	for _, tc := range []struct {
-		name string
-		q    issues.Query
-		want []int
-		// counts are Counts' open and closed: the issues q matches in any status and on any page.
-		counts [2]int
-	}{
-		{"open", issues.Query{Statuses: issues.OpenStatuses}, []int{2, 1}, [2]int{2, 1}},
-		{"closed", issues.Query{Statuses: []issues.Status{issues.StatusDelivered, issues.StatusCanceled}}, []int{3}, [2]int{2, 1}},
-		{"Max's", issues.Query{Statuses: issues.Statuses, AssigneeID: &maxID}, []int{1}, [2]int{1, 0}},
-		{"nobody's", issues.Query{Statuses: issues.Statuses, AssigneeID: &nobody}, []int{3, 2}, [2]int{1, 1}},
-		{"website's", issues.Query{Statuses: issues.Statuses, RepositoryID: &website}, []int{2}, [2]int{1, 0}},
-		{"no repository's", issues.Query{Statuses: issues.Statuses, RepositoryID: &nobody}, []int{3, 1}, [2]int{1, 1}},
-		{"of the repositories read", issues.Query{Statuses: issues.Statuses, RepositoryIDs: []uuid.UUID{website}}, []int{2}, [2]int{1, 0}},
-		{"of no repositories read", issues.Query{Statuses: issues.Statuses, RepositoryIDs: []uuid.UUID{}}, nil, [2]int{0, 0}},
-		{"no repository's of those read", issues.Query{Statuses: issues.Statuses, RepositoryID: &nobody, RepositoryIDs: []uuid.UUID{website}}, nil,
-			[2]int{0, 0}},
-		{"text in title or description", issues.Query{Statuses: issues.Statuses, Text: "LOGIN"}, []int{2, 1}, [2]int{2, 0}},
-		{"a literal percent", issues.Query{Statuses: issues.Statuses, Text: "100%"}, []int{1}, [2]int{1, 0}},
-		{"a wildcard that isn't", issues.Query{Statuses: issues.Statuses, Text: "_"}, nil, [2]int{0, 0}},
-		{"by number", issues.Query{Statuses: issues.Statuses, Text: "ACME-3", Number: 3}, []int{3}, [2]int{0, 1}},
-		{"below 3", issues.Query{Statuses: issues.Statuses, Below: 3}, []int{2, 1}, [2]int{2, 1}},
-	} {
+// where is a query of the issues that meet every one of conditions, in the repositories everyone reads.
+func (f *issueFixture) where(conditions ...issues.Condition) issues.Query {
+	return issues.Query{Filter: issues.Filter{Match: issues.MatchAll, Conditions: conditions}, ReadableIDs: []uuid.UUID{f.website.ID, f.secret.ID}}
+}
+
+func cond(p issues.Property, o issues.Operator, values ...string) issues.Condition {
+	return issues.Condition{Property: p, Operator: o, Values: values}
+}
+
+// listCase is a query of the store's list, with the numbers of the issues it lists, and their groups when it groups.
+type listCase struct {
+	name   string
+	q      issues.Query
+	want   []int
+	groups [][]string
+}
+
+// with is q after change.
+func with(q issues.Query, change func(q *issues.Query)) issues.Query {
+	change(&q)
+	return q
+}
+
+// runListCases lists each case's query from f's issues and checks what it lists.
+func runListCases(t *testing.T, f *issueFixture, cases []listCase) {
+	t.Helper()
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tc.q.Limit = 10
-			got, _, err := f.is.List(ctx, f.acme.ID, tc.q)
+			if tc.q.Limit == 0 {
+				tc.q.Limit = 10
+			}
+			got, _, err := f.is.List(context.Background(), f.acme.ID, tc.q)
 			if err != nil {
 				t.Fatal(err)
 			}
-			var numbers []int
+			numbers, groups := []int{}, [][]string{}
 			for _, i := range got {
-				numbers = append(numbers, i.Number)
+				numbers, groups = append(numbers, i.Number), append(groups, i.Group)
 			}
 			if !slices.Equal(numbers, tc.want) {
 				t.Errorf("numbers = %v, want %v", numbers, tc.want)
 			}
-			open, closed, err := f.is.Counts(ctx, f.acme.ID, tc.q)
-			if err != nil || [2]int{open, closed} != tc.counts {
-				t.Errorf("Counts() = %d open, %d closed, %v; want %v", open, closed, err, tc.counts)
+			if tc.groups != nil && !slices.EqualFunc(groups, tc.groups, slices.Equal) {
+				t.Errorf("groups = %v, want %v", groups, tc.groups)
 			}
 		})
 	}
-	page, more, err := f.is.List(ctx, f.acme.ID, issues.Query{Statuses: issues.Statuses, Limit: 2})
+}
+
+func TestIssueStoreFilters(t *testing.T) {
+	t.Parallel()
+	f, bug, ui := listedIssues(t)
+	website, maxID := f.website.ID, f.max.String()
+	later, earlier := now.Add(time.Hour).Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339)
+	runListCases(t, f, []listCase{
+		{"every issue", f.where(), []int{3, 2, 1}, nil},
+		{"open", f.where(cond(issues.PropertyStatus, issues.OperatorAnyOf, "backlog", "todo")), []int{2, 1}, nil},
+		{"Max's", f.where(cond(issues.PropertyAssignee, issues.OperatorAnyOf, maxID)), []int{1}, nil},
+		{"nobody's", f.where(cond(issues.PropertyAssignee, issues.OperatorAnyOf, issues.ValueNone)), []int{3, 2}, nil},
+		{"not Max's", f.where(cond(issues.PropertyAssignee, issues.OperatorNoneOf, maxID)), []int{3, 2}, nil},
+		{"about no repository", f.where(cond(issues.PropertyRepository, issues.OperatorIsNotSet)), []int{3, 1}, nil},
+		{"about website, which the viewer doesn't read", with(f.where(cond(issues.PropertyRepository, issues.OperatorAnyOf, website.String())),
+			func(q *issues.Query) { q.ReadableIDs = []uuid.UUID{} }), []int{}, nil},
+		{"about no repository the viewer reads", with(f.where(cond(issues.PropertyRepository, issues.OperatorIsNotSet)),
+			func(q *issues.Query) { q.ReadableIDs = []uuid.UUID{} }), []int{3, 2, 1}, nil},
+		{"of the repositories whose issues the viewer reads", with(f.where(), func(q *issues.Query) { q.RepositoryIDs = []uuid.UUID{website} }), []int{2}, nil},
+		{"of no repositories", with(f.where(), func(q *issues.Query) { q.RepositoryIDs = []uuid.UUID{} }), []int{}, nil},
+		{"kept to website", with(f.where(), func(q *issues.Query) { q.RepositoryID = &website }), []int{2}, nil},
+		{"labelled bug", f.where(cond(issues.PropertyLabels, issues.OperatorAnyOf, bug.ID.String())), []int{2, 1}, nil},
+		{"labelled bug and ui", f.where(cond(issues.PropertyLabels, issues.OperatorAnyOf, bug.ID.String()),
+			cond(issues.PropertyLabels, issues.OperatorAnyOf, ui.ID.String())), []int{2}, nil},
+		{"not labelled ui", f.where(cond(issues.PropertyLabels, issues.OperatorNoneOf, ui.ID.String())), []int{3, 1}, nil},
+		{"with no labels", f.where(cond(issues.PropertyLabels, issues.OperatorIsNotSet)), []int{3}, nil},
+		{"with no priority", f.where(cond(issues.PropertyPriority, issues.OperatorAnyOf, issues.ValueNone)), []int{3, 2}, nil},
+		{"high", f.where(cond(issues.PropertyPriority, issues.OperatorAnyOf, "high")), []int{1}, nil},
+		{"sized m", f.where(cond(issues.PropertyEstimate, issues.OperatorAnyOf, "m")), []int{1}, nil},
+		{"by Olivia", f.where(cond(issues.PropertyCreator, issues.OperatorAnyOf, f.olivia.String())), []int{3, 2, 1}, nil},
+		{"text in the title or description", f.where(cond(issues.PropertyText, issues.OperatorContains, "LOGIN")), []int{2, 1}, nil},
+		{"a literal percent", f.where(cond(issues.PropertyText, issues.OperatorContains, "100%")), []int{1}, nil},
+		{"a wildcard that isn't", f.where(cond(issues.PropertyText, issues.OperatorContains, "_")), []int{}, nil},
+		{"an identifier", f.where(cond(issues.PropertyText, issues.OperatorContains, "acme-3")), []int{3}, nil},
+		{"closed", f.where(cond(issues.PropertyClosed, issues.OperatorIsSet)), []int{3}, nil},
+		{"closed before later", f.where(cond(issues.PropertyClosed, issues.OperatorBefore, later)), []int{3}, nil},
+		{"closed after later", f.where(cond(issues.PropertyClosed, issues.OperatorAfter, later)), []int{}, nil},
+		{"closed after earlier", f.where(cond(issues.PropertyClosed, issues.OperatorAfter, earlier)), []int{3}, nil},
+		{"created after earlier", f.where(cond(issues.PropertyCreated, issues.OperatorAfter, earlier)), []int{3, 2, 1}, nil},
+		{"any of Delivered or Max's", with(f.where(cond(issues.PropertyStatus, issues.OperatorAnyOf, "delivered"), cond(issues.PropertyAssignee,
+			issues.OperatorAnyOf, maxID)), func(q *issues.Query) { q.Filter.Match = issues.MatchAny }), []int{3, 1}, nil},
+	})
+}
+
+func TestIssueStoreOrder(t *testing.T) {
+	t.Parallel()
+	f, bug, ui := listedIssues(t)
+	maxID := f.max.String()
+	runListCases(t, f, []listCase{
+		{"by title", with(f.where(), func(q *issues.Query) { q.Sort = []issues.SortKey{{Property: issues.PropertyTitle}} }), []int{3, 1, 2}, nil},
+		{"by title, from the last", with(f.where(), func(q *issues.Query) {
+			q.Sort = []issues.SortKey{{Property: issues.PropertyTitle, Descending: true}}
+		}), []int{2, 1, 3}, nil},
+		{"by status in workflow order", with(f.where(), func(q *issues.Query) { q.Sort = []issues.SortKey{{Property: issues.PropertyStatus}} }),
+			[]int{2, 1, 3}, nil},
+		{"by priority, none last both ways", with(f.where(), func(q *issues.Query) {
+			q.Sort = []issues.SortKey{{Property: issues.PropertyPriority, Descending: true}}
+		}), []int{1, 3, 2}, nil},
+		{"by priority, then by title", with(f.where(), func(q *issues.Query) {
+			q.Sort = []issues.SortKey{{Property: issues.PropertyPriority}, {Property: issues.PropertyTitle}}
+		}), []int{1, 3, 2}, nil},
+		{"grouped by labels, once in each", with(f.where(), func(q *issues.Query) { q.GroupBy = []issues.Property{issues.PropertyLabels} }),
+			[]int{2, 1, 2, 3}, [][]string{{bug.ID.String()}, {bug.ID.String()}, {ui.ID.String()}, {issues.ValueNone}}},
+		{"grouped by status, then by assignee", with(f.where(), func(q *issues.Query) {
+			q.GroupBy = []issues.Property{issues.PropertyStatus, issues.PropertyAssignee}
+		}), []int{1, 2, 3}, [][]string{{"backlog", maxID}, {"backlog", issues.ValueNone}, {"delivered", issues.ValueNone}}},
+		{"one group", with(f.where(), func(q *issues.Query) {
+			q.GroupBy, q.Group = []issues.Property{issues.PropertyLabels}, []string{ui.ID.String()}
+		}), []int{2}, [][]string{{ui.ID.String()}}},
+		{"from the second", with(f.where(), func(q *issues.Query) { q.Offset = 1 }), []int{2, 1}, nil},
+	})
+	page, more, err := f.is.List(context.Background(), f.acme.ID, with(f.where(), func(q *issues.Query) { q.Limit = 2 }))
 	if err != nil || !more || len(page) != 2 {
 		t.Errorf("List(limit 2) = %d, %v, %v; want 2 and more", len(page), more, err)
+	}
+}
+
+// groupCount is a group's value and count, with its subgroups'.
+type groupCount struct {
+	value string
+	count int
+	under []groupCount
+}
+
+// countsOf is the values and counts of groups, two levels deep. It fails t unless the subgroup of maxID names Max.
+func countsOf(t *testing.T, maxID uuid.UUID, groups []issues.Group) []groupCount {
+	t.Helper()
+	var out []groupCount
+	for _, g := range groups {
+		c := groupCount{value: g.Value, count: g.Count}
+		for _, sub := range g.Groups {
+			c.under = append(c.under, groupCount{value: sub.Value, count: sub.Count})
+			if sub.Value == maxID.String() && (sub.Principal == nil || sub.Principal.ID != maxID) {
+				t.Errorf("Max's group names %+v, want Max", sub.Principal)
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+func TestIssueStoreGroups(t *testing.T) {
+	t.Parallel()
+	f, bug, ui := listedIssues(t)
+	ctx := context.Background()
+	q := f.where()
+	q.GroupBy = []issues.Property{issues.PropertyLabels}
+	got, err := f.is.Groups(ctx, f.acme.ID, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Count != 3 || len(got.Groups) != 3 {
+		t.Fatalf("Groups(by labels) = %+v, want 3 issues in 3 groups", got)
+	}
+	for n, want := range []issues.Group{{Value: bug.ID.String(), Count: 2}, {Value: ui.ID.String(), Count: 1}, {Value: issues.ValueNone, Count: 1}} {
+		if g := got.Groups[n]; g.Value != want.Value || g.Count != want.Count || (g.Value != issues.ValueNone && (g.Label == nil || g.Label.ID.String() != g.Value)) {
+			t.Errorf("group %d = %+v, want %s with %d", n, g, want.Value, want.Count)
+		}
+	}
+	q.GroupBy = []issues.Property{issues.PropertyStatus, issues.PropertyAssignee}
+	if got, err = f.is.Groups(ctx, f.acme.ID, q); err != nil {
+		t.Fatal(err)
+	}
+	want := []groupCount{{"backlog", 2, []groupCount{{f.max.String(), 1, nil}, {issues.ValueNone, 1, nil}}},
+		{"delivered", 1, []groupCount{{issues.ValueNone, 1, nil}}}}
+	if shape := countsOf(t, f.max, got.Groups); fmt.Sprint(shape) != fmt.Sprint(want) {
+		t.Errorf("Groups(by status, then assignee) = %v, want %v", shape, want)
+	}
+	q.Filter.Conditions = []issues.Condition{cond(issues.PropertyStatus, issues.OperatorAnyOf, "todo")}
+	if got, err = f.is.Groups(ctx, f.acme.ID, q); err != nil || got.Count != 0 || len(got.Groups) != 0 {
+		t.Errorf("Groups(of no issue) = %+v, %v; want none", got, err)
 	}
 }
 

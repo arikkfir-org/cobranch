@@ -31,7 +31,7 @@ func sent[T any](t *testing.T, ch <-chan T) T {
 
 // followList follows Acme's open issues as v, and answers a function that names the titles of those it sends next.
 func followList(ctx context.Context, t *testing.T, f *fixture, v issues.Viewer) (func() string, error) {
-	pages, err := f.service.FollowList(ctx, v, f.acme.ID, issues.Filter{})
+	pages, err := f.service.FollowList(ctx, v, f.acme.ID, openIssues())
 	if err != nil {
 		return nil, fmt.Errorf("following the issues: %w", err)
 	}
