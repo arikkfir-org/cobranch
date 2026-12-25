@@ -269,7 +269,7 @@ func (s *Stack) PushCode(t *testing.T) Archived {
 	s.Objects.Refs["main"], s.Objects.Refs["feature"] = SHA("a"), SHA("b")
 	s.Remove(t, Website, "old", "b")
 	s.Remove(t, Website, "gone", "e")
-	s.Exec(t, `INSERT INTO branch_issues (branch_id, org_id, issue_id, link_method)
+	s.Exec(t, `INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin)
 		SELECT id, org_id, $1, 'hand' FROM branches WHERE repo_id = $2 AND name IN ('feature', 'old')`, LinkedIssue, Website)
 	s.Exec(t, "UPDATE job_runs SET state = 'succeeded', started_at = queued_at, ended_at = queued_at WHERE state = 'queued'")
 	s.Exec(t, `INSERT INTO job_run_steps (run_id, position, name, state, started_at, ended_at)

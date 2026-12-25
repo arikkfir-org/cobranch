@@ -212,7 +212,7 @@ type ComplexityRoot struct {
 		Description    func(childComplexity int) int
 		Head           func(childComplexity int) int
 		ID             func(childComplexity int) int
-		Issue          func(childComplexity int) int
+		Issues         func(childComplexity int) int
 		Merge          func(childComplexity int) int
 		Merged         func(childComplexity int) int
 		Name           func(childComplexity int) int
@@ -345,7 +345,7 @@ type ComplexityRoot struct {
 		Environments   func(childComplexity int) int
 		Head           func(childComplexity int) int
 		ID             func(childComplexity int) int
-		Issue          func(childComplexity int) int
+		Issues         func(childComplexity int) int
 		ManualJobs     func(childComplexity int) int
 		Merge          func(childComplexity int) int
 		Name           func(childComplexity int) int
@@ -379,8 +379,10 @@ type ComplexityRoot struct {
 	}
 
 	BranchIssue struct {
-		Issue    func(childComplexity int) int
-		LinkedBy func(childComplexity int) int
+		Issue      func(childComplexity int) int
+		LinkOrigin func(childComplexity int) int
+		Verb       func(childComplexity int) int
+		VerbOrigin func(childComplexity int) int
 	}
 
 	BranchMerge struct {
@@ -821,11 +823,13 @@ type ComplexityRoot struct {
 	IssueBranch struct {
 		Deleted    func(childComplexity int) int
 		Head       func(childComplexity int) int
+		LinkOrigin func(childComplexity int) int
 		LinkedAt   func(childComplexity int) int
-		LinkedBy   func(childComplexity int) int
 		Name       func(childComplexity int) int
 		Repository func(childComplexity int) int
 		Status     func(childComplexity int) int
+		Verb       func(childComplexity int) int
+		VerbOrigin func(childComplexity int) int
 	}
 
 	IssueChange struct {
@@ -851,9 +855,11 @@ type ComplexityRoot struct {
 	}
 
 	IssueEventBranch struct {
-		LinkedBy   func(childComplexity int) int
-		Name       func(childComplexity int) int
-		Repository func(childComplexity int) int
+		Name         func(childComplexity int) int
+		Origin       func(childComplexity int) int
+		PreviousVerb func(childComplexity int) int
+		Repository   func(childComplexity int) int
+		Verb         func(childComplexity int) int
 	}
 
 	IssueEventTask struct {
@@ -1211,7 +1217,7 @@ type ComplexityRoot struct {
 		GrantSecret                 func(childComplexity int, organizationID string, id string, principalID string) int
 		InviteMember                func(childComplexity int, organizationID string, email string, roleID string) int
 		LeaveOrganization           func(childComplexity int, id string) int
-		LinkBranch                  func(childComplexity int, organizationID string, repositoryID string, branch string, number int) int
+		LinkBranch                  func(childComplexity int, organizationID string, repositoryID string, branch string, number int, verb *LinkVerb) int
 		MergeBranch                 func(childComplexity int, repositoryID string, branch string, input *MergeInput) int
 		PauseEnvironment            func(childComplexity int, repositoryID string, environmentID string) int
 		PostChatMessage             func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, input ChatMessageInput) int
@@ -1260,7 +1266,7 @@ type ComplexityRoot struct {
 		StartRun                    func(childComplexity int, repositoryID string, number int) int
 		SubmitReview                func(childComplexity int, repositoryID string, sha string, input ReviewInput) int
 		SyncMirror                  func(childComplexity int, organizationID string, repositoryID string, id string, planID *string) int
-		UnlinkBranch                func(childComplexity int, organizationID string, repositoryID string, branch string) int
+		UnlinkBranch                func(childComplexity int, organizationID string, repositoryID string, branch string, number int) int
 		UnshareArtifact             func(childComplexity int, organizationID string, id string, principalID string) int
 		UnshareMyArtifacts          func(childComplexity int, principalID string) int
 		UpdateAgent                 func(childComplexity int, organizationID string, id string, input AgentPatch, expectedVersion *int) int
@@ -2098,7 +2104,7 @@ type AgentResolver interface {
 }
 type ArchivedBranchResolver interface {
 	Description(ctx context.Context, obj *ArchivedBranch) (*BranchDescription, error)
-	Issue(ctx context.Context, obj *ArchivedBranch) (*BranchIssue, error)
+	Issues(ctx context.Context, obj *ArchivedBranch) ([]*BranchIssue, error)
 }
 type ArtifactResolver interface {
 	Versions(ctx context.Context, obj *Artifact) ([]*ArtifactVersion, error)
@@ -2108,7 +2114,7 @@ type ArtifactResolver interface {
 type BranchResolver interface {
 	Description(ctx context.Context, obj *Branch) (*BranchDescription, error)
 	Environments(ctx context.Context, obj *Branch) ([]*Environment, error)
-	Issue(ctx context.Context, obj *Branch) (*BranchIssue, error)
+	Issues(ctx context.Context, obj *Branch) ([]*BranchIssue, error)
 }
 type EnvironmentResolver interface {
 	Objects(ctx context.Context, obj *Environment) ([]*EnvironmentObject, error)
@@ -2193,11 +2199,11 @@ type MutationResolver interface {
 	CreateIssue(ctx context.Context, organizationID string, input IssueInput) (*Issue, error)
 	UpdateIssue(ctx context.Context, organizationID string, number int, input IssuePatch, expectedVersion *int) (*Issue, error)
 	DeleteIssue(ctx context.Context, organizationID string, number int, expectedVersion *int) (bool, error)
-	LinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int) (*BranchIssue, error)
+	LinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int, verb *LinkVerb) (*BranchIssue, error)
 	CreateLabel(ctx context.Context, organizationID string, input LabelInput) (*Label, error)
 	UpdateLabel(ctx context.Context, organizationID string, id string, input LabelPatch, expectedVersion *int) (*Label, error)
 	DeleteLabel(ctx context.Context, organizationID string, id string, expectedVersion *int) (bool, error)
-	UnlinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string) (bool, error)
+	UnlinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int) (bool, error)
 	CancelRun(ctx context.Context, repositoryID string, number int) (*Run, error)
 	StartRun(ctx context.Context, repositoryID string, number int) (*Run, error)
 	RerunRun(ctx context.Context, repositoryID string, number int) (*Run, error)
@@ -3096,12 +3102,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ArchivedBranch.ID(childComplexity), true
-	case "ArchivedBranch.issue":
-		if e.ComplexityRoot.ArchivedBranch.Issue == nil {
+	case "ArchivedBranch.issues":
+		if e.ComplexityRoot.ArchivedBranch.Issues == nil {
 			break
 		}
 
-		return e.ComplexityRoot.ArchivedBranch.Issue(childComplexity), true
+		return e.ComplexityRoot.ArchivedBranch.Issues(childComplexity), true
 	case "ArchivedBranch.merge":
 		if e.ComplexityRoot.ArchivedBranch.Merge == nil {
 			break
@@ -3678,12 +3684,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Branch.ID(childComplexity), true
-	case "Branch.issue":
-		if e.ComplexityRoot.Branch.Issue == nil {
+	case "Branch.issues":
+		if e.ComplexityRoot.Branch.Issues == nil {
 			break
 		}
 
-		return e.ComplexityRoot.Branch.Issue(childComplexity), true
+		return e.ComplexityRoot.Branch.Issues(childComplexity), true
 	case "Branch.manualJobs":
 		if e.ComplexityRoot.Branch.ManualJobs == nil {
 			break
@@ -3837,12 +3843,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchIssue.Issue(childComplexity), true
-	case "BranchIssue.linkedBy":
-		if e.ComplexityRoot.BranchIssue.LinkedBy == nil {
+	case "BranchIssue.linkOrigin":
+		if e.ComplexityRoot.BranchIssue.LinkOrigin == nil {
 			break
 		}
 
-		return e.ComplexityRoot.BranchIssue.LinkedBy(childComplexity), true
+		return e.ComplexityRoot.BranchIssue.LinkOrigin(childComplexity), true
+	case "BranchIssue.verb":
+		if e.ComplexityRoot.BranchIssue.Verb == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchIssue.Verb(childComplexity), true
+	case "BranchIssue.verbOrigin":
+		if e.ComplexityRoot.BranchIssue.VerbOrigin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchIssue.VerbOrigin(childComplexity), true
 
 	case "BranchMerge.at":
 		if e.ComplexityRoot.BranchMerge.At == nil {
@@ -5728,18 +5746,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueBranch.Head(childComplexity), true
+	case "IssueBranch.linkOrigin":
+		if e.ComplexityRoot.IssueBranch.LinkOrigin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueBranch.LinkOrigin(childComplexity), true
 	case "IssueBranch.linkedAt":
 		if e.ComplexityRoot.IssueBranch.LinkedAt == nil {
 			break
 		}
 
 		return e.ComplexityRoot.IssueBranch.LinkedAt(childComplexity), true
-	case "IssueBranch.linkedBy":
-		if e.ComplexityRoot.IssueBranch.LinkedBy == nil {
-			break
-		}
-
-		return e.ComplexityRoot.IssueBranch.LinkedBy(childComplexity), true
 	case "IssueBranch.name":
 		if e.ComplexityRoot.IssueBranch.Name == nil {
 			break
@@ -5758,6 +5776,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueBranch.Status(childComplexity), true
+	case "IssueBranch.verb":
+		if e.ComplexityRoot.IssueBranch.Verb == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueBranch.Verb(childComplexity), true
+	case "IssueBranch.verbOrigin":
+		if e.ComplexityRoot.IssueBranch.VerbOrigin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueBranch.VerbOrigin(childComplexity), true
 
 	case "IssueChange.field":
 		if e.ComplexityRoot.IssueChange.Field == nil {
@@ -5840,24 +5870,36 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IssueEvent.Task(childComplexity), true
 
-	case "IssueEventBranch.linkedBy":
-		if e.ComplexityRoot.IssueEventBranch.LinkedBy == nil {
-			break
-		}
-
-		return e.ComplexityRoot.IssueEventBranch.LinkedBy(childComplexity), true
 	case "IssueEventBranch.name":
 		if e.ComplexityRoot.IssueEventBranch.Name == nil {
 			break
 		}
 
 		return e.ComplexityRoot.IssueEventBranch.Name(childComplexity), true
+	case "IssueEventBranch.origin":
+		if e.ComplexityRoot.IssueEventBranch.Origin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEventBranch.Origin(childComplexity), true
+	case "IssueEventBranch.previousVerb":
+		if e.ComplexityRoot.IssueEventBranch.PreviousVerb == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEventBranch.PreviousVerb(childComplexity), true
 	case "IssueEventBranch.repository":
 		if e.ComplexityRoot.IssueEventBranch.Repository == nil {
 			break
 		}
 
 		return e.ComplexityRoot.IssueEventBranch.Repository(childComplexity), true
+	case "IssueEventBranch.verb":
+		if e.ComplexityRoot.IssueEventBranch.Verb == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEventBranch.Verb(childComplexity), true
 
 	case "IssueEventTask.branch":
 		if e.ComplexityRoot.IssueEventTask.Branch == nil {
@@ -7742,7 +7784,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.LinkBranch(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["branch"].(string), args["number"].(int)), true
+		return e.ComplexityRoot.Mutation.LinkBranch(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["branch"].(string), args["number"].(int), args["verb"].(*LinkVerb)), true
 	case "Mutation.mergeBranch":
 		if e.ComplexityRoot.Mutation.MergeBranch == nil {
 			break
@@ -8281,7 +8323,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UnlinkBranch(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["branch"].(string)), true
+		return e.ComplexityRoot.Mutation.UnlinkBranch(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["branch"].(string), args["number"].(int)), true
 	case "Mutation.unshareArtifact":
 		if e.ComplexityRoot.Mutation.UnshareArtifact == nil {
 			break
@@ -15205,11 +15247,11 @@ type Issue {
   version: Int!
   "What happened to it, oldest first; takes issues.read. A move between repositories names only those the viewer reads, as a link names only their branches."
   activity: [IssueEvent!]! @visitor
-  "The branches linked to it, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads."
+  "The branches linked to it, those that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, and lists only the branches of repositories the viewer reads."
   branches: [IssueBranch!]! @visitor
 }
 
-"A branch linked to an issue: the commit it is at, its status as a request to merge, and how it was linked. A deleted branch stays linked."
+"A branch linked to an issue: the commit it is at, its status as a request to merge, and its link. A deleted branch stays linked."
 type IssueBranch {
   repository: IssueRepository!
   "Its name, without refs/heads/."
@@ -15219,41 +15261,68 @@ type IssueBranch {
   "Where it stands as a request to merge into its base; null until a push works it out."
   status: BranchStatus
   deleted: Boolean!
-  linkedBy: LinkedBy!
+  verb: LinkVerb!
+  linkOrigin: LinkOrigin!
+  verbOrigin: VerbOrigin!
   linkedAt: Time!
 }
 
-"How a branch was linked to its issue, or unlinked from it."
-enum LinkedBy {
-  "By its name, which holds the issue's identifier as a word of its own, such as acme-42-login."
+"What a branch does for an issue it works on. Only a branch that fixes an issue finishes it when it merges."
+enum LinkVerb {
+  "It fixes the issue."
+  FIXES
+  "It is part of the work on the issue, which more branches finish."
+  PART_OF
+}
+
+"What made a branch's link to an issue."
+enum LinkOrigin {
+  "Its name, which holds the issue's identifier as a word of its own, such as acme-42-login. The name links its first key."
   NAME
-  "By hand, which its name never undoes."
+  "Its description, which names the issue outside code. The link goes when the description stops naming the issue."
+  DESCRIPTION
+  "A person, by hand. The link stands until a person unlinks it."
+  HAND
+}
+
+"Who set a link's verb."
+enum VerbOrigin {
+  "The branch's text: the words before the issue's key in its description, or fixes."
+  TEXT
+  "A person, by hand. The text never changes it."
   HAND
 }
 
 extend type Branch {
-  "The issue it works on, and how it was linked; null for none, and for a viewer who doesn't read that issue. main works on none."
-  issue: BranchIssue @visitor
+  "The issues it works on: those it fixes first, then those it is part of, each by number. It leaves out the issues the viewer doesn't read. main works on none."
+  issues: [BranchIssue!]! @visitor
 }
 
 extend type ArchivedBranch {
-  "The issue it worked on, and how it was linked; null for none, and for a viewer who doesn't read that issue."
-  issue: BranchIssue @visitor
+  "The issues it worked on, as a live branch's issues list them."
+  issues: [BranchIssue!]! @visitor
 }
 
-"The issue a branch works on, and how the branch was linked to it."
+"An issue a branch works on, with its link: whether the branch fixes the issue or is part of it, and what set each."
 type BranchIssue {
   issue: Issue!
-  linkedBy: LinkedBy!
+  verb: LinkVerb!
+  linkOrigin: LinkOrigin!
+  verbOrigin: VerbOrigin!
 }
 
-"The branch an issue.branch_linked or issue.branch_unlinked names."
+"The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new link, or a change of a link's verb, which previousVerb then names."
 type IssueEventBranch {
   "Its repository's slug; null for a viewer who doesn't read the repository."
   repository: String
   "Its name, without refs/heads/; null for a viewer who doesn't read the repository."
   name: String
-  linkedBy: LinkedBy!
+  "What made the link, undid it or changed its verb."
+  origin: LinkOrigin!
+  "The link's verb, its new one after a change; null for an unlink, and in events recorded before links had verbs."
+  verb: LinkVerb
+  "The verb a change of the verb replaced; null for every other event."
+  previousVerb: LinkVerb
 }
 
 "A label as an issue shows it."
@@ -15407,16 +15476,16 @@ extend type Mutation {
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
   "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
   deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
-  "Links one of the organization's repository's live branches to one of its issues by hand, in place of any issue it works on, for the viewer, and answers the link; takes issues.write, and repo.read. An issue in BACKLOG or TODO moves to IN_PROGRESS. main works on no issue (BAD_USER_INPUT, branch.default), as for an issue the organization doesn't have (issue.invalid)."
-  linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): BranchIssue!
+  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A new link moves an issue in BACKLOG or TODO to IN_PROGRESS. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid)."
+  linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!, verb: LinkVerb): BranchIssue!
   "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage."
   createLabel(organizationID: ID!, input: LabelInput!): Label!
   "Changes the fields input names of one of the organization's labels, which its issues then show, and answers it as it now is; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
   updateLabel(organizationID: ID!, id: ID!, input: LabelPatch!, expectedVersion: Int): Label!
   "Deletes one of the organization's labels, which takes it off every issue, and answers true; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
   deleteLabel(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
-  "Unlinks one of the organization's repository's live branches from its issue by hand, for the viewer, so its name never links it again, and answers true; takes issues.write, and repo.read."
-  unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!): Boolean!
+  "Unlinks one of the organization's repository's live branches from one of its issues by hand, for the viewer, so its name and its description never link it again, and answers true; takes issues.write, and repo.read. A branch that doesn't work on the issue answers true too, and its text won't link it either."
+  unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): Boolean!
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/jobs.graphqls", Input: `# A repository's runs of the jobs its /cobranch.yaml declares, each at a commit for the event that queued it, and what
@@ -17726,8 +17795,8 @@ func (ec *executionContext) childFields_ArchivedBranch(ctx context.Context, fiel
 		return ec.fieldContext_ArchivedBranch_autoMergeEnded(ctx, field)
 	case "description":
 		return ec.fieldContext_ArchivedBranch_description(ctx, field)
-	case "issue":
-		return ec.fieldContext_ArchivedBranch_issue(ctx, field)
+	case "issues":
+		return ec.fieldContext_ArchivedBranch_issues(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ArchivedBranch", field.Name)
 }
@@ -18002,8 +18071,8 @@ func (ec *executionContext) childFields_Branch(ctx context.Context, field graphq
 		return ec.fieldContext_Branch_description(ctx, field)
 	case "environments":
 		return ec.fieldContext_Branch_environments(ctx, field)
-	case "issue":
-		return ec.fieldContext_Branch_issue(ctx, field)
+	case "issues":
+		return ec.fieldContext_Branch_issues(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Branch", field.Name)
 }
@@ -18054,8 +18123,12 @@ func (ec *executionContext) childFields_BranchIssue(ctx context.Context, field g
 	switch field.Name {
 	case "issue":
 		return ec.fieldContext_BranchIssue_issue(ctx, field)
-	case "linkedBy":
-		return ec.fieldContext_BranchIssue_linkedBy(ctx, field)
+	case "verb":
+		return ec.fieldContext_BranchIssue_verb(ctx, field)
+	case "linkOrigin":
+		return ec.fieldContext_BranchIssue_linkOrigin(ctx, field)
+	case "verbOrigin":
+		return ec.fieldContext_BranchIssue_verbOrigin(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type BranchIssue", field.Name)
 }
@@ -18942,8 +19015,12 @@ func (ec *executionContext) childFields_IssueBranch(ctx context.Context, field g
 		return ec.fieldContext_IssueBranch_status(ctx, field)
 	case "deleted":
 		return ec.fieldContext_IssueBranch_deleted(ctx, field)
-	case "linkedBy":
-		return ec.fieldContext_IssueBranch_linkedBy(ctx, field)
+	case "verb":
+		return ec.fieldContext_IssueBranch_verb(ctx, field)
+	case "linkOrigin":
+		return ec.fieldContext_IssueBranch_linkOrigin(ctx, field)
+	case "verbOrigin":
+		return ec.fieldContext_IssueBranch_verbOrigin(ctx, field)
 	case "linkedAt":
 		return ec.fieldContext_IssueBranch_linkedAt(ctx, field)
 	}
@@ -19000,8 +19077,12 @@ func (ec *executionContext) childFields_IssueEventBranch(ctx context.Context, fi
 		return ec.fieldContext_IssueEventBranch_repository(ctx, field)
 	case "name":
 		return ec.fieldContext_IssueEventBranch_name(ctx, field)
-	case "linkedBy":
-		return ec.fieldContext_IssueEventBranch_linkedBy(ctx, field)
+	case "origin":
+		return ec.fieldContext_IssueEventBranch_origin(ctx, field)
+	case "verb":
+		return ec.fieldContext_IssueEventBranch_verb(ctx, field)
+	case "previousVerb":
+		return ec.fieldContext_IssueEventBranch_previousVerb(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IssueEventBranch", field.Name)
 }
@@ -23217,6 +23298,14 @@ func (ec *executionContext) field_Mutation_linkBranch_args(ctx context.Context, 
 		return nil, err
 	}
 	args["number"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "verb",
+		func(ctx context.Context, v any) (*LinkVerb, error) {
+			return ec.unmarshalOLinkVerb2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkVerb(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["verb"] = arg4
 	return args, nil
 }
 
@@ -24719,6 +24808,14 @@ func (ec *executionContext) field_Mutation_unlinkBranch_args(ctx context.Context
 		return nil, err
 	}
 	args["branch"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg3
 	return args, nil
 }
 
@@ -29651,26 +29748,26 @@ func (ec *executionContext) fieldContext_ArchivedBranch_description(_ context.Co
 	return fc, nil
 }
 
-func (ec *executionContext) _ArchivedBranch_issue(ctx context.Context, field graphql.CollectedField, obj *ArchivedBranch) (ret graphql.Marshaler) {
+func (ec *executionContext) _ArchivedBranch_issues(ctx context.Context, field graphql.CollectedField, obj *ArchivedBranch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ArchivedBranch_issue(ctx, field)
+			return ec.fieldContext_ArchivedBranch_issues(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.ArchivedBranch().Issue(ctx, obj)
+			return ec.Resolvers.ArchivedBranch().Issues(ctx, obj)
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *BranchIssue) graphql.Marshaler {
-			return ec.marshalOBranchIssue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchIssue(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v []*BranchIssue) graphql.Marshaler {
+			return ec.marshalNBranchIssue2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchIssueᚄ(ctx, selections, v)
 		},
 		true,
-		false,
+		true,
 	)
 }
-func (ec *executionContext) fieldContext_ArchivedBranch_issue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_ArchivedBranch_issues(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "ArchivedBranch",
 		Field:      field,
@@ -32210,26 +32307,26 @@ func (ec *executionContext) fieldContext_Branch_environments(_ context.Context, 
 	return fc, nil
 }
 
-func (ec *executionContext) _Branch_issue(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
+func (ec *executionContext) _Branch_issues(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Branch_issue(ctx, field)
+			return ec.fieldContext_Branch_issues(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Branch().Issue(ctx, obj)
+			return ec.Resolvers.Branch().Issues(ctx, obj)
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *BranchIssue) graphql.Marshaler {
-			return ec.marshalOBranchIssue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchIssue(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v []*BranchIssue) graphql.Marshaler {
+			return ec.marshalNBranchIssue2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchIssueᚄ(ctx, selections, v)
 		},
 		true,
-		false,
+		true,
 	)
 }
-func (ec *executionContext) fieldContext_Branch_issue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Branch_issues(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Branch",
 		Field:      field,
@@ -32619,27 +32716,73 @@ func (ec *executionContext) fieldContext_BranchIssue_issue(_ context.Context, fi
 	return fc, nil
 }
 
-func (ec *executionContext) _BranchIssue_linkedBy(ctx context.Context, field graphql.CollectedField, obj *BranchIssue) (ret graphql.Marshaler) {
+func (ec *executionContext) _BranchIssue_verb(ctx context.Context, field graphql.CollectedField, obj *BranchIssue) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_BranchIssue_linkedBy(ctx, field)
+			return ec.fieldContext_BranchIssue_verb(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.LinkedBy, nil
+			return obj.Verb, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v LinkedBy) graphql.Marshaler {
-			return ec.marshalNLinkedBy2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkedBy(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v LinkVerb) graphql.Marshaler {
+			return ec.marshalNLinkVerb2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkVerb(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_BranchIssue_linkedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("BranchIssue", field, false, false, "LinkedBy")
+func (ec *executionContext) fieldContext_BranchIssue_verb(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchIssue", field, false, false, "LinkVerb")
+}
+
+func (ec *executionContext) _BranchIssue_linkOrigin(ctx context.Context, field graphql.CollectedField, obj *BranchIssue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchIssue_linkOrigin(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LinkOrigin, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v LinkOrigin) graphql.Marshaler {
+			return ec.marshalNLinkOrigin2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkOrigin(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchIssue_linkOrigin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchIssue", field, false, false, "LinkOrigin")
+}
+
+func (ec *executionContext) _BranchIssue_verbOrigin(ctx context.Context, field graphql.CollectedField, obj *BranchIssue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchIssue_verbOrigin(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.VerbOrigin, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v VerbOrigin) graphql.Marshaler {
+			return ec.marshalNVerbOrigin2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐVerbOrigin(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchIssue_verbOrigin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchIssue", field, false, false, "VerbOrigin")
 }
 
 func (ec *executionContext) _BranchMerge_head(ctx context.Context, field graphql.CollectedField, obj *BranchMerge) (ret graphql.Marshaler) {
@@ -40290,27 +40433,73 @@ func (ec *executionContext) fieldContext_IssueBranch_deleted(_ context.Context, 
 	return graphql.NewScalarFieldContext("IssueBranch", field, false, false, "Boolean")
 }
 
-func (ec *executionContext) _IssueBranch_linkedBy(ctx context.Context, field graphql.CollectedField, obj *IssueBranch) (ret graphql.Marshaler) {
+func (ec *executionContext) _IssueBranch_verb(ctx context.Context, field graphql.CollectedField, obj *IssueBranch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IssueBranch_linkedBy(ctx, field)
+			return ec.fieldContext_IssueBranch_verb(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.LinkedBy, nil
+			return obj.Verb, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v LinkedBy) graphql.Marshaler {
-			return ec.marshalNLinkedBy2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkedBy(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v LinkVerb) graphql.Marshaler {
+			return ec.marshalNLinkVerb2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkVerb(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_IssueBranch_linkedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("IssueBranch", field, false, false, "LinkedBy")
+func (ec *executionContext) fieldContext_IssueBranch_verb(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueBranch", field, false, false, "LinkVerb")
+}
+
+func (ec *executionContext) _IssueBranch_linkOrigin(ctx context.Context, field graphql.CollectedField, obj *IssueBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueBranch_linkOrigin(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LinkOrigin, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v LinkOrigin) graphql.Marshaler {
+			return ec.marshalNLinkOrigin2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkOrigin(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueBranch_linkOrigin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueBranch", field, false, false, "LinkOrigin")
+}
+
+func (ec *executionContext) _IssueBranch_verbOrigin(ctx context.Context, field graphql.CollectedField, obj *IssueBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueBranch_verbOrigin(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.VerbOrigin, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v VerbOrigin) graphql.Marshaler {
+			return ec.marshalNVerbOrigin2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐVerbOrigin(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueBranch_verbOrigin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueBranch", field, false, false, "VerbOrigin")
 }
 
 func (ec *executionContext) _IssueBranch_linkedAt(ctx context.Context, field graphql.CollectedField, obj *IssueBranch) (ret graphql.Marshaler) {
@@ -40726,27 +40915,73 @@ func (ec *executionContext) fieldContext_IssueEventBranch_name(_ context.Context
 	return graphql.NewScalarFieldContext("IssueEventBranch", field, false, false, "String")
 }
 
-func (ec *executionContext) _IssueEventBranch_linkedBy(ctx context.Context, field graphql.CollectedField, obj *IssueEventBranch) (ret graphql.Marshaler) {
+func (ec *executionContext) _IssueEventBranch_origin(ctx context.Context, field graphql.CollectedField, obj *IssueEventBranch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IssueEventBranch_linkedBy(ctx, field)
+			return ec.fieldContext_IssueEventBranch_origin(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.LinkedBy, nil
+			return obj.Origin, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v LinkedBy) graphql.Marshaler {
-			return ec.marshalNLinkedBy2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkedBy(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v LinkOrigin) graphql.Marshaler {
+			return ec.marshalNLinkOrigin2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkOrigin(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_IssueEventBranch_linkedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("IssueEventBranch", field, false, false, "LinkedBy")
+func (ec *executionContext) fieldContext_IssueEventBranch_origin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEventBranch", field, false, false, "LinkOrigin")
+}
+
+func (ec *executionContext) _IssueEventBranch_verb(ctx context.Context, field graphql.CollectedField, obj *IssueEventBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEventBranch_verb(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Verb, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *LinkVerb) graphql.Marshaler {
+			return ec.marshalOLinkVerb2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkVerb(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEventBranch_verb(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEventBranch", field, false, false, "LinkVerb")
+}
+
+func (ec *executionContext) _IssueEventBranch_previousVerb(ctx context.Context, field graphql.CollectedField, obj *IssueEventBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEventBranch_previousVerb(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PreviousVerb, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *LinkVerb) graphql.Marshaler {
+			return ec.marshalOLinkVerb2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkVerb(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEventBranch_previousVerb(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEventBranch", field, false, false, "LinkVerb")
 }
 
 func (ec *executionContext) _IssueEventTask_number(ctx context.Context, field graphql.CollectedField, obj *IssueEventTask) (ret graphql.Marshaler) {
@@ -48361,7 +48596,7 @@ func (ec *executionContext) _Mutation_linkBranch(ctx context.Context, field grap
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().LinkBranch(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["number"].(int))
+			return ec.Resolvers.Mutation().LinkBranch(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["number"].(int), fc.Args["verb"].(*LinkVerb))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *BranchIssue) graphql.Marshaler {
@@ -48537,7 +48772,7 @@ func (ec *executionContext) _Mutation_unlinkBranch(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UnlinkBranch(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["branch"].(string))
+			return ec.Resolvers.Mutation().UnlinkBranch(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["number"].(int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -71773,11 +72008,11 @@ func (ec *executionContext) _ArchivedBranch(ctx context.Context, sel ast.Selecti
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._ArchivedBranch_description(ctx, field, obj)
 				})
-		case "issue":
+		case "issues":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
-				true, false,
+				true, true,
 				func(ctx context.Context) graphql.Marshaler {
-					return ec._ArchivedBranch_issue(ctx, field, obj)
+					return ec._ArchivedBranch_issues(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -72638,11 +72873,11 @@ func (ec *executionContext) _Branch(ctx context.Context, sel ast.SelectionSet, o
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Branch_environments(ctx, field, obj)
 				})
-		case "issue":
+		case "issues":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
-				true, false,
+				true, true,
 				func(ctx context.Context) graphql.Marshaler {
-					return ec._Branch_issue(ctx, field, obj)
+					return ec._Branch_issues(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -72808,8 +73043,18 @@ func (ec *executionContext) _BranchIssue(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "linkedBy":
-			out.Values[i] = ec._BranchIssue_linkedBy(ctx, field, obj)
+		case "verb":
+			out.Values[i] = ec._BranchIssue_verb(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "linkOrigin":
+			out.Values[i] = ec._BranchIssue_linkOrigin(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "verbOrigin":
+			out.Values[i] = ec._BranchIssue_verbOrigin(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -75619,8 +75864,18 @@ func (ec *executionContext) _IssueBranch(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "linkedBy":
-			out.Values[i] = ec._IssueBranch_linkedBy(ctx, field, obj)
+		case "verb":
+			out.Values[i] = ec._IssueBranch_verb(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "linkOrigin":
+			out.Values[i] = ec._IssueBranch_linkOrigin(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "verbOrigin":
+			out.Values[i] = ec._IssueBranch_verbOrigin(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -75816,9 +76071,19 @@ func (ec *executionContext) _IssueEventBranch(ctx context.Context, sel ast.Selec
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
-		case "linkedBy":
-			out.Values[i] = ec._IssueEventBranch_linkedBy(ctx, field, obj)
+		case "origin":
+			out.Values[i] = ec._IssueEventBranch_origin(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "verb":
+			out.Values[i] = ec._IssueEventBranch_verb(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "previousVerb":
+			out.Values[i] = ec._IssueEventBranch_previousVerb(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -84748,6 +85013,22 @@ func (ec *executionContext) marshalNBranchDescription2ᚖcobranchᚗdevᚋintern
 	return ec._BranchDescription(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNBranchIssue2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchIssueᚄ(ctx context.Context, sel ast.SelectionSet, v []*BranchIssue) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBranchIssue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchIssue(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalNBranchIssue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchIssue(ctx context.Context, sel ast.SelectionSet, v *BranchIssue) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "BranchIssue!")
@@ -85896,13 +86177,23 @@ func (ec *executionContext) marshalNLineKind2cobranchᚗdevᚋinternalᚋadapter
 	return v
 }
 
-func (ec *executionContext) unmarshalNLinkedBy2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkedBy(ctx context.Context, v any) (LinkedBy, error) {
-	var res LinkedBy
+func (ec *executionContext) unmarshalNLinkOrigin2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkOrigin(ctx context.Context, v any) (LinkOrigin, error) {
+	var res LinkOrigin
 	err := res.UnmarshalGQL(v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) marshalNLinkedBy2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkedBy(ctx context.Context, sel ast.SelectionSet, v LinkedBy) graphql.Marshaler {
+func (ec *executionContext) marshalNLinkOrigin2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkOrigin(ctx context.Context, sel ast.SelectionSet, v LinkOrigin) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNLinkVerb2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkVerb(ctx context.Context, v any) (LinkVerb, error) {
+	var res LinkVerb
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNLinkVerb2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkVerb(ctx context.Context, sel ast.SelectionSet, v LinkVerb) graphql.Marshaler {
 	return v
 }
 
@@ -87674,6 +87965,16 @@ func (ec *executionContext) marshalNUsernameCheck2ᚖcobranchᚗdevᚋinternal�
 	return ec._UsernameCheck(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNVerbOrigin2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐVerbOrigin(ctx context.Context, v any) (VerbOrigin, error) {
+	var res VerbOrigin
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNVerbOrigin2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐVerbOrigin(ctx context.Context, sel ast.SelectionSet, v VerbOrigin) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNViewedFile2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐViewedFileᚄ(ctx context.Context, sel ast.SelectionSet, v []*ViewedFile) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -88321,13 +88622,6 @@ func (ec *executionContext) marshalOBranchDescription2ᚖcobranchᚗdevᚋintern
 	return ec._BranchDescription(ctx, sel, v)
 }
 
-func (ec *executionContext) marshalOBranchIssue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchIssue(ctx context.Context, sel ast.SelectionSet, v *BranchIssue) graphql.Marshaler {
-	if v == nil {
-		return graphql.Null
-	}
-	return ec._BranchIssue(ctx, sel, v)
-}
-
 func (ec *executionContext) marshalOBranchMerge2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchMerge(ctx context.Context, sel ast.SelectionSet, v *BranchMerge) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -88847,6 +89141,22 @@ func (ec *executionContext) unmarshalOLabelColor2ᚖcobranchᚗdevᚋinternalᚋ
 }
 
 func (ec *executionContext) marshalOLabelColor2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLabelColor(ctx context.Context, sel ast.SelectionSet, v *LabelColor) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOLinkVerb2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkVerb(ctx context.Context, v any) (*LinkVerb, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(LinkVerb)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOLinkVerb2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkVerb(ctx context.Context, sel ast.SelectionSet, v *LinkVerb) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}

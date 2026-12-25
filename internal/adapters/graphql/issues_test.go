@@ -97,7 +97,7 @@ func withLinks(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixtu
 		for _, name := range []string{"main", "feature", "fix"} {
 			f.issueStore.AddBranch(f.website.ID, name)
 		}
-		if _, err := f.issues.Link(context.Background(), f.olivia.User, f.acme.ID, f.website.ID, "feature", 1); err != nil {
+		if _, err := f.issues.Link(context.Background(), f.olivia.User, f.acme.ID, f.website.ID, "feature", 1, ""); err != nil {
 			panic(err)
 		}
 		return viewer(f)
@@ -114,21 +114,25 @@ func onWebsite(document string) func(*orgFixture) string {
 func TestBranchLinks(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a member links a branch", viewer: withLinks(maxim),
-			document: onWebsite(`mutation { linkBranch(organizationID: "$org", repositoryID: "$repo", branch: "fix", number: 3) { issue { identifier status } linkedBy } }`),
-			want:     []string{`"linkBranch":{"issue":{"identifier":"ACME-3","status":"IN_PROGRESS"},"linkedBy":"HAND"}`}},
+			document: onWebsite(`mutation { linkBranch(organizationID: "$org", repositoryID: "$repo", branch: "fix", number: 3) { issue { identifier status } verb linkOrigin verbOrigin } }`),
+			want:     []string{`"linkBranch":{"issue":{"identifier":"ACME-3","status":"IN_PROGRESS"},"verb":"FIXES","linkOrigin":"HAND","verbOrigin":"TEXT"}`}},
+		{name: "a member links a branch as part of an issue", viewer: withLinks(maxim),
+			document: onWebsite(`mutation { linkBranch(organizationID: "$org", repositoryID: "$repo", branch: "feature", number: 3, verb: PART_OF) { verb verbOrigin } }`),
+			want:     []string{`"linkBranch":{"verb":"PART_OF","verbOrigin":"HAND"}`}},
 		{name: "main works on no issue", viewer: withLinks(maxim),
-			document: onWebsite(`mutation { linkBranch(organizationID: "$org", repositoryID: "$repo", branch: "main", number: 3) { linkedBy } }`),
+			document: onWebsite(`mutation { linkBranch(organizationID: "$org", repositoryID: "$repo", branch: "main", number: 3) { verb } }`),
 			wantCode: badUserInput, wantReason: "branch.default"},
 		{name: "a branch that doesn't live", viewer: withLinks(maxim),
-			document: onWebsite(`mutation { linkBranch(organizationID: "$org", repositoryID: "$repo", branch: "gone", number: 3) { linkedBy } }`),
+			document: onWebsite(`mutation { linkBranch(organizationID: "$org", repositoryID: "$repo", branch: "gone", number: 3) { verb } }`),
 			wantCode: notFound, wantReason: "branch.not_found"},
 		{name: "a member unlinks a branch", viewer: withLinks(maxim),
-			document: onWebsite(`mutation { unlinkBranch(organizationID: "$org", repositoryID: "$repo", branch: "feature") }`),
+			document: onWebsite(`mutation { unlinkBranch(organizationID: "$org", repositoryID: "$repo", branch: "feature", number: 1) }`),
 			want:     []string{`"unlinkBranch":true`}},
 		{name: "an issue's branches and the link in its activity", viewer: withLinks(maxim),
-			document: fixed(`{ organization(slug: "acme") { issue(number: 1) { status branches { repository { slug } name deleted linkedBy } activity { kind branch { repository name linkedBy } } } } }`),
-			want: []string{`"status":"IN_PROGRESS"`, `"branches":[{"repository":{"slug":"website"},"name":"feature","deleted":false,"linkedBy":"HAND"}]`,
-				`{"kind":"issue.branch_linked","branch":{"repository":"website","name":"feature","linkedBy":"HAND"}}`}},
+			document: fixed(`{ organization(slug: "acme") { issue(number: 1) { status branches { repository { slug } name deleted verb linkOrigin verbOrigin } activity { kind branch { repository name origin verb previousVerb } } } } }`),
+			want: []string{`"status":"IN_PROGRESS"`,
+				`"branches":[{"repository":{"slug":"website"},"name":"feature","deleted":false,"verb":"FIXES","linkOrigin":"HAND","verbOrigin":"TEXT"}]`,
+				`{"kind":"issue.branch_linked","branch":{"repository":"website","name":"feature","origin":"HAND","verb":"FIXES","previousVerb":null}}`}},
 		{name: "a task's start in an issue's activity", viewer: withIssues(func(f *orgFixture) *auth.Authentication {
 			for id := range f.issueStore.Events {
 				f.issueStore.Events[id] = append(f.issueStore.Events[id], issues.Event{ID: uuid.New(), Kind: "issue.task_started", At: time.Now(),
@@ -146,8 +150,8 @@ func TestBranchLinks(t *testing.T) {
 					t.Errorf("body = %s, want %s", body, want)
 				}
 			}},
-		{name: "a branch shows its issue", viewer: withLinks(olivia),
-			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { feature: branch(name: "feature") { issue { issue { identifier } linkedBy } } main: branch(name: "main") { issue { linkedBy } } } } }`),
-			want:     []string{`"feature":{"issue":{"issue":{"identifier":"ACME-1"},"linkedBy":"HAND"}}`, `"main":{"issue":null}`}},
+		{name: "a branch shows its issues", viewer: withLinks(olivia),
+			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { feature: branch(name: "feature") { issues { issue { identifier } verb linkOrigin } } main: branch(name: "main") { issues { verb } } } } }`),
+			want:     []string{`"feature":{"issues":[{"issue":{"identifier":"ACME-1"},"verb":"FIXES","linkOrigin":"HAND"}]}`, `"main":{"issues":[]}`}},
 	})
 }

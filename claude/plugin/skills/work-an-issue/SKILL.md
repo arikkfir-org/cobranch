@@ -21,7 +21,7 @@ If the issue is unclear, ask in its chat before writing code: `start_issue_threa
 
 ## 2. Link a branch to it
 
-Name the branch after the issue, its key and number lowercase and a few words, such as `acme-42-fix-login`, and Cobranch links it by its name. A branch named otherwise needs `link_branch_issue`. Linking moves an issue in Backlog or Todo to In progress.
+Name the branch after the issue, its key and number lowercase and a few words, such as `acme-42-fix-login`, and Cobranch links it by its name: the branch fixes the issue. A branch that does only part of the work says `Part of ACME-42` in its description, and Cobranch links it as part of the issue. Its description links every issue it names this way, and `Fixes ACME-43` links one it fixes. A branch whose text doesn't name the issue needs `link_branch_issue`, with the verb `fixes` or `part-of`. Linking moves an issue in Backlog or Todo to In progress.
 
 Then take the branch to its merge with the `ship-a-branch` skill.
 
@@ -29,5 +29,5 @@ Then take the branch to its merge with the `ship-a-branch` skill.
 
 - Say on the issue what you are doing when the work takes long or changes course, with the branch's name.
 - Change its fields with `update_issue`, passing the `etag` of the issue you read as `ifMatch`: assign it, set its priority, estimate or labels, or move it to another status.
-- Merging a linked branch moves the issue to Delivered by itself. When the issue ends without a merge, such as a question answered or a duplicate, close it with `update_issue`, status delivered or canceled, and say why in its chat.
+- Merging a branch that fixes the issue moves it to Delivered by itself. A branch that is part of it leaves it open, since more work is to come. When the issue ends without a merge, such as a question answered or a duplicate, close it with `update_issue`, status delivered or canceled, and say why in its chat.
 - Work you find along the way that is out of scope becomes an issue of its own, with `create_issue`, rather than a bigger change.

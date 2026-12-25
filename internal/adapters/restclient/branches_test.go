@@ -75,7 +75,7 @@ func (branchesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(w, http.StatusOK, c)
 	case "/v1/orgs/acme/issues/42/branches":
 		answer(w, http.StatusOK, map[string]any{"branches": []IssueBranch{{Repository: IssueRepository{Id: uuid.New(), Slug: "website", Name: "Website"},
-			Name: "footer", Head: footerSHA, Deleted: true, LinkedBy: "name", LinkedAt: branchesAt}}})
+			Name: "footer", Head: footerSHA, Deleted: true, Verb: Fixes, LinkOrigin: LinkOriginName, VerbOrigin: VerbOriginText, LinkedAt: branchesAt}}})
 	case "/v1/orgs/acme/members":
 		answer(w, http.StatusOK, map[string]any{"members": []Member{{UserID: oliviaID, DisplayName: "Olivia", JoinedAt: branchesAt, Roles: []Role{}}}})
 	default:
@@ -115,24 +115,27 @@ func describe(w http.ResponseWriter, r *http.Request) {
 	answer(w, http.StatusOK, BranchDescription{Description: in.Description, DescriptionHTML: "<p>Sweeps.</p>", Version: 3})
 }
 
-// tidy is branch tidy as the API answers it, with its issue and description when read alone.
+// tidy is branch tidy as the API answers it, with its issues and description when read alone.
 func tidy(withIssue bool) Branch {
 	b := Branch{Id: tidyID, Number: 2, Name: "tidy", Head: strings.Repeat("a", 40), CreatedAt: branchesAt, UpdatedAt: branchesAt, Checks: []BranchCheck{},
 		Status: ptr(BranchStatus("merged")), Ahead: ptr(0), Behind: ptr(1), Merge: &BranchMerge{Head: strings.Repeat("a", 40), At: branchesAt}}
 	if withIssue {
-		b.Issue = &BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", Status: "delivered", Priority: "low", LinkedBy: "hand"}
+		b.Issues = &[]BranchIssue{{Number: 42, Identifier: "ACME-42", Title: "Sweep", Status: "delivered", Priority: "low", Verb: Fixes, LinkOrigin: LinkOriginHand,
+			VerbOrigin: VerbOriginText}, {Number: 7, Identifier: "ACME-7", Title: "Tidy up", Status: "in_progress", Priority: "low", Verb: PartOf,
+			LinkOrigin: LinkOriginDescription, VerbOrigin: VerbOriginText}}
 		b.Description = &BranchDescription{Description: "Sweeps.", DescriptionHTML: "<p>Sweeps.</p>", Version: 1}
 	}
 	return b
 }
 
-// footerBranch is archived branch footer as the API answers it, with its issue when read alone.
+// footerBranch is archived branch footer as the API answers it, with its issues when read alone.
 func footerBranch(withIssue bool) ArchivedBranch {
 	c := footerCommit()
 	b := ArchivedBranch{Id: footerID, Number: 3, Name: "footer", Head: footerSHA, Commit: &c, CreatedAt: branchesAt, ArchivedAt: branchesAt.Add(time.Hour),
 		ArchivedBy: &Principal{Id: oliviaID, DisplayName: "Olivia"}, Cause: "push", Base: ptr(strings.Repeat("8", 40)), AheadCount: ptr(3)}
 	if withIssue {
-		b.Issue = &BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", Status: "delivered", Priority: "low", LinkedBy: "name"}
+		b.Issues = &[]BranchIssue{{Number: 42, Identifier: "ACME-42", Title: "Sweep", Status: "delivered", Priority: "low", Verb: Fixes, LinkOrigin: LinkOriginName,
+			VerbOrigin: VerbOriginText}}
 	}
 	return b
 }
@@ -157,10 +160,14 @@ func TestBranchesReads(t *testing.T) {
 		b.Description = "Sweeps."
 		return b
 	}
-	withIssue := func(b harness.Branch, linkedBy string) harness.Branch {
-		b.Issue = &harness.BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", Status: "delivered", LinkedBy: linkedBy}
+	withIssues := func(b harness.Branch, issues ...harness.BranchIssue) harness.Branch {
+		b.Issues = issues
 		return b
 	}
+	sweep := func(origin string) harness.BranchIssue {
+		return harness.BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", Status: "delivered", Verb: "fixes", LinkOrigin: origin}
+	}
+	tidyUp := harness.BranchIssue{Number: 7, Identifier: "ACME-7", Title: "Tidy up", Status: "in_progress", Verb: "part-of", LinkOrigin: "description"}
 	pushed := commit
 	pushed.Pusher, pushed.Branch = noah, &harness.CommitBranch{ID: footerID, Name: "footer", Archived: true}
 	tt := []struct {
@@ -169,15 +176,15 @@ func TestBranchesReads(t *testing.T) {
 		want any
 	}{
 		{"live branches", func() (any, error) { return c.Branches(ctx, "acme", "website") }, []harness.Branch{liveTidy}},
-		{"a live branch, with its issue and description", func() (any, error) { return c.Branch(ctx, "acme", "website", "tidy") }, described(withIssue(liveTidy, "hand"))},
+		{"a live branch, with its issues and description", func() (any, error) { return c.Branch(ctx, "acme", "website", "tidy") }, described(withIssues(liveTidy, sweep("hand"), tidyUp))},
 		{"a description", func() (any, error) { return nil, c.DescribeBranch(ctx, "acme", "website", "tidy", "Sweeps.") }, nil},
 		{"archived branches, one more than asked for", func() (any, error) {
 			b, more, err := c.ArchivedBranches(ctx, "acme", "website", harness.ArchivedBranchQuery{Name: "foot", Person: noahID, Issue: 42, Limit: 1})
 			return []any{b, more}, err
 		}, []any{[]harness.Branch{archivedFooter}, true}},
-		{"an archived branch, with its issue", func() (any, error) { return c.ArchivedBranch(ctx, "acme", "website", footerID) }, withIssue(archivedFooter, "name")},
-		{"a live branch by its number", func() (any, error) { return c.NumberedBranch(ctx, "acme", "website", 2) }, described(withIssue(liveTidy, "hand"))},
-		{"an archived branch by its number", func() (any, error) { return c.NumberedBranch(ctx, "acme", "website", 3) }, withIssue(archivedFooter, "name")},
+		{"an archived branch, with its issue", func() (any, error) { return c.ArchivedBranch(ctx, "acme", "website", footerID) }, withIssues(archivedFooter, sweep("name"))},
+		{"a live branch by its number", func() (any, error) { return c.NumberedBranch(ctx, "acme", "website", 2) }, described(withIssues(liveTidy, sweep("hand"), tidyUp))},
+		{"an archived branch by its number", func() (any, error) { return c.NumberedBranch(ctx, "acme", "website", 3) }, withIssues(archivedFooter, sweep("name"))},
 		{"a commit, with its push and its branch", func() (any, error) { return c.Commit(ctx, "acme", "website", footerSHA) }, pushed},
 		{"an issue's branches", func() (any, error) { return c.IssueBranches(ctx, "acme", 42) }, []harness.IssueBranch{{Repo: "website", Name: "footer", Deleted: true}}},
 		{"the members", func() (any, error) { return c.Members(ctx, "acme") }, []agents.Principal{*olivia}},

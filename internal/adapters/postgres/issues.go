@@ -253,6 +253,10 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 			RepoID  uuid.UUID `json:"repoId"`
 			Repo    string    `json:"repo"`
 			By      string    `json:"by"`
+			// Verb and PreviousVerb are a link's verb, and the one a change of it replaced; the events recorded before
+			// links had verbs carry neither.
+			Verb         string `json:"verb"`
+			PreviousVerb string `json:"previousVerb"`
 		}
 		if err := json.Unmarshal(r.Details, &details); err != nil {
 			return nil, fmt.Errorf("reading event %s: %w", r.ID, err)
@@ -262,7 +266,7 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 		}
 		if details.Branch != "" {
 			e.Branch = &issues.EventBranch{RepositoryID: details.RepoID, RepositorySlug: details.Repo, Name: details.Branch,
-				LinkedBy: issues.LinkedBy(details.By)}
+				Origin: issues.LinkOrigin(details.By), Verb: issues.Verb(details.Verb), PreviousVerb: issues.Verb(details.PreviousVerb)}
 		}
 		out = append(out, e)
 	}

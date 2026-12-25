@@ -9,7 +9,7 @@ import { h } from "../../lib/dom.js";
 import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
-import { branchHref, issueChoices, issueList, issuePath, issueStatuses, item, labelTag, labelTones, listTabLinks } from "../../lib/issues.js";
+import { branchHref, issueChoices, issueList, issuePath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks } from "../../lib/issues.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame } from "../../lib/markdown.js";
@@ -76,8 +76,6 @@ const issuePriorities = {
 const issueEstimates = {
   none: { word: "No estimate" }, xs: { word: "XS" }, s: { word: "S" }, m: { word: "M" }, l: { word: "L" }, xl: { word: "XL" },
 };
-// statusTag is an issue's status as a Tag in its tone.
-const statusTag = (status) => h("span", { class: "tag tone-" + issueStatuses[status].tone }, issueStatuses[status].word);
 // issueItem is an issue as the sidebar's Issues lists it: its identifier and subject line.
 const issueItem = (org, i) => ({ key: String(i.number), label: i.identifier + " " + i.title, subject: true, href: base + issuePath(org, i).slice(1), icon: "circle-dot" });
 // branchName is the name to give a branch that works on an issue: its identifier and the words of its subject line in
@@ -239,23 +237,26 @@ function issueHeader({ org, issue, can, save, fail, path, tag }) {
       submit: () => save({ title: title.value, description: description.value }) });
   };
   return h("header", { class: "issue-header" },
-    h("div", { class: "issue-key" }, h("code", { class: "row-mono" }, issue.identifier), statusTag(issue.status), h("span", { class: "issue-spacer" }),
+    h("div", { class: "issue-key" }, h("code", { class: "row-mono" }, issue.identifier), issueTag(issue.status), h("span", { class: "issue-spacer" }),
       can("issues.write") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: edit }, icon("pencil"), "Edit") : null, more),
     h("h1", { class: "page-header-title" }, subjectLine(issue.title, "large")));
 }
 
-// branchesCard is the card of the branches linked to an issue: each as a Branch row, its name, linked to its page,
-// which opens the archived branch's once it is archived, over its repository and how it was linked, and its status, or
-// that it is archived; with none, how a member links one.
+// branchesCard is an issue's Fixed by card: the branches linked to it, each as a Branch row, its name, linked to its
+// page, which opens the archived branch's once it is archived, over its repository, its verb and what made the link,
+// and its status, or that it is archived; with none, how a member links one.
 // Copy branch name follows each name.
 function branchesCard(org, issue, branches) {
   const row = (b) => h("li", { class: "branch-row" }, icon("git-branch"), h("div", { class: "row-text" },
     h("span", { class: "row-name" }, h("a", { class: "row-title", href: branchHref(org, b.repository.slug, b.name), "data-nav": "" }, b.name), copyBranchName(b.name)),
-    h("span", { class: "row-meta", title: "Linked " + whenExactly(b.linkedAt) }, b.repository.slug + " · linked " + (b.linkedBy === "name" ? "by name" : "by hand"))),
+    h("span", { class: "row-meta", title: "Linked " + whenExactly(b.linkedAt) }, b.repository.slug + " · " + linkVerbs[b.verb] + " · linked " + linkOrigins[b.linkOrigin])),
   b.deleted ? h("span", { class: "tag" }, "Archived") : b.status ? branchBadge(b.status) : null);
-  return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Branches"), h("span", { class: "card-meta" }, branches.length + " linked")),
-    branches.length ? h("ul", { class: "list" }, branches.map(row))
-      : h("p", { class: "card-body card-note" }, "No branch works on it yet" + (visiting(org) ? "." : ": push one whose name holds " + issue.identifier.toLowerCase() + ", or link one from its page.")));
+  const key = issue.identifier;
+  return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Fixed by"),
+    h("span", { class: "card-meta" }, branches.length === 1 ? "1 branch" : branches.length + " branches")),
+  branches.length ? h("ul", { class: "list" }, branches.map(row))
+    : h("p", { class: "card-body card-note" }, "No branch works on it yet" + (visiting(org) ? "." : ": push one whose name holds " + key.toLowerCase() +
+      ", write “Part of " + key + "” in a branch’s description, or link one from its page.")));
 }
 
 // issueActivity is an issue's activity, newest first: each event a line of who did what, through which app if one
@@ -271,11 +272,7 @@ const issueActivity = (issue, events) => h("section", { class: "issue-activity" 
 function eventWords(issue, e) {
   if (e.kind === "issue.created") return "opened " + issue.identifier;
   if (e.kind === "issue.task_started") return "started task #" + e.task.number + (e.task.branch ? " on " + e.task.branch : "");
-  if (e.kind === "issue.branch_linked" || e.kind === "issue.branch_unlinked") {
-    const b = e.branch;
-    const what = b && b.name ? b.repository + "/" + b.name : "a branch of a repository you don't read";
-    return (e.kind === "issue.branch_linked" ? "linked " : "unlinked ") + what + (b && b.linkedBy === "name" ? " by its name" : "");
-  }
+  if (e.kind === "issue.branch_linked" || e.kind === "issue.branch_unlinked") return linkEventWords(e);
   if (e.kind !== "issue.changed") return e.kind;
   const word = (names, v) => (names[v] ? names[v].word : v);
   return e.changes.map((c) => {

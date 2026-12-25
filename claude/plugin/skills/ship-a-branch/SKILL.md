@@ -13,7 +13,7 @@ This skill is written for Cobranch built from a `main` that has commit dcbb181; 
 
 ## 1. Name it and push it
 
-- **Name the branch after its issue** when it has one: the issue's key and number, lowercase, then a few words, such as `acme-42-fix-login` for ACME-42. Cobranch links it to the issue by its name. Otherwise `link_branch_issue` links it by hand.
+- **Name the branch after its issue** when it has one: the issue's key and number, lowercase, then a few words, such as `acme-42-fix-login` for ACME-42. Cobranch links it to the issue by its name, as fixing it. The description links the issues it names too: `Part of ACME-30` links one the branch is part of, and `Fixes ACME-43` one it fixes. Otherwise `link_branch_issue` links it by hand, with the verb `fixes` or `part-of`.
 - **Never push to `main`.** It moves only by merges.
 - Push with a credential `create_git_credential` made with `access` `write`.
 

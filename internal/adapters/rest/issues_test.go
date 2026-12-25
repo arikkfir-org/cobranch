@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -245,42 +246,105 @@ func withLinks(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixtu
 		for _, name := range []string{"main", "feature", "fix"} {
 			f.issueStore.AddBranch(f.website.ID, name)
 		}
-		if _, err := f.issues.Link(context.Background(), f.olivia.User, f.acme.ID, f.website.ID, "feature", 1); err != nil {
+		if _, err := f.issues.Link(context.Background(), f.olivia.User, f.acme.ID, f.website.ID, "feature", 1, ""); err != nil {
 			panic(err)
 		}
 		return viewer(f)
 	})
 }
 
+// withPartOf is withLinks with feature also linked to ACME-3 as part of it.
+func withPartOf(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withLinks(func(f *orgFixture) *auth.Authentication {
+		if _, err := f.issues.Link(context.Background(), f.olivia.User, f.acme.ID, f.website.ID, "feature", 3, issues.VerbPartOf); err != nil {
+			panic(err)
+		}
+		return viewer(f)
+	})
+}
+
+// wantLinks checks that the answer, a branch's issues, lists those of these identifiers and verbs, in order.
+func wantLinks(want ...string) func(t *testing.T, f *orgFixture, body []byte) {
+	return func(t *testing.T, _ *orgFixture, body []byte) {
+		got := []string{}
+		for _, i := range decode[struct{ Issues []BranchIssue }](t, body).Issues {
+			got = append(got, i.Identifier+" "+string(i.Verb)+" by "+string(i.LinkOrigin))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("issues = %q, want %q: %s", got, want, body)
+		}
+	}
+}
+
+// linksOfBranches is where the website repository's branches are, whose links TestBranchLinksAPI changes and reads.
+const linksOfBranches = "/v1/orgs/acme/repos/website/branches/"
+
 func TestBranchLinksAPI(t *testing.T) {
 	t.Parallel()
-	const fix = "/v1/orgs/acme/repos/website/branches/fix/issue"
-	runOrgCases(t, []orgCase{
-		{name: "a member links a branch", viewer: withLinks(maxim), method: http.MethodPut, path: fixed(fix), body: `{"number":3}`, wantStatus: 200,
+	runOrgCases(t, append(branchLinkChanges(), branchLinkReads()...))
+}
+
+// branchLinkChanges are TestBranchLinksAPI's cases that link, set a verb and unlink.
+func branchLinkChanges() []orgCase {
+	const branches = linksOfBranches
+	const fix = branches + "fix/issues/3"
+	return []orgCase{
+		{name: "a member links a branch", viewer: withLinks(maxim), method: http.MethodPut, path: fixed(fix), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if got := decode[BranchIssue](t, body); got != (BranchIssue{Number: 3, Identifier: "ACME-3", Title: "Write docs", Status: "in_progress",
-					Priority: "none", LinkedBy: "hand"}) {
+					Priority: "none", Verb: Fixes, LinkOrigin: LinkOriginHand, VerbOrigin: VerbOriginText}) {
 					t.Errorf("link = %s", body)
 				}
 			}},
-		{name: "main works on no issue", viewer: withLinks(maxim), method: http.MethodPut, path: fixed("/v1/orgs/acme/repos/website/branches/main/issue"),
-			body: `{"number":3}`, wantStatus: 400, wantCode: "branch.default"},
-		{name: "an issue that isn't", viewer: withLinks(maxim), method: http.MethodPut, path: fixed(fix), body: `{"number":9}`, wantStatus: 400,
-			wantCode: "issue.invalid"},
-		{name: "a branch that doesn't live", viewer: withLinks(maxim), method: http.MethodPut, path: fixed("/v1/orgs/acme/repos/website/branches/gone/issue"),
-			body: `{"number":3}`, wantStatus: 404, wantCode: "branch.not_found"},
-		{name: "a repository the viewer doesn't read", viewer: maxim, method: http.MethodPut, path: fixed(fix), body: `{"number":3}`, wantStatus: 404,
-			wantCode: "repository.not_found"},
-		{name: "a member unlinks a branch", viewer: withLinks(maxim), method: http.MethodDelete, path: fixed("/v1/orgs/acme/repos/website/branches/feature/issue"),
-			wantStatus: 204, check: func(t *testing.T, f *orgFixture, _ []byte) {
-				if link, err := f.issues.OfBranch(context.Background(), f.olivia.User, f.acme.ID, f.website.ID, "feature"); err != nil || link != nil {
-					t.Errorf("feature's issue after the unlink = %+v, %v", link, err)
+		{name: "a member links a branch as part of an issue", viewer: withLinks(maxim), method: http.MethodPut, path: fixed(fix), body: `{"verb":"part-of"}`,
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[BranchIssue](t, body); got.Verb != PartOf || got.LinkOrigin != LinkOriginHand || got.VerbOrigin != VerbOriginHand {
+					t.Errorf("link = %s, want part of ACME-3, by hand", body)
 				}
 			}},
+		{name: "a member sets a link's verb", viewer: withLinks(maxim), method: http.MethodPut, path: fixed(branches + "feature/issues/1"),
+			body: `{"verb":"part-of"}`, wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[BranchIssue](t, body); got.Identifier != "ACME-1" || got.Verb != PartOf || got.VerbOrigin != VerbOriginHand {
+					t.Errorf("link = %s, want part of ACME-1, set by hand", body)
+				}
+			}},
+		{name: "a verb that isn't one", viewer: withLinks(maxim), method: http.MethodPut, path: fixed(fix), body: `{"verb":"blocks"}`, wantStatus: 400},
+		{name: "main works on no issue", viewer: withLinks(maxim), method: http.MethodPut, path: fixed(branches + "main/issues/3"), wantStatus: 400,
+			wantCode: "branch.default"},
+		{name: "an issue that isn't", viewer: withLinks(maxim), method: http.MethodPut, path: fixed(branches + "fix/issues/9"), wantStatus: 400,
+			wantCode: "issue.invalid"},
+		{name: "a branch that doesn't live", viewer: withLinks(maxim), method: http.MethodPut, path: fixed(branches + "gone/issues/3"), wantStatus: 404,
+			wantCode: "branch.not_found"},
+		{name: "a repository the viewer doesn't read", viewer: maxim, method: http.MethodPut, path: fixed(fix), wantStatus: 404,
+			wantCode: "repository.not_found"},
+		{name: "a member unlinks a branch", viewer: withPartOf(maxim), method: http.MethodDelete, path: fixed(branches + "feature/issues/1"),
+			wantStatus: 204, check: func(t *testing.T, f *orgFixture, _ []byte) {
+				links, err := f.issues.OfBranch(context.Background(), f.olivia.User, f.acme.ID, f.website.ID, "feature")
+				if err != nil || len(links) != 1 || links[0].Issue.Number != 3 {
+					t.Errorf("feature's issues after the unlink = %+v, %v; want ACME-3 alone", links, err)
+				}
+			}},
+		{name: "a member unlinks a branch from an issue it doesn't work on", viewer: withLinks(maxim), method: http.MethodDelete,
+			path: fixed(branches + "feature/issues/3"), wantStatus: 204},
+	}
+}
+
+// branchLinkReads are TestBranchLinksAPI's cases that read a branch's issues, an issue's branches and their events.
+func branchLinkReads() []orgCase {
+	const branches = linksOfBranches
+	return []orgCase{
+		{name: "a branch's issues, those it fixes first", viewer: withPartOf(maxim), method: http.MethodGet, path: fixed(branches + "feature/issues"),
+			wantStatus: 200, wantTag: `"`, check: wantLinks("ACME-1 fixes by hand", "ACME-3 part-of by hand")},
+		{name: "a branch's issues, still those the caller holds", viewer: withPartOf(maxim), method: http.MethodGet,
+			path: fixed(branches + "feature/issues?waitSeconds=1"), wantStatus: 304, wantTag: `"`,
+			headerFor: held(maxim, fixed(branches+"feature/issues"))},
+		{name: "the issues of a branch that doesn't live", viewer: withLinks(maxim), method: http.MethodGet, path: fixed(branches + "gone/issues"),
+			wantStatus: 404, wantCode: "branch.not_found"},
 		{name: "an issue's branches", viewer: withLinks(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1/branches"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[struct{ Branches []IssueBranch }](t, body).Branches
-				if len(got) != 1 || got[0].Name != "feature" || got[0].Repository.Slug != "website" || got[0].LinkedBy != "hand" || got[0].Deleted {
+				if len(got) != 1 || got[0].Name != "feature" || got[0].Repository.Slug != "website" || got[0].Verb != Fixes ||
+					got[0].LinkOrigin != LinkOriginHand || got[0].VerbOrigin != VerbOriginText || got[0].Deleted {
 					t.Errorf("branches = %s", body)
 				}
 			}},
@@ -290,15 +354,16 @@ func TestBranchLinksAPI(t *testing.T) {
 					t.Errorf("ACME-1 = %s, want website's feature", body)
 				}
 			}},
-		{name: "a branch shows its issue", viewer: withLinks(olivia), method: http.MethodGet, path: fixed("/v1/orgs/acme/repos/website/branches/feature"),
+		{name: "a branch shows its issues", viewer: withPartOf(olivia), method: http.MethodGet, path: fixed(branches + "feature"),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if b := decode[Branch](t, body); b.Issue == nil || b.Issue.Identifier != "ACME-1" || b.Issue.LinkedBy != "hand" {
-					t.Errorf("feature = %s, want ACME-1", body)
+				b := decode[Branch](t, body)
+				if b.Issues == nil || len(*b.Issues) != 2 || (*b.Issues)[0].Identifier != "ACME-1" || (*b.Issues)[1].Verb != PartOf {
+					t.Errorf("feature = %s, want it fixing ACME-1 and part of ACME-3", body)
 				}
 			}},
 		{name: "a token without issues.read sees no issue", viewer: withLinks(oliviaToken("repo.read")), method: http.MethodGet,
-			path: fixed("/v1/orgs/acme/repos/website/branches/feature"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if strings.Contains(string(body), `"issue"`) {
+			path: fixed(branches + "feature"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if b := decode[Branch](t, body); b.Issues == nil || len(*b.Issues) != 0 {
 					t.Errorf("feature = %s, want no issue", body)
 				}
 			}},
@@ -306,11 +371,12 @@ func TestBranchLinksAPI(t *testing.T) {
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				events := decode[struct{ Events []IssueEvent }](t, body).Events
 				if len(events) != 3 || events[1].Kind != "issue.branch_linked" || events[1].Branch == nil || events[1].Branch.Name == nil ||
-					*events[1].Branch.Name != "feature" || *events[1].Branch.Repository != "website" || events[2].Changes[0].Field != "status" {
+					*events[1].Branch.Name != "feature" || *events[1].Branch.Repository != "website" || events[1].Branch.Origin != LinkOriginHand ||
+					events[1].Branch.Verb == nil || *events[1].Branch.Verb != Fixes || events[2].Changes[0].Field != "status" {
 					t.Errorf("events = %s", body)
 				}
 			}},
-	})
+	}
 }
 
 // issueLists are what Acme's issue lists and ACME-1's page read, which a read may wait on.
@@ -352,9 +418,9 @@ func TestIssueWaitGone(t *testing.T) {
 	})
 }
 
-// TestBranchWaitsOnItsIssue checks that a branch's read waiting for a change answers once the branch is linked to
-// another issue or unlinked, which changes no branch: a branch's page shows the issue its branch works on.
-func TestBranchWaitsOnItsIssue(t *testing.T) {
+// TestBranchWaitsOnItsIssues checks that a branch's read waiting for a change answers once the branch is linked to
+// another issue or unlinked, which changes no branch: a branch's page shows the issues its branch works on.
+func TestBranchWaitsOnItsIssues(t *testing.T) {
 	t.Parallel()
 	const path = "/v1/orgs/acme/repos/website/branches/feature"
 	tests := []struct {
@@ -363,12 +429,12 @@ func TestBranchWaitsOnItsIssue(t *testing.T) {
 		want   string
 	}{
 		{name: "the branch unlinked", want: "", change: func(ctx context.Context, t *testing.T, f *orgFixture) {
-			if err := f.issues.Unlink(ctx, f.olivia.User, f.acme.ID, f.website.ID, "feature"); err != nil {
+			if err := f.issues.Unlink(ctx, f.olivia.User, f.acme.ID, f.website.ID, "feature", 1); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{name: "the branch linked to another issue", want: "ACME-3", change: func(ctx context.Context, t *testing.T, f *orgFixture) {
-			if _, err := f.issues.Link(ctx, f.olivia.User, f.acme.ID, f.website.ID, "feature", 3); err != nil {
+		{name: "the branch linked to another issue", want: "ACME-1 ACME-3", change: func(ctx context.Context, t *testing.T, f *orgFixture) {
+			if _, err := f.issues.Link(ctx, f.olivia.User, f.acme.ID, f.website.ID, "feature", 3, ""); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -384,19 +450,21 @@ func TestBranchWaitsOnItsIssue(t *testing.T) {
 			f.code.WithNotifier(notifier)
 			f.issues.WithNotifier(notifier)
 			rec := waitThrough(t, f, viewer, path, notifier, f.website.ID, func(ctx context.Context) { tt.change(ctx, t, f) })
-			got := ""
-			if issue := decode[Branch](t, rec.Body.Bytes()).Issue; issue != nil {
-				got = issue.Identifier
+			var identifiers []string
+			if list := decode[Branch](t, rec.Body.Bytes()).Issues; list != nil {
+				for _, i := range *list {
+					identifiers = append(identifiers, i.Identifier)
+				}
 			}
-			if rec.Code != http.StatusOK || got != tt.want {
-				t.Errorf("after the change = %d, issue %q; want 200, issue %q: %s", rec.Code, got, tt.want, rec.Body)
+			if got := strings.Join(identifiers, " "); rec.Code != http.StatusOK || got != tt.want {
+				t.Errorf("after the change = %d, issues %q; want 200, issues %q: %s", rec.Code, got, tt.want, rec.Body)
 			}
 		})
 	}
 }
 
 // lockedIssues is the issues' store a test links a branch in while a request follows the branch: the reads the
-// branch's follower makes of its link, and the link, take its lock.
+// branch's follower makes of its links, and the links and unlinks, take its lock.
 type lockedIssues struct {
 	*issuestest.Store
 	mu sync.Mutex
@@ -422,11 +490,21 @@ func (s *lockedIssues) ByID(ctx context.Context, issueID uuid.UUID) (issues.Issu
 	return issue, nil
 }
 
-func (s *lockedIssues) Link(ctx context.Context, actor uuid.UUID, branch issues.Branch, issueID *uuid.UUID) error {
+func (s *lockedIssues) Link(ctx context.Context, actor uuid.UUID, branch issues.Branch, issueID uuid.UUID, verb issues.Verb) (issues.BranchLink, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.Store.Link(ctx, actor, branch, issueID); err != nil {
-		return fmt.Errorf("linking the branch: %w", err)
+	link, err := s.Store.Link(ctx, actor, branch, issueID, verb)
+	if err != nil {
+		return issues.BranchLink{}, fmt.Errorf("linking the branch: %w", err)
+	}
+	return link, nil
+}
+
+func (s *lockedIssues) Unlink(ctx context.Context, actor uuid.UUID, branch issues.Branch, issueID uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.Store.Unlink(ctx, actor, branch, issueID); err != nil {
+		return fmt.Errorf("unlinking the branch: %w", err)
 	}
 	return nil
 }

@@ -6,11 +6,11 @@ description: "An organization tracks its work in Linear-like issues, ACME-42, wi
 import { Badge } from '@astrojs/starlight/components';
 import { Flow, Sequence } from './components/index.js';
 
-<Badge text="Proposed 2026-11-02" variant="caution" />, questions taken · [ENG-217](https://linear.app/arikkfir/issue/ENG-217) · Builds the [product’s issues](./product.mdx#issues-and-integrations) on [branch status](./branch-status.mdx) · Adds no workload and no chart value · Built by [ENG-217](https://linear.app/arikkfir/issue/ENG-217), in four pull requests · `issues.read` on a repository by [public access](./public-access.mdx) ([ENG-339](https://linear.app/arikkfir/issue/ENG-339)) · Statuses, estimates and subject lines by [issue management](./issue-management.mdx) ([ENG-650](https://linear.app/arikkfir/issue/ENG-650))
+<Badge text="Proposed 2026-11-02" variant="caution" />, questions taken · [ENG-217](https://linear.app/arikkfir/issue/ENG-217) · Builds the [product’s issues](./product.mdx#issues-and-integrations) on [branch status](./branch-status.mdx) · Adds no workload and no chart value · Built by [ENG-217](https://linear.app/arikkfir/issue/ENG-217), in four pull requests · `issues.read` on a repository by [public access](./public-access.mdx) ([ENG-339](https://linear.app/arikkfir/issue/ENG-339)) · Statuses, estimates and subject lines by [issue management](./issue-management.mdx) ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)) · Many issues per branch, with verbs, by issue management ([ENG-652](https://linear.app/arikkfir/issue/ENG-652))
 
-[Issue management](./issue-management.mdx) proposes what comes next for issues: eight statuses that follow the branches to delivery, relations, and table and board views. Its first slice ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)) is built: seven of the statuses in place of six states, an estimate, and a subject line that renders inline Markdown. This page describes issues as they are built.
+[Issue management](./issue-management.mdx) proposes what comes next for issues: eight statuses that follow the branches to delivery, relations, and table and board views. Its first slice ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)) is built: seven of the statuses in place of six states, an estimate, and a subject line that renders inline Markdown. So is its third ([ENG-652](https://linear.app/arikkfir/issue/ENG-652)): a branch links to any number of issues, and each link says whether the branch fixes the issue or is part of it. This page describes issues as they are built.
 
-An organization tracks its work in Linear-like issues, `ACME-42`, with a status, a priority, an estimate, an assignee and a Markdown description. A branch whose name holds an issue’s identifier links to it, as can anyone by hand; a link starts the issue and a merge finishes it, and assigning an issue to an agent hands it over as the agent’s task.
+An organization tracks its work in Linear-like issues, `ACME-42`, with a status, a priority, an estimate, an assignee and a Markdown description. A branch whose name or description holds an issue’s identifier links to it, as can anyone by hand; a link starts the issue and the merge of a branch that fixes it finishes it, and assigning an issue to an agent hands it over as the agent’s task.
 
 ## Scope
 
@@ -58,7 +58,7 @@ An issue is a piece of the organization's work: what is wrong or wanted, who doe
       { id: 'issue', x: 280, y: 16, w: 200, h: 156, title: '`ACME-42`', lines: ['subject line, inline Markdown', 'description, Markdown', 'status · priority · estimate', 'labels', 'version, its ETag', 'created by, when'], tone: 'accent' },
       { id: 'who', x: 544, y: 16, w: 200, h: 52, title: 'Assignee', lines: ['a member, or an agent'] },
       { id: 'repo', x: 544, y: 96, w: 200, h: 52, title: 'Repository', lines: ['optional: where it lands'] },
-      { id: 'br', x: 280, y: 216, w: 200, h: 52, title: 'Branches', lines: ['by name, or by hand'], tone: 'accent' },
+      { id: 'br', x: 280, y: 216, w: 200, h: 52, title: 'Branches', lines: ['fixes or part of'], tone: 'accent' },
       { id: 'act', x: 16, y: 216, w: 200, h: 52, title: 'Activity', lines: ['events, then comments'] },
       { id: 'task', x: 544, y: 216, w: 200, h: 52, title: 'Agent task', lines: ['when an agent is assigned'], tone: 'ai' },
     ]}
@@ -71,7 +71,7 @@ An issue is a piece of the organization's work: what is wrong or wanted, who doe
       { from: 'who', to: 'task', from_side: 'right', to_side: 'right', via: [[760], [null, 242]], tone: 'ai', label: ['an agent:', 'its task'], label_at: [752, 166], label_anchor: 'end' },
     ]}
 >
-  A branch works on one issue at most; an issue has any number of branches, in any of the organization’s repositories.
+  A branch works on any number of issues, by its name, its description or by hand; an issue has any number of branches, in any of the organization’s repositories.
 </Flow>
 
 - **Its identifier is the organization's key and a number,** such as `ACME-42`. The number counts the organization's issues from 1 and is never reused. The key is an organization setting of 1 to 10 uppercase letters and digits, starting with a letter; a new organization's comes from its slug's first word (`acme-corp` gives `ACME`), and `org.manage` changes it. A changed key renames every identifier at once; links already made stay, and the Console still opens an issue by its old identifier, since it reads only the number.
@@ -91,7 +91,7 @@ Seven fixed statuses, in Linear's order; an organization doesn't define its own.
 <Flow
   id="fig-statuses"
   title="Seven statuses; people move an issue between any two, and two moves come from its branches"
-  label="An issue starts in Backlog or Todo; linking a branch moves Backlog or Todo to In progress; people move it to In review and Merged; merging a linked branch moves any open issue to Delivered; Canceled is reached by hand from any status; people move it between any two statuses"
+  label="An issue starts in Backlog or Todo; linking a branch moves Backlog or Todo to In progress; people move it to In review and Merged; merging a branch that fixes it moves any open issue to Delivered; Canceled is reached by hand from any status; people move it between any two statuses"
   groups={[
       { x: 8, y: 8, w: 744, h: 132, label: 'Open', tone: 'plain' },
       { x: 8, y: 220, w: 744, h: 72, label: 'Closed', tone: 'plain' },
@@ -110,7 +110,7 @@ Seven fixed statuses, in Linear's order; an organization doesn't define its own.
       { from: 'todo', to: 'prog', label: 'a branch is linked', tone: 'accent' },
       { from: 'prog', to: 'rev' },
       { from: 'rev', to: 'merged', dashed: true },
-      { from: 'prog', to: 'deli', from_side: 'bottom', to_side: 'top', from_offset: 20, to_offset: 30, label: ['a linked branch', 'is merged'], label_at: [518, 112], label_anchor: 'end', tone: 'success' },
+      { from: 'prog', to: 'deli', from_side: 'bottom', to_side: 'top', from_offset: 20, to_offset: 30, label: ['a fixing branch', 'is merged'], label_at: [518, 112], label_anchor: 'end', tone: 'success' },
       { from: 'merged', to: 'deli', from_side: 'bottom', to_side: 'right', tone: 'success' },
       { from: 'todo', to: 'can', from_side: 'bottom', to_side: 'top', dashed: true, label: 'by hand' },
     ]}
@@ -132,8 +132,8 @@ Seven fixed statuses, in Linear's order; an organization doesn't define its own.
 | Canceled    | `canceled`    | It won't be done                             | `circle-slash`, neutral  |
 
 - **The APIs call it `status`.** REST's and GraphQL's field, filter and change, and the MCP tools' arguments, all say `status`; GraphQL writes the values in capitals, `IN_PROGRESS`. No API answers the old name `state`.
-- **A link starts it.** When a branch is linked to an issue in Backlog or Todo, by its name or by hand, the issue moves to In progress, for the principal who linked it, or pushed the branch.
-- **A merge finishes it.** When a branch linked to an issue turns Merged ([branch status](./branch-status.mdx#branch-status)), by a push into `main` or by asking Cobranch, the issue moves to Delivered, for the principal who merged it, unless it is Delivered or Canceled already. Its other branches stay linked.
+- **A link starts it.** When a branch is linked to an issue in Backlog or Todo, by its name, its description or by hand, the issue moves to In progress, for the principal who linked it, described the branch or pushed it.
+- **A merge finishes it.** When a branch that fixes an issue turns Merged ([branch status](./branch-status.mdx#branch-status)), by a push into `main` or by asking Cobranch, the issue moves to Delivered, for the principal who merged it, unless it is Delivered or Canceled already. Its other branches stay linked. A branch that is part of the issue leaves it as it is when it merges: more work is still to come.
 - **Merged is set by hand, for now.** A merge moves an issue straight to Delivered, so that nothing waits in Merged with nothing to move it on. A later slice of [issue management](./issue-management.mdx#branches-drive-the-status) moves a merged issue to Merged, and on to Delivered once its delivery succeeds.
 - **Delivered and Canceled close it,** and the issue keeps when; reopening clears it. Merged is still open. Lists show open issues by default.
 - **Done became Delivered.** The issues that were Done became Delivered when the statuses came, and so did the `issue.changed` events that had moved them there.
@@ -216,17 +216,17 @@ Three permissions at the organization scope, added to the [catalog](./principals
 
 - **Members track work, Guests don't see it.** Owners hold all three, Members `issues.read` and `issues.write`, Guests none, since a Guest is there for the repositories granted to them. A custom role takes any of them.
 - **`issues.read` on a repository reads its issues.** Held on a repository, through a repository role or the Public reader of a [public repository](./public-access.mdx), it reads the issues attached to that repository, their activity and their links, and nothing else of the organization's issues: one attached to another repository or to none answers as one that isn't there, and the labels' list stays for `issues.read` at the organization.
-- **Links respect repositories.** An issue lists only the branches of repositories its viewer reads, and a branch shows its issue only to a viewer who reads that issue. Linking by hand takes `issues.write` and `repo.read` on the branch's repository.
+- **Links respect repositories.** An issue lists only the branches of repositories its viewer reads, and a branch shows only the issues its viewer reads. Linking by hand takes `issues.write` and `repo.read` on the branch's repository.
 - **An agent takes more.** Assigning an issue to an agent takes `agents.assign` too, and the task then does no more than its assigner can ([principals](./principals-and-permissions.mdx#permissions)).
 
 ## Branches
 
-A branch works on at most one issue; an issue has any number of branches. The link is a row of its own, so it outlives a renamed key and survives the branch's deletion, as the [architecture](./architecture.mdx#data-model) keeps a deleted branch's row.
+A branch works on any number of issues, and an issue has any number of branches. Each link is a row of its own, with its verb: the branch fixes the issue, or it is part of it. The row outlives a renamed key and survives the branch's deletion, as the [architecture](./architecture.mdx#data-model) keeps a deleted branch's row.
 
 <Sequence
   id="fig-link"
-  title="A push links a branch by its name; a new issue links the branches that already name it"
-  label="A client pushes acme-42-login; the Git server records the push; later the push worker claims it, finds ACME-42 in the name, links the branch and moves the issue from Todo to In progress for the pusher. Separately, someone creates issue ACME-43, and the API server links the live branches that name it in the same transaction"
+  title="A push links a branch by its name and its description; a saved description and a new issue link too"
+  label="A client pushes acme-42-login; the Git server records the push; later the push worker claims it, finds ACME-42 in the name and the keys in the description, links the branch to each new one with its verb and moves Todo issues to In progress for the pusher. Separately, a member saves a branch's description, and the API server makes the branch's links follow it in the same transaction. And someone creates issue ACME-43, and the API server links the live branches that name it in the same transaction"
   number
   actors={[
       { id: 'c', name: 'Git client' },
@@ -242,28 +242,40 @@ A branch works on at most one issue; an issue has any number of branches. The li
       { from: 'g', to: 'c', text: 'the push returns', reply: true },
       { frame: 'later', label: 'when the push worker processes the push' },
       { from: 'pg', to: 'w', text: 'claim the push', reply: true },
-      { from: 'w', to: 'w', text: 'each branch it created, or with no link yet: the first `ACME-<n>` word in its name', wrap: 220 },
-      { from: 'w', to: 'pg', text: 'link it; Backlog or Todo turns In progress, for the pusher; record both', wrap: 220 },
+      { from: 'w', to: 'w', text: 'each branch it pushed: the first `ACME-<n>` word in its name, and every key in its description', wrap: 220 },
+      { from: 'w', to: 'pg', text: 'link each new one with its verb; Backlog or Todo turns In progress, for the pusher; record both', wrap: 220 },
       { end: true, over: ['pg', 'w'] },
+      { frame: 'any time', label: 'a description is saved' },
+      { from: 'u', to: 'api', text: '`PUT …/description`', wrap: 150 },
+      { from: 'api', to: 'pg', text: 'the description, and the links it makes or drops, in one transaction', wrap: 280 },
+      { end: true, over: ['pg', 'u'] },
       { frame: 'any time', label: 'an issue is created' },
       { from: 'u', to: 'api', text: '`POST /issues`, gets `ACME-43`', wrap: 150 },
-      { from: 'api', to: 'pg', text: 'the issue, and links to the live branches naming `ACME-43` with no link yet, in one transaction', wrap: 280 },
+      { from: 'api', to: 'pg', text: 'the issue, and links to the live branches naming `ACME-43`, in one transaction', wrap: 280 },
       { end: true, over: ['pg', 'u'] },
     ]}
 >
-  A hand link or unlink is a row the push worker never touches, so the person’s choice stands whatever the name says.
+  A link, an unlink or a verb set by hand is part of its row, and the text never undoes it, so the person’s choice stands whatever the name or the description says.
 </Sequence>
 
 ### By name
 
-- **The name names the issue.** A branch whose name holds an issue's identifier as a word of its own, in any case, is linked to that issue: `acme-42-login`, `alice/ACME-42`, `fix/acme-42_retry`. A word is bounded by the name's ends or by anything but a letter or digit, so `acme-420` names issue 420 and `xacme-42` none. The first identifier in the name wins, and `main` is never linked.
-- **The push worker links it,** while it processes the push that created the branch, or the first push since this slice to a branch with no link yet, so the push itself stays as fast as before. A name that names no issue yet is tried again when that issue is created: creating `ACME-42` links the organization's live branches that name it and have no link.
+- **The name names the issue.** A branch whose name holds an issue's identifier as a word of its own, in any case, is linked to that issue: `acme-42-login`, `alice/ACME-42`, `fix/acme-42_retry`. A word is bounded by the name's ends or by anything but a letter or digit, so `acme-420` names issue 420 and `xacme-42` none. The first identifier in the name wins, and links as fixes. `main` and the merge queue's own branches are never linked.
+- **The push worker links it,** while it processes each push to the branch, so the push itself stays as fast as before. A name that names no issue yet is tried again when that issue is created: creating `ACME-42` links the organization's live branches that name it.
 - **The Console offers the name.** An issue's page shows a branch name to copy, its identifier and the words of its subject line in lowercase, such as `acme-42-show-pushes-before-the-client-returns`, as Linear's "Copy git branch name" does.
+
+### By description
+
+- **The description links every key it holds,** outside code, raw HTML and addresses. The words before a key pick its verb: `Part of ACME-42`, `Contributes to ACME-42` and `Refs ACME-42` link it as part of, and any other words as fixes. The [issue management design](./issue-management.mdx#branches-link-to-issues) has every rule.
+- **The description beats the name on the verb.** Branch `acme-42-login` whose description says `Part of ACME-42` is part of ACME-42.
+- **Links follow the text.** Saving a description, and each push, make the links follow the name and the description. A key removed from the description removes the link it made, unless the name still holds the key: then the link stays, and fixes again.
+- **Old descriptions link later.** A description saved before this release is read at the branch's next push, or when the description is next saved.
 
 ### By hand
 
-- **Linking by hand wins.** `issues.write` links a branch to another issue, or to an issue its name doesn't name, and unlinks it; the push worker never undoes either, so a branch unlinked by hand stays unlinked whatever its name says.
-- **The Console's branch page** shows the branch's issue with its status, and a menu to link another issue by its identifier or to unlink.
+- **Linking by hand wins.** `issues.write` links a branch to an issue, sets the verb of its link, and unlinks it. The text never undoes any of these: a branch unlinked by hand stays unlinked whatever its name or its description says, and a verb set by hand stays while the link does.
+- **The Console's branch page** names the issues the branch fixes and those it is part of. Its menu's Link to an issue opens a dialog that lists each link with its status, its verb and what made it, sets the verb, unlinks, and links another issue by its identifier or number.
+- **The Console's issue page** lists the branches under Fixed by, each with its repository, its verb and what linked it.
 
 ## Comments
 
@@ -349,9 +361,9 @@ REST under `/v1/orgs/{org}`, GraphQL beside it, by the house's API rules: an ETa
 | Its agent's task, number and state                                                   | the issue's `task`                                                               | `Issue.task`                                                               | `issues.read`, and `repo.read` on the task's repository                       |
 | Delete                                                                               | `DELETE /issues/{number}`, `If-Match`                                            | `deleteIssue`                                                              | `issues.manage`                                                               |
 | Its activity, oldest first, its tasks' starts among it                               | `GET /issues/{number}/activity`                                                  | `Issue.activity`                                                           | `issues.read`, or `issues.read` on its repository                             |
-| Its branches                                                                         | `GET /issues/{number}/branches`                                                  | `Issue.branches`                                                           | `issues.read`, or `issues.read` on its repository, and `repo.read` per branch |
-| A branch's issue                                                                     | the branch's `issue`                                                             | `Branch.issue`                                                             | `issues.read`, or `issues.read` on the issue's repository                     |
-| Link or unlink by hand                                                               | `PUT` or `DELETE /repos/{repo}/branches/{branch}/issue`                          | `linkBranch`, `unlinkBranch`                                               | `issues.write`, `repo.read`                                                   |
+| Its branches, each with its verb and what linked it                                  | `GET /issues/{number}/branches`                                                  | `Issue.branches`                                                           | `issues.read`, or `issues.read` on its repository, and `repo.read` per branch |
+| A branch's issues, each with its verb and what linked it                             | `GET /repos/{repo}/branches/{branch}/issues`, and the branch's `issues`          | `Branch.issues`, `ArchivedBranch.issues`                                   | `issues.read`, or `issues.read` on the issue's repository                     |
+| Link, set the verb or unlink by hand                                                 | `PUT` (with `verb`) or `DELETE /repos/{repo}/branches/{branch}/issues/{number}`  | `linkBranch` (with `verb`), `unlinkBranch`                                 | `issues.write`, `repo.read`                                                   |
 | Its comments, newest thread first, with their messages                               | `GET /issues/{number}/chat`                                                      | `Issue.chat`                                                               | `issues.read`, or `issues.read` on its repository                             |
 | Comment: start a thread, or answer one                                               | `POST /issues/{number}/chat/threads`, `POST …/threads/{thread}/messages`         | `startIssueChatThread`, `postIssueChatMessage`                             | `issues.write`                                                                |
 | Edit or delete a message, resolve or reopen a thread                                 | `PATCH` or `DELETE …/messages/{message}`, `PATCH …/threads/{thread}`, `If-Match` | `editIssueChatMessage`, `deleteIssueChatMessage`, `resolveIssueChatThread` | `issues.write` for the viewer's own, `issues.manage` for anyone's             |
@@ -389,23 +401,23 @@ An organization gains an Issues page beside its repositories, as the [design sys
 
 - **The list** at `/<org>/issues` is a table with its header row, under the tabs Open and Closed with their counts and All, and filters by text, repository, assignee (Me and Nobody among them) and label; a filtered list counts what it shows of the tab's issues. Each row is the issue's status icon, identifier, subject line and labels, then its repository, assignee, branch and when it last changed.
 - **A repository's Issues tab** at `/<org>/<repo>/issues` is the same list, of the issues about that repository, without the repository filter and column, its tab counting the open ones. New issue from it starts one about the repository.
-- **The issue page** at `/<org>/issues/ACME-42` shows the identifier and status tag, the subject line and rendered description, its branches with their status as branch rows, its activity, newest first; its [comments](#comments) are the conversation pane's, live; the side column edits status, priority, estimate, assignee and repository, each pick saved at once, and labels, picked in a check menu and saved together when it closes, each save made with the version it was made from and showing its button saving until it ends, and shows who created it. The assignee menu lists the organization's agents too, for a viewer who holds `agents.assign`, and an agent's task shows under it while it is queued, running or waiting, linked to the task.
+- **The issue page** at `/<org>/issues/ACME-42` shows the identifier and status tag, the subject line and rendered description, its branches under Fixed by, each a branch row with its status, its verb and what linked it, its activity, newest first; its [comments](#comments) are the conversation pane's, live; the side column edits status, priority, estimate, assignee and repository, each pick saved at once, and labels, picked in a check menu and saved together when it closes, each save made with the version it was made from and showing its button saving until it ends, and shows who created it. The assignee menu lists the organization's agents too, for a viewer who holds `agents.assign`, and an agent's task shows under it while it is queued, running or waiting, linked to the task.
 - **Labels** at `/<org>/issues/labels` lists the organization's labels with what each is for and how many issues carry it, linked to the list filtered by it; for `issues.manage`, each row edits or deletes its label, and a dialog adds one, its name in lower case and its colour picked from swatches of its tag.
 - **New issue** at `/<org>/issues/new` asks for a subject line, then the rest, as the side column does. `issues` joins the repository slugs the Console reserves.
-- **A branch's page** shows its issue under its status, linked to the issue page, with Link and Unlink.
+- **A branch's page** names its issues under its status, those it fixes and then those it is part of, each linked to its page. Link to an issue, in its menu, opens the dialog that links, sets each verb and unlinks.
 
 ## Data model
 
 <Flow
   id="fig-er"
   title="This slice’s tables: issues and their numbers, branch links, labels, and the key on organizations"
-  label="organizations gains issue_key; issue_numbers counts each organization’s issues; issues holds number, title, description, status, priority, estimate, assignee, repository, creator, times and version; branch_issues links a branch to at most one issue, by name or by hand; labels holds the organization’s labels, and issue_labels which issues carry them; events record each issue’s activity; chat_threads gains issue_id for the comments, and agent_tasks with agents"
+  label="organizations gains issue_key; issue_numbers counts each organization’s issues; issues holds number, title, description, status, priority, estimate, assignee, repository, creator, times and version; branch_issues links a branch to any number of issues, each with its verb, what made the link and who set the verb, and keeps the links a person removed; labels holds the organization’s labels, and issue_labels which issues carry them; events record each issue’s activity; chat_threads gains issue_id for the comments, and agent_tasks with agents"
   width={840}
   nodes={[
       { id: 'org', kind: 'entity', x: 16, y: 16, w: 220, title: 'organizations', lines: ['+ issue_key'], tone: 'accent' },
       { id: 'num', kind: 'entity', x: 16, y: 110, w: 220, title: 'issue_numbers', lines: ['org_id — key', 'last'], tone: 'accent' },
       { id: 'issues', kind: 'entity', x: 310, y: 16, w: 220, title: 'issues', lines: ['id; org_id, number', 'title, description', 'status, priority, estimate', 'assignee_id, repo_id', 'created_by, created_at', 'updated_at, closed_at', 'version'], tone: 'accent' },
-      { id: 'bi', kind: 'entity', x: 310, y: 224, w: 220, title: 'branch_issues', lines: ['branch_id — key', 'issue_id — none: unlinked', 'source — name or hand', 'link_method, linked_at'], tone: 'accent' },
+      { id: 'bi', kind: 'entity', x: 310, y: 224, w: 220, title: 'branch_issues', lines: ['branch_id, issue_id — key', 'verb — fixes or part-of', 'link_origin, verb_origin', 'unlinked, linked_at'], tone: 'accent' },
       { id: 'branches', kind: 'entity', x: 16, y: 236, w: 220, title: 'branches', lines: ['id; repo_id, name'], tone: 'muted' },
       { id: 'events', kind: 'entity', x: 604, y: 16, w: 220, title: 'events', lines: ['subject_id — the issue', 'kind — issue.*'], tone: 'muted' },
       { id: 'tasks', kind: 'entity', x: 604, y: 120, w: 220, title: 'agent_tasks (agents)', lines: ['+ issue_id; kind issue'], tone: 'ai' },
@@ -443,12 +455,12 @@ An organization gains an Issues page beside its repositories, as the [design sys
 | Issues belong to the organization; a repository is an optional field                                                                                        | The product design's model; work often spans repositories or starts before anyone knows where                                                                                | Proposed |
 | An identifier is the organization's key and a number, `ACME-42`; the key comes from the slug and `org.manage` changes it                                    | Linear's shape, which is what lets a branch's name link it; no teams in this slice, so one key per organization                                                              | Proposed |
 | Fixed statuses, Backlog to Canceled, seven since ENG-650; no custom workflows yet                                                                           | Opinionated, Linear's defaults; a workflow editor waits for someone who needs one                                                                                            | Proposed |
-| A link moves Backlog or Todo to In progress; a linked branch's merge moves the issue to Delivered, Done before ENG-650                                      | Linear's default automation; branches are Cobranch's pull requests                                                                                                           | Proposed |
+| A link moves Backlog or Todo to In progress; the merge of a branch that fixes the issue moves it to Delivered, Done before ENG-650                          | Linear's default automation; branches are Cobranch's pull requests                                                                                                           | Proposed |
 | One assignee, any principal: a member or an agent                                                                                                           | Everything is a principal; the task records the human who assigned the agent                                                                                                 | Proposed |
 | `issues.read`, `issues.write` and `issues.manage`; Guests hold none                                                                                         | Least privilege: a Guest is there for granted repositories, not the organization's plans                                                                                     | Proposed |
 | `issues.read` held on a repository reads the issues attached to it, and no others                                                                           | A public repository shows its issues to everyone, and a repository role can let someone follow one repository's work, without either reaching the organization's other plans | Agreed   |
-| A branch has at most one issue; the first identifier in its name wins; a hand link or unlink is never undone by the name                                    | "A branch shows its issue", in the product design's words; the person decides over the pattern                                                                               | Proposed |
-| Names link when the push worker processes the branch's push, and when the issue they name is created                                                        | Keeps pushes as fast as before; a branch pushed before its issue still links                                                                                                 | Proposed |
+| A branch has any number of issues, fixes or part of; its name links its first key, its description all keys; no text undoes a hand link, unlink or verb     | A branch often fixes one issue and moves others along ([issue management](./issue-management.mdx#branches-link-to-issues)); the person decides over the pattern              | Agreed   |
+| Names and descriptions link when the push worker processes the branch's push, when a description is saved, and when the issue they name is created          | Keeps pushes as fast as before; a branch pushed before its issue still links                                                                                                 | Proposed |
 | Comments are a chat whose subject is the issue; tasks are agents' tasks naming the issue                                                                    | One message model and one task model, agreed with [ENG-215](https://linear.app/arikkfir/issue/ENG-215)                                                                       | Agreed   |
 | An issue's comments take the issues' permissions, with no anchor; a Guest is refused                                                                        | Who reads an issue reads what is said about it; an issue may span repositories, so no file is its                                                                            | Proposed |
 | Labels are the organization's, in five colours of the design system's tones; `issues.manage` manages them and `issues.write` sets them, at most 20 an issue | One vocabulary across repositories, as issues are the organization's; the tones read in both themes; a shared vocabulary is an Owner's to shape and everyone's to use        | Proposed |

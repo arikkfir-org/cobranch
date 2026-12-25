@@ -226,7 +226,7 @@ func hideRepositories(events []Event, readable []uuid.UUID) []Event {
 	})
 	for i, e := range events {
 		if b := e.Branch; b != nil && !slices.Contains(readable, b.RepositoryID) {
-			events[i].Branch = &EventBranch{RepositoryID: b.RepositoryID, LinkedBy: b.LinkedBy}
+			events[i].Branch = &EventBranch{RepositoryID: b.RepositoryID, Origin: b.Origin, Verb: b.Verb, PreviousVerb: b.PreviousVerb}
 		}
 		for j, c := range e.Changes {
 			if c.Field != "repository" {

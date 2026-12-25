@@ -5,7 +5,7 @@ description: Issues follow their branches from the first push to delivery, and t
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-24" variant="success" />. Slice 1 is built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1 and 3 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-652](https://linear.app/arikkfir/issue/ENG-652)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
 Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
@@ -190,8 +190,10 @@ flowchart TD
 - **Links follow the text.** A key removed from the description removes the link the description made. If the name still holds the key, the link stays, and its verb is `fixes` again, unless a person set the verb. A link made by hand stands.
 - **A person's choice stands.** A link or an unlink made by hand is never undone by the name or the description.
 - **A verb set by hand stands while the link does.** The description no longer changes it. If the link came from the text and the text stops naming the issue, the link goes, and its verb with it.
-- **The text is read when it changes.** The push worker reads the name, as today. Saving a description reads the description. A new issue links the live branches that already name it, in their name or in their description.
+- **The text is read when it changes.** The push worker reads the name and the description, at every push. Saving a description reads the description. A new issue links the live branches that already name it, in their name or in their description.
+- **A description saved before slice 3 links at the branch's next push or save.** Nothing reads the old descriptions at once.
 - **`main` and the merge queue's own branches never link.**
+- **Built in slice 3** ([ENG-652](https://linear.app/arikkfir/issue/ENG-652)). The words before a key match in any case, with or without a colon: `Fixes ACME-42`, `part of: ACME-42`. A list after such words takes their verb: in `Part of ACME-1, ACME-2 and ACME-3`, all three are part-of. When the description names a key twice, the first time with a verb word wins. A key in a link's text links. A key in code, in raw HTML or in an address doesn't, whether the address is a link's or stands bare.
 
 ## Branches drive the status
 
@@ -518,7 +520,7 @@ erDiagram
 - **The status is stored, not computed on read.** The transaction that changes a branch's stage also moves its issues. Lists filter and sort on a plain column.
 - **`status_origin` says who set the status last:** a person or the branches. It is what lets a restored branch reopen an issue its branches canceled, and not one a person canceled.
 - **The new tables carry the organization, row-level security and the audit trigger,** as every table of the organization's data does.
-- **Today's hand unlinks carry over.** Today a branch has one row, and a row with no issue is a hand unlink. Slice 3 turns such a row into one `unlinked` row for each issue that the branch's name or description holds, so neither links it again. If they hold no issue, the row goes, on purpose. Today's row doesn't say which issue the person unlinked. A key that someone later writes into the name or the description is a new statement, and it links.
+- **Today's hand unlinks carry over.** Today a branch has one row, and a row with no issue is a hand unlink. Slice 3 turns such a row into one `unlinked` row for each issue that the branch's name or description holds, so neither links it again. If they hold no issue, the row goes, on purpose. Today's row doesn't say which issue the person unlinked. A key that someone later writes into the name or the description is a new statement, and it links. The migration reads the description as plain text, so a key in code counts too, and stays unlinked.
 - **Visitors read what joins issues they read.** A visitor reads a row of `issue_relations` only when they read both of its issues. `issue_views` and `issue_view_pins` are closed to visitors. A visitor gets the built-in views, and saves none.
 
 ## Decisions

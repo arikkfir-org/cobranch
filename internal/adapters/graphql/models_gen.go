@@ -513,10 +513,12 @@ type BranchDescription struct {
 	Version int `json:"version"`
 }
 
-// The issue a branch works on, and how the branch was linked to it.
+// An issue a branch works on, with its link: whether the branch fixes the issue or is part of it, and what set each.
 type BranchIssue struct {
-	Issue    *Issue   `json:"issue"`
-	LinkedBy LinkedBy `json:"linkedBy"`
+	Issue      *Issue     `json:"issue"`
+	Verb       LinkVerb   `json:"verb"`
+	LinkOrigin LinkOrigin `json:"linkOrigin"`
+	VerbOrigin VerbOrigin `json:"verbOrigin"`
 }
 
 // A merge of a branch into its base that a push made.
@@ -1248,13 +1250,13 @@ type Issue struct {
 	Version int `json:"version"`
 	// What happened to it, oldest first; takes issues.read. A move between repositories names only those the viewer reads, as a link names only their branches.
 	Activity []*IssueEvent `json:"activity"`
-	// The branches linked to it, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads.
+	// The branches linked to it, those that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, and lists only the branches of repositories the viewer reads.
 	Branches []*IssueBranch `json:"branches"`
 	// A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. first is 1 to 100.
 	Chat *ChatPage `json:"chat"`
 }
 
-// A branch linked to an issue: the commit it is at, its status as a request to merge, and how it was linked. A deleted branch stays linked.
+// A branch linked to an issue: the commit it is at, its status as a request to merge, and its link. A deleted branch stays linked.
 type IssueBranch struct {
 	Repository *IssueRepository `json:"repository"`
 	// Its name, without refs/heads/.
@@ -1262,10 +1264,12 @@ type IssueBranch struct {
 	// The object it is at, or was at when it was deleted.
 	Head string `json:"head"`
 	// Where it stands as a request to merge into its base; null until a push works it out.
-	Status   *BranchStatus `json:"status,omitempty"`
-	Deleted  bool          `json:"deleted"`
-	LinkedBy LinkedBy      `json:"linkedBy"`
-	LinkedAt time.Time     `json:"linkedAt"`
+	Status     *BranchStatus `json:"status,omitempty"`
+	Deleted    bool          `json:"deleted"`
+	Verb       LinkVerb      `json:"verb"`
+	LinkOrigin LinkOrigin    `json:"linkOrigin"`
+	VerbOrigin VerbOrigin    `json:"verbOrigin"`
+	LinkedAt   time.Time     `json:"linkedAt"`
 }
 
 // A field a change changed, with its values as people read them: a status's, a priority's and an estimate's names, an assignee's display name, a repository's slug, the labels' names by name, comma-separated. A description's change names no values, and a repository's only those the viewer reads.
@@ -1300,13 +1304,18 @@ type IssueEvent struct {
 	Task *IssueEventTask `json:"task,omitempty"`
 }
 
-// The branch an issue.branch_linked or issue.branch_unlinked names.
+// The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new link, or a change of a link's verb, which previousVerb then names.
 type IssueEventBranch struct {
 	// Its repository's slug; null for a viewer who doesn't read the repository.
 	Repository *string `json:"repository,omitempty"`
 	// Its name, without refs/heads/; null for a viewer who doesn't read the repository.
-	Name     *string  `json:"name,omitempty"`
-	LinkedBy LinkedBy `json:"linkedBy"`
+	Name *string `json:"name,omitempty"`
+	// What made the link, undid it or changed its verb.
+	Origin LinkOrigin `json:"origin"`
+	// The link's verb, its new one after a change; null for an unlink, and in events recorded before links had verbs.
+	Verb *LinkVerb `json:"verb,omitempty"`
+	// The verb a change of the verb replaced; null for every other event.
+	PreviousVerb *LinkVerb `json:"previousVerb,omitempty"`
 }
 
 // The task an agent assignee started on an issue.
@@ -5699,51 +5708,54 @@ func (e LineKind) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// How a branch was linked to its issue, or unlinked from it.
-type LinkedBy string
+// What made a branch's link to an issue.
+type LinkOrigin string
 
 const (
-	// By its name, which holds the issue's identifier as a word of its own, such as acme-42-login.
-	LinkedByName LinkedBy = "NAME"
-	// By hand, which its name never undoes.
-	LinkedByHand LinkedBy = "HAND"
+	// Its name, which holds the issue's identifier as a word of its own, such as acme-42-login. The name links its first key.
+	LinkOriginName LinkOrigin = "NAME"
+	// Its description, which names the issue outside code. The link goes when the description stops naming the issue.
+	LinkOriginDescription LinkOrigin = "DESCRIPTION"
+	// A person, by hand. The link stands until a person unlinks it.
+	LinkOriginHand LinkOrigin = "HAND"
 )
 
-var AllLinkedBy = []LinkedBy{
-	LinkedByName,
-	LinkedByHand,
+var AllLinkOrigin = []LinkOrigin{
+	LinkOriginName,
+	LinkOriginDescription,
+	LinkOriginHand,
 }
 
-func (e LinkedBy) IsValid() bool {
+func (e LinkOrigin) IsValid() bool {
 	switch e {
-	case LinkedByName, LinkedByHand:
+	case LinkOriginName, LinkOriginDescription, LinkOriginHand:
 		return true
 	}
 	return false
 }
 
-func (e LinkedBy) String() string {
+func (e LinkOrigin) String() string {
 	return string(e)
 }
 
-func (e *LinkedBy) UnmarshalGQL(v any) error {
+func (e *LinkOrigin) UnmarshalGQL(v any) error {
 	str, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("enums must be strings")
 	}
 
-	*e = LinkedBy(str)
+	*e = LinkOrigin(str)
 	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid LinkedBy", str)
+		return fmt.Errorf("%s is not a valid LinkOrigin", str)
 	}
 	return nil
 }
 
-func (e LinkedBy) MarshalGQL(w io.Writer) {
+func (e LinkOrigin) MarshalGQL(w io.Writer) {
 	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
-func (e *LinkedBy) UnmarshalJSON(b []byte) error {
+func (e *LinkOrigin) UnmarshalJSON(b []byte) error {
 	s, err := strconv.Unquote(string(b))
 	if err != nil {
 		return err
@@ -5751,7 +5763,65 @@ func (e *LinkedBy) UnmarshalJSON(b []byte) error {
 	return e.UnmarshalGQL(s)
 }
 
-func (e LinkedBy) MarshalJSON() ([]byte, error) {
+func (e LinkOrigin) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a branch does for an issue it works on. Only a branch that fixes an issue finishes it when it merges.
+type LinkVerb string
+
+const (
+	// It fixes the issue.
+	LinkVerbFixes LinkVerb = "FIXES"
+	// It is part of the work on the issue, which more branches finish.
+	LinkVerbPartOf LinkVerb = "PART_OF"
+)
+
+var AllLinkVerb = []LinkVerb{
+	LinkVerbFixes,
+	LinkVerbPartOf,
+}
+
+func (e LinkVerb) IsValid() bool {
+	switch e {
+	case LinkVerbFixes, LinkVerbPartOf:
+		return true
+	}
+	return false
+}
+
+func (e LinkVerb) String() string {
+	return string(e)
+}
+
+func (e *LinkVerb) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = LinkVerb(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid LinkVerb", str)
+	}
+	return nil
+}
+
+func (e LinkVerb) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *LinkVerb) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e LinkVerb) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
@@ -7823,6 +7893,64 @@ func (e *TranscriptEntryKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e TranscriptEntryKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Who set a link's verb.
+type VerbOrigin string
+
+const (
+	// The branch's text: the words before the issue's key in its description, or fixes.
+	VerbOriginText VerbOrigin = "TEXT"
+	// A person, by hand. The text never changes it.
+	VerbOriginHand VerbOrigin = "HAND"
+)
+
+var AllVerbOrigin = []VerbOrigin{
+	VerbOriginText,
+	VerbOriginHand,
+}
+
+func (e VerbOrigin) IsValid() bool {
+	switch e {
+	case VerbOriginText, VerbOriginHand:
+		return true
+	}
+	return false
+}
+
+func (e VerbOrigin) String() string {
+	return string(e)
+}
+
+func (e *VerbOrigin) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = VerbOrigin(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid VerbOrigin", str)
+	}
+	return nil
+}
+
+func (e VerbOrigin) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *VerbOrigin) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e VerbOrigin) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

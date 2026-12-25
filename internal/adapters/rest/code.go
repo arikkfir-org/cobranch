@@ -326,7 +326,7 @@ func (a api) ListBranches(ctx context.Context, req ListBranchesRequestObject) (L
 	})
 }
 
-// GetBranch finds one of the repository's live branches, with the issue it works on, or 304 while the caller holds
+// GetBranch finds one of the repository's live branches, with the issues it works on, or 304 while the caller holds
 // it, after waiting for it to change as wait asks. Its ETag starts with its head, which a deletion's If-Match names.
 func (a api) GetBranch(ctx context.Context, req GetBranchRequestObject) (GetBranchResponseObject, error) {
 	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
@@ -338,16 +338,14 @@ func (a api) GetBranch(ctx context.Context, req GetBranchRequestObject) (GetBran
 		if err != nil {
 			return shownBranch{}, fail(err, "branch")
 		}
-		link, err := a.issues.OfBranch(ctx, v, repo.OrgID, repo.ID, req.BranchName)
-		return shownBranch{b, link}, failIssue(err)
+		links, err := a.issues.OfBranch(ctx, v, repo.OrgID, repo.ID, req.BranchName)
+		return shownBranch{b, links}, failIssue(err)
 	}, func(ctx context.Context) (<-chan shownBranch, error) {
 		return a.followBranch(ctx, v, repo, req.BranchName)
 	}, func(branchView shownBranch) (GetBranchResponseObject, bool, error) {
 		out := branch(branchView.branch)
-		if branchView.link != nil {
-			issue := branchIssue(*branchView.link)
-			out.Issue = &issue
-		}
+		linked := mapAll(branchView.links, branchIssue)
+		out.Issues = &linked
 		if branchView.branch.Base != "" {
 			description := branchDescription(branchView.branch.Description)
 			out.Description = &description
@@ -364,24 +362,24 @@ func (a api) GetBranch(ctx context.Context, req GetBranchRequestObject) (GetBran
 	})
 }
 
-// shownBranch is a branch as its page shows it: with the issue it works on, nil for none.
+// shownBranch is a branch as its page shows it: with the issues it works on.
 type shownBranch struct {
 	branch code.Branch
-	link   *issues.Link
+	links  []issues.Link
 }
 
-// followBranch follows one of repo's branches and the issue it works on, sending them together each time either
+// followBranch follows one of repo's branches and the issues it works on, sending them together each time either
 // changes, until ctx ends or either follower stops; ending ctx stops both.
 func (a api) followBranch(ctx context.Context, v repos.Viewer, repo repos.Repository, name string) (<-chan shownBranch, error) {
 	branches, err := a.code.FollowBranch(ctx, v, repo.ID, name)
 	if err != nil {
 		return nil, fail(err, "branch")
 	}
-	links, err := a.issues.FollowBranchLink(ctx, v, repo.OrgID, repo.ID, name)
+	links, err := a.issues.FollowBranchLinks(ctx, v, repo.OrgID, repo.ID, name)
 	if err != nil {
 		return nil, failIssue(err)
 	}
-	return paired(ctx, branches, links, func(b code.Branch, link *issues.Link) shownBranch { return shownBranch{b, link} }), nil
+	return paired(ctx, branches, links, func(b code.Branch, links []issues.Link) shownBranch { return shownBranch{b, links} }), nil
 }
 
 // MergeBranch merges a branch into its base for the viewer.

@@ -14,4 +14,4 @@ SELECT description, description_version, head FROM branches WHERE repo_id = @rep
 -- name: DescribeBranch :one
 UPDATE branches SET description = @description, description_version = description_version + 1
 WHERE repo_id = @repo_id AND name = @name AND archived_at IS NULL AND (@any_version::boolean OR description_version = @description_version)
-RETURNING description, description_version, head;
+RETURNING id, description, description_version, head;

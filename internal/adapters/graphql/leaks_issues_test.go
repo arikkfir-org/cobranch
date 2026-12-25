@@ -19,7 +19,7 @@ func TestVisitorsReadIssues(t *testing.T) {
 				`updateIssue(organizationID: ` + acmeID + `, number: 1, input: {title: "Spam"}) { number }`,
 				`deleteIssue(organizationID: ` + acmeID + `, number: 1)`,
 				`linkBranch(organizationID: ` + acmeID + `, repositoryID: ` + websiteID + `, branch: "feature", number: 1) { __typename }`,
-				`unlinkBranch(organizationID: ` + acmeID + `, repositoryID: ` + websiteID + `, branch: "feature")`,
+				`unlinkBranch(organizationID: ` + acmeID + `, repositoryID: ` + websiteID + `, branch: "feature", number: 2)`,
 				`createLabel(organizationID: ` + acmeID + `, input: {name: "spam"}) { id }`,
 			})
 		})
@@ -58,9 +58,9 @@ func issuesReads(s *leakStack) []read {
 	in := func(path ...string) []string { return append([]string{"organization"}, path...) }
 	cases := []read{
 		{document: acme(`issues { issues { number } }`), path: in("issues", "issues", "0")},
-		{document: website(`branch(name: "feature") { issue { issue { number } } }`), path: in("repository", "branch", "issue", "issue", "number")},
-		{document: website(`archivedBranch(id: "` + s.archived.Old.String() + `") { issue { issue { number } } }`),
-			path: in("repository", "archivedBranch", "issue", "issue", "number")},
+		{document: website(`branch(name: "feature") { issues { issue { number } } }`), path: in("repository", "branch", "issues", "0", "issue", "number")},
+		{document: website(`archivedBranch(id: "` + s.archived.Old.String() + `") { issues { issue { number } } }`),
+			path: in("repository", "archivedBranch", "issues", "0", "issue", "number")},
 		{document: `{ organization(slug: "globex") { issue(number: 1) { number } } }`, path: in("issue"), hidden: true},
 	}
 	for number, hidden := range map[string]bool{"1": false, "2": false, "4": true, "6": true} {

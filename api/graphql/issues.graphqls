@@ -124,11 +124,11 @@ type Issue {
   version: Int!
   "What happened to it, oldest first; takes issues.read. A move between repositories names only those the viewer reads, as a link names only their branches."
   activity: [IssueEvent!]! @visitor
-  "The branches linked to it, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads."
+  "The branches linked to it, those that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, and lists only the branches of repositories the viewer reads."
   branches: [IssueBranch!]! @visitor
 }
 
-"A branch linked to an issue: the commit it is at, its status as a request to merge, and how it was linked. A deleted branch stays linked."
+"A branch linked to an issue: the commit it is at, its status as a request to merge, and its link. A deleted branch stays linked."
 type IssueBranch {
   repository: IssueRepository!
   "Its name, without refs/heads/."
@@ -138,41 +138,68 @@ type IssueBranch {
   "Where it stands as a request to merge into its base; null until a push works it out."
   status: BranchStatus
   deleted: Boolean!
-  linkedBy: LinkedBy!
+  verb: LinkVerb!
+  linkOrigin: LinkOrigin!
+  verbOrigin: VerbOrigin!
   linkedAt: Time!
 }
 
-"How a branch was linked to its issue, or unlinked from it."
-enum LinkedBy {
-  "By its name, which holds the issue's identifier as a word of its own, such as acme-42-login."
+"What a branch does for an issue it works on. Only a branch that fixes an issue finishes it when it merges."
+enum LinkVerb {
+  "It fixes the issue."
+  FIXES
+  "It is part of the work on the issue, which more branches finish."
+  PART_OF
+}
+
+"What made a branch's link to an issue."
+enum LinkOrigin {
+  "Its name, which holds the issue's identifier as a word of its own, such as acme-42-login. The name links its first key."
   NAME
-  "By hand, which its name never undoes."
+  "Its description, which names the issue outside code. The link goes when the description stops naming the issue."
+  DESCRIPTION
+  "A person, by hand. The link stands until a person unlinks it."
+  HAND
+}
+
+"Who set a link's verb."
+enum VerbOrigin {
+  "The branch's text: the words before the issue's key in its description, or fixes."
+  TEXT
+  "A person, by hand. The text never changes it."
   HAND
 }
 
 extend type Branch {
-  "The issue it works on, and how it was linked; null for none, and for a viewer who doesn't read that issue. main works on none."
-  issue: BranchIssue @visitor
+  "The issues it works on: those it fixes first, then those it is part of, each by number. It leaves out the issues the viewer doesn't read. main works on none."
+  issues: [BranchIssue!]! @visitor
 }
 
 extend type ArchivedBranch {
-  "The issue it worked on, and how it was linked; null for none, and for a viewer who doesn't read that issue."
-  issue: BranchIssue @visitor
+  "The issues it worked on, as a live branch's issues list them."
+  issues: [BranchIssue!]! @visitor
 }
 
-"The issue a branch works on, and how the branch was linked to it."
+"An issue a branch works on, with its link: whether the branch fixes the issue or is part of it, and what set each."
 type BranchIssue {
   issue: Issue!
-  linkedBy: LinkedBy!
+  verb: LinkVerb!
+  linkOrigin: LinkOrigin!
+  verbOrigin: VerbOrigin!
 }
 
-"The branch an issue.branch_linked or issue.branch_unlinked names."
+"The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new link, or a change of a link's verb, which previousVerb then names."
 type IssueEventBranch {
   "Its repository's slug; null for a viewer who doesn't read the repository."
   repository: String
   "Its name, without refs/heads/; null for a viewer who doesn't read the repository."
   name: String
-  linkedBy: LinkedBy!
+  "What made the link, undid it or changed its verb."
+  origin: LinkOrigin!
+  "The link's verb, its new one after a change; null for an unlink, and in events recorded before links had verbs."
+  verb: LinkVerb
+  "The verb a change of the verb replaced; null for every other event."
+  previousVerb: LinkVerb
 }
 
 "A label as an issue shows it."
@@ -326,14 +353,14 @@ extend type Mutation {
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
   "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
   deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
-  "Links one of the organization's repository's live branches to one of its issues by hand, in place of any issue it works on, for the viewer, and answers the link; takes issues.write, and repo.read. An issue in BACKLOG or TODO moves to IN_PROGRESS. main works on no issue (BAD_USER_INPUT, branch.default), as for an issue the organization doesn't have (issue.invalid)."
-  linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): BranchIssue!
+  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A new link moves an issue in BACKLOG or TODO to IN_PROGRESS. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid)."
+  linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!, verb: LinkVerb): BranchIssue!
   "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage."
   createLabel(organizationID: ID!, input: LabelInput!): Label!
   "Changes the fields input names of one of the organization's labels, which its issues then show, and answers it as it now is; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
   updateLabel(organizationID: ID!, id: ID!, input: LabelPatch!, expectedVersion: Int): Label!
   "Deletes one of the organization's labels, which takes it off every issue, and answers true; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
   deleteLabel(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
-  "Unlinks one of the organization's repository's live branches from its issue by hand, for the viewer, so its name never links it again, and answers true; takes issues.write, and repo.read."
-  unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!): Boolean!
+  "Unlinks one of the organization's repository's live branches from one of its issues by hand, for the viewer, so its name and its description never link it again, and answers true; takes issues.write, and repo.read. A branch that doesn't work on the issue answers true too, and its text won't link it either."
+  unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): Boolean!
 }

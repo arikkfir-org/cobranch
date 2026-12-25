@@ -1,6 +1,6 @@
 ---
 name: review-a-branch
-description: Review someone's branch in a Cobranch repository - read its change, description, issue and conversation, comment on lines, and submit a review with its verdict. Use when asked to review a Cobranch branch or a commit.
+description: Review someone's branch in a Cobranch repository - read its change, description, issues and conversation, comment on lines, and submit a review with its verdict. Use when asked to review a Cobranch branch or a commit.
 ---
 
 # Reviewing a branch
@@ -13,8 +13,8 @@ This skill is written for Cobranch built from a `main` that has commit dcbb181; 
 
 ## 1. Read before you judge
 
-1. `get_branch`: its head, status, checks, description and issue. The head's full commit name is what you review.
-2. `get_issue`, when it works on one: what the change is for.
+1. `get_branch`: its head, status, checks, description and issues. The head's full commit name is what you review.
+2. `get_issue`, for each issue it fixes or is part of: what the change is for.
 3. `count_branch_changes` sizes the change; `get_branch_diff` reads it, all of it or the paths you name. `get_markdown_diff` shows a Markdown file's change rendered. `read_file` at the head reads a file whole, for context the diff leaves out.
 4. `list_branch_threads`: what was said already, and which threads are still open. Don't repeat a point someone made.
 5. `list_reviews` with the head: the verdicts already given, each reviewer's latest counting.

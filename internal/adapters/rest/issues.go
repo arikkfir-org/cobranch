@@ -30,12 +30,12 @@ type Issues interface {
 	FollowActivity(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.Event, error)
 	Branches(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.LinkedBranch, error)
 	FollowBranches(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.LinkedBranch, error)
-	OfBranch(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) (*issues.Link, error)
-	OfArchivedBranch(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) (*issues.Link, error)
-	FollowBranchLink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) (<-chan *issues.Link, error)
-	FollowArchivedBranchLink(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) (<-chan *issues.Link, error)
-	Link(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int) (issues.Link, error)
-	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) error
+	OfBranch(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) ([]issues.Link, error)
+	OfArchivedBranch(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) ([]issues.Link, error)
+	FollowBranchLinks(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) (<-chan []issues.Link, error)
+	FollowArchivedBranchLinks(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) (<-chan []issues.Link, error)
+	Link(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int, verb issues.Verb) (issues.Link, error)
+	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int) error
 }
 
 // issueOf is i as the API shows it.
@@ -408,7 +408,7 @@ func issueEvent(e issues.Event) IssueEvent {
 		out.Actor = &Principal{Id: e.Actor.ID, DisplayName: e.Actor.DisplayName, Username: optional(e.Actor.Username)}
 	}
 	if b := e.Branch; b != nil {
-		out.Branch = &IssueEventBranch{LinkedBy: LinkedBy(b.LinkedBy)}
+		out.Branch = &IssueEventBranch{Origin: LinkOrigin(b.Origin), Verb: optionalVerb(b.Verb), PreviousVerb: optionalVerb(b.PreviousVerb)}
 		if b.Name != "" {
 			out.Branch.Repository, out.Branch.Name = &b.RepositorySlug, &b.Name
 		}
@@ -459,7 +459,8 @@ func (a api) ListIssueBranches(ctx context.Context, req ListIssueBranchesRequest
 
 func issueBranch(b issues.LinkedBranch) IssueBranch {
 	out := IssueBranch{Repository: IssueRepository{Id: b.Repository.ID, Slug: b.Repository.Slug, Name: b.Repository.Name}, Name: b.Name,
-		Head: b.Head, Deleted: b.Deleted, LinkedBy: LinkedBy(b.LinkedBy), LinkedAt: b.LinkedAt.UTC()}
+		Head: b.Head, Deleted: b.Deleted, Verb: LinkVerb(b.Verb), LinkOrigin: LinkOrigin(b.LinkOrigin), VerbOrigin: VerbOrigin(b.VerbOrigin),
+		LinkedAt: b.LinkedAt.UTC()}
 	if b.Status != "" {
 		status := BranchStatus(b.Status)
 		out.Status = &status
@@ -467,33 +468,72 @@ func issueBranch(b issues.LinkedBranch) IssueBranch {
 	return out
 }
 
+// optionalVerb is a verb as the API shows it: nil for none.
+func optionalVerb(v issues.Verb) *LinkVerb {
+	if v == "" {
+		return nil
+	}
+	verb := LinkVerb(v)
+	return &verb
+}
+
 // branchIssue is a branch's link as the API shows it.
 func branchIssue(l issues.Link) BranchIssue {
 	return BranchIssue{Number: l.Issue.Number, Identifier: l.Issue.Identifier(), Title: l.Issue.Title, Status: IssueStatus(l.Issue.Status),
-		Priority: IssuePriority(l.Issue.Priority.String()), LinkedBy: LinkedBy(l.LinkedBy)}
+		Priority: IssuePriority(l.Issue.Priority.String()), Verb: LinkVerb(l.Verb), LinkOrigin: LinkOrigin(l.LinkOrigin),
+		VerbOrigin: VerbOrigin(l.VerbOrigin)}
 }
 
-// LinkBranch links one of the repository's live branches to one of the organization's issues by hand.
+// ListBranchIssues lists the issues one of the repository's live branches works on, or 304 while the caller holds
+// that list, after waiting for it to change as wait asks.
+func (a api) ListBranchIssues(ctx context.Context, req ListBranchIssuesRequestObject) (ListBranchIssuesResponseObject, error) {
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := a.code.Branch(ctx, v, repo.ID, req.BranchName); err != nil {
+		return nil, fail(err, "branch")
+	}
+	return readList(ctx, waits, func(ctx context.Context) ([]issues.Link, error) {
+		links, err := a.issues.OfBranch(ctx, v, repo.OrgID, repo.ID, req.BranchName)
+		return links, failIssue(err)
+	}, func(ctx context.Context) (<-chan []issues.Link, error) {
+		links, err := a.issues.FollowBranchLinks(ctx, v, repo.OrgID, repo.ID, req.BranchName)
+		return links, failIssue(err)
+	}, func(links []issues.Link) (ListBranchIssuesResponseObject, bool, error) {
+		out := ListBranchIssues200JSONResponse{}
+		out.Body.Issues = mapAll(links, branchIssue)
+		return listAnswer("branch issues", out.Body, req.Params.IfNoneMatch,
+			func(etag string) ListBranchIssuesResponseObject { out.Headers.ETag = etag; return out },
+			func(etag string) ListBranchIssuesResponseObject {
+				return ListBranchIssues304Response{Headers: ListBranchIssues304ResponseHeaders{ETag: etag}}
+			})
+	})
+}
+
+// LinkBranch links one of the repository's live branches to one of the organization's issues by hand, or sets the
+// verb of its link.
 func (a api) LinkBranch(ctx context.Context, req LinkBranchRequestObject) (LinkBranchResponseObject, error) {
 	v, err := viewer(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if req.Body == nil {
-		return nil, refuse(http.StatusBadRequest, "issue.invalid", "Name the issue's number.")
+	var verb issues.Verb
+	if req.Body != nil && req.Body.Verb != nil {
+		verb = issues.Verb(*req.Body.Verb)
 	}
 	repo, err := a.codeRepo(ctx, v, req.Org, req.Repo)
 	if err != nil {
 		return nil, err
 	}
-	link, err := a.issues.Link(ctx, v, repo.OrgID, repo.ID, req.BranchName, req.Body.Number)
+	link, err := a.issues.Link(ctx, v, repo.OrgID, repo.ID, req.BranchName, req.Number, verb)
 	if err != nil {
 		return nil, failIssue(err)
 	}
 	return LinkBranch200JSONResponse(branchIssue(link)), nil
 }
 
-// UnlinkBranch unlinks one of the repository's live branches from its issue by hand.
+// UnlinkBranch unlinks one of the repository's live branches from one of the organization's issues by hand.
 func (a api) UnlinkBranch(ctx context.Context, req UnlinkBranchRequestObject) (UnlinkBranchResponseObject, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -503,7 +543,7 @@ func (a api) UnlinkBranch(ctx context.Context, req UnlinkBranchRequestObject) (U
 	if err != nil {
 		return nil, err
 	}
-	if err := a.issues.Unlink(ctx, v, repo.OrgID, repo.ID, req.BranchName); err != nil {
+	if err := a.issues.Unlink(ctx, v, repo.OrgID, repo.ID, req.BranchName, req.Number); err != nil {
 		return nil, failIssue(err)
 	}
 	return UnlinkBranch204Response{}, nil
