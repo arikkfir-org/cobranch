@@ -5,7 +5,7 @@ description: An epic holds the issues of one large piece of work, says why they 
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Proposed 2026-12-25" variant="caution" />. Nothing here is built · Part of [issue management](./issue-management.mdx) · Builds on [issues](./issues.mdx) and [branches driving the status](./issue-management.mdx#branches-drive-the-status) · [ENG-696](https://linear.app/arikkfir/issue/ENG-696)
+<Badge text="Agreed 2026-12-25" variant="success" />, but for [what an agent leading an epic needs](#an-agent-leads-an-epic), which is proposed. Nothing here is built · Part of [issue management](./issue-management.mdx) · Builds on [issues](./issues.mdx) and [branches driving the status](./issue-management.mdx#branches-drive-the-status) · [ENG-696](https://linear.app/arikkfir/issue/ENG-696)
 
 Some work is too large for one issue. Today nothing in Cobranch holds its issues together. An epic does. It says what the work is for, lists its issues, and shows how many are done.
 
@@ -19,17 +19,17 @@ flowchart LR
   i3 --> b["Branch<br/>acme-73-prompt"]
 ```
 
-## Five choices for the owner
+## Five choices
 
-Each has a recommendation. The rest of the page is written as if it were agreed.
+The owner agreed the first four as recommended, and decided the fifth.
 
-| # | Question                              | Recommended                                                                                            | The other way                                                                                            |
+| # | Question                              | Agreed                                                                                                 | The other way                                                                                            |
 | - | ------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
 | 1 | What is an epic?                      | An issue of another kind. It gets a number, comments, labels, relations and an activity log at no cost | A thing of its own, with its own numbers and pages. Every one of those parts is then built a second time |
 | 2 | Who sets its status?                  | Its issues do, as branches do for an issue. A person can still set it                                  | A person alone. In our own tracker, 3 of 30 such statuses were plainly out of date                       |
 | 3 | Does an epic close by itself?         | Yes, once every issue is Delivered. A new issue opens it again                                         | A person closes it. It then stays open until someone remembers                                           |
 | 4 | How deep does it go?                  | One level. An issue is in one epic at most, and an epic is in none                                     | Epics inside epics, or an issue in several. Progress is then harder to read, and nobody has asked for it |
-| 5 | What if an agent is assigned an epic? | It leads the epic, as a person would. No work starts by itself                                         | The agent works through the issues. That builds on [an agent driving an issue](./issues.mdx#agents)      |
+| 5 | What if an agent is assigned an epic? | It leads the epic: it creates issues in it, closes them, and assigns them to other agents              | It is a name on the epic, and no work starts by itself                                                   |
 
 ## An epic is an issue
 
@@ -88,6 +88,45 @@ sequenceDiagram
 ```
 
 A transaction changes its issues first. Then it locks their epics in the order of their IDs, and only then reads each epic's issues.
+
+## An agent leads an epic
+
+The owner's decision of 2026-12-25: an agent assigned an epic can create issues in it, close its issues, and assign them to other agents. This section says how. It builds on [an agent driving an issue](./issue-management.mdx#slices), and ships after it.
+
+```mermaid
+flowchart TB
+  person["A person assigns the epic<br/>and approves its plan"] --> lead["The leading agent"]
+  lead -- "creates, closes" --> issues["The epic's issues"]
+  lead -- "assigns" --> a1["Agent 1<br/>drives ACME-73"]
+  lead -- "assigns" --> a2["Agent 2<br/>drives ACME-74"]
+  a1 -- "plan, question,<br/>delivered" --> lead
+  a2 -- "plan, question,<br/>delivered" --> lead
+  lead -- "what it can't answer" --> person
+```
+
+- **It plans first.** Its plan lists the issues, their order and who gets each. A person approves it, as for one issue.
+- **After that yes it works alone.** It may add an issue, close one or change who has it. Each shows in the activity log under its name.
+- **It approves its agents' plans,** and answers their questions. What it can't answer it asks the person. A person may answer or approve first.
+- **It wakes** when an issue of the epic asks something, is delivered, closes or gets stuck, and when a person comments on the epic. It sleeps in between.
+- **It may take an issue itself.** It never approves its own plan, so a person approves that one.
+
+### What holds it back
+
+| Risk                                          | What stops it                                                                                                                      |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| An agent gets to do more than the person may  | The person who assigned the epic is the assigner of every task under it. Their rights cap each agent, at every call                |
+| Agents assign each other work without end     | An agent assigns only issues of the epic it leads, and never an epic. So there is one level, and no circle                         |
+| Many agents spend a lot at once               | The epic has one budget. It covers the leading agent and every agent it assigned. Each issue keeps its own limit too               |
+| The leading agent is fooled by a text it read | It can assign only within the epic, the approved plan is there to compare with, and `main`'s requirements still decide what merges |
+| The person wants to stop everything           | Pausing the epic pauses its leading agent and every agent it assigned. If the person leaves the organization, they all stop        |
+
+- **Assigning takes `agents.assign`,** for the leading agent and for the person, as it does for people today.
+- **Why the person is the assigner, and not the leading agent.** A task is capped by its assigner's own roles. With the leading agent there, the person's rights would no longer count one step down. The task also names the agent that handed it over, so the log stays true.
+- **A role can still let an agent create and close other issues,** as `issues.write` does today. Only assigning is held to the epic.
+
+### What changes
+
+Today an agent assigns nothing. The service refuses it, whatever its role, and that rule gets this one exception. The agent's tools gain five: list the epic's issues, create one, change one, assign one, and approve or answer a plan.
 
 ## In the Console
 
@@ -150,7 +189,15 @@ On 2026-12-25, against Cobranch's schema with the two columns added, on PostgreS
 | Locking the epic first closes it when two issues finish at once | Two transactions that overlap, with the lock and without it                    | With the lock, Delivered. Without it the epic stayed Merged with every issue Delivered                                |
 | Locking epics in one order avoids deadlocks                     | 40 pairs of transactions at once, each over the same two epics                 | No deadlock. A run this short can miss a rare one                                                                     |
 
-Not tested: the Console's screens, and row-level security for a public issue in a private epic. The slice that builds each one tests it.
+For an agent that leads an epic, the code was read and its tests run:
+
+| Claim                                                | Result                                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| A task is capped by its assigner's rights            | True, checked at every call. So naming the person as the assigner needs no new cap |
+| An agent may assign work today                       | False. The service refuses any agent, so this is a change                          |
+| Agents have tools to create, change or assign issues | False. They read and post comments, and nothing more of an issue                   |
+
+Not known: how well a model leads other agents, and what an epic costs. Not tested: the Console's screens, and row-level security for a public issue in a private epic. The slice that builds each one tests it.
 
 ## Decisions
 
@@ -166,9 +213,11 @@ Not tested: the Console's screens, and row-level security for a public issue in 
 
 ```mermaid
 flowchart LR
+  d["An agent drives an issue<br/>ENG-659"] --> c["3. An agent leads an epic"]
+  a --> c
   a["1. Epics in the API<br/>kind, epic, status, progress,<br/>filter, group and sort"] --> b["2. Epics in the Console<br/>Figma first: the Epics view,<br/>the epic's page, the Epic property"]
 ```
 
-Each ships on its own. After the first, agents and scripts can already use epics.
+The first two ship on their own, now. The third waits for agents that drive an issue. After the first, agents and scripts can already use epics.
 
 Cobranch is a Kfirs project, created by Arik Kfir.
