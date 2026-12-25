@@ -484,8 +484,10 @@ func TestInternalDiffMarksGenerated(t *testing.T) {
 	mustGit(t, b.dir, "checkout", "-q", "--detach", b.merge)
 	write(t, b.dir, "kept.go", marker+numbered("var v%d = 0\n", 1, 20))
 	write(t, b.dir, "gone.go", marker+numbered("const gone%d = 0\n", 1, 10)) // unlike the others, so Git doesn't take its deletion for a rename
-	base := commitPaths(t, b.dir, "Base", "kept.go", "gone.go")
-	write(t, b.dir, ".gitattributes", "docs/api.md linguist-generated\n*.tmpl -linguist-generated\nlegacy.go linguist-generated=false\n")
+	attributes := "docs/api.md linguist-generated\n*.tmpl -linguist-generated\nlegacy.go linguist-generated=false\n"
+	write(t, b.dir, ".gitattributes", attributes)
+	base := commitPaths(t, b.dir, "Base", "kept.go", "gone.go", ".gitattributes")
+	write(t, b.dir, ".gitattributes", attributes+"hand.go linguist-generated\n") // the change's own, which marks nothing
 	write(t, b.dir, "docs/api.md", "# API\n")
 	write(t, b.dir, "header.go.tmpl", marker)
 	write(t, b.dir, "legacy.go", marker+"package x\n")

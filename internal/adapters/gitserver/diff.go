@@ -125,7 +125,7 @@ func (s *Server) diffOf(ctx context.Context, dir string, d code.Diff, between di
 	if d.Files, err = s.diffHunks(ctx, dir, between, files); err != nil {
 		return code.Diff{}, err
 	}
-	if err = s.markGenerated(ctx, dir, between.to, d.Files); err != nil {
+	if err = s.markGenerated(ctx, dir, between.from, d.Files); err != nil {
 		return code.Diff{}, err
 	}
 	return d, nil

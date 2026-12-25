@@ -12,14 +12,15 @@ import (
 	"cobranch.dev/internal/services/code"
 )
 
-// markGenerated marks the files of a diff that runs to commit to that Cobranch recognizes as generated
-// (code.Generated). It reads what the .gitattributes files of to say of each path. It reads the first lines of a file
-// only when they and its path say nothing: the content after, or before for a deleted file.
-func (s *Server) markGenerated(ctx context.Context, dir, to string, files []code.FileDiff) error {
+// markGenerated marks the files of a diff that runs from base, a commit or a tree, that Cobranch recognizes as
+// generated (code.Generated). It reads what the .gitattributes files of base say of each path, so that a change can't
+// take its own files out of a review. It reads the first lines of a file only when they and its path say nothing: the
+// content after, or before for a deleted file.
+func (s *Server) markGenerated(ctx context.Context, dir, base string, files []code.FileDiff) error {
 	if len(files) == 0 {
 		return nil
 	}
-	attributes, err := s.generatedAttributes(ctx, dir, to, files)
+	attributes, err := s.generatedAttributes(ctx, dir, base, files)
 	if err != nil {
 		return err
 	}
@@ -60,14 +61,14 @@ func headObject(f code.FileDiff) string {
 	return object
 }
 
-// generatedAttributes reads what the .gitattributes files of commit to say of each of files' paths through
-// linguist-generated, with git check-attr; a path missing from the answer said nothing.
-func (s *Server) generatedAttributes(ctx context.Context, dir, to string, files []code.FileDiff) (map[string]code.GeneratedAttribute, error) {
+// generatedAttributes reads what the .gitattributes files of tree, a commit or a tree, say of each of files' paths
+// through linguist-generated, with git check-attr; a path missing from the answer said nothing.
+func (s *Server) generatedAttributes(ctx context.Context, dir, tree string, files []code.FileDiff) (map[string]code.GeneratedAttribute, error) {
 	var paths strings.Builder
 	for _, f := range files {
 		paths.WriteString(f.Path + "\x00")
 	}
-	out, err := s.read(ctx, dir, strings.NewReader(paths.String()), "check-attr", "-z", "--stdin", "--source="+to, "linguist-generated")
+	out, err := s.read(ctx, dir, strings.NewReader(paths.String()), "check-attr", "-z", "--stdin", "--source="+tree, "linguist-generated")
 	if err != nil {
 		return nil, err
 	}
