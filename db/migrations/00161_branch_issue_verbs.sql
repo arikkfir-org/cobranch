@@ -1,8 +1,8 @@
 -- Links with verbs: a branch links to any number of issues, one row for each, and each link says whether the branch
 -- fixes the issue or is part of it. A link records what made it: the branch's name, its description or a person. It
--- also records who set its verb: the text or a person. It keeps the issue key that the text was last read with: a
--- link that the text made under an older key stays as it is, until the text names the issue under the current key. A
--- row a person unlinked stays, so the text never links it again
+-- also records who set its verb: the text or a person. It keeps the issue key that the text last named the issue
+-- with, so the link follows its old identifier after the organization changes its key. A row a person unlinked stays,
+-- so the text never links it again
 -- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issue-management.mdx, "Branches link to
 -- issues").
 --

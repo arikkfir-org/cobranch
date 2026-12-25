@@ -250,8 +250,8 @@ func textLinkTo(named []issueTextLink, issueID uuid.UUID) (issues.TextLink, bool
 // linkText makes a live branch's links follow its text, for actor. A link the text makes is added, and starts its
 // issue. A link the description made goes when the description no longer names its issue. A verb the text set follows
 // the text, and is fixes again once the text names the issue no more. A link or an unlink by hand stands, and so does
-// a verb set by hand. A link read under an older issue key stays as it is, since the text can't name its issue under
-// the current key until someone edits it. A branch deleted meanwhile changes nothing.
+// a verb set by hand. A link read under an older issue key follows the text under that key too, so text written
+// before the key changed keeps its links. A branch deleted meanwhile changes nothing.
 func linkText(ctx context.Context, q *queries.Queries, actor, branchID uuid.UUID) error {
 	b, links, err := lockedLinks(ctx, q, branchID)
 	if errors.Is(err, issues.ErrBranchNotFound) {
@@ -288,8 +288,18 @@ func followText(ctx context.Context, q *queries.Queries, actor uuid.UUID, b quer
 		return nil
 	}
 	t, ok := textLinkTo(named, current.IssueID)
+	key := b.IssueKey
 	if !ok && current.Key != b.IssueKey {
-		return nil
+		// The text was last read for the link under an older key, so it may still name the issue that way.
+		old := b
+		old.IssueKey = current.Key
+		oldNamed, err := textLinks(ctx, q, old)
+		if err != nil {
+			return err
+		}
+		if t, ok = textLinkTo(oldNamed, current.IssueID); ok {
+			key = current.Key
+		}
 	}
 	if !ok && current.LinkOrigin == issues.LinkOriginDescription {
 		if err := q.DeleteBranchLink(ctx, b.ID, current.IssueID); err != nil {
@@ -304,7 +314,7 @@ func followText(ctx context.Context, q *queries.Queries, actor uuid.UUID, b quer
 		t, cause = issues.TextLink{Verb: issues.VerbFixes, Origin: current.LinkOrigin}, issues.LinkOriginDescription
 	}
 	link := current
-	link.Key = b.IssueKey
+	link.Key = key
 	if current.LinkOrigin != issues.LinkOriginHand {
 		link.LinkOrigin = t.Origin
 	}

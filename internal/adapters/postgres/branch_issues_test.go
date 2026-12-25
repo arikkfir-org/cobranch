@@ -369,8 +369,8 @@ func TestBranchLinksByDescription(t *testing.T) {
 	}
 }
 
-// TestBranchLinksAfterKeyChange checks that the links the text made stay as they are when the organization changes
-// its issue key, until the text names their issues under the new key.
+// TestBranchLinksAfterKeyChange checks that the links the text made keep following it under the old key when the
+// organization changes its issue key, and under the new key once the text names their issues that way.
 func TestBranchLinksAfterKeyChange(t *testing.T) {
 	t.Parallel()
 	f := newLinkFixture(t)
@@ -387,14 +387,21 @@ func TestBranchLinksAfterKeyChange(t *testing.T) {
 			t.Errorf("ACME-%d's branches after the key changed = %v, want %v", issue.Number, got, partOf)
 		}
 	}
-	// Once the text names an issue under the new key, its link follows the text again.
-	f.describe(t, "login", "Part of SHOP-1.")
-	f.describe(t, "login", "Nothing")
+	// The old identifier still follows the text: dropping it unlinks, and the new one takes over.
+	f.describe(t, "login", "Part of ACME-1. Fixes SHOP-2.")
+	if got := f.linked(t, f.first.ID); !slices.Equal(got, partOf) {
+		t.Errorf("SHOP-1's branches while the description names it as ACME-1 = %v, want %v", got, partOf)
+	}
+	if got, want := f.linked(t, f.second.ID), []string{"website/login fixes by description"}; !slices.Equal(got, want) {
+		t.Errorf("SHOP-2's branches once the description names it under the new key = %v, want %v", got, want)
+	}
+	f.describe(t, "login", "Fixes SHOP-2.")
 	if got := f.linked(t, f.first.ID); len(got) != 0 {
 		t.Errorf("SHOP-1's branches once the description no longer names it = %v", got)
 	}
-	if got := f.linked(t, f.second.ID); !slices.Equal(got, partOf) {
-		t.Errorf("SHOP-2's branches, which the description never named under the new key = %v, want %v", got, partOf)
+	f.describe(t, "login", "Nothing")
+	if got := f.linked(t, f.second.ID); len(got) != 0 {
+		t.Errorf("SHOP-2's branches once the description no longer names it = %v", got)
 	}
 }
 

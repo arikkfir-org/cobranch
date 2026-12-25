@@ -268,7 +268,7 @@ A branch works on any number of issues, and an issue has any number of branches.
 
 - **The description links every key it holds,** outside code, raw HTML and addresses. The words before a key pick its verb: `Part of ACME-42`, `Contributes to ACME-42` and `Refs ACME-42` link it as part of, and any other words as fixes. The [issue management design](./issue-management.mdx#branches-link-to-issues) has every rule.
 - **The description beats the name on the verb.** Branch `acme-42-login` whose description says `Part of ACME-42` is part of ACME-42.
-- **Links follow the text.** Saving a description, and each push, make the links follow the name and the description. A key removed from the description removes the link it made, unless the name still holds the key: then the link stays, and fixes again.
+- **Links follow the text.** Saving a description, and each push, make the links follow the name and the description. A key removed from the description removes the link it made, unless the name still holds the key: then the link stays, and fixes again. After the organization changes its key, a link made under the old key follows its old identifier too, so text written before the change keeps its links.
 - **Old descriptions link later.** A description saved before this release is read at the branch's next push, or when the description is next saved.
 
 ### By hand
@@ -411,7 +411,7 @@ An organization gains an Issues page beside its repositories, as the [design sys
 <Flow
   id="fig-er"
   title="This slice’s tables: issues and their numbers, branch links, labels, and the key on organizations"
-  label="organizations gains issue_key; issue_numbers counts each organization’s issues; issues holds number, title, description, status, priority, estimate, assignee, repository, creator, times and version; branch_issues links a branch to any number of issues, each with its verb, what made the link, who set the verb and the issue key the text was read with, and keeps the links a person removed; labels holds the organization’s labels, and issue_labels which issues carry them; events record each issue’s activity; chat_threads gains issue_id for the comments, and agent_tasks with agents"
+  label="organizations gains issue_key; issue_numbers counts each organization’s issues; issues holds number, title, description, status, priority, estimate, assignee, repository, creator, times and version; branch_issues links a branch to any number of issues, each with its verb, what made the link, who set the verb and the issue key the text named it with, and keeps the links a person removed; labels holds the organization’s labels, and issue_labels which issues carry them; events record each issue’s activity; chat_threads gains issue_id for the comments, and agent_tasks with agents"
   width={840}
   nodes={[
       { id: 'org', kind: 'entity', x: 16, y: 16, w: 220, title: 'organizations', lines: ['+ issue_key'], tone: 'accent' },
@@ -442,7 +442,7 @@ An organization gains an Issues page beside its repositories, as the [design sys
 
 - **`status` and `estimate` are text that a check holds to their values.** `estimate` is null for none. Another check keeps `closed_at` set exactly while the status is Delivered or Canceled. Migration `00160_issue_statuses` renamed `state` to `status`, made every Done issue Delivered, and rewrote the old events to match.
 - **Numbers come from a counter per organization,** `issue_numbers`, incremented in the issue's transaction, so two issues created at once never share a number and a deleted one never frees its own.
-- **`branch_issues` is keyed by the branch and the issue,** one row for each link. A row with `unlinked` is a link a person removed, which the text never makes again. `issue_key` is the organization's key when the text was last read for the link. After the key changes, a link the text made stays as it is, until the text names its issue under the new key.
+- **`branch_issues` is keyed by the branch and the issue,** one row for each link. A row with `unlinked` is a link a person removed, which the text never makes again. `issue_key` is the organization's key when the text last named the issue. After the key changes, the text is read under that key too, so a link made before the change follows its old identifier.
 - **`labels` is unique by name in any case,** an index on the organization and the lowercased name; `issue_labels` joins an issue to a label, and deleting either deletes the row.
 - **`agent_tasks` takes `issue_id`,** which a deleted issue sets to null, and `task_kinds` the kind `issue`; the issue shows its assignee's newest task on it.
 - **`chat_threads` takes `issue_id`** beside `branch_id`, exactly one of them set, and `repo_id` only with a branch; an issue's thread has no anchor. Its messages, their trigger `audit()` and the events stay as the branch chats have them.
