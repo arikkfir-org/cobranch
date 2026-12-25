@@ -200,5 +200,13 @@ func TestBranchLinks(t *testing.T) {
 		{name: "a branch shows its issue", viewer: withLinks(olivia),
 			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { feature: branch(name: "feature") { issue { issue { identifier } linkedBy } } main: branch(name: "main") { issue { linkedBy } } } } }`),
 			want:     []string{`"feature":{"issue":{"issue":{"identifier":"ACME-1"},"linkedBy":"HAND"}}`, `"main":{"issue":null}`}},
+		{name: "a branch's issue says an open issue blocks it", viewer: withLinks(func(f *orgFixture) *auth.Authentication {
+			if _, err := f.issues.Relate(context.Background(), f.olivia.User, f.acme.ID, 3, issues.RelationBlocks, 1); err != nil {
+				panic(err)
+			}
+			return &f.max
+		}),
+			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "feature") { issue { issue { identifier blocked } } } } } }`),
+			want:     []string{`"issue":{"issue":{"identifier":"ACME-1","blocked":true}}`}},
 	})
 }

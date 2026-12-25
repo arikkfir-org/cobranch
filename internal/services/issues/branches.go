@@ -218,7 +218,7 @@ func (s *Service) linkOf(ctx context.Context, v Viewer, orgID uuid.UUID, r reach
 	if err != nil {
 		return nil, err
 	}
-	return &Link{Issue: shown(issue, readable), LinkedBy: b.LinkedBy}, nil
+	return &Link{Issue: shown(marked(issue, r), readable), LinkedBy: b.LinkedBy}, nil
 }
 
 // branch finds the live branch of the organization's repository by name, which v reads, or ErrBranchNotFound.
