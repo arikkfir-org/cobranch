@@ -221,7 +221,7 @@ async function showIssue(org, main, can, identifier, notice) {
 // issueHeader is the top of an issue's page: its key line, its key, status and Blocked mark, then, for a viewer with issues.write,
 // Edit, which edits its title and description, and, for a member, More: its branch name and its link to copy, and
 // Delete for issues.manage; then its title.
-function issueHeader({ org, issue, can, save, fail, path, tag }) {
+export function issueHeader({ org, issue, can, save, fail, path, tag }) {
   const name = branchName(issue);
   const copy = (word, glyph, text) => h("button", { class: "menu-item", type: "button", role: "menuitem", title: text,
     onclick: () => { closeMenu(); navigator.clipboard.writeText(text).catch(fail); } }, icon(glyph), h("span", {}, word));
@@ -264,7 +264,7 @@ const relationChoices = ["related", "blocks", "blocked_by", "duplicates", "dupli
 // Card/Row of the other issue, linked to its page, over the relation's name and that issue's status. For a viewer with
 // issues.write, Add relation opens relateDialog and each row's Remove takes its relation off; with none, the card says
 // what a relation is. A reader sees no card while the issue has no relation.
-function relationsCard(page, relations) {
+export function relationsCard(page, relations) {
   const { org, can, fail, path, refresh } = page;
   const write = can("issues.write");
   if (!write && !relations.length) return null;
@@ -336,7 +336,7 @@ const issueActivity = (issue, events) => h("section", { class: "issue-activity" 
 
 // eventWords says what an event did to issue, a change each field it changed, joined by dots: a new subject line
 // shows as it renders.
-function eventWords(issue, e) {
+export function eventWords(issue, e) {
   if (e.kind === "issue.created") return "opened " + issue.identifier;
   if (e.kind === "issue.task_started") return "started task #" + e.task.number + (e.task.branch ? " on " + e.task.branch : "");
   if (e.kind === "issue.branch_linked" || e.kind === "issue.branch_unlinked") {
@@ -391,9 +391,7 @@ function issueFacts(page) {
   const labelIDs = issue.labels.map((l) => l.id);
   const offered = agents.filter((a) => (can("agents.assign") && worksIn(a, issue.repository?.id)) || a.id === issue.assignee?.id);
   return [
-    menu("Status", issueStatuses[issue.status].word, (choose) => Object.entries(issueStatuses).map(([s, st]) =>
-      item(st.word, s === issue.status, s !== "duplicate" ? () => choose(st.word, { status: s })
-        : () => { closeMenu(); if (issue.status !== "duplicate") duplicateDialog(page); }, icon(st.icon)))),
+    menu("Status", issueStatuses[issue.status].word, (choose) => statusItems(page, choose)),
     menu("Priority", issuePriorities[issue.priority].word, (choose) => Object.entries(issuePriorities).map(([p, pr]) =>
       item(pr.word, p === issue.priority, () => choose(pr.word, { priority: p }), icon(pr.icon)))),
     menu("Estimate", issueEstimates[issue.estimate].word, (choose) => Object.entries(issueEstimates).map(([e, es]) =>
@@ -415,6 +413,12 @@ function issueFacts(page) {
     issue.closedAt ? fact("Closed", h("span", { title: whenExactly(issue.closedAt) }, when(issue.closedAt))) : null,
   ];
 }
+
+// statusItems are the Status menu's items, one for each status: choose(word, patch) saves the one picked, but
+// Duplicate opens duplicateDialog, since an issue is a Duplicate only of another.
+export const statusItems = (page, choose) => Object.entries(issueStatuses).map(([s, st]) =>
+  item(st.word, s === page.issue.status, s !== "duplicate" ? () => choose(st.word, { status: s })
+    : () => { closeMenu(); if (page.issue.status !== "duplicate") duplicateDialog(page); }, icon(st.icon)));
 
 // createdLabel is when an issue was opened, as its properties say it: how long ago on its first day, its date after.
 const createdLabel = (at) => Date.now() - new Date(at).getTime() < 24 * 60 * 60 * 1000 ? capitalized(since(at)) : when(at);
