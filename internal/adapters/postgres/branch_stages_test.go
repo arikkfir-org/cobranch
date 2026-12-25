@@ -5,6 +5,7 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -12,6 +13,7 @@ import (
 	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/deliverer"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/issues"
 )
@@ -38,8 +40,16 @@ func newStageFixture(t *testing.T, environment string) *stageFixture {
 }
 
 // pushAs records pusher's push into website of updates, bringing commits and the heads into main, and processes it.
-// A push that moves main carries the delivery file at its tip when the fixture delivers main.
 func (f *stageFixture) pushAs(t *testing.T, pusher uuid.UUID, updates []git.RefUpdate, commits []git.Commit, merged ...git.Head) {
+	t.Helper()
+	f.recordAs(t, pusher, updates, commits, merged...)
+	f.process(t)
+}
+
+// recordAs records pusher's push into website of updates, bringing commits and the heads into main, which moves its
+// branches, and leaves it for the push worker. A push that moves main carries the delivery file at its tip when the
+// fixture delivers main.
+func (f *stageFixture) recordAs(t *testing.T, pusher uuid.UUID, updates []git.RefUpdate, commits []git.Commit, merged ...git.Head) {
 	t.Helper()
 	pack := ""
 	if len(commits) > 0 {
@@ -57,7 +67,6 @@ func (f *stageFixture) pushAs(t *testing.T, pusher uuid.UUID, updates []git.RefU
 	if err := f.g.Record(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	f.process(t)
 }
 
 func (f *stageFixture) exec(t *testing.T, sql string, args ...any) {
@@ -92,6 +101,35 @@ func (f *stageFixture) deliverByMaintenance(t *testing.T) {
 	t.Helper()
 	if _, err := f.is.DeliverMerges(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// deliverMain has a controller take each delivery of main that waits, in turn, and each succeed, Healthy.
+func (f *stageFixture) deliverMain(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	for {
+		d, ok, err := f.d.Claim(ctx, time.Now().Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			return
+		}
+		if err := f.cs.KeepRender(ctx, d.ID, "", []byte("kind: ConfigMap\n")); err != nil {
+			t.Fatal(err)
+		}
+		if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+			t.Fatalf("MarkRendering() = %t, %v", marked, err)
+		}
+		a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
+		if err != nil || !ok {
+			t.Fatalf("TakeApply() = %t, %v", ok, err)
+		}
+		if err := f.d.Record(ctx, deliverer.Outcome{Apply: a, Inventory: inventory(code.Healthy, "site"), Health: code.Healthy,
+			State: code.DeliverySucceeded, Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Healthy"}}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -191,6 +229,12 @@ var stageMoveCases = []struct {
 		want: func(f *stageFixture) stageMove {
 			return stageMove{issues.StatusDelivered, issues.StatusOriginBranches, issues.StageDelivered, issues.BranchMerged, f.olivia}
 		}},
+	{name: "a delivery of main that holds the merge delivers it", environment: "live", steps: func(t *testing.T, f *stageFixture) {
+		f.merge(t)
+		f.deliverMain(t)
+	}, want: func(*stageFixture) stageMove {
+		return stageMove{issues.StatusDelivered, issues.StatusOriginBranches, issues.StageDelivered, issues.BranchDelivered, auth.CobranchID}
+	}},
 	{name: "main's environment turning Healthy at the merge delivers it", environment: "live", steps: func(t *testing.T, f *stageFixture) {
 		f.merge(t)
 		f.setProduction(t, shaB, code.Progressing)
@@ -369,21 +413,29 @@ func TestBranchStagesMigration(t *testing.T) {
 	f.pushAs(t, f.nia, []git.RefUpdate{{Name: "refs/heads/reopened", Old: sha("4"), New: sha("5")}}, []git.Commit{commit(sha("5"), author, sha("4"))})
 	// sticky got a review of its head, and then new commits, which keep it reviewed.
 	f.pushAs(t, f.nia, []git.RefUpdate{created("sticky", sha("6"))}, []git.Commit{commit(sha("6"), author, shaC)})
+	// borrowed started at main's head, which another branch brought, and got a review of it there, which counts.
+	f.pushAs(t, f.nia, []git.RefUpdate{created("borrowed", shaC)}, nil)
 	for _, b := range []struct{ name, sha string }{{"reviewed", sha("1")}, {"self-reviewed", sha("2")}, {"abandoned", sha("3")}} {
 		f.pushAs(t, f.nia, []git.RefUpdate{created(b.name, b.sha)}, []git.Commit{commit(b.sha, author, shaC)})
 	}
+	// late got a review of the commit a push moved it to, before the push worker processed the push. It counts, since
+	// the push moved the branch when Cobranch recorded it.
+	f.pushAs(t, f.nia, []git.RefUpdate{created("late", sha("8"))}, []git.Commit{commit(sha("8"), author, shaC)})
+	f.recordAs(t, f.nia, []git.RefUpdate{{Name: "refs/heads/late", Old: sha("8"), New: sha("9")}}, []git.Commit{commit(sha("9"), author, sha("8"))})
 	for _, r := range []struct {
 		reviewer uuid.UUID
 		head     string
-	}{{f.olivia, sha("1")}, {f.nia, sha("2")}, {f.olivia, sha("4")}, {f.olivia, sha("6")}} {
+	}{{f.olivia, sha("1")}, {f.nia, sha("2")}, {f.olivia, sha("4")}, {f.olivia, sha("6")}, {f.olivia, shaC}, {f.olivia, sha("9")}} {
 		if _, err := f.cs.SubmitReview(context.Background(), r.reviewer, f.website.ID, r.head, code.ReviewInput{State: code.ReviewApproved}); err != nil {
 			t.Fatal(err)
 		}
 	}
+	f.process(t)
 	f.pushAs(t, f.nia, []git.RefUpdate{{Name: "refs/heads/sticky", Old: sha("6"), New: sha("7")}}, []git.Commit{commit(sha("7"), author, sha("6"))})
+	f.pushAs(t, f.nia, []git.RefUpdate{{Name: "refs/heads/borrowed", Old: shaC, New: sha("e")}}, []git.Commit{commit(sha("e"), author, shaC)})
 	f.pushAs(t, f.nia, []git.RefUpdate{{Name: "refs/heads/abandoned", Old: sha("3"), New: git.ZeroSHA}}, nil)
 	want := map[string]string{"main": "active", "acme-1-login": "delivered", "acme-2-sign-up": "merged", "reopened": "active", "sticky": "reviewed",
-		"reviewed": "reviewed", "self-reviewed": "active", "abandoned": "abandoned"}
+		"borrowed": "reviewed", "late": "reviewed", "reviewed": "reviewed", "self-reviewed": "active", "abandoned": "abandoned"}
 	if got := f.stages(t); !maps.Equal(got, want) {
 		t.Fatalf("stages = %v, want %v", got, want)
 	}

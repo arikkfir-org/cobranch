@@ -19,27 +19,32 @@ ALTER TABLE issues ADD COLUMN status_origin text NOT NULL DEFAULT 'hand' CHECK (
 -- The merges that wait for their delivery, which every delivery of main and the hourly maintenance run look for.
 CREATE INDEX branches_undelivered ON branches (repo_id) WHERE merged_head IS NOT NULL AND delivered_at IS NULL;
 
--- A branch other than main was reviewed at the first review that counts since its last merge, as MarkReviewed records
--- one: a review of the commit that was the branch's head at the time, and isn't the head it merged. The head at the
--- time is the commit that the last push to the branch before the review moved it to. A job's review doesn't count,
--- and neither does one by the commit's author or by the pusher who first brought it.
-UPDATE branches b SET reviewed_at = r.first_at
-FROM (
+-- A branch was reviewed at the first review that counts since its last merge, as MarkReviewed records one: a review of
+-- the commit that was the branch's head at the time, and isn't the head it merged. Main and a merge queue's candidates
+-- are never reviewed. The branch's head at a time is where the last push before then moved it: a push moves its
+-- branches in the transaction that records it, whose start is the push's committed_at. A review counts only while the
+-- branch lived: a branch of the same name before or after it is another branch. A job's review doesn't count, and
+-- neither does one by the commit's author or by the pusher who first brought it.
+WITH heads AS (
+    SELECT p.repo_id, substr(u ->> 'name', 12) AS name, u ->> 'new' AS sha, p.committed_at AS since,
+        lead(p.committed_at) OVER (PARTITION BY p.repo_id, u ->> 'name' ORDER BY p.committed_at) AS until
+    FROM pushes p, jsonb_array_elements(p.ref_updates) u
+    WHERE starts_with(u ->> 'name', 'refs/heads/')
+), first_reviews AS (
     SELECT b.id, min(rv.submitted_at) AS first_at
-    FROM branches b
-    JOIN commits c ON c.repo_id = b.repo_id AND (c.sha = b.head OR c.first_branch_id = b.id)
-    JOIN reviews rv ON rv.repo_id = c.repo_id AND rv.sha = c.sha
+    FROM heads h
+    JOIN branches b ON b.repo_id = h.repo_id AND b.name = h.name
+    JOIN reviews rv ON rv.repo_id = h.repo_id AND rv.sha = h.sha AND rv.submitted_at >= h.since AND (h.until IS NULL OR rv.submitted_at < h.until)
+    JOIN commits c ON c.repo_id = rv.repo_id AND c.sha = rv.sha
     JOIN principals p ON p.id = rv.reviewer_id
     LEFT JOIN pushes pu ON pu.id = c.first_push_id
-    WHERE b.name <> 'main' AND b.head IS DISTINCT FROM b.merged_head AND (b.merged_at IS NULL OR rv.submitted_at > b.merged_at)
-      AND rv.sha IS DISTINCT FROM b.merged_head AND p.kind <> 'job'
-      AND rv.reviewer_id IS DISTINCT FROM c.author_id AND rv.reviewer_id IS DISTINCT FROM pu.pusher_id
-      AND rv.sha = (SELECT u ->> 'new' FROM pushes hp, jsonb_array_elements(hp.ref_updates) u
-          WHERE hp.repo_id = b.repo_id AND hp.committed_at <= rv.submitted_at AND u ->> 'name' = 'refs/heads/' || b.name
-          ORDER BY hp.committed_at DESC LIMIT 1)
+    WHERE b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/') AND b.head IS DISTINCT FROM b.merged_head
+      AND rv.submitted_at >= b.created_at AND (b.archived_at IS NULL OR rv.submitted_at < b.archived_at)
+      AND (b.merged_at IS NULL OR rv.submitted_at > b.merged_at) AND rv.sha IS DISTINCT FROM b.merged_head
+      AND p.kind <> 'job' AND rv.reviewer_id IS DISTINCT FROM c.author_id AND rv.reviewer_id IS DISTINCT FROM pu.pusher_id
     GROUP BY b.id
-) r
-WHERE b.id = r.id;
+)
+UPDATE branches b SET reviewed_at = first_reviews.first_at FROM first_reviews WHERE b.id = first_reviews.id;
 
 -- A merge was delivered when every live environment that follows main, and doesn't run dry, holds it, as
 -- DeliverMerges works it out: the environment is Healthy, and the commit of its last delivery that succeeded is the
