@@ -5,7 +5,7 @@ description: Issues follow their branches from the first push to delivery, and t
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2, 3, 4, 5, 6 and 7 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653), [ENG-654](https://linear.app/arikkfir/issue/ENG-654), [ENG-656](https://linear.app/arikkfir/issue/ENG-656)), and so is the editor's preview ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2, 3, 4, 5, 6 and 7 are built, and slice 9 for the table ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653), [ENG-654](https://linear.app/arikkfir/issue/ENG-654), [ENG-656](https://linear.app/arikkfir/issue/ENG-656), [ENG-658](https://linear.app/arikkfir/issue/ENG-658)), and so is the editor's preview ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
 Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
@@ -458,7 +458,7 @@ flowchart LR
 - **Empty groups show at the first level only.** A group within a group shows once it has an issue.
 - **A viewer who may not change issues** sees every cell as plain text.
 - **The Console shows table views only** until slice 8 builds the board. The built-in Board view and saved boards stay in the API.
-- **The selection stays in the page** until slice 9 builds the side panel. The address doesn't hold it yet.
+- **A selection opens the [side panel](#side-panel),** beside the table.
 
 [![The Issues page as a view, its groups as separate grids: the Console beside the Figma screen, light and dark](./issue-management/table.webp)](./issue-management/table.webp)
 
@@ -547,6 +547,33 @@ flowchart LR
 - **Several selected: what they share.** The panel shows status, priority, assignee, estimate and labels. A field whose values differ says Mixed. Status offers every value but Duplicate. A change goes to every selected issue.
 - **A bulk change is one change per issue.** Each is saved with the version it was read at. The panel says which ones failed and why.
 - **The issue's own page stays,** at `/<org>/issues/ACME-42`.
+- **Built for the table in slice 9** ([ENG-658](https://linear.app/arikkfir/issue/ENG-658)). The board gets the same panel once it is built.
+- **The panel and the page share their parts,** in `lib/issue.js`, so the two always show and edit an issue the same way. The panel's identifier links to the page.
+- **The address names the one issue selected,** as `?issue=ACME-42`. A link with it opens the panel, even for an issue that the view's filter hides. Reset and Save keep it. A selection of several isn't in the address.
+- **Holding an arrow key reads only the issue it stops at.** The panel waits a fifth of a second before it reads the next selection.
+- **The panel is live.** It follows the issues it shows and draws again only the parts that changed. It waits while a menu or a dialog is open. An issue that leaves the view stays in the panel until the selection changes.
+- **Mixed isn't a value.** Picking one in its menu sets it on every issue. An issue that has it already isn't changed.
+- **Labels add up.** A label that only some of the issues carry shows a dash. Left alone, each issue keeps what it has. Checked, every issue gets it. Unchecked after that, none has it.
+- **An agent is offered** only when it works in the repository of every issue selected.
+- **Below 1100 wide** the panel lies over the table, at the right edge.
+
+**One issue selected**
+
+[![The side panel with one issue in full, beside the table: the Console beside the Figma screen, light and dark](./issue-management/side-panel.webp)](./issue-management/side-panel.webp)
+
+**Several selected**
+
+[![The side panel with several issues, Mixed where they differ: the Console beside the Figma screen, light and dark](./issue-management/side-panel-several.webp)](./issue-management/side-panel-several.webp)
+
+**A change that failed for one of them**
+
+[![The side panel saying which issue wasn't changed and why: the Console beside the Figma screen, light and dark](./issue-management/side-panel-failed.webp)](./issue-management/side-panel-failed.webp)
+
+**The labels of several**
+
+[![The Labels menu of several issues, a dash beside each label that only some carry: the Console beside the Figma screen, light and dark](./issue-management/side-panel-labels.webp)](./issue-management/side-panel-labels.webp)
+
+The issues differ because the local installation has other data. Figma's screens already show the board's switch and its row in the sidebar.
 
 ### Live updates
 
@@ -628,7 +655,7 @@ An issue's properties each show their value after its icon, so a glance down the
 
 - **An empty value has an icon too,** so the values stay in line.
 - **The menus that pick these values show the same icons,** on the issue's page, in the table's cells and in a filter's values.
-- **One function draws the properties,** `issueFacts` in `lib/issue.js`, for whatever shows an issue in full: its page now, and the [side panel](#side-panel) once it is built. Part of [ENG-658](https://linear.app/arikkfir/issue/ENG-658).
+- **One function draws the properties,** `issueFacts` in `lib/issue.js`, for whatever shows an issue in full: its page and the [side panel](#side-panel). Built in [ENG-658](https://linear.app/arikkfir/issue/ENG-658).
 
 [![An issue's page, its status, priority, estimate, assignee and repository each led by its icon: the Console beside the Figma screen, light and dark](./issue-management/property-icons.webp)](./issue-management/property-icons.webp)
 

@@ -3,7 +3,7 @@ import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { field, input } from "./forms.js";
 import { avatar, icon } from "./icons.js";
-import { issuePriorities } from "./issueviews.js";
+import { issueNumber, issuePriorities } from "./issueviews.js";
 import { closeMenu } from "./menu.js";
 import { visiting } from "./organization.js";
 import { base } from "./state.js";
@@ -141,9 +141,9 @@ export const item = (word, checked, pick, lead, role = "menuitemradio") => h("bu
 // otherNumber is the number of the issue that value names by its key and number, such as ACME-12, or by its number
 // alone; it refuses anything else, giving example.
 export function otherNumber(value, example) {
-  const number = /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(value.trim());
+  const number = issueNumber(value);
   if (!number) throw new Error("Name the other issue by its key and number, such as " + example + ".");
-  return number[1];
+  return number;
 }
 // exampleOf is an issue's key with another number, which the relation dialogs give as an example.
 export const exampleOf = (issue) => issue.identifier.replace(/\d+$/, String(issue.number > 1 ? issue.number - 1 : issue.number + 1));

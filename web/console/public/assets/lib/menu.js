@@ -62,26 +62,29 @@ export function popover(anchor, align, build, kind = "", onClose = null) {
   return el;
 }
 
-// checkMenu opens a menu of choices (each { id, name, title, lead, checked }, lead an element before the name) under
-// anchor, as popover does, that stays open while they are checked and unchecked, and on closing (a click outside, the
-// anchor again, or focus moving out of it) calls save(added, removed) with the choices whose check changed, if any;
-// Escape closes it without saving. With keepOne, the last choice still checked can't be unchecked, and says why in why.
+// checkMenu opens a menu of choices (each { id, name, title, lead, checked, mixed }, lead an element before the name)
+// under anchor, as popover does, that stays open while they are checked and unchecked, and on closing (a click outside,
+// the anchor again, or focus moving out of it) calls save(added, removed) with the choices whose check changed, if any;
+// Escape closes it without saving. A choice that holds for only some of what the menu is about is mixed: it stays as it
+// is until the viewer checks it, for all, or then unchecks it, for none. With keepOne, the last choice still checked
+// can't be unchecked, and says why in why.
 export function checkMenu(anchor, align, choices, save, { keepOne = false, why = "" } = {}) {
   const checkedIDs = new Set(choices.filter((c) => c.checked).map((c) => c.id));
+  const mixedIDs = new Set(choices.filter((c) => c.mixed).map((c) => c.id));
   const items = choices.map((c) => h("button", { class: "menu-item", type: "button", role: "menuitemcheckbox", title: c.title || null,
-    onclick: () => { checkedIDs.has(c.id) ? checkedIDs.delete(c.id) : checkedIDs.add(c.id); mark(); } }, c.lead || null, h("span", {}, c.name)));
+    onclick: () => { mixedIDs.delete(c.id); checkedIDs.has(c.id) ? checkedIDs.delete(c.id) : checkedIDs.add(c.id); mark(); } }, c.lead || null, h("span", {}, c.name)));
   // mark shows each choice as it stands, and locks the last one checked when one must stay.
   const mark = () => items.forEach((item, i) => {
     const on = checkedIDs.has(choices[i].id);
     const locked = keepOne && on && checkedIDs.size === 1;
-    item.setAttribute("aria-checked", String(on));
+    item.setAttribute("aria-checked", mixedIDs.has(choices[i].id) ? "mixed" : String(on));
     item.disabled = locked;
     item.title = locked ? why : choices[i].title || "";
   });
   mark();
   const el = popover(anchor, align, () => items, "", (escaped) => {
     const addedChoices = choices.filter((c) => !c.checked && checkedIDs.has(c.id));
-    const removedChoices = choices.filter((c) => c.checked && !checkedIDs.has(c.id));
+    const removedChoices = choices.filter((c) => (c.checked || c.mixed) && !checkedIDs.has(c.id) && !mixedIDs.has(c.id));
     if (!escaped && (addedChoices.length || removedChoices.length)) save(addedChoices, removedChoices, choices.filter((c) => checkedIDs.has(c.id)));
   });
   // Focus leaving it closes it too. Tab hands focus back to the anchor first, so the browser moves on from there, as

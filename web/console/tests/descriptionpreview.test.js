@@ -1,4 +1,4 @@
-// Tests of the Description field of an issue's editor (pages/org/issues.js): Write and Preview, which shows the draft
+// Tests of the Description field of an issue's editor (lib/issue.js): Write and Preview, which shows the draft
 // as the issue's page will show it once saved. Preview asks the API to render the draft and shows only the latest
 // answer: Markdown as the API rendered it, MDX through the browser's renderer, a note for an empty draft, and why a
 // draft can't be shown. Run with `node --test web/console/tests/`.
@@ -74,7 +74,7 @@ globalThis.fetch = (url, { method = "GET", body } = {}) => {
   calls.push([method, new URL(url, "http://console.test").pathname, body && JSON.parse(body)]);
   return answers.shift();
 };
-const { issueHeader } = await import("../public/assets/pages/org/issues.js");
+const { issueHeader } = await import("../public/assets/lib/issue.js");
 
 // response is what the REST API answers: status, with body as its JSON.
 const response = (status, body) => ({ status, ok: status < 300, headers: { get: () => null }, json: async () => body });

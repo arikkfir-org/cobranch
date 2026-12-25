@@ -55,7 +55,7 @@ export const visiting = (org) => !!org && !org.viewerPermissions.includes("org.r
 
 // readOnly is a shared conversation as a visitor reads it: its threads, with nothing to write, ask or moderate, not to
 // be pinned, since a visitor's other pages have no pane, and a note in the composer's place on who writes there.
-const readOnly = (s, org) => ({ ...s, post: false, moderate: false, ask: false, pin: false, note: "Only members of " + org.name + " write here." });
+export const readOnly = (s, org) => ({ ...s, post: false, moderate: false, ask: false, pin: false, note: "Only members of " + org.name + " write here." });
 
 // crumbsOf is the breadcrumbs a page's module names after its organization's (and its repository's): its crumbs
 // export, a list or a function of what the page shows that returns one.

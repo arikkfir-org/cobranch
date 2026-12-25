@@ -155,6 +155,18 @@ export function changesOf(saved, shown, q = "") {
   return params;
 }
 
+// issueNumber is the number of the issue that value names by its key and number, such as ACME-12, or by its number alone,
+// as text; undefined when it names none.
+export const issueNumber = (value) => /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(value?.trim())?.[1];
+
+// viewAddress is the address of the view at path with params, and with issueKey, the issue its side panel shows, when
+// there is one.
+export function viewAddress(path, issueKey, params = new URLSearchParams()) {
+  const shown = new URLSearchParams(params);
+  if (issueKey) shown.set("issue", issueKey);
+  return path + (shown.size ? "?" + shown : "");
+}
+
 // filterParams are the address's params that show a view filtered by conditions alone, all of them, as a link to such
 // a list holds them: a label's issues.
 export const filterParams = (conditions) => new URLSearchParams({ filter: JSON.stringify({ match: "all", conditions }) });

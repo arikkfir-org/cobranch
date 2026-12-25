@@ -26,6 +26,7 @@ const opened = () => { try { return localStorage.getItem(openKey) === "open"; } 
 
 let shownSubject = null; // the subject the pane shows, or will once it opens
 let page = null; // the subject of the page on screen, which Following shows
+let pageSubject = null; // what converse was last given, which converseOn returns to
 let pinned = false; // whether it stays on its subject while the viewer moves to another page's
 let drawn = null; // { key, stop } of the conversation drawn, while the pane is open
 let draft = null; // the text compose leaves for the composer of the page's conversation, until the pane draws it
@@ -74,6 +75,19 @@ function absent() {
 // agents on the page (ask): it shows it, unless it is pinned to another, and a link to one of the subject's threads
 // or messages opens it there. A page with no subject (null, or a promise of null) has no pane.
 export function converse(subject, ask) {
+  pageSubject = [subject, ask];
+  give(subject, ask);
+}
+
+// converseOn gives the pane subject in place of the page's, as converse does, while the page shows one thing beside
+// its own, such as the issue in a view's side panel; null gives it the page's again.
+export function converseOn(subject, ask) {
+  if (subject) give(subject, ask);
+  else if (pageSubject) give(...pageSubject);
+}
+
+// give shows subject in the pane, as converse says.
+function give(subject, ask) {
   const n = ++given;
   if (!subject) return absent();
   Promise.resolve(subject).catch(() => null).then((p) => (p && p.ask === undefined ? { ...p, ask: !!ask } : p)).then((s) => {

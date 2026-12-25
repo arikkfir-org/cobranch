@@ -1,4 +1,4 @@
-// Tests of an issue's relations in the Console (pages/org/issues.js, lib/issues.js): the Relations card and its
+// Tests of an issue's relations in the Console (lib/issue.js, lib/issues.js): the Relations card and its
 // Remove, the Blocked mark in the issue's header, the Status menu's Duplicate, which asks which issue it duplicates,
 // and what the activity says about a relation. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
@@ -47,7 +47,7 @@ globalThis.fetch = (url, { method = "GET" } = {}) => {
   calls.push([method, pathname]);
   return Promise.resolve({ status: 204, ok: true, headers: { get: () => null }, json: async () => ({}) });
 };
-const { eventWords, issueHeader, relationsCard } = await import("../public/assets/pages/org/issues.js");
+const { eventWords, issueHeader, relationsCard } = await import("../public/assets/lib/issue.js");
 const { statusItems } = await import("../public/assets/lib/issues.js");
 
 const org = { id: "o1", slug: "acme", name: "Acme", viewerPermissions: ["org.read", "issues.read", "issues.write"] };

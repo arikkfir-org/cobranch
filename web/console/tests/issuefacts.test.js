@@ -1,6 +1,7 @@
 // Tests of an issue's properties as its page shows them (lib/issue.js issueFacts): each value beside its icon, for a
-// viewer who may change it and for a reader, and the icons of its menu's choices; and of the icons of the values a
-// view's filter offers (lib/viewbar.js valueChoices). Run with `node --test web/console/tests/`.
+// viewer who may change it and for a reader, and the icons of its menu's choices; of the same menus in the issues
+// table's cells (lib/issuetable.js cellOf); and of the icons of the values a view's filter offers (lib/viewbar.js
+// valueChoices). Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -38,6 +39,7 @@ globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds, and the timer would keep this test running.
 globalThis.setInterval = () => 0;
 const { issueFacts } = await import("../public/assets/lib/issue.js");
+const { cellOf } = await import("../public/assets/lib/issuetable.js");
 const { valueChoices } = await import("../public/assets/lib/viewbar.js");
 const { icon } = await import("../public/assets/lib/icons.js");
 const { setMe } = await import("../public/assets/lib/state.js");
@@ -103,6 +105,21 @@ test("a property's menu offers each choice with its icon, and shows the one pick
       assert.deepEqual(saved, [c.patch]);
       assert.equal(leadOf(button), drawing(c.icons[c.pick]));
       assert.equal(button.ariaBusy, "true");
+    });
+  }
+});
+
+test("a table cell's menu offers the choices of the issue's page", async (t) => {
+  for (const p of ["status", "priority", "estimate", "assignee"]) {
+    await t.test(p, () => {
+      const permissions = ["issues.read", "issues.write"];
+      const choicesOf = (button) => {
+        button.listeners.click();
+        return body.children.at(-1).children.map((item) => [textOf(item), leadOf(item), item.getAttribute("aria-checked")]);
+      };
+      const cell = cellOf({ org, choices, can: (permission) => permissions.includes(permission) }, issue, p);
+      const label = p[0].toUpperCase() + p.slice(1);
+      assert.deepEqual(choicesOf(cell.children[0]), choicesOf(factsOf(permissions).rows.get(label).children[0]));
     });
   }
 });
