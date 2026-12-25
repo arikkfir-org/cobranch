@@ -107,13 +107,13 @@ func (r *Renderer) Render(ctx context.Context, src []byte, doc code.Document) (s
 		span.RecordError(err)
 		return "", err
 	}
-	mentioned, err := r.refer(ctx, r.policy.Sanitize(rewritten), doc)
+	linked, err := r.refer(ctx, r.policy.Sanitize(rewritten), doc)
 	if err != nil {
 		span.SetStatus(codes.Error, err.Error())
 		span.RecordError(err)
 		return "", err
 	}
-	return mentioned, nil
+	return linked, nil
 }
 
 // RenderText renders text, written in organization orgID, whose slug is org, on its Console page at path, as HTML

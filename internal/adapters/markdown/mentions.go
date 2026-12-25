@@ -60,8 +60,8 @@ func wordByte(b byte) bool {
 	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || strings.IndexByte("_@./+-=`", b) >= 0
 }
 
-// endsWord is whether a mention or a citation that ends at end of text ends a word there: at the text's end, or before anything
-// but more of a name, a path or a host.
+// endsWord is whether a mention or a citation that ends at end of text ends a word there: at the text's end, or
+// before anything but more of a name, a path or a host.
 func endsWord(text string, end int) bool {
 	if end == len(text) {
 		return true
@@ -97,7 +97,7 @@ func (r *Renderer) refer(ctx context.Context, sanitized string, doc code.Documen
 	for _, n := range nodes {
 		body.AppendChild(n)
 	}
-	texts := mentionableTexts(body, nil)
+	texts := referenceTexts(body, nil)
 	references := make(map[*html.Node][]reference, len(texts))
 	if err := r.mentioned(ctx, texts, doc, references); err != nil {
 		return "", err
@@ -154,15 +154,15 @@ func (r *Renderer) mentioned(ctx context.Context, texts []*html.Node, doc code.D
 	return nil
 }
 
-// mentionableTexts appends to texts, and answers, n's descendant text nodes that may name something: those outside a
+// referenceTexts appends to texts, and answers, n's descendant text nodes that may name something: those outside a
 // link, inline code, a code block and a key.
-func mentionableTexts(n *html.Node, texts []*html.Node) []*html.Node {
+func referenceTexts(n *html.Node, texts []*html.Node) []*html.Node {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		switch {
 		case c.Type == html.TextNode:
 			texts = append(texts, c)
 		case c.Type == html.ElementNode && c.DataAtom != atom.A && c.DataAtom != atom.Code && c.DataAtom != atom.Pre && c.DataAtom != atom.Kbd:
-			texts = mentionableTexts(c, texts)
+			texts = referenceTexts(c, texts)
 		}
 	}
 	return texts
