@@ -105,7 +105,7 @@
 a.tag { text-decoration: none; }
 a.tag:hover { text-decoration: underline; }
 
-/* Avatar: a principal at 20px unless a size says 24, 32 or 40. A person (User) is a circle with the person glyph, until
+/* Avatar: a principal at 20px unless a size says 16, 24, 32 or 40. A person (User) is a circle with the person glyph, until
    people have pictures; Unclaimed, a commit author with no account, a dashed one; an Agent a violet rounded square with
    the bot glyph, until agents have images; a Machine (a job, a key, an app) an ink one with its glyph. */
 .avatar {
@@ -114,6 +114,7 @@ a.tag:hover { text-decoration: underline; }
   width: var(--avatar-size); height: var(--avatar-size); border-radius: var(--radius-full);
   background: var(--color-avatar-user-bg); color: var(--color-avatar-user-fg); user-select: none;
 }
+.avatar-16 { --avatar-size: var(--space-16); }
 .avatar-24 { --avatar-size: var(--space-24); --avatar-glyph: 14px; }
 .avatar-32 { --avatar-size: var(--space-32); --avatar-glyph: 18px; }
 .avatar-40 { --avatar-size: var(--space-40); --avatar-glyph: 22px; }
@@ -292,7 +293,8 @@ a.tag:hover { text-decoration: underline; }
 .steps > ol > li > :last-child { margin-bottom: 0; }
 
 /* Menu and Menu item: secondary actions floating on Elevation/2, each an icon, a label and an optional shortcut or
-   check; destructive items come last, after a divider, in the danger tone. */
+   check, or a minus while it holds for only some of what the menu is about (Mixed); destructive items come last, after
+   a divider, in the danger tone. */
 .menu {
   display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); margin: 0;
   border: 1px solid var(--color-border-default); border-radius: var(--radius-lg);
@@ -312,6 +314,10 @@ a.tag:hover { text-decoration: underline; }
 .menu-item[aria-checked="true"]::after {
   content: ""; width: var(--size-icon-sm); height: var(--size-icon-sm); margin-left: auto; background: currentColor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.menu-item[aria-checked="mixed"]::after {
+  content: ""; width: var(--size-icon-sm); height: var(--size-icon-sm); margin-left: auto; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .menu-divider { height: 1px; margin: var(--space-4) 0; border: 0; background: var(--color-border-subtle); }
 /* Menu heading: the title of a section of a menu's items, in Label/Small, fg/subtle. Menu note: a Caption under a
@@ -521,8 +527,9 @@ a.card-row-title:hover { text-decoration: underline; }
 
 /* Fact row: one property of an object, in a card of them (an issue's, beside it): its label in Body/Small muted in a
    104px column, then its value, which wraps. Kind=Text is the value as text; Kind=Editable, for whoever may change
-   it, a Small Ghost button holding the value as text and a chevron, which opens a menu. The card pads its rows by 8px
-   above and below. */
+   it, a Small Ghost button holding the value as text and a chevron, which opens a menu. The value's own icon leads it
+   in either, 16px, where it has one (an issue's status, a person's avatar). The card pads its rows by 8px above and
+   below. */
 .facts { display: flex; flex-direction: column; padding: var(--space-8) 0; }
 .fact-row { display: flex; align-items: center; gap: var(--space-12); min-width: 0; padding: var(--space-8) var(--space-16); }
 .fact-label { flex: none; width: 104px; color: var(--color-fg-muted); font: var(--text-body-small); }
@@ -530,6 +537,8 @@ a.card-row-title:hover { text-decoration: underline; }
 .fact-value > a:not(.principal) { color: var(--color-fg-link); text-decoration: none; }
 .fact-value > a:not(.principal):hover { text-decoration: underline; }
 .fact-value > .btn-ghost { flex-wrap: wrap; justify-content: flex-start; height: auto; min-height: var(--size-control-sm); text-align: left; }
+/* The value of a property on which several objects differ, Mixed, is muted. */
+.fact-mixed { color: var(--color-fg-muted); }
 /* Kind=Person (.fact-row-person) is a person as the value: their 32px avatar, then their name in Body/Medium Strong
    over their email in Body/Small muted (Account's Name). */
 .fact-row-person .fact-value { gap: var(--space-4) var(--space-8); }

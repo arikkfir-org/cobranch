@@ -94,7 +94,7 @@ async function followGroups(t, path, tag, signal) {
 }
 
 // settled waits for the burst of changes a change came in to end, then until the layout is idle.
-async function settled(t, signal) {
+export async function settled(t, signal) {
   await new Promise((resolve) => setTimeout(resolve, burstMillis));
   await idle(t, signal);
 }

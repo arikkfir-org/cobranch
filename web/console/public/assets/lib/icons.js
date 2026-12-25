@@ -24,6 +24,7 @@ const iconPaths = {
   "signal-medium": '<path d="M2 20h.01"/><path d="M7 20v-4"/><path d="M12 20v-8"/>',
   "signal-low": '<path d="M2 20h.01"/><path d="M7 20v-4"/>',
   "kanban": '<path d="M5 3v14"/><path d="M12 3v8"/><path d="M19 3v18"/>',
+  "ruler": '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/>',
   "minus": '<path d="M5 12h14"/>',
   "archive": '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
   "archive-restore": '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h2"/><path d="M20 8v11a2 2 0 0 1-2 2h-2"/><path d="m9 15 3-3 3 3"/><path d="M12 12v9"/>',
@@ -113,7 +114,7 @@ export function badgeOf(table, value) {
 }
 
 // avatar is a principal's avatar (B's Avatar): a person's glyph in a circle, or an agent's bot in a violet square,
-// until people have pictures and agents images; size is 20 (the default), 24, 32 or 40. Its name shows on hover.
+// until people have pictures and agents images; size is 20 (the default), 16, 24, 32 or 40. Its name shows on hover.
 export const avatar = (name, agent, size = 20) => h("span", { class: "avatar" + (agent ? " avatar-agent" : "") + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: name },
   icon(agent ? "bot" : "user"));
 // machineAvatar is a machine's avatar, the ink square with a cog: a principal Cobranch can't tell for a person or an

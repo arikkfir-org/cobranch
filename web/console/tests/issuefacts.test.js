@@ -1,0 +1,139 @@
+// Tests of an issue's properties as its page shows them (lib/issue.js issueFacts): each value beside its icon, for a
+// viewer who may change it and for a reader, and the icons of its menu's choices; of the same menus in the issues
+// table's cells (lib/issuetable.js cellOf); and of the icons of the values a view's filter offers (lib/viewbar.js
+// valueChoices). Run with `node --test web/console/tests/`.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+// Element is as much of a DOM element as the properties and their menus (lib/menu.js) use.
+class Element {
+  constructor(tagName) {
+    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", innerHTML: "", textContent: "", children: [], attributes: new Map(), listeners: {},
+      dataset: {}, style: { setProperty() {} } });
+    this.classList = { add: (...names) => { this.className += " " + names.join(" "); }, contains: () => false };
+  }
+  get childNodes() { return this.children; }
+  setAttribute(k, v) { this.attributes.set(k, String(v)); }
+  getAttribute(k) { return this.attributes.get(k) ?? null; }
+  addEventListener(type, fn) { this.listeners[type] = fn; }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  remove() {}
+  contains() { return false; }
+  querySelectorAll() { return []; }
+  getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0 }; }
+}
+// all are an element and every element under it, textOf what it says, in order.
+const all = (el) => (el instanceof Element ? [el, ...el.children.flatMap(all)] : []);
+const textOf = (el) => (el instanceof Element ? el.textContent + el.children.map(textOf).join("") : String(el));
+
+const body = new Element("body");
+globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {}, removeEventListener() {},
+  documentElement: new Element("html"), body };
+globalThis.window = globalThis;
+globalThis.innerHeight = 900;
+globalThis.location = new URL("http://console.test/acme/issues/ACME-2");
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+globalThis.addEventListener = () => {};
+// lib/router.js reports page views every 30 seconds, and the timer would keep this test running.
+globalThis.setInterval = () => 0;
+const { issueFacts } = await import("../public/assets/lib/issue.js");
+const { cellOf } = await import("../public/assets/lib/issuetable.js");
+const { valueChoices } = await import("../public/assets/lib/viewbar.js");
+const { icon } = await import("../public/assets/lib/icons.js");
+const { setMe } = await import("../public/assets/lib/state.js");
+setMe({ id: "u1" });
+
+const choices = { members: [{ userID: "u1", displayName: "Alice" }], agents: [], labels: [],
+  repositories: [{ id: "r1", slug: "website", summary: { icon: "app-window" } }, { id: "r2", slug: "infra", summary: {} }] };
+const org = { id: "o1", slug: "acme" };
+const issue = { id: "i2", identifier: "ACME-2", number: 2, title: "Fix the footer", status: "in_review", priority: "high", estimate: "m", assignee: null,
+  repository: null, labels: [], createdAt: "2026-12-01T10:00:00Z", version: 1 };
+// factsOf are the issue's Fact rows by their label, for a viewer who holds permissions.
+const factsOf = (permissions, changes = {}) => {
+  const saved = [];
+  const page = { org, issue: { ...issue, ...changes }, can: (p) => permissions.includes(p), choices, save: async (patch) => { saved.push(patch); }, path: "/orgs/acme/issues/2", refresh() {} };
+  return { saved, rows: new Map(issueFacts(page).filter(Boolean).map((row) => [textOf(row.children[0]), row.children[1]])) };
+};
+// drawing is an icon's strokes, which tell it from the others.
+const drawing = (name) => icon(name).innerHTML;
+const leadOf = (el) => all(el).find((x) => x.innerHTML)?.innerHTML;
+
+test("each property's value follows its icon", async (t) => {
+  const cases = [
+    { name: "status", label: "Status", icon: "eye", text: "In review" },
+    { name: "priority", label: "Priority", icon: "signal-high", text: "High" },
+    { name: "no priority", label: "Priority", changes: { priority: "none" }, icon: "minus", text: "No priority" },
+    { name: "estimate", label: "Estimate", icon: "ruler", text: "M" },
+    { name: "no estimate", label: "Estimate", changes: { estimate: "none" }, icon: "ruler", text: "No estimate" },
+    { name: "assignee", label: "Assignee", changes: { assignee: { id: "u1", displayName: "Alice" } }, icon: "user", text: "Alice", avatar: "avatar avatar-16" },
+    { name: "nobody", label: "Assignee", icon: "user", text: "Nobody yet", avatar: "avatar avatar-16 avatar-unclaimed" },
+    { name: "a repository with an icon of its own", label: "Repository", changes: { repository: { id: "r1", slug: "website" } }, icon: "app-window", text: "website" },
+    { name: "a repository with none", label: "Repository", changes: { repository: { id: "r2", slug: "infra" } }, icon: "folder-git-2", text: "infra" },
+    { name: "no repository", label: "Repository", icon: "folder-git-2", text: "No repository" },
+  ];
+  for (const c of cases) {
+    for (const [viewer, permissions] of [["a writer", ["issues.read", "issues.write"]], ["a reader", ["issues.read"]]]) {
+      await t.test(c.name + ", for " + viewer, () => {
+        const value = factsOf(permissions, c.changes).rows.get(c.label);
+        assert.equal(textOf(value), c.text);
+        assert.equal(leadOf(value), drawing(c.icon));
+        assert.equal(all(value).filter((x) => x.className.startsWith("avatar")).map((x) => x.className)[0], c.avatar);
+        assert.equal(all(value).some((x) => x.tagName === "BUTTON"), viewer === "a writer");
+      });
+    }
+  }
+});
+
+test("a property's menu offers each choice with its icon, and shows the one picked saving with its icon", async (t) => {
+  const cases = [
+    { label: "Status", icons: ["circle-dashed", "circle", "loader-circle", "eye", "git-merge", "circle-check", "circle-slash", "copy"], pick: 1, patch: { status: "todo" } },
+    { label: "Priority", icons: ["triangle-alert", "signal-high", "signal-medium", "signal-low", "minus"], pick: 0, patch: { priority: "urgent" } },
+    { label: "Estimate", icons: ["ruler", "ruler", "ruler", "ruler", "ruler", "ruler"], pick: 5, patch: { estimate: "xl" } },
+    { label: "Assignee", icons: ["user", "user"], pick: 1, patch: { assigneeID: "u1" } },
+    { label: "Repository", icons: ["folder-git-2", "app-window", "folder-git-2"], pick: 1, patch: { repositoryID: "r1" } },
+  ];
+  for (const c of cases) {
+    await t.test(c.label, () => {
+      const { rows, saved } = factsOf(["issues.read", "issues.write"]);
+      const button = rows.get(c.label).children[0];
+      button.listeners.click();
+      const items = body.children.at(-1).children;
+      assert.deepEqual(items.map(leadOf), c.icons.map(drawing));
+      items[c.pick].listeners.click();
+      assert.deepEqual(saved, [c.patch]);
+      assert.equal(leadOf(button), drawing(c.icons[c.pick]));
+      assert.equal(button.ariaBusy, "true");
+    });
+  }
+});
+
+test("a table cell's menu offers the choices of the issue's page", async (t) => {
+  for (const p of ["status", "priority", "estimate", "assignee"]) {
+    await t.test(p, () => {
+      const permissions = ["issues.read", "issues.write"];
+      const choicesOf = (button) => {
+        button.listeners.click();
+        return body.children.at(-1).children.map((item) => [textOf(item), leadOf(item), item.getAttribute("aria-checked")]);
+      };
+      const cell = cellOf({ org, choices, can: (permission) => permissions.includes(permission) }, issue, p);
+      const label = p[0].toUpperCase() + p.slice(1);
+      assert.deepEqual(choicesOf(cell.children[0]), choicesOf(factsOf(permissions).rows.get(label).children[0]));
+    });
+  }
+});
+
+test("a filter's values each lead with their icon", async (t) => {
+  const cases = [
+    { property: "status", icons: ["circle-dashed", "circle", "loader-circle", "eye", "git-merge", "circle-check", "circle-slash", "copy"] },
+    { property: "priority", icons: ["triangle-alert", "signal-high", "signal-medium", "signal-low", "minus"] },
+    { property: "estimate", icons: ["ruler", "ruler", "ruler", "ruler", "ruler", "ruler"] },
+    { property: "repository", icons: ["app-window", "folder-git-2"] },
+  ];
+  for (const c of cases) {
+    await t.test(c.property, () => {
+      assert.deepEqual(valueChoices({ choices }, c.property).map((choice) => leadOf(choice.lead)), c.icons.map(drawing));
+    });
+  }
+});

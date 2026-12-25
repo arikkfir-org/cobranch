@@ -14,12 +14,12 @@ import { since, whenExactly } from "./format.js";
 import { icon, principalAvatar } from "./icons.js";
 import { changeIssue, clickedIssue, createGroups, issueAPIPath, keyedIssue, leafOf, markSelection, placeLeaves, putChildren, selectIssue, selectNone,
   showGroups, stopGroups } from "./issuegroups.js";
-import { blockedMark, branchHref, duplicateDialog, issuePath, labelTag } from "./issues.js";
+import { blockedMark, branchHref, duplicateDialog, issuePath, labelTag, propertyIcon } from "./issues.js";
 import { groupLeading } from "./issuetable.js";
 import { boardOf, groupWord, issueEstimates, issuePriorities, movedCounts, movedIssue, movedPlace, propertyWords } from "./issueviews.js";
 import { go } from "./router.js";
 import { base, me } from "./state.js";
-import { branchIcon, issueStatuses, statusIcon } from "./statusicons.js";
+import { branchIcon, issueStatuses } from "./statusicons.js";
 import { subjectLine } from "./subjectline.js";
 
 // shownBranchCount is how many of an issue's branches its card shows, before it says how many more there are.
@@ -44,6 +44,10 @@ export function issueBoard({ org, ...options }) {
   root.addEventListener("dragleave", (e) => { if (!root.contains(e.relatedTarget)) showOver(t, null); });
   root.addEventListener("drop", (e) => drop(t, e));
   root.addEventListener("dragend", () => endDrag(t));
+  // The side panel narrows the board as it opens, which may leave the card just picked out of sight.
+  new ResizeObserver(() => {
+    if (!t.drag && root.contains(document.activeElement)) document.activeElement.closest(".issue-card")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }).observe(root);
   return { el: root, show: (shown, q) => showGroups(t, shown, q), mark: () => markSelection(t), stop: () => stopGroups(t) };
 }
 
@@ -103,8 +107,8 @@ function issueCard(t, i, saving = false) {
 function cardProperty(i, p) {
   const timed = (glyph, word, at) => (at ? h("span", { title: whenExactly(at) }, icon(glyph), word + since(at)) : null);
   switch (p) {
-    case "status": return h("span", {}, statusIcon(issueStatuses[i.status]), issueStatuses[i.status].word);
-    case "priority": return i.priority === "none" ? null : h("span", {}, icon(issuePriorities[i.priority].icon), issuePriorities[i.priority].word);
+    case "status": return h("span", {}, propertyIcon(p, i.status), issueStatuses[i.status].word);
+    case "priority": return i.priority === "none" ? null : h("span", {}, propertyIcon(p, i.priority), issuePriorities[i.priority].word);
     case "estimate": return i.estimate === "none" ? null : h("span", {}, propertyWords.estimate + " " + issueEstimates[i.estimate].word);
     case "creator": return i.createdBy ? h("span", {}, icon("user"), "By " + i.createdBy.displayName) : null;
     case "repository": return i.repository ? h("span", {}, icon("folder-git-2"), h("code", {}, i.repository.slug)) : null;
