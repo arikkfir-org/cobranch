@@ -109,7 +109,7 @@ function tokensCard(tokens, refresh, fail) {
   };
   const revoke = (t) => ask("Revoke " + t.name + "?", "Whatever uses it stops working at once. This can't be undone.", "Revoke",
     () => api("DELETE", "/me/tokens/" + t.id).then(() => refresh()));
-  const row = (t) => h("tr", {}, h("td", {}, h("div", { class: "row-text" }, h("code", { class: "cell-mono" }, t.name), h("span", { class: "row-meta" }, scope(t)))),
+  const row = (t) => h("tr", {}, h("td", {}, h("div", { class: "row-text" }, h("code", { class: "cell-mono" }, t.name), h("span", { class: "row-meta", title: t.permissions.join(", ") }, scope(t)))),
     h("td", {}, ago(t.createdAt)), h("td", {}, t.lastUsedAt ? ago(t.lastUsedAt) : "never"), h("td", {}, ends(t)),
     h("td", {}, h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Revoke " + t.name, title: "Revoke", onclick: () => revoke(t).catch(fail) }, icon("x"))));
   return card("Personal tokens", tokens.length === 1 ? "1 token" : tokens.length + " tokens", button("plus", "New token", () => newToken(refresh)),
