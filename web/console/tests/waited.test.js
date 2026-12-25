@@ -23,7 +23,8 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.
 globalThis.setInterval = () => 0;
-const { began, ran, waited, waitedThenRan } = await import("../public/assets/lib/runs.js");
+const { began, ran, timesKept, waited, waitedThenRan } = await import("../public/assets/lib/runs.js");
+const { unfollow } = await import("../public/assets/lib/state.js");
 const { deliveryWaitedThenRan, environmentsCard } = await import("../public/assets/lib/environments.js");
 const { metaLine } = await import("../public/assets/lib/delivery.js");
 
@@ -83,6 +84,38 @@ test("waitedThenRan", async (t) => {
     { name: "a run that began by its steps", r: { definition: pod, queuedAt, startedAt, endedAt }, steps: [{ startedAt: stepsStartedAt }], want: "waited 32s · ran 2m 50s" },
   ];
   for (const c of cases) await t.test(c.name, () => assert.equal(waitedThenRan(c.r, c.steps), c.want));
+});
+
+// A merge card's candidate rows say each run's times with timesKept, which says them again every five seconds while
+// the run hasn't ended, until its words were on the page and left it, or never came onto it in a minute. Each case
+// says, tick by tick, whether the words are on the page then, and what they say after it.
+test("timesKept keeps a run's times current while it hasn't ended", async (t) => {
+  const now = Date.parse("2026-12-25T12:10:00Z");
+  const before = (s) => new Date(now - s * 1000).toISOString();
+  const running = { definition: pod, queuedAt: before(60), stepsStartedAt: before(40) };
+  const cases = [
+    { name: "a run that runs", r: running, ticks: [[true, "waited 20s · ran 45s"], [true, "waited 20s · ran 50s"]] },
+    { name: "a run that waits for its pod", r: { definition: pod, queuedAt: before(30), startedAt: before(28) }, ticks: [[true, "waited 35s"]] },
+    { name: "a run that ended", r: { definition: pod, queuedAt: before(300), stepsStartedAt: before(280), endedAt: before(100) },
+      ticks: [[true, "waited 20s · ran 3m 00s"]] },
+    { name: "a run whose page is still drawing", r: running, ticks: [[false, "waited 20s · ran 45s"], [true, "waited 20s · ran 50s"]] },
+    { name: "a run whose words left the page", r: running, ticks: [[true, "waited 20s · ran 45s"], [false, "waited 20s · ran 45s"], [true, "waited 20s · ran 45s"]] },
+    { name: "a run whose page never showed", r: running,
+      ticks: [...["45s", "50s", "55s", "1m 00s", "1m 05s", "1m 10s", "1m 15s", "1m 20s", "1m 25s", "1m 30s", "1m 35s", "1m 35s"]
+        .map((ran) => [false, "waited 20s · ran " + ran]), [true, "waited 20s · ran 1m 35s"]] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, (t) => {
+      t.mock.timers.enable({ apis: ["Date", "setInterval"], now });
+      t.after(() => { unfollow(); t.mock.timers.reset(); });
+      const [span] = timesKept([c.r]);
+      for (const [shown, want] of c.ticks) {
+        span.isConnected = shown;
+        t.mock.timers.tick(5000);
+        assert.equal(span.textContent || textOf(span), want);
+      }
+    });
+  }
 });
 
 const delivery = { queuedAt: "2026-12-25T12:06:33Z", startedAt: "2026-12-25T12:07:36Z", endedAt: "2026-12-25T12:08:07Z" };

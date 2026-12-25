@@ -23,7 +23,7 @@ import { busyUntil } from "../../lib/reads.js";
 import { adviceFrom, openTask, pendingWhy, requiredReviewers, reviewerStanding, reviewerState, reviewerStates, reviewersOf } from "../../lib/reviewerdata.js";
 import { commitReviews, reviewDrafting } from "../../lib/reviews.js";
 import { go, render } from "../../lib/router.js";
-import { branchJobs } from "../../lib/runs.js";
+import { branchJobs, timesKept } from "../../lib/runs.js";
 import { base, me, setCarried } from "../../lib/state.js";
 import { subjectLine } from "../../lib/subjectline.js";
 import { countTabs } from "../../lib/tabs.js";
@@ -322,9 +322,10 @@ const met = (c) => c.met ? ["circle-check", "success"] : ["circle-x", "danger"];
 
 // queueParts reads what b's merge card needs to know about the merge queue. required is the base's requirements. While
 // the queue tests b, it reads the candidate, and the page follows the queue so that the annotations stay current. It
-// also reads the newest run of each job at the candidate's commit, and the candidate's environments by target. The
-// annotation rows link to them. After the queue ejected b, it reads the run of the annotation that failed. It answers
-// null when none of this applies. A read that fails is left out.
+// also reads the newest run of each job at the candidate's commit, and the page follows them too, so that how long each
+// waited and ran stays current. It reads the candidate's environments by target. The annotation rows link to them.
+// After the queue ejected b, it reads the run of the annotation that failed. It answers null when none of this applies.
+// A read that fails is left out.
 async function queueParts({ path, follow }, b) {
   const runsAt = (sha) => api("GET", path + "/runs?" + new URLSearchParams({ sha, limit: "100" })).then((p) => p.runs, () => []);
   if (queueStanding(b) === "tested") {
@@ -333,8 +334,13 @@ async function queueParts({ path, follow }, b) {
     follow(path + "/merge-queue", answer.tag);
     const candidate = answer.data.candidate;
     if (!candidate || candidate.queued !== b.name) return null;
-    const [runs, environments] = await Promise.all([runsAt(candidate.commit),
-      api("GET", path + "/environments?" + new URLSearchParams({ branch: candidate.branch })).then((d) => d.environments, () => [])]);
+    const runsPath = path + "/runs?" + new URLSearchParams({ sha: candidate.commit, limit: "100" });
+    const [runs, environments] = await Promise.all([readTagged(runsPath).then((answer) => {
+      if (!answer) return [];
+      // Under a key of its own: the Jobs tab follows the branch's runs, another query of the same list.
+      follow(runsPath, answer.tag, null, runsPath);
+      return answer.data.runs;
+    }, () => []), api("GET", path + "/environments?" + new URLSearchParams({ branch: candidate.branch })).then((d) => d.environments, () => [])]);
     return { candidate, runs: newestRuns(runs), environments: new Map(environments.map((e) => [e.target.id, e])) };
   }
   const ended = !b.autoMerge && b.autoMergeEnded;
@@ -377,15 +383,19 @@ function queueRows(ctx, b, required, parts) {
 // candidateRows show the annotations on the candidate, a row each, under the row that names the candidate. The
 // annotations that the base requires come first. Each row says whether the base requires it and how it stands. A
 // required annotation that isn't posted yet hasn't started. Each name links its run or its environment, when the page
-// knows it. required is the base's requirements.
+// knows it. A run's row also says how long it waited and ran, kept current while it hasn't ended. required is the
+// base's requirements.
 function candidateRows({ at }, required, { candidate, runs, environments }) {
-  return candidateAnnotations(candidate.annotations || [], (required && required.annotations) || []).map(({ annotation: a, required: isRequired }) => {
+  const shown = candidateAnnotations(candidate.annotations || [], (required && required.annotations) || [])
+    .map((item) => ({ ...item, run: item.annotation.principal ? runs.get(item.annotation.principal.id) : null }));
+  const times = timesKept(shown.filter((item) => item.run).map((item) => item.run));
+  return shown.map(({ annotation: a, required: isRequired, run }) => {
     const s = a.status ? annotationStatuses[a.status] : null;
-    const run = a.principal ? runs.get(a.principal.id) : null;
     const env = a.principal ? environments.get(a.principal.id) : null;
     const href = run ? at.run(run.number) : env ? at.environment(env.id) : null;
+    const standing = [isRequired ? "Required" : "Not required", s ? s.word : "Not started", run ? "run #" + run.number : null].filter(Boolean).join(" · ");
     const row = checkRow(s ? s.icon : "circle", s ? s.tone : "neutral", href ? h("a", { href, "data-nav": "" }, a.name) : a.name,
-      [isRequired ? "Required" : "Not required", s ? s.word : "Not started", run ? "run #" + run.number : null].filter(Boolean).join(" · "));
+      run ? [standing, " · ", times.shift()] : standing);
     row.classList.add("check-row-candidate");
     return row;
   });

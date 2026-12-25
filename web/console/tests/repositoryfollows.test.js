@@ -65,7 +65,7 @@ globalThis.fetch = (url, { headers = {}, signal } = {}) => {
     return answers[path] ? Promise.resolve(answer) : new Promise(() => {});
   }
   return new Promise((resolve, reject) => {
-    const wait = { path, change: () => resolve(answer) };
+    const wait = { path, query: new URL(url, "http://console.test").search, change: () => resolve(answer) };
     waits.push(wait);
     signal.addEventListener("abort", () => { waits = waits.filter((w) => w !== wait); reject(signal.reason); });
   });
@@ -102,6 +102,30 @@ test("a repository's page draws again once what it shows changes elsewhere", asy
       assert.ok(wait, "the page doesn't follow " + c.changed);
       wait.change();
       assert.ok(await within(() => reads.includes(c.want)), "the page didn't read " + c.want + " again");
+      unfollow();
+    });
+  }
+});
+
+// A branch's page follows two queries of the runs while the merge queue tests it: its Jobs tab's runs of the branch,
+// and its merge card's runs of the candidate. One with a key of its own takes no other's place.
+test("a page follows two queries of one list when one names a key", async (t) => {
+  const runs = "/orgs/acme/repos/web/runs";
+  const cases = [
+    { name: "without a key, the later query takes the earlier's place", key: undefined, want: ["?branch=b&waitSeconds=15"] },
+    { name: "with a key, both are followed", key: runs + "?sha=c", want: ["?branch=b&waitSeconds=15", "?sha=c&waitSeconds=15"] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      repoPages.set("twice", { under: "agents", heading: false, default: async ({ follow }) => {
+        follow(runs + "?sha=c", '"t1"', null, c.key);
+        follow(runs + "?branch=b", '"t2"');
+        return [document.createElement("p")];
+      } });
+      location.pathname = "/acme/web/twice";
+      await showRepository(org, (p) => org.viewerPermissions.includes(p), { label: "Acme" }, {}, "web", "twice", []);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.deepEqual(waits.filter((w) => w.path === runs).map((w) => w.query).sort(), c.want);
       unfollow();
     });
   }

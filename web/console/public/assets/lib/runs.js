@@ -67,6 +67,28 @@ export function ran(r, steps = []) {
 export const waitedThenRan = (r, steps = []) =>
   ["waited " + waited(r, steps), began(r, steps) ? "ran " + ran(r, steps) : null].filter(Boolean).join(" · ");
 
+// timesKept says how long each of runs waited and ran, as waitedThenRan does, in a span each, in their order. The words
+// of a run that hasn't ended stay current: they are said again every five seconds, as a run's page says its own
+// (lib/run.js followRun). That stops when the Console draws the page again or another page, or once those words were on
+// the page and none of them is any longer. A page may take more than five seconds to draw, so words not yet on it keep
+// going, for a minute at most: a draw that another overtook never shows them.
+export function timesKept(runs) {
+  const spans = runs.map((r) => h("span", {}, waitedThenRan(r)));
+  const live = runs.map((r, i) => [spans[i], r]).filter(([, r]) => !r.endedAt);
+  if (!live.length) return spans;
+  const stop = new AbortController();
+  follows(stop, "own");
+  let shown = false, waited = 0;
+  const ticks = setInterval(() => {
+    const showing = live.some(([span]) => span.isConnected);
+    shown ||= showing;
+    if (shown ? !showing : ++waited >= 12) return stop.abort();
+    if (!document.hidden) for (const [span, r] of live) span.textContent = waitedThenRan(r);
+  }, 5000);
+  stop.signal.addEventListener("abort", () => clearInterval(ticks), { once: true });
+  return spans;
+}
+
 // runsTable is a repository's runs as the Jobs screen's table draws them, newest first, a page at a time, Older runs
 // adding the next under those shown. load shows the page at from, in place of those shown unless adding, and answers
 // it, or null when it failed or a later load overtook it.
