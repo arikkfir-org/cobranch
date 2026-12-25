@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -187,33 +188,37 @@ func TestListByBranches(t *testing.T) {
 func TestListRefuses(t *testing.T) {
 	f, _, _ := listFixture(t)
 	ctx := context.Background()
+	refused := func(code string) error { return &orgs.ValidationError{Code: code} }
 	for _, tc := range []struct {
 		name   string
 		viewer issues.Viewer
 		req    issues.ListRequest
 		want   error
 	}{
-		{"a property that isn't", f.max, withFilter(condition("colour", issues.OperatorIs, "red")), &orgs.ValidationError{}},
-		{"an operator the property doesn't take", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIsSet)), &orgs.ValidationError{}},
-		{"a status that isn't", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "doing")), &orgs.ValidationError{}},
-		{"me for a label", f.max, withFilter(condition(issues.PropertyLabels, issues.OperatorIs, issues.ValueMe)), &orgs.ValidationError{}},
-		{"two values for is", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "todo", "backlog")), &orgs.ValidationError{}},
-		{"an identifier without a number", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, "ACME")), &orgs.ValidationError{}},
+		{"a property that isn't", f.max, withFilter(condition("colour", issues.OperatorIs, "red")), refused("filter.invalid")},
+		{"an operator the property doesn't take", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIsSet)), refused("filter.invalid")},
+		{"a status that isn't", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "doing")), refused("filter.invalid")},
+		{"me for a label", f.max, withFilter(condition(issues.PropertyLabels, issues.OperatorIs, issues.ValueMe)), refused("filter.invalid")},
+		{"two values for is", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "todo", "backlog")), refused("filter.invalid")},
+		{"an identifier without a number", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, "ACME")), refused("filter.invalid")},
 		{"a number too large for an issue", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, "ACME-2147483648")),
-			&orgs.ValidationError{}},
-		{"an identifier that is set", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIsSet)), &orgs.ValidationError{}},
-		{"blank text", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, " \t")), &orgs.ValidationError{}},
-		{"a time that isn't", f.max, withFilter(condition(issues.PropertyCreated, issues.OperatorBefore, "yesterday")), &orgs.ValidationError{}},
+			refused("filter.invalid")},
+		{"an identifier that is set", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIsSet)), refused("filter.invalid")},
+		{"blank text", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, " \t")), refused("filter.invalid")},
+		{"a time that isn't", f.max, withFilter(condition(issues.PropertyCreated, issues.OperatorBefore, "yesterday")), refused("filter.invalid")},
 		{"too many conditions", f.max, withFilter(slices.Repeat([]issues.Condition{condition(issues.PropertyClosed, issues.OperatorIsSet)}, 21)...),
-			&orgs.ValidationError{}},
+			refused("filter.invalid")},
 		{"too many values", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorAnyOf, slices.Repeat([]string{"todo"}, 101)...)),
-			&orgs.ValidationError{}},
+			refused("filter.invalid")},
 		{"a grouping by one property twice", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus, issues.PropertyStatus}},
-			&orgs.ValidationError{}},
-		{"a sort by text", f.max, issues.ListRequest{Sort: &[]issues.SortKey{{Property: issues.PropertyText}}}, &orgs.ValidationError{}},
-		{"a group without a grouping", f.max, issues.ListRequest{Group: []string{"todo"}}, &orgs.ValidationError{}},
-		{"a cursor that isn't", f.max, issues.ListRequest{Cursor: "nope"}, &orgs.ValidationError{}},
-		{"too large a page", f.max, issues.ListRequest{Limit: 101}, &orgs.ValidationError{}},
+			refused("group_by.invalid")},
+		{"a sort by text", f.max, issues.ListRequest{Sort: &[]issues.SortKey{{Property: issues.PropertyText}}}, refused("sort.invalid")},
+		{"a group in capitals", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus}, Group: []string{"TODO"}}, refused("group.invalid")},
+		{"a group of people that names one", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus, issues.PropertyAssignee},
+			Group: []string{"todo", "max"}}, refused("group.invalid")},
+		{"a group without a grouping", f.max, issues.ListRequest{Group: []string{"todo"}}, refused("group.invalid")},
+		{"a cursor that isn't", f.max, issues.ListRequest{Cursor: "nope"}, refused("cursor.invalid")},
+		{"too large a page", f.max, issues.ListRequest{Limit: 101}, refused("limit.invalid")},
 		{"an outsider", f.nia, issues.ListRequest{}, orgs.ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -266,6 +271,11 @@ func TestGroups(t *testing.T) {
 			issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyLabels, issues.PropertyAssignee}, Group: []string{ui.ID.String()}}, 4,
 			[]groupCount{{ui.ID.String(), 2}, {bug.ID.String(), 1}, {issues.ValueNone, 2}}, 2,
 			[][]string{{ui.ID.String(), f.max.ID.String()}, {ui.ID.String(), f.olivia.ID.String()}}},
+		{"my group, by me and by my ID in capitals", f.max,
+			issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyAssignee, issues.PropertyCreator},
+				Group: []string{issues.ValueMe, strings.ToUpper(f.max.ID.String())}}, 4,
+			[]groupCount{{f.max.ID.String(), 1}, {f.olivia.ID.String(), 1}, {issues.ValueNone, 2}}, 1,
+			[][]string{{f.max.ID.String(), f.max.ID.String()}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			groups, err := f.service.Groups(ctx, tc.viewer, f.acme.ID, tc.req)

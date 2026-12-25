@@ -6,7 +6,7 @@ description: "Every branch has a short running number in its repository, which i
 import { Badge } from '@astrojs/starlight/components';
 import { Flow } from './components/index.js';
 
-<Badge text="Proposed 2026-12-24" variant="caution" /> · [ENG-337](https://linear.app/arikkfir/issue/ENG-337) · Builds on [archiving branches](./branch-archiving.mdx) · Two slices: the numbers, then `#412` as a link in what people write
+<Badge text="Agreed 2026-12-24" variant="success" /> · [ENG-337](https://linear.app/arikkfir/issue/ENG-337) · Builds on [archiving branches](./branch-archiving.mdx) · Two slices: the numbers, then `#412` as a link in what people write
 
 A branch in Cobranch is what a pull request is elsewhere, and people cite it all the time, in chats, issues and commit messages. Its name is long, may change when it is restored, and may belong to another branch later. A running number, `kfirs/website#412`, is short and always means the same branch.
 
@@ -57,6 +57,19 @@ Branches that existed before the numbers got theirs in the order they were creat
 | The [MCP server](./mcp-server.mdx)                | `find_branch_by_number`                                                                                                                                                                      |
 | [Agents](./agents.mdx)                            | Tool `branches` reads a branch by its `number`, and names each branch it lists with its number                                                                                               |
 
+## Citing a branch
+
+What people and agents write in Cobranch links the branches it cites: messages and comments of every chat, reviews, and the descriptions of branches and issues, as [mentions](./mentions.mdx) do.
+
+| Written            | Where                                                | Links                                                                                                                                       |
+| ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `#412`             | A repository's texts                                 | The repository's branch of that number, live or archived, with its name as the link's title. Stays as written when no branch has the number |
+| `acme/website#412` | Any text of organization `acme`, an issue's included | That number's address, without looking it up                                                                                                |
+
+- **Only on its own.** A number inside a word, a path, a link or code cites nothing: `#1f2937`, `C#12`, `page#4`.
+- **Not in an issue's MDX description,** which the Console renders and where a mention is text too ([issue management](./issue-management.mdx)).
+- **Found when read,** in the text of the HTML already sanitized, so nothing is stored, and a branch restored under another name shows the name it has now.
+
 ## Data model
 
 Migration 00159 adds column `branches.number`, unique in the repository, and table `branch_numbers`, which holds each repository's last number. A trigger numbers a branch as its row is inserted. It increments the counter in the same transaction, so branches created at the same time wait for each other for the counter's row and take different numbers, and a push that fails takes none.
@@ -69,6 +82,9 @@ Migration 00159 adds column `branches.number`, unique in the repository, and tab
 - **The number's address leads to the page's own rather than show the page.** One page keeps one address, and the links people already shared stay as they are.
 - **A lookup of its own rather than a branch.** Live and archived branches are read by different routes, with different fields. The lookup says which, and each reader goes on to the route it has.
 - **Events carry no number.** Webhooks and the event feed name a branch by its name, and by its ID where it has one. A reader that needs the number asks for the branch.
+
+- **`#412` is looked up, `acme/website#412` isn't.** A bare number may be anything, a colour or a step, so it links only a branch there is. Whoever reads the text reads its repository, so the lookup tells them nothing new. Another repository may be closed to the reader, and a link that shows only when the branch exists would say that it does. The written place is clear enough to link as it is.
+- **A place in another organization stays as written.** `octocat/hello#12` in a description is likely GitHub's.
 
 ## Security and failure modes
 

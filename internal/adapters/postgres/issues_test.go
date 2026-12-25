@@ -170,7 +170,7 @@ func with(q issues.Query, change func(q *issues.Query)) issues.Query {
 	return q
 }
 
-// runListCases lists each case's query from f's issues and checks what it lists.
+// runListCases lists each case's query from f's issues and checks what it lists, and that Groups counts as many issues.
 func runListCases(t *testing.T, f *issueFixture, cases []listCase) {
 	t.Helper()
 	for _, tc := range cases {
@@ -192,7 +192,22 @@ func runListCases(t *testing.T, f *issueFixture, cases []listCase) {
 			if tc.groups != nil && !slices.EqualFunc(groups, tc.groups, slices.Equal) {
 				t.Errorf("groups = %v, want %v", groups, tc.groups)
 			}
+			checkCount(t, f, tc.q, numbers)
 		})
+	}
+}
+
+// checkCount checks that Groups counts each issue of numbers, those q lists, once. It checks nothing of a query for one
+// group or a later page, which Groups leaves out.
+func checkCount(t *testing.T, f *issueFixture, q issues.Query, numbers []int) {
+	t.Helper()
+	if len(q.Group) > 0 || q.Offset > 0 {
+		return
+	}
+	slices.Sort(numbers)
+	groups, err := f.is.Groups(context.Background(), f.acme.ID, q)
+	if err != nil || groups.Count != len(slices.Compact(numbers)) {
+		t.Errorf("Groups() counts %d, %v; want each of issues %v once", groups.Count, err, numbers)
 	}
 }
 

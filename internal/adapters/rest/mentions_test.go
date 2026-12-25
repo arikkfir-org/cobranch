@@ -81,3 +81,26 @@ func TestMentionsThroughTheAPI(t *testing.T) {
 		}
 	}
 }
+
+// TestCitationsThroughTheAPI checks that a message links the branches it cites by their numbers, for a member and a
+// visitor alike.
+func TestCitationsThroughTheAPI(t *testing.T) {
+	t.Parallel()
+	s := newLeakStack(t)
+	thread, message := s.BranchThread(t, stacktest.Website, "feature")
+	var number string
+	if err := s.Pool.QueryRow(t.Context(), `SELECT number::text FROM branches WHERE repo_id = $1 AND name = 'main'`, stacktest.Website).Scan(&number); err != nil {
+		t.Fatalf("reading main's number: %v", err)
+	}
+	s.Exec(t, `UPDATE chat_messages SET body = 'After #' || $2 || ', not #9999; see acme/website#' || $2 WHERE id = $1`, message, number)
+	path := websitePath + "/branches/feature/chat/threads/" + thread.String() + "/messages/" + message.String()
+	want := `After <a href="/acme/website/` + number + `" title="main">#` + number + `</a>, not #9999; see <a href="/acme/website/` +
+		number + `">acme/website#` + number + `</a>`
+	for _, caller := range []string{"max", "anyone"} {
+		var m ChatMessage
+		decodeInto(t, s.call(caller, http.MethodGet, path), &m)
+		if !strings.Contains(m.Html, want) {
+			t.Errorf("%s reads %s, want it to hold %s", caller, m.Html, want)
+		}
+	}
+}

@@ -14,7 +14,7 @@ import (
 	"cobranch.dev/internal/services/code"
 )
 
-// mentionable is a fake code.Mentions: the people and agents of org, by username, and every call it answered.
+// mentionable is a fake code.References: the people and agents of org, by username, and every call it answered.
 type mentionable struct {
 	org    uuid.UUID
 	held   map[string]code.Mention
@@ -34,6 +34,10 @@ func (m *mentionable) Mentionable(_ context.Context, orgID uuid.UUID, usernames 
 		}
 	}
 	return out, nil
+}
+
+func (m *mentionable) CitedBranches(context.Context, uuid.UUID, string, []int32) ([]code.CitedBranch, error) {
+	return nil, errors.New("no text here cites a branch")
 }
 
 var (
@@ -82,7 +86,7 @@ func TestMentions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			m := &mentionable{org: mentionOrg, held: map[string]code.Mention{"dana": dana, "scout": scout}}
-			r := markdown.New(mustURL(t, "https://console.example.com/"), mustURL(t, "https://api.example.com")).WithMentions(m)
+			r := markdown.New(mustURL(t, "https://console.example.com/"), mustURL(t, "https://api.example.com")).WithReferences(m)
 			got, err := r.Render(t.Context(), []byte(tt.src), code.Document{Org: "acme", Path: "issues/ACME-1", MentionOrgID: mentionOrg})
 			if err != nil {
 				t.Fatal(err)
@@ -105,7 +109,7 @@ func TestMentions(t *testing.T) {
 }
 
 // TestMentionsNowhere checks that a text without an organization to mention in, such as a repository's file, and a
-// Renderer without mentions, mention nobody and ask nothing, and that a failed lookup fails the render.
+// Renderer without references, mention nobody and ask nothing, and that a failed lookup fails the render.
 func TestMentionsNowhere(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -117,7 +121,7 @@ func TestMentionsNowhere(t *testing.T) {
 		wantCalls int
 	}{
 		{name: "a repository's file", doc: code.Document{Org: "acme", Repo: "website", Ref: "main", Commit: "c1", Path: "README.md"}, withPort: true},
-		{name: "a renderer without mentions", doc: code.Document{Org: "acme", MentionOrgID: mentionOrg}},
+		{name: "a renderer without references", doc: code.Document{Org: "acme", MentionOrgID: mentionOrg}},
 		{name: "a lookup that fails", doc: code.Document{Org: "acme", MentionOrgID: mentionOrg}, withPort: true, failed: errors.New("down"),
 			wantErr: true, wantCalls: 1},
 	}
@@ -127,7 +131,7 @@ func TestMentionsNowhere(t *testing.T) {
 			m := &mentionable{org: mentionOrg, held: map[string]code.Mention{"dana": dana}, failed: tt.failed}
 			r := markdown.New(nil, nil)
 			if tt.withPort {
-				r = r.WithMentions(m)
+				r = r.WithReferences(m)
 			}
 			got, err := r.Render(t.Context(), []byte("Hi @dana\n"), tt.doc)
 			if (err != nil) != tt.wantErr {

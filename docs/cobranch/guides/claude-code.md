@@ -54,7 +54,7 @@ The plugin's own server, `plugin:cobranch:cobranch`, needs a sign-in of its own.
 
 The claude.ai website and the desktop app add plugins to your account, and sessions in the cloud, a Claude project's threads and scheduled tasks load them from it, with the account's connectors.
 
-1. **Customize > Plugins > Add > Add marketplace**, and enter `arikkfir-org/cobranch`. Turn on **Sync automatically** for it. Don't count on it yet to bring the plugin's changes promptly: `arikkfir-org/cobranch` is a mirror of Cobranch's repository on cobranch.app, and claude.ai was seen to miss the mirror's pushes for hours. After a change to the plugin, select **Check for updates** in the marketplace's menu, under **Add > Manage marketplaces**.
+1. **Customize > Plugins > Add > Add marketplace**, and enter `arikkfir-org/cobranch`. Turn on **Sync automatically** for it. Don't count on it yet to bring the plugin's changes: `arikkfir-org/cobranch` is a mirror of Cobranch's repository on cobranch.app, and claude.ai was seen to miss the mirror's pushes on both days it was watched, once for 17 hours. After a change to the plugin, select **Check for updates** in the marketplace's menu, under **Add > Manage marketplaces**.
 2. Add the plugin `cobranch` from it.
 3. Connect its connector: open the plugin, and under **Connectors** add the one it brings, or choose **Finish setup**. The dialog holds `https://cobranch.app/mcp`; add it, then Connect and allow it on Cobranch's consent page ([signing in](mcp-server.md#signing-in-as-you-with-oauth)).
 
@@ -151,7 +151,9 @@ sequenceDiagram
   end
   Cobranch-->>Script: a review was submitted
   Script-->>Claude: one line for the event, and where to wait from: a turn
-  Claude->>Cobranch: read the review, answer it
+  Claude->>Cobranch: read the review
+  Note over Claude: tells you: 2 comments, fixing both
+  Claude->>Cobranch: push the fixes, answer the comments
   Claude->>Script: start again, from there
 ```
 
@@ -170,8 +172,9 @@ sequenceDiagram
   | `ready` | The branch met everything `main` requires. Only when named |
 
   Everything else passes in silence: a run that passes, an agent's messages, a delivery that was cancelled, and a dry run or a teardown that succeeded.
-- **Nothing is posted anywhere.** No webhook, no scheduled task, no line in a project's chat. The script's lines go to the session that started it.
+- **Nothing is posted outside the session.** No webhook, no scheduled task, no line in a project's chat. The script's lines go to the session that started it, and what Claude tells you of them stays in that session, or in its thread.
 - **Claude holds its place.** The script keeps nothing, and prints where to wait from each time it ends. A wait that vanished, such as when a cloud session's machine was replaced, starts again from the same place and misses nothing.
+- **Claude tells you what happened** each time an event ends a wait, in a line: that a review came with two comments and it is fixing them, that the branch merged, that the change is live.
 - **An hourly reminder is the safety net,** which Claude sets for itself where the session has a tool for one. It checks that the wait still runs.
 - **The script needs `bash`, `curl` and `jq`,** and a token, below.
 

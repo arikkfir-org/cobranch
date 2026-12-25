@@ -75,6 +75,14 @@ SELECT b.id, b.name, (b.archived_at IS NOT NULL)::boolean AS archived
 FROM branches b
 WHERE b.repo_id = @repo_id AND b.number = @number::integer;
 
+-- BranchesNumbered finds the branches, live or archived, that a text of an organization's repository cites by their
+-- numbers: each number that a branch of the repository has, with the branch's name.
+-- name: BranchesNumbered :many
+SELECT b.number::integer AS number, b.name
+FROM branches b
+JOIN repositories r ON r.id = b.repo_id
+WHERE r.org_id = @org_id AND r.slug = @repo_slug AND r.deleting_at IS NULL AND b.number = ANY (@numbers::integer[]);
+
 -- ArchivedBranches lists at most @lim of the repository's archived branches, latest archived first, before the one
 -- archived at @before_at with ID @before_id when @before_at is set, each as ArchivedBranchNamed reads one. It keeps
 -- those whose name holds @name_part, ignoring case; that @person_id archived, merged or wrote the head commit of; that

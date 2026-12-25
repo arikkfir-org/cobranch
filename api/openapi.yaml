@@ -4986,7 +4986,8 @@ paths:
           description: >-
             Only the issues of one group, by its value at each level of the grouping, comma-separated, as a listed
             issue's group says: such as group=todo, or group=todo,none for the issues in Todo assigned to nobody. A
-            value for the first level alone lists the whole group.
+            value for the first level alone lists the whole group. A value that a filter on the level's property would
+            refuse is refused here too, with group.invalid.
           schema:
             type: string
         - $ref: "#/components/parameters/issueListRepository"
