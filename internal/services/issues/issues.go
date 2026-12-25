@@ -40,9 +40,6 @@ const (
 // Statuses lists the statuses in their order.
 var Statuses = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged, StatusDelivered, StatusCanceled, StatusDuplicate}
 
-// OpenStatuses lists the statuses of an open issue, which a list shows when it names none.
-var OpenStatuses = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged}
-
 // Closed reports whether the status closes an issue: Delivered, Canceled or Duplicate.
 func (s Status) Closed() bool {
 	return s == StatusDelivered || s == StatusCanceled || s == StatusDuplicate

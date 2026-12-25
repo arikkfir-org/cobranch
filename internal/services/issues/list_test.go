@@ -16,9 +16,11 @@ import (
 
 // openIssues asks for every open issue.
 func openIssues() issues.ListRequest {
-	values := make([]string, 0, len(issues.OpenStatuses))
-	for _, s := range issues.OpenStatuses {
-		values = append(values, string(s))
+	var values []string
+	for _, s := range issues.Statuses {
+		if !s.Closed() {
+			values = append(values, string(s))
+		}
 	}
 	return withFilter(issues.Condition{Property: issues.PropertyStatus, Operator: issues.OperatorAnyOf, Values: values})
 }
