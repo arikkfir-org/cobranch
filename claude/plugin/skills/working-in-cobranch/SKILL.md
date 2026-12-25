@@ -102,12 +102,12 @@ The script keeps nothing: you hold the place. The `--from` you started it with s
 
 Everything else passes in silence: a run that starts, passes or is cancelled, an agent's messages, whose review ends the wait instead, a delivery that was cancelled, and a dry run or a teardown that succeeded.
 
-### Your own events
+### Events you already know of
 
 The script reads as you, so it can't tell what you did from what your person did in the Console. Whatever you did since `--from` comes back unless you name it:
 
 ```sh
---skip <ID of a message or a review you posted>,<a commit you pushed>
+--skip <ID of a message or a review you posted or read>,<a commit you pushed>
 ```
 
 The tools answer each message's and review's `id` when you post it. A commit matters only with `push` among the names.
