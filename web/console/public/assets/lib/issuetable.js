@@ -4,8 +4,8 @@
 // that open and close, the second grouping nested in the first; a second grouping in separate grids nests the same way
 // in each grid. lib/issuegroups.js reads and follows the groups, and draws again only the rows whose issue changed.
 // Status, priority, estimate, assignee and labels edit in place, from a cell's menu, for a viewer with issues.write. A
-// click selects a row, Shift a range and ⌘ or Ctrl one more; the arrow keys move the selection, and Enter opens the
-// selected issue. The viewer moves a column by dragging its header and resizes it by dragging its edge; this browser
+// click selects a row, Shift a range and ⌘ or Ctrl one more; the arrow keys move the selection, and Enter or a click on
+// its identifier opens an issue. The viewer moves a column by dragging its header and resizes it by dragging its edge; this browser
 // keeps each view's widths.
 
 import { worksIn } from "./agent.js";
@@ -14,9 +14,9 @@ import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
 import { assigneeItems, choiceItems, labelChoices } from "./issue.js";
-import { changeIssue, clickedIssue, createGroups, issueAPIPath, keyedIssue, leafOf, markSelection, placeLeaves, selectIssue, selectNone, showGroups,
+import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, placeLeaves, selectIssue, selectNone, showGroups,
   shownNumbers, stopGroups } from "./issuegroups.js";
-import { blockedMark, branchHref, issuePath, labelTag, propertyIcon, statusItems } from "./issues.js";
+import { blockedMark, branchHref, issueKeyLink, issuePath, labelTag, propertyIcon, statusItems } from "./issues.js";
 import { columnsOf, columnWidths, groupWord, issueEstimates, issuePriorities, movedProperty, movedSelection, propertyWords, shownGroups } from "./issueviews.js";
 import { checkMenu, popover, saving, showSaving } from "./menu.js";
 import { principal } from "./principal.js";
@@ -208,13 +208,14 @@ const shownColumns = (t) => columnsOf(t.shown).filter((p) => !(t.repository && p
 // the change saved.
 const save = (t, i, patch) => changeIssue(t, i, patch).catch((err) => t.fail(err));
 
-// issueRow is an issue's row: the Issue cell, then a cell for each column of the definition.
-function issueRow(t, i) {
+// issueRow is an issue's row: the Issue cell, whose identifier opens the issue, then a cell for each column of the
+// definition.
+export function issueRow(t, i) {
   const shown = t.shown.properties;
   return h("tr", { class: "issues-row", "data-number": String(i.number), tabindex: "-1" },
     h("td", {}, h("span", { class: "cell-issue" }, shown.includes("status") ? null : statusIcon(issueStatuses[i.status]),
-      shown.includes("identifier") ? h("code", {}, i.identifier) : null,
-      h("a", { href: base + issuePath(t.org, i).slice(1), "data-nav": "" }, subjectLine(i.title)), shown.includes("blocked") && i.blocked ? blockedMark() : null)),
+      shown.includes("identifier") ? issueKeyLink(t.org, i) : null,
+      h("span", { class: "cell-issue-subject" }, subjectLine(i.title)), shown.includes("blocked") && i.blocked ? blockedMark() : null)),
     shownColumns(t).map((p) => cellOf(t, i, p)));
 }
 
@@ -294,7 +295,7 @@ function keyed(t, e) {
     const to = movedSelection(shownNumbers(t.root), tr?.dataset.number ?? null, e.key === "ArrowDown" ? 1 : -1);
     if (to) selectIssue(t, to, { range: e.shiftKey });
   } else if (e.key === "Enter" && tr) {
-    const link = tr.querySelector(".cell-issue > a");
-    if (link) go(link.getAttribute("href").slice(base.length - 1));
+    const issue = issueOf(t, tr);
+    if (issue) go(issuePath(t.org, issue));
   } else if (e.key === "Escape" && t.selection.numbers.size) selectNone(t);
 }

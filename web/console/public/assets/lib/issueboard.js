@@ -6,19 +6,19 @@
 // the issue that column's value and that lane's: the card moves at once, and goes back if the API refuses the change. A
 // drop on Duplicate asks first which issue it duplicates. Cards keep the view's sort, so a drop picks no place within
 // its cell. A click selects a card, Shift a range and ⌘ or Ctrl one more; the arrow keys move the selection between
-// cards and columns, and Enter opens the selected issue.
+// cards and columns, and Enter or a click on its identifier opens an issue.
 
 import { api } from "./api.js";
 import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { icon, principalAvatar } from "./icons.js";
-import { changeIssue, clickedIssue, createGroups, issueAPIPath, keyedIssue, leafOf, markSelection, placeLeaves, putChildren, selectIssue, selectNone,
+import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, placeLeaves, putChildren, selectIssue, selectNone,
   showGroups, stopGroups } from "./issuegroups.js";
-import { blockedMark, branchHref, duplicateDialog, issuePath, labelTag, propertyIcon } from "./issues.js";
+import { blockedMark, branchHref, duplicateDialog, issueKeyLink, issuePath, labelTag, propertyIcon } from "./issues.js";
 import { groupLeading } from "./issuetable.js";
 import { boardOf, groupWord, issueEstimates, issuePriorities, movedCounts, movedIssue, movedPlace, propertyWords } from "./issueviews.js";
 import { go } from "./router.js";
-import { base, me } from "./state.js";
+import { me } from "./state.js";
 import { branchIcon, issueStatuses } from "./statusicons.js";
 import { subjectLine } from "./subjectline.js";
 
@@ -84,18 +84,18 @@ async function sync(t, first = false) {
 const groupHeader = (property, g) => h("div", { class: "table-group-header" }, groupLeading(property, g),
   h("span", { class: "table-group-label" }, groupWord(property, g)), h("span", { class: "table-group-count" }, String(g.count)));
 
-// issueCard is an issue's Issue card: its identifier, its Blocked mark and whom it is assigned to, its subject line, then
+// issueCard is an issue's Issue card: its identifier, which opens it, its Blocked mark and whom it is assigned to, its subject line, then
 // its other properties, its labels and its branches. While saving, a spinner leads the assignee, and the card stays.
-function issueCard(t, i, saving = false) {
+export function issueCard(t, i, saving = false) {
   const shows = (p) => t.shown.properties.includes(p) && !(t.repository && p === "repository");
-  const head = [shows("identifier") ? h("code", {}, i.identifier) : null, shows("blocked") && i.blocked ? blockedMark() : null,
+  const head = [shows("identifier") ? issueKeyLink(t.org, i) : null, shows("blocked") && i.blocked ? blockedMark() : null,
     saving ? icon("loader-circle", "Saving") : null, shows("assignee") && i.assignee ? principalAvatar(i.assignee) : null].filter(Boolean);
   const properties = t.shown.properties.filter(shows).map((p) => cardProperty(t, i, p)).filter(Boolean);
   const branches = shows("branches") ? i.branches : [];
   return h("article", { class: "issue-card", "data-number": String(i.number), tabindex: "-1", draggable: t.can("issues.write") && !saving ? "true" : null,
     "aria-busy": saving ? "true" : null },
   head.length ? h("div", { class: "issue-card-head" }, head) : null,
-  h("a", { class: "issue-card-title", href: base + issuePath(t.org, i).slice(1), "data-nav": "", draggable: "false" }, subjectLine(i.title)),
+  h("span", { class: "issue-card-title" }, subjectLine(i.title)),
   properties.length ? h("div", { class: "issue-card-properties" }, properties) : null,
   shows("labels") && i.labels.length ? h("div", { class: "issue-card-labels" }, i.labels.map(labelTag)) : null,
   branches.slice(0, shownBranchCount).map((b) => cardBranch(t, b)),
@@ -262,6 +262,8 @@ function keyed(t, e) {
     const to = movedPlace(boxes.map((row) => row.map((box) => box.childElementCount)), at, e.key);
     const card = to && boxes[to.lane][to.column].children[to.index];
     if (card && card !== el) selectIssue(t, card.dataset.number, { range: e.shiftKey }, card);
-  } else if (e.key === "Enter" && el) go(el.querySelector(".issue-card-title").getAttribute("href").slice(base.length - 1));
-  else if (e.key === "Escape" && t.selection.numbers.size) selectNone(t);
+  } else if (e.key === "Enter" && el) {
+    const issue = issueOf(t, el);
+    if (issue) go(issuePath(t.org, issue));
+  } else if (e.key === "Escape" && t.selection.numbers.size) selectNone(t);
 }

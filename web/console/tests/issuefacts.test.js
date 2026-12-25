@@ -1,7 +1,7 @@
 // Tests of an issue's properties as its page shows them (lib/issue.js issueFacts): each value beside its icon, for a
 // viewer who may change it and for a reader, and the icons of its menu's choices; of the same menus in the issues
-// table's cells (lib/issuetable.js cellOf); and of the icons of the values a view's filter offers (lib/viewbar.js
-// valueChoices). Run with `node --test web/console/tests/`.
+// table's cells (lib/issuetable.js cellOf); of the icons of the values a view's filter offers (lib/viewbar.js
+// valueChoices); and of where a table's row and a board's card link to. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -39,7 +39,8 @@ globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds, and the timer would keep this test running.
 globalThis.setInterval = () => 0;
 const { issueFacts } = await import("../public/assets/lib/issue.js");
-const { cellOf } = await import("../public/assets/lib/issuetable.js");
+const { cellOf, issueRow } = await import("../public/assets/lib/issuetable.js");
+const { issueCard } = await import("../public/assets/lib/issueboard.js");
 const { valueChoices } = await import("../public/assets/lib/viewbar.js");
 const { icon } = await import("../public/assets/lib/icons.js");
 const { setMe } = await import("../public/assets/lib/state.js");
@@ -135,5 +136,22 @@ test("a filter's values each lead with their icon", async (t) => {
     await t.test(c.property, () => {
       assert.deepEqual(valueChoices({ choices }, c.property).map((choice) => leadOf(choice.lead)), c.icons.map(drawing));
     });
+  }
+});
+
+test("an issue's key opens its page, and nothing else of its row or card does", async (t) => {
+  const layouts = { "table's row": issueRow, "board's card": issueCard };
+  const cases = [
+    { name: "with its key", properties: ["identifier", "priority"], want: [["ACME-2", "/acme/issues/ACME-2"]] },
+    { name: "without its key", properties: ["priority"], want: [] },
+  ];
+  for (const c of cases) {
+    for (const [layout, draw] of Object.entries(layouts)) {
+      await t.test(layout + " " + c.name, () => {
+        const el = draw({ org, choices, shown: { properties: c.properties }, can: () => true }, issue);
+        assert.deepEqual(all(el).filter((x) => x.tagName === "A").map((x) => [textOf(x), x.getAttribute("href")]), c.want);
+        assert.match(textOf(el), /Fix the footer/);
+      });
+    }
   }
 });

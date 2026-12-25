@@ -291,6 +291,12 @@ export const changeIssue = (t, i, patch) => api("PATCH", issueAPIPath(t, i), pat
 // shownNumbers are the numbers of the issues under el that show, in their order, each once.
 export const shownNumbers = (el) => [...new Set([...el.querySelectorAll("[data-number]:not([hidden])")].map((item) => item.dataset.number))];
 
+// issueOf is the issue that el, an issue's element, shows, or null once the layout holds it no more.
+export function issueOf(t, el) {
+  const number = Number(el.dataset.number);
+  return [...t.leaves.values()].find((leaf) => leaf.items.has(number))?.items.get(number).issue ?? null;
+}
+
 // markSelection shows the issues selected as selected, and the others as not.
 export function markSelection(t) {
   for (const el of t.root.querySelectorAll("[data-number]")) el.classList.toggle(t.selectedClass, t.selection.numbers.has(el.dataset.number));

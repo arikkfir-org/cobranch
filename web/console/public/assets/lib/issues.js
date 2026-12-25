@@ -116,6 +116,9 @@ export function nobodyAvatar(size = 20) {
 }
 // issuePath is an issue's page under the Console's root: by its identifier, though the page reads only its number.
 export const issuePath = (org, i) => "/" + org.slug + "/issues/" + i.identifier;
+// issueKeyLink is an issue's identifier as the link to its page, muted as the identifier is.
+export const issueKeyLink = (org, i) => h("a", { class: "issue-key-link", href: base + issuePath(org, i).slice(1), "data-nav": "", draggable: "false", title: "Open its page" },
+  h("code", {}, i.identifier));
 // branchHref is a live branch's page.
 export const branchHref = (org, repo, name) => base + org.slug + "/" + repo + "/branches/" + name.split("/").map(encodeURIComponent).join("/");
 // issueChoices are whom an issue may be assigned to, what it may be about and what it may carry: the

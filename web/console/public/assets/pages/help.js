@@ -188,9 +188,11 @@ function menus() {
         h("p", { class: "menu-note" }, "A panel holds fields instead of items.")), several));
 }
 
+// keyLink is an issue's key as the specimens show it, the link to the issue's page.
+const keyLink = (key) => h("a", { class: "issue-key-link", href: "#" }, h("code", {}, key));
 // issueCard is an Issue card specimen, with a property of each kind.
-const issueCard = (key, subject, state = "") => h("article", { class: "issue-card" + state }, h("div", { class: "issue-card-head" }, h("code", {}, key),
-  h("span", { class: "tag tone-danger" }, icon("octagon-alert"), h("span", {}, "Blocked")), h("span", { class: "avatar" }, icon("user"))), h("a", { class: "issue-card-title", href: "#" }, subject),
+const issueCard = (key, subject, state = "") => h("article", { class: "issue-card" + state }, h("div", { class: "issue-card-head" }, keyLink(key),
+  h("span", { class: "tag tone-danger" }, icon("octagon-alert"), h("span", {}, "Blocked")), h("span", { class: "avatar" }, icon("user"))), h("span", { class: "issue-card-title" }, subject),
 h("div", { class: "issue-card-properties" }, h("span", {}, icon("signal-high"), "High"), h("span", { title: "Estimate" }, icon("ruler"), "M"), h("span", {}, icon("folder-git-2"), h("code", {}, "cobranch"))),
 h("div", { class: "issue-card-labels" }, h("span", { class: "tag tone-warning" }, "security"), h("span", { class: "tag tone-info" }, "api")),
 h("div", { class: "issue-card-branch" }, icon("git-branch"), h("a", { href: "#" }, "feature/push-worker"), h("span", {}, "Reviewed")));
@@ -284,7 +286,7 @@ function patterns() {
     [["Commit row", ".commit-row .row-branch"], ["Annotation row", ".annotation-row"], ["Branch row", ".branch-row .row-name"], ["Archived branch row", ".archived-branch-row .row-name"], ["Repository row", ".repository-row"], ["Issue row", ".issue-row"], ["Member row", ".member-row"], ["the list", ".list .row-text .row-title .row-meta"],
       ["Section header", ".section-header .section-header-title .section-header-description"], ["Filters", ".filters .filters-count"], ["Card/Row", ".card-row .card-row-wrapped .card-row-text .card-row-title .card-row-meta .card-row-actions .card-row-label"],
       ["Card/Footer", ".card-footer"], ["Card Tone", ".card-success .card-danger"], ["Meter", ".meter .meter-share .meter-bar .meter-warning .meter-danger .meter-success"], ["Resize handle", ".resize-handle .resize-handle-grip"],
-      ["Table/Cell Number, Actions, Two lines", ".cell-number .cell-actions .cell-two-lines"], ["Table/Cell Issue, Person, Unassigned, Branch", ".cell-issue .cell-person .cell-unassigned .cell-branch"],
+      ["Table/Cell Number, Actions, Two lines", ".cell-number .cell-actions .cell-two-lines"], ["Table/Cell Issue, Person, Unassigned, Branch", ".cell-issue .issue-key-link .cell-issue-subject .cell-person .cell-unassigned .cell-branch"],
       ["Table/Cell Menu, Tags", ".cell-menu .cell-tags"], ["Table/Group header", ".table-group-header .table-group-label .table-group-count"],
       ["Table/Group row", ".table-group-row .table-group-row-level-2 .table-group-toggle"], ["a column's resize edge", ".table-resize"],
       ["Board/Cell", ".board-cell .board-cell-over"], ["Issue card", ".issue-card .issue-card-head .issue-card-title .issue-card-properties .issue-card-labels .issue-card-branch .issue-card-selected .issue-card-dragging"],
@@ -361,15 +363,15 @@ function patterns() {
           h("td", { class: "cell-number" }, "4 · 2 ready"), h("td", {})),
         h("tr", { class: "row-selected" }, h("td", {}, "The row a pane shows"), h("td", { class: "cell-number" }, "340 MiB"), h("td", {})))),
     h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Issue"), h("th", {}, "Assignee"), h("th", {}, "Branch"))),
-      h("tbody", {}, h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, toned(icon("circle-dot", "Open"), "success"), h("code", {}, "KF-42"),
-        h("a", { href: "#" }, "Show pushes in the UI before the Git client returns"), h("span", { class: "tag tone-info" }, "Git"))),
+      h("tbody", {}, h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, toned(icon("circle-dot", "Open"), "success"), keyLink("KF-42"),
+        h("span", { class: "cell-issue-subject" }, "Show pushes in the UI before the Git client returns"), h("span", { class: "tag tone-info" }, "Git"))),
         h("td", {}, h("span", { class: "cell-person" }, h("span", { class: "avatar" }, icon("user")), "Noa Levi")), h("td", { class: "cell-mono" }, h("span", { class: "cell-branch" }, h("a", { href: "#" }, "feature/push-worker"), ghost("copy", "Copy branch name feature/push-worker")))),
-        h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, toned(icon("circle-slash", "Canceled"), "neutral"), h("code", {}, "KF-51"), h("a", { href: "#" }, "Public repositories"))),
+        h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, toned(icon("circle-slash", "Canceled"), "neutral"), keyLink("KF-51"), h("span", { class: "cell-issue-subject" }, "Public repositories"))),
           h("td", {}, h("span", { class: "cell-unassigned" }, "Unassigned")), h("td", {}, h("span", { class: "cell-unassigned" }, "–"))))),
     h("div", { class: "table-group-header" }, statusIcon(issueStatuses.in_progress), h("span", { class: "table-group-label" }, "In progress"), h("span", { class: "table-group-count" }, "2")),
     h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", { draggable: "true" }, "Issue", h("span", { class: "table-resize", "aria-hidden": "true" })), h("th", {}, "Status"), h("th", {}, "Labels"))),
       h("tbody", {}, groupRow(1, true, "Todo", 1), groupRow(2, true, "Noa Levi", 1),
-        h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, h("code", {}, "KF-55"), h("a", { href: "#" }, "CLI login"))),
+        h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, keyLink("KF-55"), h("span", { class: "cell-issue-subject" }, "CLI login"))),
           h("td", { class: "cell-menu" }, h("button", { class: "btn btn-ghost btn-sm", type: "button" }, statusIcon(issueStatuses.todo), h("span", {}, "Todo"))),
           h("td", {}, h("span", { class: "cell-tags" }, h("span", { class: "tag tone-info" }, "cli"), h("span", { class: "tag tone-neutral" }, "docs")))),
         groupRow(1, false, "Backlog", 2))),

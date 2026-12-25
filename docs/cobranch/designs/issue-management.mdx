@@ -450,7 +450,8 @@ flowchart LR
 - **Groups, drawn two ways.** As separate grids, each group has its own header and its own grid. As a tree, one grid holds every group as a row that opens and closes, with the second grouping nested under the first.
 - **Group headers count their issues.** Empty groups can be shown or hidden.
 - **Long lists load as they scroll.**
-- **Rows are selected** by a click, with Shift for a range and ⌘ or Ctrl for one more. The arrow keys move. Enter opens the issue's page.
+- **Rows are selected** by a click anywhere but on a link or a cell's menu, with Shift for a range and ⌘ or Ctrl for one more. The arrow keys move.
+- **The identifier opens the issue's page,** and so does Enter. A view that hides the identifier opens it from the side panel or with Enter.
 - **Built in slice 7** ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)). The view bar, the filter row and the table replace the Issues list and its Open, Closed and All tabs.
 - **Every property is a column but two.** The identifier and the Blocked mark show in the Issue column. The status icon leads the Issue column only while the Status column is hidden.
 - **A column moves when its header is dragged,** and the order is part of the view. A column's width is not: each browser keeps the widths it set for a view.
@@ -479,7 +480,7 @@ The Console is on the left and Figma on the right, light above dark. The issues 
 - **A lane by creator can't be changed.** Nobody changes who created an issue, so a card moves along such a lane and not out of it.
 - **A dropped card moves at once.** If the save is refused, the card goes back, shows the newer values and says why.
 - **A card can show rarer properties too:** its status, its creator, and when it was created or closed. It names three branches at most, then how many more there are.
-- **Cards are selected as the table's rows are.** The arrow keys move between cards and columns, and Escape clears the selection.
+- **Cards are selected as the table's rows are,** and a card's identifier opens its issue. The arrow keys move between cards and columns, and Escape clears the selection.
 - **The API names every branch of an issue** in `branches`, each with how far it got. A branch in a repository the viewer can't read is left out.
 
 [![The board, a column for each status: the Console beside the Figma screen, light and dark](./issue-management/board.webp)](./issue-management/board.webp)
