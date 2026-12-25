@@ -2,10 +2,12 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/auth"
@@ -36,6 +38,32 @@ func (s *AuthStore) Tokens(ctx context.Context, userID uuid.UUID) ([]auth.Creden
 		tokens = append(tokens, credential(c))
 	}
 	return tokens, nil
+}
+
+// SetTokenPermissions gives personal token id of user userID permissions, from version or from any version for
+// auth.AnyVersion, records its event, and answers the token as it now is; auth.ErrNotFound without such a token,
+// auth.ErrChanged when it changed since version (auth.Store).
+func (s *AuthStore) SetTokenPermissions(ctx context.Context, userID, id uuid.UUID, version int64, permissions []string) (auth.Credential, error) {
+	var token auth.Credential
+	err := s.transact(ctx, "changing the token's permissions", userID, func(ctx context.Context, q *queries.Queries) error {
+		currentVersion, err := q.LockPersonalToken(ctx, id, userID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("locking the token: %w", err)
+		}
+		if version != auth.AnyVersion && version != currentVersion {
+			return auth.ErrChanged
+		}
+		row, err := q.SetPersonalTokenPermissions(ctx, permissions, id)
+		if err != nil {
+			return fmt.Errorf("updating the token: %w", err)
+		}
+		token = credential(row)
+		return event(ctx, q, userID, "personal_token.permissions_changed", id, map[string]any{"name": token.Name, "permissions": token.Permissions})
+	})
+	return token, err
 }
 
 // RevokeToken revokes personal token id of user userID at now.

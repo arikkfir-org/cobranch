@@ -8,12 +8,13 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/orgs"
 )
 
 // personalToken is t as its user sees it.
 func personalToken(t auth.Credential) *PersonalToken {
 	return &PersonalToken{ID: t.ID.String(), Name: t.Name, Hint: t.Hint, Permissions: nonNil(t.Permissions), CreatedAt: t.CreatedAt,
-		ExpiresAt: t.ExpiresAt, LastUsedAt: timeOrNil(t.LastUsedAt)}
+		ExpiresAt: t.ExpiresAt, LastUsedAt: timeOrNil(t.LastUsedAt), Version: int(t.Version)}
 }
 
 // personalTokens lists the viewer's personal tokens that are not revoked.
@@ -47,6 +48,36 @@ func (r *Resolver) createPersonalToken(ctx context.Context, input PersonalTokenI
 		return nil, fail(ctx, err, "token", "Making the token")
 	}
 	return &PersonalTokenCreated{Token: personalToken(token), Secret: secret}, nil
+}
+
+// setPersonalTokenPermissions changes what one of the viewer's personal tokens may do, from their session, and from
+// expectedVersion or from any version without one.
+func (r *Resolver) setPersonalTokenPermissions(ctx context.Context, id string, permissions []string, expectedVersion *int) (*PersonalToken, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	version := auth.AnyVersion
+	if expectedVersion != nil {
+		if *expectedVersion < 1 {
+			return nil, fail(ctx, &orgs.ValidationError{Field: "expectedVersion", Code: "version.invalid", Message: "a version, from 1"}, "", "")
+		}
+		version = int64(*expectedVersion)
+	}
+	tokenID, err := uuid.Parse(id)
+	if err != nil {
+		return nil, refuse(ctx, notFound, "token.not_found", "you have no such token")
+	}
+	token, err := r.Sessions.SetTokenPermissions(ctx, v, tokenID, version, permissions)
+	switch {
+	case errors.Is(err, auth.ErrForbidden):
+		return nil, refuse(ctx, forbidden, "token.session_required", "only a signed-in session changes a personal token, never a token or an API key")
+	case errors.Is(err, auth.ErrNotFound):
+		return nil, refuse(ctx, notFound, "token.not_found", "you have no such token")
+	case err != nil:
+		return nil, fail(ctx, err, "token", "Changing the token's permissions")
+	}
+	return personalToken(token), nil
 }
 
 // revokePersonalToken revokes one of the viewer's personal tokens: false when the viewer has no such token.

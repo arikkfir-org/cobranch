@@ -187,6 +187,98 @@ func TestAuthenticateToken(t *testing.T) {
 	}
 }
 
+func TestSetTokenPermissions(t *testing.T) {
+	tests := []struct {
+		name        string
+		as          func(a auth.Authentication) auth.Authentication
+		id          func(token auth.Credential) uuid.UUID
+		version     int64
+		permissions []string
+		change      func(c *auth.Credential)
+		want        []string
+		wantErr     error
+		wantCode    string
+	}{
+		{name: "other ones, listed twice and out of order", version: 1, permissions: []string{"repo.read", "org.read", "repo.read"}, want: []string{"org.read", "repo.read"}},
+		{name: "from any version", version: auth.AnyVersion, permissions: []string{"repo.read"}, want: []string{"repo.read"}},
+		{name: "from a version gone by", version: 1, permissions: []string{"repo.read"}, change: func(c *auth.Credential) { c.Version = 2 }, wantErr: auth.ErrChanged},
+		{name: "none", version: 1, wantCode: "token.permissions_empty"},
+		{name: "one that isn't one", version: 1, permissions: []string{"repo.read", "repo.everything"}, wantCode: "token.permission_unknown"},
+		{name: "from the token itself", as: func(a auth.Authentication) auth.Authentication {
+			return auth.Authentication{User: a.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken}}
+		}, version: 1, permissions: []string{"org.manage"}, wantErr: auth.ErrForbidden},
+		{name: "from an API key", as: func(auth.Authentication) auth.Authentication {
+			return auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAPIKey}}, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialAPIKey}}
+		}, version: 1, permissions: []string{"repo.read"}, wantErr: auth.ErrForbidden},
+		{name: "of another's token", version: 1, permissions: []string{"repo.read"}, change: func(c *auth.Credential) { c.PrincipalID = uuid.New() }, wantErr: auth.ErrNotFound},
+		{name: "of a revoked token", version: 1, permissions: []string{"repo.read"}, change: func(c *auth.Credential) { c.RevokedAt = now }, wantErr: auth.ErrNotFound},
+		{name: "of a token nobody has", id: func(auth.Credential) uuid.UUID { return uuid.New() }, version: 1, permissions: []string{"repo.read"}, wantErr: auth.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, a, token, secret := changedToken(t, tt.change)
+			if tt.as != nil {
+				a = tt.as(a)
+			}
+			id := token.ID
+			if tt.id != nil {
+				id = tt.id(token)
+			}
+			got, err := s.SetTokenPermissions(context.Background(), a, id, tt.version, tt.permissions)
+			if tt.want == nil {
+				checkPermissionsRefused(t, err, tt.wantErr, tt.wantCode)
+				return
+			}
+			if err != nil || !slices.Equal(got.Permissions, tt.want) || got.Version != 2 {
+				t.Fatalf("SetTokenPermissions() = %+v, %v, want %v at version 2", got, err, tt.want)
+			}
+			if under, err := s.Authenticate(context.Background(), secret); err != nil || !slices.Equal(under.Credential.Permissions, tt.want) {
+				t.Errorf("Authenticate(the same secret) = %+v, %v, want it to hold %v", under.Credential, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestSetTokenPermissionsStoreFails(t *testing.T) {
+	s, store, a := signedInAs(t)
+	store.Fail = errDown
+	if _, err := s.SetTokenPermissions(context.Background(), a, uuid.New(), 1, []string{"repo.read"}); !errors.Is(err, errDown) {
+		t.Errorf("SetTokenPermissions() error = %v, want %v", err, errDown)
+	}
+}
+
+// changedToken makes a personal token of Alice's, applies change to it in the store unless change is nil, and returns
+// the service, Alice in her session, the token and its secret.
+func changedToken(t *testing.T, change func(c *auth.Credential)) (*auth.Service, auth.Authentication, auth.Credential, string) {
+	t.Helper()
+	s, store, a := signedInAs(t)
+	token, secret, err := s.CreateToken(context.Background(), a, auth.TokenInput{Name: "Laptop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if change != nil {
+		c := store.Credentials[string(auth.Hash(secret))]
+		change(&c)
+		store.Credentials[string(auth.Hash(secret))] = c
+	}
+	return s, a, token, secret
+}
+
+// checkPermissionsRefused checks that err is wantErr, or a ValidationError of wantCode when that is set.
+func checkPermissionsRefused(t *testing.T, err, wantErr error, wantCode string) {
+	t.Helper()
+	var verr *auth.ValidationError
+	if wantCode != "" {
+		if !errors.As(err, &verr) || verr.Code != wantCode {
+			t.Errorf("SetTokenPermissions() error = %v, want code %s", err, wantCode)
+		}
+		return
+	}
+	if !errors.Is(err, wantErr) {
+		t.Errorf("SetTokenPermissions() error = %v, want %v", err, wantErr)
+	}
+}
+
 func TestTokensAndRevokeToken(t *testing.T) {
 	s, store, a := signedInAs(t)
 	ctx := context.Background()

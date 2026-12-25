@@ -100,7 +100,7 @@ function changeUsername(refresh) {
 }
 
 // tokensCard lists the viewer's personal tokens, each with what it may do, when it was made and last used, when it
-// ends and a button that revokes it, and opens the form that makes one.
+// ends, a button that changes what it may do and one that revokes it, and opens the form that makes one.
 function tokensCard(tokens, refresh, fail) {
   const scope = (t) => permissions.length && permissions.every((p) => t.permissions.includes(p)) ? "full access" : t.permissions.join(", ");
   const ends = (t) => {
@@ -111,7 +111,9 @@ function tokensCard(tokens, refresh, fail) {
     () => api("DELETE", "/me/tokens/" + t.id).then(() => refresh()));
   const row = (t) => h("tr", {}, h("td", {}, h("div", { class: "row-text" }, h("code", { class: "cell-mono" }, t.name), h("span", { class: "row-meta", title: t.permissions.join(", ") }, scope(t)))),
     h("td", {}, ago(t.createdAt)), h("td", {}, t.lastUsedAt ? ago(t.lastUsedAt) : "never"), h("td", {}, ends(t)),
-    h("td", {}, h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Revoke " + t.name, title: "Revoke", onclick: () => revoke(t).catch(fail) }, icon("x"))));
+    h("td", { class: "cell-actions" },
+      h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Edit permissions of " + t.name, title: "Edit permissions", onclick: () => editToken(t, refresh) }, icon("pencil")),
+      h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Revoke " + t.name, title: "Revoke", onclick: () => revoke(t).catch(fail) }, icon("x"))));
   return card("Personal tokens", tokens.length === 1 ? "1 token" : tokens.length + " tokens", button("plus", "New token", () => newToken(refresh)),
     tokens.length ? h("table", { class: "table listing" }, h("thead", {}, h("tr", {}, ["Token", "Created", "Last used", "Expires"].map((t) => h("th", {}, t)), h("th", { "aria-label": "Actions" }))),
       h("tbody", {}, tokens.map(row)))
@@ -205,22 +207,43 @@ const empty = (glyph, title, description) => h("div", { class: "empty" }, h("div
 // field is B's Input field: its label, the control, and help under it.
 const field = (label, control, help) => h("div", { class: "field" }, h("label", { class: "field-label", for: control.id || null }, label), control, help ? h("p", { class: "field-help" }, help) : null);
 
+// permissionPicks are the checkboxes that choose what a token may do, those in checked ticked: the catalog's
+// permissions, and any in checked that it lists no more, so that saving drops none unseen. chosen answers those ticked,
+// and refuses none.
+function permissionPicks(catalog, checked) {
+  const boxes = [...new Set([...catalog, ...checked])].map((p) => h("input", { type: "checkbox", value: p, checked: checked.includes(p) }));
+  const chosen = () => {
+    const ticked = boxes.filter((b) => b.checked).map((b) => b.value);
+    if (ticked.length === 0) throw new Error("Pick at least one permission for the token.");
+    return ticked;
+  };
+  return { el: h("div", { class: "picks" }, boxes.map((b) => h("label", { class: "checkbox" }, b, h("code", {}, b.value)))), chosen };
+}
+
+// editToken opens the form that changes what personal token t may do.
+export function editToken(t, refresh) {
+  const picks = permissionPicks(permissions, t.permissions);
+  dialog("Edit permissions", [
+    h("p", {}, "What " + t.name + " may do, as far as your roles give it too. Its secret and its expiry stay the same, and its next request follows the change."),
+    picks.el,
+  ], "Save", "btn-primary", () => api("PATCH", "/me/tokens/" + t.id, { permissions: picks.chosen() },
+    { "Content-Type": "application/merge-patch+json", "If-Match": `"${t.version}"` }).then(() => refresh()));
+}
+
 // newToken opens the form that makes a personal token: its name, its permissions, and when it ends, and shows the
 // token made, once.
 function newToken(refresh) {
   const name = h("input", { class: "input", id: "token-name", maxlength: 100, placeholder: "Laptop's Git" });
-  const picks = permissions.map((p) => h("label", { class: "checkbox" }, h("input", { type: "checkbox", value: p, checked: p === "repo.read" || p === "repo.push" }), h("code", {}, p)));
+  const picks = permissionPicks(permissions, ["repo.read", "repo.push"]);
   const lifetime = tokenLifetime();
   dialog("New personal token", [
     h("p", {}, "A token acts as you, with only what both its permissions and your roles give. Every token ends within a year."),
     field("Name", name, "What it's for, so you know which to revoke."),
-    h("div", { class: "field" }, h("span", { class: "field-label" }, "Permissions"), h("div", { class: "picks" }, picks), h("p", { class: "field-help" }, "Reading and pushing to repositories is what Git needs.")),
+    h("div", { class: "field" }, h("span", { class: "field-label" }, "Permissions"), picks.el, h("p", { class: "field-help" }, "Reading and pushing to repositories is what Git needs.")),
     lifetime.el,
   ], "Make the token", "btn-primary", () => {
-    const chosen = picks.map((l) => l.firstChild).filter((c) => c.checked).map((c) => c.value);
     if (!name.value.trim()) throw new Error("Name the token, so you know which to revoke.");
-    if (chosen.length === 0) throw new Error("Pick at least one permission for the token.");
-    return api("POST", "/me/tokens", { name: name.value.trim(), permissions: chosen, ...lifetime.value() }).then(refresh);
+    return api("POST", "/me/tokens", { name: name.value.trim(), permissions: picks.chosen(), ...lifetime.value() }).then(refresh);
   });
   name.focus();
 }

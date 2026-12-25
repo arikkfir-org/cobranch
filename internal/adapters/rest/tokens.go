@@ -12,7 +12,7 @@ import (
 // personalToken is t as its user sees it.
 func personalToken(t auth.Credential) PersonalToken {
 	return PersonalToken{Id: t.ID, Name: t.Name, Hint: t.Hint, Permissions: nonNil(t.Permissions), CreatedAt: t.CreatedAt,
-		ExpiresAt: t.ExpiresAt, LastUsedAt: timeOrNil(t.LastUsedAt)}
+		ExpiresAt: t.ExpiresAt, LastUsedAt: timeOrNil(t.LastUsedAt), Version: t.Version}
 }
 
 // ListMyTokens lists the viewer's personal tokens that are not revoked, newest first.
@@ -49,6 +49,33 @@ func (a api) CreateMyToken(ctx context.Context, req CreateMyTokenRequestObject) 
 		return nil, fail(err, "token")
 	}
 	return CreateMyToken201JSONResponse{Token: personalToken(token), Secret: secret}, nil
+}
+
+// UpdateMyToken changes what one of the viewer's personal tokens may do, from their session.
+func (a api) UpdateMyToken(ctx context.Context, req UpdateMyTokenRequestObject) (UpdateMyTokenResponseObject, error) {
+	v, ok := auth.Viewer(ctx)
+	if !ok {
+		return nil, errUnauthenticated
+	}
+	match, err := versionMatch(req.Params.IfMatch, auth.AnyVersion)
+	if err != nil {
+		return nil, err
+	}
+	token, err := a.sessions.SetTokenPermissions(ctx, v, req.Id, match, req.Body.Permissions)
+	switch {
+	case errors.Is(err, auth.ErrForbidden):
+		return nil, refuse(http.StatusForbidden, "token.session_required", "Only a signed-in session changes a personal token, never a token or an API key.")
+	case errors.Is(err, auth.ErrNotFound):
+		return nil, refuse(http.StatusNotFound, "token.not_found", "You have no such token.")
+	case err != nil:
+		return nil, fail(err, "token")
+	}
+	body := personalToken(token)
+	tag, err := versionTag(token.Version, body)
+	if err != nil {
+		return nil, err
+	}
+	return UpdateMyToken200JSONResponse{Body: body, Headers: UpdateMyToken200ResponseHeaders{ETag: tag}}, nil
 }
 
 // RevokeMyToken revokes one of the viewer's personal tokens.

@@ -15,6 +15,7 @@ type Sessions interface {
 	Revoke(ctx context.Context, userID, id uuid.UUID) error
 	CreateToken(ctx context.Context, a auth.Authentication, in auth.TokenInput) (auth.Credential, string, error)
 	Tokens(ctx context.Context, userID uuid.UUID) ([]auth.Credential, error)
+	SetTokenPermissions(ctx context.Context, a auth.Authentication, id uuid.UUID, version int64, permissions []string) (auth.Credential, error)
 	RevokeToken(ctx context.Context, userID, id uuid.UUID) error
 	ConnectedApps(ctx context.Context, userID uuid.UUID) ([]auth.OAuthGrant, error)
 	EndConnectedApp(ctx context.Context, userID, id uuid.UUID) error

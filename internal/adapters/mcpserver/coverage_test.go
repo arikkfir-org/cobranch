@@ -39,6 +39,7 @@ var exemptOperations = map[string]string{
 	"removeModel":                 "deprecated: the installation's catalog keeps an organization's models, and remove_model_provider takes a provider's",
 	"shareMyArtifacts":            "only a session gives roles on the user",
 	"unshareMyArtifacts":          "only a session takes roles on the user",
+	"updateMyToken":               "only a session changes a personal token",
 	"uploadManifests":             "a delivery's pod uploads its render with the delivery's own token",
 	"uploadRunArtifact":           "a run uploads with its own token",
 }

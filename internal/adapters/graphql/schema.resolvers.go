@@ -43,6 +43,11 @@ func (r *mutationResolver) CreatePersonalToken(ctx context.Context, input Person
 	return r.createPersonalToken(ctx, input)
 }
 
+// SetPersonalTokenPermissions is the resolver for the setPersonalTokenPermissions field.
+func (r *mutationResolver) SetPersonalTokenPermissions(ctx context.Context, id string, permissions []string, expectedVersion *int) (*PersonalToken, error) {
+	return r.setPersonalTokenPermissions(ctx, id, permissions, expectedVersion)
+}
+
 // RevokePersonalToken is the resolver for the revokePersonalToken field.
 func (r *mutationResolver) RevokePersonalToken(ctx context.Context, id string) (bool, error) {
 	return r.revokePersonalToken(ctx, id)

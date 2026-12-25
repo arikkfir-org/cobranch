@@ -1365,6 +1365,7 @@ type ComplexityRoot struct {
 		SetModel                    func(childComplexity int, organizationID string, provider string, model string, input ModelInput, expectedVersion *int) int
 		SetModelProvider            func(childComplexity int, organizationID string, provider string, secretID string, expectedVersion *int) int
 		SetOrganizationVisibility   func(childComplexity int, id string, visibility OrganizationVisibility, expectedVersion *int) int
+		SetPersonalTokenPermissions func(childComplexity int, id string, permissions []string, expectedVersion *int) int
 		SetRepositoryVisibility     func(childComplexity int, id string, visibility RepositoryVisibility) int
 		ShareArtifact               func(childComplexity int, organizationID string, id string, principalID string, role ArtifactRole) int
 		ShareMyArtifacts            func(childComplexity int, principalID string, role ArtifactRole) int
@@ -1560,6 +1561,7 @@ type ComplexityRoot struct {
 		LastUsedAt  func(childComplexity int) int
 		Name        func(childComplexity int) int
 		Permissions func(childComplexity int) int
+		Version     func(childComplexity int) int
 	}
 
 	PersonalTokenCreated struct {
@@ -2269,6 +2271,7 @@ type MirrorResolver interface {
 type MutationResolver interface {
 	RevokeSession(ctx context.Context, id string) (bool, error)
 	CreatePersonalToken(ctx context.Context, input PersonalTokenInput) (*PersonalTokenCreated, error)
+	SetPersonalTokenPermissions(ctx context.Context, id string, permissions []string, expectedVersion *int) (*PersonalToken, error)
 	RevokePersonalToken(ctx context.Context, id string) (bool, error)
 	EndConnectedApp(ctx context.Context, id string) (bool, error)
 	AddSSHKey(ctx context.Context, input SSHKeyInput) (*SSHKey, error)
@@ -8825,6 +8828,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetOrganizationVisibility(childComplexity, args["id"].(string), args["visibility"].(OrganizationVisibility), args["expectedVersion"].(*int)), true
+	case "Mutation.setPersonalTokenPermissions":
+		if e.ComplexityRoot.Mutation.SetPersonalTokenPermissions == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setPersonalTokenPermissions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetPersonalTokenPermissions(childComplexity, args["id"].(string), args["permissions"].([]string), args["expectedVersion"].(*int)), true
 	case "Mutation.setRepositoryVisibility":
 		if e.ComplexityRoot.Mutation.SetRepositoryVisibility == nil {
 			break
@@ -9970,6 +9984,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PersonalToken.Permissions(childComplexity), true
+	case "PersonalToken.version":
+		if e.ComplexityRoot.PersonalToken.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PersonalToken.Version(childComplexity), true
 
 	case "PersonalTokenCreated.secret":
 		if e.ComplexityRoot.PersonalTokenCreated.Secret == nil {
@@ -17856,6 +17876,8 @@ type Mutation {
   revokeSession(id: ID!): Boolean!
   "Makes a personal token that acts as the viewer, narrowed to the permissions it lists, and shows it once; only from a session, never from another token or an API key."
   createPersonalToken(input: PersonalTokenInput!): PersonalTokenCreated!
+  "Changes what one of the viewer's personal tokens may do, from its next request on, and keeps its secret and its end; only from a session, never from a token or an API key (FORBIDDEN, token.session_required). permissions are all it may use from now on, at least one, from the catalog. With expectedVersion, a token at another version is refused (CONFLICT, precondition.failed)."
+  setPersonalTokenPermissions(id: ID!, permissions: [String!]!, expectedVersion: Int): PersonalToken!
   "Revokes one of the viewer's personal tokens; the next request with it fails. False when the viewer has no such token."
   revokePersonalToken(id: ID!): Boolean!
   "Ends the access the viewer gave an app; its tokens stop working at once. An app's own token ends none (FORBIDDEN, app.forbidden): an app ends its own access by revoking its token. False when the viewer gave no such app access."
@@ -17973,6 +17995,8 @@ type PersonalToken {
   "When the token stops working."
   expiresAt: Time!
   lastUsedAt: Time
+  "Counts the changes of what the token may do, from 1."
+  version: Int!
 }
 
 "An app a person let act as them through OAuth, as its client document names it."
@@ -21459,6 +21483,8 @@ func (ec *executionContext) childFields_PersonalToken(ctx context.Context, field
 		return ec.fieldContext_PersonalToken_expiresAt(ctx, field)
 	case "lastUsedAt":
 		return ec.fieldContext_PersonalToken_lastUsedAt(ctx, field)
+	case "version":
+		return ec.fieldContext_PersonalToken_version(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PersonalToken", field.Name)
 }
@@ -26138,6 +26164,36 @@ func (ec *executionContext) field_Mutation_setOrganizationVisibility_args(ctx co
 		return nil, err
 	}
 	args["visibility"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setPersonalTokenPermissions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "permissions",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalNString2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["permissions"] = arg1
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
 		func(ctx context.Context, v any) (*int, error) {
 			return ec.unmarshalOInt2ᚖint(ctx, v)
@@ -49301,6 +49357,50 @@ func (ec *executionContext) fieldContext_Mutation_createPersonalToken(ctx contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setPersonalTokenPermissions(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setPersonalTokenPermissions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetPersonalTokenPermissions(ctx, fc.Args["id"].(string), fc.Args["permissions"].([]string), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PersonalToken) graphql.Marshaler {
+			return ec.marshalNPersonalToken2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPersonalToken(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setPersonalTokenPermissions(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PersonalToken(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setPersonalTokenPermissions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_revokePersonalToken(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -58523,6 +58623,29 @@ func (ec *executionContext) _PersonalToken_lastUsedAt(ctx context.Context, field
 }
 func (ec *executionContext) fieldContext_PersonalToken_lastUsedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PersonalToken", field, false, false, "Time")
+}
+
+func (ec *executionContext) _PersonalToken_version(ctx context.Context, field graphql.CollectedField, obj *PersonalToken) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PersonalToken_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PersonalToken_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PersonalToken", field, false, false, "Int")
 }
 
 func (ec *executionContext) _PersonalTokenCreated_token(ctx context.Context, field graphql.CollectedField, obj *PersonalTokenCreated) (ret graphql.Marshaler) {
@@ -83610,6 +83733,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "setPersonalTokenPermissions":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setPersonalTokenPermissions(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "revokePersonalToken":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_revokePersonalToken(ctx, field)
@@ -85593,6 +85723,11 @@ func (ec *executionContext) _PersonalToken(ctx context.Context, sel ast.Selectio
 		case "lastUsedAt":
 			out.Values[i] = ec._PersonalToken_lastUsedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._PersonalToken_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:

@@ -53,7 +53,7 @@ func (q *Queries) InsertSSHKey(ctx context.Context, arg InsertSSHKeyParams) erro
 }
 
 const sSHKeys = `-- name: SSHKeys :many
-SELECT id, kind, token_hash, principal_id, hint, created_at, created_by, expires_at, last_used_at, revoked_at, name, permissions, issuer, subject, public_key FROM credentials WHERE principal_id = $1 AND kind = 'ssh_key' ORDER BY created_at DESC, id
+SELECT id, kind, token_hash, principal_id, hint, created_at, created_by, expires_at, last_used_at, revoked_at, name, permissions, issuer, subject, public_key, version FROM credentials WHERE principal_id = $1 AND kind = 'ssh_key' ORDER BY created_at DESC, id
 `
 
 // SSHKeys lists the user's SSH keys, newest first.
@@ -82,6 +82,7 @@ func (q *Queries) SSHKeys(ctx context.Context, principalID uuid.UUID) ([]Credent
 			&i.Issuer,
 			&i.Subject,
 			&i.PublicKey,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
