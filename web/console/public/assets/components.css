@@ -27,6 +27,11 @@
 @keyframes icon-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .icon-spin svg { animation: none; } }
 
+/* Status icon, Kind=Issue: an issue's status as its icon alone, before each link to it (lib/statusicons.js). It draws
+   in its tone's solid colour, whatever colour its place gives icons. Its word shows on hover. Kind=Branch is
+   icon/git-branch with the tone of the branch's status, as a Branch link draws it. */
+.status-icon svg { stroke: var(--tone-solid, var(--color-fg-muted)); }
+
 /* Button: Secondary unless a style says otherwise (Primary, Ghost, Danger); Medium unless Small. One Primary per view.
    Secondary is .btn alone, so .btn-secondary, which says so, changes nothing. */
 .btn {
@@ -670,10 +675,9 @@ a.row-title:hover { text-decoration: underline; }
 .repository-row .row-meta { color: var(--color-fg-subtle); }
 /* Issue row: status, key, title, labels, the branch working on it and its assignee. */
 .issue-row .row-title { flex: 1; }
-/* A row's branch, in the Issue row and the Commit row, and beside a blamed line: icon/git-branch, or icon/archive for an
-   archived branch, 12, then its name in Code/Small, fg/muted. */
+/* A row's branch, in the Issue row and the Commit row, and beside a blamed line: its Status icon, 12, in the colour of
+   the branch's status, then its name in Code/Small, fg/muted. */
 .row-branch { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--color-fg-muted); font: var(--text-code-small); white-space: nowrap; }
-.row-branch .icon { color: var(--color-fg-muted); }
 .row-branch .icon svg { width: var(--space-12); height: var(--space-12); }
 a.row-branch { text-decoration: none; }
 a.row-branch:hover { text-decoration: underline; }

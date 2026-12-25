@@ -16,6 +16,7 @@ import { popover } from "./menu.js";
 import { busyUntil, readStore } from "./reads.js";
 import { go } from "./router.js";
 import { base, me, orgs } from "./state.js";
+import { statusIcon } from "./statusicons.js";
 import { plainSubject, subjectLine } from "./subjectline.js";
 import { revealedRange, shownRange } from "./subwindow.js";
 
@@ -52,8 +53,9 @@ function recent(org, part) {
 
 // remember puts item, a sub item of an organization's section (the page part that opens the section: "issues",
 // "agents"), first among those its viewer opened last, as a page that shows the item does: an issue's, an agent's. An
-// item is { key, label, href, code, icon }, with avatar "agent" for an agent's, and the sidebar draws it again at once
-// when it shows the section.
+// item is { key, label, href, code, icon }, with avatar "agent" for an agent's, or with statusIcon, a status to lead
+// with as its Status icon (lib/statusicons.js), for an issue's. The sidebar draws it again at once when it shows the
+// section.
 export function remember(org, part, item) {
   const list = [item, ...recent(org, part).filter((i) => i.key !== item.key)].slice(0, subItemCount * 2);
   try {
@@ -97,11 +99,12 @@ function current(href) {
   return (location.pathname === link.pathname || location.pathname.startsWith(link.pathname + "/")) && [...link.searchParams].every(([k, v]) => params.get(k) === v);
 }
 
-// subItem is a section's row (Nav/Sub item): its leading icon or an agent's avatar, its label, its status dot, and a
-// small icon after the dot for an item with a badge (a repository's visibility, which badgeLabel names). The dot
-// pulses while what the row names is working (Pulsing). An issue's label holds its subject line, which renders.
+// subItem is a section's row (Nav/Sub item): its leading icon, Status icon or an agent's avatar, its label, its
+// status dot, and a small icon after the dot for an item with a badge (a repository's visibility, which badgeLabel
+// names). The dot pulses while what the row names is working (Pulsing). An issue's label holds its subject line,
+// which renders.
 export function subItem(i) {
-  const glyph = i.avatar === "agent" ? avatar(i.label, true) : icon(i.icon || "circle");
+  const glyph = i.avatar === "agent" ? avatar(i.label, true) : i.statusIcon ? statusIcon(i.statusIcon) : icon(i.icon || "circle");
   const label = i.subject ? subjectLine(i.label, "small") : i.label;
   return h("a", { class: "nav-sub-item", href: i.href, "data-nav": "", "aria-current": current(i.href) ? "page" : null, title: i.title || (i.subject ? plainSubject(i.label) : i.label) },
     glyph, h(i.code ? "code" : "span", { class: "nav-sub-item-label" }, label),

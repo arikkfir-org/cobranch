@@ -251,7 +251,7 @@ const runRow = (at, r) => {
     h("td", { class: "cell-mono" }, h("a", { href: at.run(r.number), "data-nav": "" }, r.job.displayName + " #" + r.number)),
     candidate ? h("td", { class: "cell-mono", title: candidateName(candidate) }, candidateBranch(at, candidate))
       : h("td", { class: "cell-mono", title: r.ref.startsWith("refs/tags/") ? "Tag " + ref : ref },
-        r.ref.startsWith("refs/heads/") ? h("span", { class: "cell-branch" }, h("a", { href: at.branchPage(ref), "data-nav": "" }, ref), copyBranchName(ref)) : ref),
+        r.ref.startsWith("refs/heads/") ? h("span", { class: "cell-branch" }, at.branchIcon({ name: ref }), h("a", { href: at.branchPage(ref), "data-nav": "" }, ref), copyBranchName(ref)) : ref),
     h("td", { class: "cell-mono" }, h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha))),
     h("td", {}, runStatus(r)),
     h("td", { class: "cell-muted", title: whenExactly(r.startedAt || r.queuedAt) }, since(r.startedAt || r.queuedAt)),
@@ -260,11 +260,12 @@ const runRow = (at, r) => {
     h("td", {}, causer(r)));
 };
 
-// candidateParts show the branch that a merge queue candidate's run tests: the queued branch's name, linking to its
-// page, then which candidate it is. The candidate's own branch is hidden, so there is no Copy branch name.
+// candidateParts show the branch that a merge queue candidate's run tests: the queued branch's live status icon and
+// name, linking to its page, then which candidate it is. The candidate's own branch is hidden, so there is no Copy
+// branch name.
 // A visitor's candidate has no queued branch, so its parts name the merge queue instead, with no link.
 export const candidateParts = (at, candidate) => [candidate.branch
-  ? h("a", { href: at.branchPage(candidate.branch), "data-nav": "" }, candidate.branch) : h("span", {}, "merge queue"),
+  ? [at.branchIcon({ name: candidate.branch }), h("a", { href: at.branchPage(candidate.branch), "data-nav": "" }, candidate.branch)] : h("span", {}, "merge queue"),
   h("span", { class: "candidate-tag" }, "· " + candidateWords(candidate))];
 // candidateBranch is the branch cell of a candidate's run in the Jobs table.
 const candidateBranch = (at, candidate) => h("span", { class: "cell-branch" }, candidateParts(at, candidate));

@@ -10,34 +10,27 @@ import { principal } from "./principal.js";
 import { visiting } from "./organization.js";
 import { go } from "./router.js";
 import { base, me } from "./state.js";
+import { branchIcon, issueIcon, issueStatuses, statusIcon } from "./statusicons.js";
 import { plainSubject, subjectLine } from "./subjectline.js";
 
-// The issue statuses as the design system draws them, in the order the side column offers them (Issue · Status menu):
-// Delivered, Canceled and Duplicate close an issue. Merged is still open: its work waits for its delivery. An issue
-// becomes a Duplicate only by duplicating another, which the menu asks for.
-export const issueStatuses = {
-  backlog: { word: "Backlog", icon: "circle-dashed", tone: "neutral" },
-  todo: { word: "Todo", icon: "circle", tone: "neutral" },
-  in_progress: { word: "In progress", icon: "loader-circle", tone: "info" },
-  in_review: { word: "In review", icon: "eye", tone: "warning" },
-  merged: { word: "Merged", icon: "git-merge", tone: "success" },
-  delivered: { word: "Delivered", icon: "circle-check", tone: "success" },
-  canceled: { word: "Canceled", icon: "circle-slash", tone: "neutral" },
-  duplicate: { word: "Duplicate", icon: "copy", tone: "neutral" },
-};
-// issueTag is an issue's status as a Tag in its tone, as the issue's page and a branch's link dialog show it.
+// issueStatuses are the issue statuses, as lib/statusicons.js draws them.
+export { issueStatuses };
+// issueTag is an issue's status as a Tag in its tone, as a branch's link dialog shows it.
 export const issueTag = (status) => h("span", { class: "tag tone-" + issueStatuses[status].tone }, issueStatuses[status].word);
+// issueStatusTag is an issue's status as a Tag in its tone that leads with the status's icon, as the issue's page shows
+// it.
+export const issueStatusTag = (status) => h("span", { class: "tag tone-" + issueStatuses[status].tone }, icon(issueStatuses[status].icon), issueStatuses[status].word);
 
 // linkVerbs are the words for what a branch does for an issue it links to, by the link's verb, in the order a branch
 // lists its issues: those it fixes, then those it is part of.
 export const linkVerbs = { fixes: "fixes", "part-of": "part of" };
 // linkOrigins say what made a branch's link to an issue: its name, its description or a person.
 export const linkOrigins = { name: "by its name", description: "by its description", hand: "by hand" };
-// branchIssueLinks are the issues a branch works on as its meta line names them, each linked to its page: those it
-// fixes, then those it is part of, such as " · fixes ACME-42, ACME-43 · part of ACME-30".
+// branchIssueLinks are the issues a branch works on as its meta line names them, each linked to its page after its
+// live status icon: those it fixes, then those it is part of, such as " · fixes ACME-42, ACME-43 · part of ACME-30".
 export const branchIssueLinks = (org, issues) => Object.keys(linkVerbs).map((verb) => {
   const linked = issues.filter((i) => i.verb === verb);
-  return linked.length ? [" · " + linkVerbs[verb] + " ", linked.flatMap((i, n) => [n ? ", " : null,
+  return linked.length ? [" · " + linkVerbs[verb] + " ", linked.flatMap((i, n) => [n ? ", " : null, issueIcon(org.slug, i), "\u00a0",
     h("a", { href: base + org.slug + "/issues/" + i.identifier, "data-nav": "", title: plainSubject(i.title) }, i.identifier)])] : null;
 });
 
@@ -125,14 +118,6 @@ function listPath(where, params, changes) {
 export const listTabLinks = (where, params) => listTabs.map(([state, label]) => h("a", { class: "tab", href: base + listPath(where, params, { state: state === "open" ? "" : state }).slice(1),
   "data-nav": "", "data-state": state, "aria-current": state === stateOf(params) ? "page" : null }, label, state === "all" ? null : h("span", { class: "tab-count", hidden: true })));
 
-// statusIcon is an issue's status as the Issues table leads its row with it: circle-dot while it is open, and its
-// status's own icon once it is closed, named in its tooltip.
-function statusIcon(status) {
-  const s = issueStatuses[status];
-  const el = closedStatuses.includes(status) ? icon(s.icon, s.word) : icon("circle-dot", s.word);
-  el.classList.add(closedStatuses.includes(status) ? "tone-" + s.tone : "tone-success");
-  return el;
-}
 // issuePath is an issue's page under the Console's root: by its identifier, though the page reads only its number.
 export const issuePath = (org, i) => "/" + org.slug + "/issues/" + i.identifier;
 // branchHref is a live branch's page.
@@ -329,17 +314,18 @@ function filterPhrase(params, { members, agents, repositories, labels }) {
 // nothing is what an empty cell shows: a dash, as Table/Cell Kind=Unassigned draws it.
 const nothing = () => h("span", { class: "cell-unassigned" }, "–");
 
-// issueRow is an issue's row in list's table: its status, key, subject line, Blocked mark and labels, its repository
-// unless the list is a repository's, its assignee, the live branch linked to it last, and when it last changed; each of
-// them that has a page links to it.
+// issueRow is an issue's row in list's table: its status's icon, key, subject line, Blocked mark and labels, its
+// repository unless the list is a repository's, its assignee, the live branch linked to it last, after its live status
+// icon, and when it last changed; each of them that has a page links to it. The list follows its issues, so the
+// issue's icon is as the list read it.
 // Copy branch name follows the branch.
 const issueRow = (list, i, agentIDs) => h("tr", {},
-  h("td", {}, h("span", { class: "cell-issue" }, statusIcon(i.status), h("code", {}, i.identifier),
+  h("td", {}, h("span", { class: "cell-issue" }, statusIcon(issueStatuses[i.status]), h("code", {}, i.identifier),
     h("a", { href: base + issuePath(list.org, i).slice(1), "data-nav": "" }, subjectLine(i.title)), i.blocked ? blockedMark() : null, i.labels.map(labelTag))),
   list.repository ? null : i.repository ? h("td", { class: "cell-mono col-repository" }, h("a", { href: base + list.org.slug + "/" + i.repository.slug, "data-nav": "" }, i.repository.slug))
     : h("td", { class: "col-repository" }, nothing()),
   h("td", {}, i.assignee ? person(i.assignee, agentIDs, list.org) : h("span", { class: "cell-unassigned" }, "Unassigned")),
-  i.branch ? h("td", { class: "cell-mono col-branch" }, h("span", { class: "cell-branch" },
+  i.branch ? h("td", { class: "cell-mono col-branch" }, h("span", { class: "cell-branch" }, branchIcon(list.org.slug, i.branch.repository.slug, i.branch),
     h("a", { href: branchHref(list.org, i.branch.repository.slug, i.branch.name), "data-nav": "" }, i.branch.name), copyBranchName(i.branch.name)))
     : h("td", { class: "col-branch" }, nothing()),
   h("td", { class: "cell-muted col-updated", title: whenExactly(i.updatedAt) }, since(i.updatedAt)));

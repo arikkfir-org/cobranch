@@ -134,7 +134,8 @@ function factsCard(org, t) {
   const rows = [fact("Agent", principal(t.agent, { agent: true, org })), fact("Kind", kindOf(t))];
   const run = runOf(org, t);
   if (run) rows.push(fact("Run", h("a", { href: run, "data-nav": "" }, (t.assignedBy ? t.assignedBy.displayName + " " : "") + "#" + t.run), true));
-  else if (links && t.branch) rows.push(fact("Branch", [h("a", { href: links.branchPage(t.branch), "data-nav": "", title: t.repositorySlug + " " + t.branch }, t.branch), copyBranchName(t.branch)], true));
+  else if (links && t.branch) rows.push(fact("Branch", [links.branchIcon({ name: t.branch }), h("a", { href: links.branchPage(t.branch), "data-nav": "", title: t.repositorySlug + " " + t.branch }, t.branch),
+    copyBranchName(t.branch)], true));
   else if (links) rows.push(fact("Repository", h("a", { href: base + org.slug + "/" + t.repositorySlug, "data-nav": "" }, t.repositorySlug), true));
   rows.push(fact("Assigned by", t.assignedBy ? assigner(t) : "Someone since gone"));
   rows.push(t.startedAt ? fact("Started", moment(t.startedAt)) : fact("Queued", moment(t.createdAt)));

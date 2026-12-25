@@ -548,6 +548,47 @@ sequenceDiagram
 - **The viewer's own change shows at once.** If the save is refused because someone changed the issue first, the row goes back and shows the newer values.
 - **The server answers a view.** It filters, groups and sorts. The Console holds only what it shows, so a view of ten thousand issues opens as fast as one of ten.
 
+## Status icons
+
+```mermaid
+flowchart LR
+  link["A link to an issue<br/>or to a branch"] --> icon["Its status icon<br/>comes before it"]
+  icon --> issue["An issue's: the icon of its status,<br/>in the colour of its tone"]
+  icon --> branch["A branch's: its branch icon,<br/>in the colour of its status"]
+  issue --> lists["The page follows one list<br/>for an organization's issues,<br/>one for a repository's branches"]
+  branch --> lists
+  lists -->|"a status changes"| redraw["That icon draws again<br/>in place, without a reload"]
+```
+
+- **Every link to an issue or a branch starts with its status icon.** The icon shows the status as it is now. Its word shows on hover. Built in [ENG-672](https://linear.app/arikkfir/issue/ENG-672).
+- **An issue's icon is the icon of its status,** in the solid colour of the status's tone. Each of the eight statuses has its own icon ([Statuses](#statuses)).
+- **A branch's icon is its branch icon in the colour of its status.** A branch cited in a text shows the same icon ([branch numbers](./branch-numbers.mdx#the-status-of-a-cited-branch)). Merged and archived are violet. Ready is green, Blocked is red, and Processing and In queue are blue. An empty branch and `main` are grey.
+- **The icons show in every place that links an issue or a branch.** These are the sidebar's issue rows and the Issues table. They are an issue's page header, where the status Tag leads with the icon, and its Relations card. They are a branch's meta line, the issues it fixes or is part of. And they are the branch of a commit, a run, a delivery, an environment, a task and a publication finding.
+- **A row that already shows the status in words keeps the plain branch icon.** These are the branch rows of a repository's overview and of Needs your attention, and an issue's Fixed by card. Their Branch status badge says the status. The merge queue's rows, buttons, tabs and the Link to an issue dialog keep it too.
+- **Written text shows the status of the branches it cites,** such as `#412`, and nothing more. An issue's key in a text, such as ACME-42, isn't a link yet, so it shows no icon.
+- **The icons stay current.** A page follows one list for each organization whose issues it links. It reads them by their numbers, a hundred to a list, with a condition on identifiers ([Filters](#filters-grouping-and-sorting)). It follows one list of live branches for each repository whose branches it links. A change draws again only the icons whose status changed.
+- **Before the first read,** an issue's icon keeps its room blank, so the link doesn't move. A branch's icon is grey. A page that read the status already, such as the Issues table, draws it at once.
+- **A branch that leaves its repository's list was archived,** so its icon turns violet and its word says Archived. A branch the list didn't hold at its last read, such as one pushed since, makes the page read the list again at once. An issue that is gone, or that the viewer can no longer read, loses its icon.
+- **A list the viewer may not read is not asked for again,** and its icons stay as they are. A list that answers without an ETag is read once, since a read can't wait for it to change. An icon drawn later reads it again.
+- **An icon changes in place.** A page may draw an icon, then put it on the page once its other reads are done. The icon is the same element all along, so it shows the latest status when it lands. An icon that leaves the page, or doesn't land within a minute, is no longer followed.
+- **In Figma:** the [Status icon](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=763-2505) component, Kind=Issue and Kind=Branch, and the screens Issues · Status icons, Issue · Status icons and Branch · Status icons, each with its Dark, in the [design system](./design-system.mdx#screens).
+
+#### Status icons beside Figma
+
+**The Issues list: the Console on the left, Figma on the right, light above dark**
+
+[![The Issues list, each issue and each branch led by its status icon: the Console beside the Figma screen, light and dark](./issue-management/status-icons-issues.webp)](./issue-management/status-icons-issues.webp)
+
+**An issue's page**
+
+[![An issue's page, its status Tag led by its icon, and the sidebar's issues each led by theirs: the Console beside the Figma screen, light and dark](./issue-management/status-icons-issue.webp)](./issue-management/status-icons-issue.webp)
+
+**A branch's page**
+
+[![A branch's page, whose meta line leads the issue it fixes with its status icon: the Console beside the Figma screen, light and dark](./issue-management/status-icons-branch.webp)](./issue-management/status-icons-branch.webp)
+
+The sidebars, the issues and the branches differ because the local installation has other data.
+
 ## Who may do what
 
 The three permissions stay. They cover the new parts.

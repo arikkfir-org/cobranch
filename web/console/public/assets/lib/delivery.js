@@ -134,8 +134,8 @@ export function metaLine(at, d, e) {
     // A delivery that ended before it started waited all along; one that waits says so by when it was queued.
     if (d.endedAt) parts.push(deliveryWaitedThenRan(d));
   } else parts.push(h("span", { title: whenExactly(d.startedAt) }, "started " + fromNow(d.startedAt)), deliveryWaitedThenRan(d));
-  const ref = d.tag ? [icon("tag"), tagLink(at, d.tag)] : candidate ? [icon("git-branch"), candidateParts(at, candidate)]
-    : d.branch ? [icon("git-branch"), h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch)] : null;
+  const ref = d.tag ? [icon("tag"), tagLink(at, d.tag)] : candidate ? [candidate.branch ? null : icon("git-branch"), candidateParts(at, candidate)]
+    : d.branch ? [at.branchIcon({ name: d.branch }), h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch)] : null;
   return h("p", { class: "run-meta" }, ref, d.sha ? sha(at, d.sha) : null,
     h("span", { class: "run-meta-text" }, parts.filter(Boolean).map((p) => ["· ", p, " "])));
 }
