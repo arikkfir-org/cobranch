@@ -196,6 +196,10 @@ const issueCard = (key, subject, state = "") => h("article", { class: "issue-car
 h("div", { class: "issue-card-properties" }, h("span", {}, icon("signal-high"), "High"), h("span", { title: "Estimate" }, icon("ruler"), "M"), h("span", {}, icon("folder-git-2"), h("code", {}, "cobranch"))),
 h("div", { class: "issue-card-labels" }, h("span", { class: "tag tone-warning" }, "security"), h("span", { class: "tag tone-info" }, "api")),
 h("div", { class: "issue-card-branch" }, icon("git-branch"), h("a", { href: "#" }, "feature/push-worker"), h("span", {}, "Reviewed")));
+// epicLine leads an epic's key with the icon that tells it from an issue.
+const epicLine = (key) => { const el = icon("boxes", "Epic"); el.className += " epic-icon"; return [el, keyLink(key)]; };
+// progress is how far an epic is, as a cell and a card show it: a Meter, percent of it full, then the words for it.
+const progress = (percent, words) => [h("span", { class: "meter-share meter-success" }, h("span", { class: "meter-bar", style: "width: " + percent + "%" })), h("span", {}, words)];
 // groupRow is a Table/Group row specimen: a group of a tree table at level 1 or 2, open or closed.
 const groupRow = (level, open, label, count) => h("tr", { class: "table-group-row" + (level === 2 ? " table-group-row-level-2" : "") }, h("td", { colspan: "3" },
   h("button", { class: "table-group-toggle", type: "button", "aria-expanded": String(open) }, icon(open ? "chevron-down" : "chevron-right"),
@@ -287,9 +291,9 @@ function patterns() {
       ["Section header", ".section-header .section-header-title .section-header-description"], ["Filters", ".filters .filters-count"], ["Card/Row", ".card-row .card-row-wrapped .card-row-text .card-row-title .card-row-meta .card-row-actions .card-row-label"],
       ["Card/Footer", ".card-footer"], ["Card Tone", ".card-success .card-danger"], ["Meter", ".meter .meter-share .meter-bar .meter-warning .meter-danger .meter-success"], ["Resize handle", ".resize-handle .resize-handle-grip"],
       ["Table/Cell Number, Actions, Two lines", ".cell-number .cell-actions .cell-two-lines"], ["Table/Cell Issue, Person, Unassigned, Branch", ".cell-issue .issue-key-link .cell-issue-subject .cell-person .cell-unassigned .cell-branch"],
-      ["Table/Cell Menu, Tags", ".cell-menu .cell-tags"], ["Table/Group header", ".table-group-header .table-group-label .table-group-count"],
+      ["Table/Cell Menu, Tags, Progress", ".cell-menu .cell-tags .cell-progress"], ["an epic's icon", ".epic-icon"], ["Table/Group header", ".table-group-header .table-group-label .table-group-count"],
       ["Table/Group row", ".table-group-row .table-group-row-level-2 .table-group-toggle"], ["a column's resize edge", ".table-resize"],
-      ["Board/Cell", ".board-cell .board-cell-over"], ["Issue card", ".issue-card .issue-card-head .issue-card-title .issue-card-properties .issue-card-labels .issue-card-branch .issue-card-selected .issue-card-dragging"],
+      ["Board/Cell", ".board-cell .board-cell-over"], ["Issue card", ".issue-card .issue-card-head .issue-card-title .issue-card-epic .issue-card-progress .issue-card-properties .issue-card-labels .issue-card-branch .issue-card-selected .issue-card-dragging"],
       ["Table/Row Muted, Selected", ".row-muted .row-selected"], ["Copy field", ".copy-field"], ["Fact row", ".facts .fact-row .fact-label .fact-value .fact-mixed .fact-row-person .fact-person .fact-person-name .fact-person-email .fact-row-code .fact-row-who"], ["Activity/Event", ".event-row"],
       ["Swatch", ".swatches .swatch .is-chosen"], ["Pattern/Agent row", ".agent-row"], ["Pattern/Reviewer row", ".reviewer-row .principal .reviewer-row-detail"], ["Activity/Item", ".activity-list .activity-item"],
       ["Run/Step row", ".step-row .step-row-name .step-row-time .step-row-quiet"], ["Log/Line", ".log .log-line .log-time .log-text .log-note"],
@@ -368,6 +372,9 @@ function patterns() {
         h("td", {}, h("span", { class: "cell-person" }, h("span", { class: "avatar" }, icon("user")), "Noa Levi")), h("td", { class: "cell-mono" }, h("span", { class: "cell-branch" }, h("a", { href: "#" }, "feature/push-worker"), ghost("copy", "Copy branch name feature/push-worker")))),
         h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, toned(icon("circle-slash", "Canceled"), "neutral"), keyLink("KF-51"), h("span", { class: "cell-issue-subject" }, "Public repositories"))),
           h("td", {}, h("span", { class: "cell-unassigned" }, "Unassigned")), h("td", {}, h("span", { class: "cell-unassigned" }, "–"))))),
+    h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Issue"), h("th", { style: "min-width: 160px" }, "Progress"))),
+      h("tbody", {}, h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, epicLine("KF-70"), h("span", { class: "cell-issue-subject" }, "Sign in with a passkey"))),
+        h("td", {}, h("span", { class: "cell-progress" }, progress(40, "2 of 5")))))),
     h("div", { class: "table-group-header" }, statusIcon(issueStatuses.in_progress), h("span", { class: "table-group-label" }, "In progress"), h("span", { class: "table-group-count" }, "2")),
     h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", { draggable: "true" }, "Issue", h("span", { class: "table-resize", "aria-hidden": "true" })), h("th", {}, "Status"), h("th", {}, "Labels"))),
       h("tbody", {}, groupRow(1, true, "Todo", 1), groupRow(2, true, "Noa Levi", 1),
@@ -376,6 +383,10 @@ function patterns() {
           h("td", {}, h("span", { class: "cell-tags" }, h("span", { class: "tag tone-info" }, "cli"), h("span", { class: "tag tone-neutral" }, "docs")))),
         groupRow(1, false, "Backlog", 2))),
     h("div", { class: "specimens-row" }, h("div", { class: "board-cell" }, issueCard("KF-61", "Rotate API keys without a sign-out", " issue-card-selected"), issueCard("KF-42", "Show pushes before the client returns")),
+      h("div", { class: "board-cell" }, h("article", { class: "issue-card" }, h("div", { class: "issue-card-head" }, epicLine("KF-70"), h("span", { class: "avatar" }, icon("user"))), h("span", { class: "issue-card-title" }, "Sign in with a passkey"),
+        h("div", { class: "issue-card-progress" }, progress(40, "2 of 5"))),
+      h("article", { class: "issue-card" }, h("div", { class: "issue-card-head" }, keyLink("KF-71")), h("span", { class: "issue-card-title" }, "Keep a passkey for each person"),
+        h("div", { class: "issue-card-epic" }, icon("boxes"), subjectLine("Sign in with a passkey")))),
       h("div", { class: "board-cell board-cell-over" }, issueCard("KF-66", "Rotate a webhook's secret without losing an event", " issue-card-dragging"))),
     h("section", { class: "card" }, h("div", { class: "facts" },
       h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, "Status"), h("div", { class: "fact-value" }, h("button", { class: "btn btn-ghost btn-sm", type: "button" }, statusIcon(issueStatuses.in_progress), "In progress", icon("chevron-down")))),

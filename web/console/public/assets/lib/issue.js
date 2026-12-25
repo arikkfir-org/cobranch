@@ -12,8 +12,8 @@ import { h } from "./dom.js";
 import { ago, capitalized, since, when, whenExactly } from "./format.js";
 import { banner, field, input, selectBox, textarea } from "./forms.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
-import { blockedByMark, branchHref, causeWords, exampleOf, issueKeyLink, issuePath, issueStatuses, issueStatusTag, item, labelTag, linkEventWords, linkOrigins, linkVerbs,
-  nobodyAvatar, otherNumber, propertyIcon, statusItems } from "./issues.js";
+import { blockedByMark, branchHref, causeWords, epicIcon, epicItems, epicMark, exampleOf, issueKeyLink, issuePath, issueStatuses, issueStatusTag, item, labelTag, linkEventWords,
+  linkOrigins, linkVerbs, nobodyAvatar, otherNumber, propertyIcon, statusItems } from "./issues.js";
 import { issueEstimates, issuePriorities } from "./issueviews.js";
 import { readTagged } from "./live.js";
 import { renderedFrame, writtenFrame } from "./markdown.js";
@@ -53,8 +53,9 @@ const taskAtWork = { queued: { word: "Queued", tone: "neutral" }, running: { wor
 // createdLabel is when an issue was opened, as its properties say it: how long ago on its first day, its date after.
 const createdLabel = (at) => Date.now() - new Date(at).getTime() < 24 * 60 * 60 * 1000 ? capitalized(since(at)) : when(at);
 
-// propertyValue is an issue's value of property (status, priority, estimate or assignee) after its icon.
+// propertyValue is an issue's value of property (status, priority, estimate, assignee or epic) after its icon.
 export function propertyValue(property, issue) {
+  if (property === "epic") return [propertyIcon("epic"), issue.epic ? subjectLine(issue.epic.title) : "No epic"];
   if (property === "assignee") return issue.assignee ? [principalAvatar(issue.assignee, 16), issue.assignee.displayName] : [nobodyAvatar(16), "Nobody yet"];
   return [propertyIcon(property, issue[property]), propertyChoices[property][issue[property]].word];
 }
@@ -90,19 +91,19 @@ export const assigneeItems = ({ members, agents }, assigneeID, choose) => [
 export const labelChoices = (labels, marks) => labels.map((l) => ({ id: l.id, name: l.name, title: l.description, lead: labelTag(l), ...marks(l) }));
 
 // issueFacts are an issue's properties as Fact rows: its status, priority, estimate, assignee, the task its agent
-// works on it in, labels, repository, and when and by whom it was created and closed. Its status, priority, estimate,
-// assignee and repository lead with their icon, and so does an empty one, which keeps the values in line. For a viewer
-// with issues.write each of the first is a Small Ghost button that opens a Menu of its choices, each with its icon,
-// checked as the issue stands, and saves a pick at once, showing it saving (showSaving); its labels open a check menu
-// (checkButton), which saves them all once it closes. The Status menu's Duplicate asks first which issue it duplicates
-// (duplicateDialog). page is the issue's issueContext.
+// works on it in, labels, the epic it is in unless it is one itself, repository, and when and by whom it was created
+// and closed. Its status, priority, estimate, assignee, epic and repository lead with their icon, and so does an empty
+// one, which keeps the values in line. For a viewer with issues.write each of the first is a Small Ghost button that
+// opens a Menu of its choices, each with its icon, checked as the issue stands, and saves a pick at once, showing it
+// saving (showSaving); its labels open a check menu (checkButton), which saves them all once it closes. The Status
+// menu's Duplicate asks first which issue it duplicates (duplicateDialog). page is the issue's issueContext.
 export function issueFacts(page) {
   const { org, issue, can, choices, save } = page;
   const write = can("issues.write");
   // menu is a fact as a menu, or its value alone for a reader.
   const menu = (label, value, build) => (write ? factMenu(label, value, build, save) : factRow(label, value));
   const listMenu = (label, property) => menu(label, propertyValue(property, issue), (choose) => choiceItems(property, propertyChoices[property], issue[property], choose));
-  const { members, agents, repositories, labels } = choices;
+  const { members, agents, repositories, labels, epics } = choices;
   const labelIDs = issue.labels.map((l) => l.id);
   const offered = agents.filter((a) => (can("agents.assign") && worksIn(a, issue.repository?.id)) || a.id === issue.assignee?.id);
   return [
@@ -117,6 +118,7 @@ export function issueFacts(page) {
       empty: "None", "aria-label": "Labels: change them" }))
       : menu("Labels", issue.labels.length ? issue.labels.map((l) => l.name).join(", ") : "None", () =>
         [h("a", { class: "menu-item", href: base + org.slug + "/issues/labels", "data-nav": "", role: "menuitem" }, h("span", {}, "No labels yet: make one"))]),
+    issue.kind === "epic" ? null : menu("Epic", propertyValue("epic", issue), (choose) => epicItems(epics, issue.epic?.number ?? null, choose)),
     menu("Repository", [propertyIcon("repository", repositories.find((r) => r.id === issue.repository?.id)), issue.repository ? issue.repository.slug : "No repository"], (choose) => [
       item("No repository", !issue.repository, () => choose([propertyIcon("repository"), "No repository"], { repositoryID: null }), propertyIcon("repository")),
       repositories.map((r) => item(r.slug, r.id === issue.repository?.id, () => choose([propertyIcon("repository", r), r.slug], { repositoryID: r.id }), propertyIcon("repository", r)))]),
@@ -185,21 +187,23 @@ function mdxDescription(org, issue) {
   return el;
 }
 
-// issueKeyLine is an issue's key line: its key, its status and its Blocked by mark, then, for a viewer with issues.write,
-// Edit, which edits its subject line and description, an icon alone when compact, and, for a member, More: its branch
-// name and its link to copy, and Delete for issues.manage.
+// issueKeyLine is an issue's key line: its key, after an epic's icon, its status, its Blocked by mark and the epic it
+// is in, then, for a viewer with issues.write, Edit, which edits its subject line and description, an icon alone when
+// compact, and, for a member, More: its branch name and its link to copy, and Delete for issues.manage.
 function issueKeyLine({ org, issue, can, save, fail, path, tag, onDelete }, compact = false) {
   const name = branchName(issue);
+  const epic = issue.kind === "epic";
   const copy = (word, glyph, text) => h("button", { class: "menu-item", type: "button", role: "menuitem", title: text,
     onclick: () => { closeMenu(); navigator.clipboard.writeText(text).catch(fail); } }, icon(glyph), h("span", {}, word));
   const more = visiting(org) ? null : h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-haspopup": "menu", "aria-label": "More", title: "More" }, icon("ellipsis"));
-  more?.addEventListener("click", () => popover(more, "end", (close) => [copy("Copy branch name", "git-branch", name),
+  more?.addEventListener("click", () => popover(more, "end", (close) => [epic ? null : copy("Copy branch name", "git-branch", name),
     copy("Copy link", "link", location.origin + base + issuePath(org, issue).slice(1)),
     can("issues.manage") ? [h("hr", { class: "menu-divider" }), h("button", { class: "menu-item menu-item-danger", type: "button", role: "menuitem", onclick: () => {
       close();
-      ask("Delete " + issue.identifier + "?", "It goes with its activity and comments. An issue that won't be done is Canceled instead.", "Delete",
+      ask("Delete " + issue.identifier + "?", epic ? "It goes with its activity and comments. Its issues stay, in no epic. An epic that won't be done is Canceled instead."
+        : "It goes with its activity and comments. An issue that won't be done is Canceled instead.", "Delete",
         () => api("DELETE", path, undefined, { "If-Match": tag }).then(() => onDelete()));
-    } }, icon("x"), h("span", {}, "Delete issue"))] : null], "issue-more-menu"));
+    } }, icon("x"), h("span", {}, epic ? "Delete epic" : "Delete issue"))] : null], "issue-more-menu"));
   const edit = () => {
     const title = input({ name: "title", required: true, maxlength: 200, value: issue.title });
     const description = textarea({ name: "description", rows: 10, maxlength: 65536 });
@@ -209,8 +213,8 @@ function issueKeyLine({ org, issue, can, save, fail, path, tag, onDelete }, comp
   };
   const editButton = compact ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Edit", title: "Edit", onclick: edit }, icon("pencil"))
     : h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: edit }, icon("pencil"), "Edit");
-  return [h("div", { class: "issue-marks" }, compact ? issueKeyLink(org, issue) : h("code", { class: "row-mono" }, issue.identifier),
-    issueStatusTag(issue.status), blockedByMark(issue)), can("issues.write") ? editButton : null, more];
+  return [h("div", { class: "issue-marks" }, epicIcon(issue), compact ? issueKeyLink(org, issue) : h("code", { class: "row-mono" }, issue.identifier),
+    issueStatusTag(issue.status), blockedByMark(issue), epicMark(org, issue)), can("issues.write") ? editButton : null, more];
 }
 
 // issueHeader is the top of an issue's page: its key line, then its subject line.
@@ -317,8 +321,8 @@ export function eventWords(issue, e) {
       case "estimate": return c.to === "none" ? "took off its estimate" : "estimated it " + word(issueEstimates, c.to);
       case "assignee": return c.to ? "assigned " + c.to : "unassigned " + (c.from || "it");
       case "repository": return c.to ? "made it about " + c.to : "made it about no repository";
-      case "labels": return c.to ? "labeled it " + c.to : "took off its labels";
       case "epic": return !c.to ? "took it out of epic " + c.from : c.from ? "moved it from epic " + c.from + " to " + c.to : "put it in epic " + c.to;
+      case "labels": return c.to ? "labeled it " + c.to : "took off its labels";
     }
     return "changed its " + c.field;
   }).flatMap((words, n) => (n ? [" · ", words] : [words]));
@@ -327,9 +331,9 @@ export function eventWords(issue, e) {
 
 // assignToAgent is Assign to an agent, which opens a Menu of the organization's agents and assigns the issue to the
 // one picked, which takes it as a task, showing it saving (showSaving) meanwhile. It is null for a viewer who may not
-// assign it, and where no agent works on what it is about.
+// assign it, for an epic, on which no agent works, and where no agent works on what it is about.
 export function assignToAgent({ issue, can, choices, save }) {
-  if (!can("issues.write") || !can("agents.assign") || !choices.agents.some((a) => worksIn(a, issue.repository?.id))) return null;
+  if (issue.kind === "epic" || !can("issues.write") || !can("agents.assign") || !choices.agents.some((a) => worksIn(a, issue.repository?.id))) return null;
   const button = h("button", { class: "btn", type: "button", "aria-haspopup": "menu" }, icon("sparkles"), "Assign to an agent");
   button.addEventListener("click", () => saving(button) || popover(button, "start", (close) => choices.agents.filter((a) => worksIn(a, issue.repository?.id)).map((a) =>
     item(a.name, a.id === issue.assignee?.id, () => { close(); showSaving(button, [icon("sparkles"), "Assigning to " + a.name], save({ assigneeID: a.id })); }, avatar(a.name, true)))));

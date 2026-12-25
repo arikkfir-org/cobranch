@@ -5862,7 +5862,7 @@ paths:
       operationId: listIssueViews
       x-visitor: true
       summary: >-
-        The views of the organization's issues that the viewer reads: the built-in views (all, board and mine), then
+        The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then
         the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned
         it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views
         alone.
@@ -12399,7 +12399,7 @@ components:
       name: view
       in: path
       required: true
-      description: The view's ID, or a built-in view's name (all, board or mine).
+      description: The view's ID, or a built-in view's name (all, board, mine or epics).
       schema:
         type: string
     ifMatchIssueView:
@@ -12411,7 +12411,7 @@ components:
     issueListView:
       name: view
       in: query
-      description: The view whose filter, grouping and sort the list takes, by its ID or a built-in view's name (all, board or mine).
+      description: The view whose filter, grouping and sort the list takes, by its ID or a built-in view's name (all, board, mine or epics).
       schema:
         type: string
     issueListFilter:
@@ -13581,7 +13581,7 @@ components:
             $ref: "#/components/schemas/OverviewRepository"
     OverviewIssues:
       type: object
-      description: The organization's open issues, and those opened in the period; absent for a viewer who may not read its issues.
+      description: The organization's open issues, and those opened in the period, epics left out; absent for a viewer who may not read its issues.
       required: [openCount, openedCount]
       properties:
         openCount:
@@ -15056,7 +15056,7 @@ components:
       properties:
         id:
           type: string
-          description: A saved view's ID, or a built-in view's name (all, board or mine).
+          description: A saved view's ID, or a built-in view's name (all, board, mine or epics).
         name:
           type: string
         shared:

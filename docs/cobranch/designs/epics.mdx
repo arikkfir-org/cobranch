@@ -5,7 +5,7 @@ description: An epic holds the issues of one large piece of work, says why they 
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-25" variant="success" />, but for [what an agent leading an epic needs](#an-agent-leads-an-epic), which is proposed. [Epics in the API](#slices), the first slice, is built · Part of [issue management](./issue-management.mdx) · Builds on [issues](./issues.mdx) and [branches driving the status](./issue-management.mdx#branches-drive-the-status) · [ENG-696](https://linear.app/arikkfir/issue/ENG-696)
+<Badge text="Agreed 2026-12-25" variant="success" />, but for [what an agent leading an epic needs](#an-agent-leads-an-epic), which is proposed. [Epics in the API and in the Console](#slices), the first two slices, are built · Part of [issue management](./issue-management.mdx) · Builds on [issues](./issues.mdx) and [branches driving the status](./issue-management.mdx#branches-drive-the-status) · [ENG-696](https://linear.app/arikkfir/issue/ENG-696)
 
 Some work is too large for one issue. An epic holds its issues together. It says what the work is for, lists its issues, and shows how many are done.
 
@@ -135,7 +135,7 @@ Today an agent assigns nothing. The service refuses it, whatever its role, and t
 
 ## In the Console
 
-Each screen starts in Figma. Nothing is drawn there yet.
+Each screen is drawn in Figma first, and [shown beside the Console](#each-screen) below.
 
 ```mermaid
 flowchart LR
@@ -146,10 +146,40 @@ flowchart LR
   issue["An issue's page<br/>and side panel"] -- "Epic" --> page
 ```
 
-- **Epics is a built-in view,** beside All issues, Board and My issues. It filters, groups and sorts as they do.
+- **Epics is a built-in view,** beside All issues, Board and My issues. It filters, groups and sorts as they do. It starts as a table by priority, and its address is `/<org>/issues/views/epics`. The API names it `epics`.
 - **The other lists show issues alone,** and so do the saved views people have today. A filter on the kind brings epics in.
-- **Epic is a property like the others.** It is a column, a card property, a filter and a sort. It is a grouping too, so a board can have a lane for each epic. A bulk change sets it on many issues.
-- **An epic's icon** stands where an epic is linked or listed, beside its status icon.
+- **Epic is a property like the others.** It is a column, a card property, a filter and a sort. It is a grouping too, so a board can have a lane for each epic. A bulk change sets it on many issues. Its menu offers the epics still open, and the one the issue is in.
+- **An epic's page lists its issues** by number, as they change, with their status, priority and assignee. The side panel lists them too. An issue leaves an epic from its own Epic property.
+- **An epic can't be dropped on another epic** on a board grouped by epic, since an epic is in none.
+- **An epic's icon** stands before its identifier in a list, on a card and on its page, and leads the Tag that names an issue's epic.
+
+### Each screen
+
+The Console as built beside each Figma screen, at 1440 wide, light above dark. The Console ran on demo data:
+
+[![The view Epics: a table of the epics with their progress, and Epics picked in the sidebar: the Console beside the Figma screen, light and dark](./epics/epics.webp)](./epics/epics.webp)
+
+[![The view Epics with no epic yet, which says what an epic is: the Console beside the Figma screen, light and dark](./epics/no-epics.webp)](./epics/no-epics.webp)
+
+[![An epic selected in the table, and the side panel with its properties, its issues and its activity: the Console beside the Figma screen, light and dark](./epics/side-panel.webp)](./epics/side-panel.webp)
+
+[![The form that creates an epic: the Console beside the Figma screen, light and dark](./epics/new-epic.webp)](./epics/new-epic.webp)
+
+[![An epic's page: its description, its issues with how many are delivered, its relations and its activity: the Console beside the Figma screen, light and dark](./epics/epic.webp)](./epics/epic.webp)
+
+[![The epic's Add issue menu: a new issue, or an existing one: the Console beside the Figma screen, light and dark](./epics/add-issue-menu.webp)](./epics/add-issue-menu.webp)
+
+[![The dialog that adds an existing issue to the epic: the Console beside the Figma screen, light and dark](./epics/add-existing-issue.webp)](./epics/add-existing-issue.webp)
+
+[![The page of an epic that holds no issue yet: the Console beside the Figma screen, light and dark](./epics/no-issues.webp)](./epics/no-issues.webp)
+
+[![An issue's page: the Tag that names its epic, and the Epic property's menu open: the Console beside the Figma screen, light and dark](./epics/issue-epic-menu.webp)](./epics/issue-epic-menu.webp)
+
+[![Two issues selected, and the menu that puts both in an epic: the Console beside the Figma screen, light and dark](./epics/several-epic-menu.webp)](./epics/several-epic-menu.webp)
+
+[![A view with the Epic column: the Console beside the Figma screen, light and dark](./epics/epic-column.webp)](./epics/epic-column.webp)
+
+[![A board with a swim-lane for each epic, while a card is dragged to another column: the Console beside the Figma screen, light and dark](./epics/epic-lanes.webp)](./epics/epic-lanes.webp)
 
 ## Who sees what
 
@@ -209,7 +239,7 @@ For an agent that leads an epic, the code was read and its tests run:
 | An agent may assign work today                       | False. The service refuses any agent, so this is a change                          |
 | Agents have tools to create, change or assign issues | False. They read and post comments, and nothing more of an issue                   |
 
-Not known: how well a model leads other agents, and what an epic costs. Not tested: the Console's screens, which the slice that builds them tests.
+Not known: how well a model leads other agents, and what an epic costs. The Console's screens were run on 2026-12-25 against the API and PostgreSQL 18, light and dark: an epic was created, and issues were added to one, moved between epics from a table cell and by a drag on a board, and taken out.
 
 ## Decisions
 
@@ -230,6 +260,6 @@ flowchart LR
   a["1. Epics in the API<br/>kind, epic, status, progress,<br/>filter, group and sort"] --> b["2. Epics in the Console<br/>Figma first: the Epics view,<br/>the epic's page, the Epic property"]
 ```
 
-The first is built, so agents and scripts can already use epics. The second ships on its own. The third waits for agents that drive an issue.
+The first two are built. The third waits for agents that drive an issue.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

@@ -66,7 +66,7 @@ type OrganizationOverview {
   repositories: Int64!
   "The organization's agents."
   agents: Int64!
-  "Its open issues, and those opened in the period; null for a viewer who may not read its issues."
+  "Its open issues, and those opened in the period, epics left out; null for a viewer who may not read its issues."
   issues: OverviewIssues
   "The live branches, but main, of the repositories the viewer reads that are Ready."
   readyBranches: Int64!
@@ -84,7 +84,7 @@ type OrganizationOverview {
   byRepository: [OverviewRepository!]!
 }
 
-"An organization's open issues, and those opened in a period."
+"An organization's open issues, and those opened in a period, epics left out."
 type OverviewIssues {
   openCount: Int64!
   openedCount: Int64!

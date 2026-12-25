@@ -1574,7 +1574,7 @@ type IssueTask struct {
 
 // A way to look at the organization's issues, one of the built-in views or one that someone saved.
 type IssueView struct {
-	// A saved view's ID, or a built-in view's name (all, board or mine).
+	// A saved view's ID, or a built-in view's name (all, board, mine or epics).
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	// Whether the view is the organization's. A personal view is its owner's alone. Every built-in view is shared.
@@ -2312,7 +2312,7 @@ type Organization struct {
 	Issues *IssuePage `json:"issues"`
 	// How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count.
 	IssueGroups *IssueGroups `json:"issueGroups"`
-	// The views of the organization's issues that the viewer reads: the built-in views (all, board and mine), then the shared views and the viewer's own personal ones, by name. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
+	// The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the shared views and the viewer's own personal ones, by name. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
 	IssueViews []*IssueView `json:"issueViews"`
 	// One of the views issueViews lists, by its id: null unless the viewer reads it.
 	IssueView *IssueView `json:"issueView,omitempty"`
@@ -2356,7 +2356,7 @@ type OrganizationOverview struct {
 	Repositories int64 `json:"repositories"`
 	// The organization's agents.
 	Agents int64 `json:"agents"`
-	// Its open issues, and those opened in the period; null for a viewer who may not read its issues.
+	// Its open issues, and those opened in the period, epics left out; null for a viewer who may not read its issues.
 	Issues *OverviewIssues `json:"issues,omitempty"`
 	// The live branches, but main, of the repositories the viewer reads that are Ready.
 	ReadyBranches int64 `json:"readyBranches"`
@@ -2431,7 +2431,7 @@ type OverviewFigures struct {
 	Jobs       int64  `json:"jobs"`
 }
 
-// An organization's open issues, and those opened in a period.
+// An organization's open issues, and those opened in a period, epics left out.
 type OverviewIssues struct {
 	OpenCount   int64 `json:"openCount"`
 	OpenedCount int64 `json:"openedCount"`

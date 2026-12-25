@@ -15918,7 +15918,7 @@ extend type Organization {
   issues(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], sort: [IssueSortKey!], group: [String!], repositoryID: ID, first: Int! = 50, after: String): IssuePage! @visitor
   "How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count."
   issueGroups(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], repositoryID: ID): IssueGroups! @visitor
-  "The views of the organization's issues that the viewer reads: the built-in views (all, board and mine), then the shared views and the viewer's own personal ones, by name. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone."
+  "The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the shared views and the viewer's own personal ones, by name. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone."
   issueViews: [IssueView!]! @visitor
   "One of the views issueViews lists, by its id: null unless the viewer reads it."
   issueView(id: String!): IssueView @visitor
@@ -16085,7 +16085,7 @@ enum IssueViewProperty {
 
 "A way to look at the organization's issues, one of the built-in views or one that someone saved."
 type IssueView {
-  "A saved view's ID, or a built-in view's name (all, board or mine)."
+  "A saved view's ID, or a built-in view's name (all, board, mine or epics)."
   id: String!
   name: String!
   "Whether the view is the organization's. A personal view is its owner's alone. Every built-in view is shared."
@@ -18478,7 +18478,7 @@ type OrganizationOverview {
   repositories: Int64!
   "The organization's agents."
   agents: Int64!
-  "Its open issues, and those opened in the period; null for a viewer who may not read its issues."
+  "Its open issues, and those opened in the period, epics left out; null for a viewer who may not read its issues."
   issues: OverviewIssues
   "The live branches, but main, of the repositories the viewer reads that are Ready."
   readyBranches: Int64!
@@ -18496,7 +18496,7 @@ type OrganizationOverview {
   byRepository: [OverviewRepository!]!
 }
 
-"An organization's open issues, and those opened in a period."
+"An organization's open issues, and those opened in a period, epics left out."
 type OverviewIssues {
   openCount: Int64!
   openedCount: Int64!

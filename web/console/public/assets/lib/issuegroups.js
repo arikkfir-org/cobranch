@@ -24,10 +24,11 @@ const firstLeafCount = 4;
 
 // createGroups makes a layout's object of its options and of what it does (above). scroller is the element its groups
 // scroll in, null for the page. selection holds the numbers of the issues selected, as text, and the one a range
-// starts at (anchor); onSelect hears that the viewer changed it. selectedClass is the class of a selected issue's
+// starts at (anchor); onSelect hears that the viewer changed it. followKind is the kind of what the page follows that
+// the groups are (lib/state.js follows). selectedClass is the class of a selected issue's
 // element.
-export function createGroups({ scroller = null, selection = { numbers: new Set(), anchor: null }, onSelect = () => null, ...options }) {
-  const t = { ...options, selection, onSelect, leaves: new Map(), closed: new Set(), stop: null, shown: null, q: "", answer: null, busyCount: 0, targets: new WeakMap() };
+export function createGroups({ scroller = null, selection = { numbers: new Set(), anchor: null }, onSelect = () => null, followKind = "lists", ...options }) {
+  const t = { ...options, selection, onSelect, followKind, leaves: new Map(), closed: new Set(), stop: null, shown: null, q: "", answer: null, busyCount: 0, targets: new WeakMap() };
   // The observer watches each group's box, to read and follow the group while it is in sight, and its last issue, to
   // read its next page.
   t.observer = new IntersectionObserver((entries) => entries.forEach((e) => {
@@ -51,7 +52,7 @@ export async function showGroups(t, shown, q) {
   t.stop?.abort();
   const stop = new AbortController();
   t.stop = stop;
-  follows(stop);
+  follows(stop, t.followKind);
   t.shown = shown;
   t.q = q;
   t.leaves = new Map();

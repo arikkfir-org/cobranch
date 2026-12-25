@@ -13,10 +13,10 @@ import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
-import { assigneeItems, choiceItems, labelChoices } from "./issue.js";
+import { assigneeItems, choiceItems, labelChoices, propertyValue } from "./issue.js";
 import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, placeLeaves, selectIssue, selectNone, showGroups,
   shownNumbers, stopGroups } from "./issuegroups.js";
-import { blockedByMark, branchHref, issueKeyLink, issuePath, labelTag, propertyIcon, statusItems } from "./issues.js";
+import { blockedByMark, branchHref, epicIcon, epicItems, issueKeyLink, issuePath, labelTag, progressMeter, progressWords, propertyIcon, statusItems } from "./issues.js";
 import { columnsOf, columnWidths, groupWord, issueEstimates, issuePriorities, movedProperty, movedSelection, propertyWords, shownGroups } from "./issueviews.js";
 import { checkMenu, popover, saving, showSaving } from "./menu.js";
 import { principal } from "./principal.js";
@@ -172,13 +172,14 @@ function resize(t, p, th, edge, e) {
 }
 
 // groupLeading is what leads a group's name: its status's or priority's icon, a person's or an agent's avatar, or
-// the icon of a label or a repository; an estimate's group has none.
+// the icon of a label, an epic or a repository; an estimate's group has none.
 export function groupLeading(property, g) {
   switch (property) {
     case "status": return issueStatuses[g.value] ? statusIcon(issueStatuses[g.value]) : null;
     case "priority": return propertyIcon("priority", g.value);
     case "assignee": case "creator": return g.principal ? principalAvatar(g.principal) : avatar("Nobody", false);
     case "labels": return icon("tag");
+    case "epic": return propertyIcon("epic");
     case "repository": return icon("folder-git-2");
   }
   return null;
@@ -211,12 +212,15 @@ const save = (t, i, patch) => changeIssue(t, i, patch).catch((err) => t.fail(err
 // issueRow is an issue's row: the Issue cell, whose identifier opens the issue, then a cell for each column of the
 // definition.
 export function issueRow(t, i) {
+  return h("tr", { class: "issues-row", "data-number": String(i.number), tabindex: "-1" }, issueCell(t, i), shownColumns(t).map((p) => cellOf(t, i, p)));
+}
+// issueCell is an issue's Issue cell: its status's icon where no column shows it, an epic's icon, its identifier, its
+// subject line and its Blocked by mark, those the definition shows.
+export function issueCell(t, i) {
   const shown = t.shown.properties;
-  return h("tr", { class: "issues-row", "data-number": String(i.number), tabindex: "-1" },
-    h("td", {}, h("span", { class: "cell-issue" }, shown.includes("status") ? null : statusIcon(issueStatuses[i.status]),
-      shown.includes("identifier") ? issueKeyLink(t.org, i) : null,
-      h("span", { class: "cell-issue-subject" }, subjectLine(i.title)), shown.includes("blocked_by") ? blockedByMark(i) : null)),
-    shownColumns(t).map((p) => cellOf(t, i, p)));
+  return h("td", {}, h("span", { class: "cell-issue" }, shown.includes("status") ? null : statusIcon(issueStatuses[i.status]), epicIcon(i),
+    shown.includes("identifier") ? issueKeyLink(t.org, i) : null,
+    h("span", { class: "cell-issue-subject" }, subjectLine(i.title)), shown.includes("blocked_by") ? blockedByMark(i) : null));
 }
 
 // nothing is what an empty cell shows: a dash, as Table/Cell Kind=Unassigned draws it.
@@ -236,6 +240,9 @@ export function cellOf(t, i, p) {
     case "assignee": return menuCell(t, i, "Assignee", i.assignee ? [principalAvatar(i.assignee), i.assignee.displayName] : h("span", { class: "cell-unassigned" }, "Unassigned"),
       (choose) => assigneeItems({ members: t.choices.members, agents: agentsFor(t, i) }, i.assignee?.id ?? null, (value, patch) => choose(patch.assigneeID ? value : "Unassigned", patch)));
     case "labels": return labelsCell(t, i);
+    case "epic": return i.kind === "epic" ? h("td", {}, nothing()) : menuCell(t, i, "Epic", i.epic ? propertyValue("epic", i) : nothing(),
+      (choose) => epicItems(t.choices.epics, i.epic?.number ?? null, choose));
+    case "progress": return h("td", {}, i.progress ? h("span", { class: "cell-progress" }, progressMeter(i.progress), progressWords(i.progress)) : nothing());
     case "creator": return h("td", {}, i.createdBy ? principal(i.createdBy, { org: t.org }) : h("span", { class: "cell-unassigned" }, "Someone since gone"));
     case "repository": return i.repository ? h("td", { class: "cell-mono" }, h("a", { href: base + t.org.slug + "/" + i.repository.slug, "data-nav": "" }, i.repository.slug))
       : h("td", {}, nothing());

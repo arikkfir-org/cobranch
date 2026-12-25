@@ -14,7 +14,7 @@ import { since, whenExactly } from "./format.js";
 import { icon, principalAvatar } from "./icons.js";
 import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, placeLeaves, putChildren, selectIssue, selectNone,
   showGroups, stopGroups } from "./issuegroups.js";
-import { blockedByMark, branchHref, duplicateDialog, issueKeyLink, issuePath, labelTag, propertyIcon } from "./issues.js";
+import { blockedByMark, branchHref, duplicateDialog, epicIcon, issueKeyLink, issuePath, labelTag, progressMeter, progressWords, propertyIcon } from "./issues.js";
 import { groupLeading } from "./issuetable.js";
 import { boardOf, groupWord, issueEstimates, issuePriorities, movedCounts, movedIssue, movedPlace, propertyWords } from "./issueviews.js";
 import { go } from "./router.js";
@@ -84,11 +84,12 @@ async function sync(t, first = false) {
 const groupHeader = (property, g) => h("div", { class: "table-group-header" }, groupLeading(property, g),
   h("span", { class: "table-group-label" }, groupWord(property, g)), h("span", { class: "table-group-count" }, String(g.count)));
 
-// issueCard is an issue's Issue card: its identifier, which opens it, its Blocked by mark and whom it is assigned to, its subject line, then
-// its other properties, its labels and its branches. While saving, a spinner leads the assignee, and the card stays.
+// issueCard is an issue's Issue card: an epic's icon, its identifier, which opens it, its Blocked by mark and whom it
+// is assigned to, its subject line, then its epic, or an epic's progress, its other properties, its labels and its
+// branches. While saving, a spinner leads the assignee, and the card stays.
 export function issueCard(t, i, saving = false) {
   const shows = (p) => t.shown.properties.includes(p) && !(t.repository && p === "repository");
-  const head = [shows("identifier") ? issueKeyLink(t.org, i) : null, shows("blocked_by") ? blockedByMark(i) : null,
+  const head = [epicIcon(i), shows("identifier") ? issueKeyLink(t.org, i) : null, shows("blocked_by") ? blockedByMark(i) : null,
     saving ? icon("loader-circle", "Saving") : null, shows("assignee") && i.assignee ? principalAvatar(i.assignee) : null].filter(Boolean);
   const properties = t.shown.properties.filter(shows).map((p) => cardProperty(t, i, p)).filter(Boolean);
   const branches = shows("branches") ? i.branches : [];
@@ -96,6 +97,8 @@ export function issueCard(t, i, saving = false) {
     "aria-busy": saving ? "true" : null },
   head.length ? h("div", { class: "issue-card-head" }, head) : null,
   h("span", { class: "issue-card-title" }, subjectLine(i.title)),
+  shows("epic") && i.epic ? h("div", { class: "issue-card-epic" }, propertyIcon("epic"), subjectLine(i.epic.title)) : null,
+  shows("progress") && i.progress ? h("div", { class: "issue-card-progress" }, progressMeter(i.progress), progressWords(i.progress)) : null,
   properties.length ? h("div", { class: "issue-card-properties" }, properties) : null,
   shows("labels") && i.labels.length ? h("div", { class: "issue-card-labels" }, i.labels.map(labelTag)) : null,
   branches.slice(0, shownBranchCount).map((b) => cardBranch(t, b)),

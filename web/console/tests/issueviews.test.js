@@ -14,7 +14,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 globalThis.setInterval = () => 0;
-const { boardOf, changedParts, changesOf, conditionOf, conditionWords, defaultProperties, editedCondition, filterParams, groupsPath, groupWords, issueNumber, laidOut, leafPath, movedCounts, movedIssue, movedPlace, movedProperty,
+const { boardOf, changedParts, changesOf, conditionOf, conditionWords, listedKind, defaultProperties, editedCondition, filterParams, groupsPath, groupWords, issueNumber, laidOut, leafPath, movedCounts, movedIssue, movedPlace, movedProperty,
   movedSelection, operatorOf,
   patchOf, savedDefinition, selectedAfter, shownDefinition, shownGroups, sortWords, toggledProperty, viewAddress } = await import("../public/assets/lib/issueviews.js");
 
@@ -26,6 +26,8 @@ const choices = {
   agents: [{ id: "a1", name: "Builder" }],
   labels: [{ id: "l1", name: "bug" }, { id: "l2", name: "Api" }],
   repositories: [{ id: "r1", slug: "web", name: "web" }, { id: "r2", slug: "api", name: "api" }],
+  epics: [{ number: 7, identifier: "ACME-7", title: "Billing", open: true }, { number: 9, identifier: "ACME-9", title: "A *public* API", open: true },
+    { number: 3, identifier: "ACME-3", title: "Dark mode", open: false }],
 };
 
 test("savedDefinition", () => {
@@ -152,6 +154,21 @@ test("conditionOf and operatorOf", () => {
   }
 });
 
+test("listedKind", () => {
+  const epics = conditionOf("kind", "is", ["epic"]);
+  const todo = conditionOf("status", "is", ["todo"]);
+  const tt = [
+    { name: "no condition", conditions: [], want: "issue" },
+    { name: "epics alone", conditions: [epics], want: "epic" },
+    { name: "epics that meet another condition", conditions: [todo, epics], want: "epic" },
+    { name: "epics, or what meets another condition", match: "any", conditions: [todo, epics], want: "issue" },
+    { name: "epics alone, under Any of", match: "any", conditions: [epics], want: "epic" },
+    { name: "all but issues", conditions: [conditionOf("kind", "is_not", ["issue"])], want: "epic" },
+    { name: "both kinds", conditions: [conditionOf("kind", "is", ["epic", "issue"])], want: "issue" },
+  ];
+  for (const { name, match = "all", conditions, want } of tt) assert.equal(listedKind({ match, conditions }), want, name);
+});
+
 test("filterParams", () => {
   const labelled = conditionOf("labels", "is", ["l1"]);
   const shown = { ...saved, filter: { match: "all", conditions: [labelled] } };
@@ -178,6 +195,9 @@ test("conditionWords, sortWords and groupWords", () => {
     { name: "more than three", c: { property: "priority", operator: "any_of", values: ["urgent", "high", "medium", "low"] }, want: "Priority is Urgent, High and 2 more" },
     { name: "labels and repositories by name", c: { property: "labels", operator: "is", values: ["l2"] }, want: "Labels is Api" },
     { name: "a repository", c: { property: "repository", operator: "none_of", values: ["r2", "none"] }, want: "Repository is not api, no repository" },
+    { name: "a kind", c: { property: "kind", operator: "is", values: ["epic"] }, want: "Kind is epic" },
+    { name: "epics by their numbers or their keys, and none", c: { property: "epic", operator: "any_of", values: ["9", "ACME-3", "none"] }, want: "Epic is A public API, Dark mode, no epic" },
+    { name: "epics that aren't read", c: { property: "epic", operator: "any_of", values: ["55", "ACME-56"] }, want: "Epic is an epic, ACME-56" },
     { name: "no value", c: { property: "branches", operator: "is_not_set" }, want: "Branches is not set" },
     { name: "issues by their keys", c: { property: "identifier", operator: "any_of", values: ["ACME-1", "ACME-2"] }, want: "Identifier is ACME-1, ACME-2" },
     { name: "text, which a view saved through the API may hold", c: { property: "text", operator: "contains", values: ["footer"] }, want: "Text contains “footer”" },
@@ -208,6 +228,10 @@ test("shownGroups", () => {
     { name: "labels set: no group of none", shown: { ...saved, groupBy: ["labels"], emptyGroupsShown: true,
       filter: { match: "all", conditions: [{ property: "labels", operator: "is_set" }] } }, answer: [{ value: "l1", count: 1, label: { id: "l1", name: "bug" } }],
       want: ["l2:0", "l1:1"] },
+    { name: "epics by subject line, those open", shown: { ...saved, groupBy: ["epic"], emptyGroupsShown: true }, answer: [{ value: "none", count: 2 }],
+      want: ["9:0", "7:0", "none:2"] },
+    { name: "an epic that a condition names by its key", shown: { ...saved, groupBy: ["epic"], emptyGroupsShown: true,
+      filter: { match: "all", conditions: [{ property: "epic", operator: "is", values: ["ACME-7"] }] } }, answer: [], want: ["7:0"] },
   ];
   for (const { name, shown, answer, meID, repositoryID, want } of tt) {
     assert.deepEqual(values(shownGroups({ count: 0, groups: answer }, shown, choices, { meID, repositoryID })), want, name);
@@ -264,6 +288,10 @@ test("movedIssue", () => {
     { name: "a label it carries too", groupBy: ["labels"], issue: { ...issue, labels: [bug, apiLabel] }, from: at(label(bug)), to: at(label(apiLabel)),
       want: { issue: { ...issue, labels: [apiLabel] }, patch: { labelIDs: ["l2"] } } },
     { name: "its first label", groupBy: ["labels"], issue: { ...issue, labels: [] }, from: at("none"), to: at(label(bug)), want: { issue, patch: { labelIDs: ["l1"] } } },
+    { name: "an epic's lane", groupBy: ["status", "epic"], from: at("todo", "none"), to: at("todo", { value: "7", epic: { number: 7, title: "Billing" } }),
+      want: { issue: { ...issue, epic: { number: 7, title: "Billing" } }, patch: { epicNumber: 7 } } },
+    { name: "No epic", groupBy: ["epic"], issue: { ...issue, epic: { number: 7 } }, from: at("7"), to: at("none"), want: { issue: { ...issue, epic: undefined }, patch: { epicNumber: null } } },
+    { name: "an epic on another epic: refused", groupBy: ["epic"], issue: { ...issue, kind: "epic" }, from: at("none"), to: at("7"), want: null },
     { name: "No label", groupBy: ["labels"], issue: { ...issue, labels: [bug, apiLabel] }, from: at(label(bug)), to: at("none"), want: { issue: { ...issue, labels: [] }, patch: { labelIDs: [] } } },
     { name: "another creator's lane: refused, with its column", groupBy: ["status", "creator"], from: at("todo", "u1"), to: at("merged", "u2"), want: null },
     { name: "another column in its creator's lane", groupBy: ["status", "creator"], from: at("todo", "u1"), to: at("merged", "u1"),

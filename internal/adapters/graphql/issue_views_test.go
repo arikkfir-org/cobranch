@@ -59,6 +59,7 @@ func TestIssueViews(t *testing.T) {
 			document: fixed(`{ organization(slug: "acme") { issueViews { id name builtIn shared owner { displayName } definition { layout groupBy filter { match conditions { property operator values } } } } } }`),
 			want: []string{`{"id":"all","name":"All issues","builtIn":true,"shared":true,"owner":null,"definition":{"layout":"TABLE","groupBy":["STATUS"],"filter":{"match":"ALL","conditions":[]}}}`,
 				`{"id":"mine","name":"My issues","builtIn":true,"shared":true,"owner":null,"definition":{"layout":"TABLE","groupBy":["STATUS"],"filter":{"match":"ALL","conditions":[{"property":"ASSIGNEE","operator":"IS","values":["ME"]}]}}}`,
+				`{"id":"epics","name":"Epics","builtIn":true,"shared":true,"owner":null,"definition":{"layout":"TABLE","groupBy":[],"filter":{"match":"ALL","conditions":[{"property":"KIND","operator":"IS","values":["EPIC"]}]}}}`,
 				`"name":"Todo","builtIn":false,"shared":true,"owner":{"displayName":"Max"},"definition":{"layout":"TABLE","groupBy":["ASSIGNEE"],"filter":{"match":"ALL","conditions":[{"property":"STATUS","operator":"IS","values":["TODO"]}]}}}`}},
 		{name: "not someone else's own", viewer: withSavedView(false, olivia), document: onView(`{ organization(slug: "acme") { issueView(id: "$view") { name } } }`),
 			want: []string{`"issueView":null`}},

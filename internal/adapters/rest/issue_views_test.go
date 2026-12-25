@@ -66,14 +66,14 @@ func TestIssueViewsAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "the built-in views, then the shared ones", viewer: withView(true, olivia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issue-views"),
 			wantStatus: 200, check: func(t *testing.T, f *orgFixture, body []byte) {
-				viewNames("All issues", "Board", "My issues", "Todo")(t, f, body)
+				viewNames("All issues", "Board", "My issues", "Epics", "Todo")(t, f, body)
 				views := decode[struct{ Views []IssueView }](t, body).Views
-				if !views[0].BuiltIn || views[0].Id != "all" || views[3].BuiltIn || views[3].Owner == nil || views[3].Owner.Id != f.max.User.ID {
+				if !views[0].BuiltIn || views[0].Id != "all" || views[4].BuiltIn || views[4].Owner == nil || views[4].Owner.Id != f.max.User.ID {
 					t.Errorf("views = %s", body)
 				}
 			}},
 		{name: "not someone else's own", viewer: withView(false, olivia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issue-views"),
-			wantStatus: 200, check: viewNames("All issues", "Board", "My issues")},
+			wantStatus: 200, check: viewNames("All issues", "Board", "My issues", "Epics")},
 		{name: "an outsider learns nothing", viewer: nia, method: http.MethodGet, path: fixed("/v1/orgs/acme/issue-views"),
 			wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "a member saves one of their own", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
@@ -253,7 +253,7 @@ func TestPinIssueViewAPI(t *testing.T) {
 			}},
 		{name: "a pinned view's list says so", viewer: pinnedBy(withView(true, olivia)), method: http.MethodGet, path: fixed("/v1/orgs/acme/issue-views"),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if views := decode[struct{ Views []IssueView }](t, body).Views; len(views) != 4 || !views[3].Pinned || views[0].Pinned {
+				if views := decode[struct{ Views []IssueView }](t, body).Views; len(views) != 5 || !views[4].Pinned || views[0].Pinned {
 					t.Errorf("views = %s, want Todo alone pinned", body)
 				}
 			}},

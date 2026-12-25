@@ -281,6 +281,7 @@ func TestListEpics(t *testing.T) {
 		{"no epic unasked", f.max, issues.ListRequest{}, []int{8, 7, 6, 3, 2, 1}, nil},
 		{"nor by a status they share", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "in_progress")), []int{2, 1}, nil},
 		{"the epics", f.max, withFilter(condition(issues.PropertyKind, issues.OperatorIs, "epic")), []int{5, 4}, nil},
+		{"the built-in view of the epics", f.max, issues.ListRequest{View: "epics"}, []int{5, 4}, nil},
 		{"the epics that the viewer reads", rae, withFilter(condition(issues.PropertyKind, issues.OperatorIs, "epic")), []int{4}, nil},
 		{"both kinds", f.max, withFilter(condition(issues.PropertyKind, issues.OperatorAnyOf, "epic", "issue")), []int{8, 7, 6, 5, 4, 3, 2, 1}, nil},
 		{"an epic by its identifier", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, "ACME-4")), []int{4}, nil},

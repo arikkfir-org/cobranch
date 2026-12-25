@@ -15,8 +15,8 @@ import { issueBoard } from "./issueboard.js";
 import { issuePanel } from "./issuepanel.js";
 import { issueChoices, item, labelTag, propertyIcon } from "./issues.js";
 import { issueTable } from "./issuetable.js";
-import { changedParts, changesOf, conditionOf, conditionWords, editedCondition, filterProperties, groupProperties, groupWords, issueEstimates, issueNumber, issuePriorities,
-  laidOut, operatorOf, operatorsOf, operatorWords, patchOf, propertyWords, savedDefinition, shownDefinition, shownProperties, sortProperties, sortWords,
+import { changedParts, changesOf, conditionOf, conditionWords, editedCondition, epicName, epicsAsked, filterProperties, groupProperties, groupWords, issueEstimates,
+  issueKinds, issueNumber, issuePriorities, laidOut, listedKind, operatorOf, operatorsOf, operatorWords, patchOf, propertyWords, savedDefinition, shownDefinition, shownProperties, sortProperties, sortWords,
   takesValues, toggledProperty, viewAddress } from "./issueviews.js";
 import { readTagged } from "./live.js";
 import { closeMenu, popover } from "./menu.js";
@@ -28,7 +28,7 @@ import { issueStatuses } from "./statusicons.js";
 
 // viewIcons are the icons of the built-in views, in the views menu and the sidebar; a saved view shows a pin once the
 // viewer pinned it.
-export const viewIcons = { all: "layers", board: "kanban", mine: "user" };
+export const viewIcons = { all: "layers", board: "kanban", mine: "user", epics: "boxes" };
 // viewHref is the path of a view on the organization's Issues, or on a repository's tab.
 export const viewHref = (org, repository, id) => "/" + org.slug + (repository ? "/" + repository.slug : "") + "/issues" + (id === "all" ? "" : "/views/" + encodeURIComponent(id));
 
@@ -59,7 +59,7 @@ export async function issuesView({ org, can, orgCan = can, repository = null, vi
   // The numbers of the issues selected, as text, and the one a range starts at (lib/issuegroups.js).
   v.selection = { numbers: new Set(number ? [number] : []), anchor: number || null };
   v.body = issuesBody({ org, can, choices: v.choices, repository, viewID: v.view.id, fail: (err) => v.error.fail(err), empty: () => noIssues(v),
-    onCount: (n) => { v.count.textContent = n === null ? "" : plural(n, "issue"); }, onProperties: (properties) => change(v, { ...v.shown, properties }), selection: v.selection, onSelect: () => v.panel.show() });
+    onCount: (n) => { v.count.textContent = n === null ? "" : plural(n, listedKind(v.shown.filter)); }, onProperties: (properties) => change(v, { ...v.shown, properties }), selection: v.selection, onSelect: () => v.panel.show() });
   v.panel = issuePanel({ org, can, choices: v.choices, selection: v.selection, onName: (identifier) => { v.issueKey = identifier; keepAddress(v, location.hash); }, onClose: () => {
     Object.assign(v.selection, { numbers: new Set(), anchor: null });
     v.body.mark();
@@ -397,16 +397,18 @@ function conditionHead(v, state, apply, draw) {
 
 // valueChoices are the values a condition on property offers to check, each with its word and what leads it.
 export function valueChoices(v, property) {
-  const { members, agents, labels, repositories } = v.choices;
+  const { members, agents, labels, epics, repositories } = v.choices;
   const people = () => [...(me ? [{ value: "me", word: "Me", lead: avatar(me.displayName) }] : []),
     ...members.filter((m) => m.userID !== me?.id).map((m) => ({ value: m.userID, word: m.displayName, lead: avatar(m.displayName) })),
     ...agents.map((a) => ({ value: a.id, word: a.name, lead: avatar(a.name, true) }))];
   switch (property) {
+    case "kind": return Object.entries(issueKinds).map(([value, k]) => ({ value, word: k.word, lead: propertyIcon("kind", value) }));
     case "status": return Object.entries(issueStatuses).map(([value, s]) => ({ value, word: s.word, lead: propertyIcon("status", value) }));
     case "priority": return Object.entries(issuePriorities).map(([value, p]) => ({ value, word: p.word, lead: propertyIcon("priority", value) }));
     case "estimate": return Object.entries(issueEstimates).map(([value, e]) => ({ value, word: e.word, lead: propertyIcon("estimate", value) }));
     case "assignee": case "creator": return people();
     case "labels": return labels.map((l) => ({ value: l.id, word: labelTag(l) }));
+    case "epic": return [...epics.filter((e) => e.open), ...epics.filter((e) => !e.open)].map((e) => ({ value: String(e.number), word: epicName(e), lead: propertyIcon("epic") }));
     case "repository": return repositories.map((r) => ({ value: r.id, word: r.slug, lead: propertyIcon("repository", r) }));
   }
   return null;
@@ -441,18 +443,23 @@ function localDay(at) {
 }
 
 // noIssues is the card the table shows when it holds no issue: none that the search or the filter matches, which
-// clears them, or none yet, which invites the first.
+// clears them, or none yet, which invites the first. A list of epics (listedKind) speaks of epics, and clearing its
+// filter leaves it one.
 function noIssues(v) {
-  const filtered = v.q || v.shown.filter.conditions.length;
-  const newIssue = v.can("issues.write") ? h("a", { class: "btn btn-primary", href: base + v.org.slug + "/issues/new" +
-    (v.repository ? "?" + new URLSearchParams({ repository: v.repository.id }) : ""), "data-nav": "" }, "New issue") : null;
+  const kind = listedKind(v.shown.filter);
+  const kept = kind === "epic" ? v.shown.filter.conditions.filter(epicsAsked) : [];
+  const filtered = v.q || v.shown.filter.conditions.length > kept.length;
+  const params = new URLSearchParams({ ...(kind === "epic" ? { kind } : {}), ...(v.repository ? { repository: v.repository.id } : {}) });
+  const newIssue = v.can("issues.write") ? h("a", { class: "btn btn-primary", href: base + v.org.slug + "/issues/new" + (params.size ? "?" + params : ""), "data-nav": "" },
+    "New " + kind) : null;
   const clear = h("button", { class: "btn", type: "button", onclick: () => {
     v.q = "";
     v.filters.clear();
-    change(v, withConditions(v, []));
+    change(v, withConditions(v, kept));
   } }, "Clear filters");
   const [glyph, title, text, action] = filtered
-    ? ["circle-dot", "No issue matches", "No issue in this view matches " + (v.q ? "“" + v.q + "”" : "its filter") + ". Change the search or the filter, or clear them.", clear]
+    ? [issueKinds[kind].icon, "No " + kind + " matches", "No " + kind + " in this view matches " + (v.q ? "“" + v.q + "”" : "its filter") + ". Change the search or the filter, or clear them.", clear]
+    : kind === "epic" ? ["boxes", "No epics yet", "An epic holds the issues of one large piece of work, says why they exist, and shows how far the whole is.", newIssue]
     : v.repository ? ["circle-dot", "No issues yet", "An issue says what should change in this repository and why. Assign one to an agent and it opens a branch here.", newIssue]
       : ["circle-dot", "No issues yet", "An issue says what should change and why. Assign one to an agent and it opens a branch for it.", newIssue];
   return h("div", { class: "card empty-centred" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon(glyph)), h("h2", { class: "empty-title" }, title),

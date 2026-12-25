@@ -35,7 +35,7 @@ func TestPublicIssuesAPI(t *testing.T) {
 				}
 			}},
 		{name: "and reads the built-in views alone", viewer: withView(true, publicIssues(nia)), method: http.MethodGet, path: fixed("/v1/orgs/acme/issue-views"),
-			wantStatus: 200, check: viewNames("All issues", "Board", "My issues")},
+			wantStatus: 200, check: viewNames("All issues", "Board", "My issues", "Epics")},
 		{name: "but not a shared one", viewer: withView(true, publicIssues(nia)), method: http.MethodGet, path: viewPath(""),
 			wantStatus: 404, wantCode: "issue_view.not_found"},
 		{name: "nor lists by one", viewer: withView(true, publicIssues(nia)), method: http.MethodGet, path: func(f *orgFixture) string {

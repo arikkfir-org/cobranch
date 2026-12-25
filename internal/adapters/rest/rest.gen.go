@@ -5830,7 +5830,7 @@ type IssueView struct {
 	// Definition What a view shows: its layout, which issues, how it groups and sorts them, and what of each it shows besides its subject line. A board's columns are its first grouping, by status when it names none, and never by the creator. Its swim-lanes are its second.
 	Definition IssueViewDefinition `json:"definition"`
 
-	// Id A saved view's ID, or a built-in view's name (all, board or mine).
+	// Id A saved view's ID, or a built-in view's name (all, board, mine or epics).
 	Id   string `json:"id"`
 	Name string `json:"name"`
 
@@ -6927,7 +6927,7 @@ type OrganizationOverview struct {
 	// From The period's first day, such as 2026-11-01.
 	From string `json:"from"`
 
-	// Issues The organization's open issues, and those opened in the period; absent for a viewer who may not read its issues.
+	// Issues The organization's open issues, and those opened in the period, epics left out; absent for a viewer who may not read its issues.
 	Issues *OverviewIssues `json:"issues,omitempty"`
 
 	// Members The organization's members.
@@ -7030,7 +7030,7 @@ type OverviewFigures struct {
 	Tasks    int64  `json:"tasks"`
 }
 
-// OverviewIssues The organization's open issues, and those opened in the period; absent for a viewer who may not read its issues.
+// OverviewIssues The organization's open issues, and those opened in the period, epics left out; absent for a viewer who may not read its issues.
 type OverviewIssues struct {
 	OpenCount   int64 `json:"openCount"`
 	OpenedCount int64 `json:"openedCount"`
@@ -9422,7 +9422,7 @@ type UpdateIssueViewParams struct {
 
 // ListIssuesParams defines parameters for ListIssues.
 type ListIssuesParams struct {
-	// View The view whose filter, grouping and sort the list takes, by its ID or a built-in view's name (all, board or mine).
+	// View The view whose filter, grouping and sort the list takes, by its ID or a built-in view's name (all, board, mine or epics).
 	View *IssueListView `form:"view,omitempty" json:"view,omitempty"`
 
 	// Filter Which issues the list shows, in place of the view's filter: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue, and no epic.
@@ -9455,7 +9455,7 @@ type ListIssuesParams struct {
 
 // ListIssueGroupsParams defines parameters for ListIssueGroups.
 type ListIssueGroupsParams struct {
-	// View The view whose filter, grouping and sort the list takes, by its ID or a built-in view's name (all, board or mine).
+	// View The view whose filter, grouping and sort the list takes, by its ID or a built-in view's name (all, board, mine or epics).
 	View *IssueListView `form:"view,omitempty" json:"view,omitempty"`
 
 	// Filter Which issues the list shows, in place of the view's filter: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue, and no epic.
@@ -11471,7 +11471,7 @@ type ServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(w http.ResponseWriter, r *http.Request, org Org, id Id)
-	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board and mine), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
+	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
 	// (GET /orgs/{org}/issue-views)
 	ListIssueViews(w http.ResponseWriter, r *http.Request, org Org)
 	// CreateIssueView Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write at the organization. One principal saves at most 100 views in an organization.
@@ -68239,7 +68239,7 @@ type StrictServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(ctx context.Context, request CancelInvitationRequestObject) (CancelInvitationResponseObject, error)
-	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board and mine), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
+	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
 	// (GET /orgs/{org}/issue-views)
 	ListIssueViews(ctx context.Context, request ListIssueViewsRequestObject) (ListIssueViewsResponseObject, error)
 	// CreateIssueView Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write at the organization. One principal saves at most 100 views in an organization.
