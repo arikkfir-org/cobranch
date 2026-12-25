@@ -321,9 +321,9 @@ function stepParts(s, t, at) {
 
 // placeOf is where t works, as a step that says it started names it: its repository at its commit for a job's run,
 // else its repository and branch.
-const placeOf = (t) => t.kind === "job" && t.sha ? t.repositorySlug + " at " + t.sha.slice(0, 7) : [t.repositorySlug, t.branch].filter(Boolean).join(" · ");
-// placeParts is where t works, as placeOf says it, in parts: the commit links its page through at. between joins the
-// repository and the branch.
+const placeOf = (t) => [placeParts(null, t, " · ")].flat().join("");
+// placeParts is where t works, in parts: the commit links its page through at. between joins the repository and the
+// branch. placeOf is its text, so the two can't drift apart.
 const placeParts = (at, t, between) => t.kind === "job" && t.sha ? [t.repositorySlug + " at ", commitLink(at, t.sha)]
   : [t.repositorySlug, t.branch].filter(Boolean).join(between);
 
