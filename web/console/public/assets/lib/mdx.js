@@ -143,7 +143,7 @@ export function link(href, path, links) {
   if (address.startsWith("//")) return "https:" + address;
   if (scheme(address)) return ["http", "https", "mailto"].includes(scheme(address)) ? address : null;
   const hash = address.indexOf("#"), fragment = hash < 0 ? "" : address.slice(hash + 1), anchored = fragment ? "#" + anchor(fragment) : "";
-  const query = /\?[^#]*/.exec(address)?.[0] ?? "", filePath = (hash < 0 ? address : address.slice(0, hash)).replace(/\?.*$/, "");
+  const pathAndQuery = hash < 0 ? address : address.slice(0, hash), query = /\?.*$/.exec(pathAndQuery)?.[0] ?? "", filePath = pathAndQuery.replace(/\?.*$/, "");
   if (filePath === "") return anchored || null;
   const p = resolve(path, decoded(filePath));
   if (p === null) return null;

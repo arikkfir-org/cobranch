@@ -200,6 +200,7 @@ test("link, of an issue's description", async (t) => {
   const cases = [
     { name: "an issue beside", href: "ACME-4", want: "/acme/issues/ACME-4" },
     { name: "the issues, with a query", href: "../issues?status=todo#list", want: "/acme/issues?status=todo#user-content-list" },
+    { name: "a question mark in the fragment is no query", href: "ACME-4#plan?x", want: "/acme/issues/ACME-4#user-content-plan%3Fx" },
     { name: "a repository of the organization", href: "../site/tree/main/docs/", want: "/acme/site/tree/main/docs" },
     { name: "from the root, as it is written", href: "/beta/issues/", want: "/beta/issues/" },
     { name: "an anchor of the description", href: "#plan", want: "#user-content-plan" },
