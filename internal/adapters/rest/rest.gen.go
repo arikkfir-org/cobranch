@@ -1181,6 +1181,24 @@ func (e IssueChangeField) Valid() bool {
 	}
 }
 
+// Defines values for IssueDescriptionFormat.
+const (
+	Markdown IssueDescriptionFormat = "markdown"
+	Mdx      IssueDescriptionFormat = "mdx"
+)
+
+// Valid indicates whether the value is a known member of the IssueDescriptionFormat enum.
+func (e IssueDescriptionFormat) Valid() bool {
+	switch e {
+	case Markdown:
+		return true
+	case Mdx:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueEstimate.
 const (
 	IssueEstimateL    IssueEstimate = "l"
@@ -4870,10 +4888,13 @@ type Issue struct {
 	// CreatedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	CreatedBy *Principal `json:"createdBy,omitempty"`
 
-	// Description Markdown.
+	// Description Markdown, or MDX when it uses one of Cobranch's components, as descriptionFormat says.
 	Description string `json:"description"`
 
-	// DescriptionHTML The description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description.
+	// DescriptionFormat What an issue's description is written in. Nobody picks it. It is mdx when a tag outside code names one of Cobranch's components (Aside, Badge, Card, CardGrid, Steps, Tabs, TabItem, Flow or Sequence), and markdown otherwise.
+	DescriptionFormat IssueDescriptionFormat `json:"descriptionFormat"`
+
+	// DescriptionHTML A Markdown description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description. An MDX description has none, because the Console renders it in the browser.
 	DescriptionHTML *string `json:"descriptionHTML,omitempty"`
 
 	// Estimate How big an issue is, as a size from xs to xl, or none.
@@ -4943,6 +4964,9 @@ type IssueCounts struct {
 	ClosedCount int `json:"closedCount"`
 	OpenCount   int `json:"openCount"`
 }
+
+// IssueDescriptionFormat What an issue's description is written in. Nobody picks it. It is mdx when a tag outside code names one of Cobranch's components (Aside, Badge, Card, CardGrid, Steps, Tabs, TabItem, Flow or Sequence), and markdown otherwise.
+type IssueDescriptionFormat string
 
 // IssueEstimate How big an issue is, as a size from xs to xl, or none.
 type IssueEstimate string
@@ -5014,7 +5038,7 @@ type IssueInput struct {
 	// AssigneeID One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads.
 	AssigneeID *openapi_types.UUID `json:"assigneeID,omitempty"`
 
-	// Description Markdown, at most 65536 characters.
+	// Description Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
 
 	// Estimate How big an issue is, as a size from xs to xl, or none.
@@ -5058,7 +5082,7 @@ type IssuePatch struct {
 	// AssigneeID One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended.
 	AssigneeID nullable.Nullable[openapi_types.UUID] `json:"assigneeID,omitempty"`
 
-	// Description Markdown, at most 65536 characters.
+	// Description Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
 
 	// Estimate How big an issue is, as a size from xs to xl, or none.
@@ -10579,7 +10603,7 @@ type ServerInterface interface {
 	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params DeleteIssueParams)
-	// GetIssue One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+	// GetIssue One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params GetIssueParams)
 	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
@@ -65488,7 +65512,7 @@ type StrictServerInterface interface {
 	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(ctx context.Context, request DeleteIssueRequestObject) (DeleteIssueResponseObject, error)
-	// GetIssue One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+	// GetIssue One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(ctx context.Context, request GetIssueRequestObject) (GetIssueResponseObject, error)
 	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
