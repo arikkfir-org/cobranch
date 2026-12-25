@@ -98,7 +98,8 @@ func issueViewTag(view issues.View) string {
 }
 
 // issueViewMatch is the version of a view that If-Match names, by the version its ETag starts with: 428 without one,
-// 412 for one that names none. A change made from before a pin still applies: a pin doesn't change the view.
+// 412 for one that names none. A change made from before a pin still applies: a pin doesn't change the view. A
+// built-in view's ETag names version 0, which the service takes as any version, so it answers -1, which no view is at.
 func issueViewMatch(header *string) (int64, error) {
 	if header == nil || strings.TrimSpace(*header) == "" {
 		return 0, refuse(http.StatusPreconditionRequired, "precondition.required", "Name the view's ETag in If-Match.")
@@ -111,6 +112,9 @@ func issueViewMatch(header *string) (int64, error) {
 	version, err := strconv.ParseInt(number, 10, 64)
 	if err != nil || version < 0 {
 		return 0, refuse(http.StatusPreconditionFailed, "precondition.failed", "If-Match names no version of the view.")
+	}
+	if version == 0 {
+		return -1, nil
 	}
 	return version, nil
 }
