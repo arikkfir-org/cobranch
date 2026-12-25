@@ -349,7 +349,7 @@ a.tag:hover { text-decoration: underline; }
 .cell-two-lines:has(> .icon) > :not(.icon) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Table/Cell Kind=Issue: an issue as the Issues table leads its row with it: its 16px state icon in its tone's solid
    colour, its key in Code/Small muted, its title in Body/Medium, which fills the width the other columns leave and
-   truncates, then its tags; the cells after it keep to one line. Kind=Person (.cell-person) is an avatar beside a
+   truncates, then its Blocked mark and its tags; the cells after it keep to one line. Kind=Person (.cell-person) is an avatar beside a
    name, and Kind=Unassigned what stands for nobody, or nothing (a dash), in fg/subtle. */
 .table td:has(> .cell-issue) { width: 100%; max-width: 0; padding-block: var(--space-8); }
 .table td:has(> .cell-issue) ~ td { white-space: nowrap; }
@@ -396,6 +396,8 @@ a.tag:hover { text-decoration: underline; }
 .card-row > .icon { color: var(--color-fg-muted); }
 .card-row-text { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; min-width: 0; }
 .card-row-title { display: flex; align-items: center; gap: var(--space-8); min-width: 0; color: var(--color-fg-default); font: var(--text-body-medium-strong); }
+a.card-row-title { text-decoration: none; }
+a.card-row-title:hover { text-decoration: underline; }
 .card-row-meta { overflow: hidden; color: var(--color-fg-muted); font: var(--text-body-small); text-overflow: ellipsis; white-space: nowrap; }
 .card-row-actions { display: flex; align-items: center; gap: var(--space-8); flex: none; }
 .card-row-label { flex: none; align-self: flex-start; width: 200px; color: var(--color-fg-muted); font: var(--text-label-small); }

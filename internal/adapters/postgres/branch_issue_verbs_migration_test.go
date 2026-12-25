@@ -23,7 +23,7 @@ func insertIssues(ctx context.Context, t *testing.T, pool *pgxpool.Pool, org uui
 	return ids
 }
 
-// oldLinkRows lists the rows of branch as the schema before migration 00161 has them, as "number link_method", with
+// oldLinkRows lists the rows of branch as the schema before migration 00162 has them, as "number link_method", with
 // "none" for a row without an issue.
 func oldLinkRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, branch uuid.UUID) []string {
 	t.Helper()
@@ -71,14 +71,14 @@ func linkRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, branch uuid
 	return out
 }
 
-// TestBranchIssueVerbsMigration checks that migration 00161 keeps every link, as one of fixes, made by what made it.
+// TestBranchIssueVerbsMigration checks that migration 00162 keeps every link, as one of fixes, made by what made it.
 // A branch a person unlinked gets one unlinked row for each issue its name or description holds. One whose text
 // holds no issue keeps no row.
 func TestBranchIssueVerbsMigration(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	pool := testDatabase(t)
-	if err := newSchema(t, pool, migrationsBefore(t, "00161")).Migrate(ctx); err != nil {
+	if err := newSchema(t, pool, migrationsBefore(t, "00162")).Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	org, repo := insertOrganizationWithAgents(ctx, t, pool, nil), uuid.New()
@@ -130,7 +130,7 @@ func TestBranchIssueVerbsMigration(t *testing.T) {
 	checkLinkConstraints(ctx, t, pool, org, branches["feature"], issueIDs)
 }
 
-// checkLinkConstraints checks, after migration 00161, that a link takes only a verb and an origin it knows, an issue
+// checkLinkConstraints checks, after migration 00162, that a link takes only a verb and an origin it knows, an issue
 // and an issue key, once for each branch and issue, and that the branch feature, linked to issue 2, also links to
 // issue 1.
 func checkLinkConstraints(ctx context.Context, t *testing.T, pool *pgxpool.Pool, org, featureID uuid.UUID, issueIDs map[int]uuid.UUID) {
@@ -157,7 +157,7 @@ func checkLinkConstraints(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 	}
 }
 
-// TestBranchIssueVerbsMigrationDown checks that rolling migration 00161 back keeps one row for each branch: its newest
+// TestBranchIssueVerbsMigrationDown checks that rolling migration 00162 back keeps one row for each branch: its newest
 // link, by its name when the name made it and by hand otherwise, or an unlink by hand when it has no link left.
 func TestBranchIssueVerbsMigrationDown(t *testing.T) {
 	t.Parallel()
@@ -189,8 +189,8 @@ func TestBranchIssueVerbsMigrationDown(t *testing.T) {
 		exec(ctx, t, pool, "INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin, unlinked, issue_key, linked_at) "+
 			"VALUES ($1, $2, $3, $4, $5, 'ACME', now() - $6::interval)", branches[l.branch], org, issueIDs[l.issue], l.origin, l.unlinked, l.age)
 	}
-	if _, err := newSchema(t, pool, migrations.FS, migrations.Go...).provider.DownTo(ctx, 160); err != nil {
-		t.Fatalf("rolling 00161 back = %v", err)
+	if _, err := newSchema(t, pool, migrations.FS, migrations.Go...).provider.DownTo(ctx, 161); err != nil {
+		t.Fatalf("rolling 00162 back = %v", err)
 	}
 	for _, tt := range []struct {
 		branch, want string

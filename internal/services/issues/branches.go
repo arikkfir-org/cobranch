@@ -281,7 +281,7 @@ func (s *Service) linksOf(ctx context.Context, v Viewer, orgID uuid.UUID, r reac
 				return nil, err
 			}
 		}
-		links = append(links, Link{Issue: shown(issue, readable), Verb: l.Verb, LinkOrigin: l.LinkOrigin, VerbOrigin: l.VerbOrigin})
+		links = append(links, Link{Issue: shown(marked(issue, r), readable), Verb: l.Verb, LinkOrigin: l.LinkOrigin, VerbOrigin: l.VerbOrigin})
 	}
 	slices.SortFunc(links, func(a, b Link) int { // "fixes" sorts before "part-of"
 		return cmp.Or(cmp.Compare(a.Verb, b.Verb), cmp.Compare(a.Issue.Number, b.Issue.Number))

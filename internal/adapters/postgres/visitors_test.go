@@ -302,6 +302,7 @@ var visitorReads = map[string]string{
 	"issue_labels":        "issue_id IN (SELECT id FROM issues WHERE repo_id = $2)",
 	"labels":              "id IN (SELECT l.label_id FROM issue_labels l JOIN issues i ON i.id = l.issue_id WHERE i.repo_id = $2)",
 	"branch_issues":       "branch_id IN (SELECT id FROM branches WHERE repo_id = $2) AND issue_id IN (SELECT id FROM issues WHERE repo_id = $2)",
+	"issue_relations":     "from_issue_id IN (SELECT id FROM issues WHERE repo_id = $2) AND to_issue_id IN (SELECT id FROM issues WHERE repo_id = $2)",
 	"chat_threads":        "branch_id IN (SELECT id FROM branches WHERE repo_id = $2) OR issue_id IN (SELECT id FROM issues WHERE repo_id = $2)",
 	"chat_messages": `thread_id IN (SELECT id FROM chat_threads WHERE branch_id IN (SELECT id FROM branches WHERE repo_id = $2)
 		OR issue_id IN (SELECT id FROM issues WHERE repo_id = $2))`,

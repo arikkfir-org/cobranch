@@ -111,7 +111,9 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
-        WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
+        WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch,
+       ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
+             WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
@@ -133,11 +135,13 @@ type IssueByNumberRow struct {
 	RepoName         *string
 	Labels           []byte
 	Branch           []byte
+	BlockerRepoIDs   []uuid.UUID
 }
 
 // IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
 // is assigned to, who created it and the repository it is about, and its labels by name and the live branch linked to
-// it last.
+// it last. It lists the repositories of the open issues that block it, one for each, the nil UUID for an issue about
+// none.
 func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int32) (IssueByNumberRow, error) {
 	row := q.db.QueryRow(ctx, issueByNumber, orgID, number)
 	var i IssueByNumberRow
@@ -168,6 +172,7 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 		&i.RepoName,
 		&i.Labels,
 		&i.Branch,
+		&i.BlockerRepoIDs,
 	)
 	return i, err
 }
@@ -370,7 +375,9 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
-        WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
+        WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch,
+       ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
+             WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
@@ -416,6 +423,7 @@ type ListIssuesRow struct {
 	RepoName         *string
 	Labels           []byte
 	Branch           []byte
+	BlockerRepoIDs   []uuid.UUID
 }
 
 // ListIssues lists a page of an organization's issues, newest first, as IssueByNumber answers each: those in the
@@ -470,6 +478,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 			&i.RepoName,
 			&i.Labels,
 			&i.Branch,
+			&i.BlockerRepoIDs,
 		); err != nil {
 			return nil, err
 		}

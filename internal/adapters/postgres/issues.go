@@ -257,9 +257,13 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 			// links had verbs carry neither.
 			Verb         string `json:"verb"`
 			PreviousVerb string `json:"previousVerb"`
+			eventRelation
 		}
 		if err := json.Unmarshal(r.Details, &details); err != nil {
 			return nil, fmt.Errorf("reading event %s: %w", r.ID, err)
+		}
+		if details.Relation != "" {
+			e.Relation = &issues.EventRelation{Kind: details.Relation, Issue: issues.RelatedIssue{ID: details.OtherIssueID, Number: details.OtherNumber}}
 		}
 		for _, c := range details.Changes {
 			e.Changes = append(e.Changes, issues.Change{Field: c.Field, From: c.From, To: c.To, FromID: c.FromID, ToID: c.ToID})
@@ -269,6 +273,9 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 				Origin: issues.LinkOrigin(details.By), Verb: issues.Verb(details.Verb), PreviousVerb: issues.Verb(details.PreviousVerb)}
 		}
 		out = append(out, e)
+	}
+	if err := s.withRelatedIssues(ctx, issueID, out); err != nil {
+		return nil, err
 	}
 	tasks, err := s.taskStarts(ctx, issueID)
 	if err != nil {
@@ -368,7 +375,8 @@ func issueOf(r queries.IssueByNumberRow) issues.Issue {
 	i := r.Issue
 	out := issues.Issue{ID: i.ID, OrgID: i.OrgID, OrgSlug: r.OrgSlug, Key: r.IssueKey, Number: int(i.Number), Title: i.Title,
 		Description: i.Description, Status: issues.Status(i.Status), Priority: issues.Priority(i.Priority),
-		Estimate: issues.Estimate(orEmpty(i.Estimate)), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels)}
+		Estimate: issues.Estimate(orEmpty(i.Estimate)), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels),
+		BlockerRepositoryIDs: r.BlockerRepoIDs}
 	if i.AssigneeID != nil && r.AssigneeName != nil {
 		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, Username: orEmpty(r.AssigneeUsername),
 			IsAgent: r.AssigneeKind != nil && *r.AssigneeKind == string(auth.KindAgent)}

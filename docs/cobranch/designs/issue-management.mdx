@@ -5,7 +5,7 @@ description: Issues follow their branches from the first push to delivery, and t
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1 and 3 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-652](https://linear.app/arikkfir/issue/ENG-652)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2 and 3 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
 Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
@@ -71,13 +71,13 @@ flowchart LR
 | ------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | Subject line | One line of at most 200 characters. Inline Markdown renders: code, bold, italic, strikethrough | Built in slice 1. Plain text before, called the title                    |
 | Description  | Markdown, or MDX when it uses a component ([below](#the-description))                          | Markdown                                                                 |
-| Status       | One of eight ([below](#statuses))                                                              | Seven since slice 1, all but Duplicate. Six states before, field `state` |
+| Status       | One of eight ([below](#statuses))                                                              | Built in slices 1 and 2. Six states before, field `state`                |
 | Priority     | None, Urgent, High, Medium or Low                                                              | The same                                                                 |
 | Assignee     | One principal of the organization                                                              | The same                                                                 |
 | Estimate     | None, XS, S, M, L or XL                                                                        | Built in slice 1                                                         |
 | Labels       | Up to 20 of the organization's labels                                                          | The same                                                                 |
 | Repository   | Optional: the repository the issue is about                                                    | The same                                                                 |
-| Related      | Other issues, and the branches that fix it ([below](#relations))                               | One list of branches                                                     |
+| Related      | Other issues, and the branches that fix it ([below](#relations))                               | Other issues since slice 2. One list of branches                         |
 | Activity log | Every change, with who made it and when                                                        | The same, with the new events                                            |
 | Comments     | Threads of Markdown messages                                                                   | The same                                                                 |
 
@@ -567,9 +567,9 @@ flowchart LR
   s9 --> s10
 ```
 
-- **Each slice ships on its own** and leaves `main` working. Slice 1 renamed `state` and moved Done to Delivered in one step. It added Merged, and left Duplicate out. Slice 2 adds Duplicate together with its relation, so Duplicate never exists without it.
+- **Each slice ships on its own** and leaves `main` working. Slice 1 renamed `state` and moved Done to Delivered in one step. It added Merged, and left Duplicate out. Slice 2 added Duplicate together with its relation, so Duplicate never exists without it.
 - **Until slice 4, a merge still finishes an issue.** Before slice 1, a linked branch's merge moved its issue to Done. Since slice 1 it moves it to Delivered, so nothing waits in Merged with nothing to deliver it. Slice 4 changes the merge to Merged, and adds the move to Delivered. From slice 3 until then, only a `fixes` branch's merge finishes an issue. A `part-of` branch's merge leaves it.
-- **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first. Slices 1 and 2 start there too, for less: Merged, Delivered and Duplicate each get an icon and a tone in Figma before the Console draws them. Slice 1 also added the subject line, the Estimate row and the Status and Estimate menus ([design system](./design-system.mdx#screens)).
+- **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first. Slices 1 and 2 start there too, for less: Merged, Delivered and Duplicate each get an icon and a tone in Figma before the Console draws them. Slice 1 also added the subject line, the Estimate row and the Status and Estimate menus ([design system](./design-system.mdx#screens)). Slice 2 added the Relations card, the Blocked mark and the dialogs that relate an issue and mark it a duplicate.
 - **One Linear project holds the slices,** one issue each, created now that this design is agreed.
 
 ## Later: an agent drives an issue

@@ -5124,7 +5124,12 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: updateIssue
-      summary: Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+      summary: >-
+        Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or
+        making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change
+        names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400
+        status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no
+        longer duplicates its original.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -5161,7 +5166,10 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: deleteIssue
-      summary: Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
+      summary: >-
+        Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled
+        instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer
+        is 428. Its relations go with it, and the issues that duplicate it move to Backlog.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -5217,6 +5225,109 @@ paths:
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/{number}/relations:
+    get:
+      operationId: listIssueRelations
+      x-visitor: true
+      summary: >-
+        The relations of one of the organization's issues to its other issues, each named as this issue shows it: by
+        name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes
+        issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer
+        reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a
+        client follows them by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The issue's relations.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [relations]
+                properties:
+                  relations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IssueRelation"
+        "304":
+          description: The relations are still those If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/{number}/relations/{kind}/{other}:
+    put:
+      operationId: addIssueRelation
+      summary: >-
+        Relates one of the organization's issues to another as kind says, in this issue's words, for the viewer. Takes
+        issues.write, and the viewer reads both issues. Two issues have one relation at most: the same relation again
+        changes nothing, and another one answers 409 relation.exists. duplicates makes this issue a Duplicate, which
+        closes it, and duplicated_by makes the other one. A duplicate points at the original: 409
+        relation.duplicate_of_duplicate when the original is itself a duplicate, relation.already_duplicate when the
+        duplicate duplicates another issue already, and relation.has_duplicates when other issues duplicate it. An issue
+        never relates to itself: 400 relation.self.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+        - $ref: "#/components/parameters/relationKind"
+        - $ref: "#/components/parameters/otherIssue"
+      responses:
+        "200":
+          description: The relation, as this issue shows it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueRelation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeIssueRelation
+      summary: >-
+        Removes the relation that one of the organization's issues has to another, named kind in this issue's words, for
+        the viewer. Takes issues.write, and the viewer reads both issues. Removing a duplicates relation moves the
+        duplicate to Backlog. Issues that don't relate so answer 204 too.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+        - $ref: "#/components/parameters/relationKind"
+        - $ref: "#/components/parameters/otherIssue"
+      responses:
+        "204":
+          description: The issues don't relate so.
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
@@ -11918,6 +12029,20 @@ components:
       description: The issue's number in its organization, such as 42 for ACME-42.
       schema:
         type: integer
+    relationKind:
+      name: kind
+      in: path
+      required: true
+      description: How the issue relates to the other, in the issue's words.
+      schema:
+        $ref: "#/components/schemas/IssueRelationKind"
+    otherIssue:
+      name: other
+      in: path
+      required: true
+      description: The other issue's number in the organization, such as 17 for ACME-17.
+      schema:
+        type: integer
     label:
       name: label
       in: path
@@ -14099,9 +14224,45 @@ components:
     IssueStatus:
       type: string
       description: >-
-        Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered and canceled
-        close it.
-      enum: [backlog, todo, in_progress, in_review, merged, delivered, canceled]
+        Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and
+        duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to
+        duplicate is refused with 400 status.duplicate.
+      enum: [backlog, todo, in_progress, in_review, merged, delivered, canceled, duplicate]
+    IssueRelationKind:
+      type: string
+      description: >-
+        How an issue relates to another, in its own words. related reads the same from both issues. The other issue
+        names blocks as blocked_by, and duplicates as duplicated_by.
+      enum: [related, blocks, blocked_by, duplicates, duplicated_by]
+    IssueRelation:
+      type: object
+      description: One of an issue's relations, as the issue shows it.
+      required: [kind, issue, createdAt]
+      properties:
+        kind:
+          $ref: "#/components/schemas/IssueRelationKind"
+        issue:
+          $ref: "#/components/schemas/RelatedIssue"
+        createdBy:
+          $ref: "#/components/schemas/Principal"
+        createdAt:
+          type: string
+          format: date-time
+    RelatedIssue:
+      type: object
+      description: The other issue of a relation.
+      required: [number, identifier, title, status]
+      properties:
+        number:
+          type: integer
+        identifier:
+          type: string
+          description: Its organization's issue key and its number, such as ACME-17.
+        title:
+          type: string
+          description: Its subject line, one line of Markdown.
+        status:
+          $ref: "#/components/schemas/IssueStatus"
     IssuePriority:
       type: string
       description: How urgent an issue is.
@@ -14113,7 +14274,7 @@ components:
     Issue:
       type: object
       description: A piece of the organization's work, named by its organization's issue key and its number.
-      required: [id, number, identifier, title, description, status, priority, estimate, labels, createdAt, updatedAt, version]
+      required: [id, number, identifier, title, description, status, priority, estimate, labels, blocked, createdAt, updatedAt, version]
       properties:
         id:
           type: string
@@ -14151,6 +14312,9 @@ components:
           description: The organization's labels it carries, by name.
           items:
             $ref: "#/components/schemas/IssueLabel"
+        blocked:
+          type: boolean
+          description: Whether an open issue that the viewer reads blocks it.
         createdBy:
           $ref: "#/components/schemas/Principal"
         createdAt:
@@ -14162,7 +14326,7 @@ components:
         closedAt:
           type: string
           format: date-time
-          description: When it was last delivered or canceled; absent while it is open.
+          description: When it was last closed; absent while it is open.
         version:
           type: integer
           format: int64
@@ -14355,7 +14519,9 @@ components:
           format: uuid
         kind:
           type: string
-          description: issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked or issue.task_started.
+          description: >-
+            issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added,
+            issue.relation_removed or issue.task_started.
         actor:
           $ref: "#/components/schemas/Principal"
         app:
@@ -14372,6 +14538,27 @@ components:
           $ref: "#/components/schemas/IssueEventBranch"
         task:
           $ref: "#/components/schemas/IssueEventTask"
+        relation:
+          $ref: "#/components/schemas/IssueEventRelation"
+    IssueEventRelation:
+      type: object
+      description: >-
+        The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the
+        other issue. The event is left out for a viewer who doesn't read the other issue. An issue deleted since shows
+        only to viewers who read every issue of the organization.
+      required: [kind, number, identifier, deleted]
+      properties:
+        kind:
+          $ref: "#/components/schemas/IssueRelationKind"
+        number:
+          type: integer
+          description: The other issue's number.
+        identifier:
+          type: string
+          description: The other issue's identifier, such as ACME-17.
+        deleted:
+          type: boolean
+          description: Whether the other issue was deleted since.
     IssueEventTask:
       type: object
       description: >-
@@ -17752,7 +17939,7 @@ components:
             with auto-merge still on, or off; or to the run, the delivery or the task of a run.stalled, delivery.stalled
             or task.stalled event: stalled once the controller has failed to start it, or the cluster its pod, for ten
             minutes, and resumed once it got on after that, or a task's pod that stalled stopped or another replaced it.
-          enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, queued, unqueued, "off", stalled, resumed]
+          enum: [created, changed, deleted, branch_linked, branch_unlinked, relation_added, relation_removed, "on", taken_over, queued, unqueued, "off", stalled, resumed]
         push:
           type: object
           required: [id, commitCount, refCount, refs]

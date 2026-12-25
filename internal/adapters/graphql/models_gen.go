@@ -1240,11 +1240,13 @@ type Issue struct {
 	Branch *IssueLiveBranch `json:"branch,omitempty"`
 	// The organization's labels it carries, by name.
 	Labels []*IssueLabel `json:"labels"`
+	// Whether an open issue that the viewer reads blocks it.
+	Blocked bool `json:"blocked"`
 	// Who created it; null once they are gone.
 	CreatedBy *IssuePrincipal `json:"createdBy,omitempty"`
 	CreatedAt time.Time       `json:"createdAt"`
 	UpdatedAt time.Time       `json:"updatedAt"`
-	// When it was last delivered or canceled; null while it is open.
+	// When it was last closed; null while it is open.
 	ClosedAt *time.Time `json:"closedAt,omitempty"`
 	// Counts its changes from 1: a change names it in expectedVersion to refuse one made meanwhile.
 	Version int `json:"version"`
@@ -1252,6 +1254,8 @@ type Issue struct {
 	Activity []*IssueEvent `json:"activity"`
 	// The branches linked to it, those that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, and lists only the branches of repositories the viewer reads.
 	Branches []*IssueBranch `json:"branches"`
+	// Its relations to the organization's other issues, by kind (BLOCKED_BY, BLOCKS, DUPLICATES, DUPLICATED_BY, RELATED) and then by the other issue's number; takes issues.read, and lists only the relations to issues the viewer reads.
+	Relations []*IssueRelation `json:"relations"`
 	// A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. first is 1 to 100.
 	Chat *ChatPage `json:"chat"`
 }
@@ -1289,7 +1293,7 @@ type IssueCounts struct {
 // Something that happened to an issue.
 type IssueEvent struct {
 	ID string `json:"id"`
-	// issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked or issue.task_started.
+	// issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started.
 	Kind string `json:"kind"`
 	// Who did it; null once they are gone.
 	Actor *IssuePrincipal `json:"actor,omitempty"`
@@ -1302,6 +1306,8 @@ type IssueEvent struct {
 	Branch *IssueEventBranch `json:"branch,omitempty"`
 	// The task an issue.task_started names; null for the other kinds. The event is left out for a viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work.
 	Task *IssueEventTask `json:"task,omitempty"`
+	// The relation an issue.relation_added or issue.relation_removed names; null for the other kinds. The event is left out for a viewer who doesn't read the other issue. One to an issue deleted since shows only to viewers who read every issue of the organization.
+	Relation *IssueEventRelation `json:"relation,omitempty"`
 }
 
 // The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new link, or a change of a link's verb, which previousVerb then names.
@@ -1316,6 +1322,17 @@ type IssueEventBranch struct {
 	Verb *LinkVerb `json:"verb,omitempty"`
 	// The verb a change of the verb replaced; null for every other event.
 	PreviousVerb *LinkVerb `json:"previousVerb,omitempty"`
+}
+
+// The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue.
+type IssueEventRelation struct {
+	Kind IssueRelationKind `json:"kind"`
+	// The other issue's number.
+	Number int `json:"number"`
+	// The other issue's identifier, such as ACME-17.
+	Identifier string `json:"identifier"`
+	// Whether the other issue was deleted since.
+	Deleted bool `json:"deleted"`
 }
 
 // The task an agent assignee started on an issue.
@@ -1346,7 +1363,7 @@ type IssueInput struct {
 	Title string `json:"title"`
 	// Markdown, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
-	// BACKLOG when left out.
+	// BACKLOG when left out. Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate.
 	Status *IssueStatus `json:"status,omitempty"`
 	// NONE when left out.
 	Priority *IssuePriority `json:"priority,omitempty"`
@@ -1387,11 +1404,12 @@ type IssuePage struct {
 // What changes an issue: a field left out keeps its value, and null clears an assignee or a repository.
 type IssuePatch struct {
 	// 1 to 200 characters on one line, of Markdown.
-	Title       *string        `json:"title,omitempty"`
-	Description *string        `json:"description,omitempty"`
-	Status      *IssueStatus   `json:"status,omitempty"`
-	Priority    *IssuePriority `json:"priority,omitempty"`
-	Estimate    *IssueEstimate `json:"estimate,omitempty"`
+	Title       *string `json:"title,omitempty"`
+	Description *string `json:"description,omitempty"`
+	// Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate. A DUPLICATE moved to another status no longer duplicates its original.
+	Status   *IssueStatus   `json:"status,omitempty"`
+	Priority *IssuePriority `json:"priority,omitempty"`
+	Estimate *IssueEstimate `json:"estimate,omitempty"`
 	// One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended.
 	AssigneeID graphql.Omittable[*string] `json:"assigneeID,omitempty"`
 	// One of the organization's repositories, which the viewer reads, or null for none.
@@ -1406,6 +1424,16 @@ type IssuePrincipal struct {
 	DisplayName string `json:"displayName"`
 	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
 	Username *string `json:"username,omitempty"`
+}
+
+// One of an issue's relations, as the issue shows it.
+type IssueRelation struct {
+	Kind IssueRelationKind `json:"kind"`
+	// The other issue.
+	Issue *RelatedIssue `json:"issue"`
+	// Who added it; null once they are gone.
+	CreatedBy *IssuePrincipal `json:"createdBy,omitempty"`
+	CreatedAt time.Time       `json:"createdAt"`
 }
 
 // The repository an issue is about.
@@ -2497,6 +2525,16 @@ type RefUpdate struct {
 	Name   string `json:"name"`
 	OldSha string `json:"oldSHA"`
 	NewSha string `json:"newSHA"`
+}
+
+// The other issue of a relation.
+type RelatedIssue struct {
+	Number int `json:"number"`
+	// Its organization's issue key and its number, such as ACME-17.
+	Identifier string `json:"identifier"`
+	// Its subject line, one line of Markdown.
+	Title  string      `json:"title"`
+	Status IssueStatus `json:"status"`
 }
 
 // A root a delivery renders.
@@ -5515,7 +5553,69 @@ func (e IssuePriority) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Where an issue stands: DELIVERED and CANCELED close it.
+// How an issue relates to another, in its own words. RELATED reads the same from both issues. The other issue names BLOCKS as BLOCKED_BY, and DUPLICATES as DUPLICATED_BY.
+type IssueRelationKind string
+
+const (
+	IssueRelationKindRelated      IssueRelationKind = "RELATED"
+	IssueRelationKindBlocks       IssueRelationKind = "BLOCKS"
+	IssueRelationKindBlockedBy    IssueRelationKind = "BLOCKED_BY"
+	IssueRelationKindDuplicates   IssueRelationKind = "DUPLICATES"
+	IssueRelationKindDuplicatedBy IssueRelationKind = "DUPLICATED_BY"
+)
+
+var AllIssueRelationKind = []IssueRelationKind{
+	IssueRelationKindRelated,
+	IssueRelationKindBlocks,
+	IssueRelationKindBlockedBy,
+	IssueRelationKindDuplicates,
+	IssueRelationKindDuplicatedBy,
+}
+
+func (e IssueRelationKind) IsValid() bool {
+	switch e {
+	case IssueRelationKindRelated, IssueRelationKindBlocks, IssueRelationKindBlockedBy, IssueRelationKindDuplicates, IssueRelationKindDuplicatedBy:
+		return true
+	}
+	return false
+}
+
+func (e IssueRelationKind) String() string {
+	return string(e)
+}
+
+func (e *IssueRelationKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueRelationKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueRelationKind", str)
+	}
+	return nil
+}
+
+func (e IssueRelationKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueRelationKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueRelationKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where an issue stands: DELIVERED, CANCELED and DUPLICATE close it.
 type IssueStatus string
 
 const (
@@ -5533,6 +5633,8 @@ const (
 	IssueStatusDelivered IssueStatus = "DELIVERED"
 	// It won't be done.
 	IssueStatusCanceled IssueStatus = "CANCELED"
+	// Another issue covers it: it duplicates that issue, and only its relation sets it (addIssueRelation).
+	IssueStatusDuplicate IssueStatus = "DUPLICATE"
 )
 
 var AllIssueStatus = []IssueStatus{
@@ -5543,11 +5645,12 @@ var AllIssueStatus = []IssueStatus{
 	IssueStatusMerged,
 	IssueStatusDelivered,
 	IssueStatusCanceled,
+	IssueStatusDuplicate,
 }
 
 func (e IssueStatus) IsValid() bool {
 	switch e {
-	case IssueStatusBacklog, IssueStatusTodo, IssueStatusInProgress, IssueStatusInReview, IssueStatusMerged, IssueStatusDelivered, IssueStatusCanceled:
+	case IssueStatusBacklog, IssueStatusTodo, IssueStatusInProgress, IssueStatusInReview, IssueStatusMerged, IssueStatusDelivered, IssueStatusCanceled, IssueStatusDuplicate:
 		return true
 	}
 	return false

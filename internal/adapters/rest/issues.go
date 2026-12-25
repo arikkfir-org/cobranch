@@ -36,13 +36,17 @@ type Issues interface {
 	FollowArchivedBranchLinks(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) (<-chan []issues.Link, error)
 	Link(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int, verb issues.Verb) (issues.Link, error)
 	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int) error
+	Relations(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.Relation, error)
+	FollowRelations(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.Relation, error)
+	Relate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) (issues.Relation, error)
+	Unrelate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) error
 }
 
 // issueOf is i as the API shows it.
 func issueOf(i issues.Issue) Issue {
 	out := Issue{Id: i.ID, Number: i.Number, Identifier: i.Identifier(), Title: i.Title, Description: i.Description,
 		Status: IssueStatus(i.Status), Priority: IssuePriority(i.Priority.String()), Estimate: IssueEstimate(i.Estimate.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
-		Version: i.Version}
+		Version: i.Version, Blocked: i.Blocked}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML
 	}
@@ -71,9 +75,9 @@ func issueOf(i issues.Issue) Issue {
 }
 
 // issueTag is an issue's ETag: its version, then its organization's issue key, then the number and state of the task
-// it shows and a digest of the branch it shows, quoted. The key is in it because a changed key renames the issue
-// without changing its version, and a client holding the old name must read the new; the task and the branch, because
-// they move on without changing the issue.
+// it shows and a digest of the branch it shows, then x while it is blocked, quoted. The key is in it because a changed key renames the issue
+// without changing its version, and a client holding the old name must read the new; the task, the branch and the
+// Blocked mark, because they move on without changing the issue.
 func issueTag(i issues.Issue) string {
 	tag := strconv.FormatInt(i.Version, 10) + "-" + i.Key
 	if i.Task != nil {
@@ -83,6 +87,9 @@ func issueTag(i issues.Issue) string {
 		h := fnv.New32a()
 		_, _ = h.Write([]byte(b.Repository.ID.String() + "/" + b.Name)) // a hash's Write never fails
 		tag += "-b" + strconv.FormatUint(uint64(h.Sum32()), 36)
+	}
+	if i.Blocked {
+		tag += "-x"
 	}
 	return `"` + tag + `"`
 }
@@ -115,6 +122,9 @@ func failIssue(err error) error {
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The issue changed since you read it: read it again.")
 	case errors.Is(err, issues.ErrBranchNotFound):
 		return refuse(http.StatusNotFound, "branch.not_found", "There is no such branch, or you may not see it.")
+	}
+	if rerr, ok := errors.AsType[*issues.RelationError](err); ok {
+		return refuse(http.StatusConflict, rerr.Code, rerr.Message)
 	}
 	return fail(err, "organization")
 }
@@ -419,6 +429,9 @@ func issueEvent(e issues.Event) IssueEvent {
 			out.Task.Branch = &t.Branch
 		}
 	}
+	if r := e.Relation; r != nil {
+		out.Relation = &IssueEventRelation{Kind: IssueRelationKind(r.Kind), Number: r.Issue.Number, Identifier: r.Issue.Identifier(), Deleted: r.IssueDeleted}
+	}
 	return out
 }
 
@@ -547,4 +560,71 @@ func (a api) UnlinkBranch(ctx context.Context, req UnlinkBranchRequestObject) (U
 		return nil, failIssue(err)
 	}
 	return UnlinkBranch204Response{}, nil
+}
+
+// ListIssueRelations lists the relations of one of the organization's issues, or 304 while the caller holds that list,
+// after waiting for it to change as wait asks.
+func (a api) ListIssueRelations(ctx context.Context, req ListIssueRelationsRequestObject) (ListIssueRelationsResponseObject, error) {
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
+	if err != nil {
+		return nil, err
+	}
+	return readList(ctx, waits, func(ctx context.Context) ([]issues.Relation, error) {
+		relations, err := a.issues.Relations(ctx, v, org.ID, req.Number)
+		return relations, failIssue(err)
+	}, func(ctx context.Context) (<-chan []issues.Relation, error) {
+		relations, err := a.issues.FollowRelations(ctx, v, org.ID, req.Number)
+		return relations, failIssue(err)
+	}, func(relations []issues.Relation) (ListIssueRelationsResponseObject, bool, error) {
+		out := ListIssueRelations200JSONResponse{}
+		out.Body.Relations = mapAll(relations, issueRelation)
+		return listAnswer("issue relations", out.Body, req.Params.IfNoneMatch,
+			func(etag string) ListIssueRelationsResponseObject { out.Headers.ETag = etag; return out },
+			func(etag string) ListIssueRelationsResponseObject {
+				return ListIssueRelations304Response{Headers: ListIssueRelations304ResponseHeaders{ETag: etag}}
+			})
+	})
+}
+
+// issueRelation is one of an issue's relations as the API shows it.
+func issueRelation(r issues.Relation) IssueRelation {
+	out := IssueRelation{Kind: IssueRelationKind(r.Kind), CreatedAt: r.CreatedAt.UTC(), Issue: RelatedIssue{Number: r.Issue.Number,
+		Identifier: r.Issue.Identifier(), Title: r.Issue.Title, Status: IssueStatus(r.Issue.Status)}}
+	if r.CreatedBy != nil {
+		out.CreatedBy = &Principal{Id: r.CreatedBy.ID, DisplayName: r.CreatedBy.DisplayName, Username: optional(r.CreatedBy.Username)}
+	}
+	return out
+}
+
+// AddIssueRelation relates one of the organization's issues to another.
+func (a api) AddIssueRelation(ctx context.Context, req AddIssueRelationRequestObject) (AddIssueRelationResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	org, err := a.org(ctx, v, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	rel, err := a.issues.Relate(ctx, v, org.ID, req.Number, issues.RelationKind(req.Kind), req.Other)
+	if err != nil {
+		return nil, failIssue(err)
+	}
+	return AddIssueRelation200JSONResponse(issueRelation(rel)), nil
+}
+
+// RemoveIssueRelation removes the relation one of the organization's issues has to another.
+func (a api) RemoveIssueRelation(ctx context.Context, req RemoveIssueRelationRequestObject) (RemoveIssueRelationResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	org, err := a.org(ctx, v, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.issues.Unrelate(ctx, v, org.ID, req.Number, issues.RelationKind(req.Kind), req.Other); err != nil {
+		return nil, failIssue(err)
+	}
+	return RemoveIssueRelation204Response{}, nil
 }

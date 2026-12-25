@@ -13,7 +13,8 @@ import { base, me } from "./state.js";
 import { plainSubject, subjectLine } from "./subjectline.js";
 
 // The issue statuses as the design system draws them, in the order the side column offers them (Issue · Status menu):
-// Delivered and Canceled close an issue. Merged is still open: its work waits for its delivery.
+// Delivered, Canceled and Duplicate close an issue. Merged is still open: its work waits for its delivery. An issue
+// becomes a Duplicate only by duplicating another, which the menu asks for.
 export const issueStatuses = {
   backlog: { word: "Backlog", icon: "circle-dashed", tone: "neutral" },
   todo: { word: "Todo", icon: "circle", tone: "neutral" },
@@ -22,6 +23,7 @@ export const issueStatuses = {
   merged: { word: "Merged", icon: "git-merge", tone: "success" },
   delivered: { word: "Delivered", icon: "circle-check", tone: "success" },
   canceled: { word: "Canceled", icon: "circle-slash", tone: "neutral" },
+  duplicate: { word: "Duplicate", icon: "copy", tone: "neutral" },
 };
 // issueTag is an issue's status as a Tag in its tone, as the issue's page and a branch's link dialog show it.
 export const issueTag = (status) => h("span", { class: "tag tone-" + issueStatuses[status].tone }, issueStatuses[status].word);
@@ -60,9 +62,12 @@ export function linkEventWords(e) {
   return "linked " + what + ", which " + (b.verb === "fixes" ? "fixes it" : "is part of it") + ", " + linkOrigins[b.origin];
 }
 
-// The list's tabs, each the statuses it shows: Open, Closed (delivered and canceled) and All.
+// blockedMark is the Blocked mark of an issue that an open issue blocks: a Danger Tag.
+export const blockedMark = () => h("span", { class: "tag tone-danger", title: "An open issue blocks it" }, icon("octagon-alert"), h("span", {}, "Blocked"));
+
+// The list's tabs, each the statuses it shows: Open, Closed (delivered, canceled and duplicate) and All.
 const listTabs = [["open", "Open"], ["closed", "Closed"], ["all", "All"]];
-const closedStatuses = ["delivered", "canceled"];
+const closedStatuses = ["delivered", "canceled", "duplicate"];
 const stateOf = (params) => (["closed", "all"].includes(params.get("state")) ? params.get("state") : "open");
 // listPath is the path of the list at where, an organization's issues or a repository's, with params, each of changes
 // set to its value, or dropped for none.
@@ -77,7 +82,7 @@ export const listTabLinks = (where, params) => listTabs.map(([state, label]) => 
   "data-nav": "", "data-state": state, "aria-current": state === stateOf(params) ? "page" : null }, label, state === "all" ? null : h("span", { class: "tab-count", hidden: true })));
 
 // statusIcon is an issue's status as the Issues table leads its row with it: circle-dot while it is open, and its
-// status's own icon once delivered or canceled, named in its tooltip.
+// status's own icon once it is closed, named in its tooltip.
 function statusIcon(status) {
   const s = issueStatuses[status];
   const el = closedStatuses.includes(status) ? icon(s.icon, s.word) : icon("circle-dot", s.word);
@@ -264,13 +269,13 @@ function filterPhrase(params, { members, agents, repositories, labels }) {
 // nothing is what an empty cell shows: a dash, as Table/Cell Kind=Unassigned draws it.
 const nothing = () => h("span", { class: "cell-unassigned" }, "–");
 
-// issueRow is an issue's row in list's table: its status, key, subject line and labels, its repository unless the list is
-// a repository's, its assignee, the live branch linked to it last, and when it last changed; each of them that has a
-// page links to it.
+// issueRow is an issue's row in list's table: its status, key, subject line, Blocked mark and labels, its repository
+// unless the list is a repository's, its assignee, the live branch linked to it last, and when it last changed; each of
+// them that has a page links to it.
 // Copy branch name follows the branch.
 const issueRow = (list, i, agentIDs) => h("tr", {},
   h("td", {}, h("span", { class: "cell-issue" }, statusIcon(i.status), h("code", {}, i.identifier),
-    h("a", { href: base + issuePath(list.org, i).slice(1), "data-nav": "" }, subjectLine(i.title)), i.labels.map(labelTag))),
+    h("a", { href: base + issuePath(list.org, i).slice(1), "data-nav": "" }, subjectLine(i.title)), i.blocked ? blockedMark() : null, i.labels.map(labelTag))),
   list.repository ? null : i.repository ? h("td", { class: "cell-mono col-repository" }, h("a", { href: base + list.org.slug + "/" + i.repository.slug, "data-nav": "" }, i.repository.slug))
     : h("td", { class: "col-repository" }, nothing()),
   h("td", {}, i.assignee ? person(i.assignee, agentIDs, list.org) : h("span", { class: "cell-unassigned" }, "Unassigned")),

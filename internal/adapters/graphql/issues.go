@@ -29,6 +29,9 @@ type Issues interface {
 	OfArchivedBranch(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) ([]issues.Link, error)
 	Link(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int, verb issues.Verb) (issues.Link, error)
 	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int) error
+	Relations(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.Relation, error)
+	Relate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) (issues.Relation, error)
+	Unrelate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) error
 }
 
 // issuePriorities maps the domain's priorities to the schema's, by number.
@@ -69,7 +72,7 @@ func issueOf(i issues.Issue) *Issue {
 	out := &Issue{ID: i.ID.String(), OrganizationID: i.OrgID.String(), Number: i.Number, Identifier: i.Identifier(), Title: i.Title,
 		Description: i.Description, Status: IssueStatus(strings.ToUpper(string(i.Status))), Priority: issuePriorities[i.Priority],
 		Estimate: IssueEstimate(strings.ToUpper(i.Estimate.String())), Assignee: issuePrincipal(i.Assignee),
-		CreatedBy: issuePrincipal(i.CreatedBy), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(), Version: int(i.Version)}
+		CreatedBy: issuePrincipal(i.CreatedBy), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(), Version: int(i.Version), Blocked: i.Blocked}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML
 	}
@@ -117,6 +120,10 @@ func issueEvent(e issues.Event) *IssueEvent {
 			out.Task.Branch = &t.Branch
 		}
 	}
+	if r := e.Relation; r != nil {
+		out.Relation = &IssueEventRelation{Kind: IssueRelationKind(strings.ToUpper(string(r.Kind))), Number: r.Issue.Number,
+			Identifier: r.Issue.Identifier(), Deleted: r.IssueDeleted}
+	}
 	return out
 }
 
@@ -148,6 +155,18 @@ var (
 	verbOrigins = map[issues.VerbOrigin]VerbOrigin{issues.VerbOriginText: VerbOriginText, issues.VerbOriginHand: VerbOriginHand}
 )
 
+// relationKindOf is the domain's name of a relation of the schema's, which names it in capitals.
+func relationKindOf(k IssueRelationKind) issues.RelationKind {
+	return issues.RelationKind(strings.ToLower(string(k)))
+}
+
+// issueRelation is one of an issue's relations as the API shows it.
+func issueRelation(r issues.Relation) *IssueRelation {
+	return &IssueRelation{Kind: IssueRelationKind(strings.ToUpper(string(r.Kind))), CreatedBy: issuePrincipal(r.CreatedBy), CreatedAt: r.CreatedAt.UTC(),
+		Issue: &RelatedIssue{Number: r.Issue.Number, Identifier: r.Issue.Identifier(), Title: r.Issue.Title,
+			Status: IssueStatus(strings.ToUpper(string(r.Issue.Status)))}}
+}
+
 // branchIssue is a branch's link as the API shows it.
 func branchIssue(l issues.Link) *BranchIssue {
 	return &BranchIssue{Issue: issueOf(l.Issue), Verb: verbs.schema[l.Verb], LinkOrigin: linkOrigins[l.LinkOrigin], VerbOrigin: verbOrigins[l.VerbOrigin]}
@@ -165,7 +184,7 @@ func issueBranch(b issues.LinkedBranch) *IssueBranch {
 }
 
 // issueFail is fail for issues: NOT_FOUND for an issue, a branch or a label that isn't there, CONFLICT for an issue or
-// a label that changed and for a label's name that another has.
+// a label that changed, for a label's name that another has, and for a relation that the issues' others rule out.
 func issueFail(ctx context.Context, err error, what string) error {
 	switch {
 	case err == nil:
@@ -182,6 +201,9 @@ func issueFail(ctx context.Context, err error, what string) error {
 		return refuse(ctx, conflict, "precondition.failed", "the label changed since you read it: read it again")
 	case errors.Is(err, issues.ErrLabelTaken):
 		return refuse(ctx, conflict, "label.taken", "the organization has a label of that name")
+	}
+	if rerr, ok := errors.AsType[*issues.RelationError](err); ok {
+		return refuse(ctx, conflict, rerr.Code, rerr.Message)
 	}
 	return fail(ctx, err, "organization", what)
 }

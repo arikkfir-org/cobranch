@@ -1,8 +1,8 @@
 -- visitors_fixture writes, in repository repo of organization org, what a visitor of a public repository reads and
 -- what they never do: a row of every table visitors read, numbered n so that repositories of one organization keep
 -- their numbers apart, and beside them an API key, an artifact nobody made public, an issue attached to no repository,
--- a link from a branch to that issue, a private conversation about the repository, with their chats and events, and
--- an event of the organization's own activity.
+-- a link from a branch to that issue and a relation to it, a private conversation about the repository, with their
+-- chats and events, and an event of the organization's own activity.
 CREATE FUNCTION visitors_fixture(org uuid, repo uuid, n int) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
     sha text := md5(repo::text) || '00000000';
@@ -15,6 +15,7 @@ DECLARE
     environment uuid := gen_random_uuid();
     issue uuid := gen_random_uuid();
     loose_issue uuid := gen_random_uuid();
+    twin_issue uuid := gen_random_uuid();
     label uuid := gen_random_uuid();
     conversation uuid := gen_random_uuid();
     public_artifact uuid := gen_random_uuid();
@@ -51,7 +52,9 @@ BEGIN
     VALUES (gen_random_uuid(), org, repo, 1, environment, 'deliver', sha, 'push', 'queued');
     INSERT INTO labels (id, org_id, name) VALUES (label, org, 'bug ' || n);
     INSERT INTO issues (id, org_id, number, title, repo_id, created_by) VALUES
-        (issue, org, 1000 + 2 * n, 'Broken', repo, author), (loose_issue, org, 1001 + 2 * n, 'Somewhere', NULL, author);
+        (issue, org, 1000 + 2 * n, 'Broken', repo, author), (loose_issue, org, 1001 + 2 * n, 'Somewhere', NULL, author),
+        (twin_issue, org, 5000 + n, 'Broken again', repo, author);
+    INSERT INTO issue_relations (from_issue_id, to_issue_id, org_id, kind) VALUES (issue, twin_issue, org, 'related'), (issue, loose_issue, org, 'blocks');
     INSERT INTO issue_labels (issue_id, label_id) VALUES (issue, label), (loose_issue, label);
     INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin, issue_key)
     SELECT l.branch_id, org, l.issue_id, l.link_origin, o.issue_key
