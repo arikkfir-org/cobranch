@@ -29,19 +29,29 @@ var Components = []string{"Aside", "Badge", "Card", "CardGrid", "Steps", "Tabs",
 var componentTag = regexp.MustCompile(`<(?:` + strings.Join(Components, "|") + `)(?:[\s/>]|$)`)
 
 // FormatOf is what description is written in: MDX when a tag outside code names one of Components, Markdown
-// otherwise. A tag after a backslash is escaped, so it uses nothing. Only a description that names a component
-// anywhere is parsed for its code, since lists ask this of every issue they hold.
+// otherwise. A tag after an odd run of backslashes is escaped, so it uses nothing. Only a description that names a
+// component anywhere is parsed for its code, since lists ask this of every issue they hold.
 func FormatOf(description string) Format {
 	if !componentTag.MatchString(description) {
 		return FormatMarkdown
 	}
 	text := outsideCode([]byte(description))
 	for _, at := range componentTag.FindAllIndex(text, -1) {
-		if at[0] == 0 || text[at[0]-1] != '\\' {
+		if !escaped(text, at[0]) {
 			return FormatMDX
 		}
 	}
 	return FormatMarkdown
+}
+
+// escaped is whether the byte at i of text is escaped: after an odd run of backslashes, since each pair of them is
+// one backslash of its own.
+func escaped(text []byte, i int) bool {
+	run := 0
+	for i-run > 0 && text[i-run-1] == '\\' {
+		run++
+	}
+	return run%2 == 1
 }
 
 // DescriptionFormat is what the issue's description is written in.

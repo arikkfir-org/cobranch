@@ -26,6 +26,8 @@ func TestFormatOf(t *testing.T) {
 		{name: "a name in another case", description: "<aside> is HTML", want: issues.FormatMarkdown},
 		{name: "a closing tag alone", description: "</Aside>", want: issues.FormatMarkdown},
 		{name: "an escaped tag", description: `Write \<Aside> to make one.`, want: issues.FormatMarkdown},
+		{name: "a backslash escaped before a tag", description: `A path ends in \\<Aside>here</Aside>`, want: issues.FormatMDX},
+		{name: "an escaped backslash, then an escaped tag", description: `Write \\\<Aside> to make one.`, want: issues.FormatMarkdown},
 		{name: "a code span", description: "Write `<Aside>` to make one.", want: issues.FormatMarkdown},
 		{name: "a double code span", description: "Write ``a ` <Badge /> `` here.", want: issues.FormatMarkdown},
 		{name: "a code span across lines", description: "Write `<Aside\ntype=\"note\">` here.", want: issues.FormatMarkdown},
