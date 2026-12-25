@@ -6,8 +6,10 @@
 // repository at the page's commit, which the page's viewer may read. It answers the page's HTML, its stylesheets
 // and its title. The Console keeps only what a document may hold of that HTML, points its links and images where the
 // Console reads them, as the API does for a Markdown file, and shows it in a document's frame, which runs nothing
-// (lib/markdown.js renderedFrame).
+// (lib/markdown.js renderedFrame). An issue's MDX description renders in the same frame, which only parses it and
+// draws it with Cobranch's components, and runs none of it (renderDescription).
 import { lengthReason, resolve } from "../frames/mdx-modules.js";
+import { base } from "./state.js";
 
 // assets is where the Console's files came from, under their release, which the renderer frame loads its script,
 // the worker and their modules from.
@@ -133,23 +135,26 @@ const scheme = (address) => (/^([a-z][a-z0-9+.-]*):/i.exec(address)?.[1] ?? "").
 // link is where href, a link of the page at path, points, as the API points a Markdown file's (internal/adapters/
 // markdown link): a web or mail address as it is, at https when it names a host alone; an anchor of the page with
 // idPrefix; a path in the repository, relative to the page or from the root, at the Console's page of it (links.blob,
-// or links.tree for a directory, whose path ends in a slash). It is null for anything else.
+// or links.tree for a directory, whose path ends in a slash). An organization's document, such as an issue's
+// description, has no repository: a path, with its query, is a page of the Console instead (links.page), from the
+// root as it is written, or else relative to the document. It is null for anything else.
 export function link(href, path, links) {
   const address = href.trim();
   if (address.startsWith("//")) return "https:" + address;
   if (scheme(address)) return ["http", "https", "mailto"].includes(scheme(address)) ? address : null;
-  const hash = address.indexOf("#"), fragment = hash < 0 ? "" : address.slice(hash + 1);
-  const filePath = (hash < 0 ? address : address.slice(0, hash)).replace(/\?.*$/, "");
-  if (filePath === "") return fragment ? "#" + anchor(fragment) : null;
+  const hash = address.indexOf("#"), fragment = hash < 0 ? "" : address.slice(hash + 1), anchored = fragment ? "#" + anchor(fragment) : "";
+  const query = /\?[^#]*/.exec(address)?.[0] ?? "", filePath = (hash < 0 ? address : address.slice(0, hash)).replace(/\?.*$/, "");
+  if (filePath === "") return anchored || null;
   const p = resolve(path, decoded(filePath));
   if (p === null) return null;
-  return (p === "" || filePath.endsWith("/") ? links.tree(p) : links.blob(p)) + (fragment ? "#" + anchor(fragment) : "");
+  if (links.page) return links.page(filePath.startsWith("/") ? decoded(filePath).slice(1) : p, filePath.startsWith("/")) + query + anchored;
+  return (p === "" || filePath.endsWith("/") ? links.tree(p) : links.blob(p)) + anchored;
 }
 
 // image is where src, an image of the page at path, loads from, as the API takes a Markdown file's (internal/adapters/
 // markdown image): an inline PNG, JPEG, GIF or WebP as it is, an image from a web address as it is, at https when it
-// names a host alone, and a file of the repository from the API's raw bytes (links.raw). It is null for anything
-// else.
+// names a host alone, and a file of the repository from the API's raw bytes (links.raw), which an organization's
+// document has none of. It is null for anything else.
 export function image(src, path, links) {
   const address = src.trim();
   if (!address) return null;
@@ -157,7 +162,7 @@ export function image(src, path, links) {
   if (address.startsWith("//")) return "https:" + address;
   if (scheme(address)) return ["http", "https"].includes(scheme(address)) ? address : null;
   const p = resolve(path, decoded(address.replace(/[?#].*$/, "")));
-  return p ? links.raw(p) : null;
+  return p && links.raw ? links.raw(p) : null;
 }
 
 // prefixed is value, a list of ids separated by spaces, with idPrefix before each.
@@ -228,4 +233,35 @@ export const sentence = (reason) =>
 export async function renderMDX(source, path, read, links) {
   const answer = await renderer(startFrame, { id: "page", source, path }, read);
   return answer.error === undefined ? documentOf(answer, path, links) : answer;
+}
+
+// renderDescription renders source, the MDX description of the issue identifier of the organization org, as
+// renderMDX renders a page, and answers its document, { html, style }, or { error }. The renderer frame only parses a
+// description and runs none of it (frames/mdx-description.js), so it reads no file. Its links point at the Console's
+// pages as the API points a Markdown description's: a relative one beside the organization's issues.
+export async function renderDescription(source, org, identifier) {
+  const answer = await renderer(startFrame, { id: "description", description: source }, () => ({ error: "a description reads no file" }));
+  return answer.error === undefined ? documentOf(answer, "issues/" + identifier, organizationLinks(org)) : answer;
+}
+
+// organizationLinks point the links of a document of the organization org at the Console's pages (link): a path from
+// the root as it is, and any other under the organization's pages.
+export const organizationLinks = (org) => ({
+  page: (p, fromRoot) => base + (fromRoot ? "" : encodeURIComponent(org) + "/") + p.split("/").map(encodeURIComponent).join("/"),
+});
+
+// selectTab selects the tab that e, a click or a key press (Enter or Space) in a rendered document, asks for, of the
+// Tabs an MDX page or description drew (frames/starlight.js), and says whether it did: that tab is selected and its
+// panel shows, and the other tabs' panels hide. A document's frame runs no script, so the page that shows it does
+// this.
+export function selectTab(e) {
+  const tab = e.target && e.target.closest ? e.target.closest('[role="tab"]') : null;
+  if (!tab || (e.type === "keydown" && e.key !== "Enter" && e.key !== " ")) return false;
+  e.preventDefault();
+  for (const other of tab.parentElement.children) {
+    other.setAttribute("aria-selected", String(other === tab));
+    const panel = tab.ownerDocument.getElementById(other.getAttribute("aria-controls"));
+    if (panel) panel.hidden = other !== tab;
+  }
+  return true;
 }

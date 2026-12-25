@@ -9,8 +9,8 @@ RUN setcap -r /usr/bin/caddy
 # What the Console takes from npm, at the versions and checksums package-lock.json pins, with their licenses. The
 # Console serves them with its own files, so an installation loads nothing from another host. Mermaid, which draws the
 # diagrams of rendered Markdown (public/assets/lib/diagrams.js), comes as its built modules. MDX, React and DOMPurify,
-# which render MDX pages (public/assets/lib/mdx.js), come as modules that esbuild bundles from vendor/mdx, one copy of
-# React for them all. They run in a worker, so they take their packages' worker builds.
+# which render MDX pages and issues' MDX descriptions (public/assets/lib/mdx.js), come as modules that esbuild bundles
+# from vendor/mdx, one copy of React for them all. They run in a worker, so they take their packages' worker builds.
 FROM docker.io/library/node:24.24.0-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS vendor
 WORKDIR /build
 COPY package.json package-lock.json ./

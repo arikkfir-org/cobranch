@@ -262,6 +262,23 @@ a.tag:hover { text-decoration: underline; }
 .tab:is([aria-selected="true"], [aria-current="page"]) { border-bottom-color: var(--color-fg-default); color: var(--color-fg-default); }
 .tab-count { padding: 0 var(--space-6); border-radius: var(--radius-full); background: var(--color-status-neutral-bg); color: var(--color-status-neutral-fg); font: var(--text-label-small); }
 
+/* Steps and Steps/Item: the numbered steps of an MDX page or description, an ordered list in .steps. Each step's
+   number sits in a 20px circle, with a line down to the next step. The last step has no line and no space after it. */
+.steps > ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps > ol > li { position: relative; margin: 0; padding: 0 0 var(--space-16) calc(var(--size-icon-md) + var(--space-12)); counter-increment: step; }
+.steps > ol > li::before {
+  content: counter(step); position: absolute; top: 0; left: 0; display: grid; place-items: center; box-sizing: border-box;
+  width: var(--size-icon-md); height: var(--size-icon-md); border: 1px solid var(--color-border-strong); border-radius: var(--radius-full);
+  background: var(--color-bg-surface); color: var(--color-fg-default); font: var(--text-label-small);
+}
+.steps > ol > li::after {
+  content: ""; position: absolute; top: calc(var(--size-icon-md) + var(--space-4)); bottom: var(--space-4);
+  left: calc(var(--size-icon-md) / 2 - 0.5px); width: 1px; background: var(--color-border-default);
+}
+.steps > ol > li:last-child { padding-bottom: 0; }
+.steps > ol > li:last-child::after { content: none; }
+.steps > ol > li > :last-child { margin-bottom: 0; }
+
 /* Menu and Menu item: secondary actions floating on Elevation/2, each an icon, a label and an optional shortcut or
    check; destructive items come last, after a divider, in the danger tone. */
 .menu {

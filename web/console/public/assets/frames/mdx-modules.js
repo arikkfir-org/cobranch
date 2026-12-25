@@ -132,11 +132,13 @@ export const lengthReason = (htmlLength) => "it renders to more than " + (htmlLe
 
 // reasonOf is why a page can't be shown, from err as MDX, acorn or the page's own code threw it: the first line of its
 // message, after the file it is about when it isn't the page itself (err.path) and the line MDX or acorn names. The
-// places the message names itself, such as (7:17-7:24), go: the line says where.
+// places the message names itself, such as (7:17-7:24), go: the line says where. An error that names its place only
+// in its message, such as MDX's for a tag that is never closed, is at the line of the first.
 export function reasonOf(err) {
-  const message = String((err && (err.reason || err.message)) || err).split("\n")[0]
-    .replace(/\s*\(\d+:\d+(-\d+:\d+)?\)/g, "").replace(/[.:]+$/, "");
-  const line = err && (err.place?.start?.line ?? err.place?.line ?? err.loc?.line ?? err.line);
+  const first = String((err && (err.reason || err.message)) || err).split("\n")[0];
+  const message = first.replace(/\s*\(\d+:\d+(-\d+:\d+)?\)/g, "").replace(/[.:]+$/, "");
+  const named = /\((\d+):\d+(-\d+:\d+)?\)/.exec(first);
+  const line = (err && (err.place?.start?.line ?? err.place?.line ?? err.loc?.line ?? err.line)) || (named && Number(named[1]));
   const where = [err && err.path, line ? "line " + line : null].filter(Boolean).join(", ");
   return where ? where + ": " + message : message;
 }
