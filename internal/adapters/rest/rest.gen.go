@@ -4342,7 +4342,7 @@ type Delivery struct {
 	// Number Counts the repository's deliveries from 1.
 	Number int64 `json:"number"`
 
-	// Performance How its target did over 7, 30 and 90 days, in that order; absent for a resync, a teardown and a dry delivery, in a list of deliveries, and in the answer to a request that changes a delivery or queues one.
+	// Performance How its target did over 7, 30 and 90 days, in that order. Only a delivery read by its number, or the one its log stream sends, carries it, and never a resync, a teardown or a dry delivery.
 	Performance *[]Performance `json:"performance,omitempty"`
 
 	// Push The push that queued it; absent for any other.
@@ -7821,7 +7821,7 @@ type Run struct {
 	// Number Counts the repository's runs from 1.
 	Number int64 `json:"number"`
 
-	// Performance How its job did over 7, 30 and 90 days, in that order; absent in a list of runs, and in the answer to a request that changes a run or queues one.
+	// Performance How its job did over 7, 30 and 90 days, in that order. Only a run read by its number, or the one its log stream sends, carries it.
 	Performance *[]Performance `json:"performance,omitempty"`
 	QueuedAt    time.Time      `json:"queuedAt"`
 

@@ -808,7 +808,7 @@ type Delivery struct {
 	EndedAt   *time.Time    `json:"endedAt,omitempty"`
 	// What to estimate its end from, while it is queued or runs: how its target did over the fewest of 7, 30 and 90 days in which 5 of its deliveries succeeded. Such a delivery usually waits waitSeconds and then runs runSeconds. Null otherwise, for a resync, a teardown and a dry delivery, while fewer of its target's deliveries succeeded in 90 days, and in the answer of a mutation.
 	Estimate *Performance `json:"estimate,omitempty"`
-	// How its target did over 7, 30 and 90 days, in that order; null for a resync, a teardown and a dry delivery, in a list of deliveries, and in the answer of a mutation.
+	// How its target did over 7, 30 and 90 days, in that order; null unless the delivery is read by its number, and for a resync, a teardown and a dry delivery.
 	Performance []*Performance `json:"performance,omitempty"`
 	// Counts its changes from 1.
 	Version int `json:"version"`

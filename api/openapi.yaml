@@ -15858,7 +15858,7 @@ components:
             - $ref: "#/components/schemas/Performance"
         performance:
           type: array
-          description: How its job did over 7, 30 and 90 days, in that order; absent in a list of runs, and in the answer to a request that changes a run or queues one.
+          description: How its job did over 7, 30 and 90 days, in that order. Only a run read by its number, or the one its log stream sends, carries it.
           items:
             $ref: "#/components/schemas/Performance"
         version:
@@ -16766,7 +16766,7 @@ components:
             - $ref: "#/components/schemas/Performance"
         performance:
           type: array
-          description: How its target did over 7, 30 and 90 days, in that order; absent for a resync, a teardown and a dry delivery, in a list of deliveries, and in the answer to a request that changes a delivery or queues one.
+          description: How its target did over 7, 30 and 90 days, in that order. Only a delivery read by its number, or the one its log stream sends, carries it, and never a resync, a teardown or a dry delivery.
           items:
             $ref: "#/components/schemas/Performance"
         version:
