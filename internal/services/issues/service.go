@@ -370,8 +370,9 @@ func (s *Service) rendered(ctx context.Context, issue Issue) (Issue, error) {
 
 // descriptionHTML is description, the description of an issue of the organization of orgID, rendered for the issue's
 // Console page at pagePath under the organization's, whose slug is orgSlug: its relative links point at the
-// organization's pages beside that one, and its @usernames mention the organization's people and agents. It is empty
-// without a renderer, for an empty description, and for an MDX one, which the Console renders.
+// organization's pages beside that one, its @usernames mention the organization's people and agents, and its
+// citations link the organization's branches. It is empty without a renderer, for an empty description, and
+// for an MDX one, which the Console renders.
 func (s *Service) descriptionHTML(ctx context.Context, orgID uuid.UUID, orgSlug, pagePath, description string) (string, error) {
 	if s.markdown == nil || description == "" || FormatOf(description) == FormatMDX {
 		return "", nil

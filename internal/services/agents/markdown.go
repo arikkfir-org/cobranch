@@ -13,8 +13,8 @@ import (
 // its summary, as HTML that runs nothing, as a chat message's is: an adapter implements it.
 type Markdown interface {
 	// RenderText renders text, written in organization orgID, whose slug is org, on its Console page at path, a
-	// path under the organization's pages: its relative links resolve beside that page, and its @usernames mention
-	// the organization's people and agents.
+	// path under the organization's pages: its relative links resolve beside that page, its @usernames mention
+	// the organization's people and agents, and its citations link the organization's branches.
 	RenderText(ctx context.Context, text, org string, orgID uuid.UUID, path string) (string, error)
 }
 
