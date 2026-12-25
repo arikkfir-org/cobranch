@@ -342,6 +342,33 @@ func (e BranchCheckReviewerKind) Valid() bool {
 	}
 }
 
+// Defines values for BranchStage.
+const (
+	BranchStageAbandoned BranchStage = "abandoned"
+	BranchStageActive    BranchStage = "active"
+	BranchStageDelivered BranchStage = "delivered"
+	BranchStageMerged    BranchStage = "merged"
+	BranchStageReviewed  BranchStage = "reviewed"
+)
+
+// Valid indicates whether the value is a known member of the BranchStage enum.
+func (e BranchStage) Valid() bool {
+	switch e {
+	case BranchStageAbandoned:
+		return true
+	case BranchStageActive:
+		return true
+	case BranchStageDelivered:
+		return true
+	case BranchStageMerged:
+		return true
+	case BranchStageReviewed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BranchStatus.
 const (
 	BranchStatusBlocked    BranchStatus = "blocked"
@@ -1346,7 +1373,7 @@ type BranchIssue struct {
 	// Title Its subject line, one line of Markdown.
 	Title string `json:"title"`
 
-	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
 	Verb LinkVerb `json:"verb"`
 
 	// VerbOrigin Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
@@ -1364,6 +1391,9 @@ type BranchMerge struct {
 	// Head The head it brought into the base.
 	Head string `json:"head"`
 }
+
+// BranchStage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
+type BranchStage string
 
 // BranchStatus Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 type BranchStatus string
@@ -1729,7 +1759,7 @@ type Hunk struct {
 	Section string `json:"section"`
 }
 
-// IssueBranch A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to merge while a push has worked it out, and its link. A deleted branch stays linked.
+// IssueBranch A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to merge while a push has worked it out, its stage, and its link. A deleted branch stays linked.
 type IssueBranch struct {
 	Deleted bool `json:"deleted"`
 
@@ -1746,10 +1776,13 @@ type IssueBranch struct {
 	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
 	Repository IssueRepository `json:"repository"`
 
+	// Stage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
+	Stage BranchStage `json:"stage"`
+
 	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 	Status *BranchStatus `json:"status,omitempty"`
 
-	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
 	Verb LinkVerb `json:"verb"`
 
 	// VerbOrigin Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
@@ -1772,7 +1805,7 @@ type IssueStatus string
 // LinkOrigin What made a branch's link to an issue: its name, its description, or a person by hand. A link by the description goes when the description stops naming the issue. A link by hand stands.
 type LinkOrigin string
 
-// LinkVerb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+// LinkVerb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
 type LinkVerb string
 
 // Member A user who belongs to the organization, with the roles they hold there.

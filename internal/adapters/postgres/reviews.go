@@ -54,7 +54,8 @@ func (s *CodeStore) Review(ctx context.Context, repoID, id uuid.UUID) (code.Revi
 
 // SubmitReview records actor's review of the repository's commit in one transaction that acts for actor: it opens the
 // review's comments as threads of the chat of the branch it names, posts its replies to their threads there, appends
-// event review.submitted and works out again the status of the branches at the commit (code.Store). A branch archived
+// event review.submitted, marks the branches at the commit reviewed, which moves their issues, and works out again the
+// status of the branches at the commit (code.Store). A branch archived
 // since the service found it is chats.ErrBranchArchived, and a reply's thread the branch's chat doesn't have
 // replies[i].threadID's thread.unknown: either refuses the review whole.
 func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, sha string, in code.ReviewInput) (code.Review, error) {
@@ -88,8 +89,7 @@ func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uu
 			return fmt.Errorf("reading review %s back: %w", id, err)
 		}
 		out = reviewOf(row.Review, row.ReviewerDisplayName, row.ReviewerUsername, row.ReviewerKind)
-		details := map[string]any{"repo": repoID, "sha": sha, "state": in.State}
-		if err := orgEvent(ctx, q, &orgID, actor, "review.submitted", id, details); err != nil {
+		if err := announceReview(ctx, q, orgID, actor, id, repoID, sha, in.State); err != nil {
 			return err
 		}
 		if err := restatusCommented(ctx, q, repoID, commented, &sha); err != nil || !follows {
@@ -98,6 +98,16 @@ func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uu
 		return queueBranchRuns(ctx, q, jobs.Event{Kind: jobs.EventReview, RepoID: repoID, SHA: sha, State: string(in.State), ActorID: actor})
 	})
 	return out, err
+}
+
+// announceReview appends event review.submitted for the review id of the repository's commit, and marks the branches
+// at the commit reviewed, which moves their issues.
+func announceReview(ctx context.Context, q *queries.Queries, orgID, actor, id, repoID uuid.UUID, sha string, state code.ReviewState) error {
+	details := map[string]any{"repo": repoID, "sha": sha, "state": state}
+	if err := orgEvent(ctx, q, &orgID, actor, "review.submitted", id, details); err != nil {
+		return err
+	}
+	return markReviewed(ctx, q, actor, repoID, sha)
 }
 
 // postToChat posts what the review reviewID names says in the chat of the repository's branch that in names, which it

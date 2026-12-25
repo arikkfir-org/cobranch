@@ -45,7 +45,7 @@ type Issues interface {
 // issueOf is i as the API shows it.
 func issueOf(i issues.Issue) Issue {
 	out := Issue{Id: i.ID, Number: i.Number, Identifier: i.Identifier(), Title: i.Title, Description: i.Description,
-		DescriptionFormat: IssueDescriptionFormat(i.DescriptionFormat()), Status: IssueStatus(i.Status), Priority: IssuePriority(i.Priority.String()), Estimate: IssueEstimate(i.Estimate.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
+		DescriptionFormat: IssueDescriptionFormat(i.DescriptionFormat()), Status: IssueStatus(i.Status), StatusOrigin: IssueStatusOrigin(i.StatusOrigin), Priority: IssuePriority(i.Priority.String()), Estimate: IssueEstimate(i.Estimate.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
 		Version: i.Version, Blocked: i.Blocked}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML
@@ -331,9 +331,13 @@ func (a api) UpdateIssue(ctx context.Context, req UpdateIssueRequestObject) (Upd
 	return UpdateIssue200JSONResponse{Body: issueOf(updatedIssue), Headers: UpdateIssue200ResponseHeaders{ETag: issueTag(updatedIssue)}}, nil
 }
 
-// issuePatch is the domain's patch of a merge patch: null clears an assignee or a repository.
+// issuePatch is the domain's patch of a merge patch: null clears an assignee or a repository. It refuses statusOrigin,
+// which only Cobranch sets.
 func issuePatch(b IssuePatch) (issues.Patch, error) {
 	p := issues.Patch{Title: b.Title, Description: b.Description}
+	if b.StatusOrigin != nil {
+		return p, issues.ErrSetStatusOrigin
+	}
 	if b.Status != nil {
 		s := issues.Status(*b.Status)
 		p.Status = &s
@@ -417,6 +421,16 @@ func issueEvent(e issues.Event) IssueEvent {
 	if e.Actor != nil {
 		out.Actor = &Principal{Id: e.Actor.ID, DisplayName: e.Actor.DisplayName, Username: optional(e.Actor.Username)}
 	}
+	if e.StatusOrigin != "" {
+		origin := IssueStatusOrigin(e.StatusOrigin)
+		out.StatusOrigin = &origin
+	}
+	if c := e.Cause; c != nil {
+		out.Cause = &IssueEventCause{Event: IssueEventCauseEvent(c.Event)}
+		if c.Branch != "" {
+			out.Cause.Repository, out.Cause.Branch = &c.RepositorySlug, &c.Branch
+		}
+	}
 	if b := e.Branch; b != nil {
 		out.Branch = &IssueEventBranch{Origin: LinkOrigin(b.Origin), Verb: optionalVerb(b.Verb), PreviousVerb: optionalVerb(b.PreviousVerb)}
 		if b.Name != "" {
@@ -472,7 +486,7 @@ func (a api) ListIssueBranches(ctx context.Context, req ListIssueBranchesRequest
 
 func issueBranch(b issues.LinkedBranch) IssueBranch {
 	out := IssueBranch{Repository: IssueRepository{Id: b.Repository.ID, Slug: b.Repository.Slug, Name: b.Repository.Name}, Name: b.Name,
-		Head: b.Head, Deleted: b.Deleted, Verb: LinkVerb(b.Verb), LinkOrigin: LinkOrigin(b.LinkOrigin), VerbOrigin: VerbOrigin(b.VerbOrigin),
+		Head: b.Head, Deleted: b.Deleted, Stage: BranchStage(b.Stage), Verb: LinkVerb(b.Verb), LinkOrigin: LinkOrigin(b.LinkOrigin), VerbOrigin: VerbOrigin(b.VerbOrigin),
 		LinkedAt: b.LinkedAt.UTC()}
 	if b.Status != "" {
 		status := BranchStatus(b.Status)

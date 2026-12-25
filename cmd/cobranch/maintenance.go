@@ -19,6 +19,7 @@ import (
 	"cobranch.dev/internal/adapters/postgres"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/mirrors"
 	"cobranch.dev/internal/services/modelcatalog"
 	"cobranch.dev/internal/services/orgs"
@@ -29,7 +30,8 @@ import (
 )
 
 // runMaintenance deletes what expired, sign-in flows, sessions, Git credentials, invitations and join requests, purges the deleted
-// organizations and repositories whose environments are torn down, archives the branches the repositories' policies name, starts the
+// organizations and repositories whose environments are torn down, archives the branches the repositories' policies name, records
+// the merges that main's environments hold but no delivery recorded, starts the
 // publication checks public mirrors wait for that nothing started, syncs the model catalog from its URL, given one, and, given a
 // number of packs to compact at, deletes the packs nobody lists any more and compacts the repositories that have too
 // many, and, while objects move between stores, copies the old store over, and, given a retention, deletes the runs'
@@ -52,7 +54,7 @@ func runMaintenance(ctx context.Context, lookup config.Lookup, logs io.Writer) e
 	}
 	defer pool.Close()
 	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool), purgeRepositories(ctx, pool), archiveBranches(ctx, pool),
-		checkPublicMirrors(ctx, pool), syncModelCatalog(ctx, cfg.ModelCatalogURL, pool))
+		deliverMerges(ctx, pool), checkPublicMirrors(ctx, pool), syncModelCatalog(ctx, cfg.ModelCatalogURL, pool))
 	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.BlobRetiredURL == "" && cfg.LogsRetention == 0 && cfg.JobsArtifactsRetention == 0 &&
 		!cfg.JobsPodsEnabled {
 		return expireErr
@@ -93,6 +95,20 @@ func archiveBranches(ctx context.Context, pool *pgxpool.Pool) error {
 		"moved", archiveResult.MovedCount, "perRepository", git.ArchivePerRun)
 	if err != nil {
 		return fmt.Errorf("archiving branches: %w", err)
+	}
+	return nil
+}
+
+// deliverMerges records the merges that every environment of main holds, where no delivery recorded them, and moves
+// their issues. A delivery's transaction can fail after the delivery itself succeeded, and this step sets that right
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issue-management.mdx, "Security and failure
+// modes").
+func deliverMerges(ctx context.Context, pool *pgxpool.Pool) error {
+	store := postgres.NewIssueStore(pool)
+	deliveredCount, err := issues.NewService(store, nil, auth.NewAuthorizer(postgres.NewOrgStore(pool))).DeliverMerges(ctx)
+	slog.InfoContext(ctx, "Recorded the merges main's environments hold", "branches", deliveredCount)
+	if err != nil {
+		return fmt.Errorf("recording the merges main's environments hold: %w", err)
 	}
 	return nil
 }

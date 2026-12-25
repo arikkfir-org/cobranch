@@ -80,8 +80,8 @@ func TestLink(t *testing.T) {
 			issues.StatusInProgress},
 		{"a member links a branch as part of the issue", func(f *fixture) issues.Viewer { return f.max }, "login",
 			func(f *fixture) uuid.UUID { return f.website.ID }, 1, issues.VerbPartOf, nil, issues.StatusInProgress},
-		{"an issue delivered already stays delivered", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 2,
-			"", nil, issues.StatusDelivered},
+		{"a new branch of a delivered issue opens it again", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 2,
+			"", nil, issues.StatusInProgress},
 		{"a guest", func(f *fixture) issues.Viewer { return f.gwen }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, "", auth.ErrForbidden,
 			issues.StatusBacklog},
 		{"a writer who reads no issues", (*fixture).writer, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, "", nil, issues.StatusInProgress},
@@ -130,11 +130,11 @@ func runLinkCase(t *testing.T, tc linkCase) {
 		t.Fatalf("Link = %+v", link)
 	}
 	want := []string{"issue.created", "issue.branch_linked", "issue.changed"}
-	if tc.number == done.Number {
-		want = want[:2]
-	}
 	if got := kinds(f.store.Events[link.Issue.ID]); !slices.Equal(got, want) {
 		t.Fatalf("events %v, want %v", got, want)
+	}
+	if tc.number == done.Number && link.Issue.ClosedAt != nil {
+		t.Fatalf("the issue opened again, but closed at %v", link.Issue.ClosedAt)
 	}
 }
 
@@ -149,8 +149,8 @@ func TestManyLinksAndUnlink(t *testing.T) {
 	unlinkTheSecond(t, f, first, second)
 }
 
-// linkTwoIssues links branch login to the first issue twice, then to the second, whose status stays, and sets the
-// second link's verb to part-of twice.
+// linkTwoIssues links branch login to the first issue twice, then to the second, which a person had set In review and
+// which follows the branch to In progress, and sets the second link's verb to part-of twice.
 func linkTwoIssues(t *testing.T, f *fixture, first, second issues.Issue) {
 	t.Helper()
 	ctx := context.Background()
@@ -166,8 +166,8 @@ func linkTwoIssues(t *testing.T, f *fixture, first, second issues.Issue) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if link.Issue.Status != issues.StatusInReview {
-		t.Fatalf("an issue in review moved to %s", link.Issue.Status)
+	if link.Issue.Status != issues.StatusInProgress || link.Issue.StatusOrigin != issues.StatusOriginBranches {
+		t.Fatalf("an issue set In review by hand is %s, set by %s, after a link; want in_progress, by its branches", link.Issue.Status, link.Issue.StatusOrigin)
 	}
 	if got := kinds(f.store.Events[first.ID]); len(got) != 3 {
 		t.Fatalf("linking a second issue changed the first: events %v", got)
@@ -182,7 +182,7 @@ func linkTwoIssues(t *testing.T, f *fixture, first, second issues.Issue) {
 		t.Fatalf("Link with a verb = %+v", link)
 	}
 	events := f.store.Events[second.ID]
-	if b := events[len(events)-1].Branch; len(events) != 3 || b.Verb != issues.VerbPartOf || b.PreviousVerb != issues.VerbFixes {
+	if b := events[len(events)-1].Branch; len(events) != 4 || b.Verb != issues.VerbPartOf || b.PreviousVerb != issues.VerbFixes {
 		t.Fatalf("the second issue's events after the verb %+v", events)
 	}
 	links, err := f.service.OfBranch(ctx, f.max, f.acme.ID, f.website.ID, "login")
@@ -207,7 +207,7 @@ func unlinkTheSecond(t *testing.T, f *fixture, first, second issues.Issue) {
 			t.Fatal(err)
 		}
 	}
-	if got := kinds(f.store.Events[second.ID]); !slices.Equal(got, []string{"issue.created", "issue.branch_linked", "issue.branch_linked",
+	if got := kinds(f.store.Events[second.ID]); !slices.Equal(got, []string{"issue.created", "issue.branch_linked", "issue.changed", "issue.branch_linked",
 		"issue.branch_unlinked"}) {
 		t.Fatalf("the second issue's events %v", got)
 	}

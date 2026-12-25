@@ -9,7 +9,7 @@ import { h } from "../../lib/dom.js";
 import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
-import { blockedMark, branchHref, issueChoices, issueList, issuePath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks } from "../../lib/issues.js";
+import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks } from "../../lib/issues.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame } from "../../lib/markdown.js";
@@ -354,7 +354,7 @@ const issueActivity = (issue, events) => h("section", { class: "issue-activity" 
     h("time", { datetime: e.at, title: whenExactly(e.at) }, capitalized(ago(e.at)))))));
 
 // eventWords says what an event did to issue, a change each field it changed, joined by dots: a new subject line
-// shows as it renders.
+// shows as it renders. A move that the branches made also names the branch behind it.
 export function eventWords(issue, e) {
   if (e.kind === "issue.created") return "opened " + issue.identifier;
   if (e.kind === "issue.task_started") return "started task #" + e.task.number + (e.task.branch ? " on " + e.task.branch : "");
@@ -367,7 +367,7 @@ export function eventWords(issue, e) {
   }
   if (e.kind !== "issue.changed") return e.kind;
   const word = (names, v) => (names[v] ? names[v].word : v);
-  return e.changes.map((c) => {
+  const changeWords = e.changes.map((c) => {
     switch (c.field) {
       case "title": return ["renamed it to “", subjectLine(c.to, "small"), "”"];
       case "description": return "edited its description";
@@ -380,6 +380,7 @@ export function eventWords(issue, e) {
     }
     return "changed its " + c.field;
   }).flatMap((words, n) => (n ? [" · ", words] : [words]));
+  return e.cause ? [...changeWords, ", because " + causeWords(e.cause)] : changeWords;
 }
 
 // taskAtWork are the states of a task still at work on its issue, which the issue's Task row shows as a Quiet badge.

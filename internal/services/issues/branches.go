@@ -59,13 +59,15 @@ const (
 )
 
 // LinkedBranch is a branch linked to an issue, as the issue's page lists it: its repository, its name, its head and
-// its status as a request to merge, empty until a push works it out, whether it was deleted since, and its link.
+// its status as a request to merge, empty until a push works it out, whether it was deleted since, its stage, and its
+// link.
 type LinkedBranch struct {
 	Repository Repository
 	Name       string
 	Head       string
 	Status     string
 	Deleted    bool
+	Stage      Stage
 	Verb       Verb
 	LinkOrigin LinkOrigin
 	VerbOrigin VerbOrigin
@@ -130,13 +132,6 @@ type EventBranch struct {
 
 // ErrBranchNotFound is a branch that isn't one of the repository's live branches.
 var ErrBranchNotFound = errors.New("no such branch")
-
-// StartsFrom lists the statuses that linking a branch moves an issue out of, to In progress.
-var StartsFrom = []Status{StatusBacklog, StatusTodo}
-
-// FinishesFrom lists the statuses that the merge of a branch that fixes an issue moves it out of, to Delivered: every
-// open one.
-var FinishesFrom = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged}
 
 // IssueNumberIn is the number of the issue a branch's name names under the organization's key: its first identifier that
 // stands as a word of its own, in any case, bounded by the name's ends or by anything but a letter or a digit of any
@@ -340,8 +335,8 @@ func (s *Service) linkable(ctx context.Context, v Viewer, orgID, repoID uuid.UUI
 // Link links a live branch of the organization's repository to one of its issues by hand, for v, beside the issues it
 // already works on, and answers the link, with the issue as the link left it. It takes issues.write, and repo.read on
 // the repository. A verb sets the link's verb by hand, and the text no longer changes it. Without one, a new link
-// takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A new link
-// moves an issue in Backlog or Todo to In progress, for v. The default branch and Cobranch's own branches work on no
+// takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link
+// moves the issue as far as its least advanced branch, for v. The default branch and Cobranch's own branches work on no
 // issue.
 func (s *Service) Link(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string, number int, verb Verb) (Link, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Link")

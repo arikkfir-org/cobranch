@@ -14,7 +14,8 @@ import (
 // Update changes the fields p names of one of the organization's issues, for v, and answers it as it now is; it takes
 // issues.write, and repo.read on a repository it makes the issue about. Its labels are the organization's. A change that names a version the issue no
 // longer is gets ErrChanged; one that changes nothing changes nothing. A change to status Duplicate is refused: the
-// duplicates relation sets it. A change from Duplicate to another status removes that relation.
+// duplicates relation sets it. A change from Duplicate to another status removes that relation. A status set here is
+// set by hand, even when it is the one the branches set.
 func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, number int, p Patch) (Issue, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Update")
 	defer span.End()
@@ -44,7 +45,7 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	if err != nil {
 		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
-	if len(changes) == 0 {
+	if len(changes) == 0 && next.StatusOrigin == cur.StatusOrigin {
 		return s.rendered(ctx, shown(marked(cur, r), readable))
 	}
 	issue, err := s.save(ctx, v, cur, next, func(ctx context.Context) (Issue, error) {
@@ -93,7 +94,7 @@ func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch) (Issu
 			return Issue{}, nil, err
 		}
 		next.Status, changes = *p.Status, changed(changes, "status", string(cur.Status), string(*p.Status))
-		next.ClosedAt = closedAt(cur, *p.Status, s.now())
+		next.StatusOrigin, next.ClosedAt = StatusOriginHand, closedAt(cur, *p.Status, s.now())
 	}
 	if p.Priority != nil {
 		if err := ValidatePriority(*p.Priority); err != nil {
@@ -262,8 +263,17 @@ func hideRelations(events []Event, key string, r reach) []Event {
 	return events
 }
 
+// hiddenCause is the cause of a move by the branches, as a viewer who reads only the repositories readable sees it.
+// The slug and the branch's name are blank when the branch's repository isn't one of them.
+func hiddenCause(c *EventCause, readable []uuid.UUID) *EventCause {
+	if c == nil || slices.Contains(readable, c.RepositoryID) {
+		return c
+	}
+	return &EventCause{RepositoryID: c.RepositoryID, Event: c.Event}
+}
+
 // hideRepositories blanks the slugs of the repositories outside readable in events' changes, and the branches of
-// theirs that links name, and leaves out the starts of their tasks, which only their readers see.
+// theirs that links and moves name, and leaves out the starts of their tasks, which only their readers see.
 func hideRepositories(events []Event, readable []uuid.UUID) []Event {
 	events = slices.DeleteFunc(events, func(e Event) bool {
 		return e.Task != nil && e.Task.RepoID != uuid.Nil && !slices.Contains(readable, e.Task.RepoID)
@@ -272,6 +282,7 @@ func hideRepositories(events []Event, readable []uuid.UUID) []Event {
 		if b := e.Branch; b != nil && !slices.Contains(readable, b.RepositoryID) {
 			events[i].Branch = &EventBranch{RepositoryID: b.RepositoryID, Origin: b.Origin, Verb: b.Verb, PreviousVerb: b.PreviousVerb}
 		}
+		events[i].Cause = hiddenCause(e.Cause, readable)
 		for j, c := range e.Changes {
 			if c.Field != "repository" {
 				continue

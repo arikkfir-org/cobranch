@@ -292,7 +292,8 @@ func (b *InsertSettingsFileBatchResults) Close() error {
 }
 
 const recordMerge = `-- name: RecordMerge :batchexec
-UPDATE branches SET merged_head = $1::text, merged_base = NULLIF($2::text, ''), merged_by = $3, merged_at = $4::timestamptz
+UPDATE branches SET merged_head = $1::text, merged_base = NULLIF($2::text, ''), merged_by = $3, merged_at = $4::timestamptz,
+    reviewed_at = NULL, delivered_at = CASE WHEN merged_head = $1::text THEN delivered_at END
 WHERE repo_id = $5 AND (id = $6::uuid OR ($6::uuid IS NULL AND name = $7 AND archived_at IS NULL))
 `
 
@@ -315,7 +316,8 @@ type RecordMergeParams struct {
 // RecordMerge records a merge of a branch into its base, at the head merged, onto the base's tip before the push,
 // for the pusher, at when Cobranch recorded the push: the branch the push's transaction found by its ID, deleted since
 // or not, or, for a push recorded before pushes kept their branches' IDs, the live branch of its name. A merge that
-// created the base was made onto no tip: its base is empty, which records none.
+// created the base was made onto no tip: its base is empty, which records none. A new merge waits for a review and a
+// delivery of its own. A merge of the head merged before keeps the delivery it had.
 func (q *Queries) RecordMerge(ctx context.Context, arg []RecordMergeParams) *RecordMergeBatchResults {
 	batch := &pgx.Batch{}
 	for _, a := range arg {

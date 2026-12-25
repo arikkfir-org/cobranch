@@ -81,7 +81,7 @@ WHERE i.org_id = @org_id
 
 -- UpdateIssue writes an issue's fields over the version it was read at: no row when it is at another now.
 -- name: UpdateIssue :one
-UPDATE issues SET title = @title, description = @description, status = @status, priority = @priority, estimate = sqlc.narg(estimate),
+UPDATE issues SET title = @title, description = @description, status = @status, status_origin = @status_origin, priority = @priority, estimate = sqlc.narg(estimate),
     assignee_id = sqlc.narg(assignee_id), repo_id = sqlc.narg(repo_id), closed_at = sqlc.narg(closed_at), updated_at = now()
 WHERE id = @id AND version = @version
 RETURNING version, updated_at;

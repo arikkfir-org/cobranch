@@ -328,7 +328,7 @@ func (s *Service) restatus(ctx context.Context, v Viewer, id uuid.UUID, status S
 		return nil
 	}
 	next := cur
-	next.Status, next.ClosedAt = status, closedAt(cur, status, s.now())
+	next.Status, next.StatusOrigin, next.ClosedAt = status, StatusOriginHand, closedAt(cur, status, s.now())
 	_, err = s.store.Update(ctx, v.ID, next, cur.Version, []Change{{Field: "status", From: string(cur.Status), To: string(status)}})
 	return wrap("changing the issue's status", err)
 }

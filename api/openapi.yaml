@@ -8617,8 +8617,8 @@ paths:
         Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets
         the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's
         name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the
-        issue, or fixes, and a link the branch has stays as it is. A new link moves an issue in Backlog or Todo to In
-        progress. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400
+        issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced
+        branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400
         branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -13747,7 +13747,7 @@ components:
       type: string
       description: >-
         What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more
-        branches finish. Only a branch that fixes an issue finishes it when it merges.
+        branches finish. Only a branch that fixes an issue takes it to merged and delivered.
       enum: [fixes, part-of]
     LinkOrigin:
       type: string
@@ -13769,8 +13769,8 @@ components:
       type: object
       description: >-
         A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to
-        merge while a push has worked it out, and its link. A deleted branch stays linked.
-      required: [repository, name, head, deleted, verb, linkOrigin, verbOrigin, linkedAt]
+        merge while a push has worked it out, its stage, and its link. A deleted branch stays linked.
+      required: [repository, name, head, deleted, stage, verb, linkOrigin, verbOrigin, linkedAt]
       properties:
         repository:
           $ref: "#/components/schemas/IssueRepository"
@@ -13784,6 +13784,8 @@ components:
           $ref: "#/components/schemas/BranchStatus"
         deleted:
           type: boolean
+        stage:
+          $ref: "#/components/schemas/BranchStage"
         verb:
           $ref: "#/components/schemas/LinkVerb"
         linkOrigin:
@@ -13793,6 +13795,16 @@ components:
         linkedAt:
           type: string
           format: date-time
+    BranchStage:
+      type: string
+      description: >-
+        How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch.
+        active is live and not merged. reviewed got a review since its last merge, from someone other than its head's
+        author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every
+        environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was
+        archived without a merge. A merged branch with new commits is active until they get a review, and archived it is
+        merged or delivered again.
+      enum: [active, reviewed, merged, delivered, abandoned]
     BranchMerge:
       type: object
       description: >-
@@ -14229,6 +14241,14 @@ components:
         duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to
         duplicate is refused with 400 status.duplicate.
       enum: [backlog, todo, in_progress, in_review, merged, delivered, canceled, duplicate]
+    IssueStatusOrigin:
+      type: string
+      description: >-
+        Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends
+        status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A
+        status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by
+        hand holds for good.
+      enum: [hand, branches]
     IssueRelationKind:
       type: string
       description: >-
@@ -14279,7 +14299,7 @@ components:
     Issue:
       type: object
       description: A piece of the organization's work, named by its organization's issue key and its number.
-      required: [id, number, identifier, title, description, descriptionFormat, status, priority, estimate, labels, blocked, createdAt, updatedAt, version]
+      required: [id, number, identifier, title, description, descriptionFormat, status, statusOrigin, priority, estimate, labels, blocked, createdAt, updatedAt, version]
       properties:
         id:
           type: string
@@ -14302,6 +14322,8 @@ components:
           description: A Markdown description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description. An MDX description has none, because the Console renders it in the browser.
         status:
           $ref: "#/components/schemas/IssueStatus"
+        statusOrigin:
+          $ref: "#/components/schemas/IssueStatusOrigin"
         priority:
           $ref: "#/components/schemas/IssuePriority"
         estimate:
@@ -14428,6 +14450,9 @@ components:
           description: Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
         status:
           $ref: "#/components/schemas/IssueStatus"
+        statusOrigin:
+          type: string
+          description: Refused with 400 statusOrigin.read_only, since only Cobranch sets it. Sending status sets it to hand.
         priority:
           $ref: "#/components/schemas/IssuePriority"
         estimate:
@@ -14541,12 +14566,35 @@ components:
           description: The fields an issue.changed changed.
           items:
             $ref: "#/components/schemas/IssueChange"
+        statusOrigin:
+          $ref: "#/components/schemas/IssueStatusOrigin"
+        cause:
+          $ref: "#/components/schemas/IssueEventCause"
         branch:
           $ref: "#/components/schemas/IssueEventBranch"
         task:
           $ref: "#/components/schemas/IssueEventTask"
         relation:
           $ref: "#/components/schemas/IssueEventRelation"
+    IssueEventCause:
+      type: object
+      description: >-
+        The branch behind an issue.changed that the branches made, and what happened to it; absent on other events. Its
+        repository and branch are left out for a viewer who doesn't read the repository.
+      required: [event]
+      properties:
+        repository:
+          type: string
+          description: Its repository's slug.
+        branch:
+          type: string
+          description: Its name, without refs/heads/.
+        event:
+          type: string
+          description: >-
+            What happened to it: linked, unlinked or verb_changed for its link, or a change of its stage. pushed is a
+            merged branch that got new commits. reviewed, merged, delivered, archived and restored say what they name.
+          enum: [linked, unlinked, verb_changed, pushed, reviewed, merged, delivered, archived, restored]
     IssueEventRelation:
       type: object
       description: >-
@@ -17908,7 +17956,8 @@ components:
         by, its kind and time, who did it, and the IDs, names and REST URLs of what it happened to, which the receiver
         reads through the API with its own credential. Each kind names its own: push a push; branch.merged and
         branch.status_changed a branch; review.submitted a review, with the live branches at its commit; message.posted a
-        thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue and the action;
+        thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue, with its status
+        and who set it, and the action;
         run.ended a run; delivery.ended a delivery; auto_merge.changed a branch, its auto-merge and the action; run.stalled
         a run and the action; delivery.stalled a delivery and the action; task.stalled a task, the action, and the branch
         it works on, if any. URLs are absent when the installation's REST API has no public URL.
@@ -18034,6 +18083,10 @@ components:
               type: string
             title:
               type: string
+            status:
+              $ref: "#/components/schemas/IssueStatus"
+            statusOrigin:
+              $ref: "#/components/schemas/IssueStatusOrigin"
             url:
               type: string
         thread:

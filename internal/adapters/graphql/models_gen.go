@@ -1227,10 +1227,12 @@ type Issue struct {
 	Description       string                 `json:"description"`
 	DescriptionFormat IssueDescriptionFormat `json:"descriptionFormat"`
 	// A Markdown description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description. An MDX description has none, because the Console renders it in the browser.
-	DescriptionHTML *string       `json:"descriptionHTML,omitempty"`
-	Status          IssueStatus   `json:"status"`
-	Priority        IssuePriority `json:"priority"`
-	Estimate        IssueEstimate `json:"estimate"`
+	DescriptionHTML *string     `json:"descriptionHTML,omitempty"`
+	Status          IssueStatus `json:"status"`
+	// Who set its status last. Only Cobranch sets it: a change of the status sets it to HAND.
+	StatusOrigin StatusOrigin  `json:"statusOrigin"`
+	Priority     IssuePriority `json:"priority"`
+	Estimate     IssueEstimate `json:"estimate"`
 	// Who works on it; null for nobody, or once they are gone.
 	Assignee *IssuePrincipal `json:"assignee,omitempty"`
 	// The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, for a viewer who doesn't read the repository the task works in, and for a visitor, who reads no agent's work.
@@ -1261,7 +1263,7 @@ type Issue struct {
 	Chat *ChatPage `json:"chat"`
 }
 
-// A branch linked to an issue: the commit it is at, its status as a request to merge, and its link. A deleted branch stays linked.
+// A branch linked to an issue: the commit it is at, its status as a request to merge, its stage, and its link. A deleted branch stays linked.
 type IssueBranch struct {
 	Repository *IssueRepository `json:"repository"`
 	// Its name, without refs/heads/.
@@ -1269,12 +1271,14 @@ type IssueBranch struct {
 	// The object it is at, or was at when it was deleted.
 	Head string `json:"head"`
 	// Where it stands as a request to merge into its base; null until a push works it out.
-	Status     *BranchStatus `json:"status,omitempty"`
-	Deleted    bool          `json:"deleted"`
-	Verb       LinkVerb      `json:"verb"`
-	LinkOrigin LinkOrigin    `json:"linkOrigin"`
-	VerbOrigin VerbOrigin    `json:"verbOrigin"`
-	LinkedAt   time.Time     `json:"linkedAt"`
+	Status  *BranchStatus `json:"status,omitempty"`
+	Deleted bool          `json:"deleted"`
+	// How far it got, which moves the issue.
+	Stage      BranchStage `json:"stage"`
+	Verb       LinkVerb    `json:"verb"`
+	LinkOrigin LinkOrigin  `json:"linkOrigin"`
+	VerbOrigin VerbOrigin  `json:"verbOrigin"`
+	LinkedAt   time.Time   `json:"linkedAt"`
 }
 
 // A field a change changed, with its values as people read them: a status's, a priority's and an estimate's names, an assignee's display name, a repository's slug, the labels' names by name, comma-separated. A description's change names no values, and a repository's only those the viewer reads.
@@ -1303,6 +1307,10 @@ type IssueEvent struct {
 	At  time.Time `json:"at"`
 	// The fields an issue.changed changed.
 	Changes []*IssueChange `json:"changes"`
+	// Who set the status, for an issue.changed that changed it; null for other events.
+	StatusOrigin *StatusOrigin `json:"statusOrigin,omitempty"`
+	// The branch behind an issue.changed that its branches made, and what happened to it; null for other events.
+	Cause *IssueEventCause `json:"cause,omitempty"`
 	// The branch an issue.branch_linked or issue.branch_unlinked names; null for the other kinds.
 	Branch *IssueEventBranch `json:"branch,omitempty"`
 	// The task an issue.task_started names; null for the other kinds. The event is left out for a viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work.
@@ -1323,6 +1331,16 @@ type IssueEventBranch struct {
 	Verb *LinkVerb `json:"verb,omitempty"`
 	// The verb a change of the verb replaced; null for every other event.
 	PreviousVerb *LinkVerb `json:"previousVerb,omitempty"`
+}
+
+// The branch behind an issue.changed that the branches made, and what happened to it.
+type IssueEventCause struct {
+	// Its repository's slug; null for a viewer who doesn't read the repository.
+	Repository *string `json:"repository,omitempty"`
+	// Its name, without refs/heads/; null for a viewer who doesn't read the repository.
+	Branch *string `json:"branch,omitempty"`
+	// What happened to it.
+	Event BranchEvent `json:"event"`
 }
 
 // The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue.
@@ -4296,6 +4314,152 @@ func (e BranchCheckKind) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// What happened to a branch that moved its issues.
+type BranchEvent string
+
+const (
+	// It was linked to the issue.
+	BranchEventLinked BranchEvent = "LINKED"
+	// It was unlinked from the issue.
+	BranchEventUnlinked BranchEvent = "UNLINKED"
+	// Its link's verb changed.
+	BranchEventVerbChanged BranchEvent = "VERB_CHANGED"
+	// It got new commits after a merge.
+	BranchEventPushed BranchEvent = "PUSHED"
+	// It got a review.
+	BranchEventReviewed BranchEvent = "REVIEWED"
+	// It was merged into main.
+	BranchEventMerged BranchEvent = "MERGED"
+	// Its merge was delivered.
+	BranchEventDelivered BranchEvent = "DELIVERED"
+	// It was archived.
+	BranchEventArchived BranchEvent = "ARCHIVED"
+	// It was restored from the archive.
+	BranchEventRestored BranchEvent = "RESTORED"
+)
+
+var AllBranchEvent = []BranchEvent{
+	BranchEventLinked,
+	BranchEventUnlinked,
+	BranchEventVerbChanged,
+	BranchEventPushed,
+	BranchEventReviewed,
+	BranchEventMerged,
+	BranchEventDelivered,
+	BranchEventArchived,
+	BranchEventRestored,
+}
+
+func (e BranchEvent) IsValid() bool {
+	switch e {
+	case BranchEventLinked, BranchEventUnlinked, BranchEventVerbChanged, BranchEventPushed, BranchEventReviewed, BranchEventMerged, BranchEventDelivered, BranchEventArchived, BranchEventRestored:
+		return true
+	}
+	return false
+}
+
+func (e BranchEvent) String() string {
+	return string(e)
+}
+
+func (e *BranchEvent) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = BranchEvent(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid BranchEvent", str)
+	}
+	return nil
+}
+
+func (e BranchEvent) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *BranchEvent) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e BranchEvent) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How far a branch linked to an issue got. The issue is as far as its least advanced branch.
+type BranchStage string
+
+const (
+	// It is live and not merged.
+	BranchStageActive BranchStage = "ACTIVE"
+	// It got a review since its last merge, from someone other than its head's author or pusher. A job's review doesn't count.
+	BranchStageReviewed BranchStage = "REVIEWED"
+	// It was merged into main.
+	BranchStageMerged BranchStage = "MERGED"
+	// It was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main.
+	BranchStageDelivered BranchStage = "DELIVERED"
+	// It was archived without a merge.
+	BranchStageAbandoned BranchStage = "ABANDONED"
+)
+
+var AllBranchStage = []BranchStage{
+	BranchStageActive,
+	BranchStageReviewed,
+	BranchStageMerged,
+	BranchStageDelivered,
+	BranchStageAbandoned,
+}
+
+func (e BranchStage) IsValid() bool {
+	switch e {
+	case BranchStageActive, BranchStageReviewed, BranchStageMerged, BranchStageDelivered, BranchStageAbandoned:
+		return true
+	}
+	return false
+}
+
+func (e BranchStage) String() string {
+	return string(e)
+}
+
+func (e *BranchStage) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = BranchStage(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid BranchStage", str)
+	}
+	return nil
+}
+
+func (e BranchStage) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *BranchStage) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e BranchStage) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // Where a branch stands as a request to merge into its base, the first that holds.
 type BranchStatus string
 
@@ -5930,7 +6094,7 @@ func (e LinkOrigin) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// What a branch does for an issue it works on. Only a branch that fixes an issue finishes it when it merges.
+// What a branch does for an issue it works on. Only a branch that fixes an issue takes it to MERGED and DELIVERED.
 type LinkVerb string
 
 const (
@@ -7814,6 +7978,64 @@ func (e *RunStepState) UnmarshalJSON(b []byte) error {
 }
 
 func (e RunStepState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Who set an issue's status last. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. CANCELED set by hand holds for good.
+type StatusOrigin string
+
+const (
+	// A person set it, by hand.
+	StatusOriginHand StatusOrigin = "HAND"
+	// Its branches set it, as far as its least advanced branch got.
+	StatusOriginBranches StatusOrigin = "BRANCHES"
+)
+
+var AllStatusOrigin = []StatusOrigin{
+	StatusOriginHand,
+	StatusOriginBranches,
+}
+
+func (e StatusOrigin) IsValid() bool {
+	switch e {
+	case StatusOriginHand, StatusOriginBranches:
+		return true
+	}
+	return false
+}
+
+func (e StatusOrigin) String() string {
+	return string(e)
+}
+
+func (e *StatusOrigin) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = StatusOrigin(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid StatusOrigin", str)
+	}
+	return nil
+}
+
+func (e StatusOrigin) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *StatusOrigin) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e StatusOrigin) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

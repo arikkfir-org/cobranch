@@ -105,7 +105,7 @@ func (q *Queries) IssueAssignee(ctx context.Context, principalID uuid.UUID, orgI
 }
 
 const issueByNumber = `-- name: IssueByNumber :one
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, i.status_origin, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
@@ -161,6 +161,7 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 		&i.Issue.ClosedAt,
 		&i.Issue.Version,
 		&i.Issue.Estimate,
+		&i.Issue.StatusOrigin,
 		&i.OrgSlug,
 		&i.IssueKey,
 		&i.AssigneeName,
@@ -369,7 +370,7 @@ func (q *Queries) IssueTasks(ctx context.Context, issueIds []uuid.UUID) ([]Issue
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, i.status_origin, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
@@ -467,6 +468,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 			&i.Issue.ClosedAt,
 			&i.Issue.Version,
 			&i.Issue.Estimate,
+			&i.Issue.StatusOrigin,
 			&i.OrgSlug,
 			&i.IssueKey,
 			&i.AssigneeName,
@@ -524,23 +526,24 @@ func (q *Queries) OrganizationRepository(ctx context.Context, orgID uuid.UUID, i
 }
 
 const updateIssue = `-- name: UpdateIssue :one
-UPDATE issues SET title = $1, description = $2, status = $3, priority = $4, estimate = $5,
-    assignee_id = $6, repo_id = $7, closed_at = $8, updated_at = now()
-WHERE id = $9 AND version = $10
+UPDATE issues SET title = $1, description = $2, status = $3, status_origin = $4, priority = $5, estimate = $6,
+    assignee_id = $7, repo_id = $8, closed_at = $9, updated_at = now()
+WHERE id = $10 AND version = $11
 RETURNING version, updated_at
 `
 
 type UpdateIssueParams struct {
-	Title       string
-	Description string
-	Status      string
-	Priority    int16
-	Estimate    *string
-	AssigneeID  *uuid.UUID
-	RepoID      *uuid.UUID
-	ClosedAt    *time.Time
-	ID          uuid.UUID
-	Version     int64
+	Title        string
+	Description  string
+	Status       string
+	StatusOrigin string
+	Priority     int16
+	Estimate     *string
+	AssigneeID   *uuid.UUID
+	RepoID       *uuid.UUID
+	ClosedAt     *time.Time
+	ID           uuid.UUID
+	Version      int64
 }
 
 type UpdateIssueRow struct {
@@ -554,6 +557,7 @@ func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Updat
 		arg.Title,
 		arg.Description,
 		arg.Status,
+		arg.StatusOrigin,
 		arg.Priority,
 		arg.Estimate,
 		arg.AssigneeID,

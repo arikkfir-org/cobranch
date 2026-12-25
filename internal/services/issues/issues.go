@@ -164,8 +164,10 @@ type Issue struct {
 	Description     string
 	DescriptionHTML string
 	Status          Status
-	Priority        Priority
-	Estimate        Estimate
+	// StatusOrigin says who set its status last: a person, or its branches. Only Cobranch sets it.
+	StatusOrigin StatusOrigin
+	Priority     Priority
+	Estimate     Estimate
 	// Assignee is who works on it; nil for nobody, or once they are gone.
 	Assignee *Principal
 	// Task is the task its assignee works on it in, when its assignee is an agent; nil otherwise, and for a viewer who
@@ -298,6 +300,11 @@ type Event struct {
 	App     auth.OAuthClient
 	At      time.Time
 	Changes []Change
+	// StatusOrigin is who set the status, on an issue.changed that changed it: a person, or the branches. It is empty
+	// on the events recorded before Cobranch kept it.
+	StatusOrigin StatusOrigin
+	// Cause is the branch behind an issue.changed that the branches made, and what happened to it; nil otherwise.
+	Cause *EventCause
 	// Branch is the branch a link or an unlink names; nil for the other kinds.
 	Branch *EventBranch
 	// Task is the task an issue.task_started names; nil for the other kinds.
@@ -363,6 +370,11 @@ func ValidateStatus(field string, s Status) error {
 // another, which the relation does.
 var ErrSetDuplicate = &orgs.ValidationError{Field: "status", Code: "status.duplicate",
 	Message: "an issue becomes a duplicate by duplicating another: add the relation, PUT /v1/orgs/{org}/issues/{number}/relations/duplicates/{other}"}
+
+// ErrSetStatusOrigin refuses a change that names who set the status. Only Cobranch sets it: a change that sets the
+// status sets it to hand.
+var ErrSetStatusOrigin = &orgs.ValidationError{Field: "statusOrigin", Code: "statusOrigin.read_only",
+	Message: "only Cobranch sets it: a change of the status sets it to hand"}
 
 // ValidateSetStatus refuses a status that a new issue or a change may not set: one that isn't a status, or Duplicate,
 // which only a relation sets (ErrSetDuplicate).
