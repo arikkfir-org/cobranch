@@ -1295,6 +1295,13 @@ type IssueCounts struct {
 	ClosedCount int `json:"closedCount"`
 }
 
+// A draft of an issue's description as an issue shows it once saved.
+type IssueDescriptionPreview struct {
+	DescriptionFormat IssueDescriptionFormat `json:"descriptionFormat"`
+	// A Markdown draft rendered, as the Console shows it; null for an empty draft and for an MDX one, which the Console renders in the browser.
+	DescriptionHTML *string `json:"descriptionHTML,omitempty"`
+}
+
 // Something that happened to an issue.
 type IssueEvent struct {
 	ID string `json:"id"`
@@ -2125,6 +2132,8 @@ type Organization struct {
 	Issues *IssuePage `json:"issues"`
 	// One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository.
 	Issue *Issue `json:"issue,omitempty"`
+	// A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write at the organization, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address.
+	IssueDescriptionPreview *IssueDescriptionPreview `json:"issueDescriptionPreview"`
 	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization.
 	Labels []*Label `json:"labels"`
 	// A page of the organization's checks of its own content, what it says of itself, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.manage. Its repositories' checks are theirs. first is 1 to 100.

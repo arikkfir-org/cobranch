@@ -5109,8 +5109,23 @@ type IssueCounts struct {
 	OpenCount   int `json:"openCount"`
 }
 
+// IssueDescriptionDraft A draft of an issue's description, to preview.
+type IssueDescriptionDraft struct {
+	// Description Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
+	Description string `json:"description"`
+}
+
 // IssueDescriptionFormat What an issue's description is written in. Nobody picks it. It is mdx when a tag outside code names one of Cobranch's components (Aside, Badge, Card, CardGrid, Steps, Tabs, TabItem, Flow or Sequence), and markdown otherwise.
 type IssueDescriptionFormat string
+
+// IssueDescriptionPreview A draft of an issue's description as an issue shows it once saved.
+type IssueDescriptionPreview struct {
+	// DescriptionFormat What an issue's description is written in. Nobody picks it. It is mdx when a tag outside code names one of Cobranch's components (Aside, Badge, Card, CardGrid, Steps, Tabs, TabItem, Flow or Sequence), and markdown otherwise.
+	DescriptionFormat IssueDescriptionFormat `json:"descriptionFormat"`
+
+	// DescriptionHTML A Markdown draft rendered, as the Console shows it; absent for an empty draft and for an MDX one, which the Console renders in the browser.
+	DescriptionHTML *string `json:"descriptionHTML,omitempty"`
+}
 
 // IssueEstimate How big an issue is, as a size from xs to xl, or none.
 type IssueEstimate string
@@ -10328,6 +10343,9 @@ type InviteJSONRequestBody InviteJSONBody
 // CreateIssueJSONRequestBody defines body for CreateIssue for application/json ContentType.
 type CreateIssueJSONRequestBody = IssueInput
 
+// PreviewIssueDescriptionJSONRequestBody defines body for PreviewIssueDescription for application/json ContentType.
+type PreviewIssueDescriptionJSONRequestBody = IssueDescriptionDraft
+
 // UpdateIssueApplicationMergePatchPlusJSONRequestBody defines body for UpdateIssue for application/merge-patch+json ContentType.
 type UpdateIssueApplicationMergePatchPlusJSONRequestBody = IssuePatch
 
@@ -10792,6 +10810,9 @@ type ServerInterface interface {
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(w http.ResponseWriter, r *http.Request, org Org)
+	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
+	// (POST /orgs/{org}/issues/preview)
+	PreviewIssueDescription(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params DeleteIssueParams)
@@ -15481,6 +15502,32 @@ func (siw *ServerInterfaceWrapper) CreateIssue(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateIssue(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewIssueDescription operation middleware
+func (siw *ServerInterfaceWrapper) PreviewIssueDescription(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewIssueDescription(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30512,6 +30559,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/tasks/{number}/transcript-stream", wrapper.GetTranscriptStream)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues", wrapper.ListIssues)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues", wrapper.CreateIssue)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/preview", wrapper.PreviewIssueDescription)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issues/{number}", wrapper.DeleteIssue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}", wrapper.GetIssue)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/issues/{number}", wrapper.UpdateIssue)
@@ -39586,6 +39634,104 @@ type CreateIssuedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateIssuedefaultApplicationProblemPlusJSONResponse) VisitCreateIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewIssueDescriptionRequestObject struct {
+	Org  Org `json:"org"`
+	Body *PreviewIssueDescriptionJSONRequestBody
+}
+
+type PreviewIssueDescriptionResponseObject interface {
+	VisitPreviewIssueDescriptionResponse(w http.ResponseWriter) error
+}
+
+type PreviewIssueDescription200JSONResponse IssueDescriptionPreview
+
+func (response PreviewIssueDescription200JSONResponse) VisitPreviewIssueDescriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewIssueDescription400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PreviewIssueDescription400ApplicationProblemPlusJSONResponse) VisitPreviewIssueDescriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewIssueDescription401ApplicationProblemPlusJSONResponse Problem
+
+func (response PreviewIssueDescription401ApplicationProblemPlusJSONResponse) VisitPreviewIssueDescriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewIssueDescription403ApplicationProblemPlusJSONResponse Problem
+
+func (response PreviewIssueDescription403ApplicationProblemPlusJSONResponse) VisitPreviewIssueDescriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewIssueDescription404ApplicationProblemPlusJSONResponse Problem
+
+func (response PreviewIssueDescription404ApplicationProblemPlusJSONResponse) VisitPreviewIssueDescriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewIssueDescriptiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PreviewIssueDescriptiondefaultApplicationProblemPlusJSONResponse) VisitPreviewIssueDescriptionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -65916,6 +66062,9 @@ type StrictServerInterface interface {
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(ctx context.Context, request CreateIssueRequestObject) (CreateIssueResponseObject, error)
+	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
+	// (POST /orgs/{org}/issues/preview)
+	PreviewIssueDescription(ctx context.Context, request PreviewIssueDescriptionRequestObject) (PreviewIssueDescriptionResponseObject, error)
 	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(ctx context.Context, request DeleteIssueRequestObject) (DeleteIssueResponseObject, error)
@@ -69228,6 +69377,39 @@ func (sh *strictHandler) CreateIssue(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateIssueResponseObject); ok {
 		if err := validResponse.VisitCreateIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewIssueDescription operation middleware
+func (sh *strictHandler) PreviewIssueDescription(w http.ResponseWriter, r *http.Request, org Org) {
+	var request PreviewIssueDescriptionRequestObject
+
+	request.Org = org
+
+	var body PreviewIssueDescriptionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PreviewIssueDescription(ctx, request.(PreviewIssueDescriptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewIssueDescription")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewIssueDescriptionResponseObject); ok {
+		if err := validResponse.VisitPreviewIssueDescriptionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -8,6 +8,7 @@ package graphql
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"cobranch.dev/internal/services/issues"
 )
@@ -281,6 +282,23 @@ func (r *organizationResolver) Issue(ctx context.Context, obj *Organization, num
 		return nil, issueFail(ctx, err, "reading the issue")
 	}
 	return issueOf(issue), nil
+}
+
+// IssueDescriptionPreview is the resolver for the issueDescriptionPreview field.
+func (r *organizationResolver) IssueDescriptionPreview(ctx context.Context, obj *Organization, description string) (*IssueDescriptionPreview, error) {
+	v, orgID, err := issueOrg(ctx, obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := r.IssueService.Preview(ctx, v, orgID, obj.Slug, description)
+	if err != nil {
+		return nil, issueFail(ctx, err, "previewing the description")
+	}
+	out := &IssueDescriptionPreview{DescriptionFormat: IssueDescriptionFormat(strings.ToUpper(string(preview.Format)))}
+	if preview.HTML != "" {
+		out.DescriptionHTML = &preview.HTML
+	}
+	return out, nil
 }
 
 // Labels is the resolver for the labels field.

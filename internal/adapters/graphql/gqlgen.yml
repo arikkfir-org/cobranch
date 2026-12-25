@@ -52,6 +52,7 @@ models:
       usage: { resolver: true }
       issues: { resolver: true }
       issue: { resolver: true }
+      issueDescriptionPreview: { resolver: true }
       agents: { resolver: true }
       agent: { resolver: true }
       tasks: { resolver: true }
