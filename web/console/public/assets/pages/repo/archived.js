@@ -10,7 +10,7 @@ import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
 import { archivedDeliveries } from "../../lib/environments.js";
 import { banner } from "../../lib/forms.js";
-import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
+import { commitLink, fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
 import { branchIssueLinks } from "../../lib/issues.js";
 import { nameCrumb } from "../../lib/layout.js";
@@ -80,17 +80,18 @@ async function archivedBranch(ctx, id) {
 async function tabContent(ctx, b, tab) {
   const { org, repo, path, at, can, fail } = ctx;
   const nobody = () => false;
+  // A visitor who can't read the branch's code isn't linked to its commits, which the API answers 404 for.
+  const codeAt = codeShown(org, b) ? at : { ...at, commit: null };
   if (tab === "changes") {
     // A visitor reads code only while a live branch reaches it: the API answers 404 for the diff of a head none does.
     const notPublic = visiting(org) ? () => [codeNotPublic()] : null;
     return diffView(path + "/archived-branches/" + b.id + "/diff", at, null, archivedSubject(org, repo, path, at, b, can), null, notPublic);
   }
-  if (tab === "jobs") return branchJobs(path, at, b, nobody, fail, ctx.follow);
-  // A visitor who can't read the branch's code isn't linked to its commits, which the API answers 404 for.
-  if (tab === "environment") return archivedDeliveries(codeShown(org, b) ? ctx : { ...ctx, at: { ...at, commit: null } }, b);
+  if (tab === "jobs") return branchJobs(path, codeAt, b, nobody, fail, ctx.follow);
+  if (tab === "environment") return archivedDeliveries({ ...ctx, at: codeAt }, b);
   // A head whose commit can't be read any more leaves the overview to the banner, which names it.
   const commit = await api("GET", path + "/commits/" + b.head).catch(() => null);
-  const head = [descriptionCard(path, b, can, false), ...commit ? [commitAnnotations(path, commit, nobody, fail), commitReviews(path, commit, nobody, fail, null)] : []];
+  const head = [descriptionCard(path, b, can, false), ...commit ? [commitAnnotations(path, commit, nobody, fail, undefined, at), commitReviews(path, commit, nobody, fail, null, at)] : []];
   return can("repo.manage") ? [...head, deleteCard(ctx, b)] : head;
 }
 
@@ -166,6 +167,6 @@ function archivedBanner({ org, path, at, can }, b) {
   const lost = reached ? "." : ", and " + (b.aheadCount ? "its " + plural(b.aheadCount, "commit") + (b.aheadCount === 1 ? " is" : " are") : "the commits main lacked are") + " on no branch.";
   const kept = codeShown(org, b) ? "its conversation, changes, jobs and deliveries" : "its conversation, jobs and deliveries";
   return banner(b.merged ? "info" : "warning", ["Archived", by, " " + fromNow(b.archivedAt) + (b.merged ? ", after it merged" : ", without merging")],
-    "Its head was " + shortSHA(b.head) + lost + " It is no longer a Git ref and its environments are torn down; " + kept + " stay here.",
+    ["Its head was ", commitLink(codeShown(org, b) ? at : null, b.head), lost + " It is no longer a Git ref and its environments are torn down; " + kept + " stay here."],
     can("repo.push") ? restoreButton(path, at, b) : null);
 }

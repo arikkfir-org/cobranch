@@ -1,7 +1,7 @@
 import { plainText } from "./ansi.js";
 import { api } from "./api.js";
 import { h } from "./dom.js";
-import { whenExactly } from "./format.js";
+import { commitLink, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { principalFace } from "./principal.js";
 import { render } from "./router.js";
@@ -38,8 +38,8 @@ function annotationName(a, pageOf) {
 
 // commitAnnotations is the card of a commit's annotations (Annotation row, Details off): each its status, its name,
 // linking to its page (annotationName), its summary, the principal that set it and how long its run took, and Delete
-// for a viewer who may.
-export function commitAnnotations(path, c, can, fail, pageOf = () => null) {
+// for a viewer who may. Its SHA links the commit's page through at.commit, away from that page.
+export function commitAnnotations(path, c, can, fail, pageOf = () => null, at = null) {
   const deletable = (a) => can("annotations.delete_any") || (can("annotations.write") && a.principal && a.principal.id === me.id);
   // It deletes the version it shows: one changed meanwhile is refused, saying so.
   const remove = (a) => api("DELETE", path + "/commits/" + c.sha + "/annotations/" + encodeURIComponent(a.name), undefined, { "If-Match": `"${a.version}"` })
@@ -54,7 +54,7 @@ export function commitAnnotations(path, c, can, fail, pageOf = () => null) {
         onclick: () => confirm("Delete annotation " + a.name + " of " + c.sha.slice(0, 7) + "?") && remove(a) }, icon("trash-2")) : null);
   };
   return h("section", { class: "card", id: "annotations" },
-    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Annotations"), h("code", { class: "card-meta" }, "on " + c.sha.slice(0, 7))),
+    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Annotations"), h("code", { class: "card-meta" }, "on ", commitLink(at, c.sha))),
     c.annotations.length ? h("ul", { class: "list" }, c.annotations.map(row))
       : h("div", { class: "card-body" }, h("p", { class: "muted" }, "None yet. Principals holding annotations.write set them through the API, such as a CI system's verdict on this commit.")));
 }

@@ -9,7 +9,7 @@ import { messageBody } from "./chat.js";
 import { copyBranchName } from "./code.js";
 import { ask } from "./dialog.js";
 import { h } from "./dom.js";
-import { ago, cantStart, cantStartText, capitalized, plural, separated, whenExactly } from "./format.js";
+import { ago, cantStart, cantStartText, capitalized, commitLink, plural, separated, whenExactly } from "./format.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { drawInPlace, newEntries } from "./livetranscript.js";
@@ -61,7 +61,7 @@ export async function showTask(org, main, can, agentID, number) {
   }
   if (t.agent.id !== agentID) return go("/" + org.slug + "/agents/" + t.agent.id + "/tasks/" + t.number, true);
   named(org, t.agent.id, t.agent.displayName, "#" + t.number + " " + t.title);
-  const transcript = transcriptCard(t);
+  const transcript = transcriptCard(t, org);
   const head = h("div", { class: "task-head" });
   const side = h("div", { class: "agent-column" });
   const draw = () => {
@@ -95,10 +95,9 @@ function named(org, id, name, title) {
 
 // taskHeader is the top of t's page: its number, title and state, whose it is, where it came from, where it works,
 // when and by whom, what its pod waits for, and, once it started, how many turns its model took; then Open run for a job's run, or Open branch,
-// and, for a viewer who may, Cancel task. A job's run works at its commit, which the header names.
+// and, for a viewer who may, Cancel task. A job's run works at its commit, which the header names and links.
 function taskHeader(org, t, can, turns, cancel) {
-  const at = t.kind === "job" && t.sha ? " at " + t.sha.slice(0, 7) : "";
-  const where = t.repositorySlug && "on " + (at ? t.repositorySlug + at : [t.repositorySlug, t.branch].filter(Boolean).join(" "));
+  const where = t.repositorySlug && ["on ", placeParts(repoLinks(org, { slug: t.repositorySlug }), t, " ")];
   const facts = separated([principal(t.agent, { agent: true, org }), originOf(t), where, ...whenOf(t), waitsOf(t), t.startedAt ? turnsOf(t, turns) : ""]);
   const run = runOf(org, t);
   const branch = run ? h("a", { class: "btn", href: run, "data-nav": "" }, icon("bot"), "Open run")
@@ -164,8 +163,9 @@ function spendCard(t, turns, calls) {
 // transcriptCard is t's transcript (Transcript): its steps, read a page at a time from the API and then from its
 // stream while t works, how many turns it took and what it spent, and Follow while t hasn't ended, which keeps the
 // newest step in view. Its assigner, org.principals.manage and its repository's readers read it; anyone else sees a
-// note that says so.
-export function transcriptCard(t) {
+// note that says so. A step that names the commit t works at links its page in t's repository of org.
+export function transcriptCard(t, org) {
+  const at = org && t.repositorySlug ? repoLinks(org, { slug: t.repositorySlug }) : null;
   const entries = [];
   const opened = new Set();
   const drawn = new Map();
@@ -197,7 +197,7 @@ export function transcriptCard(t) {
       return body.replaceChildren(activeTask(task) ? emptyState("clock", "Nothing yet", "The agent records each step here as it works.")
         : emptyState("clock", "Nothing recorded", "It ended before " + task.agent.displayName + " recorded a step."));
     }
-    drawInPlace(list, drawn, steps(entries, task).map((s) => ({ ...s, look: stepLook(s, task) })), (s) => stepItem(s, task, opened));
+    drawInPlace(list, drawn, steps(entries, task).map((s) => ({ ...s, look: stepLook(s, task) })), (s) => stepItem(s, task, opened, at));
     if (body.firstChild !== list) body.replaceChildren(list);
     if (following) newest();
   };
@@ -278,8 +278,8 @@ const rendered = (html) => h("div", { class: "chat-message-body" }, messageBody(
 // stepItem draws a step of the transcript (Turn): when it came, its icon, who or what it was with a note, and its text,
 // what it says in Markdown rendered; a tool's call opens to what it answered, and stays open, by its call's ID, while
 // the page draws again.
-function stepItem(s, t, opened) {
-  const [glyph, tone, name, note, text, code] = stepParts(s, t);
+function stepItem(s, t, opened, at) {
+  const [glyph, tone, name, note, text, code] = stepParts(s, t, at);
   const said = s.html ? h("div", { class: "task-step-body task-step-markdown chat-message-body" }, messageBody(s.html)) : "";
   const row = (tag, attrs) => h(tag, { class: "task-step", ...attrs },
     h("span", { class: "task-step-time", title: whenExactly(s.at) }, s.offset),
@@ -301,7 +301,8 @@ const stateWords = { running: ["clock", "neutral", "Started"], waiting: ["circle
 
 // stepParts are what step s shows: its icon and the icon's tone, its name and note, and its text, in code type when code;
 // no text where the step's rendered Markdown says it all, and only the move of a state entry whose summary it renders.
-function stepParts(s, t) {
+// A state entry's commit links its page through at.
+function stepParts(s, t, at) {
   const b = s.body;
   const plain = (text) => s.html ? "" : text;
   if (s.kind === "say") return ["sparkles", "ai", principal(t.agent, { agent: true }), "", plain(s.text)];
@@ -311,9 +312,9 @@ function stepParts(s, t) {
     : ["message-square", "neutral", "Its thread", "answered", plain(b.text)];
   if (s.kind === "state") {
     const [glyph, tone, word] = stateWords[b.state] || ["info", "neutral", capitalized(String(b.state))];
-    const where = b.state === "running" && t.repositorySlug ? " on " + placeOf(t) : "";
+    const where = b.state === "running" && t.repositorySlug ? [" on ", placeParts(at, t, " · ")] : "";
     const summary = s.html ? "" : b.summary || (b.reason && capitalized(b.reason));
-    return [glyph, tone, "Task", "", word + where + (s.html ? ":" : summary ? ": " + summary : "")];
+    return [glyph, tone, "Task", "", [word, where, s.html ? ":" : summary ? ": " + summary : ""]];
   }
   return ["info", "neutral", capitalized(s.kind), "", typeof b.text === "string" ? b.text : JSON.stringify(b)];
 }
@@ -321,6 +322,10 @@ function stepParts(s, t) {
 // placeOf is where t works, as a step that says it started names it: its repository at its commit for a job's run,
 // else its repository and branch.
 const placeOf = (t) => t.kind === "job" && t.sha ? t.repositorySlug + " at " + t.sha.slice(0, 7) : [t.repositorySlug, t.branch].filter(Boolean).join(" · ");
+// placeParts is where t works, as placeOf says it, in parts: the commit links its page through at. between joins the
+// repository and the branch.
+const placeParts = (at, t, between) => t.kind === "job" && t.sha ? [t.repositorySlug + " at ", commitLink(at, t.sha)]
+  : [t.repositorySlug, t.branch].filter(Boolean).join(between);
 
 // stepLook is what step s's item shows that can change once it is drawn, as text: when it came, which moves once its
 // task starts; how a tool's call went, which changes once it answers or its task ends; and where its task works, which

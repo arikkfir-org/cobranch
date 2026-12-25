@@ -91,7 +91,22 @@ test("the activity feed names a delivery's environment by its branch, or its tag
     { name: "a tag's teardown", d: { kind: "teardown", state: "succeeded", tag: "v1.2.0" }, want: "tore down the environment of tag v1.2.0" },
     { name: "the teardown of an environment no tag reached", d: { kind: "teardown", state: "succeeded" }, want: "tore down an environment of tags" },
   ];
-  for (const c of cases) await t.test(c.name, () => assert.equal(deliveryPhrase(c.d, c.d.kind === "teardown" ? "" : "a".repeat(40)), c.want));
+  // phraseText is what a phrase says: its text and its links', in order.
+  const phraseText = (parts) => [parts].flat(Infinity).map(textOf).join("");
+  for (const c of cases) await t.test(c.name, () => assert.equal(phraseText(deliveryPhrase(at, c.d, c.d.kind === "teardown" ? "" : "a".repeat(40))), c.want));
+});
+
+test("the activity feed links the commit a delivery synced its environment to", () => {
+  const sha = "a".repeat(40);
+  const cases = [
+    { name: "a member, who reads the commit", at, want: ["/commit/" + sha] },
+    { name: "no commit links", at: null, want: [] },
+  ];
+  for (const c of cases) {
+    const links = [deliveryPhrase(c.at, { kind: "deliver", state: "succeeded", environmentBranch: "main" }, sha)].flat(Infinity)
+      .filter((p) => typeof p !== "string").map((p) => p.getAttribute("href"));
+    assert.deepEqual(links, c.want, c.name);
+  }
 });
 
 test("the overview's Environments card names each by its branch, or its tag, or its target alone", async (t) => {

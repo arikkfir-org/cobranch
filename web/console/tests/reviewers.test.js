@@ -13,6 +13,8 @@ const security = { id: "a-security", displayName: "Security", username: "securit
 const migrations = { id: "a-migrations", displayName: "Migrations", username: "migrations" };
 const noa = { id: "p-noa", displayName: "Noa", username: "noa" };
 const sha = "9f3c2e1";
+// text is what parts read as: a detail or a sentence with the head as text.
+const text = (parts) => [parts].flat(Infinity).join("");
 
 test("andList joins names as a sentence lists them", () => {
   const cases = [
@@ -129,9 +131,9 @@ test("reviewerStates say how a required reviewer's check stands", () => {
   for (const c of cases) {
     const s = reviewerStates[c.state];
     const name = c.state + (c.reason ? " with a reason" : "");
-    assert.equal(s.detail(sha, c.reason), c.detail, name);
+    assert.equal(text(s.detail(sha, c.reason)), c.detail, name);
     assert.equal(s.short("Security"), c.short, name);
-    assert.equal(s.why("Security", sha, c.reason), c.why, name);
+    assert.equal(text(s.why("Security", sha, c.reason)), c.why, name);
     assert.equal(!!s.pending, !!c.pending, name);
   }
 });
@@ -164,7 +166,19 @@ test("pendingWhy says which review keeps the approvals short", () => {
     { name: "queued", c: { reviewerState: "queued" }, t: { agent: security }, want: "Security is queued to review 9f3c2e1, and its approval counts toward the approvals." },
     { name: "running, task unknown", c: { reviewerState: "running" }, t: null, want: "An agent is reviewing 9f3c2e1, and its approval counts toward the approvals." },
   ];
-  for (const c of cases) assert.equal(pendingWhy(c.c, c.t, sha), c.want, c.name);
+  for (const c of cases) assert.equal(text(pendingWhy(c.c, c.t, sha)), c.want, c.name);
+});
+
+test("a reviewer's detail and sentence keep the head as given, so a link to its commit can stand for it", () => {
+  const link = { href: "/acme/api/commit/" + sha };
+  const cases = [
+    { name: "a detail", parts: reviewerStates.approved.detail(link) },
+    { name: "a sentence", parts: reviewerStates.unreviewed.why("Security", link) },
+    { name: "a sentence with a reason", parts: reviewerStates.failed.why("Security", link, "the agent has no model") },
+    { name: "an open task's sentence", parts: pendingWhy({ reviewerState: "running" }, { agent: security }, link) },
+    { name: "a reviewer's standing", parts: reviewerStanding({ reviewer: noa, agent: false, task: null }, [{ reviewer: noa, state: "approved" }], link).words },
+  ];
+  for (const c of cases) assert.ok([c.parts].flat(Infinity).includes(link), c.name);
 });
 
 test("latestReviews keeps each reviewer's latest review in the order they first reviewed", () => {
@@ -203,8 +217,10 @@ test("reviewerStanding says how a person or an agent reviewing the head stands",
     { name: "someone who can't approve it, even while reviewing", a: { reviewer: security, agent: true, task: { state: "running" }, check: barred },
       want: { icon: "circle-x", tone: "danger", words: "Can’t approve it: suspended" } },
   ];
-  for (const c of cases) assert.deepEqual(reviewerStanding(c.a, reviews, sha), c.want, c.name);
-  assert.deepEqual(reviewerStanding(agent(migrations, { state: "succeeded" }), [{ reviewer: migrations, state: "approved" }], sha),
+  // shown is a standing with its words as text.
+  const shown = (s) => ({ ...s, words: text(s.words) });
+  for (const c of cases) assert.deepEqual(shown(reviewerStanding(c.a, reviews, sha)), c.want, c.name);
+  assert.deepEqual(shown(reviewerStanding(agent(migrations, { state: "succeeded" }), [{ reviewer: migrations, state: "approved" }], sha)),
     { icon: "circle-check", tone: "success", words: "Approved 9f3c2e1" }, "succeeded, approved");
 });
 

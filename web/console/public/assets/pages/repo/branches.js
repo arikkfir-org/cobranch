@@ -10,7 +10,7 @@ import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
 import { banner, checkbox, field, input } from "../../lib/forms.js";
 import { environmentsOf } from "../../lib/environments.js";
-import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
+import { commitLink, fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { commitListRow } from "../../lib/history.js";
 import { icon } from "../../lib/icons.js";
 import { branchIssueLinks, issueTag, linkHow } from "../../lib/issues.js";
@@ -81,7 +81,7 @@ async function repositoryBranch(ctx, name) {
   // and follows.
   const envs = { path: ctx.path + "/environments?" + new URLSearchParams({ branch: b.name }) };
   envs.read = readTagged(envs.path);
-  return [branchHeader(ctx, b, envs.read.then((r) => r.data.environments)), settingsError(b),
+  return [branchHeader(ctx, b, envs.read.then((r) => r.data.environments)), settingsError(ctx.at, b),
     b.status ? mergeStatus(ctx, b, tab, required, await queueParts(ctx, b)) : null,
     branchTabBar(ctx, b, tab), ...await tabContent(ctx, b, tab, envs)].filter(Boolean);
 }
@@ -96,7 +96,7 @@ async function tabContent(ctx, b, tab, envs) {
     const branch = path + "/branches/" + encodeURIComponent(b.name);
     // Only a signed-in viewer keeps Viewed marks.
     return [...await diffView(branch + "/diff", at, drafting, branchSubject(org, repo, path, at, b.name, can, headAuthorOf(b)), me ? branch + "/viewed" : null),
-      b.commit ? commitReviews(path, b.commit, can, fail, drafting) : null];
+      b.commit ? commitReviews(path, b.commit, can, fail, drafting, at) : null];
   }
   if (tab === "jobs") return branchJobs(path, at, b, can, fail, ctx.follow);
   if (tab === "environment") {
@@ -104,28 +104,27 @@ async function tabContent(ctx, b, tab, envs) {
     ctx.follow(envs.path, tag);
     return environmentsOf(ctx, b, data.environments);
   }
-  const annotations = b.commit ? commitAnnotations(path, b.commit, can, fail, await annotationPages(ctx, b, envs)) : null;
+  const annotations = b.commit ? commitAnnotations(path, b.commit, can, fail, await annotationPages(ctx, b, envs), at) : null;
   if (!b.status) return [await recentCommits(ctx, b), mergeCard(ctx, b), annotations];
   return [descriptionCard(path, b, can, true, render), b.status === "merged" ? null : await branchCommits(ctx, b), annotations, reviewersCard(ctx, b),
-    b.commit ? commitReviews(path, b.commit, can, fail, reviewDrafting(path, b, can)) : null];
+    b.commit ? commitReviews(path, b.commit, can, fail, reviewDrafting(path, b, can), at) : null];
 }
 
 // reviewersCard is Reviewers: each person and agent reviewing b's head, a row each (Pattern/Reviewer row), with how
 // they stand, Required for one whose approval b's base requires, and, for an agent and a viewer who may push, Start
 // review for a task that waits for a member or a required agent that hasn't reviewed the head, or Review again once it
 // has; null when nobody reviews it.
-function reviewersCard({ org, path, can, fail }, b) {
+function reviewersCard({ org, path, at, can, fail }, b) {
   const reviewers = reviewersOf(b);
   if (!reviewers.length || !b.commit) return null;
   const required = requiredReviewers(b);
-  const sha = shortSHA(b.head);
   const ask = (username, button) => {
     button.disabled = true;
     api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/review", { agent: username })
       .then(render, (err) => { button.disabled = false; fail(err); });
   };
   const row = (item) => {
-    const s = reviewerStanding(item, b.commit.reviews, sha);
+    const s = reviewerStanding(item, b.commit.reviews, commitLink(at, b.head));
     const label = !item.agent || !item.username ? null : s.waiting ? "Start review" : s.open ? null : "Review again";
     return h("li", { class: "reviewer-row" }, h("span", { class: "tone-" + s.tone }, icon(s.icon)),
       principal({ ...item.reviewer, username: item.username }, { agent: item.agent, org }), required.has(item.reviewer.id) ? h("span", { class: "tag" }, "Required") : null,
@@ -133,7 +132,7 @@ function reviewersCard({ org, path, can, fail }, b) {
       label && can("repo.push") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: (e) => ask(item.username, e.currentTarget) }, label) : null);
   };
   return h("section", { class: "card", id: "reviewers" },
-    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Reviewers"), h("code", { class: "card-meta" }, "on " + sha)),
+    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Reviewers"), h("code", { class: "card-meta" }, "on ", commitLink(at, b.head))),
     h("ul", { class: "list" }, reviewers.map(row)));
 }
 
@@ -221,10 +220,10 @@ function branchMeta({ org, at, can, orgCan }, b) {
 
 // settingsError says why the /cobranch.yaml at b's head doesn't parse, and that its jobs run nothing until it does;
 // null when it parses.
-function settingsError(b) {
+function settingsError(at, b) {
   if (!b.settingsError) return null;
   return h("div", { class: "banner banner-danger", role: "alert" }, icon("octagon-alert"), h("div", { class: "banner-text" },
-    h("strong", { class: "banner-title" }, "/cobranch.yaml doesn't parse at " + shortSHA(b.head)), h("p", {}, "Its jobs run nothing at this head until it does:"),
+    h("strong", { class: "banner-title" }, "/cobranch.yaml doesn't parse at ", commitLink(at, b.head)), h("p", {}, "Its jobs run nothing at this head until it does:"),
     h("pre", { class: "settings-error" }, b.settingsError)));
 }
 
@@ -266,26 +265,26 @@ function statusReason({ at }, b, tab, queued) {
       b.merge ? whenExactly(b.merge.at) : whenExactly(b.updatedAt), ". Archive the branch to tear down its environments."], go(at.history(b.base), "History")];
   }
   if (b.status === "empty") return ["Nothing to merge", ["Every commit of it is in ", h("code", {}, b.base), " already."], null];
-  if (b.status === "ready") return [shownStatus(b) === "queued" ? "In the merge queue" : "Ready to merge", ["It meets every requirement of ", h("code", {}, b.base), " at ", shortSHA(b.head), ".",
+  if (b.status === "ready") return [shownStatus(b) === "queued" ? "In the merge queue" : "Ready to merge", ["It meets every requirement of ", h("code", {}, b.base), " at ", commitLink(at, b.head), ".",
     queued ? " " + queueNext(b) : null], null];
   const c = b.status === "blocked" ? b.checks.find((c) => !c.met) : null;
-  if (b.status === "processing" || !c) return [s.word + ": " + processingWhat(b), [whyNot(b), " Every push checks the branch again."], null];
+  if (b.status === "processing" || !c) return [s.word + ": " + processingWhat(b), [whyNot(at, b), " Every push checks the branch again."], null];
   // A required reviewer that doesn't review the branch, can't approve it or whose username no one has, has no review to
   // view.
   const reviewed = c.kind === "approvals" || (c.kind === "reviewer" && !["not_reviewing", "missing", "cannot_approve"].includes(c.reviewerState));
   const action = reviewed && (tab === "" || tab === "changes") ? go("#reviews", "View reviews")
     : c.kind === "annotation" && tab === "" ? go("#annotations", "View annotations") : null;
   const again = c.kind === "threads" ? " Resolving the last one checks the branch again." : " Every push checks the branch again.";
-  return [s.word + ": " + checkShort(c), [whyNot(b), again], action];
+  return [s.word + ": " + checkShort(c), [whyNot(at, b), again], action];
 }
 
 // checkRows are b's merge requirements as check rows: its required annotations together, then its approvals, each
 // required reviewer's approval, a person's or an agent's, by username, and the change requests that are only advice,
 // each with how it stands on b's head. An agent's review that its approvals or its approval wait for links its task.
 // The last row says that the merge queue brings in the base's newer commits.
-function checkRows({ org }, b) {
-  const sha = shortSHA(b.head);
-  const on = " on " + sha;
+function checkRows({ org, at }, b) {
+  const head = () => commitLink(at, b.head);
+  const on = () => [" on ", head()];
   const of = (kind) => b.checks.filter((c) => c.kind === kind);
   const taskOf = (agentID) => (b.reviewTasks || []).find((t) => t.agent.id === agentID);
   const rows = [];
@@ -293,8 +292,8 @@ function checkRows({ org }, b) {
   if (annotations.length) {
     const failing = annotations.find((c) => c.status === "failed") || annotations.find((c) => !c.status) || annotations.find((c) => !c.met);
     const s = failing && failing.status ? annotationStatuses[failing.status] : null;
-    rows.push(failing ? checkRow(s ? s.icon : "circle-x", s ? s.tone : "danger", "Required annotations pass", failing.name + " " + (s ? s.word.toLowerCase() : "missing") + on)
-      : checkRow("circle-check", "success", "Required annotations pass", plural(annotations.length, "annotation") + " successful" + on));
+    rows.push(failing ? checkRow(s ? s.icon : "circle-x", s ? s.tone : "danger", "Required annotations pass", [failing.name + " " + (s ? s.word.toLowerCase() : "missing"), on()])
+      : checkRow("circle-check", "success", "Required annotations pass", [plural(annotations.length, "annotation") + " successful", on()]));
   }
   const approvals = of("approvals")[0];
   if (approvals) {
@@ -302,12 +301,12 @@ function checkRows({ org }, b) {
     const t = s && s.pending ? openTask(b, approvals) : null;
     const reviewing = s && s.pending ? [" · ", s.short(t ? t.agent.displayName : "an agent"), t ? [" · ", reviewTaskLink(org, t)] : null] : null;
     rows.push(checkRow(...(reviewing ? [s.icon, s.tone] : met(approvals)), "At least " + plural(approvals.required, "approval"),
-      [approvals.count + " of " + approvals.required + on, reviewing]));
+      [approvals.count + " of " + approvals.required, on(), reviewing]));
   }
   for (const c of of("reviewer")) {
     const s = reviewerState(c.reviewerState);
     const t = c.reviewerKind === "agent" ? taskOf(c.principalID) : null;
-    rows.push(checkRow(s.icon, s.tone, c.name + " approves", [s.detail(sha, c.reason), t ? [" · ", reviewTaskLink(org, t)] : null]));
+    rows.push(checkRow(s.icon, s.tone, c.name + " approves", [s.detail(head(), c.reason), t ? [" · ", reviewTaskLink(org, t)] : null]));
   }
   const threads = of("threads")[0];
   if (threads) rows.push(checkRow(...met(threads), "Review comments resolved", threads.count ? plural(threads.count, "review comment") + " open" : "None open"));
@@ -360,7 +359,7 @@ function queueRows(ctx, b, required, parts) {
   if (standing === "tested") {
     const c = a.queue.candidate;
     return [checkRow("loader-circle", "info", ["Being tested as " + candidateWords(c) + ", for ", principal(a.holder)],
-      h("span", { title: whenExactly(c.since) }, "Built " + fromNow(c.since) + " with " + b.base + " at " + shortSHA(c.base)), remove),
+      h("span", { title: whenExactly(c.since) }, "Built " + fromNow(c.since) + " with " + b.base + " at ", commitLink(ctx.at, c.base)), remove),
     parts && parts.candidate ? candidateRows(ctx, required, parts) : null];
   }
   const ended = b.autoMergeEnded;
@@ -370,7 +369,7 @@ function queueRows(ctx, b, required, parts) {
     const run = parts && parts.failedRun ? h("a", { class: "btn btn-ghost btn-sm", href: ctx.at.run(parts.failedRun.number), "data-nav": "" }, "View run") : null;
     return checkRow("list-x", "danger", "Left the merge queue: " + ejectedWhy(ended), when, run);
   }
-  const why = ended.reason === "turned_off" ? [ended.by ? principal(ended.by) : "someone since gone", " removed it"] : autoMergeOffParts(ended, (p) => principal(p));
+  const why = ended.reason === "turned_off" ? [ended.by ? principal(ended.by) : "someone since gone", " removed it"] : autoMergeOffParts(ended, (p) => principal(p), (sha) => commitLink(ctx.at, sha));
   return why ? checkRow("circle-slash", "neutral", ["Left the merge queue: ", why], when) : null;
 }
 
@@ -406,22 +405,23 @@ const checkRow = (iconName, tone, label, detail, action = null) => h("li", { cla
   h("span", { class: "check-row-label" }, label), h("span", { class: "check-row-detail" }, detail), action);
 
 // whyNot says, in a sentence, what holds b back when it is Blocked or Processing: the first requirement it fails, or
-// what it waits for.
-function whyNot(b) {
+// what it waits for. The sentence is parts, whose head links its commit through at.commit, or is its SHA alone.
+function whyNot(at, b) {
+  const head = commitLink(at, b.head);
   if (b.status === "processing") {
     const running = b.checks.find((c) => c.kind === "annotation" && (c.status === "pending" || c.status === "in_progress"));
     const reviewing = reviewingCheck(b);
-    if (running) return running.name + " is " + annotationStatuses[running.status].word.toLowerCase() + " on " + shortSHA(b.head) + ".";
+    if (running) return [running.name + " is " + annotationStatuses[running.status].word.toLowerCase() + " on ", head, "."];
     if (!reviewing) return "Cobranch is processing the push that last moved it.";
-    return reviewing.kind === "reviewer" ? reviewerState(reviewing.reviewerState).why(reviewing.name, shortSHA(b.head))
-      : pendingWhy(reviewing, openTask(b, reviewing), shortSHA(b.head));
+    return reviewing.kind === "reviewer" ? reviewerState(reviewing.reviewerState).why(reviewing.name, head)
+      : pendingWhy(reviewing, openTask(b, reviewing), head);
   }
   const c = b.checks.find((c) => !c.met);
   if (!c) return "Cobranch works its requirements out once it has processed the push that last moved it.";
-  if (c.kind === "annotation") return c.name + (c.status === "failed" ? " failed on " : " isn't Successful on ") + shortSHA(b.head) + ".";
+  if (c.kind === "annotation") return [c.name + (c.status === "failed" ? " failed on " : " isn't Successful on "), head, "."];
   if (c.kind === "approvals") return b.base + " requires " + plural(c.required, "approval") + " of its head, and it has " + (c.count || "none") + ".";
   if (c.kind === "threads") return b.base + " requires every review comment resolved, and " + plural(c.count, "review comment") + (c.count === 1 ? " is" : " are") + " open.";
-  return reviewerState(c.reviewerState).why(c.name, shortSHA(b.head), c.reason);
+  return reviewerState(c.reviewerState).why(c.name, head, c.reason);
 }
 
 // branchCommits is the card of the commits b would merge: the first of its first-parent history, as many as it is
@@ -502,7 +502,7 @@ function mergeDialog({ path, can }, b) {
   const archiving = atOnce ? banner("info", null, "Once merged, it is archived and its environments are torn down: the repository's policy archives merged branches at once.")
     : archive ? h("div", { class: "field" }, checkbox(archive, "Archive it once merged"), h("span", { class: "field-help" }, archivePolicyHelp(b)))
       : banner("info", null, archivePolicyHelp(b, false));
-  const bypassing = b.status === "ready" ? null : "It is " + branchStatuses[b.status].word + ": " + (b.status === "blocked" ? whyNot(b) : processingWhat(b) + ".") +
+  const bypassing = b.status === "ready" ? null : "It is " + branchStatuses[b.status].word + ": " + (b.status === "blocked" ? [whyNot(null, b)].flat(Infinity).join("") : processingWhat(b) + ".") +
     " Merging it bypasses " + b.base + "'s requirements.";
   const skipping = b.base + " merges through its merge queue. Merging now skips it, so nothing tests the branch with " +
     (b.behind ? b.base + "'s " + plural(b.behind, "newer commit") : b.base) + " first.";

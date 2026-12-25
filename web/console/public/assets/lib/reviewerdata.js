@@ -64,32 +64,33 @@ const because = (words, reason) => reason ? words + ": " + reason : words;
 // reviewerStates are how a required reviewer's check stands, by its reviewerState: its row's icon and tone and what
 // its detail says of the head; what holds the branch back, in a few words (short, a merge card's title and a branch's
 // row) and in a sentence (why), given the username main's file names, a person's or an agent's, and the head; and the
-// three that keep a branch Processing, while an agent's review task is open.
+// three that keep a branch Processing, while an agent's review task is open. The head is its short SHA, as text or as
+// a link to its commit, so a detail and a sentence are parts: text and nodes.
 export const reviewerStates = {
   waiting: { icon: "circle-pause", tone: "neutral", pending: true, detail: () => "Waiting for a member to start it",
-    short: (n) => n + " waiting to start", why: (n, sha) => n + ", a required reviewer, waits for a member to start its review of " + sha + "." },
+    short: (n) => n + " waiting to start", why: (n, sha) => [n + ", a required reviewer, waits for a member to start its review of ", sha, "."] },
   queued: { icon: "clock", tone: "neutral", pending: true, detail: () => "Queued",
-    short: (n) => n + " queued", why: (n, sha) => n + ", a required reviewer, is queued to review " + sha + "." },
-  running: { icon: "loader-circle", tone: "info", pending: true, detail: (sha) => "Reviewing " + sha,
-    short: (n) => n + " reviewing", why: (n, sha) => n + ", a required reviewer, is reviewing " + sha + "." },
-  approved: { icon: "circle-check", tone: "success", detail: (sha) => "Approved " + sha,
-    short: (n) => n + " approved", why: (n, sha) => n + " approved " + sha + "." },
-  changes_requested: { icon: "circle-alert", tone: "warning", detail: (sha) => "Changes requested on " + sha,
-    short: (n) => n + " requested changes", why: (n, sha) => n + ", a required reviewer, requested changes on " + sha + "." },
-  not_approved: { icon: "circle-x", tone: "danger", detail: (sha) => "Reviewed " + sha + " without approving it",
-    short: (n) => n + " didn’t approve", why: (n, sha) => n + ", a required reviewer, reviewed " + sha + " without approving it." },
-  unreviewed: { icon: "circle-x", tone: "danger", detail: (sha) => "Hasn’t reviewed " + sha,
-    short: (n) => n + " hasn’t reviewed it", why: (n, sha) => n + ", a required reviewer, hasn’t reviewed " + sha + ": ask them for a review." },
+    short: (n) => n + " queued", why: (n, sha) => [n + ", a required reviewer, is queued to review ", sha, "."] },
+  running: { icon: "loader-circle", tone: "info", pending: true, detail: (sha) => ["Reviewing ", sha],
+    short: (n) => n + " reviewing", why: (n, sha) => [n + ", a required reviewer, is reviewing ", sha, "."] },
+  approved: { icon: "circle-check", tone: "success", detail: (sha) => ["Approved ", sha],
+    short: (n) => n + " approved", why: (n, sha) => [n + " approved ", sha, "."] },
+  changes_requested: { icon: "circle-alert", tone: "warning", detail: (sha) => ["Changes requested on ", sha],
+    short: (n) => n + " requested changes", why: (n, sha) => [n + ", a required reviewer, requested changes on ", sha, "."] },
+  not_approved: { icon: "circle-x", tone: "danger", detail: (sha) => ["Reviewed ", sha, " without approving it"],
+    short: (n) => n + " didn’t approve", why: (n, sha) => [n + ", a required reviewer, reviewed ", sha, " without approving it."] },
+  unreviewed: { icon: "circle-x", tone: "danger", detail: (sha) => ["Hasn’t reviewed ", sha],
+    short: (n) => n + " hasn’t reviewed it", why: (n, sha) => [n + ", a required reviewer, hasn’t reviewed ", sha, ": ask them for a review."] },
   failed: { icon: "circle-x", tone: "danger", detail: (sha, reason) => because("Failed", reason),
-    short: (n) => n + "’s review failed", why: (n, sha, reason) => sentence(because(n + "’s review of " + sha + " failed", reason)) },
+    short: (n) => n + "’s review failed", why: (n, sha, reason) => [n + "’s review of ", sha, sentence(because(" failed", reason))] },
   cancelled: { icon: "circle-x", tone: "danger", detail: (sha, reason) => because("Cancelled", reason),
-    short: (n) => n + "’s review was cancelled", why: (n, sha, reason) => sentence(because(n + "’s review of " + sha + " was cancelled", reason)) },
+    short: (n) => n + "’s review was cancelled", why: (n, sha, reason) => [n + "’s review of ", sha, sentence(because(" was cancelled", reason))] },
   not_reviewing: { icon: "circle-x", tone: "danger", detail: () => "Doesn’t review this branch",
     short: (n) => n + " doesn’t review this branch", why: (n) => "This repository requires " + n + "’s approval, and none of " + n + "’s reviewers takes this branch’s push." },
   missing: { icon: "circle-x", tone: "danger", detail: () => "No one has this username",
     short: (n) => "no one has the username " + n, why: (n) => "This repository requires the approval of " + n + ", and no one has that username." },
   cannot_approve: { icon: "circle-x", tone: "danger", detail: (sha, reason) => because("Can’t approve it", reason),
-    short: (n) => n + " can’t approve it", why: (n, sha, reason) => sentence(because(n + ", a required reviewer, can’t approve " + sha, reason)) },
+    short: (n) => n + " can’t approve it", why: (n, sha, reason) => [n + ", a required reviewer, can’t approve ", sha, sentence(because("", reason))] },
 };
 // reviewerState is how a reviewer's check stands, one the Console doesn't know yet standing as not reviewed.
 export const reviewerState = (state) => reviewerStates[state] || reviewerStates.unreviewed;
@@ -106,11 +107,12 @@ export function reviewingShort(b, c) {
 }
 
 // pendingWhy says, in a sentence, which review of b's head keeps its approvals short while it is open, by the task
-// that holds them: the agent's approval would count toward them.
+// that holds them: the agent's approval would count toward them. sha is the head's short SHA, as text or a link, so the
+// sentence is parts.
 export function pendingWhy(c, t, sha) {
   const n = t ? t.agent.displayName : "An agent";
   const verbs = { waiting: " waits for a member to start its review of ", queued: " is queued to review ", running: " is reviewing " };
-  return n + (verbs[c.reviewerState] || verbs.running) + sha + ", and its approval counts toward the approvals.";
+  return [n + (verbs[c.reviewerState] || verbs.running), sha, ", and its approval counts toward the approvals."];
 }
 
 // latestReviews are each reviewer's latest review in reviews, the one that counts, in the order they first reviewed:
@@ -145,19 +147,19 @@ export function reviewersOf(b) {
 // whether it waits for a member to start it. One their check says can't approve the head stands so, why included; then
 // an agent's open, failed or cancelled task stands as it does; a task that ended well, and a reviewer with no task,
 // stand as their latest review of the head does; a reviewer with neither hasn't reviewed the head, and an agent among
-// them waits for a member to start its review. reviews are the head's.
+// them waits for a member to start its review. reviews are the head's, and sha is its short SHA, as text or a link.
 export function reviewerStanding({ reviewer, agent, task, check }, reviews, sha) {
   if (check && check.reviewerState === "cannot_approve") return { icon: "circle-x", tone: "danger", words: because("Can’t approve it", check.reason) };
   if (task && task.state === "waiting") return { icon: "circle-pause", tone: "neutral", words: "Waiting for a member to start it", open: true, waiting: true };
   if (task && task.state === "queued") return { icon: "clock", tone: "neutral", words: "Queued", open: true };
-  if (task && task.state === "running") return { icon: "loader-circle", tone: "info", words: "Reviewing " + sha, open: true };
+  if (task && task.state === "running") return { icon: "loader-circle", tone: "info", words: ["Reviewing ", sha], open: true };
   if (task && (task.state === "failed" || task.state === "cancelled")) return { icon: "circle-x", tone: "danger", words: because(capitalized(task.state), task.reason) };
   const review = latestReviews(reviews).find((r) => r.reviewer && r.reviewer.id === reviewer.id);
-  if (!review) return task ? { icon: "message-square", tone: "neutral", words: "Done without a review of " + sha }
-    : { icon: "circle-x", tone: "danger", words: "Hasn’t reviewed " + sha, waiting: agent };
-  if (review.state === "approved") return { icon: "circle-check", tone: "success", words: "Approved " + sha };
-  if (review.state === "changes_requested") return { icon: "circle-alert", tone: "warning", words: "Changes requested on " + sha };
-  return { icon: "message-square", tone: "neutral", words: "Commented on " + sha };
+  if (!review) return task ? { icon: "message-square", tone: "neutral", words: ["Done without a review of ", sha] }
+    : { icon: "circle-x", tone: "danger", words: ["Hasn’t reviewed ", sha], waiting: agent };
+  if (review.state === "approved") return { icon: "circle-check", tone: "success", words: ["Approved ", sha] };
+  if (review.state === "changes_requested") return { icon: "circle-alert", tone: "warning", words: ["Changes requested on ", sha] };
+  return { icon: "message-square", tone: "neutral", words: ["Commented on ", sha] };
 }
 
 // requiredReviewers are the IDs of the people and agents whose approval b's base requires of it: its reviewer checks'.
