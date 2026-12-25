@@ -11,6 +11,7 @@ import (
 
 	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/issues"
 )
 
@@ -69,8 +70,8 @@ func TestIssueStoreImport(t *testing.T) {
 	}
 }
 
-// TestIssueStoreImportEpic checks that an imported epic keeps its status and its dates as the issues in it are
-// imported, and follows them from the first that changes.
+// TestIssueStoreImportEpic checks that an imported epic keeps its status and its dates as an issue is imported into it,
+// even one that a live branch names and moves, and follows the issue from its next change.
 func TestIssueStoreImportEpic(t *testing.T) {
 	t.Parallel()
 	f := newIssueChatFixture(t)
@@ -80,23 +81,26 @@ func TestIssueStoreImportEpic(t *testing.T) {
 	if _, err := f.is.Import(ctx, f.olivia, epic, nil); err != nil {
 		t.Fatal(err)
 	}
+	if _, _, err := NewCodeStore(f.pool).DescribeBranch(ctx, f.olivia, f.website.ID, "feature", code.AnyDescription, "Closes ACME-43"); err != nil {
+		t.Fatal(err)
+	}
 	issue, comments := f.imported(43)
 	issue.Epic, issue.Status, issue.ClosedAt = &issues.RelatedIssue{ID: epic.ID}, issues.StatusTodo, nil
 	storedIssue, err := f.is.Import(ctx, f.olivia, issue, comments)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || storedIssue.Status != issues.StatusInProgress {
+		t.Fatalf("Import(ACME-43) = %+v, %v; want its branch to move it to In progress", storedIssue, err)
 	}
 	got, err := f.is.Get(ctx, f.acme.ID, 42)
 	if err != nil || got.Status != issues.StatusDelivered || !got.UpdatedAt.Equal(epic.UpdatedAt) || got.ClosedAt == nil || !got.ClosedAt.Equal(*epic.ClosedAt) {
 		t.Errorf("the epic with an issue imported = %+v, %v; want it as it was imported", got, err)
 	}
 	next := storedIssue
-	next.Status = issues.StatusInProgress
-	if _, err := f.is.Update(ctx, f.olivia, next, next.Version, []issues.Change{{Field: "status", From: string(issues.StatusTodo), To: string(next.Status)}}); err != nil {
+	next.Status = issues.StatusTodo
+	if _, err := f.is.Update(ctx, f.olivia, next, next.Version, []issues.Change{{Field: "status", From: string(storedIssue.Status), To: string(next.Status)}}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := f.is.Get(ctx, f.acme.ID, 42); err != nil || got.Status != issues.StatusInProgress || got.ClosedAt != nil {
-		t.Errorf("the epic once its issue started = %+v, %v; want it In progress", got, err)
+	if got, err := f.is.Get(ctx, f.acme.ID, 42); err != nil || got.Status != issues.StatusTodo || got.ClosedAt != nil {
+		t.Errorf("the epic once its issue changed = %+v, %v; want it in Todo", got, err)
 	}
 }
 

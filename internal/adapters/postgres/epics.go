@@ -51,6 +51,13 @@ func noteEpic(ctx context.Context, epicID *uuid.UUID, actor uuid.UUID, cause cau
 	return nil
 }
 
+// forgetEpic has the epic stay as it is when the outermost transaction of ctx commits, whatever noteEpic noted of it.
+func forgetEpic(ctx context.Context, epicID *uuid.UUID) {
+	if r, ok := ctx.Value(txKey{}).(running); ok && epicID != nil {
+		delete(r.epicMoves, *epicID)
+	}
+}
+
 // followIssues has each epic of moves follow its issues, in the order of the epics' IDs.
 func followIssues(ctx context.Context, q *queries.Queries, moves map[uuid.UUID]epicMove) error {
 	for _, id := range slices.SortedFunc(maps.Keys(moves), func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) }) {

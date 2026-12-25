@@ -93,7 +93,7 @@ func insertIssue(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue
 // Import inserts the issue under its own number with event issue.imported (insertIssue), and its comments with the
 // authors and times they name, in one transaction that acts for actor (issues.Store). The comments append no events of
 // their own: nobody follows the chat of an issue that isn't there yet. The epic the issue is in stays as it was, with
-// its own status and dates.
+// its own status and dates, even when a branch that names the issue moves it.
 func (s *IssueStore) Import(ctx context.Context, actor uuid.UUID, issue issues.Issue, comments []issues.ImportedComment) (issues.Issue, error) {
 	var out issues.Issue
 	err := s.db.In(issue.OrgID).Transact(ctx, "importing the issue", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -104,6 +104,7 @@ func (s *IssueStore) Import(ctx context.Context, actor uuid.UUID, issue issues.I
 		if out, err = insertIssue(ctx, q, actor, issue, "issue.imported"); err != nil {
 			return err
 		}
+		forgetEpic(ctx, epicID(issue))
 		for _, c := range comments {
 			if err := insertComment(ctx, q, issue, c); err != nil {
 				return err

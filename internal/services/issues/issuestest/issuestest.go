@@ -192,7 +192,12 @@ func (s *Store) Import(_ context.Context, actor uuid.UUID, issue issues.Issue, c
 	}
 	s.last[issue.OrgID] = max(s.last[issue.OrgID], issue.Number)
 	s.Comments[issue.ID] = comments
-	return s.insert(actor, issue, "issue.imported"), nil
+	epic := issue.Epic
+	issue.Epic = nil
+	s.insert(actor, issue, "issue.imported")
+	i := s.index(issue.OrgID, issue.Number)
+	s.Issues[i].Epic = epic
+	return s.filled(s.Issues[i]), nil
 }
 
 // insert records the issue and event kind, and links the branches that name it.

@@ -68,7 +68,7 @@ An import writes in other people's names, which no other call does. It takes a p
 - **The next issue comes after.** The organization's next number is past every imported one. A number below the last can still be imported while no issue has it.
 - **It starts nothing.** An agent the issue is assigned to gets no task, and the comments ask no agent for one. Webhooks get one event for the issue, `issue.changed` with action `imported`, and none for its comments.
 - **Branches link as ever.** A live branch that names the issue links to it, as when an issue is created, and moves it as far as it is.
-- **Epics come first.** An [epic](./epics.mdx) is imported like any issue, and then the issues in it name its number. An import leaves the epic as it was, with its own status and dates. The epic [follows its issues](./epics.mdx#the-status-follows-the-issues) from the next change to one of them.
+- **Epics come first.** An [epic](./epics.mdx) is imported like any issue, and then the issues in it name its number. An import leaves the epic as it was, with its own status and dates, even when a branch moves the issue. The epic [follows its issues](./epics.mdx#the-status-follows-the-issues) from the next change to one of them.
 - **Duplicates come as Canceled.** An issue is a Duplicate only [through its relation](./issue-management.mdx#relations), so it is imported as Canceled and then related to its original.
 
 ## Decisions
