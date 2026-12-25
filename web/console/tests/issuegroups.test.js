@@ -57,7 +57,7 @@ globalThis.IntersectionObserver = class {
 const setInSight = (target, isIntersecting) => sights.get(target)([{ target, isIntersecting }]);
 
 const { setConfig } = await import("../public/assets/lib/state.js");
-const { clickedIssue, createGroups, isOpen, issueAPIPath, keyedIssue, leafOf, placeLeaves, showGroups, shownNumbers } = await import("../public/assets/lib/issuegroups.js");
+const { clickedIssue, createGroups, isOpen, issueAPIPath, keyedIssue, leafOf, placeLeaves, putChildren, showGroups, shownNumbers } = await import("../public/assets/lib/issuegroups.js");
 setConfig({ restURL: "https://api.cobranch.test" });
 
 const wait = (millis) => new Promise((resolve) => setTimeout(resolve, millis));
@@ -143,6 +143,25 @@ test("shownNumbers", async (t) => {
       const root = new Element("section");
       root.append(...c.items.map(([number, hidden = false]) => Object.assign(new Element("article", number), { hidden })));
       assert.deepEqual(shownNumbers(root), c.want);
+    });
+  }
+});
+
+test("putChildren", async (t) => {
+  const cases = [
+    { name: "the same children", before: ["a", "b"], after: ["a", "b"] },
+    { name: "one more", before: ["a", "c"], after: ["a", "b", "c"] },
+    { name: "one gone", before: ["a", "b", "c"], after: ["a", "c"] },
+    { name: "another order", before: ["a", "b", "c"], after: ["c", "a", "b"] },
+    { name: "all others", before: ["a", "b"], after: ["c"] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const nodes = Object.fromEntries(["a", "b", "c"].map((name) => [name, new Element(name)]));
+      const el = new Element("div");
+      el.append(...c.before.map((name) => nodes[name]));
+      putChildren(el, c.after.map((name) => nodes[name]));
+      assert.deepEqual(el.children.map(({ tag }) => tag), c.after);
     });
   }
 });
