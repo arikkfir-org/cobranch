@@ -200,6 +200,32 @@ func TestListIssueGroupsAPI(t *testing.T) {
 	})
 }
 
+func TestIssuesOfARepositoryAPI(t *testing.T) {
+	t.Parallel()
+	of := func(path string) func(f *orgFixture) string {
+		return func(f *orgFixture) string { return path + f.website.ID.String() }
+	}
+	groupsCounted := func(want int) func(t *testing.T, f *orgFixture, body []byte) {
+		return func(t *testing.T, _ *orgFixture, body []byte) {
+			t.Helper()
+			if got := decode[IssueGroups](t, body); got.Count != want || len(got.Groups) != want {
+				t.Errorf("groups = %s, want %d issues, each in a status of its own", body, want)
+			}
+		}
+	}
+	runOrgCases(t, []orgCase{
+		{name: "listed", viewer: withIssues(maxim), method: http.MethodGet, path: of("/v1/orgs/acme/issues?repository="), wantStatus: 200,
+			check: issuesListed("ACME-1")},
+		{name: "counted", viewer: withIssues(maxim), method: http.MethodGet, path: of("/v1/orgs/acme/issues/groups?groupBy=status&repository="),
+			wantStatus: 200, check: groupsCounted(1)},
+		{name: "none of a repository there isn't", viewer: withIssues(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues?repository=" + uuid.NewString()), wantStatus: 200, check: issuesListed()},
+		{name: "nor counted", viewer: withIssues(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues/groups?groupBy=status&repository=" + uuid.NewString()), wantStatus: 200, check: groupsCounted(0)},
+		{name: "a repository's slug, not its ID", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?repository=website"), wantStatus: 400},
+	})
+}
+
 func TestPreviewIssueDescriptionAPI(t *testing.T) {
 	t.Parallel()
 	path := fixed("/v1/orgs/acme/issues/preview")
