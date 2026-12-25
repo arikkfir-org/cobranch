@@ -3,8 +3,8 @@ package rest
 import (
 	"errors"
 	"net/http/httptest"
-	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -31,22 +31,26 @@ func TestEventStream(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			frames := sendFrames(tt.frames, tt.pause)
-			closed := 0
-			rec := httptest.NewRecorder()
-			stream := eventStream{frames: frames, keepAlive: 100 * time.Millisecond, close: func() { closed++ }}
-			var err error
-			if tt.gone {
-				err = stream.write(goneClient{rec})
-			} else {
-				err = stream.write(rec)
-			}
-			if err != nil || rec.Code != 200 || !rec.Flushed || closed != 1 {
-				t.Fatalf("write() = %v, status %d, flushed %t, closed %d times; want nil, 200, flushed, closed once", err, rec.Code, rec.Flushed, closed)
-			}
-			if got := rec.Body.String(); strings.ReplaceAll(got, ": keepalive\n\n: keepalive\n\n", ": keepalive\n\n") != tt.want {
-				t.Errorf("stream = %q, want %q", got, tt.want)
-			}
+			// The test runs on a fake clock. That clock moves only while every goroutine of the test waits. So a busy
+			// machine can't put a keep-alive between two frames sent at once.
+			synctest.Test(t, func(t *testing.T) {
+				frames := sendFrames(tt.frames, tt.pause)
+				closed := 0
+				rec := httptest.NewRecorder()
+				stream := eventStream{frames: frames, keepAlive: 100 * time.Millisecond, close: func() { closed++ }}
+				var err error
+				if tt.gone {
+					err = stream.write(goneClient{rec})
+				} else {
+					err = stream.write(rec)
+				}
+				if err != nil || rec.Code != 200 || !rec.Flushed || closed != 1 {
+					t.Fatalf("write() = %v, status %d, flushed %t, closed %d times; want nil, 200, flushed, closed once", err, rec.Code, rec.Flushed, closed)
+				}
+				if got := rec.Body.String(); got != tt.want {
+					t.Errorf("stream = %q, want %q", got, tt.want)
+				}
+			})
 		})
 	}
 }
