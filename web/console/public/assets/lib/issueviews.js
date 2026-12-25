@@ -56,9 +56,14 @@ const operatorsByProperty = {
 };
 export const operatorsOf = (property) => (Object.hasOwn(operatorsByProperty, property) ? operatorsByProperty[property] : []);
 // takenOperators are the operators the API takes for a property, as it names them: a menu's "is" and "is not" stand
-// for any_of and none_of too, and text, which the search writes, takes contains alone.
+// for any_of and none_of too, text, which the search writes, takes contains alone, and branches and relations take
+// the IDs no menu offers.
 const takenOperators = (property) => (property === "text" ? ["contains"]
-  : operatorsOf(property).flatMap((o) => (o === "is" ? ["is", "any_of"] : o === "is_not" ? ["is_not", "none_of"] : [o])));
+  : property === "branches" || property === "relations" ? ["is", "is_not", "any_of", "none_of", "is_set", "is_not_set"]
+    : operatorsOf(property).flatMap((o) => (o === "is" ? ["is", "any_of"] : o === "is_not" ? ["is_not", "none_of"] : [o])));
+// editedCondition is whether a condition's menu can show it: one on a property the menu offers, with an operator the
+// menu has for it. A condition on text, or on branches or relations by their IDs, is only read and removed.
+export const editedCondition = (c) => operatorsOf(c.property).includes(operatorOf(c));
 export const operatorWords = { is: "is", is_not: "is not", is_set: "is set", is_not_set: "is not set", before: "is before", after: "is after", contains: "contains" };
 // valuedOperators take values; the others none.
 const valuedOperators = ["is", "is_not", "before", "after", "contains"];
@@ -78,11 +83,14 @@ export function conditionOf(property, operator, values = []) {
 }
 
 // savedDefinition is a view's definition as its table draws it, with the API's defaults in place of what it leaves
-// out: every issue, no grouping, newest first, the default properties, separate grids, no empty groups.
+// out: every issue, no grouping, newest first, the default properties, separate grids, no empty groups. Each condition
+// holds its property, operator and values in that order, as conditionOf and filterOf make them, so that the same
+// condition compares equal wherever it came from.
 export function savedDefinition(view) {
   const d = view.definition || {};
   return {
-    filter: { match: d.filter?.match === "any" ? "any" : "all", conditions: d.filter?.conditions || [] },
+    filter: { match: d.filter?.match === "any" ? "any" : "all",
+      conditions: (d.filter?.conditions || []).map((c) => ({ property: c.property, operator: c.operator, values: c.values || [] })) },
     groupBy: d.groupBy || [],
     sort: d.sort || [],
     properties: d.properties?.length ? d.properties : defaultProperties,

@@ -13,7 +13,7 @@ import { checkbox, failure, field, input, selectBox } from "./forms.js";
 import { avatar, icon } from "./icons.js";
 import { issueChoices, item, labelTag } from "./issues.js";
 import { issueTable } from "./issuetable.js";
-import { changedParts, changesOf, conditionOf, conditionWords, filterProperties, groupProperties, groupWords, issueEstimates, issuePriorities,
+import { changedParts, changesOf, conditionOf, conditionWords, editedCondition, filterProperties, groupProperties, groupWords, issueEstimates, issuePriorities,
   operatorOf, operatorsOf, operatorWords, patchOf, propertyWords, savedDefinition, shownDefinition, shownProperties, sortProperties, sortWords,
   takesValues, toggledProperty } from "./issueviews.js";
 import { readTagged } from "./live.js";
@@ -184,11 +184,12 @@ function sortPanel(v) {
 }
 
 // propertyItems are Properties' items: what the table shows of each issue, each checked while it shows. A repository's tab
-// leaves the repository out.
+// leaves the repository out. The last one checked stays, since a view that names none shows the default ones.
 function propertyItems(v) {
   return [shownProperties.filter((p) => !(v.repository && p === "repository")).map((p) => {
     const b = h("button", { class: "menu-item", type: "button", role: "menuitemcheckbox", "aria-checked": String(v.shown.properties.includes(p)),
       onclick: () => {
+        if (v.shown.properties.length === 1 && v.shown.properties[0] === p) return;
         change(v, { ...v.shown, properties: toggledProperty(v.shown.properties, p) });
         b.setAttribute("aria-checked", String(v.shown.properties.includes(p)));
       } }, h("span", {}, propertyWords[p]));
@@ -312,7 +313,7 @@ function chip(v, c, n) {
   const remove = () => change(v, withConditions(v, v.shown.filter.conditions.filter((x, m) => m !== n)));
   const x = icon("x", "Remove this filter");
   x.addEventListener("click", (e) => { e.stopPropagation(); remove(); });
-  const edited = filterProperties.includes(c.property);
+  const edited = editedCondition(c);
   const button = h("button", { class: "btn btn-sm", type: "button", "aria-haspopup": edited ? "dialog" : null }, h("span", {}, conditionWords(c, v.choices, me?.id)), x);
   if (edited) button.addEventListener("click", () => conditionPanel(v, button, n, c.property));
   button.addEventListener("keydown", (e) => { if (e.key === "Delete" || e.key === "Backspace") remove(); });

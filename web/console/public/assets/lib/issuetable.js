@@ -163,7 +163,7 @@ function leafOf(t, wanted, values, count) {
   const key = values.join(",");
   let leaf = t.leaves.get(key);
   if (!leaf) {
-    leaf = { key, values, tbody: h("tbody", {}), head: null, rows: new Map(), pages: [], next: null, loaded: false, loading: null, follow: null,
+    leaf = { key, values, tbody: h("tbody", {}), head: null, rows: new Map(), pages: [], next: null, loaded: false, loading: null, paused: null, delay: 1000, follow: null,
       inSight: false, more: null, stop: new AbortController() };
     const { tbody, stop } = leaf;
     t.stop.signal.addEventListener("abort", () => stop.abort(), { once: true });
@@ -307,7 +307,7 @@ function groupRow(t, key, level, property, g) {
 // observe watches for a group's last row to come into sight, to read its next page, while it has one to read.
 function observe(t, leaf) {
   if (leaf.more) t.observer.unobserve(leaf.more);
-  leaf.more = isOpen(t, leaf) && leaf.loaded && leaf.next && !leaf.stop.signal.aborted ? leaf.tbody.lastElementChild : null;
+  leaf.more = isOpen(t, leaf) && leaf.loaded && leaf.next && !leaf.paused && !leaf.stop.signal.aborted ? leaf.tbody.lastElementChild : null;
   if (!leaf.more) return;
   t.targets.set(leaf.more, leaf);
   t.observer.observe(leaf.more);
@@ -328,19 +328,28 @@ function tend(t, leaf) {
 // apiPathOf is the API's path of a page's address, as the table follows it.
 const apiPathOf = (at) => (at.startsWith("/") ? at : at.slice(new URL(config.restURL + "/v1", location.href).href.length));
 
-// loadMore reads a group's next page, its first while it has none, adds its rows, and follows every page it read.
+// loadMore reads a group's next page, its first while it has none, adds its rows, and follows every page it read. A
+// read that fails says why, and the group reads again after a pause that grows, while it is open and in sight.
 function loadMore(t, leaf) {
-  if (leaf.loading || (leaf.loaded && !leaf.next) || leaf.stop.signal.aborted) return leaf.loading;
+  if (leaf.loading || leaf.paused || (leaf.loaded && !leaf.next) || leaf.stop.signal.aborted) return leaf.loading;
   const at = leaf.next || leafPath(t.org, t.shown, leaf.values, options(t), pageSize);
   leaf.loading = apiPage(at).then((page) => {
     if (leaf.stop.signal.aborted) return;
     leaf.pages.push([apiPathOf(at), page.tag]);
     leaf.next = page.next;
     leaf.loaded = true;
+    leaf.delay = 1000;
     placeRows(t, leaf, [...[...leaf.rows.values()].map((r) => r.issue), ...page.data.issues]);
     followLeaf(t, leaf);
   }).catch((err) => {
-    if (!leaf.stop.signal.aborted) t.fail(err);
+    if (leaf.stop.signal.aborted) return;
+    t.fail(err);
+    leaf.paused = pause(leaf.delay).then((delay) => {
+      leaf.delay = delay;
+      leaf.paused = null;
+      observe(t, leaf);
+      tend(t, leaf);
+    });
   }).finally(() => {
     leaf.loading = null;
     observe(t, leaf);

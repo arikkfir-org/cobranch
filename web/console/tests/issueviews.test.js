@@ -13,7 +13,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 globalThis.setInterval = () => 0;
-const { changedParts, changesOf, conditionOf, conditionWords, defaultProperties, groupsPath, groupWords, leafPath, movedProperty, movedSelection, operatorOf,
+const { changedParts, changesOf, conditionOf, conditionWords, defaultProperties, editedCondition, groupsPath, groupWords, leafPath, movedProperty, movedSelection, operatorOf,
   patchOf, savedDefinition, selectedAfter, shownDefinition, shownGroups, sortWords, toggledProperty } = await import("../public/assets/lib/issueviews.js");
 
 const org = { slug: "acme" };
@@ -53,9 +53,11 @@ test("shownDefinition", () => {
     { name: "a filter keeps the conditions the API takes: a known property with one of its operators, a search's text; none without values holds an empty list",
       params: "filter=" + encodeURIComponent(JSON.stringify({ conditions: [{ property: "state", operator: "is", values: ["todo"] }, { property: "constructor", operator: "is" },
         { property: "created", operator: "is", values: ["2026-12-01T00:00:00Z"] }, { property: "status", operator: "any_of", values: ["todo", "backlog"] },
-        { property: "labels", operator: "is_set" }, { property: "text", operator: "contains", values: ["footer"] }] })),
+        { property: "labels", operator: "is_set" }, { property: "text", operator: "contains", values: ["footer"] },
+        { property: "branches", operator: "any_of", values: ["b1"] }] })),
       want: { ...saved, filter: { match: "all", conditions: [{ property: "status", operator: "any_of", values: ["todo", "backlog"] },
-        { property: "labels", operator: "is_set", values: [] }, { property: "text", operator: "contains", values: ["footer"] }] } } },
+        { property: "labels", operator: "is_set", values: [] }, { property: "text", operator: "contains", values: ["footer"] },
+        { property: "branches", operator: "any_of", values: ["b1"] }] } } },
   ];
   for (const { name, params, want } of tt) assert.deepEqual(shownDefinition(saved, new URLSearchParams(params)), want, name);
 });
@@ -75,6 +77,12 @@ test("changesOf, changedParts and patchOf", () => {
     assert.deepEqual({ params: changesOf(saved, shown, q).toString(), parts: changedParts(saved, shown), patch: patchOf(saved, shown) }, want, name);
     assert.deepEqual(shownDefinition(saved, changesOf(saved, shown, q)), shown, name + ": the address shows it again");
   }
+  // The API answers a condition's operator before its property; the same condition made again in its menu is no change.
+  const answered = savedDefinition({ definition: { filter: { conditions: [{ operator: "is", property: "status", values: ["todo"] },
+    { operator: "is_set", property: "labels", values: [] }] } } });
+  const again = { ...answered, filter: { match: "all", conditions: [conditionOf("status", "is", ["todo"]), conditionOf("labels", "is_set")] } };
+  assert.deepEqual({ params: changesOf(answered, again, "").toString(), parts: changedParts(answered, again), patch: patchOf(answered, again) },
+    { params: "", parts: [], patch: {} }, "a condition the API answered, made again");
 });
 
 // asked is a path's parts: its path, its filter, and its other parameters.
@@ -118,6 +126,17 @@ test("conditionOf and operatorOf", () => {
     assert.deepEqual(c, want, name);
     if (c) assert.equal(operatorOf(c), args[1], name + ": its menu shows the operator picked");
   }
+});
+
+test("editedCondition", () => {
+  const tt = [
+    { name: "a status among several", c: closed, want: true },
+    { name: "branches that are set", c: { property: "branches", operator: "is_set", values: [] }, want: true },
+    { name: "branches by their IDs, which no menu offers", c: { property: "branches", operator: "any_of", values: ["b1"] }, want: false },
+    { name: "relations by their IDs", c: { property: "relations", operator: "is", values: ["i1"] }, want: false },
+    { name: "text, which the search box types", c: { property: "text", operator: "contains", values: ["footer"] }, want: false },
+  ];
+  for (const { name, c, want } of tt) assert.equal(editedCondition(c), want, name);
 });
 
 test("conditionWords, sortWords and groupWords", () => {
