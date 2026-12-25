@@ -44,9 +44,9 @@ flowchart TB
 ```
 
 - **The kind is set when it is created,** and never changes. An issue that grows too large gets an epic, and stays an issue in it.
-- **An epic has no branches.** Its issues do. A key of an epic in a branch's name or description links nothing. So it doesn't meet the merge requirement of a linked issue either.
+- **An epic has no branches.** Its issues do. A key of an epic in a branch's name or description is skipped, and the first key of an issue in the name still links. So an epic's key alone doesn't meet the merge requirement of a linked issue.
 - **Canceling an epic leaves its issues alone.** So does deleting it: its issues stay, and are in no epic.
-- **Progress is how many of its issues are Delivered,** out of those that aren't Canceled or Duplicate.
+- **Progress is how many of its issues are Delivered,** out of those that aren't Canceled or Duplicate. With none to count, there is no progress and no bar.
 
 ## The status follows the issues
 
@@ -67,7 +67,7 @@ flowchart TD
 ```
 
 - **It isn't the rule of branches.** An issue is as far as its least advanced branch. An epic with ten issues delivered and one in the backlog has started, so it is In progress.
-- **An epic is never In review.** Its issues are reviewed one by one.
+- **Its issues never move an epic to In review.** They are reviewed one by one. A person can still set it.
 - **A status set by hand holds** until an issue changes status, joins or leaves. Canceled and Duplicate set by a person hold for good. Both are the rules an issue has today.
 - **The activity log says which issue moved the epic,** as an issue's says which branch did.
 
@@ -109,7 +109,7 @@ flowchart LR
 
 ## Who sees what
 
-- **`issues.write` creates an epic** and moves issues in and out of it. There is no new permission.
+- **`issues.write` creates an epic** and moves issues in and out of it. Moving one into an epic takes reading both, as relating two issues does. There is no new permission.
 - **An epic follows the rule of issues.** One about a public repository is public. One about no repository is read by members alone.
 - **An issue's epic shows only to those who read the epic.** To anyone else the issue is in none. This matters when a public issue is in a private epic.
 - **An epic lists and counts only the issues its viewer reads.** Its status can still come from one they can't see, as an issue's can come from a hidden branch. The activity log then doesn't name it.
@@ -134,6 +134,7 @@ erDiagram
 | List epics, or an epic's issues | `GET /issues` with a condition on `kind` or on `epic` | `list_issues`  |
 
 - **No route and no tool is new.** GraphQL gains the same fields, and `issue.changed` carries the epic.
+- **`statusOrigin` gains the value `issues`,** beside `hand` and `branches`, in REST, GraphQL and the MCP tools. A client with a fixed list of values must learn it.
 - **A list without a condition on the kind answers issues alone,** so no client starts to get epics by surprise. A condition on identifiers answers both.
 - **The database holds the rules too:** an epic has no `epic_id`, and an `epic_id` names an epic of the same organization.
 
