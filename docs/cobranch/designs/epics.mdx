@@ -1,0 +1,173 @@
+---
+title: Epics
+description: An epic holds the issues of one large piece of work, says why they exist, and shows how far the whole is.
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Proposed 2026-12-25" variant="caution" />. Nothing here is built · Part of [issue management](./issue-management.mdx) · Builds on [issues](./issues.mdx) and [branches driving the status](./issue-management.mdx#branches-drive-the-status) · [ENG-696](https://linear.app/arikkfir/issue/ENG-696)
+
+Some work is too large for one issue. Today nothing in Cobranch holds its issues together. An epic does. It says what the work is for, lists its issues, and shows how many are done.
+
+```mermaid
+flowchart LR
+  epic["Epic ACME-70<br/>Sign in with a passkey<br/>In progress · 2 of 4 delivered"]
+  epic --> i1["ACME-71<br/>Delivered"]
+  epic --> i2["ACME-72<br/>Delivered"]
+  epic --> i3["ACME-73<br/>In review"]
+  epic --> i4["ACME-74<br/>Todo"]
+  i3 --> b["Branch<br/>acme-73-prompt"]
+```
+
+## Five choices for the owner
+
+Each has a recommendation. The rest of the page is written as if it were agreed.
+
+| # | Question                              | Recommended                                                                                            | The other way                                                                                            |
+| - | ------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| 1 | What is an epic?                      | An issue of another kind. It gets a number, comments, labels, relations and an activity log at no cost | A thing of its own, with its own numbers and pages. Every one of those parts is then built a second time |
+| 2 | Who sets its status?                  | Its issues do, as branches do for an issue. A person can still set it                                  | A person alone. In our own tracker, 3 of 30 such statuses were plainly out of date                       |
+| 3 | Does an epic close by itself?         | Yes, once every issue is Delivered. A new issue opens it again                                         | A person closes it. It then stays open until someone remembers                                           |
+| 4 | How deep does it go?                  | One level. An issue is in one epic at most, and an epic is in none                                     | Epics inside epics, or an issue in several. Progress is then harder to read, and nobody has asked for it |
+| 5 | What if an agent is assigned an epic? | It leads the epic, as a person would. No work starts by itself                                         | The agent works through the issues. That builds on [an agent driving an issue](./issues.mdx#agents)      |
+
+## An epic is an issue
+
+```mermaid
+flowchart TB
+  subgraph both["What an issue and an epic share"]
+    direction LR
+    s1["Number, subject line,<br/>description"] ~~~ s2["Status, priority,<br/>estimate, labels"] ~~~ s3["Assignee: the epic's lead"] ~~~ s4["Comments, activity,<br/>relations"]
+  end
+  both --> issue["Only an issue<br/>branches · its epic"]
+  both --> epic["Only an epic<br/>its issues · progress"]
+```
+
+- **The kind is set when it is created,** and never changes. An issue that grows too large gets an epic, and stays an issue in it.
+- **An epic has no branches.** Its issues do. A key of an epic in a branch's name or description links nothing. So it doesn't meet the merge requirement of a linked issue either.
+- **Canceling an epic leaves its issues alone.** So does deleting it: its issues stay, and are in no epic.
+- **Progress is how many of its issues are Delivered,** out of those that aren't Canceled or Duplicate.
+
+## The status follows the issues
+
+```mermaid
+flowchart TD
+  start(["An issue of the epic changes status,<br/>or joins or leaves the epic"]) --> sticky{"Did a person set the epic<br/>Canceled or Duplicate?"}
+  sticky -- yes --> keep["The status stays"]
+  sticky -- no --> any{"Any issue in it?"}
+  any -- no --> keep
+  any -- yes --> left{"Leave out Canceled and Duplicate.<br/>Any issue left?"}
+  left -- no --> canceled["Canceled"]
+  left -- yes --> which{"The issues left are"}
+  which -- "all Delivered" --> delivered["Delivered"]
+  which -- "all Merged or Delivered" --> merged["Merged"]
+  which -- "all Backlog" --> backlog["Backlog"]
+  which -- "all Backlog or Todo" --> todo["Todo"]
+  which -- "anything else" --> prog["In progress"]
+```
+
+- **It isn't the rule of branches.** An issue is as far as its least advanced branch. An epic with ten issues delivered and one in the backlog has started, so it is In progress.
+- **An epic is never In review.** Its issues are reviewed one by one.
+- **A status set by hand holds** until an issue changes status, joins or leaves. Canceled and Duplicate set by a person hold for good. Both are the rules an issue has today.
+- **The activity log says which issue moved the epic,** as an issue's says which branch did.
+
+Two issues of one epic can be delivered at the same moment. Each delivery must see the other, or the epic stays open with everything done:
+
+```mermaid
+sequenceDiagram
+  participant A as ACME-73 delivered
+  participant E as Epic ACME-70
+  participant B as ACME-74 delivered
+  A->>E: locks the epic
+  B->>E: waits for the lock
+  A->>E: reads the issues: one is still Merged
+  Note over E: Merged
+  A->>E: commits
+  B->>E: locks the epic, then reads the issues: all Delivered
+  Note over E: Delivered
+```
+
+A transaction changes its issues first. Then it locks their epics in the order of their IDs, and only then reads each epic's issues.
+
+## In the Console
+
+Each screen starts in Figma. Nothing is drawn there yet.
+
+```mermaid
+flowchart LR
+  side["Sidebar, under Issues:<br/>Epics"] --> list["Epics<br/>a table with a progress bar"]
+  list --> page["The epic's page"]
+  page --> table["Its issues, in the table<br/>people know, live"]
+  page --> add["Add an issue:<br/>a new one, or one that exists"]
+  issue["An issue's page<br/>and side panel"] -- "Epic" --> page
+```
+
+- **Epics is a built-in view,** beside All issues, Board and My issues. It filters, groups and sorts as they do.
+- **The other lists show issues alone,** and so do the saved views people have today. A filter on the kind brings epics in.
+- **Epic is a property like the others.** It is a column, a card property, a filter and a sort. It is a grouping too, so a board can have a lane for each epic. A bulk change sets it on many issues.
+- **An epic's icon** stands where an epic is linked or listed, beside its status icon.
+
+## Who sees what
+
+- **`issues.write` creates an epic** and moves issues in and out of it. There is no new permission.
+- **An epic follows the rule of issues.** One about a public repository is public. One about no repository is read by members alone.
+- **An issue's epic shows only to those who read the epic.** To anyone else the issue is in none. This matters when a public issue is in a private epic.
+- **An epic lists and counts only the issues its viewer reads.** Its status can still come from one they can't see, as an issue's can come from a hidden branch. The activity log then doesn't name it.
+
+## Data and APIs
+
+```mermaid
+erDiagram
+  issues ||--o{ issues : "epic_id"
+  issues {
+    text kind "issue or epic"
+    uuid epic_id "the epic it is in, or none"
+    text status_origin "hand, branches or issues"
+  }
+```
+
+| Operation                       | REST, under `/v1/orgs/{org}`                          | MCP tool       |
+| ------------------------------- | ----------------------------------------------------- | -------------- |
+| Create an epic                  | `POST /issues` with `kind`: `epic`                    | `create_issue` |
+| Move an issue in or out         | `PATCH /issues/{number}` with `epicNumber`, or `null` | `update_issue` |
+| Read an epic with its progress  | `GET /issues/{number}`: `kind`, `progress`            | `get_issue`    |
+| List epics, or an epic's issues | `GET /issues` with a condition on `kind` or on `epic` | `list_issues`  |
+
+- **No route and no tool is new.** GraphQL gains the same fields, and `issue.changed` carries the epic.
+- **A list without a condition on the kind answers issues alone,** so no client starts to get epics by surprise. A condition on identifiers answers both.
+- **The database holds the rules too:** an epic has no `epic_id`, and an `epic_id` names an epic of the same organization.
+
+## What was tested, and what wasn't
+
+On 2026-12-25, against Cobranch's schema with the two columns added, on PostgreSQL 16. Cobranch runs on 18.
+
+| Claim                                                           | Test                                                                           | Result                                                                                                                |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| The status rule gives what people would say                     | The rule over the 568 issues of 30 real projects, beside their hand-set status | 23 agree. Of the other 7, 3 were under way and still said Backlog. 4 had every issue done, and nobody had closed them |
+| Listing epics with progress is fast                             | 200 epics over 10,000 issues                                                   | 6 ms                                                                                                                  |
+| Grouping by epic is as fast as today's groupings                | 10,000 issues, filtered and grouped                                            | 14 ms by epic, 26 ms by assignee                                                                                      |
+| Locking the epic first closes it when two issues finish at once | Two transactions that overlap, with the lock and without it                    | With the lock, Delivered. Without it the epic stayed Merged with every issue Delivered                                |
+| Locking epics in one order avoids deadlocks                     | 40 pairs of transactions at once, each over the same two epics                 | No deadlock. A run this short can miss a rare one                                                                     |
+
+Not tested: the Console's screens, and row-level security for a public issue in a private epic. The slice that builds each one tests it.
+
+## Decisions
+
+| Decision                              | Why                                                                                   | Rejected                                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| The epic is a column on the issue     | An issue has one epic, and lists filter and group on a plain column                   | A relation, as "blocks" is. It allows several epics, and every list would join it      |
+| The status is stored                  | Lists filter and sort on it, as on an issue's                                         | Working it out on each read. Every filter, sort and group would need the epic's issues |
+| An epic has no dates and no health    | 2 of 30 projects had a target date. Health goes in a comment, where it has its reason | Fields for them. They can come later without changing anything here                    |
+| News about an epic is a comment on it | Comments have authors, times, threads and mentions already                            | A separate kind of update                                                              |
+| Lists leave epics out unless asked    | An epic isn't work someone picks up, and it would count the same work twice           | Mixing them in                                                                         |
+
+## Slices
+
+```mermaid
+flowchart LR
+  a["1. Epics in the API<br/>kind, epic, status, progress,<br/>filter, group and sort"] --> b["2. Epics in the Console<br/>Figma first: the Epics view,<br/>the epic's page, the Epic property"]
+```
+
+Each ships on its own. After the first, agents and scripts can already use epics.
+
+Cobranch is a Kfirs project, created by Arik Kfir.
