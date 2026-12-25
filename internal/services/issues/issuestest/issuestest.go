@@ -44,6 +44,7 @@ type Store struct {
 	linkOrder map[[2]uuid.UUID]int
 	links     int
 	Fail      error
+	views
 }
 
 var _ issues.Store = (*Store)(nil)
@@ -59,7 +60,8 @@ type Pair struct {
 func NewStore(o *orgstest.Store) *Store {
 	return &Store{Orgs: o, Repos: map[uuid.UUID]repos.Repository{}, Events: map[uuid.UUID][]issues.Event{},
 		Live: map[uuid.UUID]issues.Branch{}, Archived: map[uuid.UUID]issues.Branch{}, Kept: map[uuid.UUID]issues.Label{}, Agents: map[uuid.UUID]uuid.UUID{}, last: map[uuid.UUID]int{},
-		Stages: map[uuid.UUID]issues.Stage{}, linkOrder: map[[2]uuid.UUID]int{}}
+		Stages: map[uuid.UUID]issues.Stage{}, linkOrder: map[[2]uuid.UUID]int{},
+		views: views{saved: map[uuid.UUID]issues.View{}, orgOf: map[uuid.UUID]uuid.UUID{}, pins: map[[2]uuid.UUID]bool{}}}
 }
 
 // TasksOf is a TaskOf over the tasks kept answers, oldest first, as an agents' fake keeps them: the newest task the

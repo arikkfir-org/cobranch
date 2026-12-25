@@ -206,6 +206,82 @@ func (r *mutationResolver) DeleteLabel(ctx context.Context, organizationID strin
 	return true, nil
 }
 
+// CreateIssueView is the resolver for the createIssueView field.
+func (r *mutationResolver) CreateIssueView(ctx context.Context, organizationID string, input IssueViewInput) (*IssueView, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	var p issues.ViewPatch
+	viewPatchOf(input.Definition, &p)
+	in := issues.ViewInput{Name: input.Name, Shared: input.Shared != nil && *input.Shared, Definition: p.Patched(issues.Definition{})}
+	view, err := r.IssueService.CreateView(ctx, v, orgID, in)
+	if err != nil {
+		return nil, viewFail(ctx, err, "saving the view")
+	}
+	return issueViewOf(view), nil
+}
+
+// UpdateIssueView is the resolver for the updateIssueView field.
+func (r *mutationResolver) UpdateIssueView(ctx context.Context, organizationID string, id string, input IssueViewPatch, expectedVersion *int) (*IssueView, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	version, err := viewVersion(ctx, expectedVersion)
+	if err != nil {
+		return nil, err
+	}
+	p := issues.ViewPatch{Name: input.Name, Shared: input.Shared}
+	viewPatchOf(input.Definition, &p)
+	view, err := r.IssueService.UpdateView(ctx, v, orgID, id, p, version)
+	if err != nil {
+		return nil, viewFail(ctx, err, "changing the view")
+	}
+	return issueViewOf(view), nil
+}
+
+// DeleteIssueView is the resolver for the deleteIssueView field.
+func (r *mutationResolver) DeleteIssueView(ctx context.Context, organizationID string, id string, expectedVersion *int) (bool, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return false, err
+	}
+	version, err := viewVersion(ctx, expectedVersion)
+	if err != nil {
+		return false, err
+	}
+	if err := r.IssueService.DeleteView(ctx, v, orgID, id, version); err != nil {
+		return false, viewFail(ctx, err, "deleting the view")
+	}
+	return true, nil
+}
+
+// PinIssueView is the resolver for the pinIssueView field.
+func (r *mutationResolver) PinIssueView(ctx context.Context, organizationID string, id string) (*IssueView, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	view, err := r.IssueService.Pin(ctx, v, orgID, id)
+	if err != nil {
+		return nil, viewFail(ctx, err, "pinning the view")
+	}
+	return issueViewOf(view), nil
+}
+
+// UnpinIssueView is the resolver for the unpinIssueView field.
+func (r *mutationResolver) UnpinIssueView(ctx context.Context, organizationID string, id string) (bool, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return false, err
+	}
+	if err := r.IssueService.Unpin(ctx, v, orgID, id); err != nil {
+		return false, viewFail(ctx, err, "unpinning the view")
+	}
+	return true, nil
+}
+
 // UnlinkBranch is the resolver for the unlinkBranch field.
 func (r *mutationResolver) UnlinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int) (bool, error) {
 	v, orgID, err := issueOrg(ctx, organizationID)
@@ -248,7 +324,7 @@ func (r *mutationResolver) RemoveIssueRelation(ctx context.Context, organization
 }
 
 // Issues is the resolver for the issues field.
-func (r *organizationResolver) Issues(ctx context.Context, obj *Organization, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, first int, after *string) (*IssuePage, error) {
+func (r *organizationResolver) Issues(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, first int, after *string) (*IssuePage, error) {
 	v, orgID, err := issueOrg(ctx, obj.ID)
 	if err != nil {
 		return nil, err
@@ -256,7 +332,7 @@ func (r *organizationResolver) Issues(ctx context.Context, obj *Organization, fi
 	if first == 0 {
 		return nil, refuse(ctx, badUserInput, "limit.invalid", "a page holds 1 to 100 issues")
 	}
-	req, err := listRequest(ctx, filter, groupBy, sort, group, repositoryID)
+	req, err := listRequest(ctx, view, filter, groupBy, sort, group, repositoryID)
 	if err != nil {
 		return nil, err
 	}
@@ -266,7 +342,7 @@ func (r *organizationResolver) Issues(ctx context.Context, obj *Organization, fi
 	}
 	page, err := r.IssueService.List(ctx, v, orgID, req)
 	if err != nil {
-		return nil, issueFail(ctx, err, "listing the issues")
+		return nil, viewFail(ctx, err, "listing the issues")
 	}
 	out := &IssuePage{Issues: mapAll(page.Issues, issueOf)}
 	if page.Next != "" {
@@ -276,20 +352,49 @@ func (r *organizationResolver) Issues(ctx context.Context, obj *Organization, fi
 }
 
 // IssueGroups is the resolver for the issueGroups field.
-func (r *organizationResolver) IssueGroups(ctx context.Context, obj *Organization, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string) (*IssueGroups, error) {
+func (r *organizationResolver) IssueGroups(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string) (*IssueGroups, error) {
 	v, orgID, err := issueOrg(ctx, obj.ID)
 	if err != nil {
 		return nil, err
 	}
-	req, err := listRequest(ctx, filter, groupBy, nil, nil, repositoryID)
+	req, err := listRequest(ctx, view, filter, groupBy, nil, nil, repositoryID)
 	if err != nil {
 		return nil, err
 	}
 	groups, err := r.IssueService.Groups(ctx, v, orgID, req)
 	if err != nil {
-		return nil, issueFail(ctx, err, "counting the issues")
+		return nil, viewFail(ctx, err, "counting the issues")
 	}
 	return &IssueGroups{GroupBy: groupByNames(groups.GroupBy), Count: groups.Count, Groups: mapAll(groups.Groups, issueGroupOf)}, nil
+}
+
+// IssueViews is the resolver for the issueViews field.
+func (r *organizationResolver) IssueViews(ctx context.Context, obj *Organization) ([]*IssueView, error) {
+	v, orgID, err := issueOrg(ctx, obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	views, err := r.IssueService.Views(ctx, v, orgID)
+	if err != nil {
+		return nil, viewFail(ctx, err, "listing the views")
+	}
+	return mapAll(views, issueViewOf), nil
+}
+
+// IssueView is the resolver for the issueView field.
+func (r *organizationResolver) IssueView(ctx context.Context, obj *Organization, id string) (*IssueView, error) {
+	v, orgID, err := issueOrg(ctx, obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	view, err := r.IssueService.View(ctx, v, orgID, id)
+	switch {
+	case errors.Is(err, issues.ErrViewNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, viewFail(ctx, err, "reading the view")
+	}
+	return issueViewOf(view), nil
 }
 
 // Issue is the resolver for the issue field.

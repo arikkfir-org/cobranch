@@ -2,6 +2,7 @@ package issues_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,10 +71,13 @@ func TestList(t *testing.T) {
 		want   []int
 		err    error
 	}{
-		{"no filter lists every issue", f.max, issues.ListRequest{}, []int{4, 3, 2, 1}, nil},
+		{"no view and no filter lists every issue", f.max, issues.ListRequest{}, []int{4, 3, 2, 1}, nil},
 		{"the open ones", f.max, openIssues(), []int{3, 2, 1}, nil},
 		{"assigned to me", f.max, withFilter(condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe)), []int{1}, nil},
 		{"the same, as someone else", f.olivia, withFilter(condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe)), []int{2}, nil},
+		{"the built-in view of my issues", f.max, issues.ListRequest{View: "mine"}, []int{1}, nil},
+		{"a view with a filter and a grouping of the request's own", f.max, issues.ListRequest{View: "mine", Filter: &issues.Filter{},
+			GroupBy: &[]issues.Property{}}, []int{4, 3, 2, 1}, nil},
 		{"any of two conditions", f.max, issues.ListRequest{Filter: &issues.Filter{Match: issues.MatchAny, Conditions: []issues.Condition{
 			condition(issues.PropertyStatus, issues.OperatorIs, "canceled"), condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe)}}},
 			[]int{4, 1}, nil},
@@ -219,6 +223,7 @@ func TestListRefuses(t *testing.T) {
 		{"a group without a grouping", f.max, issues.ListRequest{Group: []string{"todo"}}, refused("group.invalid")},
 		{"a cursor that isn't", f.max, issues.ListRequest{Cursor: "nope"}, refused("cursor.invalid")},
 		{"too large a page", f.max, issues.ListRequest{Limit: 101}, refused("limit.invalid")},
+		{"a view that isn't", f.max, issues.ListRequest{View: "theirs"}, issues.ErrViewNotFound},
 		{"an outsider", f.nia, issues.ListRequest{}, orgs.ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -262,11 +267,8 @@ func TestGroups(t *testing.T) {
 		}(), 3, []groupCount{{"backlog", 1}, {"todo", 1}, {"merged", 1}}, 3, nil},
 		{"by a repository I don't read", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyRepository}}, 4,
 			[]groupCount{{issues.ValueNone, 3}, {f.website.ID.String(), 1}}, 4, nil},
-		{"one group of my issues", f.max, func() issues.ListRequest {
-			req := withFilter(condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe))
-			req.GroupBy, req.Group = &[]issues.Property{issues.PropertyStatus}, []string{"backlog"}
-			return req
-		}(), 1, []groupCount{{"backlog", 1}}, 1, [][]string{{"backlog"}}},
+		{"one group of the view of my issues", f.max, issues.ListRequest{View: "mine", Group: []string{"backlog"}}, 1, []groupCount{{"backlog", 1}}, 1,
+			[][]string{{"backlog"}}},
 		{"a whole group of the first level", f.max,
 			issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyLabels, issues.PropertyAssignee}, Group: []string{ui.ID.String()}}, 4,
 			[]groupCount{{ui.ID.String(), 2}, {bug.ID.String(), 1}, {issues.ValueNone, 2}}, 2,
@@ -352,12 +354,15 @@ func TestListAsAVisitor(t *testing.T) {
 	f.orgs.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
 	f.orgs.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
 	anonymous := issues.Viewer{Principal: auth.Anonymous}
-	page, err := f.service.List(ctx, anonymous, f.acme.ID, issues.ListRequest{})
+	page, err := f.service.List(ctx, anonymous, f.acme.ID, issues.ListRequest{View: "all"})
 	if err != nil || !slices.Equal(numbersOf(page.Issues), []int{3}) {
-		t.Errorf("a visitor's List = %+v, %v; want ACME-3 of the public repository alone", page, err)
+		t.Errorf("a visitor's List(all) = %+v, %v; want ACME-3 of the public repository alone", page, err)
 	}
 	groups, err := f.service.Groups(ctx, anonymous, f.acme.ID, issues.ListRequest{})
 	if err != nil || groups.Count != 1 {
 		t.Errorf("a visitor's Groups = %+v, %v; want a count of 1", groups, err)
+	}
+	if _, err := f.service.List(ctx, anonymous, f.acme.ID, issues.ListRequest{View: uuid.NewString()}); !errors.Is(err, issues.ErrViewNotFound) {
+		t.Errorf("a visitor's List(a saved view) = %v, want %v", err, issues.ErrViewNotFound)
 	}
 }

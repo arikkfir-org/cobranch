@@ -177,7 +177,7 @@ func TestIssueLists(t *testing.T) {
 			document: fixed(`{ organization(slug: "acme") { issues(filter: {conditions: [{property: ASSIGNEE, operator: IS, values: ["NONE"]}, {property: TEXT, operator: CONTAINS, values: ["docs"]}]}) { issues { identifier } } } }`),
 			want:     []string{`"issues":[{"identifier":"ACME-3"}]`}},
 		{name: "the viewer's", viewer: withIssues(maxim),
-			document: fixed(`{ organization(slug: "acme") { issues(filter: {conditions: [{property: ASSIGNEE, operator: IS, values: ["ME"]}]}) { issues { identifier } } } }`),
+			document: fixed(`{ organization(slug: "acme") { issues(view: "mine") { issues { identifier } } } }`),
 			want:     []string{`"issues":[{"identifier":"ACME-1"}]`}},
 		{name: "by identifiers", viewer: withIssues(maxim),
 			document: fixed(`{ organization(slug: "acme") { issues(filter: {conditions: [{property: IDENTIFIER, operator: ANY_OF, values: ["acme-1", "3"]}]}) { issues { identifier } } } }`),
@@ -206,6 +206,8 @@ func TestIssueLists(t *testing.T) {
 		{name: "an assignee that isn't an ID", viewer: maxim,
 			document: fixed(`{ organization(slug: "acme") { issues(filter: {conditions: [{property: ASSIGNEE, operator: IS, values: ["max"]}]}) { issues { identifier } } } }`),
 			wantCode: badUserInput, wantReason: "filter.invalid"},
+		{name: "a view that isn't", viewer: maxim, document: fixed(`{ organization(slug: "acme") { issues(view: "sideways") { issues { identifier } } } }`),
+			wantCode: notFound, wantReason: "issue_view.not_found"},
 	})
 }
 

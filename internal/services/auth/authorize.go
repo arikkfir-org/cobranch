@@ -342,6 +342,30 @@ func (a *Authorizer) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUI
 // VisitorPermissions, those at an artifact.
 var publicArtifactPermissions = []string{"artifacts.list", "artifacts.read"}
 
+// Outsider reports whether principalID holds nothing of its own in the organization: neither at it (Own) nor, of what
+// visitors read, on any of its repositories (OwnRepositories), so that all it reads there is what everyone may. It is
+// the one rule for who visits an organization, for the transports and the services alike.
+func (a *Authorizer) Outsider(ctx context.Context, principalID, orgID uuid.UUID) (bool, error) {
+	own, err := a.Own(ctx, principalID, ScopeOrganization, orgID)
+	if err != nil || len(own) > 0 {
+		return false, err
+	}
+	for _, permission := range visitorRepositoryPermissions {
+		repoIDs, err := a.OwnRepositories(ctx, principalID, orgID, permission)
+		if err != nil || len(repoIDs) > 0 {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// visitorRepositoryPermissions are the visitor permissions held on a repository (VisitorPermissions), which the
+// reads marked for visitors ask for there: a caller who holds any of them on one of an organization's repositories,
+// such as a token that lists issues.read alone, reads that repository's part of the organization's lists as themselves.
+var visitorRepositoryPermissions = slices.DeleteFunc(slices.Clone(VisitorPermissions), func(p string) bool {
+	return !slices.Contains(RepositoryPermissions, p)
+})
+
 // OwnRepositories lists the IDs of the organization's repositories where principalID's own grants give it permission,
 // as its credential lets it use them: Repositories without those where Anonymous's grants give it to everyone, and
 // none for Anonymous, whose grants count for everyone, nor for a request that reads as a visitor, as Own.

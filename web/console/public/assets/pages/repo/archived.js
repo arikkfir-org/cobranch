@@ -10,7 +10,7 @@ import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
 import { archivedDeliveries } from "../../lib/environments.js";
 import { banner } from "../../lib/forms.js";
-import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
+import { commitLink, fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
 import { branchIssueLinks } from "../../lib/issues.js";
 import { nameCrumb } from "../../lib/layout.js";
@@ -36,7 +36,8 @@ export const crumbs = ({ root }) => [{ label: "Branches", href: root + "?state=a
 // The pane shows the conversation the branch had, or the repository's when the branch can't be read.
 // visitorsSeeSubject says that a visitor reads an archived branch's chat on its page, as on a live branch's.
 export const visitorsSeeSubject = true;
-export const subject = ({ org, repo, path, at, rest, can }) => readArchived(path, rest[0]).then(({ data }) => archivedSubject(org, repo, path, at, data, can), () => null);
+export const subject = ({ org, repo, path, at, rest, can }) => readArchived(path, rest[0])
+  .then(({ data }) => archivedSubject(org, repo, path, codeLinks(org, at, data), data, can), () => null);
 export default (ctx) => archivedBranch(ctx, ctx.rest[0]);
 
 // readArchived reads the archived branch of id of the repository at path, and its ETag, once for a page and its pane's
@@ -80,17 +81,17 @@ async function archivedBranch(ctx, id) {
 async function tabContent(ctx, b, tab) {
   const { org, repo, path, at, can, fail } = ctx;
   const nobody = () => false;
+  const codeAt = codeLinks(org, at, b);
   if (tab === "changes") {
     // A visitor reads code only while a live branch reaches it: the API answers 404 for the diff of a head none does.
     const notPublic = visiting(org) ? () => [codeNotPublic()] : null;
-    return diffView(path + "/archived-branches/" + b.id + "/diff", at, null, archivedSubject(org, repo, path, at, b, can), null, notPublic);
+    return diffView(path + "/archived-branches/" + b.id + "/diff", at, null, archivedSubject(org, repo, path, codeAt, b, can), null, notPublic);
   }
-  if (tab === "jobs") return branchJobs(path, at, b, nobody, fail, ctx.follow);
-  // A visitor who can't read the branch's code isn't linked to its commits, which the API answers 404 for.
-  if (tab === "environment") return archivedDeliveries(codeShown(org, b) ? ctx : { ...ctx, at: { ...at, commit: null } }, b);
+  if (tab === "jobs") return branchJobs(path, codeAt, b, nobody, fail, ctx.follow);
+  if (tab === "environment") return archivedDeliveries({ ...ctx, at: codeAt }, b);
   // A head whose commit can't be read any more leaves the overview to the banner, which names it.
   const commit = await api("GET", path + "/commits/" + b.head).catch(() => null);
-  const head = [descriptionCard(path, b, can, false), ...commit ? [commitAnnotations(path, commit, nobody, fail), commitReviews(path, commit, nobody, fail, null)] : []];
+  const head = [descriptionCard(path, b, can, false), ...commit ? [commitAnnotations(path, commit, nobody, fail, undefined, at), commitReviews(path, commit, nobody, fail, null, at)] : []];
   return can("repo.manage") ? [...head, deleteCard(ctx, b)] : head;
 }
 
@@ -103,6 +104,9 @@ const codeNotPublic = () => h("section", { class: "card empty-centred" }, h("div
 // codeShown is whether the viewer reads b's code: a member does, and a visitor only the code a live branch reaches,
 // as main does b's head once b merged or held nothing main lacked.
 const codeShown = (org, b) => !visiting(org) || b.merged || b.aheadCount === 0;
+// codeLinks are the links at, as the viewer of b may follow them: a viewer who can't read b's code isn't linked to its
+// commits, which the API answers 404 for.
+const codeLinks = (org, at, b) => codeShown(org, b) ? at : { ...at, commit: null };
 
 // deleteCard is the danger card whose Delete for good opens the dialog that deletes b for good, once the viewer typed
 // its name, at the head they saw, and then opens the repository's archived branches. A head that moved meanwhile, or
@@ -166,6 +170,6 @@ function archivedBanner({ org, path, at, can }, b) {
   const lost = reached ? "." : ", and " + (b.aheadCount ? "its " + plural(b.aheadCount, "commit") + (b.aheadCount === 1 ? " is" : " are") : "the commits main lacked are") + " on no branch.";
   const kept = codeShown(org, b) ? "its conversation, changes, jobs and deliveries" : "its conversation, jobs and deliveries";
   return banner(b.merged ? "info" : "warning", ["Archived", by, " " + fromNow(b.archivedAt) + (b.merged ? ", after it merged" : ", without merging")],
-    "Its head was " + shortSHA(b.head) + lost + " It is no longer a Git ref and its environments are torn down; " + kept + " stay here.",
+    ["Its head was ", commitLink(codeLinks(org, at, b), b.head), lost + " It is no longer a Git ref and its environments are torn down; " + kept + " stay here."],
     can("repo.push") ? restoreButton(path, at, b) : null);
 }

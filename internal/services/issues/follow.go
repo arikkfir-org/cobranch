@@ -21,7 +21,7 @@ func (s *Service) WithNotifier(n live.Notifier) *Service {
 
 // FollowList sends the page of the organization's issues that req asks for, as List answers it, at once, then again
 // each time it changes (an issue created, changed, closed, assigned or deleted, a label renamed, the task or branch an
-// issue shows moving on), until ctx ends or a read fails, and then closes the channel. The issue
+// issue shows moving on, the view changed), until ctx ends or a read fails, and then closes the channel. The issue
 // lists and the sidebar follow it.
 func (s *Service) FollowList(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (<-chan Page, error) {
 	pages, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (Page, error) {
@@ -33,7 +33,7 @@ func (s *Service) FollowList(ctx context.Context, v Viewer, orgID uuid.UUID, req
 
 // FollowGroups sends how many of the organization's issues req's list holds in each of its groups, as Groups counts
 // them, at once, then again each time that changes, as FollowList does, until ctx ends or a read fails, and then
-// closes the channel. A list's group headers follow it.
+// closes the channel. A view's group headers follow it.
 func (s *Service) FollowGroups(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (<-chan Groups, error) {
 	groups, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (Groups, error) {
 		groups, err := s.Groups(ctx, v, orgID, req)
@@ -115,7 +115,7 @@ func (s *Service) FollowArchivedBranchLinks(ctx context.Context, v Viewer, orgID
 // issue deleted, the organization or the viewer's access to it), so that the follower stops without reporting a
 // failure.
 func gone(err error) error {
-	if errors.Is(err, ErrNotFound) || errors.Is(err, orgs.ErrNotFound) || errors.Is(err, auth.ErrForbidden) {
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrViewNotFound) || errors.Is(err, orgs.ErrNotFound) || errors.Is(err, auth.ErrForbidden) {
 		return fmt.Errorf("%w: %w", live.ErrGone, err)
 	}
 	return err

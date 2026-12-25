@@ -58,6 +58,8 @@ func emptyOrgs(t *testing.T) *orgs.Service {
 // code's; their secrets are over the secrets' service, which seals with authtest.Sealer, their artifacts over the
 // artifacts', and their figures over the overview's.
 type orgFixture struct {
+	// viewKey is the key of a saved view of Acme's issues, once a case saved one.
+	viewKey          string
 	store            *orgstest.Store
 	service          *orgs.Service
 	repoStore        *repostest.Store

@@ -3,7 +3,7 @@ import { plainText } from "./ansi.js";
 import { api, apiPage } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
-import { cantStart, capitalized, plural, shortSHA, since, whenExactly } from "./format.js";
+import { cantStart, capitalized, commitLink, plural, shortSHA, since, whenExactly } from "./format.js";
 import { icon, machineAvatar } from "./icons.js";
 import { candidateFor, candidateName, candidateWords } from "./mergequeue.js";
 import { principalFace } from "./principal.js";
@@ -179,7 +179,7 @@ async function pushCard(path, at, b, sha, can, fail) {
   const when = (head && b.updatedAt) || queuedAt || b.archivedAt;
   const countLabel = [runs.length ? plural(runs.length, "job") : "no jobs", manual.length ? manual.length + " manual" : null].filter(Boolean).join(" · ");
   return h("section", { class: "card push-card" },
-    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "On " + shortSHA(sha)),
+    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "On ", commitLink(at, sha)),
       h("span", { class: "card-meta", title: whenExactly(when) }, since(when) + " · " + countLabel), rerun),
     rows.length ? h("ul", { class: "list" }, rows)
       : h("p", { class: "card-body card-note" }, h("span", {}, "No jobs ran on this push: nothing in ", h("code", {}, "/cobranch.yaml"), " names it.")));

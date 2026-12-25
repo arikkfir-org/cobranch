@@ -4968,9 +4968,10 @@ paths:
       operationId: listIssues
       x-visitor: true
       summary: >-
-        A page of the organization's issues that a filter shows, grouped and sorted as the request says: grouped first,
-        then sorted, then newest first. Without a filter it lists every issue. A grouped list lists an issue under each
-        group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and
+        A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's
+        own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue. The
+        request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it
+        falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and
         with it held on some of the organization's repositories alone, it lists only the issues attached to them. An
         issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A
         condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait
@@ -4978,6 +4979,7 @@ paths:
         answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/issueListView"
         - $ref: "#/components/parameters/issueListFilter"
         - $ref: "#/components/parameters/issueListGroupBy"
         - $ref: "#/components/parameters/issueListSort"
@@ -4994,8 +4996,9 @@ paths:
         - name: cursor
           in: query
           description: >-
-            Where the page starts, from the previous page's Link; absent for the first. It counts the issues before the
-            page, so when the list changes between two pages, the next page can repeat an issue or skip one.
+            Where the page starts, from the previous page's Link; absent for the first. It counts the rows before the
+            page, one for each group an issue is listed under, so when the list changes between two pages, the next page
+            can repeat an issue or skip one.
           schema:
             type: string
         - name: limit
@@ -5087,11 +5090,12 @@ paths:
         How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups:
         each group of the grouping's first level, and within it each group of the second. Each issue counts once in a
         group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It
-        takes listIssues' filter, grouping and repository, and counts only what listIssues lists. It takes no sort,
-        which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before
-        it answers 304.
+        takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no
+        sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change
+        before it answers 304.
       parameters:
         - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/issueListView"
         - $ref: "#/components/parameters/issueListFilter"
         - $ref: "#/components/parameters/issueListGroupBy"
         - $ref: "#/components/parameters/issueListRepository"
@@ -5803,6 +5807,230 @@ paths:
         "403":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/issue-views:
+    get:
+      operationId: listIssueViews
+      x-visitor: true
+      summary: >-
+        The views of the organization's issues that the viewer reads: the built-in views (all, board and mine), then
+        the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned
+        it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views
+        alone.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      responses:
+        "200":
+          description: The views.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [views]
+                properties:
+                  views:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IssueView"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createIssueView
+      summary: >-
+        Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared
+        one issues.write at the organization. One principal saves at most 100 views in an organization.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueViewInput"
+      responses:
+        "201":
+          description: The view.
+          headers:
+            Location:
+              description: The view's URL.
+              required: true
+              schema:
+                type: string
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueView"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/issue-views/{view}:
+    get:
+      operationId: getIssueView
+      x-visitor: true
+      summary: One of the views of the organization's issues that the viewer reads; takes what listIssueViews takes.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/issueViewPath"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The view.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueView"
+        "304":
+          description: The view is still the one If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateIssueView
+      summary: >-
+        Changes the fields the merge patch (RFC 7396) names of one of the organization's saved views, and the parts of
+        its definition the patch names. A personal view is its owner's alone to change. A shared view takes
+        issues.write for its owner and issues.manage for anyone else. Sharing a personal view takes issues.write. A
+        view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays
+        shared. A built-in view can't be changed. The change names the ETag it was made from in If-Match; without it,
+        the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/issueViewPath"
+        - $ref: "#/components/parameters/ifMatchIssueView"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/IssueViewPatch"
+      responses:
+        "200":
+          description: The view as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueView"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteIssueView
+      summary: >-
+        Deletes one of the organization's saved views, with everyone's pins of it; takes what updateIssueView takes. The
+        deletion names the ETag it was made from in If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/issueViewPath"
+        - $ref: "#/components/parameters/ifMatchIssueView"
+      responses:
+        "204":
+          description: The view is deleted.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/issue-views/{view}/pin:
+    put:
+      operationId: pinIssueView
+      summary: >-
+        Pins one of the organization's saved views for the viewer, which the Console shows under Issues in the sidebar.
+        It takes a saved view the viewer reads; a visitor pins none. A built-in view always shows there, so it has no
+        pin. Pinning a view again changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/issueViewPath"
+      responses:
+        "200":
+          description: The view, pinned.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueView"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: unpinIssueView
+      summary: Takes one of the organization's saved views off the viewer's pins; takes what pinIssueView takes.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/issueViewPath"
+      responses:
+        "204":
+          description: The view is off the viewer's pins.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -12119,11 +12347,30 @@ components:
       schema:
         type: string
         format: uuid
+    issueViewPath:
+      name: view
+      in: path
+      required: true
+      description: The view's ID, or a built-in view's name (all, board or mine).
+      schema:
+        type: string
+    ifMatchIssueView:
+      name: If-Match
+      in: header
+      description: The ETag of the view the change was made from; a change made meanwhile is refused with 412.
+      schema:
+        type: string
+    issueListView:
+      name: view
+      in: query
+      description: The view whose filter, grouping and sort the list takes, by its ID or a built-in view's name (all, board or mine).
+      schema:
+        type: string
     issueListFilter:
       name: filter
       in: query
       description: >-
-        Which issues the list shows: a JSON object, such as
+        Which issues the list shows, in place of the view's filter: a JSON object, such as
         {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {},
         shows every issue.
       content:
@@ -12134,24 +12381,24 @@ components:
       name: groupBy
       in: query
       description: >-
-        What the list groups by: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value
-        groups by nothing.
+        What the list groups by, in place of the view's grouping: up to two properties, comma-separated, such as
+        groupBy=status,assignee. An empty value groups by nothing.
       schema:
         type: string
     issueListSort:
       name: sort
       in: query
       description: >-
-        What the list sorts by within its groups: up to three properties, comma-separated, each from the smallest, or
-        from the largest with - before it, such as sort=-priority,-updated. Priority runs from low to urgent, so
-        -priority lists the urgent issues first. Issues without a property come last either way. Newest first breaks
-        every tie. An empty value sorts by nothing but that.
+        What the list sorts by within its groups, in place of the view's sort: up to three properties,
+        comma-separated, each from the smallest, or from the largest with - before it, such as sort=-priority,-updated.
+        Priority runs from low to urgent, so -priority lists the urgent issues first. Issues without a property come
+        last either way. Newest first breaks every tie. An empty value sorts by nothing but that.
       schema:
         type: string
     issueListRepository:
       name: repository
       in: query
-      description: Only the issues about this repository, by ID, besides what the filter shows, as a repository's Issues tab lists them.
+      description: Only the issues about this repository, by ID, besides what the view or the filter shows, as a repository's Issues tab lists them.
       schema:
         type: string
         format: uuid
@@ -14576,7 +14823,7 @@ components:
       properties:
         groupBy:
           type: array
-          description: What the list groups by, as the request says.
+          description: What the list groups by, the view's grouping or the request's.
           items:
             $ref: "#/components/schemas/IssueGroupProperty"
         count:
@@ -14624,6 +14871,101 @@ components:
           $ref: "#/components/schemas/IssueLabel"
         repository:
           $ref: "#/components/schemas/IssueRepository"
+    IssueViewDefinition:
+      type: object
+      description: >-
+        What a view shows: its layout, which issues, how it groups and sorts them, and what of each it shows besides its
+        subject line. A board's columns are its first grouping, by status when it names none, and never by the creator.
+        Its swim-lanes are its second.
+      properties:
+        layout:
+          type: string
+          enum: [table, board]
+          default: table
+        filter:
+          $ref: "#/components/schemas/IssueFilter"
+        groupBy:
+          type: array
+          maxItems: 2
+          items:
+            $ref: "#/components/schemas/IssueGroupProperty"
+        sort:
+          type: array
+          maxItems: 3
+          description: Each a property, from the smallest, or from the largest with - before it, as listIssues' sort takes them.
+          items:
+            type: string
+        properties:
+          type: array
+          description: What a table's columns or a board's cards show; when none are named, identifier, status, priority, estimate, assignee, labels, repository and updated.
+          items:
+            type: string
+            enum: [identifier, status, priority, estimate, assignee, creator, labels, repository, branches, blocked, created, updated, closed]
+    IssueView:
+      type: object
+      description: A way to look at the organization's issues, one of the built-in views or one that someone saved.
+      required: [id, name, shared, builtIn, definition, pinned, version]
+      properties:
+        id:
+          type: string
+          description: A saved view's ID, or a built-in view's name (all, board or mine).
+        name:
+          type: string
+        shared:
+          type: boolean
+          description: Whether the view is the organization's. A personal view is its owner's alone. Every built-in view is shared.
+        builtIn:
+          type: boolean
+          description: Whether it is one of the built-in views, which nobody changes or pins.
+        owner:
+          $ref: "#/components/schemas/Principal"
+        definition:
+          $ref: "#/components/schemas/IssueViewDefinition"
+        pinned:
+          type: boolean
+          description: Whether the viewer pinned it.
+        createdAt:
+          type: string
+          format: date-time
+          description: When it was saved; absent for a built-in view.
+        updatedAt:
+          type: string
+          format: date-time
+          description: When it last changed; absent for a built-in view.
+        version:
+          type: integer
+          format: int64
+          description: Counts a saved view's changes from 1; 0 for a built-in view.
+    IssueViewInput:
+      type: object
+      description: What saves a view.
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          description: 1 to 100 characters on one line.
+        shared:
+          type: boolean
+          default: false
+          description: Whether the view is the organization's, which takes issues.write; a personal view is its owner's alone.
+        definition:
+          $ref: "#/components/schemas/IssueViewDefinition"
+    IssueViewPatch:
+      type: object
+      description: >-
+        A change to a saved view, of the fields it names. Each part its definition names replaces that part of the
+        view's, so a change of its sort keeps its filter.
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          description: 1 to 100 characters on one line.
+        shared:
+          type: boolean
+          description: Whether the view is the organization's. Sharing a personal view takes issues.write.
+        definition:
+          $ref: "#/components/schemas/IssueViewDefinition"
     IssueInput:
       type: object
       description: What creates an issue.

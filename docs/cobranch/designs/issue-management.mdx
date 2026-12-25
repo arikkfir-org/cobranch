@@ -5,7 +5,7 @@ description: Issues follow their branches from the first push to delivery, and t
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2, 3, 4 and 5 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653)), and so is the editor's preview ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)). Slice 6 has built its lists, and saved views come next ([ENG-654](https://linear.app/arikkfir/issue/ENG-654)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2, 3, 4, 5 and 6 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653), [ENG-654](https://linear.app/arikkfir/issue/ENG-654)), and so is the editor's preview ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
 Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
@@ -478,6 +478,7 @@ An issue with several labels shows in each of its label groups.
 - **A filter has limits.** It holds at most 20 conditions and 100 values in all. A grouping has two levels at most, and a sort three keys.
 - **Priority runs from Low to Urgent.** A descending sort lists the urgent issues first. Priority groups always start at Urgent.
 - **Newest first breaks every tie.** Issues without the sorted property come last, from either end.
+- **A board's columns don't come from the creator.** A board without a grouping takes its columns from the status.
 
 ### Saved views
 
@@ -495,6 +496,9 @@ flowchart LR
 - **A view is personal or shared.** A personal view is its owner's alone. A shared view is the organization's.
 - **Each view has an address,** `/<org>/issues/views/<view>`. The selected issue is part of the address, so a link opens with the side panel showing it.
 - **People pin views.** Pinned views show under Issues in the sidebar. A person pins any saved view they read, personal or shared. The built-in views always show there, so they have no pin.
+- **The built-in views can't change.** Nobody saves over them or deletes them. The API names them `all`, `board` and `mine`, and a saved view by its ID.
+- **A person saves at most 100 views in an organization.** A name has at most 100 characters.
+- **A personal view goes with its owner.** When the owner's account is deleted, their personal views go. Their shared views stay, with no owner, and nobody can make them personal.
 - **A repository's Issues tab shows the same views,** with the repository fixed in the filter.
 
 ### In the sidebar
@@ -617,10 +621,10 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 
 - **Two grouping levels are two values.** `groupBy=status,assignee` groups by status, and by assignee within it. `list_issues` and `list_issue_groups` take the same list.
 - **A filter is data:** a JSON object of conditions. The Console, an agent and a script write the same filter. For example, `{"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}` shows the viewer's own issues.
-- **A request with no filter lists every issue.** With no grouping and no sort, it lists them newest first. `repository` narrows the list to one repository, as its Issues tab does.
+- **A request can change a view for one read.** `filter`, `groupBy` and `sort` each take the place of that part of the view. `repository` narrows the list to one repository, as its Issues tab does. A request with no view starts from an empty one: every issue, ungrouped and newest first.
 - **`group` lists one group.** It takes the group's value at each level, comma-separated, as each listed issue's `group` says. A value that can't be a group of that property is refused. So a table loads one group at a time, page by page.
-- **GraphQL offers the same lists.** `Organization.issues` takes `filter`, `groupBy`, `sort` and `group`. `Organization.issueGroups` counts the groups.
-- **Slice 6 removed the old list filters.** REST's `status`, `assignee`, `label` and `q` parameters went, and so did GraphQL's old `IssueFilter` fields and its `counts`. The groups answer the counts now.
+- **GraphQL offers the same views.** `Organization.issues` takes `view`, `filter`, `groupBy`, `sort` and `group`. `Organization.issueGroups`, `issueViews` and `issueView` read the rest. The mutations are `createIssueView`, `updateIssueView`, `deleteIssueView`, `pinIssueView` and `unpinIssueView`.
+- **Slice 6 removed the old list filters.** REST's `status`, `assignee`, `label` and `q` parameters went, and so did GraphQL's old `IssueFilter` fields and its `counts`. REST's `repository` takes only an ID now. The issues about no repository come from the filter condition `repository` `is_not_set`. The groups answer the counts now.
 - **Events and webhooks.** `issue.changed` carries the status and what set it. `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
 - **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/branches/{branch}/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
 - **Old names go when the new ones arrive, in every API.** No release answers both. Slice 1 renamed `state` to `status` in REST, in GraphQL (`Issue.state`, `IssueFilter.states`, the inputs and the enum `IssueState`) and in the arguments of `update_issue` and `list_issues`. In slice 3, GraphQL's `Branch.issue` and `ArchivedBranch.issue` become lists, `linkBranch` gains the verb, and `unlinkBranch` gains the issue it unlinks.

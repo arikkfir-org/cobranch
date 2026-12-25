@@ -34,6 +34,15 @@ func TestPublicIssuesAPI(t *testing.T) {
 					t.Errorf("groups = %s", body)
 				}
 			}},
+		{name: "and reads the built-in views alone", viewer: withView(true, publicIssues(nia)), method: http.MethodGet, path: fixed("/v1/orgs/acme/issue-views"),
+			wantStatus: 200, check: viewNames("All issues", "Board", "My issues")},
+		{name: "but not a shared one", viewer: withView(true, publicIssues(nia)), method: http.MethodGet, path: viewPath(""),
+			wantStatus: 404, wantCode: "issue_view.not_found"},
+		{name: "nor lists by one", viewer: withView(true, publicIssues(nia)), method: http.MethodGet, path: func(f *orgFixture) string {
+			return "/v1/orgs/acme/issues?view=" + f.viewKey
+		}, wantStatus: 404, wantCode: "issue_view.not_found"},
+		{name: "nor saves one", viewer: publicIssues(nia), method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"), body: `{"name":"x"}`,
+			wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "and reads it", viewer: publicIssues(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1"), wantStatus: 200},
 		{name: "and its activity", viewer: publicIssues(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1/activity"), wantStatus: 200},
 		{name: "but not one attached to no repository", viewer: publicIssues(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),

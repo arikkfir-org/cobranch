@@ -5,7 +5,7 @@ import { autoMergedFor, autoMergedHow } from "../../lib/automerge.js";
 import { archiveDialog, branchBadge, branchNumber, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
 import { copyBranchName, copyTagName } from "../../lib/code.js";
 import { h } from "../../lib/dom.js";
-import { fromNow, plural, shortSHA } from "../../lib/format.js";
+import { commitLink, fromNow, plural } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
 import { branchCount, candidateAnnotations, candidateFor, candidateName, candidateWords, ordinal, shownStatus, timeoutWords } from "../../lib/mergequeue.js";
@@ -110,7 +110,7 @@ function branchFilters(rows, none, states) {
 // Copy branch name follows the name.
 function branchRow({ org, path, at, can }, b) {
   const author = b.commit && b.commit.author;
-  const meta = h("span", { class: "row-meta" }, branchNumber(b), branchMeta(b));
+  const meta = h("span", { class: "row-meta" }, branchNumber(b), branchMeta(at, b));
   meta.title = meta.textContent;
   const label = "Archive " + b.name;
   return h("li", { class: "branch-row" }, icon("git-branch"),
@@ -143,7 +143,7 @@ function queueCard(at, main, { branches, candidate }) {
   const required = (main.requirements && main.requirements.annotations) || [];
   const row = (q) => {
     const tested = candidate && candidate.queued === q.name ? candidate : null;
-    const standing = tested ? "Being tested as " + candidateWords(tested) + " · built " + fromNow(tested.since) + " with " + main.name + " at " + shortSHA(tested.base)
+    const standing = tested ? ["Being tested as " + candidateWords(tested) + " · built " + fromNow(tested.since) + " with " + main.name + " at ", commitLink(at, tested.base)]
       : (q.position === 1 ? "Next in line" : "Waits its turn") + " · added " + fromNow(q.queuedAt);
     const meta = h("span", { class: "row-meta" }, standing, " · for ", principal(q.holder));
     meta.title = meta.textContent;
@@ -154,12 +154,12 @@ function queueCard(at, main, { branches, candidate }) {
   return h("section", { class: "card" }, header(branchCount(branches.length) + " · one at a time"), h("ul", { class: "list" }, branches.map(row)));
 }
 
-// branchMeta is the line under a branch's name in its row: main's head, or what a branch would merge, when it moved
-// and by whose head, and what holds it back or how it stands.
-function branchMeta(b) {
+// branchMeta is the line under a branch's name in its row: main's head, linking its commit, or what a branch would
+// merge, when it moved and by whose head, and what holds it back or how it stands.
+function branchMeta(at, b) {
   const author = b.commit && b.commit.author;
   const by = author ? [" by ", authorPrincipal(author)] : "";
-  if (!b.status) return ["Default branch · " + shortSHA(b.head) + " · updated " + fromNow(b.updatedAt), by];
+  if (!b.status) return ["Default branch · ", commitLink(at, b.head), " · updated " + fromNow(b.updatedAt), by];
   if (b.status === "merged") {
     const holder = autoMergedFor(b);
     return ["Merged", holder ? [" " + autoMergedHow(b) + ", for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "", " " +
