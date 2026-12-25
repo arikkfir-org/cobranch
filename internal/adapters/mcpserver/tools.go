@@ -432,7 +432,7 @@ var issueTools = []Tool{
 		Description: "Pins a saved view for the caller, which the Console shows under Issues in the sidebar. The built-in views always show there."},
 	{Name: "unpin_issue_view", Operation: "unpinIssueView", Description: "Takes a saved view off the caller's pins."},
 	{Name: "get_issue", Operation: "getIssue",
-		Description: "One of an organization's issues by its number, such as 42 for ACME-42, with its description, status and who set it (statusOrigin: hand or branches), priority, estimate, assignee, repository, labels, whether an open issue blocks it, and version."},
+		Description: "One of an organization's issues by its number, such as 42 for ACME-42, with its description, status and who set it (statusOrigin: hand or branches), priority, estimate, assignee, repository, labels, the open issues that block it (blockedBy), and version."},
 	{Name: "create_issue", Operation: "createIssue",
 		Description: "Files an issue in an organization, numbered after its last, with the caller its creator. A branch named after it, such as acme-42-login, works on it once pushed."},
 	{Name: "preview_issue_description", Operation: "previewIssueDescription",
