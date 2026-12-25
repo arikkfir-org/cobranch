@@ -4992,7 +4992,9 @@ paths:
         - $ref: "#/components/parameters/issueListRepository"
         - name: cursor
           in: query
-          description: Where the page starts, from the previous page's Link; absent for the first.
+          description: >-
+            Where the page starts, from the previous page's Link; absent for the first. It counts the issues before the
+            page, so when the list changes between two pages, the next page can repeat an issue or skip one.
           schema:
             type: string
         - name: limit
