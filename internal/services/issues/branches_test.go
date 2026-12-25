@@ -30,6 +30,7 @@ func TestNamed(t *testing.T) {
 		{"xacme-42", "ACME", 0, false},
 		{"acme-42x", "ACME", 0, false},
 		{"acme-0", "ACME", 0, false},
+		{"acme-042", "ACME", 0, false},
 		{"acme-", "ACME", 0, false},
 		{"acme-99999999999", "ACME", 0, false},
 		{"globe-3", "ACME", 0, false},

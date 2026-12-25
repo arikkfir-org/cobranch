@@ -73,8 +73,8 @@ func descriptionKeys(description, key string) []describedKey {
 		return nil
 	}
 	words := proseOf(description)
-	keyPattern := regexp.MustCompile(`(?i)` + regexp.QuoteMeta(key) + `-([0-9]+)`)
-	listJoin := regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])` + regexp.QuoteMeta(key) + `-[0-9]+\s*(?:,\s*(?:and\s+)?|and\s+|&\s*|/\s*)$`)
+	keyPattern := regexp.MustCompile(`(?i)` + regexp.QuoteMeta(key) + `-([1-9][0-9]*)`)
+	listJoin := regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])` + regexp.QuoteMeta(key) + `-[1-9][0-9]*\s*(?:,\s*(?:and\s+)?|and\s+|&\s*|/\s*)$`)
 	var out []describedKey
 	at := map[int]int{}
 	explicit := map[int]bool{}

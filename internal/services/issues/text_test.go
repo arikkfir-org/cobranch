@@ -49,6 +49,7 @@ func TestTextLinks(t *testing.T) {
 		{"nor in a bare address", "login", "See https://example.com/ACME-1 and www.example.com/ACME-2", nil},
 		{"a key stands as a word of its own", "login", "xACME-1 ACME-2x ACME-3é (ACME-4) ACME-5٣", []issues.TextLink{fixes(4, description)}},
 		{"numbers out of range", "login", "ACME-0 ACME-99999999999", nil},
+		{"a number with a leading zero", "acme-042-login", "Fixes ACME-07 and ACME-042", nil},
 		{"another organization's key", "login", "Fixes GLOBE-1", nil},
 		{"the first verb a key has wins", "login", "ACME-1. Part of ACME-1. Fixes ACME-1.", []issues.TextLink{partOf(1)}},
 		{"the description beats the name on the verb", "acme-42-login", "Part of ACME-42", []issues.TextLink{partOf(42)}},
