@@ -48,8 +48,6 @@
 .issue-panel > * { flex: none; }
 .issue-panel > .card { border: 0; border-top: 1px solid var(--color-border-subtle); border-radius: 0; }
 .issue-panel-header { position: sticky; z-index: 1; top: 0; padding-right: var(--space-12); background: var(--color-bg-surface); }
-.issue-key-link { color: var(--color-fg-muted); text-decoration: none; }
-.issue-key-link:hover { text-decoration: underline; }
 .issue-panel-subject { margin: 0; padding: var(--space-16) var(--space-16) var(--space-4); font: var(--text-heading-small); letter-spacing: var(--text-heading-small-tracking); overflow-wrap: anywhere; }
 .issue-panel-note { padding: var(--space-16) var(--space-16) 0; }
 .issue-panel-note:last-child { padding-bottom: var(--space-16); }

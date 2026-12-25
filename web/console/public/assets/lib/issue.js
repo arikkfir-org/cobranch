@@ -12,7 +12,7 @@ import { h } from "./dom.js";
 import { ago, capitalized, since, when, whenExactly } from "./format.js";
 import { banner, field, input, selectBox, textarea } from "./forms.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
-import { blockedMark, branchHref, causeWords, exampleOf, issuePath, issueStatuses, issueStatusTag, item, labelTag, linkEventWords, linkOrigins, linkVerbs,
+import { blockedMark, branchHref, causeWords, exampleOf, issueKeyLink, issuePath, issueStatuses, issueStatusTag, item, labelTag, linkEventWords, linkOrigins, linkVerbs,
   nobodyAvatar, otherNumber, propertyIcon, statusItems } from "./issues.js";
 import { issueEstimates, issuePriorities } from "./issueviews.js";
 import { readTagged } from "./live.js";
@@ -209,8 +209,7 @@ function issueKeyLine({ org, issue, can, save, fail, path, tag, onDelete }, comp
   };
   const editButton = compact ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Edit", title: "Edit", onclick: edit }, icon("pencil"))
     : h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: edit }, icon("pencil"), "Edit");
-  const key = h("code", { class: "row-mono" }, issue.identifier);
-  return [compact ? h("a", { class: "issue-key-link", href: base + issuePath(org, issue).slice(1), "data-nav": "", title: "Open its page" }, key) : key,
+  return [compact ? issueKeyLink(org, issue) : h("code", { class: "row-mono" }, issue.identifier),
     issueStatusTag(issue.status), issue.blocked ? blockedMark() : null, h("span", { class: "issue-spacer" }), can("issues.write") ? editButton : null, more];
 }
 

@@ -57,7 +57,7 @@ globalThis.IntersectionObserver = class {
 const setInSight = (target, isIntersecting) => sights.get(target)([{ target, isIntersecting }]);
 
 const { setConfig } = await import("../public/assets/lib/state.js");
-const { clickedIssue, createGroups, isOpen, issueAPIPath, keyedIssue, leafOf, placeLeaves, putChildren, showGroups, shownNumbers } = await import("../public/assets/lib/issuegroups.js");
+const { clickedIssue, createGroups, isOpen, issueAPIPath, issueOf, keyedIssue, leafOf, placeLeaves, putChildren, showGroups, shownNumbers } = await import("../public/assets/lib/issuegroups.js");
 setConfig({ restURL: "https://api.cobranch.test" });
 
 const wait = (millis) => new Promise((resolve) => setTimeout(resolve, millis));
@@ -130,6 +130,13 @@ test("isOpen", async (t) => {
 });
 
 test("issueAPIPath", () => assert.equal(issueAPIPath({ org: { slug: "acme" } }, { number: 42 }), "/orgs/acme/issues/42"));
+
+test("issueOf", async (t) => {
+  const leaves = new Map([["todo", { items: new Map([[1, { issue: { number: 1 } }]]) }], ["done", { items: new Map([[2, { issue: { number: 2 } }]]) }]]);
+  for (const c of [{ number: "1", want: { number: 1 } }, { number: "2", want: { number: 2 } }, { number: "3", want: null }]) {
+    await t.test(c.number, () => assert.deepEqual(issueOf({ leaves }, new Element("tr", c.number)), c.want));
+  }
+});
 
 test("shownNumbers", async (t) => {
   const cases = [
