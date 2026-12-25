@@ -54,7 +54,7 @@ The plugin's own server, `plugin:cobranch:cobranch`, needs a sign-in of its own.
 
 The claude.ai website and the desktop app add plugins to your account, and sessions in the cloud, a Claude project's threads and scheduled tasks load them from it, with the account's connectors.
 
-1. **Customize > Plugins > Add > Add marketplace**, and enter `arikkfir-org/cobranch`. Turn on **Sync automatically** for it. Don't count on it yet to bring the plugin's changes promptly: `arikkfir-org/cobranch` is a mirror of Cobranch's repository on cobranch.app, and claude.ai was seen to miss the mirror's pushes for hours. After a change to the plugin, select **Check for updates** in the marketplace's menu, under **Add > Manage marketplaces**.
+1. **Customize > Plugins > Add > Add marketplace**, and enter `arikkfir-org/cobranch`. Turn on **Sync automatically** for it. Don't count on it yet to bring the plugin's changes: `arikkfir-org/cobranch` is a mirror of Cobranch's repository on cobranch.app, and claude.ai was seen to miss the mirror's pushes on both days it was watched, once for 17 hours. After a change to the plugin, select **Check for updates** in the marketplace's menu, under **Add > Manage marketplaces**.
 2. Add the plugin `cobranch` from it.
 3. Connect its connector: open the plugin, and under **Connectors** add the one it brings, or choose **Finish setup**. The dialog holds `https://cobranch.app/mcp`; add it, then Connect and allow it on Cobranch's consent page ([signing in](mcp-server.md#signing-in-as-you-with-oauth)).
 
