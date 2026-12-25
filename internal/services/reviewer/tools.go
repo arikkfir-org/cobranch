@@ -68,7 +68,7 @@ func (rv *review) page(from int) string {
 		fmt.Fprintf(&b, " Cobranch recognizes %d more as generated, which you don't review.", rv.generatedFileCount)
 	}
 	if d.FilesLeftOut > 0 {
-		fmt.Fprintf(&b, " %d of them are past the most a diff lists: read them in your workspace.", d.FilesLeftOut)
+		fmt.Fprintf(&b, " %d of the change's files are past the most a diff lists: read them in your workspace.", d.FilesLeftOut)
 	}
 	if len(d.Files) == 0 {
 		return b.String() + "\n\nThe diff lists no file for you to read here."

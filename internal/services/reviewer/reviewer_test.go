@@ -516,7 +516,7 @@ func TestReadDiffOfNoListedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	says(t, run(t, kit, "read_diff", `{}`).out, []string{"Cobranch recognizes 1 more as generated, which you don't review. " +
-		"1 of them are past the most a diff lists: read them in your workspace.\n\nThe diff lists no file for you to read here."}, []string{"api.gen.go"})
+		"1 of the change's files are past the most a diff lists: read them in your workspace.\n\nThe diff lists no file for you to read here."}, []string{"api.gen.go"})
 	failedAs(t, run(t, kit, "read_diff", `{"from":1}`), "from is a file's number, from 0 to 0")
 }
 
