@@ -14,7 +14,7 @@ import { candidateFor } from "./mergequeue.js";
 import { principal } from "./principal.js";
 import { logFindingsBanner, logFindingsPath } from "./publication.js";
 import { render } from "./router.js";
-import { candidateParts, duration, noRuns, runActions, runStates, runStatuses } from "./runs.js";
+import { began, candidateParts, duration, noRuns, ran, runActions, runStates, runStatuses, waited, waitedThenRan } from "./runs.js";
 import { base, config, follows } from "./state.js";
 import { followStream } from "./stream.js";
 import { transcriptCard } from "./task.js";
@@ -71,7 +71,7 @@ export async function repositoryRun({ org, repo, path, at, rest, can, root, fail
   const view = { r, commit, first, steps, logs, artifacts, task: await runTask(org, r), live: streamed ? new Map() : null };
   const meta = h("div", { class: "run-meta-slot" });
   const body = h("div", { class: "run-body" });
-  const drawMeta = () => meta.replaceChildren(...[metaLine(at, view.r, commit, first), failure(view.r, can), logFindingsBanner(found, root + "/settings/publication")].filter(Boolean));
+  const drawMeta = () => meta.replaceChildren(...[metaLine(at, view.r, view.steps, commit, first), failure(view.r, can), logFindingsBanner(found, root + "/settings/publication")].filter(Boolean));
   const draw = () => {
     drawMeta();
     body.replaceChildren(...runBody(org, path, view, select));
@@ -125,22 +125,27 @@ function statusBadge(r) {
 }
 
 // metaLine is the line under a run's title: its branch or tag and its commit, linked, then the commit's subject, what
-// queued it, when it started or why it hasn't, how long it ran, for a re-run, its attempt, the run it re-runs and
-// who re-ran it, and how many ID tokens it was issued, for which audiences. It wraps rather than cut what it says.
+// queued it, when it started or why it hasn't, how long it waited and then ran, by steps as the page has them, for a
+// re-run, its attempt, the run it re-runs and who re-ran it, and how many ID tokens it was issued, for which
+// audiences. It wraps rather than cut what it says.
 // Copy branch name follows a branch. A merge queue candidate's run names the queued branch and the candidate instead.
-function metaLine(at, r, commit, first) {
+function metaLine(at, r, steps, commit, first) {
   const tag = r.ref.startsWith("refs/tags/");
   const ref = r.ref.replace(/^refs\/(heads|tags)\//, "");
   const candidate = candidateFor(r.candidate, tag ? null : ref);
   const parts = [commit ? subject(commit.message) : null, cause(r, first)];
   if (r.state === "waiting") parts.push("waiting for a member to start it");
-  else if (!r.startedAt) parts.push(h("span", { title: whenExactly(r.queuedAt) }, "queued " + fromNow(r.queuedAt) + (r.state === "queued" && r.reason && !cantStart(r) ? "; " + r.reason : "")));
+  else if (!r.startedAt) {
+    parts.push(h("span", { title: whenExactly(r.queuedAt) }, "queued " + fromNow(r.queuedAt) + (r.state === "queued" && r.reason && !cantStart(r) ? "; " + r.reason : "")));
+    // A run that ended before it started waited all along; one that waits says so by when it was queued.
+    if (r.endedAt) parts.push("waited " + waited(r));
+  }
   else {
     // A member who started a run that waited is named, unless they are who pushed it.
     const starter = r.startedBy && !r.rerunOf && r.startedBy.id !== r.trigger.actorID ? [" by ", principal(r.startedBy)] : "";
     // Its pod waits for the cluster: said here until it is stalled, which the banner says.
     const waits = r.state === "running" && r.startProblem && !cantStart(r) ? "; " + r.startProblem.reason : "";
-    parts.push([h("span", { title: whenExactly(r.startedAt) }, "started " + fromNow(r.startedAt) + waits), starter], duration(r));
+    parts.push([h("span", { title: whenExactly(r.startedAt) }, "started " + fromNow(r.startedAt) + waits), starter], waitedThenRan(r, steps));
   }
   if (r.rerunOf) {
     parts.push("attempt " + r.attempt, ["re-run of ", h("a", { href: at.run(r.rerunOf), "data-nav": "" }, "#" + r.rerunOf), r.startedBy ? [" by ", principal(r.startedBy)] : null]);
@@ -238,13 +243,13 @@ function shownStep(steps) {
 }
 
 // stepsCard is a run's Steps card: a row for each step, picked's selected, and Definition, selected when picked is
-// null.
+// null. Its header says how long the run ran once its first step started.
 function stepsCard(r, steps, picked, select) {
   const rows = steps.map((s) => stepRow(s, s === picked, () => select(s.name)));
   rows.push(h("a", { class: "step-row step-row-quiet", href: "?definition", "aria-current": String(picked === null),
     onclick: (e) => { e.preventDefault(); select(null); } }, icon("file-code"), h("span", { class: "step-row-name" }, "Definition")));
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Steps"),
-    r.startedAt ? h("span", { class: "card-meta" }, duration(r)) : null), h("nav", { "aria-label": "Steps" }, rows));
+    began(r, steps) ? h("span", { class: "card-meta" }, ran(r, steps)) : null), h("nav", { "aria-label": "Steps" }, rows));
 }
 
 // runTask is the task an agent's run started, as {t, transcript}, its transcript read; null for another run, one

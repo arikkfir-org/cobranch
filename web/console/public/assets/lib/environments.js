@@ -66,6 +66,12 @@ export function took(from, to) {
   return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min" : Math.floor(s / 3600) + " h";
 }
 
+// deliveryWaitedThenRan says how long a delivery waited before it started, and how long it ran once it did: "waited
+// 1 min · ran 31 s". A delivery waits in its queue: for its commit's jobs, for the delivery before it, or for a
+// member. It waits until now while it waits, and until it ended if it never started.
+export const deliveryWaitedThenRan = (d) =>
+  ["waited " + took(d.queuedAt, d.startedAt || d.endedAt), d.startedAt ? "ran " + took(d.startedAt, d.endedAt) : null].filter(Boolean).join(" · ");
+
 // sha links a commit, in Code/Small; with no at.commit, for a viewer who can't read the commits it would link, it shows
 // the SHA alone.
 export const sha = (at, commit) => at.commit ? h("a", { class: "environment-sha", href: at.commit(commit), "data-nav": "" }, shortSHA(commit))
@@ -80,9 +86,9 @@ function standing(d) {
   if (d.state === "waiting") return [plainText(d.reason) || "waits to start", false];
   if (cantStart(d)) return ["queued " + fromNow(d.queuedAt) + " · " + plainText(d.reason), false];
   if (d.state === "queued") return ["queued" + (d.sha ? " for " + shortSHA(d.sha) : "") + queuedNote(d, false), false];
-  if (running(d)) return [doingOrState(d) + (d.sha ? " " + shortSHA(d.sha) : "") + " · " + took(d.startedAt || d.queuedAt), false];
-  if (d.dryRun) return ["dry run " + fromNow(d.endedAt), false];
-  return [(d.kind === "resync" ? "resynced " : "delivered ") + fromNow(d.endedAt), false];
+  if (running(d)) return [doingOrState(d) + (d.sha ? " " + shortSHA(d.sha) : "") + " · " + deliveryWaitedThenRan(d), false];
+  if (d.dryRun) return ["dry run " + fromNow(d.endedAt) + " · " + deliveryWaitedThenRan(d), false];
+  return [(d.kind === "resync" ? "resynced " : "delivered ") + fromNow(d.endedAt) + " · " + deliveryWaitedThenRan(d), false];
 }
 
 // numbered is how a delivery stands, as an environment's status line says it: its number, then its standing.
@@ -112,7 +118,7 @@ function statusText(e, list, head) {
     const busy = pending.state === "queued" && list.find((d) => d !== pending && running(d));
     if (busy) text += ", waiting for #" + busy.number + " to finish " + busy.state;
   } else if (last) {
-    text = "#" + last.number + (last.dryRun ? " dry run " : " delivered ") + fromNow(last.endedAt) + " in " + took(last.startedAt || last.queuedAt, last.endedAt) +
+    text = "#" + last.number + (last.dryRun ? " dry run " : " delivered ") + fromNow(last.endedAt) + " · " + deliveryWaitedThenRan(last) +
       (last.dryRun ? ": " + wouldChange(last) : "");
   }
   else text = "Nothing delivered yet";
@@ -210,9 +216,10 @@ function releasesTable(releases) {
       h("tbody", {}, releases.map(row)))];
 }
 
-// deliveryAside is the end of a Delivery row: when it ended and how long it took, why it failed, or what it waits on.
+// deliveryAside is the end of a Delivery row: when it ended and how long it waited, then ran, why it failed, or what
+// it waits on.
 function deliveryAside(d) {
-  if (d.state === "succeeded") return [fromNow(d.endedAt) + " · " + took(d.startedAt || d.queuedAt, d.endedAt) + (d.dryRun ? " · " + wouldChange(d) : ""), false];
+  if (d.state === "succeeded") return [fromNow(d.endedAt) + " · " + deliveryWaitedThenRan(d) + (d.dryRun ? " · " + wouldChange(d) : ""), false];
   if (d.state === "failed") return [fromNow(d.endedAt || d.queuedAt) + " · failed" + (d.reason ? ": " + plainText(d.reason) : ""), true];
   if (d.state === "cancelled") return [fromNow(d.endedAt || d.queuedAt) + " · cancelled" + (d.reason ? ": " + plainText(d.reason) : ""), false];
   if (d.state === "waiting") return ["pushed " + fromNow(d.queuedAt) + " · waiting for a member", false];
