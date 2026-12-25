@@ -10,7 +10,7 @@ import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js"
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
 import { blockedMark, branchHref, causeWords, exampleOf, issueChoices, issuePath, issuesPath, issueStatuses, issueStatusTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, openFilter, otherNumber, sidebarIssueOrder, sidebarIssuePaths, statusItems } from "../../lib/issues.js";
-import { issueEstimates, issuePriorities } from "../../lib/issueviews.js";
+import { conditionOf, filterParams, issueEstimates, issuePriorities } from "../../lib/issueviews.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame, writtenFrame } from "../../lib/markdown.js";
@@ -470,7 +470,7 @@ async function showLabels(org, main, can, head) {
   const actions = head?.querySelector(".page-header-actions");
   if (actions) actions.replaceChildren(manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => labelDialog(path, null, refresh) }, icon("plus"), "New label") : "");
   const row = (l) => h("tr", {}, h("td", {}, labelTag(l)), h("td", { class: "cell-muted" }, l.description),
-    h("td", { class: "cell-number" }, h("a", { href: base + org.slug + "/issues?state=all&label=" + l.id, "data-nav": "", title: l.issues === 1 ? "1 issue" : l.issues + " issues" }, String(l.issues))),
+    h("td", { class: "cell-number" }, h("a", { href: base + viewHref(org, null, "all").slice(1) + "?" + filterParams([conditionOf("labels", "is", [l.id])]), "data-nav": "", title: l.issues === 1 ? "1 issue" : l.issues + " issues" }, String(l.issues))),
     manage ? h("td", { class: "cell-actions" }, h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => labelDialog(path, l, refresh) }, "Edit"),
       h("button", { class: "btn btn-ghost btn-sm tone-danger", type: "button", onclick: () => remove(l) }, "Delete")) : null);
   main.replaceChildren(error.el, labels.length

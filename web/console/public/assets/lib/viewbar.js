@@ -322,17 +322,18 @@ function chip(v, c, n) {
 
 // conditionPanel is a condition's editor under anchor, for the condition at n of the filter, or a new one on property
 // (n -1): its property and operator, then its values, each change shown at once. A condition whose operator takes
-// values counts once it has one. The chips show the conditions anew once it closes.
+// values counts once it has one, and keeps its place among the others while it has none. The chips show the
+// conditions anew once it closes.
 function conditionPanel(v, anchor, n, property) {
   const old = v.shown.filter.conditions[n];
-  const state = { n, property, operator: old ? operatorOf(old) : operatorsOf(property)[0], values: old?.values || [] };
+  const state = { n: old ? n : v.shown.filter.conditions.length, placed: Boolean(old), property, operator: old ? operatorOf(old) : operatorsOf(property)[0],
+    values: old?.values || [] };
   const body = h("div", { class: "issues-condition" });
   const apply = () => {
     const c = conditionOf(state.property, state.operator, state.values);
     const conditions = [...v.shown.filter.conditions];
-    if (state.n >= 0 && c) conditions[state.n] = c;
-    else if (state.n >= 0) { conditions.splice(state.n, 1); state.n = -1; }
-    else if (c) state.n = conditions.push(c) - 1;
+    conditions.splice(state.n, state.placed ? 1 : 0, ...(c ? [c] : []));
+    state.placed = Boolean(c);
     change(v, withConditions(v, conditions));
   };
   const draw = () => body.replaceChildren(conditionHead(v, state, apply, draw), ...conditionValues(v, state, apply, draw));

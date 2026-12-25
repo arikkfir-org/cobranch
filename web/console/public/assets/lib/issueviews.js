@@ -155,6 +155,10 @@ export function changesOf(saved, shown, q = "") {
   return params;
 }
 
+// filterParams are the address's params that show a view filtered by conditions alone, all of them, as a link to such
+// a list holds them: a label's issues.
+export const filterParams = (conditions) => new URLSearchParams({ filter: JSON.stringify({ match: "all", conditions }) });
+
 // patchOf is the part of a definition shown that differs from the one saved, as a view's merge patch changes it.
 export const patchOf = (saved, shown) => Object.fromEntries(changedParts(saved, shown).map((part) => [part, shown[part]]));
 

@@ -13,7 +13,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 globalThis.setInterval = () => 0;
-const { changedParts, changesOf, conditionOf, conditionWords, defaultProperties, editedCondition, groupsPath, groupWords, leafPath, movedProperty, movedSelection, operatorOf,
+const { changedParts, changesOf, conditionOf, conditionWords, defaultProperties, editedCondition, filterParams, groupsPath, groupWords, leafPath, movedProperty, movedSelection, operatorOf,
   patchOf, savedDefinition, selectedAfter, shownDefinition, shownGroups, sortWords, toggledProperty } = await import("../public/assets/lib/issueviews.js");
 
 const org = { slug: "acme" };
@@ -126,6 +126,13 @@ test("conditionOf and operatorOf", () => {
     assert.deepEqual(c, want, name);
     if (c) assert.equal(operatorOf(c), args[1], name + ": its menu shows the operator picked");
   }
+});
+
+test("filterParams", () => {
+  const labelled = conditionOf("labels", "is", ["l1"]);
+  const shown = { ...saved, filter: { match: "all", conditions: [labelled] } };
+  assert.deepEqual(shownDefinition(saved, filterParams([labelled])), shown, "a link's params show the view filtered");
+  assert.equal(filterParams([labelled]).toString(), changesOf(saved, shown, "").toString(), "as the view bar writes them");
 });
 
 test("editedCondition", () => {
