@@ -11,7 +11,7 @@ import { h } from "./dom.js";
 import { plural } from "./format.js";
 import { checkbox, failure, field, input, selectBox } from "./forms.js";
 import { avatar, icon } from "./icons.js";
-import { issueChoices, item, labelTag } from "./issues.js";
+import { issueChoices, item, labelTag, propertyIcon } from "./issues.js";
 import { issueTable } from "./issuetable.js";
 import { changedParts, changesOf, conditionOf, conditionWords, editedCondition, filterProperties, groupProperties, groupWords, issueEstimates, issuePriorities,
   operatorOf, operatorsOf, operatorWords, patchOf, propertyWords, savedDefinition, shownDefinition, shownProperties, sortProperties, sortWords,
@@ -363,7 +363,7 @@ function conditionHead(v, state, apply, draw) {
 }
 
 // valueChoices are the values a condition on property offers to check, each with its word and what leads it.
-function valueChoices(v, property) {
+export function valueChoices(v, property) {
   const { members, agents, labels, repositories } = v.choices;
   const people = () => [...(me ? [{ value: "me", word: "Me", lead: avatar(me.displayName) }] : []),
     ...members.filter((m) => m.userID !== me?.id).map((m) => ({ value: m.userID, word: m.displayName, lead: avatar(m.displayName) })),

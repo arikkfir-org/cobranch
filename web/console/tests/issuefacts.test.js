@@ -1,6 +1,6 @@
 // Tests of an issue's properties as its page shows them (lib/issue.js issueFacts): each value beside its icon, for a
-// viewer who may change it and for a reader, and the icons of its menu's choices. Run with
-// `node --test web/console/tests/`.
+// viewer who may change it and for a reader, and the icons of its menu's choices; and of the icons of the values a
+// view's filter offers (lib/viewbar.js valueChoices). Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -38,6 +38,7 @@ globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds, and the timer would keep this test running.
 globalThis.setInterval = () => 0;
 const { issueFacts } = await import("../public/assets/lib/issue.js");
+const { valueChoices } = await import("../public/assets/lib/viewbar.js");
 const { icon } = await import("../public/assets/lib/icons.js");
 const { setMe } = await import("../public/assets/lib/state.js");
 setMe({ id: "u1" });
@@ -102,6 +103,20 @@ test("a property's menu offers each choice with its icon, and shows the one pick
       assert.deepEqual(saved, [c.patch]);
       assert.equal(leadOf(button), drawing(c.icons[c.pick]));
       assert.equal(button.ariaBusy, "true");
+    });
+  }
+});
+
+test("a filter's values each lead with their icon", async (t) => {
+  const cases = [
+    { property: "status", icons: ["circle-dashed", "circle", "loader-circle", "eye", "git-merge", "circle-check", "circle-slash", "copy"] },
+    { property: "priority", icons: ["triangle-alert", "signal-high", "signal-medium", "signal-low", "minus"] },
+    { property: "estimate", icons: ["ruler", "ruler", "ruler", "ruler", "ruler", "ruler"] },
+    { property: "repository", icons: ["app-window", "folder-git-2"] },
+  ];
+  for (const c of cases) {
+    await t.test(c.property, () => {
+      assert.deepEqual(valueChoices({ choices }, c.property).map((choice) => leadOf(choice.lead)), c.icons.map(drawing));
     });
   }
 });
