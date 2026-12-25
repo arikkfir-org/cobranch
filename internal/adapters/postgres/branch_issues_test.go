@@ -211,7 +211,7 @@ func linkFeatureByHand(t *testing.T, f *linkFixture, feature issues.Branch) {
 	}
 	link, err := f.is.Link(ctx, f.olivia, feature, f.second.ID, "")
 	if err != nil || link != (issues.BranchLink{IssueID: f.second.ID, Verb: issues.VerbFixes, LinkOrigin: issues.LinkOriginHand,
-		VerbOrigin: issues.VerbOriginText}) {
+		VerbOrigin: issues.VerbOriginText, Key: "ACME"}) {
 		t.Fatalf("Link() = %+v, %v", link, err)
 	}
 	if got := f.issue(t, f.second.ID); got.Status != issues.StatusInProgress || !slices.Equal(f.linked(t, f.second.ID), []string{"website/feature fixes by hand"}) {
@@ -366,6 +366,68 @@ func TestBranchLinksByDescription(t *testing.T) {
 	f.describe(t, "main", "Fixes ACME-2")
 	if got := f.linked(t, f.second.ID); len(got) != 0 {
 		t.Errorf("ACME-2's branches after main named it = %v", got)
+	}
+}
+
+// TestBranchLinksAfterKeyChange checks that the links the text made stay as they are when the organization changes
+// its issue key, until the text names their issues under the new key.
+func TestBranchLinksAfterKeyChange(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	ctx := context.Background()
+	f.push(t, []git.RefUpdate{created("main", shaA), created("login", shaA)})
+	f.describe(t, "login", "Part of ACME-1 and ACME-2.")
+	exec(ctx, t, f.pool, "UPDATE organizations SET issue_key = 'SHOP' WHERE id = $1", f.acme.ID)
+	// A push and a save read the text under the new key, which names neither issue.
+	f.push(t, []git.RefUpdate{{Name: "refs/heads/login", Old: shaA, New: shaB}})
+	f.describe(t, "login", "Part of ACME-1 and ACME-2, still.")
+	partOf := []string{"website/login part-of by description"}
+	for _, issue := range []issues.Issue{f.first, f.second} {
+		if got := f.linked(t, issue.ID); !slices.Equal(got, partOf) {
+			t.Errorf("ACME-%d's branches after the key changed = %v, want %v", issue.Number, got, partOf)
+		}
+	}
+	// Once the text names an issue under the new key, its link follows the text again.
+	f.describe(t, "login", "Part of SHOP-1.")
+	f.describe(t, "login", "Nothing")
+	if got := f.linked(t, f.first.ID); len(got) != 0 {
+		t.Errorf("SHOP-1's branches once the description no longer names it = %v", got)
+	}
+	if got := f.linked(t, f.second.ID); !slices.Equal(got, partOf) {
+		t.Errorf("SHOP-2's branches, which the description never named under the new key = %v, want %v", got, partOf)
+	}
+}
+
+// TestBranchLinkVerbsByHandAndText checks the events of a verb that a person or the text sets beside the other.
+func TestBranchLinkVerbsByHandAndText(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	ctx := context.Background()
+	f.push(t, []git.RefUpdate{created("main", shaA), created("login", shaA)})
+	f.describe(t, "login", "Part of ACME-1.")
+	// Pinning the verb the text already gave records no change of verb.
+	eventCount := len(f.events(t, f.first.ID))
+	if _, err := f.is.Link(ctx, f.max, f.branch(t, "login"), f.first.ID, issues.VerbPartOf); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.events(t, f.first.ID); len(got) != eventCount {
+		t.Errorf("ACME-1's events after the verb was pinned = %d, want %d: %+v", len(got), eventCount, got[len(got)-1])
+	}
+	if got := f.branch(t, "login").Links; len(got) != 1 || got[0].VerbOrigin != issues.VerbOriginHand {
+		t.Errorf("login's links after the verb was pinned = %+v", got)
+	}
+	// A link by hand takes its verb from the description while the description names its issue. When the description
+	// takes the verb back, the event names the description.
+	if _, err := f.is.Link(ctx, f.max, f.branch(t, "login"), f.second.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	f.describe(t, "login", "Part of ACME-2.")
+	f.describe(t, "login", "Nothing")
+	if got := f.linked(t, f.second.ID); !slices.Equal(got, []string{"website/login fixes by hand"}) {
+		t.Errorf("ACME-2's branches = %v", got)
+	}
+	if got := f.lastBranchEvent(t, f.second.ID); got != "issue.branch_linked by description, fixes, part-of" {
+		t.Errorf("ACME-2's last event after the description dropped it = %s", got)
 	}
 }
 

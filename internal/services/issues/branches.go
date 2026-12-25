@@ -87,6 +87,9 @@ type BranchLink struct {
 	VerbOrigin VerbOrigin
 	// Unlinked is whether a person unlinked the branch from the issue. The text never links it again.
 	Unlinked bool
+	// Key is the organization's issue key when the branch's text was last read for the link. After the key changes,
+	// the text no longer names the issue under the old key, so the link stays as it is until the text names it again.
+	Key string
 }
 
 // link is the branch's link to the issue, linked or unlinked, and whether it has one.

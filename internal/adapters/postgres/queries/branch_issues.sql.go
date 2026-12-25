@@ -13,7 +13,7 @@ import (
 )
 
 const branchLinks = `-- name: BranchLinks :many
-SELECT issue_id, verb, link_origin, verb_origin, unlinked FROM branch_issues WHERE branch_id = $1 ORDER BY linked_at, issue_id
+SELECT issue_id, verb, link_origin, verb_origin, unlinked, issue_key FROM branch_issues WHERE branch_id = $1 ORDER BY linked_at, issue_id
 `
 
 type BranchLinksRow struct {
@@ -22,6 +22,7 @@ type BranchLinksRow struct {
 	LinkOrigin string
 	VerbOrigin string
 	Unlinked   bool
+	IssueKey   string
 }
 
 // BranchLinks lists a branch's links to issues, with the issues a person unlinked it from, oldest first.
@@ -40,6 +41,7 @@ func (q *Queries) BranchLinks(ctx context.Context, branchID uuid.UUID) ([]Branch
 			&i.LinkOrigin,
 			&i.VerbOrigin,
 			&i.Unlinked,
+			&i.IssueKey,
 		); err != nil {
 			return nil, err
 		}
@@ -56,11 +58,11 @@ SELECT b.id
 FROM branches b
 WHERE b.org_id = $1 AND b.archived_at IS NULL
   AND (strpos(lower(b.name), lower($2::text)) > 0 OR strpos(lower(b.description), lower($2::text)) > 0)
-ORDER BY b.created_at, b.id
+ORDER BY b.id
 `
 
-// BranchesHolding lists an organization's live branches whose name or description holds the text, in any case,
-// oldest first.
+// BranchesHolding lists an organization's live branches whose name or description holds the text, in any case, by ID,
+// as PushedBranches lists them.
 func (q *Queries) BranchesHolding(ctx context.Context, orgID uuid.UUID, text string) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, branchesHolding, orgID, text)
 	if err != nil {
@@ -413,11 +415,12 @@ SELECT b.id
 FROM branches b
     JOIN pushed ON pushed.name = b.name
 WHERE b.repo_id = $1 AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
-ORDER BY b.name
+ORDER BY b.id
 `
 
-// PushedBranches lists the live branches of a push's repository that the push created, moved or merged, by name,
-// leaving out the branches only Cobranch writes.
+// PushedBranches lists the live branches of a push's repository that the push created, moved or merged, leaving out
+// the branches only Cobranch writes. They come by ID, the order in which every link change locks branches, so two
+// transactions never wait on each other.
 func (q *Queries) PushedBranches(ctx context.Context, repoID uuid.UUID, pushID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, pushedBranches, repoID, pushID)
 	if err != nil {
@@ -439,10 +442,10 @@ func (q *Queries) PushedBranches(ctx context.Context, repoID uuid.UUID, pushID u
 }
 
 const putBranchLink = `-- name: PutBranchLink :exec
-INSERT INTO branch_issues (branch_id, org_id, issue_id, verb, link_origin, verb_origin, unlinked)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO branch_issues (branch_id, org_id, issue_id, verb, link_origin, verb_origin, unlinked, issue_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (branch_id, issue_id) DO UPDATE SET verb = excluded.verb, link_origin = excluded.link_origin, verb_origin = excluded.verb_origin,
-    unlinked = excluded.unlinked,
+    unlinked = excluded.unlinked, issue_key = excluded.issue_key,
     linked_at = CASE WHEN branch_issues.unlinked AND NOT excluded.unlinked THEN now() ELSE branch_issues.linked_at END
 `
 
@@ -454,6 +457,7 @@ type PutBranchLinkParams struct {
 	LinkOrigin string
 	VerbOrigin string
 	Unlinked   bool
+	IssueKey   string
 }
 
 // PutBranchLink links a branch to an issue, or records with unlinked that a person unlinked it, in place of the row it
@@ -467,6 +471,7 @@ func (q *Queries) PutBranchLink(ctx context.Context, arg PutBranchLinkParams) er
 		arg.LinkOrigin,
 		arg.VerbOrigin,
 		arg.Unlinked,
+		arg.IssueKey,
 	)
 	return err
 }

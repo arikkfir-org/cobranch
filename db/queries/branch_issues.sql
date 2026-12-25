@@ -42,7 +42,7 @@ WHERE b.org_id = $1 AND b.repo_id = $2 AND b.id = $3 AND b.archived_at IS NOT NU
 
 -- BranchLinks lists a branch's links to issues, with the issues a person unlinked it from, oldest first.
 -- name: BranchLinks :many
-SELECT issue_id, verb, link_origin, verb_origin, unlinked FROM branch_issues WHERE branch_id = $1 ORDER BY linked_at, issue_id;
+SELECT issue_id, verb, link_origin, verb_origin, unlinked, issue_key FROM branch_issues WHERE branch_id = $1 ORDER BY linked_at, issue_id;
 
 -- LockBranchText locks a live branch, so its links change one change at a time, and reads its text: its name, its
 -- description and its organization's issue key. No row once it was deleted. A link's insert waits for the lock, since
@@ -62,18 +62,19 @@ SELECT id, number FROM issues WHERE org_id = @org_id AND number = ANY (@numbers:
 -- PutBranchLink links a branch to an issue, or records with unlinked that a person unlinked it, in place of the row it
 -- had for the issue. A link made again after an unlink is new.
 -- name: PutBranchLink :exec
-INSERT INTO branch_issues (branch_id, org_id, issue_id, verb, link_origin, verb_origin, unlinked)
-VALUES (@branch_id, @org_id, @issue_id, @verb, @link_origin, @verb_origin, @unlinked)
+INSERT INTO branch_issues (branch_id, org_id, issue_id, verb, link_origin, verb_origin, unlinked, issue_key)
+VALUES (@branch_id, @org_id, @issue_id, @verb, @link_origin, @verb_origin, @unlinked, @issue_key)
 ON CONFLICT (branch_id, issue_id) DO UPDATE SET verb = excluded.verb, link_origin = excluded.link_origin, verb_origin = excluded.verb_origin,
-    unlinked = excluded.unlinked,
+    unlinked = excluded.unlinked, issue_key = excluded.issue_key,
     linked_at = CASE WHEN branch_issues.unlinked AND NOT excluded.unlinked THEN now() ELSE branch_issues.linked_at END;
 
 -- DeleteBranchLink deletes a branch's link to an issue.
 -- name: DeleteBranchLink :exec
 DELETE FROM branch_issues WHERE branch_id = $1 AND issue_id = $2;
 
--- PushedBranches lists the live branches of a push's repository that the push created, moved or merged, by name,
--- leaving out the branches only Cobranch writes.
+-- PushedBranches lists the live branches of a push's repository that the push created, moved or merged, leaving out
+-- the branches only Cobranch writes. They come by ID, the order in which every link change locks branches, so two
+-- transactions never wait on each other.
 -- name: PushedBranches :many
 WITH pushed AS (
     SELECT substr(u ->> 'name', length('refs/heads/') + 1) AS name
@@ -86,16 +87,16 @@ SELECT b.id
 FROM branches b
     JOIN pushed ON pushed.name = b.name
 WHERE b.repo_id = @repo_id AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
-ORDER BY b.name;
+ORDER BY b.id;
 
--- BranchesHolding lists an organization's live branches whose name or description holds the text, in any case,
--- oldest first.
+-- BranchesHolding lists an organization's live branches whose name or description holds the text, in any case, by ID,
+-- as PushedBranches lists them.
 -- name: BranchesHolding :many
 SELECT b.id
 FROM branches b
 WHERE b.org_id = @org_id AND b.archived_at IS NULL
   AND (strpos(lower(b.name), lower(@text::text)) > 0 OR strpos(lower(b.description), lower(@text::text)) > 0)
-ORDER BY b.created_at, b.id;
+ORDER BY b.id;
 
 -- MergedIssues lists the issues that the branches of a repository a push merged fix, with those branches' names: the
 -- merges the push worker recorded. It finds a branch by the ID the push kept, deleted since or not, and one the push

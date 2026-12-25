@@ -108,7 +108,7 @@ func withLinks(ctx context.Context, q branchLinksReader, row queries.LinkedLiveB
 // branchLink is a link as its row has it.
 func branchLink(r queries.BranchLinksRow) issues.BranchLink {
 	return issues.BranchLink{IssueID: r.IssueID, Verb: issues.Verb(r.Verb), LinkOrigin: issues.LinkOrigin(r.LinkOrigin),
-		VerbOrigin: issues.VerbOrigin(r.VerbOrigin), Unlinked: r.Unlinked}
+		VerbOrigin: issues.VerbOrigin(r.VerbOrigin), Unlinked: r.Unlinked, Key: r.IssueKey}
 }
 
 // Link links a live branch to an issue by hand, or sets the verb of its link to the issue by hand for a verb that isn't
@@ -127,9 +127,13 @@ func (s *IssueStore) Link(ctx context.Context, actor uuid.UUID, branch issues.Br
 				return nil
 			}
 			out.Verb, out.VerbOrigin = verb, issues.VerbOriginHand
+			if verb == current.Verb {
+				return putLink(ctx, q, b, out)
+			}
 			return changeVerb(ctx, q, actor, b, out, current.Verb, issues.LinkOriginHand)
 		}
-		out = issues.BranchLink{IssueID: issueID, Verb: issues.VerbFixes, LinkOrigin: issues.LinkOriginHand, VerbOrigin: issues.VerbOriginText}
+		out = issues.BranchLink{IssueID: issueID, Verb: issues.VerbFixes, LinkOrigin: issues.LinkOriginHand, VerbOrigin: issues.VerbOriginText,
+			Key: b.IssueKey}
 		if verb != "" {
 			out.Verb, out.VerbOrigin = verb, issues.VerbOriginHand
 		} else {
@@ -159,7 +163,7 @@ func (s *IssueStore) Unlink(ctx context.Context, actor uuid.UUID, branch issues.
 			return nil
 		}
 		unlink := issues.BranchLink{IssueID: issueID, Verb: issues.VerbFixes, LinkOrigin: issues.LinkOriginHand, VerbOrigin: issues.VerbOriginText,
-			Unlinked: true}
+			Unlinked: true, Key: b.IssueKey}
 		if err := putLink(ctx, q, b, unlink); err != nil {
 			return err
 		}
@@ -246,7 +250,8 @@ func textLinkTo(named []issueTextLink, issueID uuid.UUID) (issues.TextLink, bool
 // linkText makes a live branch's links follow its text, for actor. A link the text makes is added, and starts its
 // issue. A link the description made goes when the description no longer names its issue. A verb the text set follows
 // the text, and is fixes again once the text names the issue no more. A link or an unlink by hand stands, and so does
-// a verb set by hand. A branch deleted meanwhile changes nothing.
+// a verb set by hand. A link read under an older issue key stays as it is, since the text can't name its issue under
+// the current key until someone edits it. A branch deleted meanwhile changes nothing.
 func linkText(ctx context.Context, q *queries.Queries, actor, branchID uuid.UUID) error {
 	b, links, err := lockedLinks(ctx, q, branchID)
 	if errors.Is(err, issues.ErrBranchNotFound) {
@@ -268,7 +273,7 @@ func linkText(ctx context.Context, q *queries.Queries, actor, branchID uuid.UUID
 		if _, ok := linkTo(links, t.issueID); ok {
 			continue
 		}
-		link := issues.BranchLink{IssueID: t.issueID, Verb: t.Verb, LinkOrigin: t.Origin, VerbOrigin: issues.VerbOriginText}
+		link := issues.BranchLink{IssueID: t.issueID, Verb: t.Verb, LinkOrigin: t.Origin, VerbOrigin: issues.VerbOriginText, Key: b.IssueKey}
 		if err := addLink(ctx, q, actor, b, link); err != nil {
 			return err
 		}
@@ -283,16 +288,23 @@ func followText(ctx context.Context, q *queries.Queries, actor uuid.UUID, b quer
 		return nil
 	}
 	t, ok := textLinkTo(named, current.IssueID)
+	if !ok && current.Key != b.IssueKey {
+		return nil
+	}
 	if !ok && current.LinkOrigin == issues.LinkOriginDescription {
 		if err := q.DeleteBranchLink(ctx, b.ID, current.IssueID); err != nil {
 			return fmt.Errorf("deleting the link of branch %s: %w", b.Name, err)
 		}
 		return linkEvent(ctx, q, actor, "issue.branch_unlinked", current.IssueID, b, map[string]any{"by": issues.LinkOriginDescription})
 	}
+	// cause is the text that changed the link: the one that names its issue, or the description, which named it with a
+	// verb the name never gives.
+	cause := t.Origin
 	if !ok {
-		t = issues.TextLink{Verb: issues.VerbFixes, Origin: current.LinkOrigin}
+		t, cause = issues.TextLink{Verb: issues.VerbFixes, Origin: current.LinkOrigin}, issues.LinkOriginDescription
 	}
 	link := current
+	link.Key = b.IssueKey
 	if current.LinkOrigin != issues.LinkOriginHand {
 		link.LinkOrigin = t.Origin
 	}
@@ -301,7 +313,7 @@ func followText(ctx context.Context, q *queries.Queries, actor uuid.UUID, b quer
 	}
 	switch {
 	case link.Verb != current.Verb:
-		return changeVerb(ctx, q, actor, b, link, current.Verb, t.Origin)
+		return changeVerb(ctx, q, actor, b, link, current.Verb, cause)
 	case link != current:
 		return putLink(ctx, q, b, link)
 	}
@@ -311,7 +323,7 @@ func followText(ctx context.Context, q *queries.Queries, actor uuid.UUID, b quer
 // putLink writes the branch's link to an issue, or its unlink, in place of the row it had for the issue.
 func putLink(ctx context.Context, q *queries.Queries, b queries.LockBranchTextRow, l issues.BranchLink) error {
 	if err := q.PutBranchLink(ctx, queries.PutBranchLinkParams{BranchID: b.ID, OrgID: b.OrgID, IssueID: l.IssueID, Verb: string(l.Verb),
-		LinkOrigin: string(l.LinkOrigin), VerbOrigin: string(l.VerbOrigin), Unlinked: l.Unlinked}); err != nil {
+		LinkOrigin: string(l.LinkOrigin), VerbOrigin: string(l.VerbOrigin), Unlinked: l.Unlinked, IssueKey: l.Key}); err != nil {
 		return fmt.Errorf("writing the link of branch %s: %w", b.Name, err)
 	}
 	return nil

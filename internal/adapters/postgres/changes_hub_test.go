@@ -235,7 +235,8 @@ func TestBranchIssuesNotify(t *testing.T) {
 		name string
 		sql  string
 	}{
-		{"a branch linked", "INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin) VALUES ($1, $2, $3, 'hand')"},
+		{"a branch linked", "INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin, issue_key) " +
+			"VALUES ($1, $2, $3, 'hand', (SELECT issue_key FROM organizations WHERE id = $2))"},
 		{"a link's verb changed", "UPDATE branch_issues SET verb = 'part-of' WHERE branch_id = $1 AND org_id = $2 AND issue_id = $3"},
 		{"a branch unlinked", "DELETE FROM branch_issues WHERE branch_id = $1 AND org_id = $2 AND issue_id = $3"},
 	} {

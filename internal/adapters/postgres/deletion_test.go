@@ -47,7 +47,7 @@ func (f *agentFixture) archivedSpike(t *testing.T) (chats.Subject, string, agent
 	exec(ctx, t, f.pool, "INSERT INTO viewed_files (org_id, principal_id, branch_id, path, object_sha, viewed_at) VALUES ($1, $2, $3, 'README.md', '', $4)",
 		f.acme.ID, f.max, spike.BranchID, now)
 	exec(ctx, t, f.pool, "WITH i AS (INSERT INTO issues (id, org_id, number, title) VALUES (gen_random_uuid(), $2, 900, 'Spike') RETURNING id) "+
-		"INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin) SELECT $1, $2, id, 'hand' FROM i", spike.BranchID, f.acme.ID)
+		"INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin, issue_key) SELECT $1, $2, id, 'hand', 'ACME' FROM i", spike.BranchID, f.acme.ID)
 	if _, err := f.c.SubmitReview(ctx, f.olivia, repo, shaF, code.ReviewInput{State: code.ReviewApproved}); err != nil {
 		t.Fatal(err)
 	}

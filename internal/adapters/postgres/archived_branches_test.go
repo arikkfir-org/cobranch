@@ -80,7 +80,8 @@ func newArchivedFixture(t *testing.T) *archivedFixture {
 		{"UPDATE commits SET author_id = $1 WHERE repo_id = $2 AND sha = $3", []any{f.max, f.website.ID, shaA}},
 		{"UPDATE branches SET merged_head = head, merged_base = $1, merged_by = $2, merged_at = now() WHERE repo_id = $3 AND name = 'feature'",
 			[]any{f.shaD, f.max, f.website.ID}},
-		{"INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin) SELECT id, $1, $2, 'hand' FROM branches WHERE repo_id = $3 AND name = 'feature'",
+		{"INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin, issue_key) SELECT b.id, $1, $2, 'hand', o.issue_key FROM branches b " +
+			"JOIN organizations o ON o.id = b.org_id WHERE b.repo_id = $3 AND b.name = 'feature'",
 			[]any{f.acme.ID, issue.ID, f.website.ID}},
 	} {
 		if _, err := f.pool.Exec(ctx, statement.sql, statement.args...); err != nil {
