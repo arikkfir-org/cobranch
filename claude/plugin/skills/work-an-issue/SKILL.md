@@ -29,5 +29,7 @@ Then take the branch to its merge with the `ship-a-branch` skill.
 
 - Say on the issue what you are doing when the work takes long or changes course, with the branch's name.
 - Change its fields with `update_issue`, passing the `etag` of the issue you read as `ifMatch`: assign it, set its priority, estimate or labels, or move it to another status.
-- Merging a linked branch moves the issue to Delivered by itself. When the issue ends without a merge, such as a question answered or a duplicate, close it with `update_issue`, status delivered or canceled, and say why in its chat.
+- Relate it to the issues around it with `add_issue_relation`: it blocks another, another blocks it, or it is related. `list_issue_relations` reads what it has. An issue that another blocks shows `blocked` until that issue closes.
+- Merging a linked branch moves the issue to Delivered by itself. When the issue ends without a merge, such as a question answered, close it with `update_issue`, status delivered or canceled, and say why in its chat.
+- When another issue covers the same work, mark this one a duplicate of it: `add_issue_relation` with kind `duplicates`. That closes it as Duplicate. `update_issue` refuses status duplicate.
 - Work you find along the way that is out of scope becomes an issue of its own, with `create_issue`, rather than a bigger change.

@@ -412,22 +412,29 @@ var reviewerTools = []Tool{
 		Description: "Every reviewer of a repository's pushes: the organization's whose repositories take it, then those its main /cobranch.yaml declares under reviewers, each with the agent of its username. Takes repo.read."},
 }
 
-// issueTools file and track an organization's issues, link branches to them, and manage its labels.
+// issueTools file and track an organization's issues, relate them to each other, link branches to them, and manage its
+// labels.
 var issueTools = []Tool{
 	{Name: "list_issues", Operation: "listIssues",
 		Description: "A page of an organization's issues, newest first: the open ones unless status names others, narrowed by assignee, repository, labels or text, with how many match open and closed. A page with one after it answers nextCursor: pass it as cursor for the next."},
 	{Name: "get_issue", Operation: "getIssue",
-		Description: "One of an organization's issues by its number, such as 42 for ACME-42, with its description, status, priority, estimate, assignee, repository, labels and version."},
+		Description: "One of an organization's issues by its number, such as 42 for ACME-42, with its description, status, priority, estimate, assignee, repository, labels, whether an open issue blocks it, and version."},
 	{Name: "create_issue", Operation: "createIssue",
 		Description: "Files an issue in an organization, numbered after its last, with the caller its creator. A branch named after it, such as acme-42-login, works on it once pushed."},
 	{Name: "update_issue", Operation: "updateIssue",
-		Description: "Changes the fields given of an issue: its title, description, status (delivered or canceled closes it), priority, estimate, assignee, labels, which replace those it carries, or repository, which moves it; null unassigns it or makes it about no repository. ifMatch is the etag of the issue as last read, or its version."},
+		Description: "Changes the fields given of an issue: its title, description, status (delivered or canceled closes it), priority, estimate, assignee, labels, which replace those it carries, or repository, which moves it; null unassigns it or makes it about no repository. Status duplicate is refused: add_issue_relation with kind duplicates makes an issue a duplicate of another. ifMatch is the etag of the issue as last read, or its version."},
 	{Name: "delete_issue", Operation: "deleteIssue",
 		Description: "Deletes an issue with its activity, for one filed by mistake: work that won't be done is closed as canceled with update_issue instead. ifMatch is the etag of the issue as last read, or its version."},
 	{Name: "list_issue_branches", Operation: "listIssueBranches",
 		Description: "The branches linked to an issue, by their names or by hand, each with its head and its status as a request to merge."},
 	{Name: "list_issue_activity", Operation: "listIssueActivity",
-		Description: "What happened to an issue, oldest first: its creation, its changes, the branches linked to it and unlinked, and the tasks started on it."},
+		Description: "What happened to an issue, oldest first: its creation, its changes, the branches linked to it and unlinked, its relations added and removed, and the tasks started on it."},
+	{Name: "list_issue_relations", Operation: "listIssueRelations",
+		Description: "An issue's relations to the organization's other issues, each named as this issue shows it: blocked_by, blocks, duplicates, duplicated_by or related, with the other issue's number, title and status."},
+	{Name: "add_issue_relation", Operation: "addIssueRelation",
+		Description: "Relates an issue to another of the organization's issues: related, blocks, blocked_by, duplicates or duplicated_by, in this issue's words. Two issues have one relation at most. duplicates closes this issue as a duplicate of the other, which must not be a duplicate itself."},
+	{Name: "remove_issue_relation", Operation: "removeIssueRelation",
+		Description: "Removes the relation an issue has to another, named as add_issue_relation names it. Removing duplicates moves the duplicate to Backlog."},
 	{Name: "link_branch_issue", Operation: "linkBranch",
 		Description: "Links a branch to one of the organization's issues by hand, in place of any issue it works on; an issue in Backlog or Todo moves to In progress. A branch named after an issue, such as acme-42-login, needs no link."},
 	{Name: "unlink_branch_issue", Operation: "unlinkBranch",

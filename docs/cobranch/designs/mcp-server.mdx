@@ -360,6 +360,8 @@ A log tool answers the log as `text`, a field of data. The REST API and GraphQL 
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | `list_issues`, `get_issue`                     | Issues by status, label, assignee, repository or text; one, with its description                                                         | `issues.read`   |
 | `list_issue_branches`, `list_issue_activity`   | The branches linked to an issue; what happened to it                                                                                     | `issues.read`   |
+| `list_issue_relations`                         | An issue's relations to the organization's other issues, each named as the issue shows it                                                | `issues.read`   |
+| `add_issue_relation`, `remove_issue_relation`  | Relates an issue to another, or removes the relation; duplicates makes it a Duplicate                                                    | `issues.write`  |
 | `create_issue`, `update_issue`                 | Files an issue; changes its subject line, description, status, priority, estimate, labels or assignee, or moves it to another repository | `issues.write`  |
 | `delete_issue`                                 | Deletes an issue filed by mistake; work that won't be done is canceled instead                                                           | `issues.manage` |
 | `list_labels`, `get_label`                     | The organization's labels; one                                                                                                           | `issues.read`   |

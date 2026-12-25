@@ -64,6 +64,17 @@ func (s *Service) FollowBranches(ctx context.Context, v Viewer, orgID uuid.UUID,
 	return branches, wrap("following the issue's branches", err)
 }
 
+// FollowRelations sends the relations of one of the organization's issues, as Relations lists them, at once, then
+// again each time they change (one added or removed, or another issue's title or status changing), until ctx ends or a
+// read fails, and then closes the channel. The issue's page follows them.
+func (s *Service) FollowRelations(ctx context.Context, v Viewer, orgID uuid.UUID, number int) (<-chan []Relation, error) {
+	relations, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]Relation, error) {
+		relations, err := s.Relations(ctx, v, orgID, number)
+		return relations, gone(err)
+	}, orgID)
+	return relations, wrap("following the issue's relations", err)
+}
+
 // FollowBranchLink sends the issue a repository's branch works on, as OfBranch answers it, at once, then again each
 // time it changes (the branch linked to an issue, or unlinked), until ctx ends or a read fails, and then closes the
 // channel. It follows the repository, which a link names (migration 00076): a branch's page follows it beside the

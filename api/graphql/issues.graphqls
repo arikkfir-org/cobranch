@@ -1,5 +1,5 @@
-# An organization's issues: the work its members create, assign and move through seven statuses, each named by the
-# organization's issue key and a number, such as ACME-42
+# An organization's issues: the work its members create, assign, relate to each other and move through eight statuses,
+# each named by the organization's issue key and a number, such as ACME-42
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx).
 
 extend type Organization {
@@ -50,7 +50,7 @@ type IssueLiveBranch {
   name: String!
 }
 
-"Where an issue stands: DELIVERED and CANCELED close it."
+"Where an issue stands: DELIVERED, CANCELED and DUPLICATE close it."
 enum IssueStatus {
   "Known, not planned."
   BACKLOG
@@ -66,6 +66,37 @@ enum IssueStatus {
   DELIVERED
   "It won't be done."
   CANCELED
+  "Another issue covers it: it duplicates that issue, and only its relation sets it (addIssueRelation)."
+  DUPLICATE
+}
+
+"How an issue relates to another, in its own words. RELATED reads the same from both issues. The other issue names BLOCKS as BLOCKED_BY, and DUPLICATES as DUPLICATED_BY."
+enum IssueRelationKind {
+  RELATED
+  BLOCKS
+  BLOCKED_BY
+  DUPLICATES
+  DUPLICATED_BY
+}
+
+"One of an issue's relations, as the issue shows it."
+type IssueRelation {
+  kind: IssueRelationKind!
+  "The other issue."
+  issue: RelatedIssue!
+  "Who added it; null once they are gone."
+  createdBy: IssuePrincipal
+  createdAt: Time!
+}
+
+"The other issue of a relation."
+type RelatedIssue {
+  number: Int!
+  "Its organization's issue key and its number, such as ACME-17."
+  identifier: String!
+  "Its subject line, one line of Markdown."
+  title: String!
+  status: IssueStatus!
 }
 
 "How big an issue is: a size from XS to XL, or NONE."
@@ -114,11 +145,13 @@ type Issue {
   branch: IssueLiveBranch
   "The organization's labels it carries, by name."
   labels: [IssueLabel!]!
+  "Whether an open issue that the viewer reads blocks it."
+  blocked: Boolean!
   "Who created it; null once they are gone."
   createdBy: IssuePrincipal
   createdAt: Time!
   updatedAt: Time!
-  "When it was last delivered or canceled; null while it is open."
+  "When it was last closed; null while it is open."
   closedAt: Time
   "Counts its changes from 1: a change names it in expectedVersion to refuse one made meanwhile."
   version: Int!
@@ -126,6 +159,8 @@ type Issue {
   activity: [IssueEvent!]! @visitor
   "The branches linked to it, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads."
   branches: [IssueBranch!]! @visitor
+  "Its relations to the organization's other issues, by kind (BLOCKED_BY, BLOCKS, DUPLICATES, DUPLICATED_BY, RELATED) and then by the other issue's number; takes issues.read, and lists only the relations to issues the viewer reads."
+  relations: [IssueRelation!]! @visitor
 }
 
 "A branch linked to an issue: the commit it is at, its status as a request to merge, and how it was linked. A deleted branch stays linked."
@@ -247,7 +282,7 @@ type IssueRepository {
 "Something that happened to an issue."
 type IssueEvent {
   id: ID!
-  "issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked or issue.task_started."
+  "issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started."
   kind: String!
   "Who did it; null once they are gone."
   actor: IssuePrincipal
@@ -260,6 +295,19 @@ type IssueEvent {
   branch: IssueEventBranch
   "The task an issue.task_started names; null for the other kinds. The event is left out for a viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work."
   task: IssueEventTask
+  "The relation an issue.relation_added or issue.relation_removed names; null for the other kinds. The event is left out for a viewer who doesn't read the other issue. One to an issue deleted since shows only to viewers who read every issue of the organization."
+  relation: IssueEventRelation
+}
+
+"The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue."
+type IssueEventRelation {
+  kind: IssueRelationKind!
+  "The other issue's number."
+  number: Int!
+  "The other issue's identifier, such as ACME-17."
+  identifier: String!
+  "Whether the other issue was deleted since."
+  deleted: Boolean!
 }
 
 "The task an agent assignee started on an issue."
@@ -284,7 +332,7 @@ input IssueInput {
   title: String!
   "Markdown, at most 65536 characters."
   description: String
-  "BACKLOG when left out."
+  "BACKLOG when left out. Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate."
   status: IssueStatus
   "NONE when left out."
   priority: IssuePriority
@@ -303,6 +351,7 @@ input IssuePatch {
   "1 to 200 characters on one line, of Markdown."
   title: String
   description: String
+  "Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate. A DUPLICATE moved to another status no longer duplicates its original."
   status: IssueStatus
   priority: IssuePriority
   estimate: IssueEstimate
@@ -324,7 +373,7 @@ extend type Mutation {
   createIssue(organizationID: ID!, input: IssueInput!): Issue!
   "Changes the fields input names of one of the organization's issues and answers it as it now is; takes issues.write, and repo.read on a repository it makes it about. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
-  "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
+  "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG."
   deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
   "Links one of the organization's repository's live branches to one of its issues by hand, in place of any issue it works on, for the viewer, and answers the link; takes issues.write, and repo.read. An issue in BACKLOG or TODO moves to IN_PROGRESS. main works on no issue (BAD_USER_INPUT, branch.default), as for an issue the organization doesn't have (issue.invalid)."
   linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): BranchIssue!
@@ -336,4 +385,8 @@ extend type Mutation {
   deleteLabel(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
   "Unlinks one of the organization's repository's live branches from its issue by hand, for the viewer, so its name never links it again, and answers true; takes issues.write, and repo.read."
   unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!): Boolean!
+  "Relates one of the organization's issues to another as kind says, in its own words, for the viewer, and answers the relation as the issue shows it. Takes issues.write, and the viewer reads both issues. Two issues have one relation at most: the same one again changes nothing, and another is refused (CONFLICT, relation.exists). DUPLICATES makes the issue a DUPLICATE, and DUPLICATED_BY makes the other one. A duplicate points at the original: CONFLICT, relation.duplicate_of_duplicate, when the original is itself a duplicate; relation.already_duplicate when the duplicate duplicates another issue already; relation.has_duplicates when other issues duplicate it. An issue never relates to itself (BAD_USER_INPUT, relation.self)."
+  addIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): IssueRelation!
+  "Removes the relation one of the organization's issues has to another, named kind in its own words, for the viewer, and answers true, also when the issues don't relate so. Takes issues.write, and the viewer reads both issues. Removing a DUPLICATES relation moves the duplicate to BACKLOG."
+  removeIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): Boolean!
 }
