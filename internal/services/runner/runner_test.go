@@ -649,11 +649,6 @@ func TestFollow(t *testing.T) {
 	running := func(prefix string, orgID uuid.UUID, since time.Time, timeout time.Duration) runner.Running {
 		return runner.Running{ID: id(prefix), OrgID: orgID, RepoID: id("0002"), StartedAt: since, Timeout: timeout}
 	}
-	stepsStarted := started.Add(90 * time.Second)
-	keptStart := func(r runner.Running) runner.Running {
-		r.StepsStartedAt = &stepsStarted
-		return r
-	}
 	tests := []struct {
 		name        string
 		running     []runner.Running
@@ -674,13 +669,6 @@ func TestFollow(t *testing.T) {
 				Steps: []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepSucceeded}, {Name: "main", State: jobs.StepFailed, ExitCode: 2}}}}},
 			wantEvents:  []string{"kept aaaa's steps: cobranch-checkout succeeded, main failed", "failed: container main exited 2"},
 			wantCluster: []string{"removed aaaa"}, wantLogs: []string{"aaaa/main"}},
-		{name: "a pod whose first step started keeps when", running: []runner.Running{running("aaaa", org, started, 0)},
-			pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{org: {id("aaaa"): {Outcome: runner.Pending,
-				Steps: []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepRunning, StartedAt: &stepsStarted}, {Name: "main", State: jobs.StepWaiting}}}}},
-			wantEvents: []string{"kept aaaa's steps started at 08:51:30"}},
-		{name: "a pod whose steps started keeps it once", running: []runner.Running{keptStart(running("aaaa", org, started, 0))},
-			pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{org: {id("aaaa"): {Outcome: runner.Pending,
-				Steps: []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepSucceeded, StartedAt: &stepsStarted}, {Name: "main", State: jobs.StepRunning, StartedAt: &started}}}}}},
 		{name: "a pod not there yet", running: []runner.Running{running("aaaa", org, now.Add(-time.Second), 0)}},
 		{name: "a pod that vanished", running: []runner.Running{running("aaaa", org, started, 0)},
 			wantEvents: []string{"failed: its pod vanished"}, wantCluster: []string{"removed aaaa"}, wantLogs: []string{"aaaa/main"}},
@@ -712,6 +700,39 @@ func TestFollow(t *testing.T) {
 				t.Fatalf("Follow() = %v, want %q", err, tt.wantErr)
 			}
 			checkSwept(t, s, c, a, tt.wantEvents, tt.wantCluster, tt.wantLogs)
+		})
+	}
+}
+
+// TestFollowStepsStart keeps when a running run's first step started, once: the run waited until then.
+func TestFollowStepsStart(t *testing.T) {
+	org := id("0001")
+	started := now.Add(-10 * time.Minute)
+	stepsStarted := started.Add(90 * time.Second)
+	tests := []struct {
+		name           string
+		stepsStartedAt *time.Time
+		steps          []jobs.Step
+		wantEvents     []string
+	}{
+		{name: "a pod whose first step started keeps when",
+			steps:      []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepRunning, StartedAt: &stepsStarted}, {Name: "main", State: jobs.StepWaiting}},
+			wantEvents: []string{"kept aaaa's steps started at 08:51:30"}},
+		{name: "a pod whose steps started keeps it once", stepsStartedAt: &stepsStarted,
+			steps: []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepSucceeded, StartedAt: &stepsStarted}, {Name: "main", State: jobs.StepRunning, StartedAt: &started}}},
+		{name: "a pod whose steps wait keeps nothing", steps: []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepWaiting}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{running: []runner.Running{{ID: id("aaaa"), OrgID: org, RepoID: id("0002"), StartedAt: started, StepsStartedAt: tt.stepsStartedAt}}}
+			c := &cluster{pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{org: {id("aaaa"): {Outcome: runner.Pending, Steps: tt.steps}}}}
+			a := archive{}
+			svc := runner.NewService(s, c, vault{}, a, &poster{}, authz{}, settings)
+			svc.SetClock(func() time.Time { return now })
+			if err := svc.Follow(context.Background()); err != nil {
+				t.Fatalf("Follow() = %v", err)
+			}
+			checkSwept(t, s, c, a, tt.wantEvents, nil, nil)
 		})
 	}
 }
