@@ -1,6 +1,6 @@
-// Tests of what the Console asks the API for its issue lists (lib/issues.js): the path of a list and of its counts, the
-// filter each tab and each of the list's filters makes, and how the counts by status split into open and closed. Run
-// with `node --test web/console/tests/`.
+// Tests of what the Console asks the API for its issue lists (lib/issues.js): the path of a list and of its counts, what
+// a list reads of its address, the filter each tab and each of the list's filters makes, and how the counts by status
+// split into open and closed. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -13,7 +13,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.
 globalThis.setInterval = () => 0;
-const { countsOf, issuesPath, listQuery, openFilter } = await import("../public/assets/lib/issues.js");
+const { countsOf, issuesPath, listQuery, openFilter, paramsOf } = await import("../public/assets/lib/issues.js");
 
 const org = { slug: "acme" };
 const closed = ["delivered", "canceled", "duplicate"];
@@ -40,6 +40,23 @@ test("issuesPath", () => {
       want: { path: "/orgs/acme/issues/groups", conditions: [open], query: { groupBy: "status", repository: "r1" } } },
   ];
   for (const { name, options, want } of tt) assert.deepEqual(asked(issuesPath(org, options)), want, name);
+});
+
+test("paramsOf", () => {
+  const all = {};
+  const tt = [
+    { name: "an address without a query", search: "", want: {} },
+    { name: "every filter", search: "?state=all&repository=r2&assignee=u1&label=l1&q=log+in",
+      want: { state: "all", repository: "r2", assignee: "u1", label: "l1", q: "log in" } },
+    { name: "a text between spaces", search: "?q=%20log+in%20", want: { q: "log in" } },
+    { name: "a text of spaces alone, which is none", search: "?state=closed&q=%20", want: { state: "closed" } },
+    { name: "an empty text", search: "?q=", want: {} },
+    { name: "a repository's own list", list: { repository: { id: "r1" } }, search: "?repository=r2&q=login", want: { q: "login" } },
+  ];
+  for (const { name, list = all, search, want } of tt) {
+    globalThis.location = { search };
+    assert.deepEqual(Object.fromEntries(paramsOf(list)), want, name);
+  }
 });
 
 test("listQuery", () => {

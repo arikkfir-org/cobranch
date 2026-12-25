@@ -224,9 +224,12 @@ export async function issueList({ org, can, tabs, repository }) {
     table, none, h("div", {}, more)];
 }
 
-// paramsOf is the address's query as a list reads it: a repository's list leaves out the repository it is about.
-function paramsOf(list) {
+// paramsOf is the address's query as a list reads it: its text trimmed, or left out when it is blank, and a repository's
+// list leaves out the repository it is about.
+export function paramsOf(list) {
   const params = new URLSearchParams(location.search);
+  const text = params.get("q")?.trim();
+  if (text) params.set("q", text); else params.delete("q");
   if (list.repository) params.delete("repository");
   return params;
 }
