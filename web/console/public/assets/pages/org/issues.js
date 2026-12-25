@@ -27,7 +27,7 @@ import { plainSubject, subjectLine } from "../../lib/subjectline.js";
 const subjectHelp = "One line. Code, bold, italic and strikethrough render.";
 
 // descriptionHelp says, under a description's field, what it is written in.
-const descriptionHelp = "Markdown, or MDX when it uses Cobranch's components: Aside, Badge, Card, CardGrid, Steps, Tabs, Flow and Sequence.";
+const descriptionHelp = "Markdown, or MDX when it uses Cobranch's components: Aside, Badge, Card, CardGrid, Steps, Tabs and TabItem, Flow and Sequence.";
 
 // nav puts Issues in the sidebar, counting the open ones, with the newest five open issues under it, after those the
 // viewer opened last, and follows them.
