@@ -533,6 +533,7 @@ flowchart LR
   save -- "Reset" --> back["Back to the view as saved"]
 ```
 
+- **A view sets which issues show and how they are laid out.** Its filter picks the issues. Its layout is a table or a board, with its grouping, sort and properties. The page says so: the button that picks a view reads "View: Epics", and a note at the end of its menu says what a view is ([ENG-698](https://linear.app/arikkfir/issue/ENG-698)). The pictures of the table, the board and the side panel are older, and show the button with the name alone.
 - **A view is personal or shared.** A personal view is its owner's alone. A shared view is the organization's.
 - **Each view has an address,** `/<org>/issues/views/<view>`. The selected issue is part of the address, so a link opens with the side panel showing it.
 - **People pin views.** Pinned views show under Issues in the sidebar. A person pins any saved view they read, personal or shared. The built-in views always show there, so they have no pin.
@@ -544,6 +545,8 @@ flowchart LR
 - **An unsaved change is the address's query:** `filter`, `groupBy`, `sort`, `properties`, `groupLayout` and `emptyGroups`, and `q` for the search. Reset drops them.
 - **Save shows to whoever may change the view:** the owner of a personal view, and for a shared one its owner with `issues.write` or anyone with `issues.manage`. Save as new view asks for a name, and whether the view is personal or shared.
 - **A saved view's menu** renames it, pins it, makes it personal or shares it, copies its link and deletes it.
+
+[![The views menu open under "View: All issues", with the note that says what a view is: the Console beside the Figma screen, light and dark](./issue-management/views-menu.webp)](./issue-management/views-menu.webp)
 
 ### In the sidebar
 
