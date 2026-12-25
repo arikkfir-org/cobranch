@@ -6,7 +6,7 @@ description: "Every branch has a short running number in its repository, which i
 import { Badge } from '@astrojs/starlight/components';
 import { Flow } from './components/index.js';
 
-<Badge text="Agreed 2026-12-24" variant="success" /> · [ENG-337](https://linear.app/arikkfir/issue/ENG-337) · Builds on [archiving branches](./branch-archiving.mdx) · Two slices: the numbers, then `#412` as a link in what people write
+<Badge text="Agreed 2026-12-24" variant="success" /> · [ENG-337](https://linear.app/arikkfir/issue/ENG-337) · Builds on [archiving branches](./branch-archiving.mdx) · Three slices: the numbers, then `#412` as a link in what people write, then the branch's status on that link ([ENG-675](https://linear.app/arikkfir/issue/ENG-675))
 
 A branch in Cobranch is what a pull request is elsewhere, and people cite it all the time, in chats, issues and commit messages. Its name is long, may change when it is restored, and may belong to another branch later. A running number, `kfirs/website#412`, is short and always means the same branch.
 
@@ -70,6 +70,47 @@ What people and agents write in Cobranch links the branches it cites: messages a
 - **Not in an issue's MDX description,** which the Console renders and where a mention is text too ([issue management](./issue-management.mdx)).
 - **Found when read,** in the text of the HTML already sanitized, so nothing is stored, and a branch restored under another name shows the name it has now.
 
+### The status of a cited branch
+
+A small branch icon stands before every such link in the Console, in the colour of the branch's status. The colour changes on the open page as the branch does.
+
+| Icon   | The branch is                              |
+| ------ | ------------------------------------------ |
+| Purple | Merged or archived                         |
+| Green  | Ready                                      |
+| Red    | Blocked                                    |
+| Blue   | In progress: Processing, or in the queue   |
+| Gray   | Empty, `main`, or one the reader can't see |
+
+<Flow
+  id="fig-status"
+  title="The Console colours the icon from the lists it already reads"
+  label="A link's text and address name a branch. The Console draws its icon gray at once, then reads the repository's list of live branches as the reader and waits on it for changes. A number that is not in the list is looked up once, and an archived branch is purple. A repository the reader may not read leaves the icon gray."
+  nodes={[
+      { id: 'link', x: 16, y: 84, w: 168, h: 64, title: 'A link', lines: ['`#412`, gray at first'] },
+      { id: 'list', kind: 'store', x: 248, y: 84, w: 200, h: 64, title: '`GET …/branches`', lines: ['read again as it changes'], tone: 'accent' },
+      { id: 'live', x: 520, y: 16, w: 224, h: 52, title: 'In the list', lines: ['its status now'], tone: 'success' },
+      { id: 'arch', x: 520, y: 90, w: 224, h: 52, title: 'Not in it', lines: ['`branch-numbers/412`: archived'] },
+      { id: 'none', x: 520, y: 164, w: 224, h: 52, title: 'Not readable', lines: ['stays gray, and says nothing'], tone: 'muted', dashed: true },
+    ]}
+  edges={[
+      { from: 'link', to: 'list' },
+      { points: [[448, 116], [484, 116], [484, 42], [520, 42]], tone: 'accent' },
+      { points: [[448, 116], [520, 116]], tone: 'accent' },
+      { points: [[448, 116], [484, 116], [484, 190], [520, 190]], dashed: true },
+    ]}
+>
+  One list per cited repository, however many of its branches the page cites.
+</Flow>
+
+The Console as built, on sample messages, beside the Figma screens, light above dark:
+
+[![A branch's description and conversation, whose links to branches each show an icon in the colour of the branch's status: the Console beside the Figma screen, light and dark](./branch-numbers/status-icons.webp)](./branch-numbers/status-icons.webp)
+
+- **Its title says it in words,** so the colour is never the only sign: `add-sso · Ready`.
+- **A link someone wrote out counts too:** `[#412](…/acme/website/412)` in Markdown gets the icon, as long as its text is the branch's number and its address the number's own. Other words over the same address stay a plain link.
+- **What it costs:** one waiting request per cited repository while the page shows a link to it, and one lookup for each archived branch.
+
 ## Data model
 
 Migration 00159 adds column `branches.number`, unique in the repository, and table `branch_numbers`, which holds each repository's last number. A trigger numbers a branch as its row is inserted. It increments the counter in the same transaction, so branches created at the same time wait for each other for the counter's row and take different numbers, and a push that fails takes none.
@@ -86,8 +127,13 @@ Migration 00159 adds column `branches.number`, unique in the repository, and tab
 - **`#412` is looked up, `acme/website#412` isn't.** A bare number may be anything, a colour or a step, so it links only a branch there is. Whoever reads the text reads its repository, so the lookup tells them nothing new. Another repository may be closed to the reader, and a link that shows only when the branch exists would say that it does. The written place is clear enough to link as it is.
 - **A place in another organization stays as written.** `octocat/hello#12` in a description is likely GitHub's.
 
+- **The Console colours the icon, not the server.** Written into the message's HTML, a status would be old by the next push, and one text would tell every reader the status of a branch only some may read. The Console asks as the reader, and hears of changes.
+- **The branches' list rather than a route for statuses.** The list already carries each status, and a reader can already wait on it. A new route would save reading branches nobody cited, and add one more thing to keep.
+- **The queue is blue, not green.** A branch in the queue is still being tested, and its badge is blue elsewhere too.
+
 ## Security and failure modes
 
+- **An icon gives nothing away.** A branch the reader may not see and one that doesn't exist look the same: gray, with no word of a status. The status comes from requests the reader could make themselves.
 - **A visitor learns nothing new.** The lookup reads the branches a visitor of a public repository reads already, and nothing of a private repository's. Table `branch_numbers` is closed to visitors.
 - **Numbers show how many branches a repository had.** Whoever reads the repository reads that already, in its lists.
 - **Creating branches waits in line for a moment,** one repository at a time. Pushes into a repository already do ([Git hosting](./git-hosting.mdx)), so this adds no wait.
@@ -97,3 +143,4 @@ Migration 00159 adds column `branches.number`, unique in the repository, and tab
 
 1. **The numbers**, everything above. The migration numbers every branch that exists; nobody has anything to do.
 2. **`#412` as a link** in conversations, issues and descriptions, and `kfirs/website#412` from another repository. It closes [ENG-337](https://linear.app/arikkfir/issue/ENG-337).
+3. **The branch's status** before each link, live. The Console alone changes. It closes [ENG-675](https://linear.app/arikkfir/issue/ENG-675).

@@ -1,3 +1,4 @@
+import { branchLinksIn } from "./branchlinks.js";
 import { drawDiagrams, drawingWidth, markShrunkDiagrams, shrunkDiagram } from "./diagrams.js";
 import { h } from "./dom.js";
 import { selectTab } from "./mdx.js";
@@ -35,6 +36,11 @@ export const pageRules = (pattern) => [...document.styleSheets]
 // document with mentions draws them with (lib/principal.js mentionsIn): read from the page once.
 let principalRules = null;
 const principalStyle = () => principalRules ??= pageRules(/\.(principal(-name)?|avatar(-[a-z0-9]+)?|icon)(?![\w-])/);
+
+// branchLinkStyle is the component stylesheet's rules that draw a Branch link, which a description draws its links to
+// branches with (writtenFrame): read from the page once.
+let branchLinkRules = null;
+const branchLinkStyle = () => branchLinkRules ??= pageRules(/^\.(branch-link|icon|tone-(neutral|info|success|danger|merged))(?![\w-])/);
 
 // tokensOf are the tokens a style draws with.
 const tokensOf = (style) => [...new Set(style.match(/--[a-z0-9-]+/g))];
@@ -77,8 +83,8 @@ function drawnTheme() {
 // draws its mermaid blocks as their diagrams (lib/diagrams.js), switches its tabs (lib/mdx.js selectTab) and follows
 // its links: its own pages within the Console, anchors by scrolling to them, anything else in a new tab. Its mentions draw as the page draws a person or an
 // agent, with their cards (lib/principal.js). With extraStyle, the frame draws with it after a document's own style,
-// as a diff's Preview draws a change's marks.
-export function renderedFrame(html, extraStyle = "") {
+// as a diff's Preview draws a change's marks, and drawn, when given, draws more in it once it loads.
+export function renderedFrame(html, extraStyle = "", drawn = null) {
   const mentions = html.includes('class="mention"');
   const style = frameStyle + (mentions ? principalStyle() : "") + extraStyle, names = tokensOf(style);
   const policy = "default-src 'none'; img-src * data:; style-src 'unsafe-inline' " + fonts.origin + "; font-src " + fonts.origin;
@@ -97,6 +103,7 @@ export function renderedFrame(html, extraStyle = "") {
     frames.forEach((_, other) => { if (!other.isConnected) frames.delete(other); });
     frames.set(frame, { fit, names });
     if (mentions) mentionsIn(frame);
+    if (drawn) drawn(frame);
     fit();
     doc.fonts.ready.then(fit);
     doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", fit));
@@ -112,6 +119,10 @@ export function renderedFrame(html, extraStyle = "") {
   }).observe(frame);
   return frame;
 }
+
+// writtenFrame is renderedFrame for a text people and agents write in Cobranch, a branch's description or an issue's: its
+// links that cite a branch by its number show the branch's status (lib/branchlinks.js).
+export const writtenFrame = (html, extraStyle = "") => renderedFrame(html, branchLinkStyle() + extraStyle, branchLinksIn);
 
 // enlarge opens the shrunk diagram a click or a key press in a rendered document asks for at full size, and says
 // whether it did: over the page, in a frame of its own that runs nothing, as its document's does, in a panel that
