@@ -276,6 +276,11 @@ No workload elects a leader. Replicas share work by claiming rows in PostgreSQL 
 
 **Changed** (review, 2026-10-27): a `cobranch migrate` Job runs before the servers roll out, and pods never migrate. It applies SQL and Go migrations by their numbers (goose runs both), and also any it lacks below the highest it has, since parallel pull requests merge in any order; every release's migrations are compatible with the release before it: they keep everything its pods read, so those pods keep working while the new ones roll out, and rolling back one release needs no down migration. Four migrations are exceptions, because they change columns in place: 00079, so that columns say what they hold; 00082, for archived branches; 00160, for issues' statuses; and 00162, which drops the column of how a branch linked to its issue for the link's origin and verb. From each of them until its release's pods replace the old ones, the previous release's pods fail their queries on those columns. Rolling that release back needs the migration's down migration first. The [Helm chart](./helm-chart.mdx) decides how the Job runs first, under Helm and Argo CD alike.
 
+The APIs have exceptions too. Their `v1` changes are additive ([pagination, versions and writes](#pagination-versions-and-writes)), but two slices changed `v1` in place, while cobranch.app was the only installation, so no `v2` stands beside it. A client of the release before each breaks from the upgrade on, and no release answers the old names:
+
+- [ENG-650](https://linear.app/arikkfir/issue/ENG-650) renamed an issue's `state` to `status`, and its value `done` to `delivered`.
+- [ENG-652](https://linear.app/arikkfir/issue/ENG-652) let a branch link to many issues. A branch's `issue` became `issues`, in REST and GraphQL alike. The REST route `/branches/{branch}/issue` became `/branches/{branch}/issues/{number}`. `linkedBy`, on a link and on a link's event, became `linkOrigin`, beside a new `verb` and `verbOrigin`.
+
 <Sequence
   id="fig-upgrades"
   title="A migration Job runs before the new pods; old pods keep working"
