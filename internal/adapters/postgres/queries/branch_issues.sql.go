@@ -424,7 +424,7 @@ ORDER BY b.id
 
 // PushedBranches lists the live branches of a push's repository that the push created, moved or merged, leaving out
 // the branches only Cobranch writes. They come by ID, the order in which every link change locks branches, so two
-// transactions never wait on each other.
+// transactions never deadlock on the branches. They still can on the issues they start (ENG-665).
 func (q *Queries) PushedBranches(ctx context.Context, repoID uuid.UUID, pushID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, pushedBranches, repoID, pushID)
 	if err != nil {

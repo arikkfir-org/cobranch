@@ -76,7 +76,7 @@ DELETE FROM branch_issues WHERE branch_id = $1 AND issue_id = $2;
 
 -- PushedBranches lists the live branches of a push's repository that the push created, moved or merged, leaving out
 -- the branches only Cobranch writes. They come by ID, the order in which every link change locks branches, so two
--- transactions never wait on each other.
+-- transactions never deadlock on the branches. They still can on the issues they start (ENG-665).
 -- name: PushedBranches :many
 WITH pushed AS (
     SELECT substr(u ->> 'name', length('refs/heads/') + 1) AS name
