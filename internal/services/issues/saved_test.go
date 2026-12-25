@@ -26,6 +26,16 @@ func viewsFixture(t *testing.T) (*fixture, issues.Viewer) {
 	return f, lee
 }
 
+// issueReader adds someone whose own grants give issues.read alone, on website: they read no code of their own.
+func (f *fixture) issueReader() issues.Viewer {
+	ivy := user("Ivy")
+	f.orgs.AddUser(ivy.ID, ivy.DisplayName)
+	role := orgs.Role{ID: uuid.New(), Name: "Issue reader", OrgID: f.acme.ID, Permissions: []string{issues.PermRead}}
+	f.orgs.RepositoryRoles = append(f.orgs.RepositoryRoles, role)
+	f.orgs.Grant(ivy.ID, role.ID, auth.ScopeRepository, f.website.ID)
+	return ivy
+}
+
 func (f *fixture) saveView(ctx context.Context, t *testing.T, v issues.Viewer, name string, shared bool) issues.View {
 	t.Helper()
 	view, err := f.service.CreateView(ctx, v, f.acme.ID, issues.ViewInput{Name: name, Shared: shared})
@@ -49,6 +59,7 @@ func TestCreateView(t *testing.T) {
 		{"a member's shared view", func(f *fixture) issues.Viewer { return f.max }, false, issues.ViewInput{Name: "Ours", Shared: true}, nil},
 		{"a board", func(f *fixture) issues.Viewer { return f.max }, false, issues.ViewInput{Name: "Board", Definition: board}, nil},
 		{"a guest who reads the public repository's issues", func(f *fixture) issues.Viewer { return f.gwen }, false, issues.ViewInput{Name: "Mine"}, nil},
+		{"someone who reads one repository's issues and no code", (*fixture).issueReader, false, issues.ViewInput{Name: "Mine"}, nil},
 		{"a guest's shared view", func(f *fixture) issues.Viewer { return f.gwen }, false, issues.ViewInput{Name: "Ours", Shared: true}, auth.ErrForbidden},
 		{"a visitor's view", func(f *fixture) issues.Viewer { return f.nia }, true, issues.ViewInput{Name: "Mine"}, auth.ErrForbidden},
 		{"an outsider's, though the request isn't marked as a visitor's", func(f *fixture) issues.Viewer { return f.nia }, false, issues.ViewInput{Name: "Mine"},
@@ -106,6 +117,8 @@ func TestViewsRead(t *testing.T) {
 	}{
 		{"the owner reads both", f.max, ctx, []string{"All issues", "Board", "My issues", "max's", "Ours"}},
 		{"another member reads the shared one", lee, ctx, []string{"All issues", "Board", "My issues", "Ours"}},
+		{"someone who reads one repository's issues and no code reads the shared one", f.issueReader(), ctx, []string{"All issues", "Board", "My issues", "Ours"}},
+		{"an outsider reads the built-in views alone", f.nia, ctx, []string{"All issues", "Board", "My issues"}},
 		{"a visitor reads the built-in views alone", f.max, auth.AsVisitor(ctx), []string{"All issues", "Board", "My issues"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

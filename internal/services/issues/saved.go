@@ -11,7 +11,6 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
-	"cobranch.dev/internal/services/repos"
 )
 
 // ViewStore is what the database keeps of saved views and of the views people pin. Each write is one transaction
@@ -37,19 +36,12 @@ type ViewStore interface {
 	Unpin(ctx context.Context, actor, orgID, viewID uuid.UUID) error
 }
 
-// visits reports whether v holds nothing of their own in the organization, as a visitor does: only what anyone may
-// read there. A visitor reads the built-in views alone, and saves and pins none. Transports mark a visitor's request
-// (auth.AsVisitor) only for the operations visitors take, so a change has to ask the grants.
+// visits reports whether v holds nothing of their own in the organization (auth.Authorizer.Outsider), as a visitor
+// does: only what anyone may read there. A visitor reads the built-in views alone, and saves and pins none. Transports
+// mark a visitor's request (auth.AsVisitor) only for the operations visitors take, so a change has to ask the grants.
 func (s *Service) visits(ctx context.Context, v Viewer, orgID uuid.UUID) (bool, error) {
-	if v.ID == auth.AnonymousID || auth.Visiting(ctx) {
-		return true, nil
-	}
-	own, err := s.authz.Own(ctx, v.ID, auth.ScopeOrganization, orgID)
-	if err != nil || len(own) > 0 {
-		return false, wrap("reading the viewer's own permissions", err)
-	}
-	ids, err := s.authz.OwnRepositories(ctx, v.ID, orgID, repos.PermRead)
-	return len(ids) == 0, wrap("listing the repositories the viewer reads by their own grants", err)
+	outsider, err := s.authz.Outsider(ctx, v.ID, orgID)
+	return outsider, wrap("reading what the viewer holds in the organization", err)
 }
 
 // refuseVisitors answers auth.ErrForbidden when v visits the organization, since a visitor saves and pins no views.
