@@ -25,6 +25,7 @@ type Issues interface {
 	Groups(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (issues.Groups, error)
 	FollowGroups(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (<-chan issues.Groups, error)
 	Create(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.Input) (issues.Issue, error)
+	Import(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.ImportedIssue) (issues.Issue, error)
 	Preview(ctx context.Context, v issues.Viewer, orgID uuid.UUID, orgSlug, description string) (issues.Preview, error)
 	Get(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (issues.Issue, error)
 	FollowIssue(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan issues.Issue, error)
@@ -130,6 +131,8 @@ func failIssue(err error) error {
 		return refuse(http.StatusNotFound, "issue.not_found", "There is no such issue, or you may not see it.")
 	case errors.Is(err, issues.ErrChanged):
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The issue changed since you read it: read it again.")
+	case errors.Is(err, issues.ErrNumberTaken):
+		return refuse(http.StatusConflict, "issue.number_taken", "Another issue of the organization has this number.")
 	case errors.Is(err, issues.ErrBranchNotFound):
 		return refuse(http.StatusNotFound, "branch.not_found", "There is no such branch, or you may not see it.")
 	}
@@ -149,7 +152,26 @@ func (a api) CreateIssue(ctx context.Context, req CreateIssueRequestObject) (Cre
 	if err != nil {
 		return nil, err
 	}
-	b := req.Body
+	in, err := issueInput(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	createdIssue, err := a.issues.Create(ctx, v, org.ID, in)
+	if err != nil {
+		return nil, failIssue(err)
+	}
+	return CreateIssue201JSONResponse{Body: issueOf(createdIssue), Headers: CreateIssue201ResponseHeaders{ETag: issueTag(createdIssue),
+		Location: issueLocation(org.Slug, createdIssue.Number)}}, nil
+}
+
+// issueLocation is the URL of the issue of the organization of this slug.
+func issueLocation(orgSlug string, number int) string {
+	return BaseURL + "/orgs/" + url.PathEscape(orgSlug) + "/issues/" + strconv.Itoa(number)
+}
+
+// issueInput is b as the domain takes it.
+func issueInput(b IssueInput) (issues.Input, error) {
+	var err error
 	in := issues.Input{Title: b.Title}
 	if b.Description != nil {
 		in.Description = *b.Description
@@ -159,12 +181,12 @@ func (a api) CreateIssue(ctx context.Context, req CreateIssueRequestObject) (Cre
 	}
 	if b.Priority != nil {
 		if in.Priority, err = issues.ParsePriority(string(*b.Priority)); err != nil {
-			return nil, fail(err, "issue")
+			return in, fail(err, "issue")
 		}
 	}
 	if b.Estimate != nil {
 		if in.Estimate, err = issues.ParseEstimate(string(*b.Estimate)); err != nil {
-			return nil, fail(err, "issue")
+			return in, fail(err, "issue")
 		}
 	}
 	if b.AssigneeID != nil {
@@ -176,12 +198,54 @@ func (a api) CreateIssue(ctx context.Context, req CreateIssueRequestObject) (Cre
 	if b.LabelIDs != nil {
 		in.LabelIDs = *b.LabelIDs
 	}
-	createdIssue, err := a.issues.Create(ctx, v, org.ID, in)
+	return in, nil
+}
+
+// ImportIssue brings in an issue from elsewhere, with its number, creator, dates and comments.
+func (a api) ImportIssue(ctx context.Context, req ImportIssueRequestObject) (ImportIssueResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	org, err := a.org(ctx, v, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	in, err := importedIssue(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	issue, err := a.issues.Import(ctx, v, org.ID, in)
 	if err != nil {
 		return nil, failIssue(err)
 	}
-	location := BaseURL + "/orgs/" + url.PathEscape(org.Slug) + "/issues/" + strconv.Itoa(createdIssue.Number)
-	return CreateIssue201JSONResponse{Body: issueOf(createdIssue), Headers: CreateIssue201ResponseHeaders{ETag: issueTag(createdIssue), Location: location}}, nil
+	return ImportIssue201JSONResponse{Body: issueOf(issue), Headers: ImportIssue201ResponseHeaders{ETag: issueTag(issue),
+		Location: issueLocation(org.Slug, issue.Number)}}, nil
+}
+
+// importedIssue is b as the domain takes it.
+func importedIssue(b IssueImport) (issues.ImportedIssue, error) {
+	input, err := issueInput(b.Issue)
+	if err != nil {
+		return issues.ImportedIssue{}, err
+	}
+	in := issues.ImportedIssue{Input: input, Number: b.Number, CreatorID: b.CreatorID, CreatedAt: b.CreatedAt, ClosedAt: b.ClosedAt}
+	if b.UpdatedAt != nil {
+		in.UpdatedAt = *b.UpdatedAt
+	}
+	if b.Comments == nil {
+		return in, nil
+	}
+	for _, c := range *b.Comments {
+		comment := issues.ImportedComment{ImportedMessage: issues.ImportedMessage{AuthorID: c.AuthorID, CreatedAt: c.CreatedAt, Body: c.Body}}
+		if c.Replies != nil {
+			comment.Replies = mapAll(*c.Replies, func(r ImportedReply) issues.ImportedMessage {
+				return issues.ImportedMessage{AuthorID: r.AuthorID, CreatedAt: r.CreatedAt, Body: r.Body}
+			})
+		}
+		in.Comments = append(in.Comments, comment)
+	}
+	return in, nil
 }
 
 // PreviewIssueDescription answers a draft of an issue's description as an issue shows it once saved, and keeps

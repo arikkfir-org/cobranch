@@ -1199,6 +1199,26 @@ type Hunk struct {
 	Lines   []*DiffLine `json:"lines"`
 }
 
+// A comment on an imported issue, which starts a thread of the issue's chat.
+type ImportedComment struct {
+	// Who wrote it, one of the organization's members or agents.
+	AuthorID  string    `json:"authorID"`
+	CreatedAt time.Time `json:"createdAt"`
+	// Markdown, at most 20000 characters.
+	Body string `json:"body"`
+	// The replies to it, none from before it.
+	Replies []*ImportedReply `json:"replies,omitempty"`
+}
+
+// A reply to a comment on an imported issue.
+type ImportedReply struct {
+	// Who wrote it, one of the organization's members or agents.
+	AuthorID  string    `json:"authorID"`
+	CreatedAt time.Time `json:"createdAt"`
+	// Markdown, at most 20000 characters.
+	Body string `json:"body"`
+}
+
 // What the installation allows.
 type Installation struct {
 	// Whether organizations and repositories may turn public. While forbidden, none turns public, and those that are public stay so, counting for nothing: nobody reads them who couldn't without.
@@ -1314,7 +1334,7 @@ type IssueDescriptionPreview struct {
 // Something that happened to an issue.
 type IssueEvent struct {
 	ID string `json:"id"`
-	// issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started.
+	// issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started.
 	Kind string `json:"kind"`
 	// Who did it; null once they are gone.
 	Actor *IssuePrincipal `json:"actor,omitempty"`
@@ -1403,6 +1423,22 @@ type IssueGroups struct {
 	// Every issue the list holds, each once.
 	Count  int           `json:"count"`
 	Groups []*IssueGroup `json:"groups"`
+}
+
+// An issue brought in from elsewhere. Its times are from 1970 until now, and none is before the time the issue was created, but for a comment's.
+type IssueImport struct {
+	// Its number, which no other issue of the organization has.
+	Number int         `json:"number"`
+	Issue  *IssueInput `json:"issue"`
+	// Who created it, one of the organization's members or agents.
+	CreatorID string    `json:"creatorID"`
+	CreatedAt time.Time `json:"createdAt"`
+	// When it last changed; left out, when it closed, or when it was created if it is open.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
+	// When it closed, which a closed status needs and an open one refuses.
+	ClosedAt *time.Time `json:"closedAt,omitempty"`
+	// The comments on it, at most 1000 with the replies to them.
+	Comments []*ImportedComment `json:"comments,omitempty"`
 }
 
 // What creates an issue.
@@ -9153,7 +9189,7 @@ const (
 	WebhookEventKindReviewSubmitted WebhookEventKind = "REVIEW_SUBMITTED"
 	// A message posted in a branch's or an issue's chat; never one of a private conversation.
 	WebhookEventKindMessagePosted WebhookEventKind = "MESSAGE_POSTED"
-	// An issue created, changed, deleted, or linked to a branch or unlinked from one.
+	// An issue created, imported, changed, deleted, or linked to a branch or unlinked from one.
 	WebhookEventKindIssueChanged WebhookEventKind = "ISSUE_CHANGED"
 	// A run ended.
 	WebhookEventKindRunEnded WebhookEventKind = "RUN_ENDED"

@@ -22,7 +22,7 @@ type Event struct {
 	Actor        Actor        `json:"actor"`
 	Organization Organization `json:"organization"`
 	Repository   *Repository  `json:"repository,omitempty"`
-	// Action is what happened to an issue of an issue.changed event: created, changed, deleted, branch_linked,
+	// Action is what happened to an issue of an issue.changed event: created, imported, changed, deleted, branch_linked,
 	// branch_unlinked, relation_added or relation_removed; to the auto-merge of an auto_merge.changed event: on,
 	// taken_over, queued, unqueued or off; or to the run, the delivery or the task of a run.stalled, delivery.stalled
 	// or task.stalled event: stalled or resumed.

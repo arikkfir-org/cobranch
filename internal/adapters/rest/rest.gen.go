@@ -5212,6 +5212,33 @@ type Hunk struct {
 	Section string `json:"section"`
 }
 
+// ImportedComment A comment on an imported issue, which starts a thread of the issue's chat.
+type ImportedComment struct {
+	// AuthorID Who wrote it, one of the organization's members or agents.
+	AuthorID openapi_types.UUID `json:"authorID"`
+
+	// Body Markdown, at most 20000 characters.
+	Body string `json:"body"`
+
+	// CreatedAt When it was posted.
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Replies The replies to it, none from before it.
+	Replies *[]ImportedReply `json:"replies,omitempty"`
+}
+
+// ImportedReply A reply to a comment on an imported issue.
+type ImportedReply struct {
+	// AuthorID Who wrote it, one of the organization's members or agents.
+	AuthorID openapi_types.UUID `json:"authorID"`
+
+	// Body Markdown, at most 20000 characters.
+	Body string `json:"body"`
+
+	// CreatedAt When it was posted.
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 // Installation What the installation allows, and where its people reach it.
 type Installation struct {
 	// ConsoleURL Where the Console serves, whose pages are under it: an organization's at its slug, a repository's at the organization's slug and its own. Absent when the installation names none.
@@ -5418,7 +5445,7 @@ type IssueEvent struct {
 	Changes []IssueChange      `json:"changes"`
 	Id      openapi_types.UUID `json:"id"`
 
-	// Kind issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started.
+	// Kind issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started.
 	Kind string `json:"kind"`
 
 	// Relation The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue. The event is left out for a viewer who doesn't read the other issue. An issue deleted since shows only to viewers who read every issue of the organization.
@@ -5528,6 +5555,30 @@ type IssueGroups struct {
 	// GroupBy What the list groups by, the view's grouping or the request's.
 	GroupBy []IssueGroupProperty `json:"groupBy"`
 	Groups  []IssueGroup         `json:"groups"`
+}
+
+// IssueImport An issue brought in from elsewhere. Its times are from 1970 until now, and none is before the time the issue was created, but for a comment's.
+type IssueImport struct {
+	// ClosedAt When it closed, which a closed status needs and an open one refuses.
+	ClosedAt *time.Time `json:"closedAt,omitempty"`
+
+	// Comments The comments on it, at most 1000 with the replies to them.
+	Comments *[]ImportedComment `json:"comments,omitempty"`
+
+	// CreatedAt When it was created.
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CreatorID Who created it, one of the organization's members or agents.
+	CreatorID openapi_types.UUID `json:"creatorID"`
+
+	// Issue What creates an issue.
+	Issue IssueInput `json:"issue"`
+
+	// Number Its number, which no other issue of the organization has.
+	Number int `json:"number"`
+
+	// UpdatedAt When it last changed; left out, when it closed, or when it was created if it is open.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
 }
 
 // IssueInput What creates an issue.
@@ -8557,7 +8608,7 @@ type WebhookDelivery struct {
 	Event   WebhookEvent       `json:"event"`
 	EventID openapi_types.UUID `json:"eventID"`
 
-	// EventKind A kind of event a webhook may want: push, a push to one of a repository's refs; branch.merged, a branch whose commits main took; branch.status_changed, a branch whose status Cobranch worked out anew, never as Processing, which says it is working it out; review.submitted, a review submitted on a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a private conversation's; issue.changed, an issue created, changed, deleted, or linked to a branch or unlinked from one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on after that; delivery.stalled, the same of a queued delivery or a root of one, a resync none; task.stalled, the same of an agent's task whose pod the cluster hasn't started, of a task that works in a repository and isn't private.
+	// EventKind A kind of event a webhook may want: push, a push to one of a repository's refs; branch.merged, a branch whose commits main took; branch.status_changed, a branch whose status Cobranch worked out anew, never as Processing, which says it is working it out; review.submitted, a review submitted on a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a private conversation's; issue.changed, an issue created, imported, changed, deleted, or linked to a branch or unlinked from one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on after that; delivery.stalled, the same of a queued delivery or a root of one, a resync none; task.stalled, the same of an agent's task whose pod the cluster hasn't started, of a task that works in a repository and isn't private.
 	EventKind WebhookEventKind `json:"eventKind"`
 
 	// Id The delivery's, which its posts name in X-Cobranch-Delivery.
@@ -8601,7 +8652,7 @@ type WebhookEventItem struct {
 	Url *string            `json:"url,omitempty"`
 }
 
-// WebhookEventKind A kind of event a webhook may want: push, a push to one of a repository's refs; branch.merged, a branch whose commits main took; branch.status_changed, a branch whose status Cobranch worked out anew, never as Processing, which says it is working it out; review.submitted, a review submitted on a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a private conversation's; issue.changed, an issue created, changed, deleted, or linked to a branch or unlinked from one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on after that; delivery.stalled, the same of a queued delivery or a root of one, a resync none; task.stalled, the same of an agent's task whose pod the cluster hasn't started, of a task that works in a repository and isn't private.
+// WebhookEventKind A kind of event a webhook may want: push, a push to one of a repository's refs; branch.merged, a branch whose commits main took; branch.status_changed, a branch whose status Cobranch worked out anew, never as Processing, which says it is working it out; review.submitted, a review submitted on a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a private conversation's; issue.changed, an issue created, imported, changed, deleted, or linked to a branch or unlinked from one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on after that; delivery.stalled, the same of a queued delivery or a root of one, a resync none; task.stalled, the same of an agent's task whose pod the cluster hasn't started, of a task that works in a repository and isn't private.
 type WebhookEventKind string
 
 // WebhookEventPage Events that happened after a cursor, oldest first, and the cursor after them.
@@ -10848,6 +10899,9 @@ type UpdateIssueViewApplicationMergePatchPlusJSONRequestBody = IssueViewPatch
 // CreateIssueJSONRequestBody defines body for CreateIssue for application/json ContentType.
 type CreateIssueJSONRequestBody = IssueInput
 
+// ImportIssueJSONRequestBody defines body for ImportIssue for application/json ContentType.
+type ImportIssueJSONRequestBody = IssueImport
+
 // PreviewIssueDescriptionJSONRequestBody defines body for PreviewIssueDescription for application/json ContentType.
 type PreviewIssueDescriptionJSONRequestBody = IssueDescriptionDraft
 
@@ -11339,6 +11393,9 @@ type ServerInterface interface {
 	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(w http.ResponseWriter, r *http.Request, org Org, params ListIssueGroupsParams)
+	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, and repo.read on the repository it is about. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
+	// (POST /orgs/{org}/issues/import)
+	ImportIssue(w http.ResponseWriter, r *http.Request, org Org)
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
 	// (POST /orgs/{org}/issues/preview)
 	PreviewIssueDescription(w http.ResponseWriter, r *http.Request, org Org)
@@ -16462,6 +16519,32 @@ func (siw *ServerInterfaceWrapper) ListIssueGroups(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIssueGroups(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportIssue operation middleware
+func (siw *ServerInterfaceWrapper) ImportIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportIssue(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31520,6 +31603,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues", wrapper.ListIssues)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues", wrapper.CreateIssue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/groups", wrapper.ListIssueGroups)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/import", wrapper.ImportIssue)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/preview", wrapper.PreviewIssueDescription)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issues/{number}", wrapper.DeleteIssue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}", wrapper.GetIssue)
@@ -41503,6 +41587,128 @@ type ListIssueGroupsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListIssueGroupsdefaultApplicationProblemPlusJSONResponse) VisitListIssueGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportIssueRequestObject struct {
+	Org  Org `json:"org"`
+	Body *ImportIssueJSONRequestBody
+}
+
+type ImportIssueResponseObject interface {
+	VisitImportIssueResponse(w http.ResponseWriter) error
+}
+
+type ImportIssue201ResponseHeaders struct {
+	ETag     string
+	Location string
+}
+
+type ImportIssue201JSONResponse struct {
+	Body    Issue
+	Headers ImportIssue201ResponseHeaders
+}
+
+func (response ImportIssue201JSONResponse) VisitImportIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportIssue400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ImportIssue400ApplicationProblemPlusJSONResponse) VisitImportIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportIssue401ApplicationProblemPlusJSONResponse Problem
+
+func (response ImportIssue401ApplicationProblemPlusJSONResponse) VisitImportIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportIssue403ApplicationProblemPlusJSONResponse Problem
+
+func (response ImportIssue403ApplicationProblemPlusJSONResponse) VisitImportIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportIssue404ApplicationProblemPlusJSONResponse Problem
+
+func (response ImportIssue404ApplicationProblemPlusJSONResponse) VisitImportIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportIssue409ApplicationProblemPlusJSONResponse Problem
+
+func (response ImportIssue409ApplicationProblemPlusJSONResponse) VisitImportIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ImportIssuedefaultApplicationProblemPlusJSONResponse) VisitImportIssueResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -67955,6 +68161,9 @@ type StrictServerInterface interface {
 	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(ctx context.Context, request ListIssueGroupsRequestObject) (ListIssueGroupsResponseObject, error)
+	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, and repo.read on the repository it is about. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
+	// (POST /orgs/{org}/issues/import)
+	ImportIssue(ctx context.Context, request ImportIssueRequestObject) (ImportIssueResponseObject, error)
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
 	// (POST /orgs/{org}/issues/preview)
 	PreviewIssueDescription(ctx context.Context, request PreviewIssueDescriptionRequestObject) (PreviewIssueDescriptionResponseObject, error)
@@ -71501,6 +71710,39 @@ func (sh *strictHandler) ListIssueGroups(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListIssueGroupsResponseObject); ok {
 		if err := validResponse.VisitListIssueGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportIssue operation middleware
+func (sh *strictHandler) ImportIssue(w http.ResponseWriter, r *http.Request, org Org) {
+	var request ImportIssueRequestObject
+
+	request.Org = org
+
+	var body ImportIssueJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ImportIssue(ctx, request.(ImportIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportIssueResponseObject); ok {
+		if err := validResponse.VisitImportIssueResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

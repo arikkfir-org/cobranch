@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
@@ -28,6 +29,7 @@ type Issues interface {
 	Pin(ctx context.Context, v issues.Viewer, orgID uuid.UUID, key string) (issues.View, error)
 	Unpin(ctx context.Context, v issues.Viewer, orgID uuid.UUID, key string) error
 	Create(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.Input) (issues.Issue, error)
+	Import(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.ImportedIssue) (issues.Issue, error)
 	Preview(ctx context.Context, v issues.Viewer, orgID uuid.UUID, orgSlug, description string) (issues.Preview, error)
 	Get(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (issues.Issue, error)
 	Update(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, p issues.Patch) (issues.Issue, error)
@@ -218,6 +220,8 @@ func issueFail(ctx context.Context, err error, what string) error {
 		return refuse(ctx, notFound, "branch.not_found", "there is no such branch, or you may not see it")
 	case errors.Is(err, issues.ErrChanged):
 		return refuse(ctx, conflict, "precondition.failed", "the issue changed since you read it: read it again")
+	case errors.Is(err, issues.ErrNumberTaken):
+		return refuse(ctx, conflict, "issue.number_taken", "another issue of the organization has this number")
 	case errors.Is(err, issues.ErrLabelNotFound):
 		return refuse(ctx, notFound, "label.not_found", "there is no such label, or you may not see it")
 	case errors.Is(err, issues.ErrLabelChanged):
@@ -276,6 +280,44 @@ func issueInput(ctx context.Context, input IssueInput) (issues.Input, error) {
 	var err error
 	in.LabelIDs, err = ids(ctx, "labelIDs", input.LabelIDs)
 	return in, err
+}
+
+// importedIssue is input as the domain takes it.
+func importedIssue(ctx context.Context, input IssueImport) (issues.ImportedIssue, error) {
+	created, err := issueInput(ctx, *input.Issue)
+	if err != nil {
+		return issues.ImportedIssue{}, err
+	}
+	in := issues.ImportedIssue{Input: created, Number: input.Number, CreatedAt: input.CreatedAt, ClosedAt: input.ClosedAt}
+	if input.UpdatedAt != nil {
+		in.UpdatedAt = *input.UpdatedAt
+	}
+	if in.CreatorID, err = uuid.Parse(input.CreatorID); err != nil {
+		return in, refuse(ctx, badUserInput, "creatorID.invalid", "not an ID")
+	}
+	for _, c := range input.Comments {
+		var comment issues.ImportedComment
+		if comment.ImportedMessage, err = importedMessage(ctx, c.AuthorID, c.CreatedAt, c.Body); err != nil {
+			return in, err
+		}
+		for _, r := range c.Replies {
+			reply, err := importedMessage(ctx, r.AuthorID, r.CreatedAt, r.Body)
+			if err != nil {
+				return in, err
+			}
+			comment.Replies = append(comment.Replies, reply)
+		}
+		in.Comments = append(in.Comments, comment)
+	}
+	return in, nil
+}
+
+func importedMessage(ctx context.Context, authorID string, at time.Time, body string) (issues.ImportedMessage, error) {
+	id, err := uuid.Parse(authorID)
+	if err != nil {
+		return issues.ImportedMessage{}, refuse(ctx, badUserInput, "authorID.invalid", "not an ID")
+	}
+	return issues.ImportedMessage{AuthorID: id, CreatedAt: at, Body: body}, nil
 }
 
 // issuePatch is input as the domain takes it: null clears an assignee or a repository.

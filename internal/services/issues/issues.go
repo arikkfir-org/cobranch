@@ -250,7 +250,7 @@ type Change struct {
 	ToID   uuid.UUID
 }
 
-// Event is something that happened to an issue, by whom and when: issue.created, issue.changed with its changes,
+// Event is something that happened to an issue, by whom and when: issue.created, issue.imported, issue.changed with its changes,
 // issue.branch_linked and issue.branch_unlinked with the branch, issue.relation_added and issue.relation_removed with
 // the relation, or issue.task_started, by an agent, with its task.
 type Event struct {

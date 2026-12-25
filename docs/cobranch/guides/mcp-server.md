@@ -123,6 +123,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_issue_views`, `get_issue_view`, `create_issue_view`, `update_issue_view`, `delete_issue_view` | An organization's saved views of its issues, personal and shared |
 | `pin_issue_view`, `unpin_issue_view` | Pins a view to the sidebar; unpins it |
 | `create_issue`, `update_issue`, `delete_issue` | Files an issue; changes, moves or closes it; deletes one filed by mistake |
+| `import_issue` | Brings in an issue from elsewhere, with its number, creator, dates and comments; it takes `issues.import`, which Owner gives |
 | `preview_issue_description` | Shows a draft of an issue's description as the issue will show it, and saves nothing |
 | `list_issue_branches`, `list_issue_activity` | The branches linked to an issue, each with its verb, fixes or part-of; what happened to it |
 | `list_branch_issues`, `link_branch_issue`, `unlink_branch_issue` | The issues a branch fixes or is part of; links it to one by hand, or sets the link's verb; unlinks it from one |

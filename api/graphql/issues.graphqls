@@ -556,7 +556,7 @@ type IssueRepository {
 "Something that happened to an issue."
 type IssueEvent {
   id: ID!
-  "issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started."
+  "issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started."
   kind: String!
   "Who did it; null once they are gone."
   actor: IssuePrincipal
@@ -656,6 +656,42 @@ input IssueInput {
   labelIDs: [ID!]
 }
 
+"An issue brought in from elsewhere. Its times are from 1970 until now, and none is before the time the issue was created, but for a comment's."
+input IssueImport {
+  "Its number, which no other issue of the organization has."
+  number: Int!
+  issue: IssueInput!
+  "Who created it, one of the organization's members or agents."
+  creatorID: ID!
+  createdAt: Time!
+  "When it last changed; left out, when it closed, or when it was created if it is open."
+  updatedAt: Time
+  "When it closed, which a closed status needs and an open one refuses."
+  closedAt: Time
+  "The comments on it, at most 1000 with the replies to them."
+  comments: [ImportedComment!]
+}
+
+"A comment on an imported issue, which starts a thread of the issue's chat."
+input ImportedComment {
+  "Who wrote it, one of the organization's members or agents."
+  authorID: ID!
+  createdAt: Time!
+  "Markdown, at most 20000 characters."
+  body: String!
+  "The replies to it, none from before it."
+  replies: [ImportedReply!]
+}
+
+"A reply to a comment on an imported issue."
+input ImportedReply {
+  "Who wrote it, one of the organization's members or agents."
+  authorID: ID!
+  createdAt: Time!
+  "Markdown, at most 20000 characters."
+  body: String!
+}
+
 "What changes an issue: a field left out keeps its value, and null clears an assignee or a repository."
 input IssuePatch {
   "1 to 200 characters on one line, of Markdown."
@@ -682,6 +718,8 @@ extend input OrganizationSettings {
 extend type Mutation {
   "Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about."
   createIssue(organizationID: ID!, input: IssueInput!): Issue!
+  "Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, and repo.read on the repository it is about. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. An agent it is assigned to gets no task. A number another issue has is refused (CONFLICT, issue.number_taken)."
+  importIssue(organizationID: ID!, input: IssueImport!): Issue!
   "Changes the fields input names of one of the organization's issues and answers it as it now is; takes issues.write, and repo.read on a repository it makes it about. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
   "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG."

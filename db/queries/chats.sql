@@ -133,19 +133,20 @@ FROM agent_tasks t LEFT JOIN agents ag ON ag.principal_id = t.agent_id LEFT JOIN
 WHERE t.id = ANY (@ids::uuid[]);
 
 -- InsertChatThread starts a thread of a branch's chat, in its repository, of an issue's or of a conversation, perhaps a
--- comment of a review: none when one of its ID is there already.
+-- comment of a review, now or at created_at: none when one of its ID is there already.
 -- name: InsertChatThread :one
-INSERT INTO chat_threads (id, org_id, repo_id, branch_id, issue_id, conversation_id, sha, path, start_line, end_line, created_by, review_id)
+INSERT INTO chat_threads (id, org_id, repo_id, branch_id, issue_id, conversation_id, sha, path, start_line, end_line, created_by, review_id, created_at)
 VALUES (@id, @org_id, sqlc.narg(repo_id), sqlc.narg(branch_id), sqlc.narg(issue_id), sqlc.narg(conversation_id), sqlc.narg(sha), sqlc.narg(path),
-        sqlc.narg(start_line), sqlc.narg(end_line), @created_by, sqlc.narg(review_id))
+        sqlc.narg(start_line), sqlc.narg(end_line), @created_by, sqlc.narg(review_id), coalesce(sqlc.narg(created_at)::timestamptz, now()))
 ON CONFLICT (id) DO NOTHING
 RETURNING *;
 
 -- InsertChatMessage posts a message, perhaps from an agent's task, perhaps asking an agent for a task, perhaps naming
--- an artifact, perhaps a reply a review sends: none when one of its ID is there already.
+-- an artifact, perhaps a reply a review sends, now or at created_at: none when one of its ID is there already.
 -- name: InsertChatMessage :one
-INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id, review_id)
-VALUES (@id, @thread_id, @org_id, @author_id, @body, sqlc.narg(task_id), sqlc.narg(asked_task_id), sqlc.narg(artifact_id), sqlc.narg(review_id))
+INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id, review_id, created_at)
+VALUES (@id, @thread_id, @org_id, @author_id, @body, sqlc.narg(task_id), sqlc.narg(asked_task_id), sqlc.narg(artifact_id), sqlc.narg(review_id),
+        coalesce(sqlc.narg(created_at)::timestamptz, now()))
 ON CONFLICT (id) DO NOTHING
 RETURNING *;
 

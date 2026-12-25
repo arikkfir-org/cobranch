@@ -85,6 +85,28 @@ func TestIssues(t *testing.T) {
 	})
 }
 
+func TestImportIssue(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "an owner imports one", viewer: olivia, document: func(f *orgFixture) string {
+			return onAcme(`mutation { importIssue(organizationID: "$org", input: {number: 42, creatorID: "` + f.max.User.ID.String() + `", createdAt: "2026-01-02T03:04:05Z", ` +
+				`closedAt: "2026-01-04T03:04:05Z", issue: {title: "Show pushes", status: DELIVERED}, comments: [{authorID: "` + f.max.User.ID.String() +
+				`", createdAt: "2026-01-03T03:04:05Z", body: "Hello", replies: [{authorID: "` + f.olivia.User.ID.String() + `", createdAt: "2026-01-03T04:04:05Z", body: "Hi"}]}]}) ` +
+				`{ identifier createdBy { displayName } createdAt updatedAt closedAt activity { kind actor { displayName } } } }`)(f)
+		}, want: []string{`"identifier":"ACME-42","createdBy":{"displayName":"Max"},"createdAt":"2026-01-02T03:04:05Z","updatedAt":"2026-01-04T03:04:05Z","closedAt":"2026-01-04T03:04:05Z",` +
+			`"activity":[{"kind":"issue.imported","actor":{"displayName":"Olivia"}}]`}},
+		{name: "one under a number another has", viewer: withIssues(olivia), document: func(f *orgFixture) string {
+			return onAcme(`mutation { importIssue(organizationID: "$org", input: {number: 1, creatorID: "` + f.max.User.ID.String() +
+				`", createdAt: "2026-01-02T03:04:05Z", issue: {title: "x"}}) { identifier } }`)(f)
+		}, wantCode: conflict, wantReason: "issue.number_taken"},
+		{name: "one by no ID", viewer: olivia, document: onAcme(`mutation { importIssue(organizationID: "$org", input: {number: 1, creatorID: "max", ` +
+			`createdAt: "2026-01-02T03:04:05Z", issue: {title: "x"}}) { identifier } }`), wantCode: badUserInput, wantReason: "creatorID.invalid"},
+		{name: "a member may not import", viewer: maxim, document: func(f *orgFixture) string {
+			return onAcme(`mutation { importIssue(organizationID: "$org", input: {number: 1, creatorID: "` + f.max.User.ID.String() +
+				`", createdAt: "2026-01-02T03:04:05Z", issue: {title: "x"}}) { identifier } }`)(f)
+		}, wantCode: forbidden},
+	})
+}
+
 // withBranchMove is viewer's fixture with a move of ACME-1 by its branches: a review of website's acme-1-login.
 func withBranchMove(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
