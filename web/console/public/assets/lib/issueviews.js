@@ -366,14 +366,17 @@ export function movedIssue(issue, groupBy, from, to) {
 }
 
 // movedCounts is the API's counts of a list's groups once an issue left the group at from for the one at to, each the
-// groups of one level after another: a group left without issues goes, and one that gets its first joins.
+// groups of one level after another: a group left without issues goes, and one that gets its first joins. On a list
+// grouped by labels an issue is in a group for each of its labels, so it may leave one alone, or join one alone: to or
+// from is null then.
 export function movedCounts(answer, from, to) {
   const counted = (groups, [at, ...inner], change) => {
     const old = groups.find((g) => g.value === at.value) || { ...at, count: 0, groups: [] };
     const next = { ...old, count: old.count + change, ...(inner.length ? { groups: counted(old.groups, inner, change) } : {}) };
     return [...groups.map((g) => (g.value === at.value ? next : g)), ...(groups.includes(old) ? [] : [next])].filter((g) => g.count > 0);
   };
-  return { ...answer, groups: counted(counted(answer.groups, from, -1), to, 1) };
+  const left = from ? counted(answer.groups, from, -1) : answer.groups;
+  return { ...answer, groups: to ? counted(left, to, 1) : left };
 }
 
 // selectedAfter is the rows selected after a click on row key, of the rows keys in their order, with selected those

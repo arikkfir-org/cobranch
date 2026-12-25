@@ -191,7 +191,7 @@ function menus() {
 // issueCard is an Issue card specimen, with a property of each kind.
 const issueCard = (key, subject, state = "") => h("article", { class: "issue-card" + state }, h("div", { class: "issue-card-head" }, h("code", {}, key),
   h("span", { class: "tag tone-danger" }, icon("octagon-alert"), h("span", {}, "Blocked")), h("span", { class: "avatar" }, icon("user"))), h("a", { class: "issue-card-title", href: "#" }, subject),
-h("div", { class: "issue-card-properties" }, h("span", {}, icon("signal-high"), "High"), h("span", {}, "Estimate M"), h("span", {}, icon("folder-git-2"), h("code", {}, "cobranch"))),
+h("div", { class: "issue-card-properties" }, h("span", {}, icon("signal-high"), "High"), h("span", { title: "Estimate" }, icon("ruler"), "M"), h("span", {}, icon("folder-git-2"), h("code", {}, "cobranch"))),
 h("div", { class: "issue-card-labels" }, h("span", { class: "tag tone-warning" }, "security"), h("span", { class: "tag tone-info" }, "api")),
 h("div", { class: "issue-card-branch" }, icon("git-branch"), h("a", { href: "#" }, "feature/push-worker"), h("span", {}, "Reviewed")));
 // groupRow is a Table/Group row specimen: a group of a tree table at level 1 or 2, open or closed.

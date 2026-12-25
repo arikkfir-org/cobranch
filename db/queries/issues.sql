@@ -11,8 +11,8 @@ VALUES (@id, @org_id, @number, @title, @description, @status, @priority, sqlc.na
         @created_at, @created_at, sqlc.narg(closed_at));
 
 -- IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
--- is assigned to, who created it and the repository it is about, and its labels by name and the live branch linked to
--- it last. It lists the repositories of the open issues that block it, one for each, the nil UUID for an issue about
+-- is assigned to, who created it and the repository it is about, and its labels by name and the branches linked to it,
+-- each with its stage, the live ones first and the one linked last before the others. It lists the repositories of the open issues that block it, one for each, the nil UUID for an issue about
 -- none.
 -- name: IssueByNumber :one
 SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,

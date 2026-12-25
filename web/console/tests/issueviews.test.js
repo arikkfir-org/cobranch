@@ -265,8 +265,10 @@ test("movedCounts", () => {
       want: [{ value: "todo", count: 1, groups: [{ value: "r2", count: 1 }] }, { value: "merged", count: 2, groups: [{ value: "r1", count: 2 }] }] },
     { name: "across lanes, in its column", groups: nested, from: ["merged", "r1"], to: ["merged", "r2"],
       want: [nested[0], { value: "merged", count: 1, groups: [{ value: "r2", count: 1, groups: [] }] }] },
+    { name: "to a label the issue has already, which counts it", groups: [{ value: "api", count: 1 }, { value: "ui", count: 1 }], from: ["api"], to: null, want: [{ value: "ui", count: 1 }] },
+    { name: "back from there", groups: [{ value: "ui", count: 1 }], from: null, to: ["api"], want: [{ value: "api", count: 1, groups: [] }, { value: "ui", count: 1 }] },
   ];
-  const at = (values) => values.map((value) => ({ value }));
+  const at = (values) => values && values.map((value) => ({ value }));
   const byValue = (groups) => [...groups].sort((a, b) => a.value.localeCompare(b.value)).map((g) => ({ ...g, ...(g.groups ? { groups: byValue(g.groups) } : {}) }));
   for (const { name, groups, from, to, want } of tt) assert.deepEqual(byValue(movedCounts({ count: 3, groups }, at(from), at(to)).groups), byValue(want), name);
 });

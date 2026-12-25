@@ -86,7 +86,7 @@ test("subItemsOf", async (t) => {
 });
 
 // views are the organization's views as the API lists them: the built-in ones, a pinned view and one that isn't, and a
-// pinned board, which the Console doesn't show yet.
+// pinned board.
 const views = [{ id: "all", name: "All issues", builtIn: true, definition: { layout: "table" } }, { id: "board", name: "Board", builtIn: true, definition: { layout: "board" } },
   { id: "mine", name: "My issues", builtIn: true, definition: { layout: "table" } }, { id: "v2", name: "Triage", pinned: true, definition: { layout: "table" } },
   { id: "v1", name: "Bugs", pinned: true, definition: { layout: "table" } }, { id: "v3", name: "Old", pinned: false, definition: { layout: "table" } },

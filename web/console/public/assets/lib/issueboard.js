@@ -69,7 +69,7 @@ async function sync(t, first = false) {
     const inLane = lane && column.groups?.find((g) => g.value === lane.value);
     const leaf = leafOf(t, wanted, [column.value, ...(lane ? [lane.value] : [])], lane ? inLane?.count || 0 : column.count);
     leaf.place = [column, ...(lane ? [lane] : [])];
-    leaf.box.ariaLabel = leaf.place.map((g, n) => groupWord(t.shown.groupBy[n], g)).join(", ");
+    leaf.box.setAttribute("aria-label", leaf.place.map((g, n) => groupWord(t.shown.groupBy[n], g)).join(", "));
     return leaf.box;
   });
   const rows = lanes ? lanes.map((lane) => [h("div", { class: "issues-board-lane" }, groupHeader(lanesProperty, lane)), row(lane)]) : [row(null)];
@@ -90,7 +90,7 @@ function issueCard(t, i, saving = false) {
   const shows = (p) => t.shown.properties.includes(p) && !(t.repository && p === "repository");
   const head = [shows("identifier") ? h("code", {}, i.identifier) : null, shows("blocked") && i.blocked ? blockedMark() : null,
     saving ? icon("loader-circle", "Saving") : null, shows("assignee") && i.assignee ? principalAvatar(i.assignee) : null].filter(Boolean);
-  const properties = t.shown.properties.filter(shows).map((p) => cardProperty(i, p)).filter(Boolean);
+  const properties = t.shown.properties.filter(shows).map((p) => cardProperty(t, i, p)).filter(Boolean);
   const branches = shows("branches") ? i.branches : [];
   return h("article", { class: "issue-card", "data-number": String(i.number), tabindex: "-1", draggable: t.can("issues.write") && !saving ? "true" : null,
     "aria-busy": saving ? "true" : null },
@@ -104,14 +104,14 @@ function issueCard(t, i, saving = false) {
 
 // cardProperty is a property of an issue on its card, after its icon or its name; null for one the issue doesn't have,
 // and for those a card shows elsewhere.
-function cardProperty(i, p) {
+function cardProperty(t, i, p) {
   const timed = (glyph, word, at) => (at ? h("span", { title: whenExactly(at) }, icon(glyph), word + since(at)) : null);
   switch (p) {
     case "status": return h("span", {}, propertyIcon(p, i.status), issueStatuses[i.status].word);
     case "priority": return i.priority === "none" ? null : h("span", {}, propertyIcon(p, i.priority), issuePriorities[i.priority].word);
-    case "estimate": return i.estimate === "none" ? null : h("span", {}, propertyWords.estimate + " " + issueEstimates[i.estimate].word);
+    case "estimate": return i.estimate === "none" ? null : h("span", { title: propertyWords.estimate }, propertyIcon(p), issueEstimates[i.estimate].word);
     case "creator": return i.createdBy ? h("span", {}, icon("user"), "By " + i.createdBy.displayName) : null;
-    case "repository": return i.repository ? h("span", {}, icon("folder-git-2"), h("code", {}, i.repository.slug)) : null;
+    case "repository": return i.repository ? h("span", {}, propertyIcon(p, t.choices.repositories.find((r) => r.id === i.repository.id)), h("code", {}, i.repository.slug)) : null;
     case "created": return timed("clock", "Created ", i.createdAt);
     case "updated": return timed("clock", "", i.updatedAt);
     case "closed": return timed("circle-check", "Closed ", i.closedAt);
@@ -196,30 +196,33 @@ function markDuplicate(t, issue, { status, ...patch }) {
 
 // moveCard shows a card in the cell to at once, first in it, and saves what the move changes. The board then puts it in
 // its order. When the API refuses the change, such as of an issue someone changed since the board read it, the card goes
-// back, and shows what changed once the board reads it.
+// back, and shows what changed once the board reads it. On a board of labels, the cell it goes to holds it already when
+// the issue has that label too: the card there stays in its place, and shows the change.
 async function moveCard(t, issue, from, to, { issue: moved, patch }) {
   const { number } = issue;
   const index = [...from.items.keys()].indexOf(number);
   const item = from.items.get(number);
-  // On a board of labels, the cell it goes to may hold it already.
-  const joins = !to.items.has(number);
+  const held = to.items.get(number);
   const shown = { issue: moved, el: issueCard(t, moved, true) };
   const counted = (a, b) => {
-    t.answer = movedCounts(t.answer, a.place, b.place);
+    t.answer = movedCounts(t.answer, a?.place, b?.place);
     sync(t);
   };
   t.busyCount++;
   item.el.remove();
   from.items.delete(number);
-  if (joins) {
+  if (held) {
+    to.items.set(number, shown);
+    held.el.replaceWith(shown.el);
+  } else {
     to.items = new Map([[number, shown], ...to.items]);
     to.box.prepend(shown.el);
   }
-  counted(from, to);
+  counted(from, held ? null : to);
   const still = () => !to.stop.signal.aborted && to.items.get(number) === shown;
   try {
     const saved = await changeIssue(t, issue, patch);
-    if (!joins || !still()) return;
+    if (!still()) return;
     const el = issueCard(t, saved);
     if (shown.el === document.activeElement) setTimeout(() => el.focus({ preventScroll: true }));
     shown.el.replaceWith(el);
@@ -228,13 +231,18 @@ async function moveCard(t, issue, from, to, { issue: moved, patch }) {
   } catch (err) {
     t.fail(err);
     if (from.stop.signal.aborted) return;
-    if (joins && still()) {
-      shown.el.remove();
-      to.items.delete(number);
+    if (still()) {
+      if (held) {
+        shown.el.replaceWith(held.el);
+        to.items.set(number, held);
+      } else {
+        shown.el.remove();
+        to.items.delete(number);
+      }
     }
     if (!from.items.has(number)) from.items = new Map([...from.items].toSpliced(index, 0, [number, item]));
     putChildren(from.box, [...from.items.values()].map(({ el }) => el));
-    counted(to, from);
+    counted(held ? null : to, from);
   } finally {
     t.busyCount--;
   }

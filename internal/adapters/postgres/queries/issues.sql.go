@@ -140,8 +140,8 @@ type IssueByNumberRow struct {
 }
 
 // IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
-// is assigned to, who created it and the repository it is about, and its labels by name and the live branch linked to
-// it last. It lists the repositories of the open issues that block it, one for each, the nil UUID for an issue about
+// is assigned to, who created it and the repository it is about, and its labels by name and the branches linked to it,
+// each with its stage, the live ones first and the one linked last before the others. It lists the repositories of the open issues that block it, one for each, the nil UUID for an issue about
 // none.
 func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int32) (IssueByNumberRow, error) {
 	row := q.db.QueryRow(ctx, issueByNumber, orgID, number)
