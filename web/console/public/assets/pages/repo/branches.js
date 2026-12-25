@@ -323,8 +323,9 @@ const met = (c) => c.met ? ["circle-check", "success"] : ["circle-x", "danger"];
 // queueParts reads what b's merge card needs to know about the merge queue. required is the base's requirements. While
 // the queue tests b, it reads the candidate, and the page follows the queue so that the annotations stay current. It
 // also reads the newest run of each job at the candidate's commit, and the page follows them too, so that how long each
-// waited and ran stays current. It reads the candidate's environments by target. The annotation rows link to them. After the queue ejected b, it reads the run of the annotation that failed. It answers
-// null when none of this applies. A read that fails is left out.
+// waited and ran stays current. It reads the candidate's environments by target. The annotation rows link to them.
+// After the queue ejected b, it reads the run of the annotation that failed. It answers null when none of this applies.
+// A read that fails is left out.
 async function queueParts({ path, follow }, b) {
   const runsAt = (sha) => api("GET", path + "/runs?" + new URLSearchParams({ sha, limit: "100" })).then((p) => p.runs, () => []);
   if (queueStanding(b) === "tested") {
@@ -336,7 +337,8 @@ async function queueParts({ path, follow }, b) {
     const runsPath = path + "/runs?" + new URLSearchParams({ sha: candidate.commit, limit: "100" });
     const [runs, environments] = await Promise.all([readTagged(runsPath).then((answer) => {
       if (!answer) return [];
-      follow(runsPath, answer.tag);
+      // Under a key of its own: the Jobs tab follows the branch's runs, another query of the same list.
+      follow(runsPath, answer.tag, null, runsPath);
       return answer.data.runs;
     }, () => []), api("GET", path + "/environments?" + new URLSearchParams({ branch: candidate.branch })).then((d) => d.environments, () => [])]);
     return { candidate, runs: newestRuns(runs), environments: new Map(environments.map((e) => [e.target.id, e])) };

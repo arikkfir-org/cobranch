@@ -33,7 +33,8 @@ const repoSubject = (org, repo, orgCan) => privateSubject("repo:" + org.slug + "
 // answers how many its tab holds, which the tab shows once it arrives. A page follows the lists it read with
 // ctx.follow(path, tag), and draws itself again, with the tabs' counts, once one changes or is gone (lib/live.js); one
 // that shows only some of a list follows it with ctx.follow(path, tag, same), and is drawn again only once same(data)
-// answers false for the list as it is then. Any
+// answers false for the list as it is then. A page that follows two queries of one list names a key for one of them,
+// ctx.follow(path, tag, same, key), so that the other doesn't take its place. Any
 // other route opens the repository's branches, its first tab, but a number alone opens the page of the branch that has it.
 export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, sub, rest) {
   let repo;
@@ -101,7 +102,8 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   // one whose repository is gone meanwhile shows the route anew, which says so, as one that follows the repository itself
   // always does, since its heading shows it too. A list the page follows once drawn (its
   // filter typed, which reads its first page anew) takes the place of the one it followed at that path, whatever its
-  // query, and the page follows them anew; one a page drawn since follows is no longer its own, and is dropped.
+  // query, or under that key, and the page follows them anew; one a page drawn since follows is no longer its own, and
+  // is dropped.
   let drawing = 0;
   const draw = async (again) => {
     const generation = ++drawing;
@@ -109,8 +111,8 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
     let drawn = false;
     const followAll = () => followLists([...lists.values()], still,
       () => drawAgain(() => lists.has(path) ? render() : draw(true).catch((err) => { if (err.status !== 404) throw err; render(); }), still), { gone: true });
-    const follow = (path, tag, same) => {
-      const at = path.split("?")[0];
+    const follow = (path, tag, same, key) => {
+      const at = key || path.split("?")[0];
       if (!tag || generation !== drawing || (lists.get(at)?.[0] === path && lists.get(at)[1] === tag)) return;
       // A change the page asks past still counts the tabs again, in place: a branch pushed while its files show.
       lists.set(at, [path, tag, same && ((data) => same(data) && (counted.again(), true))]);
