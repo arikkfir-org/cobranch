@@ -35,7 +35,8 @@ func viewFilter(f issues.Filter) *IssueViewFilter {
 func issueViewOf(view issues.View) *IssueView {
 	d := view.Definition
 	definition := &IssueViewDefinition{Layout: IssueViewLayout(strings.ToUpper(string(d.Layout))), Filter: viewFilter(d.Filter),
-		GroupBy: groupByNames(d.GroupBy), Sort: []*IssueViewSortKey{}, Properties: []IssueViewProperty{}}
+		GroupBy: groupByNames(d.GroupBy), Sort: []*IssueViewSortKey{}, Properties: []IssueViewProperty{},
+		GroupLayout: IssueViewGroupLayout(strings.ToUpper(string(d.GroupLayout))), EmptyGroupsShown: d.EmptyGroupsShown}
 	for _, k := range d.Sort {
 		definition.Sort = append(definition.Sort, &IssueViewSortKey{Property: IssueSortProperty(strings.ToUpper(string(k.Property))), Descending: k.Descending})
 	}
@@ -79,6 +80,11 @@ func viewPatchOf(d *IssueViewDefinitionInput, p *issues.ViewPatch) {
 		}
 		p.Properties = &properties
 	}
+	if d.GroupLayout != nil {
+		groupLayout := issues.GroupLayout(strings.ToLower(string(*d.GroupLayout)))
+		p.GroupLayout = &groupLayout
+	}
+	p.EmptyGroupsShown = d.EmptyGroupsShown
 }
 
 // viewVersion is the version expectedVersion names, 0 for any.

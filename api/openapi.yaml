@@ -14901,6 +14901,17 @@ components:
           items:
             type: string
             enum: [identifier, status, priority, estimate, assignee, creator, labels, repository, branches, blocked, created, updated, closed]
+        groupLayout:
+          type: string
+          enum: [grids, tree]
+          default: grids
+          description: >-
+            How a table draws its groups: each as a grid of its own under its header, or all as rows of one tree that
+            open and close, the second grouping nested under the first. A board ignores it.
+        emptyGroupsShown:
+          type: boolean
+          default: false
+          description: Whether a table shows the groups of its first grouping that hold no issue. A board ignores it.
     IssueView:
       type: object
       description: A way to look at the organization's issues, one of the built-in views or one that someone saved.

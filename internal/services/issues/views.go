@@ -21,6 +21,16 @@ const (
 	LayoutBoard Layout = "board"
 )
 
+// GroupLayout is how a table draws its groups: each as a grid of its own under its header, or all as rows of one
+// tree that open and close.
+type GroupLayout string
+
+// The group layouts.
+const (
+	GroupLayoutGrids GroupLayout = "grids"
+	GroupLayoutTree  GroupLayout = "tree"
+)
+
 // ShownProperties lists what a view may show of each issue, beside its subject line: a table's columns, a board's
 // cards.
 var ShownProperties = []Property{PropertyIdentifier, PropertyStatus, PropertyPriority, PropertyEstimate, PropertyAssignee, PropertyCreator,
@@ -34,6 +44,10 @@ type Definition struct {
 	GroupBy    []Property
 	Sort       []SortKey
 	Properties []Property
+	// GroupLayout is how a table draws its groups. A board has columns instead, and ignores it.
+	GroupLayout GroupLayout
+	// EmptyGroupsShown is whether a table shows the groups of its first grouping that hold no issue.
+	EmptyGroupsShown bool
 }
 
 // View is a way to look at an organization's issues: one of the built-in views, or one that someone saved.
@@ -75,12 +89,15 @@ type ViewInput struct {
 type ViewPatch struct {
 	Name   *string
 	Shared *bool
-	// Layout, Filter, GroupBy, Sort and Properties each replace that part of the view's definition.
-	Layout     *Layout
-	Filter     *Filter
-	GroupBy    *[]Property
-	Sort       *[]SortKey
-	Properties *[]Property
+	// Layout, Filter, GroupBy, Sort, Properties, GroupLayout and EmptyGroupsShown each replace that part of the view's
+	// definition.
+	Layout           *Layout
+	Filter           *Filter
+	GroupBy          *[]Property
+	Sort             *[]SortKey
+	Properties       *[]Property
+	GroupLayout      *GroupLayout
+	EmptyGroupsShown *bool
 }
 
 // Patched is d with the parts p names replaced.
@@ -99,6 +116,12 @@ func (p ViewPatch) Patched(d Definition) Definition {
 	}
 	if p.Properties != nil {
 		d.Properties = *p.Properties
+	}
+	if p.GroupLayout != nil {
+		d.GroupLayout = *p.GroupLayout
+	}
+	if p.EmptyGroupsShown != nil {
+		d.EmptyGroupsShown = *p.EmptyGroupsShown
 	}
 	return d
 }
@@ -130,12 +153,12 @@ var defaultProperties = []Property{PropertyIdentifier, PropertyStatus, PropertyP
 // builtInViews are the views every organization has. A visitor reads them too, and they can't be changed or pinned.
 var builtInViews = []View{
 	{BuiltIn: "all", Name: "All issues", Shared: true, Definition: Definition{Layout: LayoutTable, GroupBy: []Property{PropertyStatus},
-		Properties: defaultProperties}},
+		Properties: defaultProperties, GroupLayout: GroupLayoutGrids}},
 	{BuiltIn: "board", Name: "Board", Shared: true, Definition: Definition{Layout: LayoutBoard, GroupBy: []Property{PropertyStatus},
-		Properties: []Property{PropertyIdentifier, PropertyPriority, PropertyAssignee, PropertyEstimate, PropertyLabels}}},
+		Properties: []Property{PropertyIdentifier, PropertyPriority, PropertyAssignee, PropertyEstimate, PropertyLabels}, GroupLayout: GroupLayoutGrids}},
 	{BuiltIn: "mine", Name: "My issues", Shared: true, Definition: Definition{Layout: LayoutTable, GroupBy: []Property{PropertyStatus},
 		Filter:     Filter{Match: MatchAll, Conditions: []Condition{{Property: PropertyAssignee, Operator: OperatorIs, Values: []string{ValueMe}}}},
-		Properties: defaultProperties}},
+		Properties: defaultProperties, GroupLayout: GroupLayoutGrids}},
 }
 
 // BuiltInViews lists the views every organization has.
@@ -153,8 +176,8 @@ func builtInView(name string) (View, bool) {
 }
 
 // ValidateDefinition refuses a definition that can't be drawn, and answers it with its defaults: a table for no
-// layout, the default properties for none, and a board's columns by status for no grouping. A board's columns don't
-// come from the creator.
+// layout, the default properties for none, separate grids for no group layout, and a board's columns by status for no
+// grouping. A board's columns don't come from the creator.
 func ValidateDefinition(d Definition) (Definition, error) {
 	switch d.Layout {
 	case "":
@@ -162,6 +185,13 @@ func ValidateDefinition(d Definition) (Definition, error) {
 	case LayoutTable, LayoutBoard:
 	default:
 		return Definition{}, &orgs.ValidationError{Field: "layout", Code: "layout.invalid", Message: "table or board"}
+	}
+	switch d.GroupLayout {
+	case "":
+		d.GroupLayout = GroupLayoutGrids
+	case GroupLayoutGrids, GroupLayoutTree:
+	default:
+		return Definition{}, &orgs.ValidationError{Field: "groupLayout", Code: "group_layout.invalid", Message: "grids or tree"}
 	}
 	if err := errors.Join(ValidateFilter(d.Filter), ValidateGrouping(d.GroupBy), ValidateSort(d.Sort)); err != nil {
 		return Definition{}, err

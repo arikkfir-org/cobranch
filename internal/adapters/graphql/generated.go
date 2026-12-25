@@ -966,11 +966,13 @@ type ComplexityRoot struct {
 	}
 
 	IssueViewDefinition struct {
-		Filter     func(childComplexity int) int
-		GroupBy    func(childComplexity int) int
-		Layout     func(childComplexity int) int
-		Properties func(childComplexity int) int
-		Sort       func(childComplexity int) int
+		EmptyGroupsShown func(childComplexity int) int
+		Filter           func(childComplexity int) int
+		GroupBy          func(childComplexity int) int
+		GroupLayout      func(childComplexity int) int
+		Layout           func(childComplexity int) int
+		Properties       func(childComplexity int) int
+		Sort             func(childComplexity int) int
 	}
 
 	IssueViewFilter struct {
@@ -6392,6 +6394,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IssueViewCondition.Values(childComplexity), true
 
+	case "IssueViewDefinition.emptyGroupsShown":
+		if e.ComplexityRoot.IssueViewDefinition.EmptyGroupsShown == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewDefinition.EmptyGroupsShown(childComplexity), true
 	case "IssueViewDefinition.filter":
 		if e.ComplexityRoot.IssueViewDefinition.Filter == nil {
 			break
@@ -6404,6 +6412,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueViewDefinition.GroupBy(childComplexity), true
+	case "IssueViewDefinition.groupLayout":
+		if e.ComplexityRoot.IssueViewDefinition.GroupLayout == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueViewDefinition.GroupLayout(childComplexity), true
 	case "IssueViewDefinition.layout":
 		if e.ComplexityRoot.IssueViewDefinition.Layout == nil {
 			break
@@ -15838,6 +15852,14 @@ enum IssueViewLayout {
   BOARD
 }
 
+"How a table draws its groups."
+enum IssueViewGroupLayout {
+  "Each group as a grid of its own, under its header."
+  GRIDS
+  "Every group as a row of one tree that opens and closes, the second grouping nested under the first."
+  TREE
+}
+
 "What a view shows of each issue besides its subject line."
 enum IssueViewProperty {
   IDENTIFIER
@@ -15884,6 +15906,10 @@ type IssueViewDefinition {
   groupBy: [IssueGroupProperty!]!
   sort: [IssueViewSortKey!]!
   properties: [IssueViewProperty!]!
+  "How a table draws its groups. A board ignores it."
+  groupLayout: IssueViewGroupLayout!
+  "Whether a table shows the groups of its first grouping that hold no issue. A board ignores it."
+  emptyGroupsShown: Boolean!
 }
 
 "A view's filter, as IssueFilter takes it."
@@ -15914,6 +15940,9 @@ input IssueViewDefinitionInput {
   "At most three."
   sort: [IssueSortKey!]
   properties: [IssueViewProperty!]
+  "GRIDS when left out."
+  groupLayout: IssueViewGroupLayout
+  emptyGroupsShown: Boolean
 }
 
 "What saves a view."
@@ -20212,6 +20241,10 @@ func (ec *executionContext) childFields_IssueViewDefinition(ctx context.Context,
 		return ec.fieldContext_IssueViewDefinition_sort(ctx, field)
 	case "properties":
 		return ec.fieldContext_IssueViewDefinition_properties(ctx, field)
+	case "groupLayout":
+		return ec.fieldContext_IssueViewDefinition_groupLayout(ctx, field)
+	case "emptyGroupsShown":
+		return ec.fieldContext_IssueViewDefinition_emptyGroupsShown(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IssueViewDefinition", field.Name)
 }
@@ -44042,6 +44075,52 @@ func (ec *executionContext) _IssueViewDefinition_properties(ctx context.Context,
 }
 func (ec *executionContext) fieldContext_IssueViewDefinition_properties(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IssueViewDefinition", field, false, false, "IssueViewProperty")
+}
+
+func (ec *executionContext) _IssueViewDefinition_groupLayout(ctx context.Context, field graphql.CollectedField, obj *IssueViewDefinition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewDefinition_groupLayout(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GroupLayout, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueViewGroupLayout) graphql.Marshaler {
+			return ec.marshalNIssueViewGroupLayout2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewGroupLayout(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewDefinition_groupLayout(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueViewDefinition", field, false, false, "IssueViewGroupLayout")
+}
+
+func (ec *executionContext) _IssueViewDefinition_emptyGroupsShown(ctx context.Context, field graphql.CollectedField, obj *IssueViewDefinition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueViewDefinition_emptyGroupsShown(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EmptyGroupsShown, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueViewDefinition_emptyGroupsShown(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueViewDefinition", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _IssueViewFilter_match(ctx context.Context, field graphql.CollectedField, obj *IssueViewFilter) (ret graphql.Marshaler) {
@@ -72314,7 +72393,7 @@ func (ec *executionContext) unmarshalInputIssueViewDefinitionInput(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"layout", "filter", "groupBy", "sort", "properties"}
+	fieldsInOrder := [...]string{"layout", "filter", "groupBy", "sort", "properties", "groupLayout", "emptyGroupsShown"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -72356,6 +72435,20 @@ func (ec *executionContext) unmarshalInputIssueViewDefinitionInput(ctx context.C
 				return it, err
 			}
 			it.Properties = data
+		case "groupLayout":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("groupLayout"))
+			data, err := ec.unmarshalOIssueViewGroupLayout2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewGroupLayout(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GroupLayout = data
+		case "emptyGroupsShown":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("emptyGroupsShown"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EmptyGroupsShown = data
 		}
 	}
 	return it, nil
@@ -80382,6 +80475,16 @@ func (ec *executionContext) _IssueViewDefinition(ctx context.Context, sel ast.Se
 			}
 		case "properties":
 			out.Values[i] = ec._IssueViewDefinition_properties(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "groupLayout":
+			out.Values[i] = ec._IssueViewDefinition_groupLayout(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "emptyGroupsShown":
+			out.Values[i] = ec._IssueViewDefinition_emptyGroupsShown(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -90498,6 +90601,16 @@ func (ec *executionContext) marshalNIssueViewFilter2ᚖcobranchᚗdevᚋinternal
 	return ec._IssueViewFilter(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNIssueViewGroupLayout2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewGroupLayout(ctx context.Context, v any) (IssueViewGroupLayout, error) {
+	var res IssueViewGroupLayout
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNIssueViewGroupLayout2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewGroupLayout(ctx context.Context, sel ast.SelectionSet, v IssueViewGroupLayout) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNIssueViewInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewInput(ctx context.Context, v any) (IssueViewInput, error) {
 	res, err := ec.unmarshalInputIssueViewInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -93758,6 +93871,22 @@ func (ec *executionContext) unmarshalOIssueViewDefinitionInput2ᚖcobranchᚗdev
 	}
 	res, err := ec.unmarshalInputIssueViewDefinitionInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOIssueViewGroupLayout2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewGroupLayout(ctx context.Context, v any) (*IssueViewGroupLayout, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(IssueViewGroupLayout)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOIssueViewGroupLayout2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewGroupLayout(ctx context.Context, sel ast.SelectionSet, v *IssueViewGroupLayout) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalOIssueViewLayout2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueViewLayout(ctx context.Context, v any) (*IssueViewLayout, error) {

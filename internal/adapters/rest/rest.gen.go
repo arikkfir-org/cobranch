@@ -1547,6 +1547,24 @@ func (e IssueStatusOrigin) Valid() bool {
 	}
 }
 
+// Defines values for IssueViewDefinitionGroupLayout.
+const (
+	IssueViewDefinitionGroupLayoutGrids IssueViewDefinitionGroupLayout = "grids"
+	IssueViewDefinitionGroupLayoutTree  IssueViewDefinitionGroupLayout = "tree"
+)
+
+// Valid indicates whether the value is a known member of the IssueViewDefinitionGroupLayout enum.
+func (e IssueViewDefinitionGroupLayout) Valid() bool {
+	switch e {
+	case IssueViewDefinitionGroupLayoutGrids:
+		return true
+	case IssueViewDefinitionGroupLayoutTree:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueViewDefinitionLayout.
 const (
 	Board IssueViewDefinitionLayout = "board"
@@ -5650,10 +5668,16 @@ type IssueView struct {
 
 // IssueViewDefinition What a view shows: its layout, which issues, how it groups and sorts them, and what of each it shows besides its subject line. A board's columns are its first grouping, by status when it names none, and never by the creator. Its swim-lanes are its second.
 type IssueViewDefinition struct {
+	// EmptyGroupsShown Whether a table shows the groups of its first grouping that hold no issue. A board ignores it.
+	EmptyGroupsShown *bool `json:"emptyGroupsShown,omitempty"`
+
 	// Filter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest.
-	Filter  *IssueFilter               `json:"filter,omitempty"`
-	GroupBy *[]IssueGroupProperty      `json:"groupBy,omitempty"`
-	Layout  *IssueViewDefinitionLayout `json:"layout,omitempty"`
+	Filter  *IssueFilter          `json:"filter,omitempty"`
+	GroupBy *[]IssueGroupProperty `json:"groupBy,omitempty"`
+
+	// GroupLayout How a table draws its groups: each as a grid of its own under its header, or all as rows of one tree that open and close, the second grouping nested under the first. A board ignores it.
+	GroupLayout *IssueViewDefinitionGroupLayout `json:"groupLayout,omitempty"`
+	Layout      *IssueViewDefinitionLayout      `json:"layout,omitempty"`
 
 	// Properties What a table's columns or a board's cards show; when none are named, identifier, status, priority, estimate, assignee, labels, repository and updated.
 	Properties *[]IssueViewDefinitionProperties `json:"properties,omitempty"`
@@ -5661,6 +5685,9 @@ type IssueViewDefinition struct {
 	// Sort Each a property, from the smallest, or from the largest with - before it, as listIssues' sort takes them.
 	Sort *[]string `json:"sort,omitempty"`
 }
+
+// IssueViewDefinitionGroupLayout How a table draws its groups: each as a grid of its own under its header, or all as rows of one tree that open and close, the second grouping nested under the first. A board ignores it.
+type IssueViewDefinitionGroupLayout string
 
 // IssueViewDefinitionLayout defines model for IssueViewDefinition.Layout.
 type IssueViewDefinitionLayout string

@@ -16,18 +16,21 @@ import (
 )
 
 // viewDefinition is a view's definition as column definition keeps it, in the shape the API takes it. A descending
-// sort's property starts with "-".
+// sort's property starts with "-". A view saved before group layouts has none, and draws separate grids.
 type viewDefinition struct {
-	Layout     string       `json:"layout"`
-	Filter     storedFilter `json:"filter"`
-	GroupBy    []string     `json:"groupBy"`
-	Sort       []string     `json:"sort"`
-	Properties []string     `json:"properties"`
+	Layout           string       `json:"layout"`
+	Filter           storedFilter `json:"filter"`
+	GroupBy          []string     `json:"groupBy"`
+	Sort             []string     `json:"sort"`
+	Properties       []string     `json:"properties"`
+	GroupLayout      string       `json:"groupLayout,omitempty"`
+	EmptyGroupsShown bool         `json:"emptyGroupsShown,omitempty"`
 }
 
 // definitionJSON is d as column definition keeps it.
 func definitionJSON(d issues.Definition) ([]byte, error) {
-	out := viewDefinition{Layout: string(d.Layout), Filter: storedFilterOf(d.Filter), GroupBy: []string{}, Sort: []string{}, Properties: []string{}}
+	out := viewDefinition{Layout: string(d.Layout), Filter: storedFilterOf(d.Filter), GroupBy: []string{}, Sort: []string{}, Properties: []string{},
+		GroupLayout: string(d.GroupLayout), EmptyGroupsShown: d.EmptyGroupsShown}
 	for _, p := range d.GroupBy {
 		out.GroupBy = append(out.GroupBy, string(p))
 	}
@@ -54,7 +57,11 @@ func definitionOf(raw []byte) (issues.Definition, error) {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return issues.Definition{}, fmt.Errorf("decoding the view's definition: %w", err)
 	}
-	d := issues.Definition{Layout: issues.Layout(in.Layout), Filter: issues.Filter{Match: issues.Match(in.Filter.Match)}}
+	d := issues.Definition{Layout: issues.Layout(in.Layout), Filter: issues.Filter{Match: issues.Match(in.Filter.Match)},
+		GroupLayout: issues.GroupLayout(in.GroupLayout), EmptyGroupsShown: in.EmptyGroupsShown}
+	if d.GroupLayout == "" {
+		d.GroupLayout = issues.GroupLayoutGrids
+	}
 	for _, c := range in.Filter.Conditions {
 		d.Filter.Conditions = append(d.Filter.Conditions, issues.Condition{Property: issues.Property(c.Property), Operator: issues.Operator(c.Operator),
 			Values: c.Values})
