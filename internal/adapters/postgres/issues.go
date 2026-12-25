@@ -31,8 +31,8 @@ func NewIssueStore(pool *pgxpool.Pool) *IssueStore {
 var _ issues.Store = (*IssueStore)(nil)
 
 // Create numbers the issue after its organization's last, records it with its labels and appends event issue.created,
-// then links the live branches whose names name it and have no link, which starts it, in one transaction that acts for
-// actor (issues.Store).
+// then links the live branches whose names or descriptions name it, beside the links they already have, which starts
+// it, in one transaction that acts for actor (issues.Store).
 func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.Issue) (issues.Issue, error) {
 	var out issues.Issue
 	err := s.db.In(issue.OrgID).Transact(ctx, "creating the issue", actor, func(ctx context.Context, q *queries.Queries) error {
