@@ -149,17 +149,18 @@ func (s *Server) sizes(ctx context.Context, dir string, objects []string) (map[s
 }
 
 // headReads splits objects, by their sizes, into those the one batch reads whole and those whose heads are read one by
-// one. It leaves out an object git didn't find, and those past the bounds.
+// one, each once, however many files hold it. It leaves out an object git didn't find, and those past the bounds.
 func headReads(objects []string, sizes map[string]int64) (whole, large []string) {
 	var batchBytes int64
+	taken := map[string]bool{}
 	for _, object := range objects {
 		size, found := sizes[object]
 		switch {
-		case !found || size > headLargeBytes:
+		case !found || size > headLargeBytes || taken[object]:
 		case size <= headWholeBytes && batchBytes+size <= headBatchBytes:
-			whole, batchBytes = append(whole, object), batchBytes+size
+			whole, batchBytes, taken[object] = append(whole, object), batchBytes+size, true
 		case len(large) < headLargeCount:
-			large = append(large, object)
+			large, taken[object] = append(large, object), true
 		}
 	}
 	return whole, large

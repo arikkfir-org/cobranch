@@ -30,6 +30,8 @@ func TestHeadReads(t *testing.T) {
 			wantWhole: []string{"a", "b"}, wantLarge: []string{"c", "d"}},
 		{name: "no read of an object past the largest", objects: []string{"a", "b"}, sizes: map[string]int64{"a": headLargeBytes + 1, "b": 1},
 			wantWhole: []string{"b"}},
+		{name: "an object of two files read once", objects: []string{"a", "b", "a", "b"}, sizes: map[string]int64{"a": 1, "b": headLargeBytes},
+			wantWhole: []string{"a"}, wantLarge: []string{"b"}},
 		{name: "no read of an object git didn't find", objects: []string{"a", "b"}, sizes: map[string]int64{"b": 1}, wantWhole: []string{"b"}},
 		{name: "small objects past the batch's bytes read alone, and only so many read alone", objects: objects, sizes: many,
 			wantWhole: wholeObjects[:len(wholeObjects)-1], wantLarge: objects[:headLargeCount]},
