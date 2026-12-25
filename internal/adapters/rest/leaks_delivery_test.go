@@ -55,6 +55,7 @@ func (s *leakStack) checkFailures(t *testing.T) {
 		if len(runs.Runs) != 1 || len(deliveries.Deliveries) == 0 || env.LatestDelivery == nil || branch.Commit == nil {
 			t.Fatalf("%s: runs %+v, deliveries %+v, environment %+v, branch %+v; want main's", caller, runs.Runs, deliveries.Deliveries, env, branch)
 		}
+		checkPerformanceRead(t, caller, r.Performance, d.Performance)
 		for _, reason := range []string{r.Reason, runs.Runs[0].Reason} {
 			if reason != want.run {
 				t.Errorf("%s: a run's reason %q, want %q", caller, reason, want.run)
@@ -67,6 +68,17 @@ func (s *leakStack) checkFailures(t *testing.T) {
 		}
 		for _, list := range [][]Annotation{annotations.Annotations, commit.Annotations, branch.Commit.Annotations} {
 			checkSummaries(t, caller, list, want)
+		}
+	}
+}
+
+// checkPerformanceRead checks that caller reads how a run's job and a delivery's target did, over its three spans of
+// days: a visitor reads those of a public repository as a member does.
+func checkPerformanceRead(t *testing.T, caller string, read ...*[]Performance) {
+	t.Helper()
+	for _, performance := range read {
+		if performance == nil || len(*performance) != 3 {
+			t.Errorf("%s: performance %+v, want three spans of days", caller, performance)
 		}
 	}
 }
