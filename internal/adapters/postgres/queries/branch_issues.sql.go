@@ -162,8 +162,9 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i
                                   ORDER BY b.archived_at IS NOT NULL, bl.linked_at DESC, b.name, b.id), '[]')
         FROM branch_issues bl JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
         WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
-       ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
-             WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
+        FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
+        WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
@@ -185,7 +186,7 @@ type IssueByIDRow struct {
 	RepoName         *string
 	Labels           []byte
 	Branches         []byte
-	BlockerRepoIDs   []uuid.UUID
+	Blockers         []byte
 }
 
 // IssueByID finds an issue by its ID, as IssueByNumber answers it.
@@ -220,7 +221,7 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (IssueByIDRow, er
 		&i.RepoName,
 		&i.Labels,
 		&i.Branches,
-		&i.BlockerRepoIDs,
+		&i.Blockers,
 	)
 	return i, err
 }

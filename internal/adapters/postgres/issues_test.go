@@ -355,6 +355,23 @@ func TestIssueStoreSorts(t *testing.T) {
 	runListCases(t, f, cases)
 }
 
+// TestIssueStoreStatusOrder keeps an issue in every status, and lists them by status in the order of issues.Statuses.
+func TestIssueStoreStatusOrder(t *testing.T) {
+	t.Parallel()
+	f := newIssueFixture(t)
+	numbers := make([]int, 0, len(issues.Statuses))
+	for n, status := range slices.Backward(issues.Statuses) {
+		issue := f.newIssue(string(status))
+		issue.Status = status
+		if status.Closed() {
+			issue.ClosedAt = &now
+		}
+		f.create(t, issue)
+		numbers = append(numbers, n+1)
+	}
+	runListCases(t, f, []listCase{{"every status", with(f.where(), func(q *issues.Query) { q.Sort = []issues.SortKey{{Property: issues.PropertyStatus}} }), numbers, nil}})
+}
+
 func TestIssueStoreGroupOrder(t *testing.T) {
 	t.Parallel()
 	f := sortedIssues(t)

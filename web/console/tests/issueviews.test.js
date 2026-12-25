@@ -194,7 +194,7 @@ test("shownGroups", () => {
       answer: [{ value: "todo", count: 2 }, { value: "backlog", count: 1 }], want: ["todo:2", "backlog:1"] },
     { name: "every status the filter leaves, in their workflow's order", shown: { ...saved, groupBy: ["status"], emptyGroupsShown: true, filter: { match: "all", conditions: [closed] } },
       answer: [{ value: "in_review", count: 1 }, { value: "todo", count: 3 }],
-      want: ["backlog:0", "todo:3", "in_progress:0", "in_review:1", "merged:0", "duplicate:0"] },
+      want: ["backlog:0", "todo:3", "in_progress:0", "blocked:0", "in_review:1", "merged:0", "duplicate:0"] },
     { name: "with Any of, no condition rules a group out", shown: { ...saved, groupBy: ["priority"], emptyGroupsShown: true,
       filter: { match: "any", conditions: [{ property: "priority", operator: "is", values: ["high"] }, { property: "status", operator: "is", values: ["todo"] }] } },
       answer: [{ value: "high", count: 2 }], want: ["urgent:0", "high:2", "medium:0", "low:0", "none:0"] },

@@ -14592,10 +14592,11 @@ components:
     IssueStatus:
       type: string
       description: >-
-        Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and
-        duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to
+        Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next
+        stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery.
+        Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to
         duplicate is refused with 400 status.duplicate.
-      enum: [backlog, todo, in_progress, in_review, merged, delivered, canceled, duplicate]
+      enum: [backlog, todo, in_progress, blocked, in_review, merged, delivered, canceled, duplicate]
     IssueStatusOrigin:
       type: string
       description: >-
@@ -14672,7 +14673,7 @@ components:
     Issue:
       type: object
       description: A piece of the organization's work, named by its organization's issue key and its number.
-      required: [id, number, identifier, title, description, descriptionFormat, status, statusOrigin, priority, estimate, branches, labels, blocked, createdAt, updatedAt, version]
+      required: [id, number, identifier, title, description, descriptionFormat, status, statusOrigin, priority, estimate, branches, labels, blockedBy, createdAt, updatedAt, version]
       properties:
         id:
           type: string
@@ -14721,9 +14722,13 @@ components:
           description: The organization's labels it carries, by name.
           items:
             $ref: "#/components/schemas/IssueLabel"
-        blocked:
-          type: boolean
-          description: Whether an open issue that the viewer reads blocks it.
+        blockedBy:
+          type: array
+          description: >-
+            The identifiers of the open issues that block it, of those the viewer reads, by number. They don't change
+            its status.
+          items:
+            type: string
         createdBy:
           $ref: "#/components/schemas/Principal"
         createdAt:
@@ -14933,7 +14938,7 @@ components:
           description: What a table's columns or a board's cards show; when none are named, identifier, status, priority, estimate, assignee, labels, repository and updated.
           items:
             type: string
-            enum: [identifier, status, priority, estimate, assignee, creator, labels, repository, branches, blocked, created, updated, closed]
+            enum: [identifier, status, priority, estimate, assignee, creator, labels, repository, branches, blocked_by, created, updated, closed]
         groupLayout:
           type: string
           enum: [grids, tree]

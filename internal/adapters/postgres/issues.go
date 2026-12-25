@@ -144,7 +144,7 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 func listedIssueOf(r queries.ListIssuesRow, levelCount int) issues.Issue {
 	i := issueOf(queries.IssueByNumberRow{Issue: r.Issue, OrgSlug: r.OrgSlug, IssueKey: r.IssueKey, AssigneeName: r.AssigneeName,
 		AssigneeUsername: r.AssigneeUsername, AssigneeKind: r.AssigneeKind, CreatorName: r.CreatorName, CreatorUsername: r.CreatorUsername,
-		RepoSlug: r.RepoSlug, RepoName: r.RepoName, Labels: r.Labels, Branches: r.Branches, BlockerRepoIDs: r.BlockerRepoIDs})
+		RepoSlug: r.RepoSlug, RepoName: r.RepoName, Labels: r.Labels, Branches: r.Branches, Blockers: r.Blockers})
 	i.Group = []string{r.GroupValue1, r.GroupValue2}[:levelCount]
 	return i
 }
@@ -522,7 +522,7 @@ func issueOf(r queries.IssueByNumberRow) issues.Issue {
 	out := issues.Issue{ID: i.ID, OrgID: i.OrgID, OrgSlug: r.OrgSlug, Key: r.IssueKey, Number: int(i.Number), Title: i.Title,
 		Description: i.Description, Status: issues.Status(i.Status), StatusOrigin: issues.StatusOrigin(i.StatusOrigin), Priority: issues.Priority(i.Priority),
 		Estimate: issues.Estimate(orEmpty(i.Estimate)), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels),
-		BlockerRepositoryIDs: r.BlockerRepoIDs}
+		Blockers: issueBlockersOf(r.Blockers)}
 	if i.AssigneeID != nil && r.AssigneeName != nil {
 		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, Username: orEmpty(r.AssigneeUsername),
 			IsAgent: r.AssigneeKind != nil && *r.AssigneeKind == string(auth.KindAgent)}
@@ -555,6 +555,23 @@ func issueBranchesOf(raw []byte) []issues.BranchSummary {
 		branches = append(branches, issues.BranchSummary{Repository: issues.Repository{ID: b.Repo, Slug: b.Slug}, Name: b.Name, Deleted: b.Deleted, Stage: b.Stage})
 	}
 	return branches
+}
+
+// issueBlockersOf are the open issues that block an issue, in the order of the JSON IssueByNumber reads.
+func issueBlockersOf(raw []byte) []issues.Blocker {
+	var rows []struct {
+		Number int       `json:"number"`
+		Repo   uuid.UUID `json:"repo"`
+	}
+	// The query builds this JSON itself: it never fails to read, and an issue shows no blocker if it somehow did.
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return nil
+	}
+	blockers := make([]issues.Blocker, 0, len(rows))
+	for _, b := range rows {
+		blockers = append(blockers, issues.Blocker{Number: b.Number, RepositoryID: b.Repo})
+	}
+	return blockers
 }
 
 // issueTasksReader reads the tasks issues gave their agents: a scope of the store's, or a transaction's queries.

@@ -91,7 +91,7 @@ const alice = { id: "u1", displayName: "Alice", kind: "user" };
 const org = { id: "o1", slug: "acme", name: "Acme", viewerPermissions: ["org.read", "issues.read", "issues.write"] };
 const choices = { members: [{ userID: "u1", displayName: "Alice" }], agents: [], labels: [bug, docs], repositories: [] };
 const issueOf = (number, changes) => ({ id: "i" + number, identifier: "ACME-" + number, number, title: "Issue " + number, status: "todo", priority: "high", estimate: "m",
-  assignee: null, repository: null, labels: [], blocked: false, description: "", descriptionHTML: "", creator: alice, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z",
+  assignee: null, repository: null, labels: [], blockedBy: [], description: "", descriptionHTML: "", creator: alice, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z",
   version: number, ...changes });
 
 beforeEach(() => {
@@ -247,7 +247,7 @@ test("Status offers several issues no Duplicate", async () => {
   issues = [issueOf(2), issueOf(3)];
   const { el } = await shown([2, 3]);
   buttonIn(rowOf(el, "Status")).click();
-  assert.deepEqual(menuItems().map((x) => x.textContent), ["Backlog", "Todo", "In progress", "In review", "Merged", "Delivered", "Canceled"]);
+  assert.deepEqual(menuItems().map((x) => x.textContent), ["Backlog", "Todo", "In progress", "Blocked", "In review", "Merged", "Delivered", "Canceled"]);
   closeMenus();
 });
 

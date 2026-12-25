@@ -192,7 +192,7 @@ function menus() {
 const keyLink = (key) => h("a", { class: "issue-key-link", href: "#" }, h("code", {}, key));
 // issueCard is an Issue card specimen, with a property of each kind.
 const issueCard = (key, subject, state = "") => h("article", { class: "issue-card" + state }, h("div", { class: "issue-card-head" }, keyLink(key),
-  h("span", { class: "tag tone-danger" }, icon("octagon-alert"), h("span", {}, "Blocked")), h("span", { class: "avatar" }, icon("user"))), h("span", { class: "issue-card-title" }, subject),
+  h("span", { class: "tag tone-warning" }, icon("arrow-left"), h("span", {}, "Blocked by KF-57")), h("span", { class: "avatar" }, icon("user"))), h("span", { class: "issue-card-title" }, subject),
 h("div", { class: "issue-card-properties" }, h("span", {}, icon("signal-high"), "High"), h("span", { title: "Estimate" }, icon("ruler"), "M"), h("span", {}, icon("folder-git-2"), h("code", {}, "cobranch"))),
 h("div", { class: "issue-card-labels" }, h("span", { class: "tag tone-warning" }, "security"), h("span", { class: "tag tone-info" }, "api")),
 h("div", { class: "issue-card-branch" }, icon("git-branch"), h("a", { href: "#" }, "feature/push-worker"), h("span", {}, "Reviewed")));

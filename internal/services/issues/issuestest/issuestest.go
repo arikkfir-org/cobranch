@@ -131,13 +131,13 @@ func (s *Store) filled(issue issues.Issue) issues.Issue {
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	issue.Labels = labels
-	issue.BlockerRepositoryIDs = nil
+	issue.Blockers = nil
 	for _, p := range s.Pairs {
 		if p.Kind != issues.RelationBlocks || p.To != issue.ID {
 			continue
 		}
 		if blocker, ok := s.byID(p.From); ok && !blocker.Status.Closed() {
-			issue.BlockerRepositoryIDs = append(issue.BlockerRepositoryIDs, repoOf(blocker.Repository))
+			issue.Blockers = append(issue.Blockers, issues.Blocker{Number: blocker.Number, RepositoryID: repoOf(blocker.Repository)})
 		}
 	}
 	return issue

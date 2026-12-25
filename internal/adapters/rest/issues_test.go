@@ -655,10 +655,10 @@ func TestIssueRelationsAPI(t *testing.T) {
 					t.Errorf("relations = %s", body)
 				}
 			}},
-		{name: "a blocked issue says so", viewer: withRelations(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"), wantStatus: 200,
-			wantHeader: http.Header{"Etag": {`"1-ACME-x"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if i := decode[Issue](t, body); !i.Blocked {
-					t.Errorf("ACME-3 = %s, want it blocked", body)
+		{name: "an issue names what blocks it", viewer: withRelations(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"), wantStatus: 200,
+			wantHeader: http.Header{"Etag": {`"1-ACME-x1ehorkx"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if i := decode[Issue](t, body); !slices.Equal(i.BlockedBy, []string{"ACME-1"}) {
+					t.Errorf("ACME-3 = %s, want it blocked by ACME-1", body)
 				}
 			}},
 		{name: "the same relation again", viewer: withRelations(maxim), method: http.MethodPut, path: fixed("/v1/orgs/acme/issues/3/relations/blocked_by/1"),

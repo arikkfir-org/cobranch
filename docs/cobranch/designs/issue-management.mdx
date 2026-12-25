@@ -7,7 +7,7 @@ import { Badge } from '@astrojs/starlight/components';
 
 <Badge text="Agreed 2026-12-24" variant="success" />. All its slices are built but the last ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653), [ENG-654](https://linear.app/arikkfir/issue/ENG-654), [ENG-656](https://linear.app/arikkfir/issue/ENG-656), [ENG-657](https://linear.app/arikkfir/issue/ENG-657), [ENG-658](https://linear.app/arikkfir/issue/ENG-658)), and so is the editor's preview ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
-Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
+Issues stay the organization's. They gain an estimate, relations to other issues and nine statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
 ## What stays, what changes, what is new
 
@@ -25,7 +25,7 @@ flowchart LR
   end
   subgraph changes["Changes"]
     direction TB
-    c1["Six states become eight statuses:<br/>Done splits into Merged and Delivered,<br/>Duplicate is new"]
+    c1["Six states become nine statuses:<br/>Done splits into Merged and Delivered,<br/>Blocked and Duplicate are new"]
     c2["A branch links to any number<br/>of issues, not one"]
     c3["Two automatic moves become<br/>a status that follows every branch"]
     c4["The subject line renders Markdown"]
@@ -57,7 +57,7 @@ flowchart LR
     direction TB
     f1["Subject line · Markdown"]
     f2["Description · Markdown or MDX"]
-    f3["Status · one of eight"]
+    f3["Status · one of nine"]
     f4["Priority · Estimate"]
     f5["Assignee · Labels · Repository"]
   end
@@ -71,7 +71,7 @@ flowchart LR
 | ------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | Subject line | One line of at most 200 characters. Inline Markdown renders: code, bold, italic, strikethrough | Built in slice 1. Plain text before, called the title                    |
 | Description  | Markdown, or MDX when it uses a component ([below](#the-description))                          | Built in slice 5. Markdown before                                        |
-| Status       | One of eight ([below](#statuses))                                                              | Built in slices 1, 2 and 4. Six states before, field `state`             |
+| Status       | One of nine ([below](#statuses))                                                               | Built in slices 1, 2 and 4, and Blocked later. Six states before         |
 | Priority     | None, Urgent, High, Medium or Low                                                              | The same                                                                 |
 | Assignee     | One principal of the organization                                                              | The same                                                                 |
 | Estimate     | None, XS, S, M, L or XL                                                                        | Built in slice 1                                                         |
@@ -204,19 +204,21 @@ flowchart TD
   merged -->|"every branch left<br/>is delivered"| delivered(["Delivered"])
   prog -.->|"every branch is<br/>archived unmerged"| canceled(["Canceled"])
   todo -.->|"a person marks<br/>it a duplicate"| duplicate(["Duplicate"])
+  prog <-.->|"it waits for<br/>something"| blocked(["Blocked"])
   classDef closed stroke-width:3px
   class delivered,canceled,duplicate closed
 ```
 
-The diagram draws the usual path only. "Every branch left" leaves out the branches archived unmerged. A branch moves an issue from Backlog as it does from Todo. Branches cancel an issue from In review too. A person marks an issue a duplicate from any status. [Branches drive the status](#branches-drive-the-status) has the whole rule.
+The diagram draws the usual path only. "Every branch left" leaves out the branches archived unmerged. A branch moves an issue from Backlog as it does from Todo. Branches cancel an issue from In review too. A person marks an issue a duplicate, or Blocked, from any status. [Branches drive the status](#branches-drive-the-status) has the whole rule.
 
-The three statuses with a thick border close an issue. Solid arrows are the usual path. Dashed arrows are the two other ways an issue closes.
+The three statuses with a thick border close an issue. Solid arrows are the usual path. Dashed arrows are the two other ways an issue closes, and the way into Blocked and out of it.
 
 | Status      | API value     | Means                                         | Group  | Usually set by |
 | ----------- | ------------- | --------------------------------------------- | ------ | -------------- |
 | Backlog     | `backlog`     | Known, not planned                            | Open   | A person       |
 | Todo        | `todo`        | Planned, not started                          | Open   | A person       |
 | In progress | `in_progress` | A branch works on it                          | Open   | Its branches   |
+| Blocked     | `blocked`     | Its work waits for something else             | Open   | A person       |
 | In review   | `in_review`   | Every branch left has a review, or is merged  | Open   | Its branches   |
 | Merged      | `merged`      | Its work is in `main` and waits for delivery  | Open   | Its branches   |
 | Delivered   | `delivered`   | Its work runs where `main` is delivered       | Closed | Its branches   |
@@ -224,6 +226,7 @@ The three statuses with a thick border close an issue. Solid arrows are the usua
 | Duplicate   | `duplicate`   | Another issue covers it                       | Closed | A person       |
 
 - **A person may set any status at any time.** An issue with no branch, such as a task done by hand, is closed by setting Delivered.
+- **Blocked says that the work waits** ([ENG-695](https://linear.app/arikkfir/issue/ENG-695)): for an answer, for access, for another issue. A person or an agent sets it, and says in a comment what it waits for. No branch sets it. A linked branch that changes stage moves the issue on, as after any status set by hand. A new `blocks` relation leaves the status alone ([Relations](#relations)).
 - **Merged is still open.** The work has not reached anyone yet, and its delivery can fail. Lists of open issues show it. Only the sidebar lists it with the closed issues ([In the sidebar](#in-the-sidebar)).
 - **Every Done issue became Delivered** when slice 1 shipped. Done meant finished, and Delivered is the finished status.
 - **The branches set Merged and Delivered** since slice 4 ([ENG-655](https://linear.app/arikkfir/issue/ENG-655)). Before it, a person set Merged, and a linked branch's merge moved its issue straight to Delivered.
@@ -244,7 +247,7 @@ flowchart LR
 | Relation      | The other issue shows | What it does                                                        |
 | ------------- | --------------------- | ------------------------------------------------------------------- |
 | Related to    | Related to            | Nothing. It is a pointer                                            |
-| Blocks        | Blocked by            | The blocked issue shows a Blocked mark while the blocker is open    |
+| Blocks        | Blocked by            | The blocked issue shows "Blocked by ACME-42" until ACME-42 closes   |
 | Duplicates    | Duplicated by         | The issue's status becomes Duplicate                                |
 | Fixed by      | Fixes, or Part of     | A branch. It drives the status ([below](#branches-drive-the-status)) |
 
@@ -252,7 +255,7 @@ flowchart LR
 - **Inside one organization.** Both issues belong to it. An issue never relates to itself.
 - **Duplicate and its relation go together.** Marking an issue a duplicate asks which issue it duplicates. Every place that sets a status asks the same way: the issue's page, a table cell, and a card dropped on a board's Duplicate column. Closing the question without an answer leaves the status as it was. In the API, adding the `duplicates` relation is what sets Duplicate. A `PATCH` that sends status `duplicate` is refused, and the refusal names the relation route. A bulk change doesn't offer Duplicate. Removing the relation moves the issue to Backlog. Moving the issue out of Duplicate by hand removes the relation.
 - **A duplicate points at the original.** An issue duplicates one issue. Pointing at an issue that is itself a duplicate is refused, and the refusal names the original. An issue that others duplicate can't become a duplicate itself. That refusal names the issues that duplicate it.
-- **Blocked changes no status.** It is a mark, a filter and a card property.
+- **"Blocked by ACME-42" is a mark, not a status.** It names the open issue that blocks this one, and how many others do: "Blocked by ACME-42 +1". It shows in warning, with an arrow. A narrow column or card cuts its words, never the identifier. The status Blocked shows in danger, with an octagon. An issue can have either without the other. A view picks whether its rows and cards show the mark. The APIs answer the open blockers' identifiers as `blockedBy`.
 - **"Fixed by" lists every branch,** whether the branch says `fixes` or `part-of`. Each row shows the branch's verb, its repository and how far it got.
 - **Sub-issues are not part of this design.** [Epics](./epics.mdx) group issues, one level deep.
 
@@ -454,7 +457,7 @@ flowchart LR
 - **Rows are selected** by a click anywhere but on a link or a cell's menu, with Shift for a range and ⌘ or Ctrl for one more. The arrow keys move.
 - **The identifier opens the issue's page,** and so does Enter. A view that hides the identifier opens it from the side panel or with Enter.
 - **Built in slice 7** ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)). The view bar, the filter row and the table replace the Issues list and its Open, Closed and All tabs.
-- **Every property is a column but two.** The identifier and the Blocked mark show in the Issue column. The status icon leads the Issue column only while the Status column is hidden.
+- **Every property is a column but two.** The identifier and the "Blocked by" mark show in the Issue column. The status icon leads the Issue column only while the Status column is hidden.
 - **A column moves when its header is dragged,** and the order is part of the view. A column's width is not: each browser keeps the widths it set for a view.
 - **How the groups are drawn is part of the view.** Slice 7 added two fields to a view's definition in the API: `groupLayout`, which is `grids` or `tree`, and `emptyGroupsShown`. A view saved before reads as grids, without its empty groups.
 - **Empty groups show at the first level only.** A group within a group shows once it has an issue.
@@ -472,7 +475,7 @@ The Console is on the left and Figma on the right, light above dark. The issues 
 - **Columns come from one property:** status by default, or priority, assignee, estimate, label or repository.
 - **Swim-lanes come from another.** A lane is a row across every column.
 - **Dragging a card changes the property.** A card moved to another column takes that column's value. A card dropped on Duplicate asks which issue it duplicates. Moved to another lane, it takes the lane's value too. A move between status columns is a person setting the status.
-- **Cards show the subject line and the properties the view picks:** identifier, priority, assignee, estimate, labels, repository, branches with how far each got, the Blocked mark, last change.
+- **Cards show the subject line and the properties the view picks:** identifier, priority, assignee, estimate, labels, repository, branches with how far each got, the "Blocked by" mark, last change.
 - **Cards follow the view's sort.** Nobody orders them by hand.
 - **Built in slice 8** ([ENG-657](https://linear.app/arikkfir/issue/ENG-657)). Table and Board in the view bar switch any view between the two. The filter, the sort and the properties stay as they were.
 - **Group names a board's columns and its swim-lanes.** They are the view's first and second grouping, so a view keeps them when it becomes a table.
@@ -636,7 +639,7 @@ flowchart LR
 ```
 
 - **Every link to an issue or a branch starts with its status icon.** The icon shows the status as it is now. Its word shows on hover. Built in [ENG-672](https://linear.app/arikkfir/issue/ENG-672).
-- **An issue's icon is the icon of its status,** in the solid colour of the status's tone. Each of the eight statuses has its own icon ([Statuses](#statuses)).
+- **An issue's icon is the icon of its status,** in the solid colour of the status's tone. Each of the nine statuses has its own icon ([Statuses](#statuses)).
 - **A branch's icon is its branch icon in the colour of its status.** A branch cited in a text shows the same icon ([branch numbers](./branch-numbers.mdx#the-status-of-a-cited-branch)). Merged and archived are violet. Ready is green, Blocked is red, and Processing and In queue are blue. An empty branch and `main` are grey.
 - **The icons show in every place that links an issue or a branch.** These are the sidebar's issue rows and the Issues table. They are an issue's page header, where the status Tag leads with the icon, and its Relations card. They are a branch's meta line, the issues it fixes or is part of. And they are the branch of a commit, a run, a delivery, an environment, a task and a publication finding.
 - **A row that already shows the status in words keeps the plain branch icon.** These are the branch rows of a repository's overview and of Needs your attention, and an issue's Fixed by card. Their Branch status badge says the status. The merge queue's rows, buttons, tabs and the Link to an issue dialog keep it too.
@@ -737,7 +740,7 @@ erDiagram
   organizations ||--o{ issue_views : "owns"
   issue_views ||--o{ issue_view_pins : "pinned by"
   issues {
-    text status "eight values, was state"
+    text status "nine values, was state"
     text status_origin "hand or branches"
     text estimate "xs to xl, or none"
     text title "the subject line"

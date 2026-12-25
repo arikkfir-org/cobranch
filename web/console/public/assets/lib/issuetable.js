@@ -1,5 +1,5 @@
 // The issues table (Figma "Issues · View" and "Issues · View · Tree"): a view's issues as a grid of the columns its
-// properties name, after the Issue column, which holds each issue's identifier, subject line and Blocked mark. Its
+// properties name, after the Issue column, which holds each issue's identifier, subject line and Blocked by mark. Its
 // groups show as separate grids, each under its Table/Group header, or as one grid whose groups are Table/Group rows
 // that open and close, the second grouping nested in the first; a second grouping in separate grids nests the same way
 // in each grid. lib/issuegroups.js reads and follows the groups, and draws again only the rows whose issue changed.
@@ -16,7 +16,7 @@ import { avatar, icon, principalAvatar } from "./icons.js";
 import { assigneeItems, choiceItems, labelChoices } from "./issue.js";
 import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, placeLeaves, selectIssue, selectNone, showGroups,
   shownNumbers, stopGroups } from "./issuegroups.js";
-import { blockedMark, branchHref, issueKeyLink, issuePath, labelTag, propertyIcon, statusItems } from "./issues.js";
+import { blockedByMark, branchHref, issueKeyLink, issuePath, labelTag, propertyIcon, statusItems } from "./issues.js";
 import { columnsOf, columnWidths, groupWord, issueEstimates, issuePriorities, movedProperty, movedSelection, propertyWords, shownGroups } from "./issueviews.js";
 import { checkMenu, popover, saving, showSaving } from "./menu.js";
 import { principal } from "./principal.js";
@@ -215,7 +215,7 @@ export function issueRow(t, i) {
   return h("tr", { class: "issues-row", "data-number": String(i.number), tabindex: "-1" },
     h("td", {}, h("span", { class: "cell-issue" }, shown.includes("status") ? null : statusIcon(issueStatuses[i.status]),
       shown.includes("identifier") ? issueKeyLink(t.org, i) : null,
-      h("span", { class: "cell-issue-subject" }, subjectLine(i.title)), shown.includes("blocked") && i.blocked ? blockedMark() : null)),
+      h("span", { class: "cell-issue-subject" }, subjectLine(i.title)), shown.includes("blocked_by") ? blockedByMark(i) : null)),
     shownColumns(t).map((p) => cellOf(t, i, p)));
 }
 

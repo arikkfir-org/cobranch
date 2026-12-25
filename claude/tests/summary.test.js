@@ -8,6 +8,7 @@ import {
   answerOf,
   cloneOf,
   deliveryPart,
+  issueStatusText,
   latestRuns,
   openThreads,
   pageURLs,
@@ -124,6 +125,13 @@ test("reviewPart says where a branch stands as a request to merge", () => {
   ];
   for (const c of cases) {
     assert.deepEqual(reviewPart(c.branch), c.want, c.name);
+  }
+});
+
+test("issueStatusText says an issue's status in words", () => {
+  const cases = [["in_progress", "in progress"], ["blocked", "blocked"], ["in_review", "in review"], ["a_new_one", "a_new_one"]];
+  for (const [status, want] of cases) {
+    assert.equal(issueStatusText(status), want);
   }
 });
 
