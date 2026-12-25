@@ -102,17 +102,19 @@ The script keeps nothing: you hold the place. The `--from` you started it with s
 
 Everything else passes in silence: a run that starts, passes or is cancelled, an agent's messages, whose review ends the wait instead, a delivery that was cancelled, and a dry run or a teardown that succeeded.
 
-### Your own events
+### Events you already know of
 
 The script reads as you, so it can't tell what you did from what your person did in the Console. Whatever you did since `--from` comes back unless you name it:
 
 ```sh
---skip <ID of a message or a review you posted>,<a commit you pushed>
+--skip <ID of a message or a review you posted or read>,<a commit you pushed>
 ```
 
 The tools answer each message's and review's `id` when you post it. A commit matters only with `push` among the names.
 
 A review's ID covers its verdict alone. Each comment of your review, and each reply it posts, is a message of its own with an ID of its own, which `submit_review` doesn't answer. After you submit a review, call `list_branch_threads` and name in `--skip`, beside the review's ID, the first message of each thread that carries your review's `reviewID`, which is your comment, and each message that carries that `reviewID` itself, which is a reply your review posted. Every other message in those threads is someone else's, and must end your wait.
+
+Name there too each review and message of others that you read with the tools since `--from`, before the wait told you of it. Otherwise it ends the wait again, and costs you a turn for something you have handled. A person's review comes with its comments, as yours does: find their IDs the same way, by that review's `reviewID`, and name those you read.
 
 A wait that already runs can't learn what to skip. So before you post a message or submit a review on a branch you wait on, stop its wait: it prints where it stopped. Post, then start it again from there with `--skip`. Otherwise your own message ends the wait and costs you a turn.
 
