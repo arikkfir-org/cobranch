@@ -14,7 +14,7 @@ import { candidateFor } from "./mergequeue.js";
 import { principal } from "./principal.js";
 import { logFindingsBanner, logFindingsPath } from "./publication.js";
 import { render } from "./router.js";
-import { candidateParts, duration, noRuns, runActions, runStates, runStatuses } from "./runs.js";
+import { began, candidateParts, duration, noRuns, ran, runActions, runStates, runStatuses, waited, waitedThenRan } from "./runs.js";
 import { base, config, follows } from "./state.js";
 import { followStream } from "./stream.js";
 import { transcriptCard } from "./task.js";
@@ -51,27 +51,27 @@ export async function repositoryRun({ org, repo, path, at, rest, can, root, fail
   }
   recrumb([{ label: org.name, href: base + org.slug }, { label: repo.slug, href: root }, { label: r.job.displayName + " #" + r.number }]);
   const pod = r.definition.kind !== "webhook" && r.definition.kind !== "agent";
-  const ran = pod && Boolean(r.startedAt);
+  const podStarted = pod && Boolean(r.startedAt);
   // A commit or a first attempt that can't be read leaves the line without its subject or its pusher's name; steps
   // that can't be read, as from a rest-server of the release before while a rollout replaces it, leave those its logs
   // name; logs that can't be read leave the log card saying why.
   // Findings that can't be read leave the banner out.
-  const searched = ran && !active.includes(r.state) && repo.visibility === "public" && can("repo.manage");
+  const searched = podStarted && !active.includes(r.state) && repo.visibility === "public" && can("repo.manage");
   // A run that hasn't ended, but an agent's, has its steps and logs from its stream.
   const streamed = r.definition.kind !== "agent" && active.includes(r.state);
   const [commit, first, steps, logs, found, artifacts] = await Promise.all([
     api("GET", path + "/commits/" + r.sha).catch(() => null),
     r.rerunOf ? api("GET", path + "/runs/" + r.rerunOf).catch(() => null) : r,
-    ran && !streamed ? api("GET", runPath + "/steps").then((d) => d.steps, () => []) : [],
-    ran && !streamed ? api("GET", runPath + "/logs").then((d) => d.logs, (err) => err) : [],
+    podStarted && !streamed ? api("GET", runPath + "/steps").then((d) => d.steps, () => []) : [],
+    podStarted && !streamed ? api("GET", runPath + "/logs").then((d) => d.logs, (err) => err) : [],
     searched ? api("GET", logFindingsPath(org, repo) + "?run=" + r.number).then((d) => d.findings.filter((f) => !f.decision), () => []) : [],
     // Artifacts that can't be read leave their card out.
-    ran && !streamed ? api("GET", runPath + "/artifacts").then((d) => d.artifacts, () => []) : [],
+    podStarted && !streamed ? api("GET", runPath + "/artifacts").then((d) => d.artifacts, () => []) : [],
   ]);
   const view = { r, commit, first, steps, logs, artifacts, task: await runTask(org, r), live: streamed ? new Map() : null };
   const meta = h("div", { class: "run-meta-slot" });
   const body = h("div", { class: "run-body" });
-  const drawMeta = () => meta.replaceChildren(...[metaLine(at, view.r, commit, first), failure(view.r, can), logFindingsBanner(found, root + "/settings/publication")].filter(Boolean));
+  const drawMeta = () => meta.replaceChildren(...[metaLine(at, view.r, view.steps, commit, first), failure(view.r, can), logFindingsBanner(found, root + "/settings/publication")].filter(Boolean));
   const draw = () => {
     drawMeta();
     body.replaceChildren(...runBody(org, path, view, select));
@@ -107,7 +107,7 @@ export async function repositoryRun({ org, repo, path, at, rest, can, root, fail
   };
   draw();
   // An installation that keeps no logs has none to download once the run ended.
-  const downloadable = ran && (r.state === "running" || (Array.isArray(logs) && logs.length > 0));
+  const downloadable = podStarted && (r.state === "running" || (Array.isArray(logs) && logs.length > 0));
   const header = h("header", { class: "run-header" },
     h("div", { class: "run-title-line" }, icon("bot"), h("h1", { class: "run-title" }, h("span", {}, r.job.displayName), h("span", { class: "run-number" }, "#" + r.number)),
       statusBadge(r), h("div", { class: "run-actions" }, runActions(path, at, r, can, fail), downloadable ? downloadButton(runPath, r, fail) : null)),
@@ -125,22 +125,27 @@ function statusBadge(r) {
 }
 
 // metaLine is the line under a run's title: its branch or tag and its commit, linked, then the commit's subject, what
-// queued it, when it started or why it hasn't, how long it ran, for a re-run, its attempt, the run it re-runs and
-// who re-ran it, and how many ID tokens it was issued, for which audiences. It wraps rather than cut what it says.
+// queued it, when it started or why it hasn't, how long it waited and then ran, by steps as the page has them, for a
+// re-run, its attempt, the run it re-runs and who re-ran it, and how many ID tokens it was issued, for which
+// audiences. It wraps rather than cut what it says.
 // Copy branch name follows a branch. A merge queue candidate's run names the queued branch and the candidate instead.
-function metaLine(at, r, commit, first) {
+function metaLine(at, r, steps, commit, first) {
   const tag = r.ref.startsWith("refs/tags/");
   const ref = r.ref.replace(/^refs\/(heads|tags)\//, "");
   const candidate = candidateFor(r.candidate, tag ? null : ref);
   const parts = [commit ? subject(commit.message) : null, cause(r, first)];
   if (r.state === "waiting") parts.push("waiting for a member to start it");
-  else if (!r.startedAt) parts.push(h("span", { title: whenExactly(r.queuedAt) }, "queued " + fromNow(r.queuedAt) + (r.state === "queued" && r.reason && !cantStart(r) ? "; " + r.reason : "")));
+  else if (!r.startedAt) {
+    parts.push(h("span", { title: whenExactly(r.queuedAt) }, "queued " + fromNow(r.queuedAt) + (r.state === "queued" && r.reason && !cantStart(r) ? "; " + r.reason : "")));
+    // A run that ended before it started waited all along; one that waits says so by when it was queued.
+    if (r.endedAt) parts.push("waited " + waited(r));
+  }
   else {
     // A member who started a run that waited is named, unless they are who pushed it.
     const starter = r.startedBy && !r.rerunOf && r.startedBy.id !== r.trigger.actorID ? [" by ", principal(r.startedBy)] : "";
     // Its pod waits for the cluster: said here until it is stalled, which the banner says.
     const waits = r.state === "running" && r.startProblem && !cantStart(r) ? "; " + r.startProblem.reason : "";
-    parts.push([h("span", { title: whenExactly(r.startedAt) }, "started " + fromNow(r.startedAt) + waits), starter], duration(r));
+    parts.push([h("span", { title: whenExactly(r.startedAt) }, "started " + fromNow(r.startedAt) + waits), starter], waitedThenRan(r, steps));
   }
   if (r.rerunOf) {
     parts.push("attempt " + r.attempt, ["re-run of ", h("a", { href: at.run(r.rerunOf), "data-nav": "" }, "#" + r.rerunOf), r.startedBy ? [" by ", principal(r.startedBy)] : null]);
@@ -238,13 +243,13 @@ function shownStep(steps) {
 }
 
 // stepsCard is a run's Steps card: a row for each step, picked's selected, and Definition, selected when picked is
-// null.
+// null. Its header says how long the run ran once its first step started.
 function stepsCard(r, steps, picked, select) {
   const rows = steps.map((s) => stepRow(s, s === picked, () => select(s.name)));
   rows.push(h("a", { class: "step-row step-row-quiet", href: "?definition", "aria-current": String(picked === null),
     onclick: (e) => { e.preventDefault(); select(null); } }, icon("file-code"), h("span", { class: "step-row-name" }, "Definition")));
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Steps"),
-    r.startedAt ? h("span", { class: "card-meta" }, duration(r)) : null), h("nav", { "aria-label": "Steps" }, rows));
+    began(r, steps) ? h("span", { class: "card-meta" }, ran(r, steps)) : null), h("nav", { "aria-label": "Steps" }, rows));
 }
 
 // runTask is the task an agent's run started, as {t, transcript}, its transcript read; null for another run, one

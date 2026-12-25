@@ -173,6 +173,61 @@ func TestRunStoreKeepsSteps(t *testing.T) {
 	}
 }
 
+// TestRunStoreKeepsWhenStepsStarted keeps when a run's first step started once: from its pod while it runs, or from its
+// kept steps when it ends. A later start never replaces it.
+func TestRunStoreKeepsWhenStepsStarted(t *testing.T) {
+	t.Parallel()
+	f := newRunFixture(t)
+	ctx, repo := context.Background(), f.website.ID
+	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", jobsFile))
+	f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/next", Old: git.ZeroSHA, New: shaB}},
+		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "next", "blob-1", jobsFile))
+	live, ended := f.claim(t), f.claim(t)
+	for _, r := range []runner.Run{live, ended} {
+		if marked, err := f.r.MarkRunning(ctx, r.ID); !marked || err != nil {
+			t.Fatalf("MarkRunning() = %t, %v", marked, err)
+		}
+	}
+	first, later := now.Add(-time.Minute).Truncate(time.Second), now.Truncate(time.Second)
+	f.checkStepsStarted(t, live, nil)
+	if err := f.r.KeepStepsStart(ctx, live.ID, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.r.KeepStepsStart(ctx, live.ID, later); err != nil {
+		t.Fatal(err)
+	}
+	f.checkStepsStarted(t, live, &first)
+	if err := f.r.KeepSteps(ctx, live.ID, []jobs.Step{{Name: "main", State: jobs.StepSucceeded, StartedAt: &later, EndedAt: &later}}); err != nil {
+		t.Fatal(err)
+	}
+	f.checkStepsStarted(t, live, &first)
+	if err := f.r.KeepSteps(ctx, ended.ID, []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepSucceeded, StartedAt: &first, EndedAt: &later},
+		{Name: "main", State: jobs.StepSucceeded, StartedAt: &later, EndedAt: &later}}); err != nil {
+		t.Fatal(err)
+	}
+	f.checkStepsStarted(t, ended, &first)
+}
+
+// checkStepsStarted checks when the run says its first step started, as the controller follows it and as the API reads
+// it.
+func (f *runFixture) checkStepsStarted(t *testing.T, r runner.Run, want *time.Time) {
+	t.Helper()
+	same := func(got *time.Time) bool { return (got == nil) == (want == nil) && (got == nil || got.Equal(*want)) }
+	running, err := f.r.Running(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(running, func(x runner.Running) bool { return x.ID == r.ID })
+	if i < 0 || !same(running[i].StepsStartedAt) {
+		t.Errorf("Running() = %+v, want run %s's steps started at %v", running, r.ID, want)
+	}
+	read, err := f.c.Run(context.Background(), r.RepoID, r.Number)
+	if err != nil || !same(read.StepsStartedAt) {
+		t.Errorf("Run() = %v, %v, want its steps started at %v", read.StepsStartedAt, err, want)
+	}
+}
+
 func TestRunStoreDropsTokens(t *testing.T) {
 	t.Parallel()
 	f := newRunFixture(t)

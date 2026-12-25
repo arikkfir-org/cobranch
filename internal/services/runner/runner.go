@@ -50,6 +50,8 @@ type Running struct {
 	Timeout time.Duration
 	// PodWait is what is kept of its pod waiting for the cluster; nil for nothing.
 	PodWait *jobs.StartProblem
+	// StepsStartedAt is when its first step started, as kept; nil until the controller keeps it.
+	StepsStartedAt *time.Time
 }
 
 // Store keeps the runs: postgres's.
@@ -91,8 +93,11 @@ type Store interface {
 	// KeepPodWait keeps what a running run's pod waits for, nil to forget it; once stalled, its job's annotation
 	// says it can't start yet, and In progress again once forgotten.
 	KeepPodWait(ctx context.Context, runID uuid.UUID, failed *jobs.FailedStart) error
-	// KeepSteps keeps the run's steps as they stood when it ended, in place of any it kept before.
+	// KeepSteps keeps the run's steps as they stood when it ended, in place of any it kept before, and when its first
+	// step started, unless it kept that already.
 	KeepSteps(ctx context.Context, runID uuid.UUID, steps []jobs.Step) error
+	// KeepStepsStart keeps when the run's first step started, unless it kept that already.
+	KeepStepsStart(ctx context.Context, runID uuid.UUID, at time.Time) error
 	// JobAgent finds the agent a job of the repository names: the repository's own of that name, unless it is retired,
 	// and otherwise the organization's; ErrNoAgent when neither has one that works.
 	JobAgent(ctx context.Context, repoID uuid.UUID, name string) (JobAgent, error)

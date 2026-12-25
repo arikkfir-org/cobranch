@@ -5,7 +5,7 @@ import { h, replaceKeepingScroll } from "./dom.js";
 import { cantStart, cantStartText, capitalized, doing, fromNow, plural, subject, whenExactly } from "./format.js";
 import { rootCard } from "./deliveryroots.js";
 import { awaitedRuns, busyDelivery, rootWaitNote, waitParts, waitReason } from "./deliverywaits.js";
-import { deliveryGlyphs, dryBadge, emptyCentred, ended, sha, tagLink, took, tries, wouldChange } from "./environments.js";
+import { deliveryGlyphs, deliveryWaitedThenRan, dryBadge, emptyCentred, ended, sha, tagLink, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { newLines, shownLog } from "./livelog.js";
@@ -119,8 +119,8 @@ function stateBadge(d) {
 }
 
 // metaLine is the line under a delivery's title: its branch, or the tag it delivers, and its commit, linked, then the
-// commit's subject (a teardown of an environment no tag reached has neither branch nor tag), or that it tears its environment down, what queued it and who started it, and when it started and
-// how long it took, or that it hasn't.
+// commit's subject (a teardown of an environment no tag reached has neither branch nor tag), or that it tears its environment down, what queued it and who started it, and when it started,
+// how long it waited and then ran, or that it hasn't.
 // Copy branch name follows the branch, and Copy tag name the tag. A merge queue candidate's delivery shows the queued
 // branch and the candidate instead, with no Copy branch name: the candidate's own branch is hidden. A visitor's
 // candidate names the merge queue in place of the queued branch.
@@ -129,8 +129,11 @@ export function metaLine(at, d, e) {
   const parts = [d.kind === "teardown" ? "tears down what the environment holds" : d.subject ? subject(d.subject) : null,
     [causes[d.trigger] || d.trigger, d.startedBy ? [" by ", principal(d.startedBy)] : null]];
   if (d.state === "waiting") parts.push("waiting for a member to start it");
-  else if (!d.startedAt) parts.push(h("span", { title: whenExactly(d.queuedAt) }, "queued " + fromNow(d.queuedAt)));
-  else parts.push(h("span", { title: whenExactly(d.startedAt) }, "started " + fromNow(d.startedAt)), took(d.startedAt, d.endedAt));
+  else if (!d.startedAt) {
+    parts.push(h("span", { title: whenExactly(d.queuedAt) }, "queued " + fromNow(d.queuedAt)));
+    // A delivery that ended before it started waited all along; one that waits says so by when it was queued.
+    if (d.endedAt) parts.push(deliveryWaitedThenRan(d));
+  } else parts.push(h("span", { title: whenExactly(d.startedAt) }, "started " + fromNow(d.startedAt)), deliveryWaitedThenRan(d));
   const ref = d.tag ? [icon("tag"), tagLink(at, d.tag)] : candidate ? [icon("git-branch"), candidateParts(at, candidate)]
     : d.branch ? [icon("git-branch"), h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch)] : null;
   return h("p", { class: "run-meta" }, ref, d.sha ? sha(at, d.sha) : null,

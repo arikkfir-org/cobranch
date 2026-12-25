@@ -7792,6 +7792,9 @@ type Run struct {
 	// State Where a run stands. Waiting runs wait for a member to start them; queued ones for the controller.
 	State RunState `json:"state"`
 
+	// StepsStartedAt When its first step started. The run waits until then, in its queue and then for its pod. Absent until then, and for a run of a webhook or an agent, which has no steps.
+	StepsStartedAt *time.Time `json:"stepsStartedAt,omitempty"`
+
 	// TaskNumber The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; absent for any other run, until its task is assigned, and to a visitor, who reads no agent's work.
 	TaskNumber *int64 `json:"taskNumber,omitempty"`
 

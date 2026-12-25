@@ -68,11 +68,24 @@ func (s *Service) follow(ctx context.Context, r Running, pod Pod, ok bool) error
 	case elapsed > timeout+lateSlack:
 		return s.end(ctx, r, pod, jobs.StateFailed, "timed out after "+timeout.String()+" without its pod running")
 	}
+	if err := s.keepStepsStart(ctx, r, pod); err != nil {
+		return err
+	}
 	failed, changed := jobs.NextPodWait(pod.Wait, r.PodWait, s.now(), r.StartedAt.Add(timeout+lateSlack))
 	if !changed {
 		return nil
 	}
 	return wrapIf(s.store.KeepPodWait(ctx, r.ID, failed), "keeping what run "+r.ID.String()+"'s pod waits for")
+}
+
+// keepStepsStart keeps when r's first step started, once its pod says one did, so the run's page can tell how long it
+// waited while it still runs.
+func (s *Service) keepStepsStart(ctx context.Context, r Running, pod Pod) error {
+	at := jobs.StepsStarted(pod.Steps)
+	if r.StepsStartedAt != nil || at == nil {
+		return nil
+	}
+	return wrapIf(s.store.KeepStepsStart(ctx, r.ID, *at), "keeping when run "+r.ID.String()+"'s first step started")
 }
 
 // end keeps the run's pod's steps and logs, ends the run in state with reason unless it ended already, and removes its

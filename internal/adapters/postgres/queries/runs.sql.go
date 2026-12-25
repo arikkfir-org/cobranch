@@ -496,6 +496,16 @@ func (q *Queries) KeepRunPodWait(ctx context.Context, arg KeepRunPodWaitParams) 
 	return i, err
 }
 
+const keepRunStepsStart = `-- name: KeepRunStepsStart :exec
+UPDATE job_runs SET steps_started_at = $2 WHERE id = $1 AND steps_started_at IS NULL
+`
+
+// KeepRunStepsStart keeps when a run's first step started, unless it kept that already.
+func (q *Queries) KeepRunStepsStart(ctx context.Context, iD uuid.UUID, stepsStartedAt *time.Time) error {
+	_, err := q.db.Exec(ctx, keepRunStepsStart, iD, stepsStartedAt)
+	return err
+}
+
 const markRunRunning = `-- name: MarkRunRunning :one
 UPDATE job_runs r SET state = 'running', reason = '', started_at = now(), lease_until = NULL
 FROM jobs j
@@ -638,7 +648,7 @@ func (q *Queries) RunTokenByHash(ctx context.Context, tokenHash []byte) (RunToke
 }
 
 const runningRuns = `-- name: RunningRuns :many
-SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at FROM job_runs
+SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at, steps_started_at FROM job_runs
 WHERE state = 'running' AND definition -> 'webhook' IS NULL AND definition -> 'agent' IS NULL
 ORDER BY started_at
 `
@@ -653,6 +663,7 @@ type RunningRunsRow struct {
 	Reason         string
 	StartFailedAt  *time.Time
 	StartStalledAt *time.Time
+	StepsStartedAt *time.Time
 }
 
 // RunningRuns lists the runs of pods and scripts that run, with what the controller follows each by.
@@ -675,6 +686,7 @@ func (q *Queries) RunningRuns(ctx context.Context) ([]RunningRunsRow, error) {
 			&i.Reason,
 			&i.StartFailedAt,
 			&i.StartStalledAt,
+			&i.StepsStartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -687,7 +699,7 @@ func (q *Queries) RunningRuns(ctx context.Context) ([]RunningRunsRow, error) {
 }
 
 const runningWebhookRuns = `-- name: RunningWebhookRuns :many
-SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at FROM job_runs
+SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at, steps_started_at FROM job_runs
 WHERE state = 'running' AND definition -> 'webhook' IS NOT NULL
 ORDER BY started_at
 `
@@ -702,6 +714,7 @@ type RunningWebhookRunsRow struct {
 	Reason         string
 	StartFailedAt  *time.Time
 	StartStalledAt *time.Time
+	StepsStartedAt *time.Time
 }
 
 // RunningWebhookRuns lists the webhook runs that run, waiting for their receivers to report.
@@ -724,6 +737,7 @@ func (q *Queries) RunningWebhookRuns(ctx context.Context) ([]RunningWebhookRunsR
 			&i.Reason,
 			&i.StartFailedAt,
 			&i.StartStalledAt,
+			&i.StepsStartedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -33,7 +33,8 @@
 .runs-table th:nth-child(4) { width: 120px; }
 .runs-table th:nth-child(5) { width: 110px; }
 .runs-table th:nth-child(6) { width: 90px; }
-.runs-table th:nth-child(7) { width: 56px; }
+.runs-table th:nth-child(7) { width: 90px; }
+.runs-table th:nth-child(8) { width: 56px; }
 .runs-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runs-menu { width: 260px; max-height: 360px; overflow-y: auto; }
 /* Narrower, as beside the conversation pane, the table drops its Commit column and narrows Branch, then drops Branch
