@@ -120,34 +120,49 @@ func (s *IssueStore) Link(ctx context.Context, actor uuid.UUID, branch issues.Br
 		if err != nil {
 			return err
 		}
-		current, linked := linkTo(links, issueID)
-		if linked && !current.Unlinked {
-			out = current
-			if verb == "" || (verb == current.Verb && current.VerbOrigin == issues.VerbOriginHand) {
-				return nil
-			}
-			out.Verb, out.VerbOrigin = verb, issues.VerbOriginHand
-			if verb == current.Verb {
-				return putLink(ctx, q, b, out)
-			}
-			return changeVerb(ctx, q, actor, b, out, current.Verb, issues.LinkOriginHand)
+		if current, linked := linkTo(links, issueID); linked && !current.Unlinked {
+			out, err = setVerb(ctx, q, actor, b, current, verb)
+			return err
 		}
-		out = issues.BranchLink{IssueID: issueID, Verb: issues.VerbFixes, LinkOrigin: issues.LinkOriginHand, VerbOrigin: issues.VerbOriginText,
-			Key: b.IssueKey}
-		if verb != "" {
-			out.Verb, out.VerbOrigin = verb, issues.VerbOriginHand
-		} else {
-			named, err := textLinks(ctx, q, b)
-			if err != nil {
-				return err
-			}
-			if t, ok := textLinkTo(named, issueID); ok {
-				out.Verb = t.Verb
-			}
-		}
-		return addLink(ctx, q, actor, b, out)
+		out, err = linkByHand(ctx, q, actor, b, issueID, verb)
+		return err
 	})
 	return out, err
+}
+
+// setVerb sets the verb of b's link current by hand, for actor, and answers the link as it left it. An empty verb, or
+// the verb a person already set, changes nothing.
+func setVerb(ctx context.Context, q *queries.Queries, actor uuid.UUID, b queries.LockBranchTextRow, current issues.BranchLink,
+	verb issues.Verb) (issues.BranchLink, error) {
+	if verb == "" || (verb == current.Verb && current.VerbOrigin == issues.VerbOriginHand) {
+		return current, nil
+	}
+	link := current
+	link.Verb, link.VerbOrigin = verb, issues.VerbOriginHand
+	if verb == current.Verb {
+		return link, putLink(ctx, q, b, link)
+	}
+	return link, changeVerb(ctx, q, actor, b, link, current.Verb, issues.LinkOriginHand)
+}
+
+// linkByHand links b to the issue by hand, for actor, and answers the new link. Its verb is verb, or without one the
+// verb b's text gives the issue, or fixes.
+func linkByHand(ctx context.Context, q *queries.Queries, actor uuid.UUID, b queries.LockBranchTextRow, issueID uuid.UUID,
+	verb issues.Verb) (issues.BranchLink, error) {
+	link := issues.BranchLink{IssueID: issueID, Verb: issues.VerbFixes, LinkOrigin: issues.LinkOriginHand, VerbOrigin: issues.VerbOriginText,
+		Key: b.IssueKey}
+	if verb != "" {
+		link.Verb, link.VerbOrigin = verb, issues.VerbOriginHand
+		return link, addLink(ctx, q, actor, b, link)
+	}
+	named, err := textLinks(ctx, q, b)
+	if err != nil {
+		return link, err
+	}
+	if t, ok := textLinkTo(named, issueID); ok {
+		link.Verb = t.Verb
+	}
+	return link, addLink(ctx, q, actor, b, link)
 }
 
 // Unlink unlinks a live branch from an issue by hand, so its text never links it again, in one transaction that acts
