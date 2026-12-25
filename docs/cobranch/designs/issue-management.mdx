@@ -563,7 +563,7 @@ flowchart LR
 - **Several selected: what they share.** The panel shows status, priority, assignee, estimate and labels. A field whose values differ says Mixed. Status offers every value but Duplicate. A change goes to every selected issue.
 - **A bulk change is one change per issue.** Each is saved with the version it was read at. The panel says which ones failed and why.
 - **The issue's own page stays,** at `/<org>/issues/ACME-42`.
-- **Built in slice 9** ([ENG-658](https://linear.app/arikkfir/issue/ENG-658)). The table and the board show the same panel. The board scrolls beside it.
+- **Built in slice 9** ([ENG-658](https://linear.app/arikkfir/issue/ENG-658)). The table and the board show the same panel. The board scrolls beside it, and keeps the picked card in sight.
 - **The panel and the page share their parts,** in `lib/issue.js`, so the two always show and edit an issue the same way. The panel's identifier links to the page.
 - **The address names the one issue selected,** as `?issue=ACME-42`. A link with it opens the panel, even for an issue that the view's filter hides. Reset and Save keep it. A selection of several isn't in the address.
 - **Holding an arrow key reads only the issue it stops at.** The panel waits a fifth of a second before it reads the next selection.
@@ -576,6 +576,10 @@ flowchart LR
 **One issue selected**
 
 [![The side panel with one issue in full, beside the table: the Console beside the Figma screen, light and dark](./issue-management/side-panel.webp)](./issue-management/side-panel.webp)
+
+**Beside the board**
+
+[![The side panel beside the board, which keeps the picked card in sight: the Console beside the Figma screen, light and dark](./issue-management/board-side-panel.webp)](./issue-management/board-side-panel.webp)
 
 **Several selected**
 
