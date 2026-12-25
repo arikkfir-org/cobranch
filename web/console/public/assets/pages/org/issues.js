@@ -12,7 +12,7 @@ import { avatar, icon } from "../../lib/icons.js";
 import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks } from "../../lib/issues.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
-import { renderedFrame } from "../../lib/markdown.js";
+import { renderedFrame, writtenFrame } from "../../lib/markdown.js";
 import { renderDescription, sentence } from "../../lib/mdx.js";
 import { mentionMenu } from "../../lib/mentionmenu.js";
 import { checkButton, closeMenu, popover, saving, showSaving } from "../../lib/menu.js";
@@ -222,7 +222,7 @@ async function showIssue(org, main, can, identifier, notice) {
 // descriptionView is an issue's description as its page shows it: MDX rendered in the browser, Markdown as the API
 // rendered it, or what nothing says when it has none.
 const descriptionView = (org, issue, nothing) => issue.descriptionFormat === "mdx" ? mdxDescription(org, issue)
-  : issue.descriptionHTML ? renderedFrame(issue.descriptionHTML) : h("p", { class: "page-header-description" }, nothing);
+  : issue.descriptionHTML ? writtenFrame(issue.descriptionHTML) : h("p", { class: "page-header-description" }, nothing);
 
 // descriptionField is the Description field of an issue's editor: its label beside Write and Preview, then the text
 // box, or under Preview the draft as the issue's page will show it once saved, then help. The issue is identifier,
@@ -258,7 +258,7 @@ function mdxDescription(org, issue) {
   renderDescription(issue.description, org.slug, issue.identifier)
     .then(async (page) => (page.error === undefined && page.html.includes("dg-fig") ? { ...page, style: page.style + await designStyle() } : page))
     .catch((err) => ({ error: String((err && err.message) || err) }))
-    .then((page) => el.replaceChildren(...(page.error === undefined ? [renderedFrame(page.html, mdxStyle() + page.style)]
+    .then((page) => el.replaceChildren(...(page.error === undefined ? [writtenFrame(page.html, mdxStyle() + page.style)]
       : [banner("danger", "This description can't be shown", sentence(page.error)), renderedFrame(h("pre", {}, h("code", {}, issue.description)).outerHTML)])));
   return el;
 }

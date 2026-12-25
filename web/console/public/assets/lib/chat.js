@@ -1,5 +1,6 @@
 import { api, apiPage } from "./api.js";
 import { orgPages } from "./assets.js";
+import { branchLink } from "./branchlinks.js";
 import { markCode } from "./codemarks.js";
 import { ask } from "./dialog.js";
 import { diagramSource } from "./diagrams.js";
@@ -37,8 +38,8 @@ function diagramFrame(source) {
 }
 
 // messageBody is a chat message's rendered HTML as the page's elements: links to the Console's pages stay in the
-// Console, other links open in a new tab, each with its title, such as the name of a branch cited by its number, and
-// only web addresses are followed or shown. A mention draws as the person or agent it names, and a mermaid block as
+// Console, other links open in a new tab, each with its title, and a link that cites a branch by its number shows the
+// branch's status (lib/branchlinks.js). Only web addresses are followed or shown. A mention draws as the person or agent it names, and a mermaid block as
 // its diagram, in a frame of its own.
 export function messageBody(html) {
   const copy = (node) => {
@@ -63,7 +64,7 @@ export function messageBody(html) {
     else if ((tag === "TD" || tag === "TH") && /^(left|right|center)$/.test(node.getAttribute("align") || "")) el.style.textAlign = node.getAttribute("align");
     if (tag === "A" && u && node.hasAttribute("title")) el.title = node.getAttribute("title");
     el.append(...children.flat(Infinity).filter(Boolean));
-    return el;
+    return tag === "A" && u ? branchLink(el) : el;
   };
   return [...new DOMParser().parseFromString(html, "text/html").body.childNodes].map(copy).flat(Infinity).filter(Boolean);
 }

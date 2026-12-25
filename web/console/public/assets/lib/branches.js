@@ -1,13 +1,14 @@
 import { stateBadge, taskLink, taskTitle } from "./agent.js";
 import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
+import { branchStatuses } from "./branchdata.js";
 import { markCode } from "./codemarks.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { field, textarea } from "./forms.js";
 import { plural } from "./format.js";
 import { icon } from "./icons.js";
-import { renderedFrame } from "./markdown.js";
+import { writtenFrame } from "./markdown.js";
 import { mentionMenu } from "./mentionmenu.js";
 import { principal } from "./principal.js";
 import { reviewerState, reviewerStates, reviewingShort } from "./reviewerdata.js";
@@ -16,16 +17,6 @@ import { reviewerState, reviewerStates, reviewingShort } from "./reviewerdata.js
 // from an API that numbers none yet.
 export const branchNumber = (b) => b.number ? "#" + b.number + " · " : "";
 
-// The branch statuses as the design system draws them, the same way.
-export const branchStatuses = {
-  processing: { word: "Processing", icon: "loader-circle", tone: "info" },
-  blocked: { word: "Blocked", icon: "octagon-alert", tone: "danger" },
-  empty: { word: "Empty", icon: "circle-dashed", tone: "neutral" },
-  merged: { word: "Merged", icon: "git-merge", tone: "inverse" },
-  ready: { word: "Ready", icon: "circle-check", tone: "success" },
-  // Not a status of its own: a Ready branch in its base's merge queue, as lib/mergequeue.js's shownStatus says it.
-  queued: { word: "In queue", icon: "list-ordered", tone: "info" },
-};
 // branchBadge is a branch's status as a badge, as annotationBadge draws an annotation's.
 export function branchBadge(status) {
   const s = branchStatuses[status];
@@ -139,7 +130,7 @@ export function descriptionCard(path, b, can, live, onSaved) {
   if (!d || (!d.description && !editable)) return null;
   const edit = editable ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => editDescription(path, b, onSaved) }, icon("pencil"), "Edit") : null;
   return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Description"), edit),
-    h("div", { class: "card-body" }, d.description ? renderedFrame(d.descriptionHTML) : h("p", {}, "No description yet. Edit adds one: what this branch changes and why.")));
+    h("div", { class: "card-body" }, d.description ? writtenFrame(d.descriptionHTML) : h("p", {}, "No description yet. Edit adds one: what this branch changes and why.")));
 }
 
 // editDescription opens Edit description, which replaces b's description with the one it holds, from the version
