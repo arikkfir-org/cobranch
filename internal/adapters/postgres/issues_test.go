@@ -31,7 +31,7 @@ func newIssueFixture(t *testing.T) *issueFixture {
 
 // newIssue is an issue of Acme's titled title, created by Olivia.
 func (f *issueFixture) newIssue(title string) issues.Issue {
-	return issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Title: title, Status: issues.StatusBacklog,
+	return issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: title, Status: issues.StatusBacklog,
 		CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now, Version: 1}
 }
 
@@ -307,7 +307,7 @@ func sortedIssues(t *testing.T) *issueFixture {
 			CreatedAt: hours(3), ClosedAt: &early},
 		{Title: "delta", Status: issues.StatusDelivered, CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: hours(1), ClosedAt: &late},
 	} {
-		issue.ID, issue.OrgID, issue.Version = uuid.Must(uuid.NewV7()), f.acme.ID, 1
+		issue.ID, issue.OrgID, issue.Kind, issue.Version = uuid.Must(uuid.NewV7()), f.acme.ID, issues.KindIssue, 1
 		f.create(t, issue)
 		updatedAt := hours([]int{1, 3, 0, 2}[n])
 		if _, err := f.pool.Exec(context.Background(), "UPDATE issues SET updated_at = $1 WHERE id = $2", updatedAt, issue.ID); err != nil {
@@ -337,6 +337,7 @@ func TestIssueStoreSorts(t *testing.T) {
 		issues.PropertyAssignee:   {[]int{2, 1, 4, 3}, []int{1, 2, 4, 3}},
 		issues.PropertyCreator:    {[]int{3, 1, 4, 2}, []int{4, 2, 3, 1}},
 		issues.PropertyRepository: {[]int{2, 1, 4, 3}, []int{1, 2, 4, 3}},
+		issues.PropertyEpic:       {[]int{4, 3, 2, 1}, []int{4, 3, 2, 1}}, // none is in one: TestIssueStoreListsEpics
 		issues.PropertyCreated:    {[]int{2, 4, 1, 3}, []int{3, 1, 4, 2}},
 		issues.PropertyUpdated:    {[]int{3, 1, 4, 2}, []int{2, 4, 1, 3}},
 		issues.PropertyClosed:     {[]int{3, 4, 2, 1}, []int{4, 3, 2, 1}},

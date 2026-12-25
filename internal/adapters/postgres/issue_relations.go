@@ -91,10 +91,31 @@ type eventRelation struct {
 	OtherNumber  int                 `json:"otherNumber"`
 }
 
-// withRelatedIssues sets the repository of each event's other issue as it is now, or marks the other issue deleted.
-func (s *IssueStore) withRelatedIssues(ctx context.Context, issueID uuid.UUID, events []issues.Event) error {
+// namedIssues lists the IDs of the epics that the event's changes name, and of the issue behind an epic's move.
+func namedIssues(e issues.Event) []uuid.UUID {
+	var ids []uuid.UUID
+	for _, c := range e.Changes {
+		if c.Field != "epic" {
+			continue
+		}
+		for _, id := range []uuid.UUID{c.FromID, c.ToID} {
+			if id != uuid.Nil {
+				ids = append(ids, id)
+			}
+		}
+	}
+	if e.Cause != nil && e.Cause.Issue != nil {
+		ids = append(ids, e.Cause.Issue.ID)
+	}
+	return ids
+}
+
+// withNamedIssues sets the repository, as it is now, of each issue that the events name: a relation's other issue, or
+// marks it deleted, and those that namedIssues lists.
+func (s *IssueStore) withNamedIssues(ctx context.Context, issueID uuid.UUID, events []issues.Event) error {
 	var ids []uuid.UUID
 	for _, e := range events {
+		ids = append(ids, namedIssues(e)...)
 		if e.Relation != nil {
 			ids = append(ids, e.Relation.Issue.ID)
 		}
@@ -104,13 +125,21 @@ func (s *IssueStore) withRelatedIssues(ctx context.Context, issueID uuid.UUID, e
 	}
 	rows, err := s.db.Of(Issues, issueID).IssueRepositories(ctx, ids)
 	if err != nil {
-		return fmt.Errorf("finding the related issues: %w", err)
+		return fmt.Errorf("finding the issues the events name: %w", err)
 	}
 	repos := make(map[uuid.UUID]uuid.UUID, len(rows))
 	for _, r := range rows {
 		repos[r.ID] = orNil(r.RepoID)
 	}
-	for _, e := range events {
+	for i, e := range events {
+		for _, id := range namedIssues(e) {
+			if repoID, ok := repos[id]; ok {
+				if events[i].IssueRepositoryIDs == nil {
+					events[i].IssueRepositoryIDs = map[uuid.UUID]uuid.UUID{}
+				}
+				events[i].IssueRepositoryIDs[id] = repoID
+			}
+		}
 		if e.Relation == nil {
 			continue
 		}

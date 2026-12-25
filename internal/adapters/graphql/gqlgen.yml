@@ -104,6 +104,7 @@ models:
     fields:
       assigneeID: { omittable: true }
       repositoryID: { omittable: true }
+      epicNumber: { omittable: true }
   # A null list takes everything again; a field left out keeps it.
   ReviewerPatch:
     fields:

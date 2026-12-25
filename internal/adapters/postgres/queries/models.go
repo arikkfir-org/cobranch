@@ -427,6 +427,8 @@ type Issue struct {
 	Version      int64
 	Estimate     *string
 	StatusOrigin string
+	Kind         string
+	EpicID       *uuid.UUID
 }
 
 type IssueView struct {

@@ -56,8 +56,8 @@ type ImportedComment struct {
 }
 
 // Import records an issue brought in from elsewhere, with its number, its creator, its dates and its comments, all of
-// it or nothing; it takes issues.import, and repo.read on the repository the issue is about. The audit log and event
-// issue.imported name v. An agent it is assigned to gets no task: an import starts no work.
+// it or nothing; it takes issues.import, repo.read on the repository the issue is about, and reading the epic it is in. The audit log
+// and event issue.imported name v. An agent it is assigned to gets no task: an import starts no work.
 func (s *Service) Import(ctx context.Context, v Viewer, orgID uuid.UUID, in ImportedIssue) (Issue, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Import")
 	defer span.End()
@@ -72,7 +72,11 @@ func (s *Service) Import(ctx context.Context, v Viewer, orgID uuid.UUID, in Impo
 	if err := s.checkWriters(ctx, orgID, in); err != nil {
 		return Issue{}, recordFailure(span, "importing the issue", err)
 	}
-	issue, err := s.issueFrom(ctx, v, orgID, in.Input)
+	r, err := s.reachOrNone(ctx, v, orgID)
+	if err != nil {
+		return Issue{}, recordFailure(span, "importing the issue", err)
+	}
+	issue, err := s.issueFrom(ctx, v, orgID, in.Input, r)
 	if err != nil {
 		return Issue{}, recordFailure(span, "importing the issue", err)
 	}
@@ -90,7 +94,10 @@ func (s *Service) Import(ctx context.Context, v Viewer, orgID uuid.UUID, in Impo
 	if err != nil {
 		return Issue{}, recordFailure(span, "importing the issue", err)
 	}
-	return s.rendered(ctx, shown(storedIssue, readable))
+	if storedIssue, err = s.current(ctx, storedIssue); err != nil {
+		return Issue{}, recordFailure(span, "importing the issue", err)
+	}
+	return s.rendered(ctx, shown(marked(storedIssue, r), readable))
 }
 
 // validateImported normalizes in, or refuses it: its fields as Validate does, a number an issue can have, dates in

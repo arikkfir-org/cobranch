@@ -223,7 +223,7 @@ func (a api) ListIssueGroups(ctx context.Context, req ListIssueGroupsRequestObje
 
 // issueGroupOf is g as the API shows it.
 func issueGroupOf(g issues.Group) IssueGroup {
-	out := IssueGroup{Value: g.Value, Count: g.Count}
+	out := IssueGroup{Value: g.Value, Count: g.Count, Epic: issueEpic(g.Epic)}
 	if p := g.Principal; p != nil {
 		out.Principal = &Principal{Id: p.ID, DisplayName: p.DisplayName, Username: optional(p.Username)}
 	}
@@ -244,5 +244,5 @@ func issueGroupOf(g issues.Group) IssueGroup {
 // issueSubgroupOf is g, a group's group, as the API shows it.
 func issueSubgroupOf(g issues.Group) IssueSubgroup {
 	group := issueGroupOf(g)
-	return IssueSubgroup{Value: group.Value, Count: group.Count, Principal: group.Principal, Label: group.Label, Repository: group.Repository}
+	return IssueSubgroup{Value: group.Value, Count: group.Count, Principal: group.Principal, Label: group.Label, Repository: group.Repository, Epic: group.Epic}
 }

@@ -118,11 +118,11 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_delivery_roots`, `list_delivery_terraform_roots`, `list_delivery_image_roots`, `list_delivery_bucket_roots` | A delivery's roots, with how each ended; what its Terraform roots change, how their applies ended and their outputs; what its image roots copied; what its bucket roots wrote and deleted |
 | `read_delivery_log`, `read_delivery_logs` | One container's log of a delivery's root, or every one's |
 | `redeliver_environment`, `pause_environment`, `resume_environment`, `start_delivery` | Delivers the head of an environment's branch, or the tag it was last given, again; pauses it; resumes it; starts a delivery that waits for a member |
-| `list_issues`, `get_issue` | The issues a view or a filter shows, grouped and sorted; one of them |
+| `list_issues`, `get_issue` | The issues a view or a filter shows, grouped and sorted, and epics when a condition on `kind` asks for them; one of them |
 | `list_issue_groups` | How many issues each of a view's groups holds |
 | `list_issue_views`, `get_issue_view`, `create_issue_view`, `update_issue_view`, `delete_issue_view` | An organization's saved views of its issues, personal and shared |
 | `pin_issue_view`, `unpin_issue_view` | Pins a view to the sidebar; unpins it |
-| `create_issue`, `update_issue`, `delete_issue` | Files an issue; changes, moves or closes it; deletes one filed by mistake |
+| `create_issue`, `update_issue`, `delete_issue` | Files an issue, or with `kind` `epic` an epic, which holds issues; changes, moves or closes it, or puts it in an epic with `epicNumber`; deletes one filed by mistake |
 | `import_issue` | Brings in an issue from elsewhere, with its number, creator, dates and comments; it takes `issues.import`, which Owner gives |
 | `preview_issue_description` | Shows a draft of an issue's description as the issue will show it, and saves nothing |
 | `list_issue_branches`, `list_issue_activity` | The branches linked to an issue, each with its verb, fixes or part-of; what happened to it |

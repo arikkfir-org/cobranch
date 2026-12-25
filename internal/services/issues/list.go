@@ -55,20 +55,22 @@ type Groups struct {
 
 // Group is one group of a list: its value, how many issues it holds and, for a grouping by two properties, its
 // groups by the second. Value is a name (a status, a priority, an estimate), an ID (a principal, a label, a
-// repository) or ValueNone for issues where the property isn't set. A group of people, labels or repositories says
-// what its ID names.
+// repository), an epic's number, or ValueNone for issues where the property isn't set. A group of people, labels,
+// repositories or an epic says what its value names.
 type Group struct {
 	Value      string
 	Count      int
 	Principal  *Principal
 	Label      *IssueLabel
 	Repository *Repository
+	Epic       *RelatedIssue
 	Groups     []Group
 }
 
 // Query is a ListRequest as the store runs it, for one viewer. Its filter is resolved for the viewer. ReadableIDs
 // are the repositories the viewer reads, which the filter, the groups and the sort go by. RepositoryIDs, unless nil,
 // keeps only the issues attached to one of them: those whose issues the viewer reads, when it reads no others.
+// EpicsListed is whether epics come beside the issues.
 // Offset is where the page starts.
 type Query struct {
 	Filter        Filter
@@ -77,6 +79,7 @@ type Query struct {
 	Sort          []SortKey
 	RepositoryID  *uuid.UUID
 	RepositoryIDs []uuid.UUID
+	EpicsListed   bool
 	ReadableIDs   []uuid.UUID
 	Offset        int
 	Limit         int
@@ -139,7 +142,7 @@ func (s *Service) query(ctx context.Context, v Viewer, orgID uuid.UUID, req List
 	if err != nil {
 		return Query{}, reach{}, false, err
 	}
-	q = Query{Filter: resolved(d.Filter, v.ID), GroupBy: d.GroupBy, Sort: d.Sort, RepositoryID: req.RepositoryID}
+	q = Query{Filter: resolved(d.Filter, v.ID), EpicsListed: listsEpics(d.Filter), GroupBy: d.GroupBy, Sort: d.Sort, RepositoryID: req.RepositoryID}
 	if q.Group, err = groupValues(req.Group, q.GroupBy, v.ID); err != nil {
 		return Query{}, reach{}, false, err
 	}

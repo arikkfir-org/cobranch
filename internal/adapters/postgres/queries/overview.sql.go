@@ -17,8 +17,8 @@ const overviewCounts = `-- name: OverviewCounts :one
 SELECT
     (SELECT count(*) FROM memberships m WHERE m.org_id = $1)::bigint AS member_count,
     (SELECT count(*) FROM agents a WHERE a.org_id = $1)::bigint AS agent_count,
-    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.closed_at IS NULL)::bigint AS open_issue_count,
-    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.created_at >= $2 AND i.created_at < $3)::bigint AS opened_issue_count,
+    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.kind = 'issue' AND i.closed_at IS NULL)::bigint AS open_issue_count,
+    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.kind = 'issue' AND i.created_at >= $2 AND i.created_at < $3)::bigint AS opened_issue_count,
     (SELECT count(*) FROM branches b
      WHERE b.repo_id = ANY ($4::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/') AND b.status = 'ready')::bigint AS ready_branch_count,
     (SELECT count(*) FROM branches b

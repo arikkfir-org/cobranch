@@ -154,7 +154,7 @@ func (q *Queries) IssueBranches(ctx context.Context, issueID uuid.UUID) ([]Issue
 }
 
 const issueByID = `-- name: IssueByID :one
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, i.status_origin, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, i.status_origin, i.kind, i.epic_id, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
@@ -164,12 +164,17 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i
         WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
         FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
-        WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers
+        WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers,
+       e.number AS epic_number, e.title AS epic_title, e.status AS epic_status, e.repo_id AS epic_repo_id,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('repo', t.repo_id, 'issues', t.issue_count, 'delivered', t.delivered_count)), '[]')
+        FROM (SELECT t.repo_id, count(*) AS issue_count, count(*) FILTER (WHERE t.status = 'delivered') AS delivered_count
+              FROM issues t WHERE t.epic_id = i.id AND t.status NOT IN ('canceled', 'duplicate') GROUP BY t.repo_id) t)::jsonb AS tallies
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
+    LEFT JOIN issues e ON e.id = i.epic_id
 WHERE i.id = $1
 `
 
@@ -187,6 +192,11 @@ type IssueByIDRow struct {
 	Labels           []byte
 	Branches         []byte
 	Blockers         []byte
+	EpicNumber       *int32
+	EpicTitle        *string
+	EpicStatus       *string
+	EpicRepoID       *uuid.UUID
+	Tallies          []byte
 }
 
 // IssueByID finds an issue by its ID, as IssueByNumber answers it.
@@ -210,6 +220,8 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (IssueByIDRow, er
 		&i.Issue.Version,
 		&i.Issue.Estimate,
 		&i.Issue.StatusOrigin,
+		&i.Issue.Kind,
+		&i.Issue.EpicID,
 		&i.OrgSlug,
 		&i.IssueKey,
 		&i.AssigneeName,
@@ -222,20 +234,26 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (IssueByIDRow, er
 		&i.Labels,
 		&i.Branches,
 		&i.Blockers,
+		&i.EpicNumber,
+		&i.EpicTitle,
+		&i.EpicStatus,
+		&i.EpicRepoID,
+		&i.Tallies,
 	)
 	return i, err
 }
 
 const issueIDs = `-- name: IssueIDs :many
-SELECT id, number FROM issues WHERE org_id = $1 AND number = ANY ($2::int[])
+SELECT id, number, kind FROM issues WHERE org_id = $1 AND number = ANY ($2::int[])
 `
 
 type IssueIDsRow struct {
 	ID     uuid.UUID
 	Number int32
+	Kind   string
 }
 
-// IssueIDs finds the IDs of an organization's issues by their numbers.
+// IssueIDs finds the IDs and the kinds of an organization's issues by their numbers.
 func (q *Queries) IssueIDs(ctx context.Context, orgID uuid.UUID, numbers []int32) ([]IssueIDsRow, error) {
 	rows, err := q.db.Query(ctx, issueIDs, orgID, numbers)
 	if err != nil {
@@ -245,7 +263,7 @@ func (q *Queries) IssueIDs(ctx context.Context, orgID uuid.UUID, numbers []int32
 	var items []IssueIDsRow
 	for rows.Next() {
 		var i IssueIDsRow
-		if err := rows.Scan(&i.ID, &i.Number); err != nil {
+		if err := rows.Scan(&i.ID, &i.Number, &i.Kind); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

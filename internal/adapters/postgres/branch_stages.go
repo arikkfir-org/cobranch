@@ -18,16 +18,38 @@ import (
 // stageChange is a branch whose stage may have changed, what happened to it, and who did that.
 type stageChange struct {
 	branchID uuid.UUID
-	event    issues.BranchEvent
+	event    issues.CauseEvent
 	actor    uuid.UUID
 }
 
-// causeJSON is how an issue.changed that the branches made names the branch behind it, and what happened to it.
+// causeJSON is how an issue.changed that the branches made names the branch behind it, or how one that an epic's
+// issues made names the issue, and what happened to it.
 type causeJSON struct {
-	Branch string             `json:"branch"`
-	RepoID uuid.UUID          `json:"repoId"`
-	Repo   string             `json:"repo"`
-	Event  issues.BranchEvent `json:"event"`
+	Branch  string            `json:"branch,omitempty"`
+	RepoID  uuid.UUID         `json:"repoId,omitzero"`
+	Repo    string            `json:"repo,omitempty"`
+	IssueID uuid.UUID         `json:"issueID,omitzero"`
+	Number  int               `json:"number,omitempty"`
+	Event   issues.CauseEvent `json:"event"`
+}
+
+// statusMove is a move of an issue by its branches, or of an epic by its issues: who changed what moved it, from which
+// status to which, whether branches or issues did, and the cause.
+type statusMove struct {
+	orgID, issueID, actor uuid.UUID
+	from, to              issues.Status
+	origin                issues.StatusOrigin
+	cause                 causeJSON
+}
+
+// moveStatus makes the move m, and appends event issue.changed, which names its cause.
+func moveStatus(ctx context.Context, q *queries.Queries, m statusMove) error {
+	if err := q.FollowStatus(ctx, string(m.to), string(m.origin), m.issueID); err != nil {
+		return fmt.Errorf("moving issue %s to %s: %w", m.issueID, m.to, err)
+	}
+	return issueEvent(ctx, q, m.orgID, m.actor, "issue.changed", m.issueID, map[string]any{
+		"changes": []change{{Field: "status", From: string(m.from), To: string(m.to)}}, "statusOrigin": m.origin, "cause": m.cause,
+	})
 }
 
 // restage works out again the stage of each branch in changes, and records each stage that changed. It locks the
@@ -81,7 +103,7 @@ func restage(ctx context.Context, q *queries.Queries, changes []stageChange) err
 
 // followBranches has the issue follow the branches linked to it, as issues.Follow says, for actor. When that moves
 // the issue, the branches set its status, and event issue.changed names the branch behind the move and what happened
-// to it. An issue deleted meanwhile is skipped.
+// to it. The epic it is in then follows it. An issue deleted meanwhile is skipped.
 func followBranches(ctx context.Context, q *queries.Queries, actor, issueID uuid.UUID, cause causeJSON) error {
 	issue, err := q.LockIssueStatus(ctx, issueID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -103,17 +125,16 @@ func followBranches(ctx context.Context, q *queries.Queries, actor, issueID uuid
 	if to == from {
 		return nil
 	}
-	if err := q.FollowStatus(ctx, string(to), issueID); err != nil {
-		return fmt.Errorf("moving issue %s to %s: %w", issueID, to, err)
+	if err := moveStatus(ctx, q, statusMove{orgID: issue.OrgID, issueID: issueID, actor: actor, from: from, to: to,
+		origin: issues.StatusOriginBranches, cause: cause}); err != nil {
+		return err
 	}
-	return issueEvent(ctx, q, issue.OrgID, actor, "issue.changed", issueID, map[string]any{
-		"changes": []change{{Field: "status", From: string(from), To: string(to)}}, "statusOrigin": issues.StatusOriginBranches, "cause": cause,
-	})
+	return noteEpic(ctx, issue.EpicID, actor, issueCause(issueID, int(issue.Number), issues.IssueStatusChanged))
 }
 
 // followLink has the issue follow its branches after event changed b's link to it, for actor.
 func followLink(ctx context.Context, q *queries.Queries, actor uuid.UUID, b queries.LockBranchTextRow, issueID uuid.UUID,
-	event issues.BranchEvent) error {
+	event issues.CauseEvent) error {
 	return followBranches(ctx, q, actor, issueID, causeJSON{Branch: b.Name, RepoID: b.RepoID, Repo: b.RepoSlug, Event: event})
 }
 
@@ -136,7 +157,7 @@ func restagePushed(ctx context.Context, q *queries.Queries, push queries.ClaimPu
 	}
 	changes := make([]stageChange, 0, len(rows)+len(delivered))
 	for _, r := range rows {
-		changes = append(changes, stageChange{branchID: r.ID, event: issues.BranchEvent(r.Event), actor: actor})
+		changes = append(changes, stageChange{branchID: r.ID, event: issues.CauseEvent(r.Event), actor: actor})
 	}
 	for _, id := range delivered {
 		if !slices.ContainsFunc(changes, func(c stageChange) bool { return c.branchID == id }) {

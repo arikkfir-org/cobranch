@@ -39,10 +39,12 @@ type Store interface {
 	// Groups counts the organization's issues that q matches, in all and in each of its groups.
 	Groups(ctx context.Context, orgID uuid.UUID, q Query) (Groups, error)
 	// Update writes issue's fields over the one at version, records event issue.changed with its changes when it has
-	// any, and answers it as kept, or ErrChanged when it is at another version now, or ErrNotFound when it is gone.
+	// any, and answers it as kept, or ErrChanged when it is at another version now, or ErrNotFound when it is gone. A
+	// change of an issue's status, and an issue that joins an epic or leaves it, here or by any other write, moves its
+	// epic as EpicStatus says, once the outermost transaction made every other change.
 	Update(ctx context.Context, actor uuid.UUID, issue Issue, version int64, changes []Change) (Issue, error)
 	// Delete deletes the issue at version with its events and records event issue.deleted at the organization, or
-	// ErrChanged when it is at another version now, or ErrNotFound when it is gone.
+	// ErrChanged when it is at another version now, or ErrNotFound when it is gone. An epic's issues stay, in no epic.
 	Delete(ctx context.Context, actor uuid.UUID, issue Issue, version int64) error
 	// Activity lists the issue's events, its tasks' starts among them, oldest first.
 	Activity(ctx context.Context, issueID uuid.UUID) ([]Event, error)
@@ -170,8 +172,13 @@ func (r reach) coversRepository(repoID uuid.UUID) bool {
 	return r.everyIssue || (repoID != uuid.Nil && slices.Contains(r.repoIDs, repoID))
 }
 
-// marked is issue with the open issues that block it as a viewer who reaches r sees them: those in r.
+// marked is issue with the open issues that block it, its epic and an epic's progress as a viewer who reaches r sees
+// them: by the issues in r.
 func marked(issue Issue, r reach) Issue {
+	if issue.Epic != nil && !r.coversRepository(issue.Epic.RepositoryID) {
+		issue.Epic = nil
+	}
+	issue.Progress = progressOf(issue.Tallies, r)
 	issue.BlockedBy = nil
 	for _, b := range issue.Blockers {
 		if r.coversRepository(b.RepositoryID) {
@@ -320,8 +327,8 @@ func (s *Service) descriptionHTML(ctx context.Context, orgID uuid.UUID, orgSlug,
 	return html, nil
 }
 
-// Create creates an issue in the organization, numbered after its last, created by v; it takes issues.write, and
-// repo.read on the repository it is about.
+// Create creates an issue in the organization, or an epic, numbered after its last, created by v; it takes
+// issues.write, repo.read on the repository it is about, and reading the epic it is in.
 func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Input) (Issue, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Create")
 	defer span.End()
@@ -333,7 +340,11 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 	if err != nil {
 		return Issue{}, err
 	}
-	issue, err := s.issueFrom(ctx, v, orgID, in)
+	r, err := s.reachOrNone(ctx, v, orgID)
+	if err != nil {
+		return Issue{}, recordFailure(span, "creating the issue", err)
+	}
+	issue, err := s.issueFrom(ctx, v, orgID, in, r)
 	if err != nil {
 		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
@@ -347,18 +358,21 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 	if err != nil {
 		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
-	return s.rendered(ctx, shown(storedIssue, readable))
+	if storedIssue, err = s.current(ctx, storedIssue); err != nil {
+		return Issue{}, recordFailure(span, "creating the issue", err)
+	}
+	return s.rendered(ctx, shown(marked(storedIssue, r), readable))
 }
 
-// issueFrom is the issue in makes in the organization, created now by v: with a new ID and no number, and with whom and
+// issueFrom is the issue in makes in the organization, created now by v, who reaches r: with a new ID and no number, and with whom and
 // what in names, each checked.
-func (s *Service) issueFrom(ctx context.Context, v Viewer, orgID uuid.UUID, in Input) (Issue, error) {
+func (s *Service) issueFrom(ctx context.Context, v Viewer, orgID uuid.UUID, in Input, r reach) (Issue, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return Issue{}, fmt.Errorf("making an ID: %w", err)
 	}
 	now := s.now()
-	issue := Issue{ID: id, OrgID: orgID, Title: in.Title, Description: in.Description, Status: in.Status, StatusOrigin: StatusOriginHand, Priority: in.Priority,
+	issue := Issue{ID: id, OrgID: orgID, Kind: in.Kind, Title: in.Title, Description: in.Description, Status: in.Status, StatusOrigin: StatusOriginHand, Priority: in.Priority,
 		Estimate: in.Estimate, CreatedBy: &Principal{ID: v.ID}, CreatedAt: now, UpdatedAt: now, Version: 1}
 	if in.Status.Closed() {
 		issue.ClosedAt = &now
@@ -370,6 +384,9 @@ func (s *Service) issueFrom(ctx context.Context, v Viewer, orgID uuid.UUID, in I
 		return Issue{}, err
 	}
 	if issue.Labels, err = s.issueLabels(ctx, orgID, in.LabelIDs); err != nil {
+		return Issue{}, err
+	}
+	if issue.Epic, err = s.epicOf(ctx, orgID, in.Kind, in.EpicNumber, r); err != nil {
 		return Issue{}, err
 	}
 	return issue, nil

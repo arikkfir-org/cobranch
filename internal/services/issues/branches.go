@@ -133,28 +133,34 @@ type EventBranch struct {
 // ErrBranchNotFound is a branch that isn't one of the repository's live branches.
 var ErrBranchNotFound = errors.New("no such branch")
 
-// IssueNumberIn is the number of the issue a branch's name names under the organization's key: its first identifier that
+// IssueNumberIn is the number of the issue a branch's name names under the organization's key: the first of those that
+// IssueNumbersIn lists but the epics', whose numbers are epicNumbers, since an epic has no branches.
+func IssueNumberIn(name, key string, epicNumbers ...int) (int, bool) {
+	for _, n := range IssueNumbersIn(name, key) {
+		if !slices.Contains(epicNumbers, n) {
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+// IssueNumbersIn lists the numbers that a branch's name holds under the organization's key: of each identifier that
 // stands as a word of its own, in any case, bounded by the name's ends or by anything but a letter or a digit of any
 // script, so acme-42-login, alice/ACME-42 and fix/acme-42_retry name 42, acme-420 names 420, and xacme-42 and caféacme-42
 // none. A number never starts with 0, so acme-042 names none, as no identifier is written so. The default branch names
 // none.
-func IssueNumberIn(name, key string) (int, bool) {
+func IssueNumbersIn(name, key string) []int {
 	if name == git.DefaultBranch || key == "" {
-		return 0, false
+		return nil
 	}
-	pattern, err := regexp.Compile(`(?i)(?:^|[^\p{L}\p{N}])` + regexp.QuoteMeta(key) + `-([1-9][0-9]*)(?:$|[^\p{L}\p{N}])`)
-	if err != nil {
-		return 0, false // a key is letters and digits: it always compiles
+	var out []int
+	for _, m := range regexp.MustCompile(`(?i)`+regexp.QuoteMeta(key)+`-([1-9][0-9]*)`).FindAllStringSubmatchIndex(name, -1) {
+		n, err := strconv.Atoi(name[m[2]:m[3]])
+		if err == nil && n <= maxNumber && standsAlone(name, m[0], m[1]) {
+			out = append(out, n)
+		}
 	}
-	m := pattern.FindStringSubmatch(name)
-	if m == nil {
-		return 0, false
-	}
-	n, err := strconv.Atoi(m[1])
-	if err != nil || n < 1 || n > maxNumber {
-		return 0, false
-	}
-	return n, true
+	return out
 }
 
 // maxNumber is the highest number an issue can have.
@@ -306,7 +312,7 @@ func (s *Service) branch(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 
 // linkable finds the live branch of the organization's repository by name, which v reads, and the issue of number,
 // for a change of the branch's link to it by hand. It takes issues.write, and repo.read on the repository. The default
-// branch and Cobranch's own branches link to no issue.
+// branch and Cobranch's own branches link to no issue, and no branch links to an epic.
 func (s *Service) linkable(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string, number int) (Branch, Issue, error) {
 	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
 		return Branch{}, Issue{}, err
@@ -328,6 +334,9 @@ func (s *Service) linkable(ctx context.Context, v Viewer, orgID, repoID uuid.UUI
 	}
 	if err != nil {
 		return Branch{}, Issue{}, fmt.Errorf("finding the issue: %w", err)
+	}
+	if issue.Kind == KindEpic {
+		return Branch{}, Issue{}, &orgs.ValidationError{Field: "number", Code: "issue.epic", Message: "an epic has no branches: link an issue in it"}
 	}
 	return b, issue, nil
 }

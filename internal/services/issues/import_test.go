@@ -58,6 +58,28 @@ func TestImport(t *testing.T) {
 	}
 }
 
+// An epic is imported like any issue, and keeps its status and its dates as the issues in it are imported.
+func TestImportEpic(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	epic, issue := imported(f), imported(f)
+	epic.Kind, issue.Number, issue.EpicNumber, issue.Status = issues.KindEpic, 43, 42, issues.StatusInProgress
+	if got, err := f.service.Import(ctx, f.olivia, f.acme.ID, epic); err != nil || got.Kind != issues.KindEpic || got.Status != issues.StatusTodo {
+		t.Fatalf("Import(the epic) = %+v, %v; want an epic in Todo", got, err)
+	}
+	got, err := f.service.Import(ctx, f.olivia, f.acme.ID, issue)
+	if err != nil || got.Epic == nil || got.Epic.Number != 42 || got.Epic.Status != issues.StatusTodo {
+		t.Fatalf("Import(its issue) = %+v, %v; want it in ACME-42, in Todo still", got, err)
+	}
+	if got := f.get(t, f.olivia, 42); !got.UpdatedAt.Equal(epic.CreatedAt) || got.Progress == nil || got.Progress.IssueCount != 1 {
+		t.Errorf("the epic = %+v; want one issue in it, and its own dates", got)
+	}
+	issue.Number, issue.EpicNumber = 44, 43
+	if _, err := f.service.Import(ctx, f.olivia, f.acme.ID, issue); !errors.Is(err, issues.ErrInvalidEpic) {
+		t.Errorf("Import(an issue in no epic) = %v, want %v", err, issues.ErrInvalidEpic)
+	}
+}
+
 // Comments and replies of one time keep the order they came in.
 func TestImportOrder(t *testing.T) {
 	f := newFixture(t)

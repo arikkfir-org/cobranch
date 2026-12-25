@@ -48,15 +48,17 @@ func (q *Queries) DeleteIssueEvents(ctx context.Context, issueID *uuid.UUID) err
 }
 
 const insertIssue = `-- name: InsertIssue :exec
-INSERT INTO issues (id, org_id, number, title, description, status, priority, estimate, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
+INSERT INTO issues (id, org_id, number, kind, epic_id, title, description, status, priority, estimate, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-        $12, $13, $14)
+        $12, $13, $14, $15, $16)
 `
 
 type InsertIssueParams struct {
 	ID          uuid.UUID
 	OrgID       uuid.UUID
 	Number      int32
+	Kind        string
+	EpicID      *uuid.UUID
 	Title       string
 	Description string
 	Status      string
@@ -75,6 +77,8 @@ func (q *Queries) InsertIssue(ctx context.Context, arg InsertIssueParams) error 
 		arg.ID,
 		arg.OrgID,
 		arg.Number,
+		arg.Kind,
+		arg.EpicID,
 		arg.Title,
 		arg.Description,
 		arg.Status,
@@ -119,7 +123,7 @@ func (q *Queries) IssueAssignee(ctx context.Context, principalID uuid.UUID, orgI
 }
 
 const issueByNumber = `-- name: IssueByNumber :one
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, i.status_origin, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, i.status_origin, i.kind, i.epic_id, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
@@ -129,12 +133,17 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i
         WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
         FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
-        WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers
+        WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers,
+       e.number AS epic_number, e.title AS epic_title, e.status AS epic_status, e.repo_id AS epic_repo_id,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('repo', t.repo_id, 'issues', t.issue_count, 'delivered', t.delivered_count)), '[]')
+        FROM (SELECT t.repo_id, count(*) AS issue_count, count(*) FILTER (WHERE t.status = 'delivered') AS delivered_count
+              FROM issues t WHERE t.epic_id = i.id AND t.status NOT IN ('canceled', 'duplicate') GROUP BY t.repo_id) t)::jsonb AS tallies
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
+    LEFT JOIN issues e ON e.id = i.epic_id
 WHERE i.org_id = $1 AND i.number = $2
 `
 
@@ -152,11 +161,18 @@ type IssueByNumberRow struct {
 	Labels           []byte
 	Branches         []byte
 	Blockers         []byte
+	EpicNumber       *int32
+	EpicTitle        *string
+	EpicStatus       *string
+	EpicRepoID       *uuid.UUID
+	Tallies          []byte
 }
 
 // IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
 // is assigned to, who created it and the repository it is about, and its labels by name and the branches linked to it,
 // each with its stage, the live ones first and the one linked last before the others. It lists the open issues that block it, each with the repository it is about, null for none.
+// It names the epic the issue is in. For an epic, it tallies the issues in it that aren't Canceled or Duplicate, by the
+// repository they are about, null for none: how many they are, and how many of them are Delivered.
 func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int32) (IssueByNumberRow, error) {
 	row := q.db.QueryRow(ctx, issueByNumber, orgID, number)
 	var i IssueByNumberRow
@@ -177,6 +193,8 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 		&i.Issue.Version,
 		&i.Issue.Estimate,
 		&i.Issue.StatusOrigin,
+		&i.Issue.Kind,
+		&i.Issue.EpicID,
 		&i.OrgSlug,
 		&i.IssueKey,
 		&i.AssigneeName,
@@ -189,6 +207,11 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 		&i.Labels,
 		&i.Branches,
 		&i.Blockers,
+		&i.EpicNumber,
+		&i.EpicTitle,
+		&i.EpicStatus,
+		&i.EpicRepoID,
+		&i.Tallies,
 	)
 	return i, err
 }
@@ -247,24 +270,26 @@ func (q *Queries) IssueEvents(ctx context.Context, issueID *uuid.UUID) ([]IssueE
 const issueGroups = `-- name: IssueGroups :many
 SELECT (CASE GROUPING(g1.value, g2.value) WHEN 3 THEN 0 WHEN 1 THEN 1 ELSE 2 END)::integer AS level,
        coalesce(g1.value, '')::text AS value_1, coalesce(g2.value, '')::text AS value_2, count(DISTINCT i.id)::integer AS issue_count,
-       issue_group_info($1::text, g1.value) AS info_1, issue_group_info($2::text, g2.value) AS info_2
+       issue_group_info($1::text, g1.value, $2) AS info_1, issue_group_info($3::text, g2.value, $2) AS info_2
 FROM issues i
-    CROSS JOIN LATERAL issue_groups(i, $1::text, $3::uuid[]) AS g1 (value, rank)
-    CROSS JOIN LATERAL issue_groups(i, $2::text, $3::uuid[]) AS g2 (value, rank)
-WHERE i.org_id = $4
+    CROSS JOIN LATERAL issue_groups(i, $1::text, $4::uuid[], $5::uuid[]) AS g1 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, $3::text, $4::uuid[], $5::uuid[]) AS g2 (value, rank)
+WHERE i.org_id = $2
+  AND ($6::boolean OR i.kind = 'issue')
   AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]))
-  AND ($6::uuid IS NULL OR i.repo_id = $6::uuid)
-  AND issue_matches(i, $7::jsonb, $3::uuid[], $5::uuid[])
+  AND ($7::uuid IS NULL OR i.repo_id = $7::uuid)
+  AND issue_matches(i, $8::jsonb, $4::uuid[], $5::uuid[])
 GROUP BY GROUPING SETS ((), (g1.value, g1.rank), (g1.value, g1.rank, g2.value, g2.rank))
 ORDER BY g1.rank NULLS LAST, g1.value NULLS FIRST, GROUPING(g2.value) DESC, g2.rank NULLS LAST, g2.value
 `
 
 type IssueGroupsParams struct {
 	GroupBy1        string
+	OrgID           uuid.UUID
 	GroupBy2        string
 	ReadableRepoIDs []uuid.UUID
-	OrgID           uuid.UUID
 	RepoIDs         []uuid.UUID
+	EpicsListed     bool
 	RepoID          *uuid.UUID
 	Filter          []byte
 }
@@ -286,10 +311,11 @@ type IssueGroupsRow struct {
 func (q *Queries) IssueGroups(ctx context.Context, arg IssueGroupsParams) ([]IssueGroupsRow, error) {
 	rows, err := q.db.Query(ctx, issueGroups,
 		arg.GroupBy1,
+		arg.OrgID,
 		arg.GroupBy2,
 		arg.ReadableRepoIDs,
-		arg.OrgID,
 		arg.RepoIDs,
+		arg.EpicsListed,
 		arg.RepoID,
 		arg.Filter,
 	)
@@ -411,7 +437,7 @@ func (q *Queries) IssueTasks(ctx context.Context, issueIds []uuid.UUID) ([]Issue
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, i.status_origin, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, i.status_origin, i.kind, i.epic_id, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
@@ -422,37 +448,44 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i
        (SELECT coalesce(jsonb_agg(jsonb_build_object('number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
         FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
         WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers,
+       e.number AS epic_number, e.title AS epic_title, e.status AS epic_status, e.repo_id AS epic_repo_id,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('repo', t.repo_id, 'issues', t.issue_count, 'delivered', t.delivered_count)), '[]')
+        FROM (SELECT t.repo_id, count(*) AS issue_count, count(*) FILTER (WHERE t.status = 'delivered') AS delivered_count
+              FROM issues t WHERE t.epic_id = i.id AND t.status NOT IN ('canceled', 'duplicate') GROUP BY t.repo_id) t)::jsonb AS tallies,
        g1.value::text AS group_value_1, g2.value::text AS group_value_2
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
-    CROSS JOIN LATERAL issue_groups(i, $1::text, $2::uuid[]) AS g1 (value, rank)
-    CROSS JOIN LATERAL issue_groups(i, $3::text, $2::uuid[]) AS g2 (value, rank)
-WHERE i.org_id = $4
-  AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]))
-  AND ($6::uuid IS NULL OR i.repo_id = $6::uuid)
-  AND issue_matches(i, $7::jsonb, $2::uuid[], $5::uuid[])
-  AND ($8::text IS NULL OR g1.value = $8::text)
-  AND ($9::text IS NULL OR g2.value = $9::text)
+    LEFT JOIN issues e ON e.id = i.epic_id
+    CROSS JOIN LATERAL issue_groups(i, $1::text, $2::uuid[], $3::uuid[]) AS g1 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, $4::text, $2::uuid[], $3::uuid[]) AS g2 (value, rank)
+WHERE i.org_id = $5
+  AND ($6::boolean OR i.kind = 'issue')
+  AND ($3::uuid[] IS NULL OR i.repo_id = ANY ($3::uuid[]))
+  AND ($7::uuid IS NULL OR i.repo_id = $7::uuid)
+  AND issue_matches(i, $8::jsonb, $2::uuid[], $3::uuid[])
+  AND ($9::text IS NULL OR g1.value = $9::text)
+  AND ($10::text IS NULL OR g2.value = $10::text)
 ORDER BY g1.rank NULLS LAST, g1.value, g2.rank NULLS LAST, g2.value,
-    CASE WHEN $10::boolean THEN issue_sort_key(i, $11::text, $2::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT $10::boolean THEN issue_sort_key(i, $11::text, $2::uuid[]) END ASC NULLS LAST,
-    CASE WHEN $12::boolean THEN issue_sort_key(i, $13::text, $2::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT $12::boolean THEN issue_sort_key(i, $13::text, $2::uuid[]) END ASC NULLS LAST,
-    CASE WHEN $14::boolean THEN issue_sort_key(i, $15::text, $2::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT $14::boolean THEN issue_sort_key(i, $15::text, $2::uuid[]) END ASC NULLS LAST,
+    CASE WHEN $11::boolean THEN issue_sort_key(i, $12::text, $2::uuid[], $3::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT $11::boolean THEN issue_sort_key(i, $12::text, $2::uuid[], $3::uuid[]) END ASC NULLS LAST,
+    CASE WHEN $13::boolean THEN issue_sort_key(i, $14::text, $2::uuid[], $3::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT $13::boolean THEN issue_sort_key(i, $14::text, $2::uuid[], $3::uuid[]) END ASC NULLS LAST,
+    CASE WHEN $15::boolean THEN issue_sort_key(i, $16::text, $2::uuid[], $3::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT $15::boolean THEN issue_sort_key(i, $16::text, $2::uuid[], $3::uuid[]) END ASC NULLS LAST,
     i.number DESC
-LIMIT $17::integer OFFSET $16::integer
+LIMIT $18::integer OFFSET $17::integer
 `
 
 type ListIssuesParams struct {
 	GroupBy1        string
 	ReadableRepoIDs []uuid.UUID
+	RepoIDs         []uuid.UUID
 	GroupBy2        string
 	OrgID           uuid.UUID
-	RepoIDs         []uuid.UUID
+	EpicsListed     bool
 	RepoID          *uuid.UUID
 	Filter          []byte
 	Group1          *string
@@ -481,6 +514,11 @@ type ListIssuesRow struct {
 	Labels           []byte
 	Branches         []byte
 	Blockers         []byte
+	EpicNumber       *int32
+	EpicTitle        *string
+	EpicStatus       *string
+	EpicRepoID       *uuid.UUID
+	Tallies          []byte
 	GroupValue1      string
 	GroupValue2      string
 }
@@ -490,15 +528,17 @@ type ListIssuesRow struct {
 // first. An issue with several labels comes once for each of its label groups. The filter is data for issue_matches.
 // The viewer reads the repositories in readable_repo_ids, which the filter, the groups and the sort keys go by. With
 // repo_ids, only the issues attached to those repositories come, and a condition on relations counts only the other
-// issues attached to them. With repo_id, only the issues about that one come. With a group value, only the issues
-// listed under that group come.
+// issues attached to them. An issue's epic counts for the filter, the groups and the sort as those do. Epics come only
+// with epics_listed. With repo_id, only the issues about that one come. With a group value, only the issues listed under
+// that group come.
 func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListIssuesRow, error) {
 	rows, err := q.db.Query(ctx, listIssues,
 		arg.GroupBy1,
 		arg.ReadableRepoIDs,
+		arg.RepoIDs,
 		arg.GroupBy2,
 		arg.OrgID,
-		arg.RepoIDs,
+		arg.EpicsListed,
 		arg.RepoID,
 		arg.Filter,
 		arg.Group1,
@@ -536,6 +576,8 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 			&i.Issue.Version,
 			&i.Issue.Estimate,
 			&i.Issue.StatusOrigin,
+			&i.Issue.Kind,
+			&i.Issue.EpicID,
 			&i.OrgSlug,
 			&i.IssueKey,
 			&i.AssigneeName,
@@ -548,6 +590,11 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 			&i.Labels,
 			&i.Branches,
 			&i.Blockers,
+			&i.EpicNumber,
+			&i.EpicTitle,
+			&i.EpicStatus,
+			&i.EpicRepoID,
+			&i.Tallies,
 			&i.GroupValue1,
 			&i.GroupValue2,
 		); err != nil {
@@ -596,8 +643,8 @@ func (q *Queries) OrganizationRepository(ctx context.Context, orgID uuid.UUID, i
 
 const updateIssue = `-- name: UpdateIssue :one
 UPDATE issues SET title = $1, description = $2, status = $3, status_origin = $4, priority = $5, estimate = $6,
-    assignee_id = $7, repo_id = $8, closed_at = $9, updated_at = now()
-WHERE id = $10 AND version = $11
+    assignee_id = $7, repo_id = $8, epic_id = $9, closed_at = $10, updated_at = now()
+WHERE id = $11 AND version = $12
 RETURNING version, updated_at
 `
 
@@ -610,6 +657,7 @@ type UpdateIssueParams struct {
 	Estimate     *string
 	AssigneeID   *uuid.UUID
 	RepoID       *uuid.UUID
+	EpicID       *uuid.UUID
 	ClosedAt     *time.Time
 	ID           uuid.UUID
 	Version      int64
@@ -631,6 +679,7 @@ func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Updat
 		arg.Estimate,
 		arg.AssigneeID,
 		arg.RepoID,
+		arg.EpicID,
 		arg.ClosedAt,
 		arg.ID,
 		arg.Version,

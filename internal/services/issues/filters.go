@@ -31,6 +31,9 @@ const (
 	PropertyBranches   Property = "branches"
 	PropertyRelations  Property = "relations"
 	PropertyBlockedBy  Property = "blocked_by"
+	PropertyKind       Property = "kind"
+	PropertyEpic       Property = "epic"
+	PropertyProgress   Property = "progress"
 	PropertyCreated    Property = "created"
 	PropertyUpdated    Property = "updated"
 	PropertyClosed     Property = "closed"
@@ -80,7 +83,7 @@ const (
 )
 
 // Condition is one test of a filter: a property, how it compares, and what with. Values are names (a status, a
-// priority, an estimate), IDs (a principal, a label, a repository, a branch), ValueNone, ValueMe, a time in RFC 3339,
+// priority, an estimate, a kind), IDs (a principal, a label, a repository, a branch), an epic's identifier, ValueNone, ValueMe, a time in RFC 3339,
 // or the text to look for.
 type Condition struct {
 	Property Property
@@ -89,7 +92,8 @@ type Condition struct {
 }
 
 // Filter is which issues a list shows: those that meet all of its conditions, or any of them. A filter without
-// conditions shows every issue. Conditions don't nest: a filter is one level deep.
+// conditions shows every issue. Conditions don't nest: a filter is one level deep. Epics show only when a condition is on
+// the kind or on the identifier.
 type Filter struct {
 	Match      Match
 	Conditions []Condition
@@ -127,9 +131,11 @@ var (
 
 // filterRules says what a condition on each property takes. The names of a status, a priority and an estimate are the
 // API's. A priority or an estimate of "none" is one not set. An identifier names an issue, such as ACME-42 whatever its
-// key, or by its number alone.
+// key, or by its number alone. So does an epic, which may also be none.
 var filterRules = map[Property]filterRule{
 	PropertyIdentifier: {operators: enumOperators, kind: valueIdentifiers},
+	PropertyKind:       {operators: enumOperators, kind: valueNames, names: []string{string(KindIssue), string(KindEpic)}},
+	PropertyEpic:       {operators: setOperators, kind: valueIdentifiers},
 	PropertyStatus:     {operators: enumOperators, kind: valueNames, names: statusNames()},
 	PropertyPriority:   {operators: setOperators, kind: valueNames, names: priorityNames},
 	PropertyEstimate:   {operators: setOperators, kind: valueNames, names: []string{"none", "xs", "s", "m", "l", "xl"}},
@@ -147,11 +153,11 @@ var filterRules = map[Property]filterRule{
 
 // GroupProperties lists what a list groups by. A board's columns take all but the creator.
 var GroupProperties = []Property{PropertyStatus, PropertyPriority, PropertyEstimate, PropertyAssignee, PropertyLabels, PropertyRepository,
-	PropertyCreator}
+	PropertyEpic, PropertyCreator}
 
 // SortProperties lists what a list sorts by.
 var SortProperties = []Property{PropertyIdentifier, PropertyTitle, PropertyStatus, PropertyPriority, PropertyEstimate, PropertyAssignee,
-	PropertyCreator, PropertyRepository, PropertyCreated, PropertyUpdated, PropertyClosed}
+	PropertyCreator, PropertyRepository, PropertyEpic, PropertyCreated, PropertyUpdated, PropertyClosed}
 
 // statusNames lists the statuses' names.
 func statusNames() []string {
@@ -243,7 +249,7 @@ func validateValue(p Property, rule filterRule, value string) error {
 			return fmt.Errorf("text holds 1 to %d characters, and not only spaces", MaxTitle)
 		}
 	case valueIdentifiers:
-		if n, ok := ParseIdentifier(value); !ok || n > math.MaxInt32 {
+		if n, ok := ParseIdentifier(value); (!ok || n > math.MaxInt32) && (value != ValueNone || p != PropertyEpic) {
 			return fmt.Errorf("%s names no issue: give its identifier, such as ACME-42, or its number", strconv.Quote(value))
 		}
 	}
@@ -297,11 +303,17 @@ func resolvedValue(kind valueKind, value string, viewerID uuid.UUID) string {
 	return value
 }
 
+// listsEpics reports whether a list with filter f may show epics: only one that asks by kind or by identifier, so nobody
+// gets them unasked.
+func listsEpics(f Filter) bool {
+	return slices.ContainsFunc(f.Conditions, func(c Condition) bool { return c.Property == PropertyKind || c.Property == PropertyIdentifier })
+}
+
 // ValidateGrouping refuses a grouping by a property a list doesn't group by, by one property twice, or by more than
 // two, with a *orgs.ValidationError.
 func ValidateGrouping(groupBy []Property) error {
 	invalid := &orgs.ValidationError{Field: "groupBy", Code: "group_by.invalid",
-		Message: "group by up to two of status, priority, estimate, assignee, labels, repository and creator, each once"}
+		Message: "group by up to two of status, priority, estimate, assignee, labels, repository, epic and creator, each once"}
 	if len(groupBy) > MaxGroupingLevels {
 		return invalid
 	}
@@ -317,7 +329,7 @@ func ValidateGrouping(groupBy []Property) error {
 // a *orgs.ValidationError.
 func ValidateSort(sort []SortKey) error {
 	invalid := &orgs.ValidationError{Field: "sort", Code: "sort.invalid",
-		Message: "sort by up to three of identifier, title, status, priority, estimate, assignee, creator, repository, created, updated and closed, each once"}
+		Message: "sort by up to three of identifier, title, status, priority, estimate, assignee, creator, repository, epic, created, updated and closed, each once"}
 	if len(sort) > MaxSortKeys {
 		return invalid
 	}

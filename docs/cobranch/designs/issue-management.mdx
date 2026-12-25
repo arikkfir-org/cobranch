@@ -67,19 +67,20 @@ flowchart LR
   issue --> comments["Comments, in threads"]
 ```
 
-| Field        | Holds                                                                                          | Today                                                                    |
-| ------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Subject line | One line of at most 200 characters. Inline Markdown renders: code, bold, italic, strikethrough | Built in slice 1. Plain text before, called the title                    |
-| Description  | Markdown, or MDX when it uses a component ([below](#the-description))                          | Built in slice 5. Markdown before                                        |
-| Status       | One of nine ([below](#statuses))                                                               | Built in slices 1, 2 and 4, and Blocked later. Six states before         |
-| Priority     | None, Urgent, High, Medium or Low                                                              | The same                                                                 |
-| Assignee     | One principal of the organization                                                              | The same                                                                 |
-| Estimate     | None, XS, S, M, L or XL                                                                        | Built in slice 1                                                         |
-| Labels       | Up to 20 of the organization's labels                                                          | The same                                                                 |
-| Repository   | Optional: the repository the issue is about                                                    | The same                                                                 |
-| Related      | Other issues, and the branches that fix it ([below](#relations))                               | Other issues since slice 2. One list of branches                         |
-| Activity log | Every change, with who made it and when                                                        | The same, with the new events                                            |
-| Comments     | Threads of Markdown messages                                                                   | The same                                                                 |
+| Field        | Holds                                                                                          | Today                                                            |
+| ------------ | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Subject line | One line of at most 200 characters. Inline Markdown renders: code, bold, italic, strikethrough | Built in slice 1. Plain text before, called the title            |
+| Description  | Markdown, or MDX when it uses a component ([below](#the-description))                          | Built in slice 5. Markdown before                                |
+| Status       | One of nine ([below](#statuses))                                                               | Built in slices 1, 2 and 4, and Blocked later. Six states before |
+| Priority     | None, Urgent, High, Medium or Low                                                              | The same                                                         |
+| Assignee     | One principal of the organization                                                              | The same                                                         |
+| Estimate     | None, XS, S, M, L or XL                                                                        | Built in slice 1                                                 |
+| Labels       | Up to 20 of the organization's labels                                                          | The same                                                         |
+| Repository   | Optional: the repository the issue is about                                                    | The same                                                         |
+| Epic         | Optional: the [epic](./epics.mdx) that holds the issue                                         | Built after the slices, in the API                               |
+| Related      | Other issues, and the branches that fix it ([below](#relations))                               | Other issues since slice 2. One list of branches                 |
+| Activity log | Every change, with who made it and when                                                        | The same, with the new events                                    |
+| Comments     | Threads of Markdown messages                                                                   | The same                                                         |
 
 - **The subject line links nowhere.** A link in it renders as its text. The line is already part of a link, or of a row or card that a click [selects](#table).
 - **The API calls the field `status`.** It was `state` before slice 1, which renamed it in one step, with no period where both worked.
@@ -497,14 +498,14 @@ The Console is on the left and Figma on the right, light above dark. The issues 
 
 ### Filters, grouping and sorting
 
-| Part     | What it can do                                                                                                                                                       |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Filter   | Conditions on any property, joined by "all of" or "any of", one level deep                                                                                           |
-| Property | Identifier, status, priority, estimate, assignee, creator, labels, repository, relations, branches, created, updated, closed, and text in the subject or description |
-| Operator | Is, is not, any of, none of, is set, is not set, before, after, contains                                                                                             |
-| "Me"     | An assignee or creator filter can say "me". A shared view then shows each viewer their own issues                                                                    |
-| Group    | By status, priority, estimate, assignee, label, repository or creator. Two levels                                                                                    |
-| Sort     | Up to three properties, each ascending or descending. Status sorts in workflow order, priority and estimate by size                                                  |
+| Part     | What it can do                                                                                                                                                                                                              |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Filter   | Conditions on any property, joined by "all of" or "any of", one level deep                                                                                                                                                  |
+| Property | Identifier, status, priority, estimate, assignee, creator, labels, repository, relations, branches, created, updated, closed, and text in the subject or description. The kind and the [epic](./epics.mdx) since epics came |
+| Operator | Is, is not, any of, none of, is set, is not set, before, after, contains                                                                                                                                                    |
+| "Me"     | An assignee or creator filter can say "me". A shared view then shows each viewer their own issues                                                                                                                           |
+| Group    | By status, priority, estimate, assignee, label, repository, epic or creator. Two levels                                                                                                                                     |
+| Sort     | Up to three properties, each ascending or descending. Status sorts in workflow order, priority and estimate by size                                                                                                         |
 
 An issue with several labels shows in each of its label groups.
 
@@ -723,7 +724,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 - **`group` lists one group.** It takes the group's value at each level, comma-separated, as each listed issue's `group` says. A value that can't be a group of that property is refused. So a table loads one group at a time, page by page.
 - **GraphQL offers the same views.** `Organization.issues` takes `view`, `filter`, `groupBy`, `sort` and `group`. `Organization.issueGroups`, `issueViews` and `issueView` read the rest. The mutations are `createIssueView`, `updateIssueView`, `deleteIssueView`, `pinIssueView` and `unpinIssueView`.
 - **Slice 6 removed the old list filters.** REST's `status`, `assignee`, `label` and `q` parameters went, and so did GraphQL's old `IssueFilter` fields and its `counts`. REST's `repository` takes only an ID now. The issues about no repository come from the filter condition `repository` `is_not_set`. The groups answer the counts now.
-- **Events and webhooks.** `issue.changed` carries the status and what set it. `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
+- **Events and webhooks.** `issue.changed` carries the status and what set it, the kind and the [epic](./epics.mdx#data-and-apis). `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
 - **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/branches/{branch}/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
 - **Old names go when the new ones arrive, in every API.** No release answers both. Slice 1 renamed `state` to `status` in REST, in GraphQL (`Issue.state`, `IssueFilter.states`, the inputs and the enum `IssueState`) and in the arguments of `update_issue` and `list_issues`. In slice 3, GraphQL's `Branch.issue` and `ArchivedBranch.issue` become lists, `linkBranch` gains the verb, and `unlinkBranch` gains the issue it unlinks.
 - **Duplicate is set through its relation.** `PUT /issues/{number}/relations/duplicates/{other}` and `add_issue_relation` set it. `PATCH` and `update_issue` refuse status `duplicate`.
@@ -741,7 +742,7 @@ erDiagram
   issue_views ||--o{ issue_view_pins : "pinned by"
   issues {
     text status "nine values, was state"
-    text status_origin "hand or branches"
+    text status_origin "hand or branches, or issues for an epic"
     text estimate "xs to xl, or none"
     text title "the subject line"
     text description "Markdown or MDX"

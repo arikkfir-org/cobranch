@@ -174,7 +174,7 @@ func pageChanges() []settingsChange {
 			return []uuid.UUID{f.acme.ID, f.website.ID}
 		}},
 		{name: "an issue created", change: func(ctx context.Context, t *testing.T, f *settingsFixture) []uuid.UUID {
-			_, err := NewIssueStore(f.pool).Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Title: "Safari", Status: issues.StatusTodo,
+			_, err := NewIssueStore(f.pool).Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: "Safari", Status: issues.StatusTodo,
 				CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now, Version: 1})
 			must(t, err)
 			return []uuid.UUID{f.acme.ID}

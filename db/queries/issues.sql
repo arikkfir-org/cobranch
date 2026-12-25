@@ -12,13 +12,15 @@ INSERT INTO issue_numbers (org_id, last) VALUES (@org_id, @number)
 ON CONFLICT (org_id) DO UPDATE SET last = greatest(issue_numbers.last, excluded.last);
 
 -- name: InsertIssue :exec
-INSERT INTO issues (id, org_id, number, title, description, status, priority, estimate, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
-VALUES (@id, @org_id, @number, @title, @description, @status, @priority, sqlc.narg(estimate), sqlc.narg(assignee_id), sqlc.narg(repo_id), sqlc.narg(created_by),
-        @created_at, @updated_at, sqlc.narg(closed_at));
+INSERT INTO issues (id, org_id, number, kind, epic_id, title, description, status, priority, estimate, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
+VALUES (@id, @org_id, @number, @kind, sqlc.narg(epic_id), @title, @description, @status, @priority, sqlc.narg(estimate), sqlc.narg(assignee_id),
+        sqlc.narg(repo_id), sqlc.narg(created_by), @created_at, @updated_at, sqlc.narg(closed_at));
 
 -- IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
 -- is assigned to, who created it and the repository it is about, and its labels by name and the branches linked to it,
 -- each with its stage, the live ones first and the one linked last before the others. It lists the open issues that block it, each with the repository it is about, null for none.
+-- It names the epic the issue is in. For an epic, it tallies the issues in it that aren't Canceled or Duplicate, by the
+-- repository they are about, null for none: how many they are, and how many of them are Delivered.
 -- name: IssueByNumber :one
 SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
@@ -30,12 +32,17 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
         WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
         FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
-        WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers
+        WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers,
+       e.number AS epic_number, e.title AS epic_title, e.status AS epic_status, e.repo_id AS epic_repo_id,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('repo', t.repo_id, 'issues', t.issue_count, 'delivered', t.delivered_count)), '[]')
+        FROM (SELECT t.repo_id, count(*) AS issue_count, count(*) FILTER (WHERE t.status = 'delivered') AS delivered_count
+              FROM issues t WHERE t.epic_id = i.id AND t.status NOT IN ('canceled', 'duplicate') GROUP BY t.repo_id) t)::jsonb AS tallies
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
+    LEFT JOIN issues e ON e.id = i.epic_id
 WHERE i.org_id = $1 AND i.number = $2;
 
 -- ListIssues lists a page of an organization's issues that a filter matches, as IssueByNumber answers each. Each one
@@ -43,8 +50,9 @@ WHERE i.org_id = $1 AND i.number = $2;
 -- first. An issue with several labels comes once for each of its label groups. The filter is data for issue_matches.
 -- The viewer reads the repositories in readable_repo_ids, which the filter, the groups and the sort keys go by. With
 -- repo_ids, only the issues attached to those repositories come, and a condition on relations counts only the other
--- issues attached to them. With repo_id, only the issues about that one come. With a group value, only the issues
--- listed under that group come.
+-- issues attached to them. An issue's epic counts for the filter, the groups and the sort as those do. Epics come only
+-- with epics_listed. With repo_id, only the issues about that one come. With a group value, only the issues listed under
+-- that group come.
 -- name: ListIssues :many
 SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
@@ -57,27 +65,33 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
        (SELECT coalesce(jsonb_agg(jsonb_build_object('number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
         FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
         WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers,
+       e.number AS epic_number, e.title AS epic_title, e.status AS epic_status, e.repo_id AS epic_repo_id,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('repo', t.repo_id, 'issues', t.issue_count, 'delivered', t.delivered_count)), '[]')
+        FROM (SELECT t.repo_id, count(*) AS issue_count, count(*) FILTER (WHERE t.status = 'delivered') AS delivered_count
+              FROM issues t WHERE t.epic_id = i.id AND t.status NOT IN ('canceled', 'duplicate') GROUP BY t.repo_id) t)::jsonb AS tallies,
        g1.value::text AS group_value_1, g2.value::text AS group_value_2
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
-    CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[]) AS g1 (value, rank)
-    CROSS JOIN LATERAL issue_groups(i, @group_by_2::text, @readable_repo_ids::uuid[]) AS g2 (value, rank)
+    LEFT JOIN issues e ON e.id = i.epic_id
+    CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) AS g1 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, @group_by_2::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) AS g2 (value, rank)
 WHERE i.org_id = @org_id
+  AND (@epics_listed::boolean OR i.kind = 'issue')
   AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
   AND (sqlc.narg(repo_id)::uuid IS NULL OR i.repo_id = sqlc.narg(repo_id)::uuid)
   AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[])
   AND (sqlc.narg(group_1)::text IS NULL OR g1.value = sqlc.narg(group_1)::text)
   AND (sqlc.narg(group_2)::text IS NULL OR g2.value = sqlc.narg(group_2)::text)
 ORDER BY g1.rank NULLS LAST, g1.value, g2.rank NULLS LAST, g2.value,
-    CASE WHEN @descending_1::boolean THEN issue_sort_key(i, @sort_1::text, @readable_repo_ids::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT @descending_1::boolean THEN issue_sort_key(i, @sort_1::text, @readable_repo_ids::uuid[]) END ASC NULLS LAST,
-    CASE WHEN @descending_2::boolean THEN issue_sort_key(i, @sort_2::text, @readable_repo_ids::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT @descending_2::boolean THEN issue_sort_key(i, @sort_2::text, @readable_repo_ids::uuid[]) END ASC NULLS LAST,
-    CASE WHEN @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[]) END ASC NULLS LAST,
+    CASE WHEN @descending_1::boolean THEN issue_sort_key(i, @sort_1::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT @descending_1::boolean THEN issue_sort_key(i, @sort_1::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END ASC NULLS LAST,
+    CASE WHEN @descending_2::boolean THEN issue_sort_key(i, @sort_2::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT @descending_2::boolean THEN issue_sort_key(i, @sort_2::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END ASC NULLS LAST,
+    CASE WHEN @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END ASC NULLS LAST,
     i.number DESC
 LIMIT @lim::integer OFFSET @skip::integer;
 
@@ -89,11 +103,12 @@ LIMIT @lim::integer OFFSET @skip::integer;
 -- name: IssueGroups :many
 SELECT (CASE GROUPING(g1.value, g2.value) WHEN 3 THEN 0 WHEN 1 THEN 1 ELSE 2 END)::integer AS level,
        coalesce(g1.value, '')::text AS value_1, coalesce(g2.value, '')::text AS value_2, count(DISTINCT i.id)::integer AS issue_count,
-       issue_group_info(@group_by_1::text, g1.value) AS info_1, issue_group_info(@group_by_2::text, g2.value) AS info_2
+       issue_group_info(@group_by_1::text, g1.value, @org_id) AS info_1, issue_group_info(@group_by_2::text, g2.value, @org_id) AS info_2
 FROM issues i
-    CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[]) AS g1 (value, rank)
-    CROSS JOIN LATERAL issue_groups(i, @group_by_2::text, @readable_repo_ids::uuid[]) AS g2 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) AS g1 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, @group_by_2::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) AS g2 (value, rank)
 WHERE i.org_id = @org_id
+  AND (@epics_listed::boolean OR i.kind = 'issue')
   AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
   AND (sqlc.narg(repo_id)::uuid IS NULL OR i.repo_id = sqlc.narg(repo_id)::uuid)
   AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[])
@@ -103,7 +118,7 @@ ORDER BY g1.rank NULLS LAST, g1.value NULLS FIRST, GROUPING(g2.value) DESC, g2.r
 -- UpdateIssue writes an issue's fields over the version it was read at: no row when it is at another now.
 -- name: UpdateIssue :one
 UPDATE issues SET title = @title, description = @description, status = @status, status_origin = @status_origin, priority = @priority, estimate = sqlc.narg(estimate),
-    assignee_id = sqlc.narg(assignee_id), repo_id = sqlc.narg(repo_id), closed_at = sqlc.narg(closed_at), updated_at = now()
+    assignee_id = sqlc.narg(assignee_id), repo_id = sqlc.narg(repo_id), epic_id = sqlc.narg(epic_id), closed_at = sqlc.narg(closed_at), updated_at = now()
 WHERE id = @id AND version = @version
 RETURNING version, updated_at;
 

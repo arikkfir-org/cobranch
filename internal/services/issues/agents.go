@@ -44,12 +44,13 @@ func (s *Service) WithAgents(a Agents, t Tasks) *Service {
 }
 
 // save records next, an issue that was cur (the zero Issue when write creates it), through write, and answers it as
-// kept. When next is assigned to an agent cur wasn't, the agent gets a task of it, which takes agents.assign; when its
+// kept. When next is assigned to an agent cur wasn't, the agent gets a task of it, which takes agents.assign, unless
+// next is an epic, on which no agent works yet; when its
 // assignee changes from the agent of an active task, or write deletes it, that task is cancelled. The task changes
 // commit with the issue, or neither does.
 func (s *Service) save(ctx context.Context, v Viewer, cur, next Issue, write func(ctx context.Context) (Issue, error)) (Issue, error) {
 	moved := idOf(cur.Assignee) != idOf(next.Assignee)
-	handover := moved && next.Assignee != nil && next.Assignee.IsAgent && s.agents != nil
+	handover := moved && next.Assignee != nil && next.Assignee.IsAgent && next.Kind != KindEpic && s.agents != nil
 	withdraw := moved && cur.Task != nil && cur.Task.State.Active() && s.tasks != nil
 	if !handover && !withdraw {
 		return write(ctx)

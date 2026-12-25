@@ -107,6 +107,51 @@ func TestImportIssue(t *testing.T) {
 	})
 }
 
+// withEpic is withIssues with ACME-4, an epic about website, which holds ACME-1.
+func withEpic(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
+		ctx := context.Background()
+		if _, err := f.issues.Create(ctx, f.olivia.User, f.acme.ID, issues.Input{Kind: issues.KindEpic, Title: "Accounts", RepositoryID: f.website.ID, Status: issues.StatusTodo}); err != nil {
+			panic(err)
+		}
+		if _, err := f.issues.Update(ctx, f.olivia.User, f.acme.ID, 1, issues.Patch{EpicNumber: new(4)}); err != nil {
+			panic(err)
+		}
+		return viewer(f)
+	})
+}
+
+func TestEpics(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "a member creates one", viewer: maxim,
+			document: onAcme(`mutation { createIssue(organizationID: "$org", input: {title: "Accounts", kind: EPIC}) { identifier kind epic { number } progress { issueCount } } }`),
+			want:     []string{`{"identifier":"ACME-1","kind":"EPIC","epic":null,"progress":null}`}},
+		{name: "and an issue in it", viewer: withEpic(maxim),
+			document: onAcme(`mutation { createIssue(organizationID: "$org", input: {title: "Sign up", epicNumber: 4}) { kind epic { identifier title status } } }`),
+			want:     []string{`{"kind":"ISSUE","epic":{"identifier":"ACME-4","title":"Accounts","status":"BACKLOG"}}`}},
+		{name: "in an epic that isn't", viewer: withEpic(maxim),
+			document: onAcme(`mutation { createIssue(organizationID: "$org", input: {title: "Sign up", epicNumber: 1}) { kind } }`),
+			wantCode: badUserInput, wantReason: "epic.invalid"},
+		{name: "one, with its activity", viewer: withEpic(maxim),
+			document: fixed(`{ organization(slug: "acme") { issue(number: 4) { status statusOrigin progress { issueCount deliveredCount } activity { cause { branch issue event } } } } }`),
+			want: []string{`{"status":"BACKLOG","statusOrigin":"ISSUES","progress":{"issueCount":1,"deliveredCount":0}`,
+				`{"cause":{"branch":null,"issue":"ACME-1","event":"JOINED"}}`}},
+		{name: "a patch that leaves the epic alone", viewer: withEpic(maxim),
+			document: onAcme(`mutation { updateIssue(organizationID: "$org", number: 1, input: {title: "x"}) { epic { number } } }`), want: []string{`"epic":{"number":4}`}},
+		{name: "a patch out of its epic", viewer: withEpic(maxim),
+			document: onAcme(`mutation { updateIssue(organizationID: "$org", number: 1, input: {epicNumber: null}) { epic { number } } }`), want: []string{`"epic":null`}},
+		{name: "a patch into no number", viewer: withEpic(maxim),
+			document: onAcme(`mutation { updateIssue(organizationID: "$org", number: 1, input: {epicNumber: 0}) { epic { number } } }`),
+			wantCode: badUserInput, wantReason: "epic.invalid"},
+		{name: "the epics, and the issues of none", viewer: withEpic(maxim),
+			document: fixed(`{ organization(slug: "acme") { epics: issues(filter: {conditions: [{property: KIND, operator: IS, values: ["EPIC"]}]}) { issues { identifier } } others: issues(filter: {conditions: [{property: EPIC, operator: IS, values: ["NONE"]}]}) { issues { identifier } } } }`),
+			want:     []string{`"epics":{"issues":[{"identifier":"ACME-4"}]}`, `"others":{"issues":[{"identifier":"ACME-3"},{"identifier":"ACME-2"}]}`}},
+		{name: "the groups by epic", viewer: withEpic(maxim),
+			document: fixed(`{ organization(slug: "acme") { issueGroups(groupBy: [EPIC]) { groups { value count epic { title } } } } }`),
+			want:     []string{`[{"value":"4","count":1,"epic":{"title":"Accounts"}},{"value":"none","count":2,"epic":null}]`}},
+	})
+}
+
 // withBranchMove is viewer's fixture with a move of ACME-1 by its branches: a review of website's acme-1-login.
 func withBranchMove(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {

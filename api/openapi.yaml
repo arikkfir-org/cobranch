@@ -4969,7 +4969,8 @@ paths:
       x-visitor: true
       summary: >-
         A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's
-        own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue. The
+        own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue, and no
+        epic: epics show only under a filter with a condition on kind or on identifier. The
         request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it
         falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and
         with it held on some of the organization's repositories alone, it lists only the issues attached to them. An
@@ -5048,7 +5049,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: createIssue
-      summary: Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
+      summary: Creates an issue in the organization, or an epic, numbered after its last, with the viewer its creator; takes issues.write, repo.read on the repository it is about, and reading the epic it is in.
       parameters:
         - $ref: "#/components/parameters/org"
       requestBody:
@@ -5131,11 +5132,11 @@ paths:
       operationId: importIssue
       summary: >-
         Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or
-        nothing; takes issues.import, and repo.read on the repository it is about. Its creator and its comments' authors
-        are members or agents of the organization. The audit log and the issue's activity name the viewer as who
+        nothing; takes issues.import, repo.read on the repository it is about, and reading the epic it is in. Its
+        creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who
         imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned
-        to gets no task. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second
-        issue.
+        to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number
+        another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
       parameters:
         - $ref: "#/components/parameters/org"
       requestBody:
@@ -5240,9 +5241,9 @@ paths:
     patch:
       operationId: updateIssue
       summary: >-
-        Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or
-        making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change
-        names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400
+        Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it,
+        making it about no repository or taking it out of its epic; takes issues.write, repo.read on a repository it
+        makes it about, and reading an epic it puts it in. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400
         status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no
         longer duplicates its original.
       parameters:
@@ -5284,7 +5285,8 @@ paths:
       summary: >-
         Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled
         instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer
-        is 428. Its relations go with it, and the issues that duplicate it move to Backlog.
+        is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic
+        stay, in none.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -8958,7 +8960,8 @@ paths:
         name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the
         issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced
         branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400
-        branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
+        branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid. An epic takes
+        no branch: 400 issue.epic.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -12417,7 +12420,7 @@ components:
       description: >-
         Which issues the list shows, in place of the view's filter: a JSON object, such as
         {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {},
-        shows every issue.
+        shows every issue, and no epic.
       content:
         application/json:
           schema:
@@ -14645,11 +14648,51 @@ components:
     IssueStatusOrigin:
       type: string
       description: >-
-        Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends
-        status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A
-        status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by
-        hand holds for good.
-      enum: [hand, branches]
+        Who set an issue's status last: a person by hand, its branches, or an epic's issues. Only Cobranch sets it: a
+        change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400
+        statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link
+        changes. An epic's holds until one of its issues changes status, joins it or leaves it. Canceled set by hand
+        holds for good.
+      enum: [hand, branches, issues]
+    IssueKind:
+      type: string
+      description: >-
+        What an issue is: an issue, or an epic, which holds the issues of one large piece of work. An epic has a title,
+        a description, comments and the rest of what an issue has, but no branches, no epic of its own, and a status
+        that follows its issues. It is set when the issue is created, issue when left out, and never changes.
+      enum: [issue, epic]
+    IssueEpic:
+      type: object
+      description: >-
+        The epic an issue is in; absent for none, for an epic itself, and for a viewer who doesn't read the epic.
+      required: [id, number, identifier, title, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        identifier:
+          type: string
+          description: Its organization's issue key and its number, such as ACME-7.
+        title:
+          type: string
+          description: Its subject line, one line of Markdown.
+        status:
+          $ref: "#/components/schemas/IssueStatus"
+    EpicProgress:
+      type: object
+      description: >-
+        How far an epic is, over its issues that the viewer reads, without the Canceled and the Duplicate; absent when
+        there is none to count, and for an issue.
+      required: [issueCount, deliveredCount]
+      properties:
+        issueCount:
+          type: integer
+          description: How many issues it holds.
+        deliveredCount:
+          type: integer
+          description: How many of them are Delivered.
     IssueRelationKind:
       type: string
       description: >-
@@ -14718,11 +14761,13 @@ components:
     Issue:
       type: object
       description: A piece of the organization's work, named by its organization's issue key and its number.
-      required: [id, number, identifier, title, description, descriptionFormat, status, statusOrigin, priority, estimate, branches, labels, blockedBy, createdAt, updatedAt, version]
+      required: [id, kind, number, identifier, title, description, descriptionFormat, status, statusOrigin, priority, estimate, branches, labels, blockedBy, createdAt, updatedAt, version]
       properties:
         id:
           type: string
           format: uuid
+        kind:
+          $ref: "#/components/schemas/IssueKind"
         number:
           type: integer
         identifier:
@@ -14762,6 +14807,10 @@ components:
             linked last first.
           items:
             $ref: "#/components/schemas/IssueBranchSummary"
+        epic:
+          $ref: "#/components/schemas/IssueEpic"
+        progress:
+          $ref: "#/components/schemas/EpicProgress"
         labels:
           type: array
           description: The organization's labels it carries, by name.
@@ -14859,7 +14908,7 @@ components:
       type: object
       description: >-
         Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows
-        every issue. Conditions don't nest.
+        every issue. Epics show only when a condition is on kind or on identifier. Conditions don't nest.
       properties:
         match:
           type: string
@@ -14874,8 +14923,9 @@ components:
       type: object
       description: >-
         One test of a filter. Identifier takes is, is_not, any_of and none_of, with issues' identifiers such as
-        ACME-42, whatever their key, or their numbers alone. Status, priority and estimate take those four, and priority
-        and estimate also is_set and is_not_set, with the API's names, none for not set. Assignee, creator, labels,
+        ACME-42, whatever their key, or their numbers alone. Kind, status, priority and estimate take those four, and
+        priority and estimate also is_set and is_not_set, with the API's names, none for not set. Epic takes those six,
+        with epics' identifiers or numbers, or none, for the issues in an epic. Assignee, creator, labels,
         repository, branches and relations take those six, with IDs, or none; assignee and creator also take me, the
         viewer. Relations are the other issues, whichever way each relation points. Created and updated take before and after; closed also takes is_set and is_not_set. The times are in RFC 3339.
         Text takes contains, with the text to look for in the subject line or the description, or an identifier such as
@@ -14885,7 +14935,7 @@ components:
       properties:
         property:
           type: string
-          enum: [identifier, status, priority, estimate, assignee, creator, labels, repository, branches, relations, created, updated, closed, text]
+          enum: [identifier, kind, status, priority, estimate, assignee, creator, labels, repository, epic, branches, relations, created, updated, closed, text]
         operator:
           type: string
           enum: [is, is_not, any_of, none_of, is_set, is_not_set, before, after, contains]
@@ -14898,7 +14948,7 @@ components:
     IssueGroupProperty:
       type: string
       description: What a list groups by.
-      enum: [status, priority, estimate, assignee, labels, repository, creator]
+      enum: [status, priority, estimate, assignee, labels, repository, epic, creator]
     IssueGroups:
       type: object
       description: How many issues a list holds, in all and in each of its groups.
@@ -14920,12 +14970,12 @@ components:
       type: object
       description: >-
         One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by
-        the second. A group of people, labels or repositories names what its ID is.
+        the second. A group of people, labels or repositories names what its ID is, and an epic's what its number is.
       required: [value, count]
       properties:
         value:
           type: string
-          description: A status's, a priority's or an estimate's name, a principal's, a label's or a repository's ID, or none for the issues where the property isn't set.
+          description: A status's, a priority's or an estimate's name, a principal's, a label's or a repository's ID, an epic's number, or none for the issues where the property isn't set.
         count:
           type: integer
         principal:
@@ -14934,6 +14984,8 @@ components:
           $ref: "#/components/schemas/IssueLabel"
         repository:
           $ref: "#/components/schemas/IssueRepository"
+        epic:
+          $ref: "#/components/schemas/IssueEpic"
         groups:
           type: array
           description: In a grouping by two properties, the group's own groups by the second.
@@ -14954,6 +15006,8 @@ components:
           $ref: "#/components/schemas/IssueLabel"
         repository:
           $ref: "#/components/schemas/IssueRepository"
+        epic:
+          $ref: "#/components/schemas/IssueEpic"
     IssueViewDefinition:
       type: object
       description: >-
@@ -14983,7 +15037,7 @@ components:
           description: What a table's columns or a board's cards show; when none are named, identifier, status, priority, estimate, assignee, labels, repository and updated.
           items:
             type: string
-            enum: [identifier, status, priority, estimate, assignee, creator, labels, repository, branches, blocked_by, created, updated, closed]
+            enum: [identifier, status, priority, estimate, assignee, creator, labels, repository, epic, progress, branches, blocked_by, created, updated, closed]
         groupLayout:
           type: string
           enum: [grids, tree]
@@ -15068,6 +15122,8 @@ components:
         title:
           type: string
           description: 1 to 200 characters on one line, of Markdown.
+        kind:
+          $ref: "#/components/schemas/IssueKind"
         description:
           type: string
           description: Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
@@ -15085,6 +15141,9 @@ components:
           type: string
           format: uuid
           description: One of the organization's repositories, which the viewer reads.
+        epicNumber:
+          type: integer
+          description: The number of the epic it is in, one of the organization's that the viewer reads (400 epic.invalid); refused for an epic (400 epic.nested).
         labelIDs:
           type: array
           description: The organization's labels it carries, at most 20.
@@ -15190,6 +15249,9 @@ components:
           type: [string, "null"]
           format: uuid
           description: One of the organization's repositories, which the viewer reads, or null for none.
+        epicNumber:
+          type: [integer, "null"]
+          description: The number of the epic it is in from now on, one of the organization's that the viewer reads (400 epic.invalid), or null for none; refused for an epic (400 epic.nested).
         labelIDs:
           type: array
           description: The organization's labels it carries from now on, at most 20, in place of those it did; empty for none.
@@ -15304,22 +15366,27 @@ components:
     IssueEventCause:
       type: object
       description: >-
-        The branch behind an issue.changed that the branches made, and what happened to it; absent on other events. Its
-        repository and branch are left out for a viewer who doesn't read the repository.
+        What is behind an issue.changed that the branches made, or that an epic's issues made, and what happened to it;
+        absent on other events. A branch's repository and name are left out for a viewer who doesn't read the
+        repository, and an issue for a viewer who doesn't read the issue.
       required: [event]
       properties:
         repository:
           type: string
-          description: Its repository's slug.
+          description: The branch's repository's slug.
         branch:
           type: string
-          description: Its name, without refs/heads/.
+          description: The branch's name, without refs/heads/.
+        issue:
+          type: string
+          description: The identifier of the issue that moved its epic, such as ACME-42.
         event:
           type: string
           description: >-
-            What happened to it: linked, unlinked or verb_changed for its link, or a change of its stage. pushed is a
-            merged branch that got new commits. reviewed, merged, delivered, archived and restored say what they name.
-          enum: [linked, unlinked, verb_changed, pushed, reviewed, merged, delivered, archived, restored]
+            What happened to the branch: linked, unlinked or verb_changed for its link, or a change of its stage. pushed
+            is a merged branch that got new commits. reviewed, merged, delivered, archived and restored say what they
+            name. What happened to the issue: joined or left its epic, deleted or status_changed.
+          enum: [linked, unlinked, verb_changed, pushed, reviewed, merged, delivered, archived, restored, joined, left, deleted, status_changed]
     IssueEventRelation:
       type: object
       description: >-
@@ -15375,12 +15442,12 @@ components:
           $ref: "#/components/schemas/LinkVerb"
     IssueChange:
       type: object
-      description: A field a change changed, with its values as people read them, a labels' change their names by name, comma-separated; a description's change names no values, and a repository's only those the viewer reads.
+      description: A field a change changed, with its values as people read them, a labels' change their names by name, comma-separated; an epic's its identifier; a description's change names no values, and a repository's and an epic's only those the viewer reads.
       required: [field]
       properties:
         field:
           type: string
-          enum: [title, description, status, priority, estimate, assignee, repository, labels]
+          enum: [title, description, status, priority, estimate, assignee, repository, epic, labels]
         from:
           type: string
         to:
@@ -18858,6 +18925,8 @@ components:
             id:
               type: string
               format: uuid
+            kind:
+              $ref: "#/components/schemas/IssueKind"
             number:
               type: integer
             identifier:
@@ -18868,6 +18937,18 @@ components:
               $ref: "#/components/schemas/IssueStatus"
             statusOrigin:
               $ref: "#/components/schemas/IssueStatusOrigin"
+            epic:
+              type: object
+              description: The epic it is in; absent for none, and for one about another repository than the issue, which the receiver may not read.
+              required: [id, number, identifier]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                number:
+                  type: integer
+                identifier:
+                  type: string
             url:
               type: string
         thread:

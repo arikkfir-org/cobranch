@@ -182,6 +182,11 @@ test("the activity names the branch behind a move its branches made", async (t) 
     { name: "a review", e: { kind: "issue.changed", changes: [moved], statusOrigin: "branches", cause: { repository: "website", branch: "feature", event: "reviewed" } },
       want: ["moved it to In review", ", because website/feature got a review"] },
     { name: "a change by hand", e: { kind: "issue.changed", changes: [moved], statusOrigin: "hand" }, want: ["moved it to In review"] },
+    { name: "a move an epic's issues made", e: { kind: "issue.changed", changes: [moved], statusOrigin: "issues", cause: { issue: "ACME-5", event: "joined" } },
+      want: ["moved it to In review", ", because ACME-5 joined it"] },
+    { name: "an issue put in an epic", e: { kind: "issue.changed", changes: [{ field: "epic", from: "", to: "ACME-4" }] }, want: ["put it in epic ACME-4"] },
+    { name: "an issue moved to another epic", e: { kind: "issue.changed", changes: [{ field: "epic", from: "ACME-4", to: "ACME-7" }] }, want: ["moved it from epic ACME-4 to ACME-7"] },
+    { name: "an issue taken out of an epic", e: { kind: "issue.changed", changes: [{ field: "epic", from: "ACME-4", to: "" }] }, want: ["took it out of epic ACME-4"] },
   ];
   for (const c of cases) {
     await t.test(c.name, () => assert.deepEqual(eventWords(issue, c.e), c.want));

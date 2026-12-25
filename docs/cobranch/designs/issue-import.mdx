@@ -46,7 +46,7 @@ An import writes in other people's names, which no other call does. It takes a p
 
 - **It names only the organization's own.** The creator and each author is a member or an agent of the organization. An import can't put words in the mouth of anyone else.
 - **It says who ran it.** The issue's activity starts with "imported ACME-42" by the caller, today, and the audit log names the caller on every row the import wrote. The issue itself shows its creator and its dates.
-- **It gives nothing else.** It doesn't change or delete an issue that is here, and naming a repository takes `repo.read` there, as [creating an issue](./issues.mdx#who-may-do-what) does.
+- **It gives nothing else.** It doesn't change or delete an issue that is here, and naming a repository takes `repo.read` there, and naming an epic takes reading it, as [creating an issue](./issues.mdx#who-may-do-what) does.
 
 ## The call
 
@@ -55,7 +55,7 @@ An import writes in other people's names, which no other call does. It takes a p
 | Field       | What it holds                                                                                                     |
 | ----------- | ----------------------------------------------------------------------------------------------------------------- |
 | `number`    | The issue's number, which no other issue of the organization has: 409 `issue.number_taken`                        |
-| `issue`     | What `POST /issues` takes: `title`, `description`, `status`, `priority`, `estimate`, assignee, repository, labels |
+| `issue`     | What `POST /issues` takes: `title`, `description`, `status`, `priority`, `estimate`, assignee, repository, labels, `kind`, `epicNumber` |
 | `creatorID` | Who created it                                                                                                    |
 | `createdAt` | When it was created                                                                                               |
 | `updatedAt` | When it last changed. Left out, when it closed, or when it was created if it is open                              |
@@ -68,6 +68,7 @@ An import writes in other people's names, which no other call does. It takes a p
 - **The next issue comes after.** The organization's next number is past every imported one. A number below the last can still be imported while no issue has it.
 - **It starts nothing.** An agent the issue is assigned to gets no task, and the comments ask no agent for one. Webhooks get one event for the issue, `issue.changed` with action `imported`, and none for its comments.
 - **Branches link as ever.** A live branch that names the issue links to it, as when an issue is created, and moves it as far as it is.
+- **Epics come first.** An [epic](./epics.mdx) is imported like any issue, and then the issues in it name its number. An import leaves the epic as it was, with its own status and dates, even when a branch moves the issue. The epic [follows its issues](./epics.mdx#the-status-follows-the-issues) from the next change to one of them.
 - **Duplicates come as Canceled.** An issue is a Duplicate only [through its relation](./issue-management.mdx#relations), so it is imported as Canceled and then related to its original.
 
 ## Decisions

@@ -14,18 +14,18 @@ UPDATE branches SET stage = @stage::text WHERE id = @id;
 -- name: LinkedIssueIDs :many
 SELECT l.issue_id FROM branch_issues l WHERE l.branch_id = @branch_id AND NOT l.unlinked ORDER BY l.issue_id;
 
--- LockIssueStatus locks an issue and reads its status and who set it.
+-- LockIssueStatus locks an issue and reads its status, who set it and the epic it is in.
 -- name: LockIssueStatus :one
-SELECT i.org_id, i.status, i.status_origin FROM issues i WHERE i.id = @id FOR UPDATE;
+SELECT i.org_id, i.number, i.status, i.status_origin, i.epic_id FROM issues i WHERE i.id = @id FOR UPDATE;
 
 -- FollowedBranches lists the verbs and stages of the branches linked to an issue.
 -- name: FollowedBranches :many
 SELECT l.verb, b.stage FROM branch_issues l JOIN branches b ON b.id = l.branch_id WHERE l.issue_id = @issue_id AND NOT l.unlinked;
 
--- FollowStatus moves an issue to the status its branches give it, and says that the branches set it. It stamps when
--- the issue closed, keeps that time while it stays closed, and clears it when it opens.
+-- FollowStatus moves an issue to the status its branches give it, or an epic to the one its issues give it, and says
+-- which of the two set it. It stamps when it closed, keeps that time while it stays closed, and clears it when it opens.
 -- name: FollowStatus :exec
-UPDATE issues SET status = @status::text, status_origin = 'branches', updated_at = now(),
+UPDATE issues SET status = @status::text, status_origin = @status_origin, updated_at = now(),
     closed_at = CASE WHEN @status::text IN ('delivered', 'canceled', 'duplicate') THEN
         CASE WHEN status IN ('delivered', 'canceled', 'duplicate') THEN closed_at ELSE now() END END
 WHERE id = @id;

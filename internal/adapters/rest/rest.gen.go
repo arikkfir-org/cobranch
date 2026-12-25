@@ -1179,6 +1179,7 @@ func (e InstallationPublicAccess) Valid() bool {
 const (
 	IssueChangeFieldAssignee    IssueChangeField = "assignee"
 	IssueChangeFieldDescription IssueChangeField = "description"
+	IssueChangeFieldEpic        IssueChangeField = "epic"
 	IssueChangeFieldEstimate    IssueChangeField = "estimate"
 	IssueChangeFieldLabels      IssueChangeField = "labels"
 	IssueChangeFieldPriority    IssueChangeField = "priority"
@@ -1193,6 +1194,8 @@ func (e IssueChangeField) Valid() bool {
 	case IssueChangeFieldAssignee:
 		return true
 	case IssueChangeFieldDescription:
+		return true
+	case IssueChangeFieldEpic:
 		return true
 	case IssueChangeFieldEstimate:
 		return true
@@ -1257,8 +1260,10 @@ const (
 	IssueConditionPropertyClosed     IssueConditionProperty = "closed"
 	IssueConditionPropertyCreated    IssueConditionProperty = "created"
 	IssueConditionPropertyCreator    IssueConditionProperty = "creator"
+	IssueConditionPropertyEpic       IssueConditionProperty = "epic"
 	IssueConditionPropertyEstimate   IssueConditionProperty = "estimate"
 	IssueConditionPropertyIdentifier IssueConditionProperty = "identifier"
+	IssueConditionPropertyKind       IssueConditionProperty = "kind"
 	IssueConditionPropertyLabels     IssueConditionProperty = "labels"
 	IssueConditionPropertyPriority   IssueConditionProperty = "priority"
 	IssueConditionPropertyRelations  IssueConditionProperty = "relations"
@@ -1281,9 +1286,13 @@ func (e IssueConditionProperty) Valid() bool {
 		return true
 	case IssueConditionPropertyCreator:
 		return true
+	case IssueConditionPropertyEpic:
+		return true
 	case IssueConditionPropertyEstimate:
 		return true
 	case IssueConditionPropertyIdentifier:
+		return true
+	case IssueConditionPropertyKind:
 		return true
 	case IssueConditionPropertyLabels:
 		return true
@@ -1354,15 +1363,19 @@ func (e IssueEstimate) Valid() bool {
 
 // Defines values for IssueEventCauseEvent.
 const (
-	IssueEventCauseEventArchived    IssueEventCauseEvent = "archived"
-	IssueEventCauseEventDelivered   IssueEventCauseEvent = "delivered"
-	IssueEventCauseEventLinked      IssueEventCauseEvent = "linked"
-	IssueEventCauseEventMerged      IssueEventCauseEvent = "merged"
-	IssueEventCauseEventPushed      IssueEventCauseEvent = "pushed"
-	IssueEventCauseEventRestored    IssueEventCauseEvent = "restored"
-	IssueEventCauseEventReviewed    IssueEventCauseEvent = "reviewed"
-	IssueEventCauseEventUnlinked    IssueEventCauseEvent = "unlinked"
-	IssueEventCauseEventVerbChanged IssueEventCauseEvent = "verb_changed"
+	IssueEventCauseEventArchived      IssueEventCauseEvent = "archived"
+	IssueEventCauseEventDeleted       IssueEventCauseEvent = "deleted"
+	IssueEventCauseEventDelivered     IssueEventCauseEvent = "delivered"
+	IssueEventCauseEventJoined        IssueEventCauseEvent = "joined"
+	IssueEventCauseEventLeft          IssueEventCauseEvent = "left"
+	IssueEventCauseEventLinked        IssueEventCauseEvent = "linked"
+	IssueEventCauseEventMerged        IssueEventCauseEvent = "merged"
+	IssueEventCauseEventPushed        IssueEventCauseEvent = "pushed"
+	IssueEventCauseEventRestored      IssueEventCauseEvent = "restored"
+	IssueEventCauseEventReviewed      IssueEventCauseEvent = "reviewed"
+	IssueEventCauseEventStatusChanged IssueEventCauseEvent = "status_changed"
+	IssueEventCauseEventUnlinked      IssueEventCauseEvent = "unlinked"
+	IssueEventCauseEventVerbChanged   IssueEventCauseEvent = "verb_changed"
 )
 
 // Valid indicates whether the value is a known member of the IssueEventCauseEvent enum.
@@ -1370,7 +1383,13 @@ func (e IssueEventCauseEvent) Valid() bool {
 	switch e {
 	case IssueEventCauseEventArchived:
 		return true
+	case IssueEventCauseEventDeleted:
+		return true
 	case IssueEventCauseEventDelivered:
+		return true
+	case IssueEventCauseEventJoined:
+		return true
+	case IssueEventCauseEventLeft:
 		return true
 	case IssueEventCauseEventLinked:
 		return true
@@ -1381,6 +1400,8 @@ func (e IssueEventCauseEvent) Valid() bool {
 	case IssueEventCauseEventRestored:
 		return true
 	case IssueEventCauseEventReviewed:
+		return true
+	case IssueEventCauseEventStatusChanged:
 		return true
 	case IssueEventCauseEventUnlinked:
 		return true
@@ -1413,6 +1434,7 @@ func (e IssueFilterMatch) Valid() bool {
 const (
 	IssueGroupPropertyAssignee   IssueGroupProperty = "assignee"
 	IssueGroupPropertyCreator    IssueGroupProperty = "creator"
+	IssueGroupPropertyEpic       IssueGroupProperty = "epic"
 	IssueGroupPropertyEstimate   IssueGroupProperty = "estimate"
 	IssueGroupPropertyLabels     IssueGroupProperty = "labels"
 	IssueGroupPropertyPriority   IssueGroupProperty = "priority"
@@ -1427,6 +1449,8 @@ func (e IssueGroupProperty) Valid() bool {
 		return true
 	case IssueGroupPropertyCreator:
 		return true
+	case IssueGroupPropertyEpic:
+		return true
 	case IssueGroupPropertyEstimate:
 		return true
 	case IssueGroupPropertyLabels:
@@ -1436,6 +1460,24 @@ func (e IssueGroupProperty) Valid() bool {
 	case IssueGroupPropertyRepository:
 		return true
 	case IssueGroupPropertyStatus:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueKind.
+const (
+	IssueKindEpic  IssueKind = "epic"
+	IssueKindIssue IssueKind = "issue"
+)
+
+// Valid indicates whether the value is a known member of the IssueKind enum.
+func (e IssueKind) Valid() bool {
+	switch e {
+	case IssueKindEpic:
+		return true
+	case IssueKindIssue:
 		return true
 	default:
 		return false
@@ -1539,6 +1581,7 @@ func (e IssueStatus) Valid() bool {
 const (
 	IssueStatusOriginBranches IssueStatusOrigin = "branches"
 	IssueStatusOriginHand     IssueStatusOrigin = "hand"
+	IssueStatusOriginIssues   IssueStatusOrigin = "issues"
 )
 
 // Valid indicates whether the value is a known member of the IssueStatusOrigin enum.
@@ -1547,6 +1590,8 @@ func (e IssueStatusOrigin) Valid() bool {
 	case IssueStatusOriginBranches:
 		return true
 	case IssueStatusOriginHand:
+		return true
+	case IssueStatusOriginIssues:
 		return true
 	default:
 		return false
@@ -1597,10 +1642,12 @@ const (
 	IssueViewDefinitionPropertiesClosed     IssueViewDefinitionProperties = "closed"
 	IssueViewDefinitionPropertiesCreated    IssueViewDefinitionProperties = "created"
 	IssueViewDefinitionPropertiesCreator    IssueViewDefinitionProperties = "creator"
+	IssueViewDefinitionPropertiesEpic       IssueViewDefinitionProperties = "epic"
 	IssueViewDefinitionPropertiesEstimate   IssueViewDefinitionProperties = "estimate"
 	IssueViewDefinitionPropertiesIdentifier IssueViewDefinitionProperties = "identifier"
 	IssueViewDefinitionPropertiesLabels     IssueViewDefinitionProperties = "labels"
 	IssueViewDefinitionPropertiesPriority   IssueViewDefinitionProperties = "priority"
+	IssueViewDefinitionPropertiesProgress   IssueViewDefinitionProperties = "progress"
 	IssueViewDefinitionPropertiesRepository IssueViewDefinitionProperties = "repository"
 	IssueViewDefinitionPropertiesStatus     IssueViewDefinitionProperties = "status"
 	IssueViewDefinitionPropertiesUpdated    IssueViewDefinitionProperties = "updated"
@@ -1621,6 +1668,8 @@ func (e IssueViewDefinitionProperties) Valid() bool {
 		return true
 	case IssueViewDefinitionPropertiesCreator:
 		return true
+	case IssueViewDefinitionPropertiesEpic:
+		return true
 	case IssueViewDefinitionPropertiesEstimate:
 		return true
 	case IssueViewDefinitionPropertiesIdentifier:
@@ -1628,6 +1677,8 @@ func (e IssueViewDefinitionProperties) Valid() bool {
 	case IssueViewDefinitionPropertiesLabels:
 		return true
 	case IssueViewDefinitionPropertiesPriority:
+		return true
+	case IssueViewDefinitionPropertiesProgress:
 		return true
 	case IssueViewDefinitionPropertiesRepository:
 		return true
@@ -5039,6 +5090,15 @@ type EnvironmentRelease struct {
 // EnvironmentSync Whether the environment's cluster holds its branch's newest commit.
 type EnvironmentSync string
 
+// EpicProgress How far an epic is, over its issues that the viewer reads, without the Canceled and the Duplicate; absent when there is none to count, and for an issue.
+type EpicProgress struct {
+	// DeliveredCount How many of them are Delivered.
+	DeliveredCount int `json:"deliveredCount"`
+
+	// IssueCount How many issues it holds.
+	IssueCount int `json:"issueCount"`
+}
+
 // EventInput An event to post to a repository.
 type EventInput struct {
 	// Branch The live branch whose head its runs run at; the default branch when left out.
@@ -5305,6 +5365,9 @@ type Issue struct {
 	// DescriptionHTML A Markdown description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description. An MDX description has none, because the Console renders it in the browser.
 	DescriptionHTML *string `json:"descriptionHTML,omitempty"`
 
+	// Epic The epic an issue is in; absent for none, for an epic itself, and for a viewer who doesn't read the epic.
+	Epic *IssueEpic `json:"epic,omitempty"`
+
 	// Estimate How big an issue is, as a size from xs to xl, or none.
 	Estimate IssueEstimate `json:"estimate"`
 
@@ -5315,6 +5378,9 @@ type Issue struct {
 	// Identifier Its organization's issue key and its number, such as ACME-42; a changed key renames it.
 	Identifier string `json:"identifier"`
 
+	// Kind What an issue is: an issue, or an epic, which holds the issues of one large piece of work. An epic has a title, a description, comments and the rest of what an issue has, but no branches, no epic of its own, and a status that follows its issues. It is set when the issue is created, issue when left out, and never changes.
+	Kind IssueKind `json:"kind"`
+
 	// Labels The organization's labels it carries, by name.
 	Labels []IssueLabel `json:"labels"`
 	Number int          `json:"number"`
@@ -5322,13 +5388,16 @@ type Issue struct {
 	// Priority How urgent an issue is.
 	Priority IssuePriority `json:"priority"`
 
+	// Progress How far an epic is, over its issues that the viewer reads, without the Canceled and the Duplicate; absent when there is none to count, and for an issue.
+	Progress *EpicProgress `json:"progress,omitempty"`
+
 	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 
 	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 	Status IssueStatus `json:"status"`
 
-	// StatusOrigin Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by hand holds for good.
+	// StatusOrigin Who set an issue's status last: a person by hand, its branches, or an epic's issues. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. An epic's holds until one of its issues changes status, joins it or leaves it. Canceled set by hand holds for good.
 	StatusOrigin IssueStatusOrigin `json:"statusOrigin"`
 
 	// Task The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, for a viewer who doesn't read the repository the task works in, and to a visitor, who reads no agent's work.
@@ -5385,7 +5454,7 @@ type IssueBranchSummary struct {
 	Stage BranchStage `json:"stage"`
 }
 
-// IssueChange A field a change changed, with its values as people read them, a labels' change their names by name, comma-separated; a description's change names no values, and a repository's only those the viewer reads.
+// IssueChange A field a change changed, with its values as people read them, a labels' change their names by name, comma-separated; an epic's its identifier; a description's change names no values, and a repository's and an epic's only those the viewer reads.
 type IssueChange struct {
 	Field IssueChangeField `json:"field"`
 	From  *string          `json:"from,omitempty"`
@@ -5395,7 +5464,7 @@ type IssueChange struct {
 // IssueChangeField defines model for IssueChange.Field.
 type IssueChangeField string
 
-// IssueCondition One test of a filter. Identifier takes is, is_not, any_of and none_of, with issues' identifiers such as ACME-42, whatever their key, or their numbers alone. Status, priority and estimate take those four, and priority and estimate also is_set and is_not_set, with the API's names, none for not set. Assignee, creator, labels, repository, branches and relations take those six, with IDs, or none; assignee and creator also take me, the viewer. Relations are the other issues, whichever way each relation points. Created and updated take before and after; closed also takes is_set and is_not_set. The times are in RFC 3339. Text takes contains, with the text to look for in the subject line or the description, or an identifier such as ACME-42. is, is_not, before, after and contains take one value, any_of and none_of one or more, is_set and is_not_set none. A filter holds at most 100 values in all.
+// IssueCondition One test of a filter. Identifier takes is, is_not, any_of and none_of, with issues' identifiers such as ACME-42, whatever their key, or their numbers alone. Kind, status, priority and estimate take those four, and priority and estimate also is_set and is_not_set, with the API's names, none for not set. Epic takes those six, with epics' identifiers or numbers, or none, for the issues in an epic. Assignee, creator, labels, repository, branches and relations take those six, with IDs, or none; assignee and creator also take me, the viewer. Relations are the other issues, whichever way each relation points. Created and updated take before and after; closed also takes is_set and is_not_set. The times are in RFC 3339. Text takes contains, with the text to look for in the subject line or the description, or an identifier such as ACME-42. is, is_not, before, after and contains take one value, any_of and none_of one or more, is_set and is_not_set none. A filter holds at most 100 values in all.
 type IssueCondition struct {
 	Operator IssueConditionOperator `json:"operator"`
 	Property IssueConditionProperty `json:"property"`
@@ -5426,6 +5495,21 @@ type IssueDescriptionPreview struct {
 	DescriptionHTML *string `json:"descriptionHTML,omitempty"`
 }
 
+// IssueEpic The epic an issue is in; absent for none, for an epic itself, and for a viewer who doesn't read the epic.
+type IssueEpic struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// Identifier Its organization's issue key and its number, such as ACME-7.
+	Identifier string `json:"identifier"`
+	Number     int    `json:"number"`
+
+	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
+	Status IssueStatus `json:"status"`
+
+	// Title Its subject line, one line of Markdown.
+	Title string `json:"title"`
+}
+
 // IssueEstimate How big an issue is, as a size from xs to xl, or none.
 type IssueEstimate string
 
@@ -5441,7 +5525,7 @@ type IssueEvent struct {
 	// Branch The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new link, or a change of a link's verb, which previousVerb then names. Its repository and name are left out for a viewer who doesn't read the repository.
 	Branch *IssueEventBranch `json:"branch,omitempty"`
 
-	// Cause The branch behind an issue.changed that the branches made, and what happened to it; absent on other events. Its repository and branch are left out for a viewer who doesn't read the repository.
+	// Cause What is behind an issue.changed that the branches made, or that an epic's issues made, and what happened to it; absent on other events. A branch's repository and name are left out for a viewer who doesn't read the repository, and an issue for a viewer who doesn't read the issue.
 	Cause *IssueEventCause `json:"cause,omitempty"`
 
 	// Changes The fields an issue.changed changed.
@@ -5454,7 +5538,7 @@ type IssueEvent struct {
 	// Relation The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue. The event is left out for a viewer who doesn't read the other issue. An issue deleted since shows only to viewers who read every issue of the organization.
 	Relation *IssueEventRelation `json:"relation,omitempty"`
 
-	// StatusOrigin Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by hand holds for good.
+	// StatusOrigin Who set an issue's status last: a person by hand, its branches, or an epic's issues. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. An epic's holds until one of its issues changes status, joins it or leaves it. Canceled set by hand holds for good.
 	StatusOrigin *IssueStatusOrigin `json:"statusOrigin,omitempty"`
 
 	// Task The task an issue.task_started names, which its agent assignee started on it; the event is left out for a viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work.
@@ -5479,19 +5563,22 @@ type IssueEventBranch struct {
 	Verb *LinkVerb `json:"verb,omitempty"`
 }
 
-// IssueEventCause The branch behind an issue.changed that the branches made, and what happened to it; absent on other events. Its repository and branch are left out for a viewer who doesn't read the repository.
+// IssueEventCause What is behind an issue.changed that the branches made, or that an epic's issues made, and what happened to it; absent on other events. A branch's repository and name are left out for a viewer who doesn't read the repository, and an issue for a viewer who doesn't read the issue.
 type IssueEventCause struct {
-	// Branch Its name, without refs/heads/.
+	// Branch The branch's name, without refs/heads/.
 	Branch *string `json:"branch,omitempty"`
 
-	// Event What happened to it: linked, unlinked or verb_changed for its link, or a change of its stage. pushed is a merged branch that got new commits. reviewed, merged, delivered, archived and restored say what they name.
+	// Event What happened to the branch: linked, unlinked or verb_changed for its link, or a change of its stage. pushed is a merged branch that got new commits. reviewed, merged, delivered, archived and restored say what they name. What happened to the issue: joined or left its epic, deleted or status_changed.
 	Event IssueEventCauseEvent `json:"event"`
 
-	// Repository Its repository's slug.
+	// Issue The identifier of the issue that moved its epic, such as ACME-42.
+	Issue *string `json:"issue,omitempty"`
+
+	// Repository The branch's repository's slug.
 	Repository *string `json:"repository,omitempty"`
 }
 
-// IssueEventCauseEvent What happened to it: linked, unlinked or verb_changed for its link, or a change of its stage. pushed is a merged branch that got new commits. reviewed, merged, delivered, archived and restored say what they name.
+// IssueEventCauseEvent What happened to the branch: linked, unlinked or verb_changed for its link, or a change of its stage. pushed is a merged branch that got new commits. reviewed, merged, delivered, archived and restored say what they name. What happened to the issue: joined or left its epic, deleted or status_changed.
 type IssueEventCauseEvent string
 
 // IssueEventRelation The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue. The event is left out for a viewer who doesn't read the other issue. An issue deleted since shows only to viewers who read every issue of the organization.
@@ -5518,7 +5605,7 @@ type IssueEventTask struct {
 	Number int64 `json:"number"`
 }
 
-// IssueFilter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest.
+// IssueFilter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Epics show only when a condition is on kind or on identifier. Conditions don't nest.
 type IssueFilter struct {
 	Conditions *[]IssueCondition `json:"conditions,omitempty"`
 	Match      *IssueFilterMatch `json:"match,omitempty"`
@@ -5527,9 +5614,12 @@ type IssueFilter struct {
 // IssueFilterMatch defines model for IssueFilter.Match.
 type IssueFilterMatch string
 
-// IssueGroup One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is.
+// IssueGroup One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is, and an epic's what its number is.
 type IssueGroup struct {
 	Count int `json:"count"`
+
+	// Epic The epic an issue is in; absent for none, for an epic itself, and for a viewer who doesn't read the epic.
+	Epic *IssueEpic `json:"epic,omitempty"`
 
 	// Groups In a grouping by two properties, the group's own groups by the second.
 	Groups *[]IssueSubgroup `json:"groups,omitempty"`
@@ -5543,7 +5633,7 @@ type IssueGroup struct {
 	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 
-	// Value A status's, a priority's or an estimate's name, a principal's, a label's or a repository's ID, or none for the issues where the property isn't set.
+	// Value A status's, a priority's or an estimate's name, a principal's, a label's or a repository's ID, an epic's number, or none for the issues where the property isn't set.
 	Value string `json:"value"`
 }
 
@@ -5592,8 +5682,14 @@ type IssueInput struct {
 	// Description Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
 
+	// EpicNumber The number of the epic it is in, one of the organization's that the viewer reads (400 epic.invalid); refused for an epic (400 epic.nested).
+	EpicNumber *int `json:"epicNumber,omitempty"`
+
 	// Estimate How big an issue is, as a size from xs to xl, or none.
 	Estimate *IssueEstimate `json:"estimate,omitempty"`
+
+	// Kind What an issue is: an issue, or an epic, which holds the issues of one large piece of work. An epic has a title, a description, comments and the rest of what an issue has, but no branches, no epic of its own, and a status that follows its issues. It is set when the issue is created, issue when left out, and never changes.
+	Kind *IssueKind `json:"kind,omitempty"`
 
 	// LabelIDs The organization's labels it carries, at most 20.
 	LabelIDs *[]openapi_types.UUID `json:"labelIDs,omitempty"`
@@ -5610,6 +5706,9 @@ type IssueInput struct {
 	// Title 1 to 200 characters on one line, of Markdown.
 	Title string `json:"title"`
 }
+
+// IssueKind What an issue is: an issue, or an epic, which holds the issues of one large piece of work. An epic has a title, a description, comments and the rest of what an issue has, but no branches, no epic of its own, and a status that follows its issues. It is set when the issue is created, issue when left out, and never changes.
+type IssueKind string
 
 // IssueLabel A label as an issue shows it.
 type IssueLabel struct {
@@ -5635,6 +5734,9 @@ type IssuePatch struct {
 
 	// Description Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
+
+	// EpicNumber The number of the epic it is in from now on, one of the organization's that the viewer reads (400 epic.invalid), or null for none; refused for an epic (400 epic.nested).
+	EpicNumber nullable.Nullable[int] `json:"epicNumber,omitempty"`
 
 	// Estimate How big an issue is, as a size from xs to xl, or none.
 	Estimate *IssueEstimate `json:"estimate,omitempty"`
@@ -5688,12 +5790,15 @@ type IssueRepository struct {
 // IssueStatus Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 type IssueStatus string
 
-// IssueStatusOrigin Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by hand holds for good.
+// IssueStatusOrigin Who set an issue's status last: a person by hand, its branches, or an epic's issues. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. An epic's holds until one of its issues changes status, joins it or leaves it. Canceled set by hand holds for good.
 type IssueStatusOrigin string
 
 // IssueSubgroup One group of a group, by a grouping's second property, as IssueGroup says.
 type IssueSubgroup struct {
 	Count int `json:"count"`
+
+	// Epic The epic an issue is in; absent for none, for an epic itself, and for a viewer who doesn't read the epic.
+	Epic *IssueEpic `json:"epic,omitempty"`
 
 	// Label A label as an issue shows it.
 	Label *IssueLabel `json:"label,omitempty"`
@@ -5750,7 +5855,7 @@ type IssueViewDefinition struct {
 	// EmptyGroupsShown Whether a table shows the groups of its first grouping that hold no issue. A board ignores it.
 	EmptyGroupsShown *bool `json:"emptyGroupsShown,omitempty"`
 
-	// Filter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest.
+	// Filter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Epics show only when a condition is on kind or on identifier. Conditions don't nest.
 	Filter  *IssueFilter          `json:"filter,omitempty"`
 	GroupBy *[]IssueGroupProperty `json:"groupBy,omitempty"`
 
@@ -8829,7 +8934,7 @@ type IfNoneMatchModel = string
 // IfNoneMatchModelProvider defines model for ifNoneMatchModelProvider.
 type IfNoneMatchModelProvider = string
 
-// IssueListFilter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest.
+// IssueListFilter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Epics show only when a condition is on kind or on identifier. Conditions don't nest.
 type IssueListFilter = IssueFilter
 
 // IssueListGroupBy defines model for issueListGroupBy.
@@ -9320,7 +9425,7 @@ type ListIssuesParams struct {
 	// View The view whose filter, grouping and sort the list takes, by its ID or a built-in view's name (all, board or mine).
 	View *IssueListView `form:"view,omitempty" json:"view,omitempty"`
 
-	// Filter Which issues the list shows, in place of the view's filter: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue.
+	// Filter Which issues the list shows, in place of the view's filter: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue, and no epic.
 	Filter *IssueListFilter `form:"filter,omitempty" json:"filter,omitempty"`
 
 	// GroupBy What the list groups by, in place of the view's grouping: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
@@ -9353,7 +9458,7 @@ type ListIssueGroupsParams struct {
 	// View The view whose filter, grouping and sort the list takes, by its ID or a built-in view's name (all, board or mine).
 	View *IssueListView `form:"view,omitempty" json:"view,omitempty"`
 
-	// Filter Which issues the list shows, in place of the view's filter: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue.
+	// Filter Which issues the list shows, in place of the view's filter: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue, and no epic.
 	Filter *IssueListFilter `form:"filter,omitempty" json:"filter,omitempty"`
 
 	// GroupBy What the list groups by, in place of the view's grouping: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
@@ -11387,28 +11492,28 @@ type ServerInterface interface {
 	// PinIssueView Pins one of the organization's saved views for the viewer, which the Console shows under Issues in the sidebar. It takes a saved view the viewer reads; a visitor pins none. A built-in view always shows there, so it has no pin. Pinning a view again changes nothing.
 	// (PUT /orgs/{org}/issue-views/{view}/pin)
 	PinIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath)
-	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on kind or on identifier. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(w http.ResponseWriter, r *http.Request, org Org, params ListIssuesParams)
-	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
+	// CreateIssue Creates an issue in the organization, or an epic, numbered after its last, with the viewer its creator; takes issues.write, repo.read on the repository it is about, and reading the epic it is in.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(w http.ResponseWriter, r *http.Request, org Org)
 	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(w http.ResponseWriter, r *http.Request, org Org, params ListIssueGroupsParams)
-	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, and repo.read on the repository it is about. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
+	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it is about, and reading the epic it is in. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
 	// (POST /orgs/{org}/issues/import)
 	ImportIssue(w http.ResponseWriter, r *http.Request, org Org)
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
 	// (POST /orgs/{org}/issues/preview)
 	PreviewIssueDescription(w http.ResponseWriter, r *http.Request, org Org)
-	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog.
+	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic stay, in none.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params DeleteIssueParams)
 	// GetIssue One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params GetIssueParams)
-	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
+	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it, making it about no repository or taking it out of its epic; takes issues.write, repo.read on a repository it makes it about, and reading an epic it puts it in. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
 	// (PATCH /orgs/{org}/issues/{number})
 	UpdateIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params UpdateIssueParams)
 	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
@@ -11683,7 +11788,7 @@ type ServerInterface interface {
 	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, and repo.read. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
 	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	UnlinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number)
-	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
+	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid. An epic takes no branch: 400 issue.epic.
 	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	LinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number)
 	// RunJob Starts a job that the branch's head declares with a manual trigger, at that head, for the viewer; takes jobs.run. A job without a manual trigger answers 409 job.not_manual, and one whose run at the head hasn't ended 409 run.active.
@@ -68155,28 +68260,28 @@ type StrictServerInterface interface {
 	// PinIssueView Pins one of the organization's saved views for the viewer, which the Console shows under Issues in the sidebar. It takes a saved view the viewer reads; a visitor pins none. A built-in view always shows there, so it has no pin. Pinning a view again changes nothing.
 	// (PUT /orgs/{org}/issue-views/{view}/pin)
 	PinIssueView(ctx context.Context, request PinIssueViewRequestObject) (PinIssueViewResponseObject, error)
-	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on kind or on identifier. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(ctx context.Context, request ListIssuesRequestObject) (ListIssuesResponseObject, error)
-	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
+	// CreateIssue Creates an issue in the organization, or an epic, numbered after its last, with the viewer its creator; takes issues.write, repo.read on the repository it is about, and reading the epic it is in.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(ctx context.Context, request CreateIssueRequestObject) (CreateIssueResponseObject, error)
 	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(ctx context.Context, request ListIssueGroupsRequestObject) (ListIssueGroupsResponseObject, error)
-	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, and repo.read on the repository it is about. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
+	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it is about, and reading the epic it is in. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
 	// (POST /orgs/{org}/issues/import)
 	ImportIssue(ctx context.Context, request ImportIssueRequestObject) (ImportIssueResponseObject, error)
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
 	// (POST /orgs/{org}/issues/preview)
 	PreviewIssueDescription(ctx context.Context, request PreviewIssueDescriptionRequestObject) (PreviewIssueDescriptionResponseObject, error)
-	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog.
+	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic stay, in none.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(ctx context.Context, request DeleteIssueRequestObject) (DeleteIssueResponseObject, error)
 	// GetIssue One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(ctx context.Context, request GetIssueRequestObject) (GetIssueResponseObject, error)
-	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
+	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it, making it about no repository or taking it out of its epic; takes issues.write, repo.read on a repository it makes it about, and reading an epic it puts it in. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
 	// (PATCH /orgs/{org}/issues/{number})
 	UpdateIssue(ctx context.Context, request UpdateIssueRequestObject) (UpdateIssueResponseObject, error)
 	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
@@ -68451,7 +68556,7 @@ type StrictServerInterface interface {
 	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, and repo.read. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
 	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	UnlinkBranch(ctx context.Context, request UnlinkBranchRequestObject) (UnlinkBranchResponseObject, error)
-	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
+	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid. An epic takes no branch: 400 issue.epic.
 	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	LinkBranch(ctx context.Context, request LinkBranchRequestObject) (LinkBranchResponseObject, error)
 	// RunJob Starts a job that the branch's head declares with a manual trigger, at that head, for the viewer; takes jobs.run. A job without a manual trigger answers 409 job.not_manual, and one whose run at the head hasn't ended 409 run.active.

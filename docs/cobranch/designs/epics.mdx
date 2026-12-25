@@ -5,9 +5,9 @@ description: An epic holds the issues of one large piece of work, says why they 
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-25" variant="success" />, but for [what an agent leading an epic needs](#an-agent-leads-an-epic), which is proposed. Nothing here is built · Part of [issue management](./issue-management.mdx) · Builds on [issues](./issues.mdx) and [branches driving the status](./issue-management.mdx#branches-drive-the-status) · [ENG-696](https://linear.app/arikkfir/issue/ENG-696)
+<Badge text="Agreed 2026-12-25" variant="success" />, but for [what an agent leading an epic needs](#an-agent-leads-an-epic), which is proposed. [Epics in the API](#slices), the first slice, is built · Part of [issue management](./issue-management.mdx) · Builds on [issues](./issues.mdx) and [branches driving the status](./issue-management.mdx#branches-drive-the-status) · [ENG-696](https://linear.app/arikkfir/issue/ENG-696)
 
-Some work is too large for one issue. Today nothing in Cobranch holds its issues together. An epic does. It says what the work is for, lists its issues, and shows how many are done.
+Some work is too large for one issue. An epic holds its issues together. It says what the work is for, lists its issues, and shows how many are done.
 
 ```mermaid
 flowchart LR
@@ -44,7 +44,7 @@ flowchart TB
 ```
 
 - **The kind is set when it is created,** and never changes. An issue that grows too large gets an epic, and stays an issue in it.
-- **An epic has no branches.** Its issues do. A key of an epic in a branch's name or description is skipped, and the first key of an issue in the name still links. So an epic's key alone doesn't meet the merge requirement of a linked issue.
+- **An epic has no branches.** Its issues do. Linking one by hand is refused. A key of an epic in a branch's name or description is skipped, and the first key of an issue in the name still links. So an epic's key alone doesn't meet the merge requirement of a linked issue.
 - **Canceling an epic leaves its issues alone.** So does deleting it: its issues stay, and are in no epic.
 - **Progress is how many of its issues are Delivered,** out of those that aren't Canceled or Duplicate. With none to count, there is no progress and no bar.
 
@@ -63,12 +63,13 @@ flowchart TD
   which -- "all Merged or Delivered" --> merged["Merged"]
   which -- "all Backlog" --> backlog["Backlog"]
   which -- "all Backlog or Todo" --> todo["Todo"]
-  which -- "anything else" --> prog["In progress"]
+  which -- "anything else,<br/>one that is Blocked too" --> prog["In progress"]
 ```
 
 - **It isn't the rule of branches.** An issue is as far as its least advanced branch. An epic with ten issues delivered and one in the backlog has started, so it is In progress.
-- **Its issues never move an epic to In review.** They are reviewed one by one. A person can still set it.
+- **Its issues never move an epic to In review or to Blocked.** They are reviewed one by one, and one that waits doesn't stop the others. A person can still set either.
 - **A status set by hand holds** until an issue changes status, joins or leaves. Canceled and Duplicate set by a person hold for good. Both are the rules an issue has today.
+- **An import moves no epic.** An issue [imported](./issue-import.mdx) into an epic leaves it with its status and its dates, so work brought in from elsewhere keeps them. The epic follows from the next change to one of its issues.
 - **The activity log says which issue moved the epic,** as an issue's says which branch did.
 
 Two issues of one epic can be delivered at the same moment. Each delivery must see the other, or the epic stays open with everything done:
@@ -87,7 +88,11 @@ sequenceDiagram
   Note over E: Delivered
 ```
 
-A transaction changes its issues first. Then it locks their epics in the order of their IDs, and only then reads each epic's issues.
+A transaction changes its issues first. As it commits, it locks their epics in the order of their IDs, and only then reads each epic's issues.
+
+- **The epics come last, whatever the transaction does.** So one that delivers forty issues moves each epic once, and no transaction holds an epic while it waits for an issue.
+- **The lock leaves the epic's key free.** Adding an issue to an epic holds the epic's row against deletion. The lock is one that doesn't clash with that, so two people can add issues to one epic at once.
+- **The move belongs to whoever changed the issue.** The epic's activity log names them and the issue.
 
 ## An agent leads an epic
 
@@ -152,6 +157,7 @@ flowchart LR
 - **An epic follows the rule of issues.** One about a public repository is public. One about no repository is read by members alone.
 - **An issue's epic shows only to those who read the epic.** To anyone else the issue is in none. This matters when a public issue is in a private epic.
 - **An epic lists and counts only the issues its viewer reads.** Its status can still come from one they can't see, as an issue's can come from a hidden branch. The activity log then doesn't name it.
+- **An issue's activity log leaves out an epic its viewer doesn't read,** when the issue joined it or left it. So does a webhook's event, which names the epic only when it is about the issue's own repository, or when the issue is about none.
 
 ## Data and APIs
 
@@ -172,14 +178,19 @@ erDiagram
 | Read an epic with its progress  | `GET /issues/{number}`: `kind`, `progress`            | `get_issue`    |
 | List epics, or an epic's issues | `GET /issues` with a condition on `kind` or on `epic` | `list_issues`  |
 
-- **No route and no tool is new.** GraphQL gains the same fields, and `issue.changed` carries the epic.
+- **No route and no tool is new.** GraphQL gains the same fields, and `issue.changed` carries the kind and the epic.
+- **An issue names its epic** as `epic`: its number, identifier, title and status. An epic answers `progress`: `issueCount` and `deliveredCount`. Both are left out when there is nothing to say.
+- **The ETags change with them.** An issue's changes when its epic is renamed or moves, and an epic's when its progress does, though neither changes the version. So a client that waits on either hears of it.
+- **The activity log says what moved an epic** in `cause`: the `issue`, and an `event`, which is `joined`, `left`, `deleted` or `status_changed`.
+- **`epic` takes an identifier or a number, in a filter.** `none` asks for the issues in no epic. `epicNumber` is refused with 400 `epic.invalid` when it names no epic that the viewer reads, and with `epic.nested` on an epic.
 - **`statusOrigin` gains the value `issues`,** beside `hand` and `branches`, in REST, GraphQL and the MCP tools. A client with a fixed list of values must learn it.
 - **A list without a condition on the kind answers issues alone,** so no client starts to get epics by surprise. A condition on identifiers answers both.
 - **The database holds the rules too:** an epic has no `epic_id`, and an `epic_id` names an epic of the same organization.
+- **An agent assigned an epic gets no task yet.** It is a name on the epic until [an agent leads one](#an-agent-leads-an-epic).
 
 ## What was tested, and what wasn't
 
-On 2026-12-25, against Cobranch's schema with the two columns added, on PostgreSQL 16. Cobranch runs on 18.
+Before it was built, on 2026-12-25, against Cobranch's schema with the two columns added, on PostgreSQL 16. Cobranch runs on 18. The first slice's own tests, on 18, check the last three rows on every change.
 
 | Claim                                                           | Test                                                                           | Result                                                                                                                |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
@@ -188,6 +199,7 @@ On 2026-12-25, against Cobranch's schema with the two columns added, on PostgreS
 | Grouping by epic is as fast as today's groupings                | 10,000 issues, filtered and grouped                                            | 14 ms by epic, 26 ms by assignee                                                                                      |
 | Locking the epic first closes it when two issues finish at once | Two transactions that overlap, with the lock and without it                    | With the lock, Delivered. Without it the epic stayed Merged with every issue Delivered                                |
 | Locking epics in one order avoids deadlocks                     | 40 pairs of transactions at once, each over the same two epics                 | No deadlock. A run this short can miss a rare one                                                                     |
+| A visitor doesn't see a private epic through its public issue   | An issue about a public repository in an epic about a private one              | The issue is in no epic, also in a filter on that epic                                                                |
 
 For an agent that leads an epic, the code was read and its tests run:
 
@@ -197,7 +209,7 @@ For an agent that leads an epic, the code was read and its tests run:
 | An agent may assign work today                       | False. The service refuses any agent, so this is a change                          |
 | Agents have tools to create, change or assign issues | False. They read and post comments, and nothing more of an issue                   |
 
-Not known: how well a model leads other agents, and what an epic costs. Not tested: the Console's screens, and row-level security for a public issue in a private epic. The slice that builds each one tests it.
+Not known: how well a model leads other agents, and what an epic costs. Not tested: the Console's screens, which the slice that builds them tests.
 
 ## Decisions
 
@@ -218,6 +230,6 @@ flowchart LR
   a["1. Epics in the API<br/>kind, epic, status, progress,<br/>filter, group and sort"] --> b["2. Epics in the Console<br/>Figma first: the Epics view,<br/>the epic's page, the Epic property"]
 ```
 
-The first two ship on their own, now. The third waits for agents that drive an issue. After the first, agents and scripts can already use epics.
+The first is built, so agents and scripts can already use epics. The second ships on its own. The third waits for agents that drive an issue.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

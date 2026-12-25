@@ -90,7 +90,7 @@ func TestRepoStoreDeletes(t *testing.T) {
 func (f *deliveryFixture) linkedIssue(t *testing.T, is *IssueStore) issues.Issue {
 	t.Helper()
 	ctx := context.Background()
-	issue, err := is.Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Title: "Log in", Status: issues.StatusTodo,
+	issue, err := is.Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: "Log in", Status: issues.StatusTodo,
 		CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
 	if err != nil {
 		t.Fatal(err)

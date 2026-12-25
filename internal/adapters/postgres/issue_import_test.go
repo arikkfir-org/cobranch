@@ -11,6 +11,7 @@ import (
 
 	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/issues"
 )
 
@@ -19,7 +20,7 @@ import (
 func (f *issueChatFixture) imported(number int) (issues.Issue, []issues.ImportedComment) {
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	commented, closed := created.AddDate(0, 0, 1), created.AddDate(0, 0, 2)
-	issue := issues.Issue{ID: v7(), OrgID: f.acme.ID, Number: number, Title: "Show pushes", Status: issues.StatusDelivered,
+	issue := issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Number: number, Title: "Show pushes", Status: issues.StatusDelivered,
 		CreatedBy: &issues.Principal{ID: f.max}, CreatedAt: created, UpdatedAt: closed, ClosedAt: &closed, Version: 1}
 	return issue, []issues.ImportedComment{{ThreadID: v7(),
 		ImportedMessage: issues.ImportedMessage{ID: v7(), AuthorID: f.max, CreatedAt: commented, Body: "Seen in Safari"},
@@ -69,6 +70,40 @@ func TestIssueStoreImport(t *testing.T) {
 	}
 }
 
+// TestIssueStoreImportEpic checks that an imported epic keeps its status and its dates as an issue is imported into it,
+// even one that a live branch names and moves, and follows the issue from its next change.
+func TestIssueStoreImportEpic(t *testing.T) {
+	t.Parallel()
+	f := newIssueChatFixture(t)
+	ctx := context.Background()
+	epic, _ := f.imported(42)
+	epic.Kind = issues.KindEpic
+	if _, err := f.is.Import(ctx, f.olivia, epic, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := NewCodeStore(f.pool).DescribeBranch(ctx, f.olivia, f.website.ID, "feature", code.AnyDescription, "Closes ACME-43"); err != nil {
+		t.Fatal(err)
+	}
+	issue, comments := f.imported(43)
+	issue.Epic, issue.Status, issue.ClosedAt = &issues.RelatedIssue{ID: epic.ID}, issues.StatusTodo, nil
+	storedIssue, err := f.is.Import(ctx, f.olivia, issue, comments)
+	if err != nil || storedIssue.Status != issues.StatusInProgress {
+		t.Fatalf("Import(ACME-43) = %+v, %v; want its branch to move it to In progress", storedIssue, err)
+	}
+	got, err := f.is.Get(ctx, f.acme.ID, 42)
+	if err != nil || got.Status != issues.StatusDelivered || !got.UpdatedAt.Equal(epic.UpdatedAt) || got.ClosedAt == nil || !got.ClosedAt.Equal(*epic.ClosedAt) {
+		t.Errorf("the epic with an issue imported = %+v, %v; want it as it was imported", got, err)
+	}
+	next := storedIssue
+	next.Status = issues.StatusTodo
+	if _, err := f.is.Update(ctx, f.olivia, next, next.Version, []issues.Change{{Field: "status", From: string(storedIssue.Status), To: string(next.Status)}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.is.Get(ctx, f.acme.ID, 42); err != nil || got.Status != issues.StatusTodo || got.ClosedAt != nil {
+		t.Errorf("the epic once its issue changed = %+v, %v; want it in Todo", got, err)
+	}
+}
+
 func TestIssueStoreImportNumbers(t *testing.T) {
 	t.Parallel()
 	f := newIssueChatFixture(t) // with ACME-1
@@ -87,7 +122,7 @@ func TestIssueStoreImportNumbers(t *testing.T) {
 		if _, err := f.is.Import(ctx, f.olivia, issue, comments); !errors.Is(err, tt.want) {
 			t.Fatalf("Import(%d) = %v, want %v", tt.number, err, tt.want)
 		}
-		next, err := f.is.Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Title: "Next", Status: issues.StatusTodo,
+		next, err := f.is.Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: "Next", Status: issues.StatusTodo,
 			CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
 		if err != nil || next.Number != tt.wantNext {
 			t.Errorf("the issue created after Import(%d) = number %d, %v; want %d", tt.number, next.Number, err, tt.wantNext)

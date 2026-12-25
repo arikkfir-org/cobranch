@@ -41,6 +41,9 @@ func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.I
 			return fmt.Errorf("numbering the issue: %w", err)
 		}
 		issue.Number = int(number)
+		if err := noteEpic(ctx, epicID(issue), actor, issueCause(issue.ID, issue.Number, issues.IssueJoined)); err != nil {
+			return err
+		}
 		out, err = insertIssue(ctx, q, actor, issue, "issue.created")
 		return err
 	})
@@ -52,12 +55,12 @@ func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.I
 // issue as it is then.
 func insertIssue(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue issues.Issue, kind string) (issues.Issue, error) {
 	number := int32(issue.Number) //nolint:gosec // the database's own, or one the domain checked
-	if err := q.InsertIssue(ctx, queries.InsertIssueParams{ID: issue.ID, OrgID: issue.OrgID, Number: number, Title: issue.Title,
-		Description: issue.Description, Status: string(issue.Status), Priority: int16(issue.Priority), Estimate: estimateOf(issue.Estimate),
+	if err := q.InsertIssue(ctx, queries.InsertIssueParams{ID: issue.ID, OrgID: issue.OrgID, Number: number, Kind: string(issue.Kind),
+		EpicID: epicID(issue), Title: issue.Title, Description: issue.Description, Status: string(issue.Status), Priority: int16(issue.Priority), Estimate: estimateOf(issue.Estimate),
 		AssigneeID: principalID(issue.Assignee), RepoID: repositoryID(issue.Repository), CreatedBy: principalID(issue.CreatedBy),
 		CreatedAt: issue.CreatedAt, UpdatedAt: issue.UpdatedAt, ClosedAt: issue.ClosedAt,
 	}); err != nil {
-		return issues.Issue{}, fmt.Errorf("inserting the issue: %w", err)
+		return issues.Issue{}, fmt.Errorf("inserting the issue: %w", invalidEpic(err))
 	}
 	if err := relabel(ctx, q, issue.ID, issue.Labels); err != nil {
 		return issues.Issue{}, err
@@ -89,7 +92,8 @@ func insertIssue(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue
 
 // Import inserts the issue under its own number with event issue.imported (insertIssue), and its comments with the
 // authors and times they name, in one transaction that acts for actor (issues.Store). The comments append no events of
-// their own: nobody follows the chat of an issue that isn't there yet.
+// their own: nobody follows the chat of an issue that isn't there yet. The epic the issue is in stays as it was, with
+// its own status and dates, even when a branch that names the issue moves it.
 func (s *IssueStore) Import(ctx context.Context, actor uuid.UUID, issue issues.Issue, comments []issues.ImportedComment) (issues.Issue, error) {
 	var out issues.Issue
 	err := s.db.In(issue.OrgID).Transact(ctx, "importing the issue", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -100,6 +104,7 @@ func (s *IssueStore) Import(ctx context.Context, actor uuid.UUID, issue issues.I
 		if out, err = insertIssue(ctx, q, actor, issue, "issue.imported"); err != nil {
 			return err
 		}
+		forgetEpic(ctx, epicID(issue))
 		for _, c := range comments {
 			if err := insertComment(ctx, q, issue, c); err != nil {
 				return err
@@ -161,7 +166,7 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 	if err != nil {
 		return nil, false, err
 	}
-	p := queries.ListIssuesParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, RepoIDs: q.RepositoryIDs, RepoID: q.RepositoryID, Filter: filter,
+	p := queries.ListIssuesParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, RepoIDs: q.RepositoryIDs, RepoID: q.RepositoryID, EpicsListed: q.EpicsListed, Filter: filter,
 		Skip: int32(min(q.Offset, maxInt32)), Lim: int32(q.Limit + 1)}
 	p.GroupBy1, p.GroupBy2 = level(q.GroupBy, 0), level(q.GroupBy, 1)
 	if len(q.Group) > 0 {
@@ -196,7 +201,8 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 func listedIssueOf(r queries.ListIssuesRow, levelCount int) issues.Issue {
 	i := issueOf(queries.IssueByNumberRow{Issue: r.Issue, OrgSlug: r.OrgSlug, IssueKey: r.IssueKey, AssigneeName: r.AssigneeName,
 		AssigneeUsername: r.AssigneeUsername, AssigneeKind: r.AssigneeKind, CreatorName: r.CreatorName, CreatorUsername: r.CreatorUsername,
-		RepoSlug: r.RepoSlug, RepoName: r.RepoName, Labels: r.Labels, Branches: r.Branches, Blockers: r.Blockers})
+		RepoSlug: r.RepoSlug, RepoName: r.RepoName, Labels: r.Labels, Branches: r.Branches, Blockers: r.Blockers,
+		EpicNumber: r.EpicNumber, EpicTitle: r.EpicTitle, EpicStatus: r.EpicStatus, EpicRepoID: r.EpicRepoID, Tallies: r.Tallies})
 	i.Group = []string{r.GroupValue1, r.GroupValue2}[:levelCount]
 	return i
 }
@@ -208,7 +214,7 @@ func (s *IssueStore) Groups(ctx context.Context, orgID uuid.UUID, q issues.Query
 		return issues.Groups{}, err
 	}
 	rows, err := s.db.In(orgID).IssueGroups(ctx, queries.IssueGroupsParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, RepoIDs: q.RepositoryIDs,
-		RepoID: q.RepositoryID, Filter: filter, GroupBy1: level(q.GroupBy, 0), GroupBy2: level(q.GroupBy, 1)})
+		RepoID: q.RepositoryID, EpicsListed: q.EpicsListed, Filter: filter, GroupBy1: level(q.GroupBy, 0), GroupBy2: level(q.GroupBy, 1)})
 	if err != nil {
 		return issues.Groups{}, fmt.Errorf("counting the issues: %w", err)
 	}
@@ -244,6 +250,10 @@ func groupOf(p issues.Property, value string, count int32, info []byte) issues.G
 		Name        string    `json:"name"`
 		Slug        string    `json:"slug"`
 		Color       string    `json:"color"`
+		Key         string    `json:"key"`
+		Number      int       `json:"number"`
+		Title       string    `json:"title"`
+		Status      string    `json:"status"`
 	}
 	if err := json.Unmarshal(info, &named); err != nil {
 		return g // the query builds the object, so it always decodes
@@ -256,6 +266,8 @@ func groupOf(p issues.Property, value string, count int32, info []byte) issues.G
 		g.Label = &issues.IssueLabel{ID: named.ID, Name: named.Name, Color: issues.Color(named.Color)}
 	case issues.PropertyRepository:
 		g.Repository = &issues.Repository{ID: named.ID, Slug: named.Slug, Name: named.Name}
+	case issues.PropertyEpic:
+		g.Epic = &issues.RelatedIssue{ID: named.ID, Key: named.Key, Number: named.Number, Title: named.Title, Status: issues.Status(named.Status)}
 	}
 	return g
 }
@@ -340,12 +352,12 @@ func (s *IssueStore) Update(ctx context.Context, actor uuid.UUID, issue issues.I
 	err := s.db.In(issue.OrgID).Transact(ctx, "changing the issue", actor, func(ctx context.Context, q *queries.Queries) error {
 		row, err := q.UpdateIssue(ctx, queries.UpdateIssueParams{ID: issue.ID, Version: version, Title: issue.Title, Description: issue.Description,
 			Status: string(issue.Status), StatusOrigin: string(issue.StatusOrigin), Priority: int16(issue.Priority), Estimate: estimateOf(issue.Estimate), AssigneeID: principalID(issue.Assignee),
-			RepoID: repositoryID(issue.Repository), ClosedAt: issue.ClosedAt})
+			RepoID: repositoryID(issue.Repository), EpicID: epicID(issue), ClosedAt: issue.ClosedAt})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return gone(ctx, q, issue)
 		}
 		if err != nil {
-			return fmt.Errorf("writing the issue: %w", err)
+			return fmt.Errorf("writing the issue: %w", invalidEpic(err))
 		}
 		out.Version, out.UpdatedAt = row.Version, row.UpdatedAt
 		if slices.ContainsFunc(changes, func(c issues.Change) bool { return c.Field == "labels" }) {
@@ -359,6 +371,9 @@ func (s *IssueStore) Update(ctx context.Context, actor uuid.UUID, issue issues.I
 		details := map[string]any{"changes": changesOf(changes)}
 		if slices.ContainsFunc(changes, func(c issues.Change) bool { return c.Field == "status" }) {
 			details["statusOrigin"] = issue.StatusOrigin
+		}
+		if err := noteChangedEpics(ctx, actor, issue, changes); err != nil {
+			return err
 		}
 		return issueEvent(ctx, q, issue.OrgID, actor, "issue.changed", issue.ID, details)
 	})
@@ -395,6 +410,11 @@ func (s *IssueStore) Delete(ctx context.Context, actor uuid.UUID, issue issues.I
 		if err != nil {
 			return fmt.Errorf("locking the issue's branches: %w", err)
 		}
+		if issue.Kind == issues.KindEpic {
+			if err := emptyEpic(ctx, q, actor, issue); err != nil {
+				return err
+			}
+		}
 		deletedCount, err := q.DeleteIssue(ctx, issue.ID, version)
 		if err != nil {
 			return fmt.Errorf("deleting the issue: %w", err)
@@ -404,6 +424,9 @@ func (s *IssueStore) Delete(ctx context.Context, actor uuid.UUID, issue issues.I
 		}
 		if err := q.DeleteIssueEvents(ctx, &issue.ID); err != nil {
 			return fmt.Errorf("deleting the issue's activity: %w", err)
+		}
+		if err := noteEpic(ctx, epicID(issue), actor, issueCause(issue.ID, issue.Number, issues.IssueDeleted)); err != nil {
+			return err
 		}
 		if err := restatusLinked(ctx, q, branchIDs...); err != nil {
 			return err
@@ -429,7 +452,7 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 		}
 		out = append(out, e)
 	}
-	if err := s.withRelatedIssues(ctx, issueID, out); err != nil {
+	if err := s.withNamedIssues(ctx, issueID, out); err != nil {
 		return nil, err
 	}
 	tasks, err := s.taskStarts(ctx, issueID)
@@ -470,7 +493,7 @@ func issueEventOf(r queries.IssueEventsRow) (issues.Event, error) {
 		Verb         string `json:"verb"`
 		PreviousVerb string `json:"previousVerb"`
 		// StatusOrigin is who set the status of a change of it, and Cause the branch behind a change the branches
-		// made; the events recorded before Cobranch kept them carry neither.
+		// made, or the issue behind one that an epic's issues made; the events recorded before Cobranch kept them carry neither.
 		StatusOrigin string     `json:"statusOrigin"`
 		Cause        *causeJSON `json:"cause"`
 		eventRelation
@@ -491,6 +514,9 @@ func issueEventOf(r queries.IssueEventsRow) (issues.Event, error) {
 	e.StatusOrigin = issues.StatusOrigin(details.StatusOrigin)
 	if c := details.Cause; c != nil {
 		e.Cause = &issues.EventCause{RepositoryID: c.RepoID, RepositorySlug: c.Repo, Branch: c.Branch, Event: c.Event}
+		if c.IssueID != uuid.Nil {
+			e.Cause.Issue = &issues.RelatedIssue{ID: c.IssueID, Number: c.Number}
+		}
 	}
 	return e, nil
 }
@@ -571,10 +597,10 @@ func issueEvent(ctx context.Context, q *queries.Queries, orgID, actor uuid.UUID,
 // issueOf is the domain's view of an issues row, with its organization's slug and key and the names it refers to.
 func issueOf(r queries.IssueByNumberRow) issues.Issue {
 	i := r.Issue
-	out := issues.Issue{ID: i.ID, OrgID: i.OrgID, OrgSlug: r.OrgSlug, Key: r.IssueKey, Number: int(i.Number), Title: i.Title,
+	out := issues.Issue{ID: i.ID, OrgID: i.OrgID, Kind: issues.Kind(i.Kind), OrgSlug: r.OrgSlug, Key: r.IssueKey, Number: int(i.Number), Title: i.Title,
 		Description: i.Description, Status: issues.Status(i.Status), StatusOrigin: issues.StatusOrigin(i.StatusOrigin), Priority: issues.Priority(i.Priority),
 		Estimate: issues.Estimate(orEmpty(i.Estimate)), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels),
-		Blockers: issueBlockersOf(r.Blockers)}
+		Blockers: issueBlockersOf(r.Blockers), Epic: epicOf(r), Tallies: talliesOf(r.Tallies)}
 	if i.AssigneeID != nil && r.AssigneeName != nil {
 		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, Username: orEmpty(r.AssigneeUsername),
 			IsAgent: r.AssigneeKind != nil && *r.AssigneeKind == string(auth.KindAgent)}

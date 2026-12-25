@@ -80,7 +80,7 @@ func issuePrincipal(p *issues.Principal) *IssuePrincipal {
 
 // issueOf is i as the API shows it.
 func issueOf(i issues.Issue) *Issue {
-	out := &Issue{ID: i.ID.String(), OrganizationID: i.OrgID.String(), Number: i.Number, Identifier: i.Identifier(), Title: i.Title,
+	out := &Issue{ID: i.ID.String(), OrganizationID: i.OrgID.String(), Kind: IssueKind(strings.ToUpper(string(i.Kind))), Epic: issueEpic(i.Epic), Number: i.Number, Identifier: i.Identifier(), Title: i.Title,
 		Description: i.Description, DescriptionFormat: IssueDescriptionFormat(strings.ToUpper(string(i.DescriptionFormat()))), Status: IssueStatus(strings.ToUpper(string(i.Status))),
 		StatusOrigin: StatusOrigin(strings.ToUpper(string(i.StatusOrigin))), Priority: issuePriorities[i.Priority],
 		Estimate: IssueEstimate(strings.ToUpper(i.Estimate.String())), Assignee: issuePrincipal(i.Assignee),
@@ -90,6 +90,9 @@ func issueOf(i issues.Issue) *Issue {
 	}
 	if r := i.Repository; r != nil {
 		out.Repository = &IssueRepository{ID: r.ID.String(), Slug: r.Slug, Name: r.Name}
+	}
+	if p := i.Progress; p != nil {
+		out.Progress = &EpicProgress{IssueCount: p.IssueCount, DeliveredCount: p.DeliveredCount}
 	}
 	if t := i.Task; t != nil {
 		out.Task = &IssueTask{Number: int(t.Number), State: TaskState(strings.ToUpper(string(t.State)))}
@@ -108,6 +111,14 @@ func issueOf(i issues.Issue) *Issue {
 		out.Group = i.Group
 	}
 	return out
+}
+
+// issueEpic is an issue's epic, or a group's, as the API shows it; nil for none.
+func issueEpic(e *issues.RelatedIssue) *IssueEpic {
+	if e == nil {
+		return nil
+	}
+	return &IssueEpic{ID: e.ID.String(), Number: e.Number, Identifier: e.Identifier(), Title: e.Title, Status: IssueStatus(strings.ToUpper(string(e.Status)))}
 }
 
 func issueEvent(e issues.Event) *IssueEvent {
@@ -131,6 +142,10 @@ func issueEvent(e issues.Event) *IssueEvent {
 		out.Cause = &IssueEventCause{Event: BranchEvent(strings.ToUpper(string(c.Event)))}
 		if c.Branch != "" {
 			out.Cause.Repository, out.Cause.Branch = &c.RepositorySlug, &c.Branch
+		}
+		if c.Issue != nil {
+			identifier := c.Issue.Identifier()
+			out.Cause.Issue = &identifier
 		}
 	}
 	if b := e.Branch; b != nil {
@@ -251,6 +266,12 @@ func ids(ctx context.Context, field string, values []string) ([]uuid.UUID, error
 // issueInput is input as the domain takes it.
 func issueInput(ctx context.Context, input IssueInput) (issues.Input, error) {
 	in := issues.Input{Title: input.Title}
+	if input.Kind != nil {
+		in.Kind = issues.Kind(strings.ToLower(string(*input.Kind)))
+	}
+	if input.EpicNumber != nil {
+		in.EpicNumber = *input.EpicNumber
+	}
 	if input.Description != nil {
 		in.Description = *input.Description
 	}
@@ -320,7 +341,7 @@ func importedMessage(ctx context.Context, authorID string, at time.Time, body st
 	return issues.ImportedMessage{AuthorID: id, CreatedAt: at, Body: body}, nil
 }
 
-// issuePatch is input as the domain takes it: null clears an assignee or a repository.
+// issuePatch is input as the domain takes it: null clears an assignee, a repository or an epic.
 func issuePatch(ctx context.Context, input IssuePatch) (issues.Patch, error) {
 	p := issues.Patch{Title: input.Title, Description: input.Description}
 	if input.Status != nil {
@@ -346,8 +367,24 @@ func issuePatch(ctx context.Context, input IssuePatch) (issues.Patch, error) {
 		}
 		p.LabelIDs = &labels
 	}
+	if number, set := input.EpicNumber.ValueOK(); set {
+		if p.EpicNumber, err = epicOrClear(number); err != nil {
+			return p, issueFail(ctx, err, "reading the epic")
+		}
+	}
 	p.RepositoryID, err = idOrClear(ctx, "repositoryID", input.RepositoryID)
 	return p, err
+}
+
+// epicOrClear is the epic's number that a field names, 0 for null.
+func epicOrClear(number *int) (*int, error) {
+	if number == nil {
+		return new(int), nil
+	}
+	if *number < 1 {
+		return nil, issues.ErrInvalidEpic
+	}
+	return number, nil
 }
 
 // idOrClear is the ID an omittable field names, uuid.Nil for null, or nil when it is left out.

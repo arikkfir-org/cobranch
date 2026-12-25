@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -260,6 +261,8 @@ type running struct {
 	tx pgx.Tx
 	// scope is the transaction's: the one that began it, or for a Deferred one, the first that pinned it.
 	scope *Scope
+	// epicMoves are the epics that the transaction, or a savepoint of it, may have moved, by ID (noteEpic).
+	epicMoves map[uuid.UUID]epicMove
 }
 
 type txKey struct{}
@@ -310,7 +313,8 @@ func (r running) join(ctx context.Context, s Scope) error {
 //
 // It is re-entrant: fn gets a context that carries the transaction, and a Transact within it runs fn in a savepoint
 // of the same transaction, in the outer scope and acting for the outer actor, released when fn returns nil and rolled
-// back to otherwise. The outer transaction commits the whole.
+// back to otherwise. The outer transaction commits the whole. Before it does, the epics whose issues fn changed follow
+// them (followIssues).
 func (s Scope) Transact(ctx context.Context, what string, actor uuid.UUID, fn func(ctx context.Context, q *queries.Queries) error) error {
 	s = s.visiting(ctx)
 	if outer, nested := ctx.Value(txKey{}).(running); nested {
@@ -333,8 +337,12 @@ func (s Scope) Transact(ctx context.Context, what string, actor uuid.UUID, fn fu
 			return fmt.Errorf("%s: naming the principal: %w", what, err)
 		}
 	}
-	if err := fn(context.WithValue(ctx, txKey{}, running{tx: tx, scope: &s}), q); err != nil {
+	epicMoves := map[uuid.UUID]epicMove{}
+	if err := fn(context.WithValue(ctx, txKey{}, running{tx: tx, scope: &s, epicMoves: epicMoves}), q); err != nil {
 		return fmt.Errorf("%s: %w", what, conflict(err))
+	}
+	if err := followIssues(ctx, q, epicMoves); err != nil {
+		return fmt.Errorf("%s: %w", what, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("%s: committing: %w", what, err)
@@ -354,12 +362,14 @@ func savepoint(ctx context.Context, what string, fn func(ctx context.Context, q 
 		return fmt.Errorf("%s: beginning the savepoint: %w", what, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
-	if err := fn(context.WithValue(ctx, txKey{}, running{tx: tx, scope: outer.scope}), queries.New(tx)); err != nil {
+	epicMoves := maps.Clone(outer.epicMoves)
+	if err := fn(context.WithValue(ctx, txKey{}, running{tx: tx, scope: outer.scope, epicMoves: epicMoves}), queries.New(tx)); err != nil {
 		return fmt.Errorf("%s: %w", what, conflict(err))
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("%s: releasing the savepoint: %w", what, err)
 	}
+	maps.Copy(outer.epicMoves, epicMoves)
 	return nil
 }
 

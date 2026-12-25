@@ -1088,6 +1088,14 @@ type EnvironmentRelease struct {
 	Delivery *int `json:"delivery,omitempty"`
 }
 
+// How far an epic is, over its issues that the viewer reads, without the CANCELED and the DUPLICATE.
+type EpicProgress struct {
+	// How many issues it holds.
+	IssueCount int `json:"issueCount"`
+	// How many of them are DELIVERED.
+	DeliveredCount int `json:"deliveredCount"`
+}
+
 // A file or a symlink at a commit, and its text when it isn't binary.
 type File struct {
 	// The commit the ref resolved to.
@@ -1241,8 +1249,9 @@ type Invitation struct {
 
 // A piece of an organization's work, named by its organization's issue key and its number.
 type Issue struct {
-	ID             string `json:"id"`
-	OrganizationID string `json:"organizationID"`
+	ID             string    `json:"id"`
+	OrganizationID string    `json:"organizationID"`
+	Kind           IssueKind `json:"kind"`
 	// Its number in its organization, from 1, never given to another.
 	Number int `json:"number"`
 	// Its organization's issue key and its number, such as ACME-42; a changed key renames it.
@@ -1265,6 +1274,10 @@ type Issue struct {
 	Task *IssueTask `json:"task,omitempty"`
 	// The repository it is about; null for none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
+	// The epic it is in; null for none, for an epic itself, and for a viewer who doesn't read the epic.
+	Epic *IssueEpic `json:"epic,omitempty"`
+	// How far an epic is; null when it has no issue to count, and for an issue.
+	Progress *EpicProgress `json:"progress,omitempty"`
 	// The live branch linked to it last, of those in repositories the viewer reads; null for none.
 	Branch *IssueLiveBranch `json:"branch,omitempty"`
 	// The organization's labels it carries, by name.
@@ -1309,15 +1322,15 @@ type IssueBranch struct {
 	LinkedAt   time.Time   `json:"linkedAt"`
 }
 
-// A field a change changed, with its values as people read them: a status's, a priority's and an estimate's names, an assignee's display name, a repository's slug, the labels' names by name, comma-separated. A description's change names no values, and a repository's only those the viewer reads.
+// A field a change changed, with its values as people read them: a status's, a priority's and an estimate's names, an assignee's display name, a repository's slug, an epic's identifier, the labels' names by name, comma-separated. A description's change names no values, and a repository's and an epic's only those the viewer reads.
 type IssueChange struct {
-	// title, description, status, priority, estimate, assignee, repository or labels.
+	// title, description, status, priority, estimate, assignee, repository, epic or labels.
 	Field string  `json:"field"`
 	From  *string `json:"from,omitempty"`
 	To    *string `json:"to,omitempty"`
 }
 
-// One test of a filter. IDENTIFIER takes IS, IS_NOT, ANY_OF and NONE_OF, with issues' identifiers such as ACME-42, whatever their key, or their numbers alone. STATUS, PRIORITY and ESTIMATE take those four, and PRIORITY and ESTIMATE also IS_SET and IS_NOT_SET, with their enums' names, NONE for not set. ASSIGNEE, CREATOR, LABELS, REPOSITORY, BRANCHES and RELATIONS take those six, with IDs, or NONE; ASSIGNEE and CREATOR also take ME, the viewer. RELATIONS are the other issues, whichever way each relation points. CREATED and UPDATED take BEFORE and AFTER; CLOSED also takes IS_SET and IS_NOT_SET. The times are in RFC 3339. TEXT takes CONTAINS, with the text to look for in the subject line or the description, or an identifier such as ACME-42. IS, IS_NOT, BEFORE, AFTER and CONTAINS take one value, ANY_OF and NONE_OF one or more, IS_SET and IS_NOT_SET none. A filter holds at most 100 values in all.
+// One test of a filter. IDENTIFIER takes IS, IS_NOT, ANY_OF and NONE_OF, with issues' identifiers such as ACME-42, whatever their key, or their numbers alone. KIND, STATUS, PRIORITY and ESTIMATE take those four, and PRIORITY and ESTIMATE also IS_SET and IS_NOT_SET, with their enums' names, NONE for not set. EPIC takes those six, with epics' identifiers or numbers, or NONE, for the issues in an epic. ASSIGNEE, CREATOR, LABELS, REPOSITORY, BRANCHES and RELATIONS take those six, with IDs, or NONE; ASSIGNEE and CREATOR also take ME, the viewer. RELATIONS are the other issues, whichever way each relation points. CREATED and UPDATED take BEFORE and AFTER; CLOSED also takes IS_SET and IS_NOT_SET. The times are in RFC 3339. TEXT takes CONTAINS, with the text to look for in the subject line or the description, or an identifier such as ACME-42. IS, IS_NOT, BEFORE, AFTER and CONTAINS take one value, ANY_OF and NONE_OF one or more, IS_SET and IS_NOT_SET none. A filter holds at most 100 values in all.
 type IssueCondition struct {
 	Property IssueFilterProperty `json:"property"`
 	Operator IssueFilterOperator `json:"operator"`
@@ -1329,6 +1342,17 @@ type IssueDescriptionPreview struct {
 	DescriptionFormat IssueDescriptionFormat `json:"descriptionFormat"`
 	// A Markdown draft rendered, as the Console shows it; null for an empty draft and for an MDX one, which the Console renders in the browser.
 	DescriptionHTML *string `json:"descriptionHTML,omitempty"`
+}
+
+// The epic an issue is in.
+type IssueEpic struct {
+	ID     string `json:"id"`
+	Number int    `json:"number"`
+	// Its organization's issue key and its number, such as ACME-7.
+	Identifier string `json:"identifier"`
+	// Its subject line, one line of Markdown.
+	Title  string      `json:"title"`
+	Status IssueStatus `json:"status"`
 }
 
 // Something that happened to an issue.
@@ -1345,7 +1369,7 @@ type IssueEvent struct {
 	Changes []*IssueChange `json:"changes"`
 	// Who set the status, for an issue.changed that changed it; null for other events.
 	StatusOrigin *StatusOrigin `json:"statusOrigin,omitempty"`
-	// The branch behind an issue.changed that its branches made, and what happened to it; null for other events.
+	// What is behind an issue.changed that its branches made, or an epic's issues, and what happened to it; null for other events.
 	Cause *IssueEventCause `json:"cause,omitempty"`
 	// The branch an issue.branch_linked or issue.branch_unlinked names; null for the other kinds.
 	Branch *IssueEventBranch `json:"branch,omitempty"`
@@ -1369,12 +1393,14 @@ type IssueEventBranch struct {
 	PreviousVerb *LinkVerb `json:"previousVerb,omitempty"`
 }
 
-// The branch behind an issue.changed that the branches made, and what happened to it.
+// What is behind an issue.changed that the branches made, or an epic's issues, and what happened to it.
 type IssueEventCause struct {
-	// Its repository's slug; null for a viewer who doesn't read the repository.
+	// The branch's repository's slug; null for an issue, and for a viewer who doesn't read the repository.
 	Repository *string `json:"repository,omitempty"`
-	// Its name, without refs/heads/; null for a viewer who doesn't read the repository.
+	// The branch's name, without refs/heads/; null for an issue, and for a viewer who doesn't read the repository.
 	Branch *string `json:"branch,omitempty"`
+	// The identifier of the issue that moved its epic, such as ACME-42; null for a branch, and for a viewer who doesn't read the issue.
+	Issue *string `json:"issue,omitempty"`
 	// What happened to it.
 	Event BranchEvent `json:"event"`
 }
@@ -1398,21 +1424,22 @@ type IssueEventTask struct {
 	Branch *string `json:"branch,omitempty"`
 }
 
-// Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest.
+// Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Epics show only when a condition is on KIND or on IDENTIFIER. Conditions don't nest.
 type IssueFilter struct {
 	Match *IssueFilterMatch `json:"match,omitempty"`
 	// At most 20.
 	Conditions []*IssueCondition `json:"conditions,omitempty"`
 }
 
-// One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is.
+// One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is, and an epic's what its number is.
 type IssueGroup struct {
-	// A status's, a priority's or an estimate's name in lower case, as a listed issue's group says, a principal's, a label's or a repository's ID, or none for the issues where the property isn't set.
+	// A status's, a priority's or an estimate's name in lower case, as a listed issue's group says, a principal's, a label's or a repository's ID, an epic's number, or none for the issues where the property isn't set.
 	Value      string           `json:"value"`
 	Count      int              `json:"count"`
 	Principal  *IssuePrincipal  `json:"principal,omitempty"`
 	Label      *IssueLabel      `json:"label,omitempty"`
 	Repository *IssueRepository `json:"repository,omitempty"`
+	Epic       *IssueEpic       `json:"epic,omitempty"`
 	Groups     []*IssueGroup    `json:"groups"`
 }
 
@@ -1445,6 +1472,8 @@ type IssueImport struct {
 type IssueInput struct {
 	// 1 to 200 characters on one line, of Markdown.
 	Title string `json:"title"`
+	// ISSUE when left out.
+	Kind *IssueKind `json:"kind,omitempty"`
 	// Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
 	// BACKLOG when left out. Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate.
@@ -1457,6 +1486,8 @@ type IssueInput struct {
 	AssigneeID *string `json:"assigneeID,omitempty"`
 	// One of the organization's repositories, which the viewer reads.
 	RepositoryID *string `json:"repositoryID,omitempty"`
+	// The number of the epic it is in, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid); refused for an EPIC (epic.nested).
+	EpicNumber *int `json:"epicNumber,omitempty"`
 	// The organization's labels it carries, at most 20.
 	LabelIDs []string `json:"labelIDs,omitempty"`
 }
@@ -1483,7 +1514,7 @@ type IssuePage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// What changes an issue: a field left out keeps its value, and null clears an assignee or a repository.
+// What changes an issue: a field left out keeps its value, and null clears an assignee, a repository or an epic.
 type IssuePatch struct {
 	// 1 to 200 characters on one line, of Markdown.
 	Title *string `json:"title,omitempty"`
@@ -1497,6 +1528,8 @@ type IssuePatch struct {
 	AssigneeID graphql.Omittable[*string] `json:"assigneeID,omitempty"`
 	// One of the organization's repositories, which the viewer reads, or null for none.
 	RepositoryID graphql.Omittable[*string] `json:"repositoryID,omitempty"`
+	// The number of the epic it is in from now on, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid), or null for none; refused for an EPIC (epic.nested).
+	EpicNumber graphql.Omittable[*int] `json:"epicNumber,omitempty"`
 	// The organization's labels it carries from now on, at most 20, in place of those it did; empty for none.
 	LabelIDs []string `json:"labelIDs,omitempty"`
 }
@@ -2275,7 +2308,7 @@ type Organization struct {
 	Conversation *ChatPage `json:"conversation"`
 	// The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read.
 	IssueKey *string `json:"issueKey,omitempty"`
-	// A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100.
+	// A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100.
 	Issues *IssuePage `json:"issues"`
 	// How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count.
 	IssueGroups *IssueGroups `json:"issueGroups"`
@@ -4491,7 +4524,7 @@ func (e BranchCheckKind) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// What happened to a branch that moved its issues.
+// What happened to a branch that moved its issues, or to an issue that moved its epic.
 type BranchEvent string
 
 const (
@@ -4513,6 +4546,14 @@ const (
 	BranchEventArchived BranchEvent = "ARCHIVED"
 	// It was restored from the archive.
 	BranchEventRestored BranchEvent = "RESTORED"
+	// The issue joined the epic.
+	BranchEventJoined BranchEvent = "JOINED"
+	// The issue left the epic.
+	BranchEventLeft BranchEvent = "LEFT"
+	// The issue was deleted.
+	BranchEventDeleted BranchEvent = "DELETED"
+	// The issue's status changed.
+	BranchEventStatusChanged BranchEvent = "STATUS_CHANGED"
 )
 
 var AllBranchEvent = []BranchEvent{
@@ -4525,11 +4566,15 @@ var AllBranchEvent = []BranchEvent{
 	BranchEventDelivered,
 	BranchEventArchived,
 	BranchEventRestored,
+	BranchEventJoined,
+	BranchEventLeft,
+	BranchEventDeleted,
+	BranchEventStatusChanged,
 }
 
 func (e BranchEvent) IsValid() bool {
 	switch e {
-	case BranchEventLinked, BranchEventUnlinked, BranchEventVerbChanged, BranchEventPushed, BranchEventReviewed, BranchEventMerged, BranchEventDelivered, BranchEventArchived, BranchEventRestored:
+	case BranchEventLinked, BranchEventUnlinked, BranchEventVerbChanged, BranchEventPushed, BranchEventReviewed, BranchEventMerged, BranchEventDelivered, BranchEventArchived, BranchEventRestored, BranchEventJoined, BranchEventLeft, BranchEventDeleted, BranchEventStatusChanged:
 		return true
 	}
 	return false
@@ -6021,6 +6066,7 @@ type IssueFilterProperty string
 
 const (
 	IssueFilterPropertyIdentifier IssueFilterProperty = "IDENTIFIER"
+	IssueFilterPropertyKind       IssueFilterProperty = "KIND"
 	IssueFilterPropertyStatus     IssueFilterProperty = "STATUS"
 	IssueFilterPropertyPriority   IssueFilterProperty = "PRIORITY"
 	IssueFilterPropertyEstimate   IssueFilterProperty = "ESTIMATE"
@@ -6028,6 +6074,7 @@ const (
 	IssueFilterPropertyCreator    IssueFilterProperty = "CREATOR"
 	IssueFilterPropertyLabels     IssueFilterProperty = "LABELS"
 	IssueFilterPropertyRepository IssueFilterProperty = "REPOSITORY"
+	IssueFilterPropertyEpic       IssueFilterProperty = "EPIC"
 	IssueFilterPropertyBranches   IssueFilterProperty = "BRANCHES"
 	IssueFilterPropertyRelations  IssueFilterProperty = "RELATIONS"
 	IssueFilterPropertyCreated    IssueFilterProperty = "CREATED"
@@ -6038,6 +6085,7 @@ const (
 
 var AllIssueFilterProperty = []IssueFilterProperty{
 	IssueFilterPropertyIdentifier,
+	IssueFilterPropertyKind,
 	IssueFilterPropertyStatus,
 	IssueFilterPropertyPriority,
 	IssueFilterPropertyEstimate,
@@ -6045,6 +6093,7 @@ var AllIssueFilterProperty = []IssueFilterProperty{
 	IssueFilterPropertyCreator,
 	IssueFilterPropertyLabels,
 	IssueFilterPropertyRepository,
+	IssueFilterPropertyEpic,
 	IssueFilterPropertyBranches,
 	IssueFilterPropertyRelations,
 	IssueFilterPropertyCreated,
@@ -6055,7 +6104,7 @@ var AllIssueFilterProperty = []IssueFilterProperty{
 
 func (e IssueFilterProperty) IsValid() bool {
 	switch e {
-	case IssueFilterPropertyIdentifier, IssueFilterPropertyStatus, IssueFilterPropertyPriority, IssueFilterPropertyEstimate, IssueFilterPropertyAssignee, IssueFilterPropertyCreator, IssueFilterPropertyLabels, IssueFilterPropertyRepository, IssueFilterPropertyBranches, IssueFilterPropertyRelations, IssueFilterPropertyCreated, IssueFilterPropertyUpdated, IssueFilterPropertyClosed, IssueFilterPropertyText:
+	case IssueFilterPropertyIdentifier, IssueFilterPropertyKind, IssueFilterPropertyStatus, IssueFilterPropertyPriority, IssueFilterPropertyEstimate, IssueFilterPropertyAssignee, IssueFilterPropertyCreator, IssueFilterPropertyLabels, IssueFilterPropertyRepository, IssueFilterPropertyEpic, IssueFilterPropertyBranches, IssueFilterPropertyRelations, IssueFilterPropertyCreated, IssueFilterPropertyUpdated, IssueFilterPropertyClosed, IssueFilterPropertyText:
 		return true
 	}
 	return false
@@ -6106,6 +6155,7 @@ const (
 	IssueGroupPropertyAssignee   IssueGroupProperty = "ASSIGNEE"
 	IssueGroupPropertyLabels     IssueGroupProperty = "LABELS"
 	IssueGroupPropertyRepository IssueGroupProperty = "REPOSITORY"
+	IssueGroupPropertyEpic       IssueGroupProperty = "EPIC"
 	IssueGroupPropertyCreator    IssueGroupProperty = "CREATOR"
 )
 
@@ -6116,12 +6166,13 @@ var AllIssueGroupProperty = []IssueGroupProperty{
 	IssueGroupPropertyAssignee,
 	IssueGroupPropertyLabels,
 	IssueGroupPropertyRepository,
+	IssueGroupPropertyEpic,
 	IssueGroupPropertyCreator,
 }
 
 func (e IssueGroupProperty) IsValid() bool {
 	switch e {
-	case IssueGroupPropertyStatus, IssueGroupPropertyPriority, IssueGroupPropertyEstimate, IssueGroupPropertyAssignee, IssueGroupPropertyLabels, IssueGroupPropertyRepository, IssueGroupPropertyCreator:
+	case IssueGroupPropertyStatus, IssueGroupPropertyPriority, IssueGroupPropertyEstimate, IssueGroupPropertyAssignee, IssueGroupPropertyLabels, IssueGroupPropertyRepository, IssueGroupPropertyEpic, IssueGroupPropertyCreator:
 		return true
 	}
 	return false
@@ -6157,6 +6208,64 @@ func (e *IssueGroupProperty) UnmarshalJSON(b []byte) error {
 }
 
 func (e IssueGroupProperty) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What an issue is. It is set when the issue is created, and never changes.
+type IssueKind string
+
+const (
+	// One piece of work.
+	IssueKindIssue IssueKind = "ISSUE"
+	// It holds the issues of one large piece of work. It has what an issue has, but no branches and no epic of its own, and its status follows its issues.
+	IssueKindEpic IssueKind = "EPIC"
+)
+
+var AllIssueKind = []IssueKind{
+	IssueKindIssue,
+	IssueKindEpic,
+}
+
+func (e IssueKind) IsValid() bool {
+	switch e {
+	case IssueKindIssue, IssueKindEpic:
+		return true
+	}
+	return false
+}
+
+func (e IssueKind) String() string {
+	return string(e)
+}
+
+func (e *IssueKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueKind", str)
+	}
+	return nil
+}
+
+func (e IssueKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
@@ -6298,6 +6407,7 @@ const (
 	IssueSortPropertyAssignee   IssueSortProperty = "ASSIGNEE"
 	IssueSortPropertyCreator    IssueSortProperty = "CREATOR"
 	IssueSortPropertyRepository IssueSortProperty = "REPOSITORY"
+	IssueSortPropertyEpic       IssueSortProperty = "EPIC"
 	IssueSortPropertyCreated    IssueSortProperty = "CREATED"
 	IssueSortPropertyUpdated    IssueSortProperty = "UPDATED"
 	IssueSortPropertyClosed     IssueSortProperty = "CLOSED"
@@ -6312,6 +6422,7 @@ var AllIssueSortProperty = []IssueSortProperty{
 	IssueSortPropertyAssignee,
 	IssueSortPropertyCreator,
 	IssueSortPropertyRepository,
+	IssueSortPropertyEpic,
 	IssueSortPropertyCreated,
 	IssueSortPropertyUpdated,
 	IssueSortPropertyClosed,
@@ -6319,7 +6430,7 @@ var AllIssueSortProperty = []IssueSortProperty{
 
 func (e IssueSortProperty) IsValid() bool {
 	switch e {
-	case IssueSortPropertyIdentifier, IssueSortPropertyTitle, IssueSortPropertyStatus, IssueSortPropertyPriority, IssueSortPropertyEstimate, IssueSortPropertyAssignee, IssueSortPropertyCreator, IssueSortPropertyRepository, IssueSortPropertyCreated, IssueSortPropertyUpdated, IssueSortPropertyClosed:
+	case IssueSortPropertyIdentifier, IssueSortPropertyTitle, IssueSortPropertyStatus, IssueSortPropertyPriority, IssueSortPropertyEstimate, IssueSortPropertyAssignee, IssueSortPropertyCreator, IssueSortPropertyRepository, IssueSortPropertyEpic, IssueSortPropertyCreated, IssueSortPropertyUpdated, IssueSortPropertyClosed:
 		return true
 	}
 	return false
@@ -6567,11 +6678,15 @@ const (
 	IssueViewPropertyCreator    IssueViewProperty = "CREATOR"
 	IssueViewPropertyLabels     IssueViewProperty = "LABELS"
 	IssueViewPropertyRepository IssueViewProperty = "REPOSITORY"
-	IssueViewPropertyBranches   IssueViewProperty = "BRANCHES"
-	IssueViewPropertyBlockedBy  IssueViewProperty = "BLOCKED_BY"
-	IssueViewPropertyCreated    IssueViewProperty = "CREATED"
-	IssueViewPropertyUpdated    IssueViewProperty = "UPDATED"
-	IssueViewPropertyClosed     IssueViewProperty = "CLOSED"
+	// The epic an issue is in.
+	IssueViewPropertyEpic IssueViewProperty = "EPIC"
+	// How far an epic is.
+	IssueViewPropertyProgress  IssueViewProperty = "PROGRESS"
+	IssueViewPropertyBranches  IssueViewProperty = "BRANCHES"
+	IssueViewPropertyBlockedBy IssueViewProperty = "BLOCKED_BY"
+	IssueViewPropertyCreated   IssueViewProperty = "CREATED"
+	IssueViewPropertyUpdated   IssueViewProperty = "UPDATED"
+	IssueViewPropertyClosed    IssueViewProperty = "CLOSED"
 )
 
 var AllIssueViewProperty = []IssueViewProperty{
@@ -6583,6 +6698,8 @@ var AllIssueViewProperty = []IssueViewProperty{
 	IssueViewPropertyCreator,
 	IssueViewPropertyLabels,
 	IssueViewPropertyRepository,
+	IssueViewPropertyEpic,
+	IssueViewPropertyProgress,
 	IssueViewPropertyBranches,
 	IssueViewPropertyBlockedBy,
 	IssueViewPropertyCreated,
@@ -6592,7 +6709,7 @@ var AllIssueViewProperty = []IssueViewProperty{
 
 func (e IssueViewProperty) IsValid() bool {
 	switch e {
-	case IssueViewPropertyIdentifier, IssueViewPropertyStatus, IssueViewPropertyPriority, IssueViewPropertyEstimate, IssueViewPropertyAssignee, IssueViewPropertyCreator, IssueViewPropertyLabels, IssueViewPropertyRepository, IssueViewPropertyBranches, IssueViewPropertyBlockedBy, IssueViewPropertyCreated, IssueViewPropertyUpdated, IssueViewPropertyClosed:
+	case IssueViewPropertyIdentifier, IssueViewPropertyStatus, IssueViewPropertyPriority, IssueViewPropertyEstimate, IssueViewPropertyAssignee, IssueViewPropertyCreator, IssueViewPropertyLabels, IssueViewPropertyRepository, IssueViewPropertyEpic, IssueViewPropertyProgress, IssueViewPropertyBranches, IssueViewPropertyBlockedBy, IssueViewPropertyCreated, IssueViewPropertyUpdated, IssueViewPropertyClosed:
 		return true
 	}
 	return false
@@ -8703,7 +8820,7 @@ func (e RunStepState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Who set an issue's status last. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. CANCELED set by hand holds for good.
+// Who set an issue's status last. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. An epic's holds until one of its issues changes status, joins it or leaves it. CANCELED set by hand holds for good.
 type StatusOrigin string
 
 const (
@@ -8711,16 +8828,19 @@ const (
 	StatusOriginHand StatusOrigin = "HAND"
 	// Its branches set it, as far as its least advanced branch got.
 	StatusOriginBranches StatusOrigin = "BRANCHES"
+	// An epic's issues set it.
+	StatusOriginIssues StatusOrigin = "ISSUES"
 )
 
 var AllStatusOrigin = []StatusOrigin{
 	StatusOriginHand,
 	StatusOriginBranches,
+	StatusOriginIssues,
 }
 
 func (e StatusOrigin) IsValid() bool {
 	switch e {
-	case StatusOriginHand, StatusOriginBranches:
+	case StatusOriginHand, StatusOriginBranches, StatusOriginIssues:
 		return true
 	}
 	return false
