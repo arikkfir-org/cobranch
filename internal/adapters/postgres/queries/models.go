@@ -456,6 +456,7 @@ type JobRun struct {
 	StartError        string
 	StartStalledAt    *time.Time
 	Queue             *string
+	StepsStartedAt    *time.Time
 }
 
 type JobRunStep struct {

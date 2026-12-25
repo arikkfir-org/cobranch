@@ -141,6 +141,11 @@ func (s *store) DropSlots(_ context.Context, before time.Time) (int64, error) {
 	return 1, nil
 }
 
+func (s *store) KeepStepsStart(_ context.Context, runID uuid.UUID, at time.Time) error {
+	s.events = append(s.events, "kept "+runID.String()[:4]+"'s steps started at "+at.Format("15:04:05"))
+	return nil
+}
+
 func (s *store) KeepSteps(_ context.Context, runID uuid.UUID, steps []jobs.Step) error {
 	kept := make([]string, 0, len(steps))
 	for _, step := range steps {
@@ -644,6 +649,11 @@ func TestFollow(t *testing.T) {
 	running := func(prefix string, orgID uuid.UUID, since time.Time, timeout time.Duration) runner.Running {
 		return runner.Running{ID: id(prefix), OrgID: orgID, RepoID: id("0002"), StartedAt: since, Timeout: timeout}
 	}
+	stepsStarted := started.Add(90 * time.Second)
+	keptStart := func(r runner.Running) runner.Running {
+		r.StepsStartedAt = &stepsStarted
+		return r
+	}
 	tests := []struct {
 		name        string
 		running     []runner.Running
@@ -664,6 +674,13 @@ func TestFollow(t *testing.T) {
 				Steps: []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepSucceeded}, {Name: "main", State: jobs.StepFailed, ExitCode: 2}}}}},
 			wantEvents:  []string{"kept aaaa's steps: cobranch-checkout succeeded, main failed", "failed: container main exited 2"},
 			wantCluster: []string{"removed aaaa"}, wantLogs: []string{"aaaa/main"}},
+		{name: "a pod whose first step started keeps when", running: []runner.Running{running("aaaa", org, started, 0)},
+			pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{org: {id("aaaa"): {Outcome: runner.Pending,
+				Steps: []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepRunning, StartedAt: &stepsStarted}, {Name: "main", State: jobs.StepWaiting}}}}},
+			wantEvents: []string{"kept aaaa's steps started at 08:51:30"}},
+		{name: "a pod whose steps started keeps it once", running: []runner.Running{keptStart(running("aaaa", org, started, 0))},
+			pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{org: {id("aaaa"): {Outcome: runner.Pending,
+				Steps: []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepSucceeded, StartedAt: &stepsStarted}, {Name: "main", State: jobs.StepRunning, StartedAt: &started}}}}}},
 		{name: "a pod not there yet", running: []runner.Running{running("aaaa", org, now.Add(-time.Second), 0)}},
 		{name: "a pod that vanished", running: []runner.Running{running("aaaa", org, started, 0)},
 			wantEvents: []string{"failed: its pod vanished"}, wantCluster: []string{"removed aaaa"}, wantLogs: []string{"aaaa/main"}},

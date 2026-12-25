@@ -68,7 +68,10 @@ type Run struct {
 	CausedBy  *Actor
 	QueuedAt  time.Time
 	StartedAt *time.Time
-	EndedAt   *time.Time
+	// StepsStartedAt is when its first step started. The run waits until then: in its queue, then for its pod. It is nil
+	// until then, and for a run of a webhook or an agent, which has no steps.
+	StepsStartedAt *time.Time
+	EndedAt        *time.Time
 	// IDTokensIssued counts the ID tokens it was issued.
 	IDTokensIssued int32
 	// IDTokenAudiences are the audiences it was issued ID tokens for, in order, where one run is read by someone who

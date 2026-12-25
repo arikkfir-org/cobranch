@@ -348,6 +348,18 @@ const (
 	StepFailed    StepState = "failed"
 )
 
+// StepsStarted is when the earliest of steps started; nil while none has. A run waits until then. First it waits in
+// its queue, then for its pod to start.
+func StepsStarted(steps []Step) *time.Time {
+	var first *time.Time
+	for _, s := range steps {
+		if s.StartedAt != nil && (first == nil || s.StartedAt.Before(*first)) {
+			first = s.StartedAt
+		}
+	}
+	return first
+}
+
 // LogLine is one whole line of a container's log, as a running job's page receives it while the container writes it.
 type LogLine struct {
 	// Text is the line, without its newline.

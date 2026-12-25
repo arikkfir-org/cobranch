@@ -59,6 +59,10 @@ FROM jobs j
 WHERE r.id = @id AND r.state = 'queued' AND j.principal_id = r.job_id
 RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name;
 
+-- KeepRunStepsStart keeps when a run's first step started, unless it kept that already.
+-- name: KeepRunStepsStart :exec
+UPDATE job_runs SET steps_started_at = $2 WHERE id = $1 AND steps_started_at IS NULL;
+
 -- KeepRunPodWait keeps what a running run's pod waits for, as FailRunStart keeps a queued run's failed start, or
 -- forgets it when since is null: its retry_at is when the run fails if its pod still waits. It answers the run's
 -- commit and its job's name; no row when the run no longer runs.
@@ -107,13 +111,13 @@ WHERE r.id = t.run_id AND (r.state NOT IN ('queued', 'running') OR t.expires_at 
 
 -- RunningRuns lists the runs of pods and scripts that run, with what the controller follows each by.
 -- name: RunningRuns :many
-SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at FROM job_runs
+SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at, steps_started_at FROM job_runs
 WHERE state = 'running' AND definition -> 'webhook' IS NULL AND definition -> 'agent' IS NULL
 ORDER BY started_at;
 
 -- RunningWebhookRuns lists the webhook runs that run, waiting for their receivers to report.
 -- name: RunningWebhookRuns :many
-SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at FROM job_runs
+SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at, steps_started_at FROM job_runs
 WHERE state = 'running' AND definition -> 'webhook' IS NOT NULL
 ORDER BY started_at;
 
