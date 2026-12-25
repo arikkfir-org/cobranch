@@ -37,8 +37,9 @@ function diagramFrame(source) {
 }
 
 // messageBody is a chat message's rendered HTML as the page's elements: links to the Console's pages stay in the
-// Console, other links open in a new tab, and only web addresses are followed or shown. A mention draws as the person
-// or agent it names, and a mermaid block as its diagram, in a frame of its own.
+// Console, other links open in a new tab, each with its title, such as the name of a branch cited by its number, and
+// only web addresses are followed or shown. A mention draws as the person or agent it names, and a mermaid block as
+// its diagram, in a frame of its own.
 export function messageBody(html) {
   const copy = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.data);
@@ -60,6 +61,7 @@ export function messageBody(html) {
     else if (tag === "INPUT") Object.assign(el, { type: "checkbox", checked: node.hasAttribute("checked"), disabled: true });
     else if (tag === "CODE" && /^language-[\w+#.-]+$/.test(node.className)) el.className = node.className;
     else if ((tag === "TD" || tag === "TH") && /^(left|right|center)$/.test(node.getAttribute("align") || "")) el.style.textAlign = node.getAttribute("align");
+    if (tag === "A" && u && node.hasAttribute("title")) el.title = node.getAttribute("title");
     el.append(...children.flat(Infinity).filter(Boolean));
     return el;
   };
