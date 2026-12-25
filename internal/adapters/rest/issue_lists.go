@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -98,6 +99,9 @@ func (a api) ListIssues(ctx context.Context, req ListIssuesRequestObject) (ListI
 		return nil, err
 	}
 	p := req.Params
+	if p.Limit != nil && *p.Limit == 0 {
+		return nil, refuse(http.StatusBadRequest, "limit.invalid", "A page holds 1 to 100 issues.")
+	}
 	list := listRequest(listParams{filter: p.Filter, groupBy: p.GroupBy, sort: p.Sort, repository: p.Repository}, p.Group, p.Cursor, p.Limit)
 	return readList(ctx, waits, func(ctx context.Context) (issues.Page, error) {
 		page, err := a.issues.List(ctx, v, org.ID, list)

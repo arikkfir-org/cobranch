@@ -147,6 +147,9 @@ func TestListIssuesAPI(t *testing.T) {
 			wantStatus: 400, wantCode: "group_by.invalid"},
 		{name: "a sort by four properties", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?sort=status,priority,estimate,created"),
 			wantStatus: 400, wantCode: "sort.invalid"},
+		{name: "a page of none", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?limit=0"), wantStatus: 400, wantCode: "limit.invalid"},
+		{name: "too large a page", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?limit=101"),
+			wantStatus: 400, wantCode: "limit.invalid"},
 		{name: "a cursor that isn't", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?cursor=x"),
 			wantStatus: 400, wantCode: "cursor.invalid"},
 	})

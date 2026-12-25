@@ -5002,6 +5002,8 @@ paths:
           description: How many issues the page holds, 1 to 100.
           schema:
             type: integer
+            minimum: 1
+            maximum: 100
             default: 50
         - $ref: "#/components/parameters/ifNoneMatch"
         - $ref: "#/components/parameters/waitForChange"
