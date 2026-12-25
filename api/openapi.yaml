@@ -5049,7 +5049,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: createIssue
-      summary: Creates an issue in the organization, or an epic, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
+      summary: Creates an issue in the organization, or an epic, numbered after its last, with the viewer its creator; takes issues.write, repo.read on the repository it is about, and reading the epic it is in.
       parameters:
         - $ref: "#/components/parameters/org"
       requestBody:
@@ -5242,8 +5242,8 @@ paths:
       operationId: updateIssue
       summary: >-
         Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it,
-        making it about no repository or taking it out of its epic; takes issues.write, and repo.read on a repository it makes it about. The change
-        names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400
+        making it about no repository or taking it out of its epic; takes issues.write, repo.read on a repository it
+        makes it about, and reading an epic it puts it in. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400
         status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no
         longer duplicates its original.
       parameters:
@@ -5285,7 +5285,8 @@ paths:
       summary: >-
         Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled
         instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer
-        is 428. Its relations go with it, and the issues that duplicate it move to Backlog.
+        is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic
+        stay, in none.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
