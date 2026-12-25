@@ -5135,8 +5135,8 @@ paths:
         nothing; takes issues.import, repo.read on the repository it is about, and reading the epic it is in. Its
         creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who
         imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned
-        to gets no task. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second
-        issue.
+        to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number
+        another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
       parameters:
         - $ref: "#/components/parameters/org"
       requestBody:

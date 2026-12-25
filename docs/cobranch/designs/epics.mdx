@@ -69,6 +69,7 @@ flowchart TD
 - **It isn't the rule of branches.** An issue is as far as its least advanced branch. An epic with ten issues delivered and one in the backlog has started, so it is In progress.
 - **Its issues never move an epic to In review or to Blocked.** They are reviewed one by one, and one that waits doesn't stop the others. A person can still set either.
 - **A status set by hand holds** until an issue changes status, joins or leaves. Canceled and Duplicate set by a person hold for good. Both are the rules an issue has today.
+- **An import moves no epic.** An issue [imported](./issue-import.mdx) into an epic leaves it with its status and its dates, so work brought in from elsewhere keeps them. The epic follows from the next change to one of its issues.
 - **The activity log says which issue moved the epic,** as an issue's says which branch did.
 
 Two issues of one epic can be delivered at the same moment. Each delivery must see the other, or the epic stays open with everything done:

@@ -176,10 +176,13 @@ func (s *Store) Create(_ context.Context, actor uuid.UUID, issue issues.Issue) (
 	}
 	s.last[issue.OrgID]++
 	issue.Number = s.last[issue.OrgID]
-	return s.insert(actor, issue, "issue.created"), nil
+	created := s.insert(actor, issue, "issue.created")
+	s.followIssue(actor, created, created.Epic, issues.IssueJoined)
+	return s.filled(created), nil
 }
 
-// Import records the issue under its number with its comments, and links the branches that name it.
+// Import records the issue under its number with its comments, and links the branches that name it. As the database does,
+// it leaves the epic the issue is in as it was.
 func (s *Store) Import(_ context.Context, actor uuid.UUID, issue issues.Issue, comments []issues.ImportedComment) (issues.Issue, error) {
 	if s.Fail != nil {
 		return issues.Issue{}, s.Fail
@@ -196,7 +199,6 @@ func (s *Store) Import(_ context.Context, actor uuid.UUID, issue issues.Issue, c
 func (s *Store) insert(actor uuid.UUID, issue issues.Issue, kind string) issues.Issue {
 	s.Issues = append(s.Issues, issue)
 	s.event(actor, issue.ID, kind, nil)
-	s.followIssue(actor, issue, issue.Epic, issues.IssueJoined)
 	// As the database does, the organization's live branches whose names name the issue link to it, unless it is an epic.
 	for _, b := range s.Live {
 		n, ok := issues.IssueNumberIn(b.Name, s.Orgs.Orgs[issue.OrgID].IssueKey, s.epicNumbers(issue.OrgID)...)

@@ -75,7 +75,8 @@ func progressOf(tallies []Tally, r reach) *Progress {
 // person, and any status of an epic without issues. When every issue is Canceled or Duplicate, the epic is Canceled.
 // Otherwise the other issues decide. An epic isn't as far as its least advanced issue, as an issue is as far as its
 // least advanced branch: once any of its issues started, it has started too. Cobranch calls EpicStatus only when an
-// issue changes status, joins the epic or leaves it, so a status set by hand holds until then.
+// issue changes status, joins the epic or leaves it, so a status set by hand holds until then. An issue imported into the
+// epic moves nothing.
 func EpicStatus(status Status, origin StatusOrigin, issueStatuses []Status) Status {
 	if status == StatusDuplicate || (status == StatusCanceled && origin == StatusOriginHand) || len(issueStatuses) == 0 {
 		return status

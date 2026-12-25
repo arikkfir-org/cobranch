@@ -41,6 +41,9 @@ func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.I
 			return fmt.Errorf("numbering the issue: %w", err)
 		}
 		issue.Number = int(number)
+		if err := noteEpic(ctx, epicID(issue), actor, issueCause(issue.ID, issue.Number, issues.IssueJoined)); err != nil {
+			return err
+		}
 		out, err = insertIssue(ctx, q, actor, issue, "issue.created")
 		return err
 	})
@@ -49,7 +52,7 @@ func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.I
 
 // insertIssue inserts the issue under its number with its labels and appends event kind about it, then links the live
 // branches whose names or descriptions name it, beside the links they already have, which starts it. It answers the
-// issue as it is then. The epic it is in follows it as the transaction commits.
+// issue as it is then.
 func insertIssue(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue issues.Issue, kind string) (issues.Issue, error) {
 	number := int32(issue.Number) //nolint:gosec // the database's own, or one the domain checked
 	if err := q.InsertIssue(ctx, queries.InsertIssueParams{ID: issue.ID, OrgID: issue.OrgID, Number: number, Kind: string(issue.Kind),
@@ -58,9 +61,6 @@ func insertIssue(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue
 		CreatedAt: issue.CreatedAt, UpdatedAt: issue.UpdatedAt, ClosedAt: issue.ClosedAt,
 	}); err != nil {
 		return issues.Issue{}, fmt.Errorf("inserting the issue: %w", invalidEpic(err))
-	}
-	if err := noteEpic(ctx, epicID(issue), actor, issueCause(issue.ID, issue.Number, issues.IssueJoined)); err != nil {
-		return issues.Issue{}, err
 	}
 	if err := relabel(ctx, q, issue.ID, issue.Labels); err != nil {
 		return issues.Issue{}, err
@@ -92,7 +92,8 @@ func insertIssue(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue
 
 // Import inserts the issue under its own number with event issue.imported (insertIssue), and its comments with the
 // authors and times they name, in one transaction that acts for actor (issues.Store). The comments append no events of
-// their own: nobody follows the chat of an issue that isn't there yet.
+// their own: nobody follows the chat of an issue that isn't there yet. The epic the issue is in stays as it was, with
+// its own status and dates.
 func (s *IssueStore) Import(ctx context.Context, actor uuid.UUID, issue issues.Issue, comments []issues.ImportedComment) (issues.Issue, error) {
 	var out issues.Issue
 	err := s.db.In(issue.OrgID).Transact(ctx, "importing the issue", actor, func(ctx context.Context, q *queries.Queries) error {

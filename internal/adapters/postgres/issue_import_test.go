@@ -69,8 +69,8 @@ func TestIssueStoreImport(t *testing.T) {
 	}
 }
 
-// TestIssueStoreImportEpic checks that an imported epic follows the issues imported into it, and keeps its dates while
-// they leave its status as it was.
+// TestIssueStoreImportEpic checks that an imported epic keeps its status and its dates as the issues in it are
+// imported, and follows them from the first that changes.
 func TestIssueStoreImportEpic(t *testing.T) {
 	t.Parallel()
 	f := newIssueChatFixture(t)
@@ -80,29 +80,23 @@ func TestIssueStoreImportEpic(t *testing.T) {
 	if _, err := f.is.Import(ctx, f.olivia, epic, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, tt := range []struct {
-		number int
-		status issues.Status
-		want   issues.Status
-	}{
-		{number: 43, status: issues.StatusDelivered, want: issues.StatusDelivered},
-		{number: 44, status: issues.StatusTodo, want: issues.StatusInProgress},
-	} {
-		issue, comments := f.imported(tt.number)
-		issue.Epic, issue.Status = &issues.RelatedIssue{ID: epic.ID}, tt.status
-		if !tt.status.Closed() {
-			issue.ClosedAt = nil
-		}
-		if _, err := f.is.Import(ctx, f.olivia, issue, comments); err != nil {
-			t.Fatal(err)
-		}
-		got, err := f.is.Get(ctx, f.acme.ID, 42)
-		if err != nil || got.Status != tt.want {
-			t.Fatalf("the epic after Import(%d) = %s, %v; want %s", tt.number, got.Status, err, tt.want)
-		}
-		if kept := got.UpdatedAt.Equal(epic.UpdatedAt); kept != (tt.want == epic.Status) {
-			t.Errorf("the epic changed at %s after Import(%d); its own date is %s", got.UpdatedAt, tt.number, epic.UpdatedAt)
-		}
+	issue, comments := f.imported(43)
+	issue.Epic, issue.Status, issue.ClosedAt = &issues.RelatedIssue{ID: epic.ID}, issues.StatusTodo, nil
+	storedIssue, err := f.is.Import(ctx, f.olivia, issue, comments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.is.Get(ctx, f.acme.ID, 42)
+	if err != nil || got.Status != issues.StatusDelivered || !got.UpdatedAt.Equal(epic.UpdatedAt) || got.ClosedAt == nil || !got.ClosedAt.Equal(*epic.ClosedAt) {
+		t.Errorf("the epic with an issue imported = %+v, %v; want it as it was imported", got, err)
+	}
+	next := storedIssue
+	next.Status = issues.StatusInProgress
+	if _, err := f.is.Update(ctx, f.olivia, next, next.Version, []issues.Change{{Field: "status", From: string(issues.StatusTodo), To: string(next.Status)}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.is.Get(ctx, f.acme.ID, 42); err != nil || got.Status != issues.StatusInProgress || got.ClosedAt != nil {
+		t.Errorf("the epic once its issue started = %+v, %v; want it In progress", got, err)
 	}
 }
 

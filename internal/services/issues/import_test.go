@@ -58,7 +58,7 @@ func TestImport(t *testing.T) {
 	}
 }
 
-// An epic is imported like any issue. The issues imported into it move it.
+// An epic is imported like any issue, and keeps its status and its dates as the issues in it are imported.
 func TestImportEpic(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
@@ -68,8 +68,11 @@ func TestImportEpic(t *testing.T) {
 		t.Fatalf("Import(the epic) = %+v, %v; want an epic in Todo", got, err)
 	}
 	got, err := f.service.Import(ctx, f.olivia, f.acme.ID, issue)
-	if err != nil || got.Epic == nil || got.Epic.Number != 42 || got.Epic.Status != issues.StatusInProgress {
-		t.Fatalf("Import(its issue) = %+v, %v; want it in ACME-42, In progress", got, err)
+	if err != nil || got.Epic == nil || got.Epic.Number != 42 || got.Epic.Status != issues.StatusTodo {
+		t.Fatalf("Import(its issue) = %+v, %v; want it in ACME-42, in Todo still", got, err)
+	}
+	if got := f.get(t, f.olivia, 42); !got.UpdatedAt.Equal(epic.CreatedAt) || got.Progress == nil || got.Progress.IssueCount != 1 {
+		t.Errorf("the epic = %+v; want one issue in it, and its own dates", got)
 	}
 	issue.Number, issue.EpicNumber = 44, 43
 	if _, err := f.service.Import(ctx, f.olivia, f.acme.ID, issue); !errors.Is(err, issues.ErrInvalidEpic) {
