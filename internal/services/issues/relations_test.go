@@ -160,6 +160,70 @@ func TestRelateAgain(t *testing.T) {
 	}
 }
 
+// TestUnrelateRelated removes a related relation, which has no direction, from either issue, whichever issue added it.
+// Both issues' activity says it was removed, and so does the other issue's when one of them is deleted.
+func TestUnrelateRelated(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		adder, other int
+		// removedBy is the issue that removes the relation, or that is deleted when deletes is set.
+		removedBy int
+		deletes   bool
+	}{
+		{"removed by the issue that added it", 1, 2, 1, false},
+		{"removed by the other issue", 1, 2, 2, false},
+		{"removed by the other issue, added the other way", 2, 1, 1, false},
+		{"the issue that added it is deleted", 1, 2, 1, true},
+		{"the other issue is deleted", 1, 2, 2, true},
+		{"the other issue is deleted, added the other way", 2, 1, 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			f, _ := writerFixture(t)
+			if _, err := f.service.Relate(ctx, f.max, f.acme.ID, tc.adder, issues.RelationRelated, tc.other); err != nil {
+				t.Fatal(err)
+			}
+			remove := map[bool]func(context.Context, *fixture, int) error{false: unrelated, true: deleted}[tc.deletes]
+			if err := remove(ctx, f, tc.removedBy); err != nil {
+				t.Fatal(err)
+			}
+			for _, number := range []int{1, 2} {
+				if !tc.deletes || number != tc.removedBy {
+					unrelatedIssue(t, f, number)
+				}
+			}
+		})
+	}
+}
+
+// unrelated removes the related relation of the issue numbered number, which issue 1 or 2 is, to the other one.
+func unrelated(ctx context.Context, f *fixture, number int) error {
+	if err := f.service.Unrelate(ctx, f.max, f.acme.ID, number, issues.RelationRelated, 3-number); err != nil {
+		return fmt.Errorf("removing the relation: %w", err)
+	}
+	return nil
+}
+
+// deleted deletes the issue numbered number.
+func deleted(ctx context.Context, f *fixture, number int) error {
+	if err := f.service.Delete(ctx, f.olivia, f.acme.ID, number, 0); err != nil {
+		return fmt.Errorf("deleting the issue: %w", err)
+	}
+	return nil
+}
+
+// unrelatedIssue checks that the issue numbered number has no relation, and that its activity says one was added and
+// removed.
+func unrelatedIssue(t *testing.T, f *fixture, number int) {
+	t.Helper()
+	if got := f.relations(t, f.max, number); len(got) != 0 {
+		t.Errorf("relations of %d = %v, want none", number, got)
+	}
+	if got := kinds(activity(t, f, number)); !slices.Equal(got, []string{"issue.created", "issue.relation_added", "issue.relation_removed"}) {
+		t.Errorf("activity of %d = %v, want the relation added and removed", number, got)
+	}
+}
+
 // activity is the activity of the issue numbered number, as Olivia reads it.
 func activity(t *testing.T, f *fixture, number int) []issues.Event {
 	t.Helper()

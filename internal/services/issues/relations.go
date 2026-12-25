@@ -1,6 +1,7 @@
 package issues
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"fmt"
@@ -103,6 +104,7 @@ type Relation struct {
 }
 
 // Pair is a relation as the store keeps it: From relates to To as Kind says. Kind is related, blocks or duplicates.
+// Related has no direction, so its From is the issue with the lower ID.
 type Pair struct {
 	OrgID uuid.UUID
 	From  RelatedIssue
@@ -129,10 +131,10 @@ func (e *RelationError) Error() string { return e.Message }
 
 // pair is the relation that number's issue relates to other's as kind says, as the store keeps it.
 func pair(orgID uuid.UUID, issue, other RelatedIssue, kind RelationKind) Pair {
-	if kind.Stored() {
-		return Pair{OrgID: orgID, From: issue, To: other, Kind: kind}
+	if !kind.Stored() || kind == RelationRelated && bytes.Compare(issue.ID[:], other.ID[:]) > 0 {
+		return Pair{OrgID: orgID, From: other, To: issue, Kind: kind.Inverse()}
 	}
-	return Pair{OrgID: orgID, From: other, To: issue, Kind: kind.Inverse()}
+	return Pair{OrgID: orgID, From: issue, To: other, Kind: kind}
 }
 
 // relatedOf is issue as one of its relations shows it.

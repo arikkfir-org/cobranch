@@ -435,7 +435,7 @@ An organization gains an Issues page beside its repositories, as the [design sys
 </Flow>
 
 - **`status` and `estimate` are text that a check holds to their values.** `estimate` is null for none. Another check keeps `closed_at` set exactly while the status is Delivered, Canceled or Duplicate. Migration `00160_issue_statuses` renamed `state` to `status`, made every Done issue Delivered, and rewrote the old events to match. Migration `00161_issue_relations` added Duplicate.
-- **`issue_relations` holds each relation once,** from one issue to another: related, blocks or duplicates. A pair of issues has one row at most, either way round. An issue duplicates one issue at most. The row carries `org_id` and trigger `audit()`. A visitor reads it only when they read both issues.
+- **`issue_relations` holds each relation once,** from one issue to another: related, blocks or duplicates. A pair of issues has one row at most, either way round. Related has no direction, so its row starts at the issue with the lower ID. An issue duplicates one issue at most. The row carries `org_id` and trigger `audit()`. A visitor reads it only when they read both issues.
 - **Numbers come from a counter per organization,** `issue_numbers`, incremented in the issue's transaction, so two issues created at once never share a number and a deleted one never frees its own.
 - **`branch_issues` is keyed by the branch,** which keeps "a branch works on one issue" in the schema; a row with no issue is a branch unlinked by hand, which the push worker leaves alone.
 - **`labels` is unique by name in any case,** an index on the organization and the lowercased name; `issue_labels` joins an issue to a label, and deleting either deletes the row.

@@ -323,6 +323,26 @@ func withRelations(viewer func(f *orgFixture) *auth.Authentication) func(f *orgF
 	})
 }
 
+// withRelated is viewer after ACME-3 is related to ACME-1.
+func withRelated(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
+		if _, err := f.issues.Relate(context.Background(), f.olivia.User, f.acme.ID, 3, issues.RelationRelated, 1); err != nil {
+			panic(err)
+		}
+		return viewer(f)
+	})
+}
+
+// unrelated checks that ACME-1 and ACME-3 have no relation.
+func unrelated(t *testing.T, f *orgFixture, _ []byte) {
+	t.Helper()
+	for _, number := range []int{1, 3} {
+		if got, err := f.issues.Relations(context.Background(), f.olivia.User, f.acme.ID, number); err != nil || len(got) != 0 {
+			t.Errorf("ACME-%d's relations after the removal = %+v, %v", number, got, err)
+		}
+	}
+}
+
 // relationsOf reads the relations a list of an issue's relations answers.
 func relationsOf(t *testing.T, body []byte) []IssueRelation {
 	t.Helper()
@@ -387,11 +407,11 @@ func TestIssueRelationsActivityAPI(t *testing.T) {
 				}
 			}},
 		{name: "a member removes a relation", viewer: withRelations(maxim), method: http.MethodDelete, path: fixed("/v1/orgs/acme/issues/3/relations/blocked_by/1"),
-			wantStatus: 204, check: func(t *testing.T, f *orgFixture, _ []byte) {
-				if got, err := f.issues.Relations(context.Background(), f.olivia.User, f.acme.ID, 1); err != nil || len(got) != 0 {
-					t.Errorf("ACME-1's relations after the removal = %+v, %v", got, err)
-				}
-			}},
+			wantStatus: 204, check: unrelated},
+		{name: "a related relation removed by the issue that added it", viewer: withRelated(maxim), method: http.MethodDelete,
+			path: fixed("/v1/orgs/acme/issues/3/relations/related/1"), wantStatus: 204, check: unrelated},
+		{name: "a related relation removed by the other issue", viewer: withRelated(maxim), method: http.MethodDelete,
+			path: fixed("/v1/orgs/acme/issues/1/relations/related/3"), wantStatus: 204, check: unrelated},
 	})
 }
 
