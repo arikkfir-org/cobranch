@@ -12,7 +12,7 @@ import { pause, readTagged, untilShown } from "./live.js";
 import { base } from "./state.js";
 
 // lateMillis is how long, in milliseconds, a link may take to enter the page after it was drawn: a page draws its
-// parts, then shows them once it read everything. A link out of the page for longer was replaced.
+// parts, then shows them once it read everything.
 const lateMillis = 60000;
 
 // followed are the repositories the page's links cite, by their API path, each with its links; its live branches by
@@ -44,15 +44,18 @@ export function branchLink(a, frame = null) {
 // branchLinksIn makes the links in a rendered document's frame show the status of the branches they cite.
 export const branchLinksIn = (frame) => frame.contentDocument.querySelectorAll("a[href]").forEach((a) => branchLink(a, frame));
 
-// onPage is whether link is still on the page, or may yet enter it. The document of a frame that left the page, or
-// loaded anew, still holds its links.
-function onPage({ a, frame, drawnAt }) {
+// onPage is whether link is on the page, or may yet enter it: one that was there and left was replaced, or its page
+// was. The document of a frame that left the page, or loaded anew, still holds its links.
+function onPage(link) {
+  const { a, frame, drawnAt } = link;
   const connected = frame ? frame.isConnected && frame.contentDocument === a.ownerDocument : a.isConnected;
-  return connected || Date.now() - drawnAt < lateMillis;
+  link.entered ||= connected;
+  return connected || (!link.entered && Date.now() - drawnAt < lateMillis);
 }
 
 // follow shows the statuses of the branches that repository's links cite, and again each time its branches change,
-// until none of the links is on the page, or the viewer may not read the repository.
+// until none of the links is on the page, or the viewer may not read the repository. The links say how long, not the
+// page that drew them, since the conversation pane keeps its own from page to page.
 async function follow(path, repository) {
   let tag = null, delay = 1000;
   for (;;) {
@@ -67,10 +70,14 @@ async function follow(path, repository) {
         repository.live.forEach((_, number) => repository.archived.delete(number));
       }
       repository.links.forEach((link) => show(path, repository, link));
+      if (!tag) return void followed.delete(path); // without an ETag a read can't wait for a change
       delay = 1000;
     } catch (err) {
-      // Its links stay grey. A link drawn later asks again, since the viewer may read it by then.
-      if ([401, 403, 404].includes(err.status)) return void followed.delete(path);
+      // A link drawn later asks again, since the viewer may read it by then.
+      if ([401, 403, 404].includes(err.status)) {
+        repository.links.forEach((link) => draw(link, null));
+        return void followed.delete(path);
+      }
       delay = await pause(delay);
     }
   }
@@ -89,8 +96,12 @@ async function show(path, repository, link) {
     }
     b = repository.live.get(link.number) || b;
   }
-  if (!b) return;
-  const { tone, title } = branchLinkStatus(b);
+  draw(link, b);
+}
+
+// draw draws the status of branch b on link, or a grey icon and no words when there is none to say: b is null.
+function draw(link, b) {
+  const { tone, title } = b ? branchLinkStatus(b) : { tone: "neutral", title: "" };
   link.a.querySelector(".icon").className = "icon tone-" + tone;
   link.a.title = title;
 }

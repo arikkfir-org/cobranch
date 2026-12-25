@@ -22,7 +22,7 @@ globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, set
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.setInterval = () => 0; // the router reports page views on one, which would keep the test running
 globalThis.location = { origin: "https://console.test", href: "https://console.test/", pathname: "/", search: "", hash: "" };
-let branches, version = 1, changed = () => {};
+let branches, version = 1, changed = () => {}, closed = () => {};
 const asked = [];
 const json = (status, data, etag) => ({ ok: status < 300, status, headers: { get: (k) => k === "ETag" ? etag : null }, json: async () => data });
 globalThis.fetch = async (url, { headers }) => {
@@ -30,6 +30,11 @@ globalThis.fetch = async (url, { headers }) => {
   asked.push(path);
   if (path === "/orgs/acme/repos/web/branch-numbers/7") return json(200, { number: 7, name: "old", archived: true });
   if (path === "/orgs/acme/repos/web/branch-numbers/412") return json(200, { number: 412, name: "fix", archived: true });
+  if (path === "/orgs/acme/repos/untagged/branches") return json(200, { branches: [{ number: 5, name: "five", status: "ready" }] }, null);
+  if (path === "/orgs/acme/repos/closed/branches") {
+    if (headers["If-None-Match"]) await new Promise((resolve) => { closed = resolve; });
+    return headers["If-None-Match"] ? json(404, { title: "Not Found" }) : json(200, { branches: [{ number: 8, name: "eight", status: "ready" }] }, "1");
+  }
   if (path !== "/orgs/acme/repos/web/branches") return json(404, { title: "Not Found" });
   if (headers["If-None-Match"] === String(version)) await new Promise((resolve) => { changed = resolve; });
   return json(200, { branches }, String(version));
@@ -52,6 +57,8 @@ test("a link cites a branch when it leads to its number and reads as its citatio
     { name: "another repository than its address", path: "/acme/web/412", text: "acme/api#412", want: null },
     { name: "a page of the branch", path: "/acme/web/412/files", text: "#412", want: null },
     { name: "a page that is no number", path: "/acme/web/runs", text: "#412", want: null },
+    { name: "a repository whose name has a dot", path: "/acme/web.io/412", text: "acme/web.io#412", want: { org: "acme", repo: "web.io", number: 412 } },
+    { name: "a repository that is another path, escaped", path: "/acme/..%2F..%2Fusers/412", text: "#412", want: null },
     { name: "an organization's page", path: "/acme", text: "#412", want: null },
   ];
   for (const c of cases) assert.deepEqual(citedBranch(c.path, c.root || "/", c.text), c.want, c.name);
@@ -74,7 +81,12 @@ test("each status has its tone, and is said in words", () => {
   }
 });
 
-const link = (pathname, textContent) => branchLink(Object.assign(new Element(), { origin: location.origin, pathname, textContent }));
+const drawn = [];
+const link = (pathname, textContent) => {
+  const a = branchLink(Object.assign(new Element(), { origin: location.origin, pathname, textContent }));
+  drawn.push(a);
+  return a;
+};
 const shown = (a) => [a.querySelector(".icon")?.className, a.title];
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
 const change = (next) => {
@@ -109,6 +121,31 @@ test("a branch of a repository the viewer may not read stays grey", async () => 
   const count = asked.length;
   await settled();
   assert.equal(asked.length, count, "it isn't asked about again");
+});
+
+test("a repository that closes to the viewer takes its statuses back", async () => {
+  const a = link("/acme/closed/8", "acme/closed#8");
+  await settled();
+  assert.deepEqual(shown(a), ["icon tone-success", "eight · Ready"]);
+  closed();
+  await settled();
+  assert.deepEqual(shown(a), ["icon tone-neutral", ""]);
+});
+
+test("a list without an ETag is read once, since it can't be waited on", async () => {
+  const a = link("/acme/untagged/5", "acme/untagged#5");
+  await settled();
+  assert.deepEqual(shown(a), ["icon tone-success", "five · Ready"]);
+  assert.equal(asked.filter((path) => path.includes("/untagged/")).length, 1);
+});
+
+test("a repository is no longer asked about once its links left the page", async () => {
+  const count = () => asked.filter((path) => path === "/orgs/acme/repos/web/branches").length;
+  drawn.forEach((a) => { a.isConnected = false; });
+  await change(branches);
+  const before = count();
+  await change(branches);
+  assert.equal(count(), before);
 });
 
 test("a link that cites no branch stays as it is", () => {

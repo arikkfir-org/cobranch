@@ -19,7 +19,7 @@ export const branchStatuses = {
 export function citedBranch(path, root, text) {
   if (!path.startsWith(root)) return null;
   const [org, repo, number, ...rest] = path.slice(root.length).split("/");
-  if (rest.length || !/^[1-9]\d*$/.test(number || "")) return null;
+  if (rest.length || !/^[a-z0-9][a-z0-9-]*$/.test(org) || !/^[a-z0-9][a-z0-9._-]*$/.test(repo) || !/^[1-9]\d*$/.test(number)) return null;
   return text === "#" + number || text === org + "/" + repo + "#" + number ? { org, repo, number: Number(number) } : null;
 }
 
