@@ -267,8 +267,8 @@ type Delivery struct {
 	// PerformanceDays that say enough (Estimate). It is nil otherwise, for one that doesn't render a commit and
 	// apply it, and while its target has too little history.
 	Estimate *Performance
-	// Performance is how its target did over each of PerformanceDays, in their order, where one delivery that
-	// renders a commit and applies it is read; nil for any other, and in a list.
+	// Performance is how its target did over each of PerformanceDays, in their order. Only a delivery that renders
+	// a commit and applies it carries it, and only when it is read by its number or its log is followed.
 	Performance []Performance
 	// Version counts its changes from 1: with a digest of how it reads, its ETag.
 	Version int64

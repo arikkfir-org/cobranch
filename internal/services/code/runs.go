@@ -80,8 +80,8 @@ type Run struct {
 	// Estimate is what Cobranch estimates it from, while it is queued or runs: how its job did over the fewest of
 	// PerformanceDays that say enough (Estimate). It is nil otherwise, and while its job has too little history.
 	Estimate *Performance
-	// Performance is how its job did over each of PerformanceDays, in their order, where one run is read; nil in a
-	// list.
+	// Performance is how its job did over each of PerformanceDays, in their order. Only a run read by its number,
+	// or one whose log is followed, carries it.
 	Performance []Performance
 	// Version counts its changes from 1: with a digest of how it reads, its ETag.
 	Version int64

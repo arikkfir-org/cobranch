@@ -98,7 +98,7 @@ A run's page says how its job did, and a delivery's page how its target did, in 
 ## Data and APIs
 
 - **Table `performance_days`** (migration `00170`): a row per job or target and day, with `success_count`, `failure_count`, `wait_seconds` and `run_seconds`. Triggers `keep_performance` on `job_runs` and `deliveries` fill it. The migration counts the last 91 days of runs and deliveries once.
-- **REST and GraphQL.** A run and a delivery carry `estimate` while they are queued or run and enough succeeded: the days it counts, `successCount`, `failureCount`, and the averages `waitSeconds` and `runSeconds`. One read by its number also carries `performance`, the same for 7, 30 and 90 days. A list carries `estimate` alone.
+- **REST and GraphQL.** A run and a delivery carry `estimate` while they are queued or run and enough succeeded: the days it counts, `successCount`, `failureCount`, and the averages `waitSeconds` and `runSeconds`. One read by its number, and the one its log stream sends, also carry `performance`, the same for 7, 30 and 90 days. Nothing else does: not a list, an environment's newest delivery, or the answer to a request that changes one. A list carries `estimate` alone.
 - **A run's ETag** now changes with what the run says, so a page that waits on it learns of a new estimate.
 
 ## Console and Figma
