@@ -1535,6 +1535,10 @@ type IssueViewDefinition struct {
 	GroupBy    []IssueGroupProperty `json:"groupBy"`
 	Sort       []*IssueViewSortKey  `json:"sort"`
 	Properties []IssueViewProperty  `json:"properties"`
+	// How a table draws its groups. A board ignores it.
+	GroupLayout IssueViewGroupLayout `json:"groupLayout"`
+	// Whether a table shows the groups of its first grouping that hold no issue. A board ignores it.
+	EmptyGroupsShown bool `json:"emptyGroupsShown"`
 }
 
 // What a view shows, as IssueViewDefinition says. A board groups by status when it names no grouping, and never by the creator. Properties left out are identifier, status, priority, estimate, assignee, labels, repository and updated.
@@ -1546,6 +1550,9 @@ type IssueViewDefinitionInput struct {
 	// At most three.
 	Sort       []*IssueSortKey     `json:"sort,omitempty"`
 	Properties []IssueViewProperty `json:"properties,omitempty"`
+	// GRIDS when left out.
+	GroupLayout      *IssueViewGroupLayout `json:"groupLayout,omitempty"`
+	EmptyGroupsShown *bool                 `json:"emptyGroupsShown,omitempty"`
 }
 
 // A view's filter, as IssueFilter takes it.
@@ -6367,6 +6374,64 @@ func (e *IssueStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e IssueStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a table draws its groups.
+type IssueViewGroupLayout string
+
+const (
+	// Each group as a grid of its own, under its header.
+	IssueViewGroupLayoutGrids IssueViewGroupLayout = "GRIDS"
+	// Every group as a row of one tree that opens and closes, the second grouping nested under the first.
+	IssueViewGroupLayoutTree IssueViewGroupLayout = "TREE"
+)
+
+var AllIssueViewGroupLayout = []IssueViewGroupLayout{
+	IssueViewGroupLayoutGrids,
+	IssueViewGroupLayoutTree,
+}
+
+func (e IssueViewGroupLayout) IsValid() bool {
+	switch e {
+	case IssueViewGroupLayoutGrids, IssueViewGroupLayoutTree:
+		return true
+	}
+	return false
+}
+
+func (e IssueViewGroupLayout) String() string {
+	return string(e)
+}
+
+func (e *IssueViewGroupLayout) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueViewGroupLayout(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueViewGroupLayout", str)
+	}
+	return nil
+}
+
+func (e IssueViewGroupLayout) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueViewGroupLayout) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueViewGroupLayout) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

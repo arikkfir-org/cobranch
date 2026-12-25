@@ -140,6 +140,14 @@ enum IssueViewLayout {
   BOARD
 }
 
+"How a table draws its groups."
+enum IssueViewGroupLayout {
+  "Each group as a grid of its own, under its header."
+  GRIDS
+  "Every group as a row of one tree that opens and closes, the second grouping nested under the first."
+  TREE
+}
+
 "What a view shows of each issue besides its subject line."
 enum IssueViewProperty {
   IDENTIFIER
@@ -186,6 +194,10 @@ type IssueViewDefinition {
   groupBy: [IssueGroupProperty!]!
   sort: [IssueViewSortKey!]!
   properties: [IssueViewProperty!]!
+  "How a table draws its groups. A board ignores it."
+  groupLayout: IssueViewGroupLayout!
+  "Whether a table shows the groups of its first grouping that hold no issue. A board ignores it."
+  emptyGroupsShown: Boolean!
 }
 
 "A view's filter, as IssueFilter takes it."
@@ -216,6 +228,9 @@ input IssueViewDefinitionInput {
   "At most three."
   sort: [IssueSortKey!]
   properties: [IssueViewProperty!]
+  "GRIDS when left out."
+  groupLayout: IssueViewGroupLayout
+  emptyGroupsShown: Boolean
 }
 
 "What saves a view."

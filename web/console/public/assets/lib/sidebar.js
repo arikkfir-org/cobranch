@@ -33,8 +33,10 @@ const watching = new Map();
 // shownRanges holds the part of its items each section that shows a window of them showed last, { start, end }, by
 // the organization's slug and the section's part, so opening one of them, or another page, keeps the window in place.
 const shownRanges = new Map();
-// drawn is the slug of the organization whose sidebar was drawn last, so a section read for another starts no follower.
+// drawn is the slug of the organization whose sidebar was drawn last, so a section read for another starts no follower,
+// and drawnCan what the viewer may do there.
 let drawn = "";
+let drawnCan = () => false;
 // railKey is where this browser keeps whether the viewer collapsed the sidebar to its rail: "collapsed" or "expanded".
 const railKey = "cobranch.sidebar";
 
@@ -92,11 +94,12 @@ function visitsChanged(org, part) {
   return keys.length !== sought.length || keys.some((k) => !sought.includes(k));
 }
 
-// current is whether a link's path is the page shown, or a page under it, with every parameter its query names.
-function current(href) {
+// current is whether a link's path is the page shown, or a page under it unless exact, with every parameter its query
+// names.
+function current(href, exact = false) {
   const link = new URL(href, location.origin);
   const params = new URLSearchParams(location.search);
-  return (location.pathname === link.pathname || location.pathname.startsWith(link.pathname + "/")) && [...link.searchParams].every(([k, v]) => params.get(k) === v);
+  return (location.pathname === link.pathname || (!exact && location.pathname.startsWith(link.pathname + "/"))) && [...link.searchParams].every(([k, v]) => params.get(k) === v);
 }
 
 // subItem is a section's row (Nav/Sub item): its leading icon, Status icon or an agent's avatar, its label, its
@@ -106,7 +109,7 @@ function current(href) {
 export function subItem(i) {
   const glyph = i.avatar === "agent" ? avatar(i.label, true) : i.statusIcon ? statusIcon(i.statusIcon) : icon(i.icon || "circle");
   const label = i.subject ? subjectLine(i.label, "small") : i.label;
-  return h("a", { class: "nav-sub-item", href: i.href, "data-nav": "", "aria-current": current(i.href) ? "page" : null, title: i.title || (i.subject ? plainSubject(i.label) : i.label) },
+  return h("a", { class: "nav-sub-item", href: i.href, "data-nav": "", "aria-current": current(i.href, i.exact) ? "page" : null, title: i.title || (i.subject ? plainSubject(i.label) : i.label) },
     glyph, h(i.code ? "code" : "span", { class: "nav-sub-item-label" }, label),
     i.dot ? h("span", { class: "nav-sub-item-dot tone-" + i.dot + (i.pulsing ? " nav-sub-item-dot-pulsing" : ""), role: "img", "aria-label": i.dotLabel || null }) : null,
     i.badge ? h("span", { class: "nav-sub-item-badge", role: "img", "aria-label": i.badgeLabel || null }, icon(i.badge)) : null);
@@ -150,7 +153,7 @@ function drawItems(org, part, section) {
   const dot = section.querySelector(".nav-item-dot");
   if (dot) dot.hidden = !working(entry);
   const rows = entry && entry.windowItemCount ? windowItems(org, part, section, entry) : subItems(org, part).map(subItem);
-  section.querySelector(".nav-sub-items").replaceChildren(...rows);
+  section.querySelector(".nav-sub-items").replaceChildren(...(entry?.leading || []).map(subItem), ...rows);
 }
 
 // readItems reads a section's items from its module's nav.items, unless the sidebar read them less than a minute ago
@@ -158,13 +161,14 @@ function drawItems(org, part, section) {
 // keeps those it showed, and stops following its lists. It answers once they arrived, or the read failed, the read
 // started before included. nav.items takes the keys of the items the viewer opened last (visited), and answers the
 // items, their count, whether they are all of them (whole), the keys of those visited it looked for (sought), when it
-// looks for them, and the lists they came from (follow), each an API path and the ETag of what it read;
+// looks for them, and the lists they came from (follow), each an API path and the ETag of what it read, and the items
+// it always shows before the five (leading), such as the views of Issues;
 // nav.windowItemCount, when there is one, how many of them the section shows around the one the page shows, and
 // nav.itemOrder, when there is one, how it orders its sub items, as a comparison of two.
 function readItems(org, can, part, m, again = false) {
   const load = async () => {
     const r = await m.nav.items({ org, can, visited: recent(org, part).map((i) => i.key) });
-    return { items: r.items, count: r.count, whole: !!r.whole, sought: r.sought, follow: r.follow || [], windowItemCount: m.nav.windowItemCount,
+    return { items: r.items, leading: r.leading || [], count: r.count, whole: !!r.whole, sought: r.sought, follow: r.follow || [], windowItemCount: m.nav.windowItemCount,
       itemOrder: m.nav.itemOrder };
   };
   return sections.read(org.slug + "/" + part, load, again, () => {
@@ -173,6 +177,12 @@ function readItems(org, can, part, m, again = false) {
   });
 }
 
+// readSectionAgain reads an organization's section again and draws it, as a page does once the viewer changed what
+// it lists, such as the views they pinned under Issues.
+export function readSectionAgain(org, part) {
+  const m = orgPages.get(part);
+  if (m?.nav?.items && drawn === org.slug) readItems(org, drawnCan, part, m, true);
+}
 // followed is the lists a section read, none once its read failed: the next page reads and follows it again.
 function followed(key) {
   const entry = sections.entry(key);
@@ -267,6 +277,7 @@ function switcher(org) {
 // the places at the foot.
 export function sidebar(org, can, part) {
   drawn = org.slug;
+  drawnCan = can;
   const places = [...orgPages].filter(([, m]) => m.nav && !m.nav.under && (!m.allowed || m.allowed(can, ""))).sort(([, a], [, b]) => a.nav.order - b.nav.order);
   const nav = h("nav", { class: "app-sidebar-nav", "aria-label": org.name });
   let divided = false;

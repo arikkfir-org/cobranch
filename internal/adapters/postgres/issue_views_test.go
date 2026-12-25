@@ -19,7 +19,7 @@ var savedDefinition = issues.Definition{Layout: issues.LayoutBoard, GroupBy: []i
 		{Property: issues.PropertyAssignee, Operator: issues.OperatorIs, Values: []string{issues.ValueMe}},
 		{Property: issues.PropertyText, Operator: issues.OperatorContains, Values: []string{"100% "}},
 		{Property: issues.PropertyClosed, Operator: issues.OperatorIsNotSet}}},
-	Properties: []issues.Property{issues.PropertyIdentifier, issues.PropertyBlocked}}
+	Properties: []issues.Property{issues.PropertyIdentifier, issues.PropertyBlocked}, GroupLayout: issues.GroupLayoutTree, EmptyGroupsShown: true}
 
 func (f *issueFixture) saveView(t *testing.T, owner uuid.UUID, name string, shared bool) issues.View {
 	t.Helper()
@@ -86,6 +86,28 @@ func TestIssueViewStore(t *testing.T) {
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'issue_views' AND principal_id = $1", f.olivia); n == 0 {
 		t.Error("no audit of Olivia's views")
+	}
+}
+
+func TestStoredGroupLayout(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		stored     string
+		wantLayout issues.GroupLayout
+		wantEmpty  bool
+	}{
+		{"saved before group layouts", `{"layout":"table","filter":{"match":"all"},"groupBy":["status"],"sort":[],"properties":[]}`, issues.GroupLayoutGrids, false},
+		{"a tree", `{"layout":"table","groupLayout":"tree"}`, issues.GroupLayoutTree, false},
+		{"separate grids that show empty groups", `{"layout":"table","groupLayout":"grids","emptyGroupsShown":true}`, issues.GroupLayoutGrids, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, err := definitionOf([]byte(tc.stored))
+			if err != nil || d.GroupLayout != tc.wantLayout || d.EmptyGroupsShown != tc.wantEmpty {
+				t.Errorf("definitionOf() = %+v, %v; want group layout %s, empty groups shown %t", d, err, tc.wantLayout, tc.wantEmpty)
+			}
+		})
 	}
 }
 

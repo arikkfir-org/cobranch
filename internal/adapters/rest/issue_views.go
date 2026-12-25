@@ -51,7 +51,9 @@ func definitionOf(d issues.Definition) IssueViewDefinition {
 	for _, p := range d.Properties {
 		properties = append(properties, IssueViewDefinitionProperties(p))
 	}
-	return IssueViewDefinition{Layout: &layout, Filter: &filter, GroupBy: &groupBy, Sort: &sort, Properties: &properties}
+	groupLayout := IssueViewDefinitionGroupLayout(d.GroupLayout)
+	return IssueViewDefinition{Layout: &layout, Filter: &filter, GroupBy: &groupBy, Sort: &sort, Properties: &properties, GroupLayout: &groupLayout,
+		EmptyGroupsShown: &d.EmptyGroupsShown}
 }
 
 // patchOf is the parts of a definition the API names, for the domain; it fills p's.
@@ -82,6 +84,11 @@ func patchOf(d IssueViewDefinition, p *issues.ViewPatch) {
 		}
 		p.Properties = &properties
 	}
+	if d.GroupLayout != nil {
+		groupLayout := issues.GroupLayout(*d.GroupLayout)
+		p.GroupLayout = &groupLayout
+	}
+	p.EmptyGroupsShown = d.EmptyGroupsShown
 }
 
 // issueViewTag is a view's ETag: its version, and whether the viewer pinned it, quoted, since a pin changes what

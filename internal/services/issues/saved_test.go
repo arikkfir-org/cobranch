@@ -72,6 +72,8 @@ func TestCreateView(t *testing.T) {
 		{"a board whose columns come from the creator", func(f *fixture) issues.Viewer { return f.max }, false,
 			issues.ViewInput{Name: "x", Definition: issues.Definition{Layout: issues.LayoutBoard, GroupBy: []issues.Property{issues.PropertyCreator}}},
 			&orgs.ValidationError{Code: "group_by.invalid"}},
+		{"a group layout that isn't", func(f *fixture) issues.Viewer { return f.max }, false,
+			issues.ViewInput{Name: "x", Definition: issues.Definition{GroupLayout: "columns"}}, &orgs.ValidationError{Code: "group_layout.invalid"}},
 		{"a property shown twice", func(f *fixture) issues.Viewer { return f.max }, false,
 			issues.ViewInput{Name: "x", Definition: issues.Definition{Properties: []issues.Property{issues.PropertyStatus, issues.PropertyStatus}}},
 			&orgs.ValidationError{Code: "properties.invalid"}},
@@ -91,7 +93,8 @@ func TestCreateView(t *testing.T) {
 			if err != nil || got.Name != view.Name || got.Shared != tc.in.Shared || got.Owner == nil || got.Owner.ID != v.ID || got.Version != 1 {
 				t.Fatalf("View() = %+v, %v; want the view saved, owned by %s", got, err, v.DisplayName)
 			}
-			if got.Definition.Layout == "" || len(got.Definition.Properties) == 0 || (got.Definition.Layout == issues.LayoutBoard && len(got.Definition.GroupBy) == 0) {
+			if got.Definition.Layout == "" || len(got.Definition.Properties) == 0 || got.Definition.GroupLayout != issues.GroupLayoutGrids ||
+				(got.Definition.Layout == issues.LayoutBoard && len(got.Definition.GroupBy) == 0) {
 				t.Errorf("the view's definition = %+v, want the defaults filled in", got.Definition)
 			}
 		})
@@ -237,6 +240,13 @@ func TestUpdateViewParts(t *testing.T) {
 		}},
 		{"an empty grouping groups by nothing", issues.ViewPatch{GroupBy: &[]issues.Property{}}, func(d issues.Definition) bool {
 			return len(d.GroupBy) == 0 && len(d.Sort) == 1 && len(d.Filter.Conditions) == 1
+		}},
+		{"a tree that shows empty groups keeps the rest", issues.ViewPatch{GroupLayout: new(issues.GroupLayoutTree), EmptyGroupsShown: new(true)},
+			func(d issues.Definition) bool {
+				return d.GroupLayout == issues.GroupLayoutTree && d.EmptyGroupsShown && len(d.Sort) == 1 && len(d.Filter.Conditions) == 1
+			}},
+		{"a new sort keeps the tree", issues.ViewPatch{Sort: &sort}, func(d issues.Definition) bool {
+			return d.GroupLayout == issues.GroupLayoutTree && d.EmptyGroupsShown
 		}},
 		{"a board groups by status", issues.ViewPatch{Layout: new(issues.LayoutBoard)}, func(d issues.Definition) bool {
 			return d.Layout == issues.LayoutBoard && len(d.GroupBy) == 1 && d.GroupBy[0] == issues.PropertyStatus

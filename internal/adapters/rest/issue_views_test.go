@@ -112,6 +112,31 @@ func TestIssueViewsAPI(t *testing.T) {
 	})
 }
 
+// TestIssueViewGroupLayoutAPI checks that a view keeps how its table draws its groups, that one that names none
+// draws separate grids without its empty groups, and that a layout that isn't one is refused.
+func TestIssueViewGroupLayoutAPI(t *testing.T) {
+	t.Parallel()
+	runOrgCases(t, []orgCase{
+		{name: "a table drawn as a tree that shows its empty groups", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
+			body:       `{"name":"Tree","definition":{"groupBy":["status","assignee"],"groupLayout":"tree","emptyGroupsShown":true}}`,
+			wantStatus: 201, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				d := decode[IssueView](t, body).Definition
+				if *d.GroupLayout != "tree" || !*d.EmptyGroupsShown {
+					t.Errorf("view = %s", body)
+				}
+			}},
+		{name: "a view that names no group layout draws separate grids", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
+			body: `{"name":"Grids","definition":{"groupBy":["status"]}}`, wantStatus: 201, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				d := decode[IssueView](t, body).Definition
+				if *d.GroupLayout != "grids" || *d.EmptyGroupsShown {
+					t.Errorf("view = %s", body)
+				}
+			}},
+		{name: "a group layout that isn't", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
+			body: `{"name":"x","definition":{"groupLayout":"columns"}}`, wantStatus: 400, wantCode: "group_layout.invalid"},
+	})
+}
+
 // TestIssuesOfAViewAPI checks that a saved view gives a list and its counts their filter and grouping, which the
 // request's own replace, and that a list about a repository keeps the view to it.
 func TestIssuesOfAViewAPI(t *testing.T) {
@@ -167,6 +192,14 @@ func TestChangeIssueViewAPI(t *testing.T) {
 				v := decode[IssueView](t, body)
 				d := v.Definition
 				if v.Name != "Todo, urgent first" || strings.Join(*d.Sort, ",") != "-priority" || len(*d.Filter.Conditions) != 1 || len(*d.GroupBy) != 1 {
+					t.Errorf("view = %s", body)
+				}
+			}},
+		{name: "its owner draws it as a tree, keeping the rest", viewer: withView(false, maxim), method: http.MethodPatch, path: viewPath(""),
+			body: `{"definition":{"groupLayout":"tree","emptyGroupsShown":true}}`, header: mergePatchAt(`"1"`), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				d := decode[IssueView](t, body).Definition
+				if *d.GroupLayout != "tree" || !*d.EmptyGroupsShown || len(*d.Filter.Conditions) != 1 || len(*d.GroupBy) != 1 {
 					t.Errorf("view = %s", body)
 				}
 			}},

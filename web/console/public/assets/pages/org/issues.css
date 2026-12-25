@@ -7,14 +7,37 @@
 .issue-main { display: flex; flex-direction: column; gap: var(--space-24); flex: 1; min-width: 0; }
 .issue-side { display: flex; flex-direction: column; gap: var(--space-24); flex: none; width: var(--size-pane); }
 .issue-side > .btn { width: 100%; }
+/* A view of the issues: the view bar, 8px between its controls and a 1x20 divider after the views menu; the filters, 12px
+   apart, the search 320px wide; then the groups, 24px apart, each a Table/Group header 8px over its grid. */
+.issues-view-bar, .issues-filters, .issues-view-actions, .issues-conditions { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.issues-filters { gap: var(--space-12); }
+.issues-filters > .input { flex: 0 1 320px; }
+.issues-conditions { flex-wrap: wrap; }
+.issues-spacer { flex: 1; }
+.issues-view-divider { flex: none; width: 1px; height: 20px; background: var(--color-border-default); }
+.issues-count { color: var(--color-fg-muted); font: var(--text-body-small); white-space: nowrap; }
+.issues-match > .segmented { width: 160px; }
+/* The groups scroll sideways together once their columns are wider than the page, the Issue column 240px at least. */
+.issues-groups { display: flex; flex-direction: column; gap: var(--space-24); min-width: 0; overflow-x: auto; }
+.issues-group { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
 .issues-table { table-layout: fixed; }
-.issues-table th.col-repository { width: 150px; }
-.issues-table th.col-assignee { width: 170px; }
-.issues-table th.col-branch { width: 260px; }
-.issues-table th.col-updated { width: 120px; }
-.issues-none { align-items: center; padding-block: var(--space-64); }
-.issues-none > .empty { width: 480px; max-width: 100%; }
-.issues-menu { width: 260px; }
+/* The view bar's menus and panels, and a cell's. */
+.issues-views-menu { width: 260px; }
+.issues-view-actions-menu { width: 240px; }
+.issues-group-panel { width: 280px; }
+.issues-sort-panel { width: 420px; }
+.issues-sort-rows { display: flex; flex-direction: column; gap: var(--space-8); align-items: flex-start; }
+.issues-sort-row { display: flex; align-items: center; gap: var(--space-8); align-self: stretch; }
+.issues-sort-row > .select { flex: 1; min-width: 0; }
+.issues-sort-row > .segmented { flex: none; width: 190px; }
+.issues-properties-menu { width: 240px; }
+.issues-add-filter-menu { width: 220px; }
+.issues-condition-panel { width: 300px; }
+.issues-condition { display: flex; flex-direction: column; gap: var(--space-12); }
+.issues-condition-head { display: flex; gap: var(--space-8); }
+.issues-condition-head > * { flex: 1; min-width: 0; }
+.issues-condition-values { display: flex; flex-direction: column; gap: var(--space-2); max-height: 320px; margin: 0 calc(-1 * var(--space-8)); overflow-y: auto; }
+.issues-cell-menu { width: 220px; }
 .issue-more-menu { width: 220px; }
 .labels-table { table-layout: fixed; }
 .labels-table th:nth-child(1) { width: 220px; }
@@ -33,11 +56,9 @@
 @media (max-width: 1100px) {
   .issue-columns { flex-direction: column; align-items: stretch; }
   .issue-side { width: auto; }
-  .issues-table .col-branch { display: none; }
 }
 @media (max-width: 768px) {
-  .issues-table :is(.col-repository, .col-updated), .issues-table .cell-issue > .tag { display: none; }
-  .issues-table th.col-assignee { width: 130px; }
-  .issues-filters > .filters-count { flex-basis: 100%; }
+  .issues-view-bar, .issues-filters { flex-wrap: wrap; }
+  .issues-filters > .input { flex-basis: 100%; }
   .labels-table :is(th, td):nth-child(2) { display: none; }
 }
