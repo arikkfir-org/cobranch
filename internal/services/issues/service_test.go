@@ -159,6 +159,46 @@ func TestCreateNormalizes(t *testing.T) {
 	}
 }
 
+// TestRendersMarkdownDescriptions checks that the service renders a Markdown description, on every answer that
+// carries one, and leaves an MDX one to the Console.
+func TestRendersMarkdownDescriptions(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name        string
+		description string
+		format      issues.Format
+		html        string
+	}{
+		{name: "Markdown", description: "**Now**", format: issues.FormatMarkdown, html: `<div data-doc="acme/@::issues/ACME-1">**Now**</div>`},
+		{name: "Markdown that shows a component as code", description: "Write `<Aside>`", format: issues.FormatMarkdown,
+			html: "<div data-doc=\"acme/@::issues/ACME-1\">Write `<Aside>`</div>"},
+		{name: "MDX", description: "<Aside type=\"tip\">Now</Aside>", format: issues.FormatMDX},
+		{name: "none", description: "", format: issues.FormatMarkdown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			created, err := f.service.Create(ctx, f.olivia, f.acme.ID, issues.Input{Title: "Show pushes", Description: tc.description})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := f.service.Get(ctx, f.olivia, f.acme.ID, created.Number)
+			if err != nil {
+				t.Fatal(err)
+			}
+			updated, err := f.service.Update(ctx, f.olivia, f.acme.ID, created.Number, issues.Patch{Version: created.Version, Title: ptr("Show all pushes")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, answer := range []issues.Issue{created, got, updated} {
+				if answer.DescriptionFormat() != tc.format || answer.DescriptionHTML != tc.html {
+					t.Errorf("answer = %q as %q, rendered %q; want %q rendered %q", answer.Description, answer.DescriptionFormat(),
+						answer.DescriptionHTML, tc.format, tc.html)
+				}
+			}
+		})
+	}
+}
+
 func TestGetHidesRepositories(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

@@ -350,9 +350,9 @@ func (s *Service) find(ctx context.Context, v Viewer, orgID uuid.UUID, number in
 }
 
 // rendered is issue with its description rendered, its relative links pointing at the organization's Console pages
-// beside the issue's; as text alone without a renderer.
+// beside the issue's; as text alone without a renderer, and for an MDX description, which the Console renders.
 func (s *Service) rendered(ctx context.Context, issue Issue) (Issue, error) {
-	if s.markdown == nil || issue.Description == "" {
+	if s.markdown == nil || issue.Description == "" || issue.DescriptionFormat() == FormatMDX {
 		return issue, nil
 	}
 	html, err := s.markdown.Render(ctx, []byte(issue.Description), code.Document{Org: issue.OrgSlug, Path: "issues/" + issue.Identifier(),

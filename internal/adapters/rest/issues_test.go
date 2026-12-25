@@ -55,8 +55,14 @@ func TestCreateIssueAPI(t *testing.T) {
 			wantHeader: http.Header{"Location": {"/v1/orgs/acme/issues/1"}, "Etag": {`"1-ACME"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
 				if i.Identifier != "ACME-1" || i.Number != 1 || i.Status != "todo" || i.Estimate != "s" || i.Priority != "urgent" || i.CreatedBy == nil ||
-					i.CreatedBy.Id != f.max.User.ID || i.DescriptionHTML == nil || !strings.Contains(*i.DescriptionHTML, "<strong>Now</strong>") {
+					i.CreatedBy.Id != f.max.User.ID || i.DescriptionFormat != "markdown" || i.DescriptionHTML == nil || !strings.Contains(*i.DescriptionHTML, "<strong>Now</strong>") {
 					t.Errorf("issue = %s", body)
+				}
+			}},
+		{name: "one in MDX, which the Console renders", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
+			body: `{"title":"Show pushes","description":"<Aside>**Now**</Aside>"}`, wantStatus: 201, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if i := decode[Issue](t, body); i.DescriptionFormat != "mdx" || i.DescriptionHTML != nil {
+					t.Errorf("issue = %s, want MDX with no HTML", body)
 				}
 			}},
 		{name: "a priority that isn't", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),

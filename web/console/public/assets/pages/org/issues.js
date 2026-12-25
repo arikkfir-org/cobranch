@@ -2,7 +2,7 @@ import { taskPage, worksIn } from "../../lib/agent.js";
 import { api } from "../../lib/api.js";
 import { branchBadge } from "../../lib/branches.js";
 import { issueSubject } from "../../lib/chat.js";
-import { copyBranchName } from "../../lib/code.js";
+import { copyBranchName, designStyle, mdxStyle } from "../../lib/code.js";
 import { markCode } from "../../lib/codemarks.js";
 import { ask, openDialog } from "../../lib/dialog.js";
 import { h } from "../../lib/dom.js";
@@ -13,6 +13,7 @@ import { blockedMark, branchHref, issueChoices, issueList, issuePath, issueStatu
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame } from "../../lib/markdown.js";
+import { renderDescription, sentence } from "../../lib/mdx.js";
 import { mentionMenu } from "../../lib/mentionmenu.js";
 import { checkButton, closeMenu, popover, saving, showSaving } from "../../lib/menu.js";
 import { visiting } from "../../lib/organization.js";
@@ -24,6 +25,9 @@ import { plainSubject, subjectLine } from "../../lib/subjectline.js";
 
 // subjectHelp says, under a subject line's field, which of its Markdown renders.
 const subjectHelp = "One line. Code, bold, italic and strikethrough render.";
+
+// descriptionHelp says, under a description's field, what it is written in.
+const descriptionHelp = "Markdown, or MDX when it uses Cobranch's components: Aside, Badge, Card, CardGrid, Steps, Tabs and TabItem, Flow and Sequence.";
 
 // nav puts Issues in the sidebar, counting the open ones, with the newest five open issues under it, after those the
 // viewer opened last, and follows them.
@@ -147,7 +151,7 @@ async function showNewIssue(org, main, can) {
   h("div", { class: "card-body" },
     field("Repository", selectBox(repository), "Optional. With a repository, its branch opens there; without one, the issue is the organization's."),
     field("Subject line", title, subjectHelp),
-    field("Description", markCode(mentionMenu(description)), "Markdown. Evidence and \"Done when\" help an agent act on it."),
+    field("Description", markCode(mentionMenu(description)), descriptionHelp + " Evidence and \"Done when\" help an agent act on it."),
     field("Assignee", selectBox(assignee), assign ? "Nobody yet, a member, or an agent, which starts on it." : "Nobody yet, or a member."),
     field("Labels", labelsInput, can("issues.manage") ? "Comma-separated; new ones are created." : "Comma-separated, of the organization's labels.")),
   h("footer", { class: "card-footer" }, h("a", { class: "btn", href: base + org.slug + "/issues", "data-nav": "" }, "Cancel"), create)));
@@ -208,14 +212,28 @@ async function showIssue(org, main, can, identifier, notice) {
     .then(() => refresh()).catch((err) => (err.status === 412 ? refresh("Someone changed it meanwhile: here it is as they left it. Make your change again.") : error.fail(err)));
   const page = { org, issue, can, choices, save, fail: error.fail, path, tag, refresh };
   main.replaceChildren(notice ? banner("warning", null, notice) : "", error.el, h("div", { class: "issue-columns" },
-    h("div", { class: "issue-main" }, issueHeader(page), issue.descriptionHTML ? renderedFrame(issue.descriptionHTML)
-      : h("p", { class: "page-header-description" }, write ? "No description yet. Edit adds one." : "No description."),
+    h("div", { class: "issue-main" }, issueHeader(page), issue.descriptionFormat === "mdx" ? mdxDescription(org, issue)
+      : issue.descriptionHTML ? renderedFrame(issue.descriptionHTML)
+        : h("p", { class: "page-header-description" }, write ? "No description yet. Edit adds one." : "No description."),
     relationsCard(page, relations), branchesCard(org, issue, branches), issueActivity(issue, events)),
     h("aside", { class: "issue-side" }, h("section", { class: "card" }, h("div", { class: "facts" }, issueFacts(page))),
       write && can("agents.assign") && choices.agents.some((a) => worksIn(a, issue.repository?.id)) ? assignToAgent(page) : null)));
   const still = () => error.el.isConnected;
   followLists([[path, answer.tag], [path + "/activity", activity.tag], [path + "/relations", related.tag], [path + "/branches", linkedBranches.tag]], still,
     () => drawAgain(() => showIssue(org, main, can, issue.identifier), still), { gone: true });
+}
+
+// mdxDescription is an issue's MDX description, which the browser renders (lib/mdx.js renderDescription): Rendering…
+// until it shows, with the design pages' stylesheet when it draws a diagram. When it can't be shown, it says why, over
+// its source, which shows as a document's code block does.
+function mdxDescription(org, issue) {
+  const el = h("div", { class: "issue-description" }, h("p", { class: "muted" }, "Rendering…"));
+  renderDescription(issue.description, org.slug, issue.identifier)
+    .then(async (page) => (page.error === undefined && page.html.includes("dg-fig") ? { ...page, style: page.style + await designStyle() } : page))
+    .catch((err) => ({ error: String((err && err.message) || err) }))
+    .then((page) => el.replaceChildren(...(page.error === undefined ? [renderedFrame(page.html, mdxStyle() + page.style)]
+      : [banner("danger", "This description can't be shown", sentence(page.error)), renderedFrame(h("pre", {}, h("code", {}, issue.description)).outerHTML)])));
+  return el;
 }
 
 // issueHeader is the top of an issue's page: its key line, its key, status and Blocked mark, then, for a viewer with issues.write,
@@ -237,7 +255,7 @@ export function issueHeader({ org, issue, can, save, fail, path, tag }) {
     const title = input({ name: "title", required: true, maxlength: 200, value: issue.title });
     const description = textarea({ name: "description", rows: 10, maxlength: 65536 });
     description.value = issue.description;
-    openDialog({ title: "Edit " + issue.identifier, action: "Save", body: [field("Subject line", title, subjectHelp), field("Description", markCode(mentionMenu(description)), "Markdown.")],
+    openDialog({ title: "Edit " + issue.identifier, action: "Save", body: [field("Subject line", title, subjectHelp), field("Description", markCode(mentionMenu(description)), descriptionHelp)],
       submit: () => save({ title: title.value, description: description.value }) });
   };
   return h("header", { class: "issue-header" },

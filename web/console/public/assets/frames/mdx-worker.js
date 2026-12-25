@@ -3,10 +3,15 @@
 // frame, with no origin and no network. The Console reads each file the page imports, from the page's repository at
 // the page's commit, and posts it here. Each module the page imports becomes a module of the worker's own making (a
 // blob: URL), whose imports name the modules they need: React's from the Console's files, Starlight's components
-// from Cobranch's own (frames/starlight.js), and any other package's a stand-in that renders only its children.
-import { compile, parse, rehypeSlug, remarkFrontmatter, remarkGfm } from "../vendor/mdx/mdx.js";
+// from Cobranch's own (frames/starlight.js), and any other package's a stand-in that renders only its children. It
+// also draws an issue's MDX description, which runs no code: it parses the description and draws its syntax tree with
+// Cobranch's components (frames/mdx-description.js).
+import { compile, createProcessor, parse, rehypeSlug, remarkFrontmatter, remarkGfm, toHast, toJsxRuntime } from "../vendor/mdx/mdx.js";
 import { createElement } from "../vendor/mdx/react.js";
 import { renderToStaticMarkup } from "../vendor/mdx/react-dom-server.js";
+import { Fragment, jsx, jsxs } from "../vendor/mdx/react-jsx-runtime.js";
+import { Flow, Sequence } from "./designs.js";
+import { components, evaluater, shown } from "./mdx-description.js";
 import { frontmatterTitle, importsOf, isFileSpecifier, kindOf, lengthReason, reasonOf, resolve, specifierPath, standIn, waitLoop, withImports } from "./mdx-modules.js";
 import * as starlightComponents from "./starlight.js";
 
@@ -130,12 +135,34 @@ async function render({ id, source, path, htmlLength }) {
   }
 }
 
+// descriptionParser parses a description as MDX pages are parsed, with GitHub's Markdown, and goes no further.
+const descriptionParser = createProcessor({ remarkPlugins: [remarkGfm] });
+
+// descriptionComponents are the components a description may use, by name.
+const descriptionComponents = Object.fromEntries(components.map((name) => [name, { ...starlightComponents, Flow, Sequence }[name]]));
+
+// renderDescription draws description, an issue's MDX description, and answers its HTML, or why it can't be shown. Its
+// syntax tree is drawn as it may show (mdx-description.js shown), as HTML with ids on headings, as an MDX page's is.
+// Its components' properties are read as data, and nothing in it is evaluated.
+function renderDescription({ id, description, htmlLength }) {
+  try {
+    const tree = toHast(shown(descriptionParser.parse(description), description), { passThrough: ["mdxJsxFlowElement", "mdxJsxTextElement"] });
+    rehypeSlug()(tree);
+    const html = renderToStaticMarkup(toJsxRuntime(tree, { Fragment, jsx, jsxs, createEvaluater: () => evaluater(descriptionComponents) }));
+    if (html.length > htmlLength) postMessage({ id, error: lengthReason(htmlLength) });
+    else postMessage({ id, html, css: "", title: "" });
+  } catch (err) {
+    postMessage({ id, error: reasonOf(err) });
+  }
+}
+
 addEventListener("message", (e) => {
   const message = e.data;
   if (!message || typeof message !== "object") return;
   if (reads.has(message.readID)) {
     reads.get(message.readID)(message);
     reads.delete(message.readID);
-  } else if (typeof message.source === "string" && typeof message.path === "string") render(message);
+  } else if (typeof message.description === "string") renderDescription(message);
+  else if (typeof message.source === "string" && typeof message.path === "string") render(message);
 });
 postMessage({ ready: true });
