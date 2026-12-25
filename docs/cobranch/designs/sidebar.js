@@ -44,6 +44,7 @@ export default [
   { label: 'Jobs', designs: [
     ['Jobs', 'jobs'],
     ['Job queues', 'job-queues'],
+    ['Performance', 'performance'],
     ['Live logs', 'live-logs'],
     ['Run artifacts', 'run-artifacts'],
     ['Run ID tokens', 'run-id-tokens'],
