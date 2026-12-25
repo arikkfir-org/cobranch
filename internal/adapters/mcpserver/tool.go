@@ -360,7 +360,7 @@ func referenced(spec *openapi3.T, reference string, depth int) (any, error) {
 }
 
 // describe is the tool as a client lists it: its arguments' schema, its answer's, and whether it only reads, may destroy, or may
-// be repeated safely, by its request's method, or for destroying, as the tool says.
+// be repeated safely, by its request's method, or as the tool says.
 func (b boundTool) describe() *mcp.Tool {
 	properties := map[string]any{}
 	required := []string{}
