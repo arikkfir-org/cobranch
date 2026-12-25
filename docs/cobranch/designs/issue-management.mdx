@@ -5,7 +5,7 @@ description: Issues follow their branches from the first push to delivery, and t
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1 and 2 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2 and 5 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-653](https://linear.app/arikkfir/issue/ENG-653)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
 Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
@@ -70,7 +70,7 @@ flowchart LR
 | Field        | Holds                                                                                          | Today                                                                    |
 | ------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | Subject line | One line of at most 200 characters. Inline Markdown renders: code, bold, italic, strikethrough | Built in slice 1. Plain text before, called the title                    |
-| Description  | Markdown, or MDX when it uses a component ([below](#the-description))                          | Markdown                                                                 |
+| Description  | Markdown, or MDX when it uses a component ([below](#the-description))                          | Built in slice 5. Markdown before                                        |
 | Status       | One of eight ([below](#statuses))                                                              | Built in slices 1 and 2. Six states before, field `state`                |
 | Priority     | None, Urgent, High, Medium or Low                                                              | The same                                                                 |
 | Assignee     | One principal of the organization                                                              | The same                                                                 |
@@ -89,18 +89,68 @@ flowchart LR
 
 A description is Markdown. It becomes MDX when it uses one of Cobranch's components. The author picks nothing.
 
+**An MDX description: an Aside, Steps and Tabs**
+
+[![An issue whose description shows a caution Banner, three numbered steps and two tabs](./issue-management/mdx-description.webp)](./issue-management/mdx-description.webp)
+
 ```mermaid
 flowchart LR
-  text["The description's text"] --> check{"Does it use one of<br/>Cobranch's components?"}
-  check -- no --> md["Rendered as Markdown,<br/>as today"]
-  check -- yes --> mdx["Rendered as MDX:<br/>Markdown, plus the components"]
-  mdx --> frame["Each component draws in the frame<br/>Mermaid draws in today"]
+  text["The description's text"] --> check{"Does a tag name one of<br/>Cobranch's components?"}
+  check -- no --> md["The server renders it<br/>as Markdown, as before"]
+  check -- yes --> parse["The renderer frame reads it<br/>and turns it into HTML.<br/>No code runs"]
+  parse --> doc["The page shows the HTML<br/>as it shows Markdown"]
+  md --> doc
 ```
 
+- **The server tells the two apart.** A description is MDX when a tag names one of the components, outside code blocks and inline code, and isn't escaped with a backslash. So `<Aside>` in backticks keeps a description Markdown.
+- **The API says which it is.** An issue answers `descriptionFormat`: `markdown` or `mdx` in REST, `MARKDOWN` or `MDX` in GraphQL. A Markdown description comes with `descriptionHTML`, rendered by the server, as before. An MDX description has none: the Console renders it.
 - **A fixed set of components.** `Aside`, `Badge`, `Card`, `CardGrid`, `Steps`, `Tabs` and `TabItem`, as Starlight has them, and Cobranch's own `Flow` and `Sequence` diagrams. A description pasted from a design page draws the same.
-- **No code runs.** MDX can hold JavaScript. Cobranch's reading of it can't. An `import` line of a known component is accepted and ignored. A component's properties are data: text, numbers, lists and objects. An expression in braces shows as its text. A tag that names no known component shows as its text.
-- **Drawn where Mermaid is drawn.** A component draws in the renderer frame, which runs script, has no origin and reaches no network ([Mermaid diagrams](./mermaid-diagrams.mdx)). The page that holds the session runs none of it.
-- **The editor stays a text box with a preview.** The preview shows what the page will show.
+
+| A description's                                                                   | Shows as                                                  |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `Aside`                                                                           | A Banner in its tone: note, tip, caution or danger        |
+| `Badge`                                                                           | A Tag                                                     |
+| `Card` and `CardGrid`                                                             | Cards, in a grid                                          |
+| `Steps`                                                                           | Steps: numbered circles joined by a line                  |
+| `Tabs` and `TabItem`                                                              | A Tab bar over the panels. A click or a key switches them |
+| `Flow` and `Sequence`                                                             | The diagram, as a design page draws it                    |
+| Any other tag, an expression in braces, an `export`, an `import` of anything else | Its text                                                  |
+| An `import` of the components                                                     | Nothing                                                   |
+
+- **No code runs.** MDX can hold JavaScript. Cobranch's reading of it can't. The renderer only parses the description, and never compiles it. A component's properties are data: text, numbers, lists and objects. A property that holds anything else, such as a variable or a function, stops the description from showing.
+- **Drawn where Mermaid is drawn.** The renderer frame runs script, has no origin and reaches no network ([Mermaid diagrams](./mermaid-diagrams.mdx)). It turns the description into HTML. The page shows that HTML as it shows a Markdown description: sanitized, in a frame that runs no script. The page that holds the session runs none of the description.
+- **Links work as in a Markdown description.** `ACME-4` opens that issue, a relative path opens a page of the organization, and a path from `/` opens that path in the Console. A relative image shows nothing, as in Markdown.
+- **A mention is text.** `@name` links only in a Markdown description.
+- **The editor stays a text box for now.** Its help names the components. A preview that shows what the page will show is still to come ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)).
+- **In Figma:** Issue · MDX description, its Dark, Can't be shown, its Dark, and the Steps component, in the [design system](./design-system.mdx).
+
+**The same in the dark theme**
+
+[![The MDX description in the dark theme](./issue-management/mdx-description-dark.webp)](./issue-management/mdx-description-dark.webp)
+
+**Imports, expressions and unknown tags show as their text; a Badge and a Flow draw**
+
+[![A description whose import, expression and unknown tag show as text, beside a Badge and a Flow diagram](./issue-management/mdx-text.webp)](./issue-management/mdx-text.webp)
+
+#### When a description can't be shown
+
+**A description with a mistake says where it failed, over its source**
+
+[![A danger Banner that names line 3, over the description's source](./issue-management/mdx-error.webp)](./issue-management/mdx-error.webp)
+
+A description that fails to parse, or whose component gets a property that isn't data, shows a danger Banner: "This description can't be shown", with the line and the reason. Its source shows under it, as a code block. The same Banner shows when the renderer says nothing for 20 seconds, or when the HTML would be more than 5 MiB.
+
+#### The Console beside Figma
+
+**Light: Figma on the left, the Console on the right. The MDX description above the one that can't be shown**
+
+[![The Figma screens beside the Console, light](./issue-management/beside-figma.webp)](./issue-management/beside-figma.webp)
+
+**Dark**
+
+[![The Figma screens beside the Console, dark](./issue-management/beside-figma-dark.webp)](./issue-management/beside-figma-dark.webp)
+
+The sidebars and the facts differ because the local installation has other data.
 
 ## Statuses
 
@@ -532,6 +582,8 @@ erDiagram
 | Canceled and Duplicate by hand are final                                 | They are decisions. A stray push must not undo one                                                              |                                                                                              |
 | Merged is open, Delivered is closed                                      | Merged work can still fail to deliver                                                                           | Closing at merge. A failed delivery would hide in the closed list                            |
 | The description is MDX only through a fixed set of components            | Real MDX runs code. A description is written by anyone who can write issues                                     | Running MDX as written                                                                       |
+| The server decides whether a description is MDX, and the API says so     | Every client, the Console, an agent or a script, reads the description the same way                             | Each client guessing from the text                                                           |
+| The browser renders MDX from its parse tree                              | Parsing makes no code. The components are the Console's own                                                     | Compiling it, as an MDX page is. Compiling makes JavaScript, which would then have to run    |
 | The server answers views                                                 | Views stay fast as issues grow, and agents get the same answers                                                 | Loading every issue into the browser. Fast for a few hundred, and not beyond                 |
 | A filter is evaluated by one fixed query that takes the filter as data   | SQL stays in `.sql` files, generated. No query text is built in Go                                              | Building SQL from the filter in Go                                                           |
 | Tables and boards change rows in place                                   | A whole redraw would drop the selection, a drag or an open menu                                                 | Drawing the page again, as other pages do                                                    |

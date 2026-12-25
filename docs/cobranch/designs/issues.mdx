@@ -1,6 +1,6 @@
 ---
 title: Issues linked to branches
-description: "An organization tracks its work in Linear-like issues, ACME-42, with a status, a priority, an estimate, an assignee and a Markdown description."
+description: "An organization tracks its work in Linear-like issues, ACME-42, with a status, a priority, an estimate, an assignee and a Markdown or MDX description."
 ---
 
 import { Badge } from '@astrojs/starlight/components';
@@ -8,9 +8,9 @@ import { Flow, Sequence } from './components/index.js';
 
 <Badge text="Proposed 2026-11-02" variant="caution" />, questions taken · [ENG-217](https://linear.app/arikkfir/issue/ENG-217) · Builds the [product’s issues](./product.mdx#issues-and-integrations) on [branch status](./branch-status.mdx) · Adds no workload and no chart value · Built by [ENG-217](https://linear.app/arikkfir/issue/ENG-217), in four pull requests · `issues.read` on a repository by [public access](./public-access.mdx) ([ENG-339](https://linear.app/arikkfir/issue/ENG-339)) · Statuses, estimates and subject lines by [issue management](./issue-management.mdx) ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)), relations and Duplicate by its second slice ([ENG-651](https://linear.app/arikkfir/issue/ENG-651))
 
-[Issue management](./issue-management.mdx) proposes what comes next for issues: eight statuses that follow the branches to delivery, relations, and table and board views. Its first two slices are built. The first ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)) brought seven of the statuses in place of six states, an estimate, and a subject line that renders inline Markdown. The second ([ENG-651](https://linear.app/arikkfir/issue/ENG-651)) brought relations between issues and the eighth status, Duplicate. This page describes issues as they are built.
+[Issue management](./issue-management.mdx) proposes what comes next for issues: eight statuses that follow the branches to delivery, relations, and table and board views. Three of its slices are built. The first ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)) brought seven of the statuses in place of six states, an estimate, and a subject line that renders inline Markdown. The second ([ENG-651](https://linear.app/arikkfir/issue/ENG-651)) brought relations between issues and the eighth status, Duplicate. The fifth ([ENG-653](https://linear.app/arikkfir/issue/ENG-653)) lets a description be MDX. This page describes issues as they are built.
 
-An organization tracks its work in Linear-like issues, `ACME-42`, with a status, a priority, an estimate, an assignee and a Markdown description. A branch whose name holds an issue’s identifier links to it, as can anyone by hand; a link starts the issue and a merge finishes it, and assigning an issue to an agent hands it over as the agent’s task.
+An organization tracks its work in Linear-like issues, `ACME-42`, with a status, a priority, an estimate, an assignee and a Markdown or MDX description. A branch whose name holds an issue’s identifier links to it, as can anyone by hand; a link starts the issue and a merge finishes it, and assigning an issue to an agent hands it over as the agent’s task.
 
 ## Scope
 
@@ -52,10 +52,10 @@ An issue is a piece of the organization's work: what is wrong or wanted, who doe
 <Flow
   id="fig-anatomy"
   title="An issue: the organization’s key and a number, what it says, and who and what it touches"
-  label="Issue ACME-42 belongs to organization acme, whose key ACME gives its identifier; it has a subject line, a Markdown description, a status, a priority, an estimate, labels, an assignee who is a member or an agent, an optional repository, branches linked to it, and its activity of events and comments"
+  label="Issue ACME-42 belongs to organization acme, whose key ACME gives its identifier; it has a subject line, a Markdown or MDX description, a status, a priority, an estimate, labels, an assignee who is a member or an agent, an optional repository, branches linked to it, and its activity of events and comments"
   nodes={[
       { id: 'org', x: 16, y: 24, w: 200, h: 68, title: 'Organization `acme`', lines: ['key `ACME`', 'counts its issues from 1'] },
-      { id: 'issue', x: 280, y: 16, w: 200, h: 156, title: '`ACME-42`', lines: ['subject line, inline Markdown', 'description, Markdown', 'status · priority · estimate', 'labels', 'version, its ETag', 'created by, when'], tone: 'accent' },
+      { id: 'issue', x: 280, y: 16, w: 200, h: 156, title: '`ACME-42`', lines: ['subject line, inline Markdown', 'description, Markdown or MDX', 'status · priority · estimate', 'labels', 'version, its ETag', 'created by, when'], tone: 'accent' },
       { id: 'who', x: 544, y: 16, w: 200, h: 52, title: 'Assignee', lines: ['a member, or an agent'] },
       { id: 'repo', x: 544, y: 96, w: 200, h: 52, title: 'Repository', lines: ['optional: where it lands'] },
       { id: 'br', x: 280, y: 216, w: 200, h: 52, title: 'Branches', lines: ['by name, or by hand'], tone: 'accent' },
@@ -75,7 +75,7 @@ An issue is a piece of the organization's work: what is wrong or wanted, who doe
 </Flow>
 
 - **Its identifier is the organization's key and a number,** such as `ACME-42`. The number counts the organization's issues from 1 and is never reused. The key is an organization setting of 1 to 10 uppercase letters and digits, starting with a letter; a new organization's comes from its slug's first word (`acme-corp` gives `ACME`), and `org.manage` changes it. A changed key renames every identifier at once; links already made stay, and the Console still opens an issue by its old identifier, since it reads only the number.
-- **What it says.** A subject line of 1 to 200 characters, a description in Markdown of at most 65,536 characters, rendered as the Console renders a repository's Markdown ([code browsing](./code-browsing.mdx)), a [status](#statuses), a priority (None, Urgent, High, Medium or Low), an estimate (none, XS, S, M, L or XL), one assignee, any of the organization's [labels](#labels), and optionally the repository it is about.
+- **What it says.** A subject line of 1 to 200 characters, a description in Markdown of at most 65,536 characters, rendered as the Console renders a repository's Markdown ([code browsing](./code-browsing.mdx)), or MDX when it uses one of Cobranch's components ([issue management](./issue-management.mdx#the-description)), a [status](#statuses), a priority (None, Urgent, High, Medium or Low), an estimate (none, XS, S, M, L or XL), one assignee, any of the organization's [labels](#labels), and optionally the repository it is about.
 - **The subject line renders inline Markdown** wherever the Console shows an issue: code, bold, italic and strikethrough. A link renders as its text, since the whole line is already a link in every list. The APIs call it `title` and hand it as it was written. The Console draws it with its own elements and never as HTML, so nothing in it runs.
 - **The estimate is a size, not a number.** Nothing sums it. The APIs say `none` for an issue without one (`NONE` in GraphQL).
 - **One assignee, any principal of the organization** who acts: a member, or one of its agents once they exist. Assigning an agent hands it the issue as its task ([below](#agents)).
@@ -381,7 +381,7 @@ An organization gains an Issues page beside its repositories, as the [design sys
     ]}
   nodes={[
       { id: 'h', x: 24, y: 40, w: 448, h: 52, title: '`ACME-42` · In progress · Blocked', lines: ['Show pushes before `git push` returns'] },
-      { id: 'd', x: 24, y: 104, w: 448, h: 52, title: 'Description', lines: ['Markdown, rendered'] },
+      { id: 'd', x: 24, y: 104, w: 448, h: 52, title: 'Description', lines: ['Markdown or MDX, rendered'] },
       { id: 'r', x: 24, y: 168, w: 448, h: 68, title: 'Relations', lines: ['`ACME-17` · Blocked by · In review · Remove', 'Add relation'], tone: 'accent' },
       { id: 'b', x: 24, y: 248, w: 448, h: 68, title: 'Branches', lines: ['`acme-42-login` · Blocked · 4 commits', 'Copy branch name: `acme-42-show-pushes-…`'], tone: 'accent' },
       { id: 'a', x: 24, y: 328, w: 448, h: 84, title: 'Activity', lines: ['Alice created it', 'Alice assigned Builder · Todo → In progress'] },
