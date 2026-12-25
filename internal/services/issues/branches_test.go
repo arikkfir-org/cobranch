@@ -333,51 +333,67 @@ func TestIssueShowsBranches(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		viewer func(f *fixture) issues.Viewer
-		change func(t *testing.T, f *fixture, number int)
+		// unlinked is whether the secret repository's branch was unlinked from the issue.
+		unlinked bool
 		// want are the branches the issue shows, each with its stage, and live the one it names as its live branch.
 		want []string
 		live string
 	}{
-		{"the owner sees them all, the one linked last first", func(f *fixture) issues.Viewer { return f.olivia }, nil,
+		{"the owner sees them all, the one linked last first", func(f *fixture) issues.Viewer { return f.olivia }, false,
 			[]string{"secret/ship active", "website/ship reviewed"}, "secret/ship"},
-		{"a member sees those of the repositories they read", func(f *fixture) issues.Viewer { return f.max }, nil,
+		{"a member sees those of the repositories they read", func(f *fixture) issues.Viewer { return f.max }, false,
 			[]string{"website/ship reviewed"}, "website/ship"},
-		{"an unlinked branch is gone", func(f *fixture) issues.Viewer { return f.olivia }, func(t *testing.T, f *fixture, number int) {
-			if err := f.service.Unlink(context.Background(), f.olivia, f.acme.ID, f.secret.ID, "ship", number); err != nil {
-				t.Fatal(err)
-			}
-		}, []string{"website/ship reviewed"}, "website/ship"},
+		{"an unlinked branch is gone", func(f *fixture) issues.Viewer { return f.olivia }, true,
+			[]string{"website/ship reviewed"}, "website/ship"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, issue := shipFixture(t)
 			ctx := context.Background()
-			for id, b := range f.store.Live {
-				if b.Repository.ID == f.website.ID {
-					f.store.Stages[id] = issues.StageReviewed
+			reviewBranches(f, f.website.ID)
+			if tc.unlinked {
+				if err := f.service.Unlink(ctx, f.olivia, f.acme.ID, f.secret.ID, "ship", issue.Number); err != nil {
+					t.Fatal(err)
 				}
 			}
-			if tc.change != nil {
-				tc.change(t, f, issue.Number)
-			}
-			got, err := f.service.Get(ctx, tc.viewer(f), f.acme.ID, issue.Number)
-			if err != nil {
-				t.Fatal(err)
-			}
-			page, err := f.service.List(ctx, tc.viewer(f), f.acme.ID, issues.ListRequest{})
-			if err != nil || len(page.Issues) != 1 {
-				t.Fatalf("List() = %+v, %v", page, err)
-			}
-			for how, i := range map[string]issues.Issue{"Get": got, "List": page.Issues[0]} {
-				shown := make([]string, 0, len(i.Branches))
-				for _, b := range i.Branches {
-					shown = append(shown, b.Repository.Slug+"/"+b.Name+" "+string(b.Stage))
-				}
-				if !slices.Equal(shown, tc.want) || branchOf(i) != tc.live {
-					t.Errorf("%s: the issue's branches = %v, live %q; want %v, live %q", how, shown, branchOf(i), tc.want, tc.live)
+			for how, i := range readsOf(t, f, tc.viewer(f), issue.Number) {
+				if stages := branchStages(i); !slices.Equal(stages, tc.want) || branchOf(i) != tc.live {
+					t.Errorf("%s: the issue's branches = %v, live %q; want %v, live %q", how, stages, branchOf(i), tc.want, tc.live)
 				}
 			}
 		})
 	}
+}
+
+// reviewBranches marks a repository's live branches reviewed.
+func reviewBranches(f *fixture, repositoryID uuid.UUID) {
+	for id, b := range f.store.Live {
+		if b.Repository.ID == repositoryID {
+			f.store.Stages[id] = issues.StageReviewed
+		}
+	}
+}
+
+// readsOf are Acme's only issue as a viewer gets it and as they list it, by the read's name.
+func readsOf(t *testing.T, f *fixture, viewer issues.Viewer, number int) map[string]issues.Issue {
+	t.Helper()
+	got, err := f.service.Get(context.Background(), viewer, f.acme.ID, number)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := f.service.List(context.Background(), viewer, f.acme.ID, issues.ListRequest{})
+	if err != nil || len(page.Issues) != 1 {
+		t.Fatalf("List() = %+v, %v", page, err)
+	}
+	return map[string]issues.Issue{"Get": got, "List": page.Issues[0]}
+}
+
+// branchStages are the issue's branches, each as "repository/name stage".
+func branchStages(i issues.Issue) []string {
+	stages := make([]string, 0, len(i.Branches))
+	for _, b := range i.Branches {
+		stages = append(stages, b.Repository.Slug+"/"+b.Name+" "+string(b.Stage))
+	}
+	return stages
 }
 
 // TestCreateHidesBranches checks that the issue Create answers with shows the branch its name linked only to those who
