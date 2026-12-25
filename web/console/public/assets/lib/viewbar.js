@@ -14,9 +14,9 @@ import { avatar, icon } from "./icons.js";
 import { issuePanel } from "./issuepanel.js";
 import { issueChoices, item, labelTag, propertyIcon } from "./issues.js";
 import { issueTable } from "./issuetable.js";
-import { changedParts, changesOf, conditionOf, conditionWords, editedCondition, filterProperties, groupProperties, groupWords, issueEstimates, issuePriorities,
+import { changedParts, changesOf, conditionOf, conditionWords, editedCondition, filterProperties, groupProperties, groupWords, issueEstimates, issueNumber, issuePriorities,
   operatorOf, operatorsOf, operatorWords, patchOf, propertyWords, savedDefinition, shownDefinition, shownProperties, sortProperties, sortWords,
-  takesValues, toggledProperty } from "./issueviews.js";
+  takesValues, toggledProperty, viewAddress } from "./issueviews.js";
 import { readTagged } from "./live.js";
 import { closeMenu, popover } from "./menu.js";
 import { visiting } from "./organization.js";
@@ -55,7 +55,7 @@ export async function issuesView({ org, can, orgCan = can, repository = null, vi
   v.q = params.get("q")?.trim() || "";
   // The identifier of the one issue the side panel shows, which the address names, so a link to it opens the panel too.
   v.issueKey = params.get("issue");
-  const number = /(?:^|-)(\d+)$/.exec(v.issueKey || "")?.[1];
+  const number = issueNumber(v.issueKey);
   v.count = h("span", { class: "issues-count" });
   // The numbers of the issues selected, as text, and the one a range starts at (lib/issuegroups.js).
   v.selection = { numbers: new Set(number ? [number] : []), anchor: number || null };
@@ -72,14 +72,8 @@ export async function issuesView({ org, can, orgCan = can, repository = null, vi
   return [v.error.el, v.bar.el, v.filters.el, h("div", { class: "issues-body" }, v.body.el, v.panel.el)];
 }
 
-// addressOf is the path of v with params, and with the issue its side panel shows.
-function addressOf(v, params = new URLSearchParams()) {
-  if (v.issueKey) params.set("issue", v.issueKey);
-  return v.path + (params.toString() ? "?" + params : "");
-}
-
 // keepAddress writes v to the address: what the viewer changed of the view, and the issue its side panel shows.
-const keepAddress = (v, hash = "") => history.replaceState(null, "", base + addressOf(v, changesOf(v.saved, v.shown, v.q)).slice(1) + hash);
+const keepAddress = (v, hash = "") => history.replaceState(null, "", base + viewAddress(v.path, v.issueKey, changesOf(v.saved, v.shown, v.q)).slice(1) + hash);
 
 // change shows v with the definition shown, writing its changes to the address in place of the ones before.
 function change(v, shown) {
@@ -219,7 +213,7 @@ function propertyItems(v) {
 // editActions are the view bar's buttons while the address changes the view: Reset, which shows it as saved, Save as
 // new view, and Save for a viewer who may change it. A visitor saves nothing.
 function editActions(v) {
-  const reset = h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => go(addressOf(v)) }, "Reset");
+  const reset = h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => go(viewAddress(v.path, v.issueKey)) }, "Reset");
   if (!me || visiting(v.org)) return [reset];
   const saveNew = h("button", { class: "btn btn-sm", type: "button", onclick: () => saveDialog(v) }, "Save as new view");
   const save = h("button", { class: "btn btn-primary btn-sm", type: "button", onclick: async () => {
@@ -227,7 +221,7 @@ function editActions(v) {
     try {
       await api("PATCH", "/orgs/" + v.org.slug + "/issue-views/" + encodeURIComponent(v.view.id), { definition: patchOf(v.saved, v.shown) },
         { "Content-Type": "application/merge-patch+json", "If-Match": v.viewTag });
-      go(addressOf(v, new URLSearchParams(v.q ? { q: v.q } : {})), true);
+      go(viewAddress(v.path, v.issueKey, new URLSearchParams(v.q ? { q: v.q } : {})), true);
     } catch (err) {
       v.error.fail(err);
       save.disabled = false;

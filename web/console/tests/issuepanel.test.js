@@ -47,7 +47,8 @@ globalThis.window = globalThis;
 globalThis.innerHeight = 900;
 globalThis.location = new URL("http://console.test/acme/issues");
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
-globalThis.localStorage = { getItem: () => null, setItem() {} };
+// The conversation pane is open, so its header names what it is about.
+globalThis.localStorage = { getItem: (key) => (key === "cobranch.pane" ? "open" : null), setItem() {} };
 globalThis.CSS = { escape: (s) => s };
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds, and the timer would keep this test running.
@@ -55,6 +56,8 @@ globalThis.setInterval = () => 0;
 
 let issues = []; // the organization's issues, as the API lists them
 let patches = []; // the changes the API got: their issue's number, version and patch
+let readCount = 0; // how many times the API was asked for one issue
+let readRefusals = {}; // the API's answer to a read of an issue, by its number, where it refuses
 let refusals = {}; // the API's answer to a change of an issue, by its number, where it refuses
 const problem = (status, detail) => ({ status, ok: false, headers: { get: () => null }, json: async () => ({ title: detail, detail, code: "x" }) });
 const found = (data) => ({ status: 200, ok: true, headers: { get: () => '"1"' }, json: async () => data });
@@ -68,6 +71,8 @@ globalThis.fetch = async (url, { method = "GET", headers = {}, body: sent } = {}
   }
   if (part) return found({ events: [], relations: [], branches: [] });
   if (number) {
+    readCount++;
+    if (readRefusals[number]) return readRefusals[number];
     const one = issues.find((i) => i.number === Number(number));
     return one ? found(one) : problem(404, "No such issue");
   }
@@ -76,6 +81,7 @@ globalThis.fetch = async (url, { method = "GET", headers = {}, body: sent } = {}
 };
 const { changeIssues, issuePanel, labelsPatch } = await import("../public/assets/lib/issuepanel.js");
 const { checkMenu } = await import("../public/assets/lib/menu.js");
+const { converse, paneElement } = await import("../public/assets/lib/pane.js");
 const { setMe, unfollow } = await import("../public/assets/lib/state.js");
 setMe({ id: "u1" });
 
@@ -92,6 +98,8 @@ beforeEach(() => {
   unfollow();
   issues = [];
   patches = [];
+  readCount = 0;
+  readRefusals = {};
   refusals = {};
 });
 
@@ -144,6 +152,36 @@ test("the panel follows the selection", async (t) => {
       assert.equal(el.hidden, !!c.hidden);
       if (c.says) assert.ok(el.textContent.includes(c.says), el.textContent);
       assert.deepEqual(names, c.names);
+    });
+  }
+});
+
+// paneTitle is what the conversation pane is about.
+const paneTitle = () => all(paneElement()).find((x) => x.className === "app-pane-subject")?.textContent;
+
+test("a read of an issue that fails says why, and leaves another issue's comments", async (t) => {
+  const cases = [
+    { name: "a failure is tried again", refusal: problem(500, "Broken"), from: 2, title: "Page", triedAgain: true },
+    { name: "a refusal for good isn't", refusal: problem(403, "Not yours"), from: 2, title: "Page", triedAgain: false },
+    { name: "the same issue's comments stay", refusal: problem(500, "Broken"), from: 3, title: "ACME-3", triedAgain: true },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      issues = [issueOf(2), issueOf(3)];
+      converse({ key: "page", title: "Page" });
+      const { panel, selection, names, el } = await shown([c.from]);
+      await wait();
+      assert.equal(paneTitle(), "ACME-" + c.from);
+      readRefusals = { 3: c.refusal };
+      selection.numbers = new Set(["3"]);
+      await panel.show();
+      await wait();
+      assert.ok(el.textContent.includes((await c.refusal.json()).detail), el.textContent);
+      assert.equal(paneTitle(), c.title);
+      assert.equal(names.at(-1), "3");
+      const count = readCount;
+      await new Promise((resolve) => setTimeout(resolve, 1700));
+      assert.equal(readCount > count, c.triedAgain);
     });
   }
 });
@@ -211,6 +249,30 @@ test("Status offers several issues no Duplicate", async () => {
   buttonIn(rowOf(el, "Status")).click();
   assert.deepEqual(menuItems().map((x) => x.textContent), ["Backlog", "Todo", "In progress", "In review", "Merged", "Delivered", "Canceled"]);
   closeMenus();
+});
+
+test("Assignee offers several issues the agents who may take each", async (t) => {
+  const agents = [{ id: "a1", name: "Beth", kind: "agent" }, { id: "a2", name: "Carl", kind: "agent" }];
+  const beth = { id: "a1", displayName: "Beth", kind: "agent" };
+  const cases = [
+    { name: "a viewer who assigns agents", permissions: ["agents.assign"], assignees: [null, null], want: ["Beth", "Carl"] },
+    { name: "a viewer who doesn't", permissions: [], assignees: [null, null], want: [] },
+    { name: "a viewer who doesn't, of issues an agent has", permissions: [], assignees: [beth, beth], want: ["Beth"], checked: "Beth" },
+    { name: "a viewer who doesn't, of issues of which an agent has one", permissions: [], assignees: [beth, null], want: [] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      choices.agents = agents;
+      issues = c.assignees.map((assignee, n) => issueOf(n + 2, { assignee }));
+      const { el } = await shown([2, 3], ["issues.read", "issues.write", ...c.permissions]);
+      buttonIn(rowOf(el, "Assignee")).click();
+      const items = menuItems();
+      assert.deepEqual(items.map((x) => x.textContent).filter((word) => agents.some((a) => a.name === word)), c.want);
+      if (c.checked) assert.equal(items.find((x) => x.textContent === c.checked).getAttribute("aria-checked"), "true");
+      closeMenus();
+      choices.agents = [];
+    });
+  }
 });
 
 test("the labels of several issues", async (t) => {

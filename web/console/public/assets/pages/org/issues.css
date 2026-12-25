@@ -33,6 +33,7 @@
 .issue-key-link:hover { text-decoration: underline; }
 .issue-panel-subject { margin: 0; padding: var(--space-16) var(--space-16) var(--space-4); font: var(--text-heading-small); letter-spacing: var(--text-heading-small-tracking); overflow-wrap: anywhere; }
 .issue-panel-note { padding: var(--space-16) var(--space-16) 0; }
+.issue-panel-note:last-child { padding-bottom: var(--space-16); }
 .issue-panel-note:has(> [hidden]) { display: none; }
 .issue-panel-failure { display: block; }
 .issue-panel-description, .issue-panel-agent { padding: var(--space-16); border-top: 1px solid var(--color-border-subtle); }

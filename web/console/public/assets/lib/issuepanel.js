@@ -33,9 +33,9 @@ const changesAtOnce = 6;
 // issuePanel is the side panel of a view of org's issues, for a viewer who may do what can answers, with choices
 // (issueChoices) for its menus. selection holds the numbers of the issues selected, as text; show() shows them once
 // they changed, hides the panel when none is, and answers once it shows. onName hears the identifier of the one issue
-// it shows, null for none or several, and onClose drops the selection.
+// it shows, or its number while a read of it fails, null for none or several, and onClose drops the selection.
 export function issuePanel({ org, can, choices, selection, onName, onClose }) {
-  const p = { org, can, choices, selection, onName, onClose, key: "", parts: new Map(), failures: null, error: failure(),
+  const p = { org, can, choices, selection, onName, onClose, key: "", conversationNumber: null, parts: new Map(), failures: null, error: failure(),
     el: h("aside", { class: "card issue-panel", "aria-label": "Selected issues", hidden: true }) };
   return { el: p.el, show: () => show(p) };
 }
@@ -47,13 +47,19 @@ function followed() {
   return stop.signal;
 }
 
+// converse gives the conversation pane subject, the issue of number's, or the page's own again for null.
+function converse(p, number, subject = null, ask) {
+  p.conversationNumber = number;
+  converseOn(subject, ask);
+}
+
 async function show(p) {
   const signal = followed();
   const { size } = p.selection.numbers;
   p.failures = null;
   if (size !== 1) {
     p.onName(null);
-    converseOn(null);
+    converse(p, null);
   }
   if (!size) {
     p.el.hidden = true;
@@ -64,7 +70,8 @@ async function show(p) {
 }
 
 // draw reads the issues selected, draws them, and follows them. A read that fails says why in their place, and is
-// tried again after delay, then longer.
+// tried again after delay, then longer, unless the viewer may not read them. The conversation pane leaves another
+// issue's comments, and keeps this one's, with what the viewer writes there.
 async function draw(p, signal, notice = null, delay = 1000) {
   const numbers = [...p.selection.numbers];
   try {
@@ -73,6 +80,9 @@ async function draw(p, signal, notice = null, delay = 1000) {
   } catch (err) {
     if (signal.aborted) return;
     place(p, "failed", [["header", "", () => panelHeader(p, "Selected issues")], ["failed", err.message, () => note(banner("danger", "This can't be shown now", err.message))]]);
+    if (numbers.length === 1) p.onName(numbers[0]);
+    if (numbers[0] !== p.conversationNumber) converse(p, null);
+    if ([401, 403].includes(err.status)) return;
     pause(delay).then((longer) => { if (!signal.aborted) draw(p, signal, notice, longer); });
   }
 }
@@ -124,7 +134,7 @@ async function drawIssue(p, number, signal, notice) {
     if (err.status !== 404) throw err;
     if (signal.aborted) return [];
     p.onName(null);
-    converseOn(null);
+    converse(p, null);
     place(p, key, [["header", "", () => panelHeader(p, "No such issue")],
       ["missing", "", () => h("p", { class: "card-body card-note" }, "The issue was deleted, or never was in " + org.name + ".")]]);
     return [];
@@ -146,7 +156,7 @@ async function drawIssue(p, number, signal, notice) {
   ]);
   p.onName(issue.identifier);
   const subject = issueSubject(org, issue.number, issue.identifier, can);
-  converseOn(visiting(org) ? readOnly(subject, org) : subject, can("agents.assign"));
+  converse(p, number, visiting(org) ? readOnly(subject, org) : subject, can("agents.assign"));
   return read.lists;
 }
 
@@ -192,7 +202,8 @@ const propertyOf = (issue, field) => (field === "assigneeID" ? issue.assignee?.i
 
 // sharedFacts are the properties of issues that a change of several takes, as Fact rows: the value they share, or
 // Mixed. For a viewer with issues.write each opens the menu that an issue's own does, but Status offers no Duplicate,
-// since a duplicate names its original, and Assignee only the agents who work on what each of the issues is about.
+// since a duplicate names its original, and Assignee only the agents who work on what each of the issues is about,
+// whom the viewer assigns with agents.assign, beside the one they are all assigned to now.
 function sharedFacts(p, issues) {
   const { can, choices } = p;
   if (!issues.length) return [];
@@ -204,7 +215,7 @@ function sharedFacts(p, issues) {
       (patch) => changeAll(p, issues, (i) => (patch[field] === propertyOf(i, field) ? null : patch))) : factRow(label, value);
   };
   const listRow = (label, property, offered = propertyChoices[property]) => row(label, property, property, (value, choose) => choiceItems(property, offered, value, choose));
-  const agents = can("agents.assign") ? choices.agents.filter((a) => issues.every((i) => worksIn(a, i.repository?.id))) : [];
+  const agents = choices.agents.filter((a) => issues.every((i) => (can("agents.assign") && worksIn(a, i.repository?.id)) || a.id === i.assignee?.id));
   return [listRow("Status", "status", statusChoices), listRow("Priority", "priority"), listRow("Estimate", "estimate"),
     row("Assignee", "assignee", "assigneeID", (assigneeID, choose) => assigneeItems({ members: choices.members, agents }, assigneeID, choose)),
     labelsRow(p, issues)];

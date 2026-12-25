@@ -13,8 +13,8 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 globalThis.setInterval = () => 0;
-const { changedParts, changesOf, conditionOf, conditionWords, defaultProperties, editedCondition, filterParams, groupsPath, groupWords, leafPath, movedProperty, movedSelection, operatorOf,
-  patchOf, savedDefinition, selectedAfter, shownDefinition, shownGroups, sortWords, toggledProperty } = await import("../public/assets/lib/issueviews.js");
+const { changedParts, changesOf, conditionOf, conditionWords, defaultProperties, editedCondition, filterParams, groupsPath, groupWords, issueNumber, leafPath, movedProperty, movedSelection, operatorOf,
+  patchOf, savedDefinition, selectedAfter, shownDefinition, shownGroups, sortWords, toggledProperty, viewAddress } = await import("../public/assets/lib/issueviews.js");
 
 const org = { slug: "acme" };
 const saved = savedDefinition({ definition: { groupBy: ["status"], sort: ["-priority"] } });
@@ -60,6 +60,23 @@ test("shownDefinition", () => {
         { property: "branches", operator: "any_of", values: ["b1"] }] } } },
   ];
   for (const { name, params, want } of tt) assert.deepEqual(shownDefinition(saved, new URLSearchParams(params)), want, name);
+});
+
+test("issueNumber", () => {
+  const tt = [["ACME-42", "42"], ["42", "42"], [" ACME-42 ", "42"], ["ACME-", undefined], ["login", undefined], ["ACME-42x", undefined], ["", undefined], [null, undefined]];
+  for (const [value, want] of tt) assert.equal(issueNumber(value), want, String(value));
+});
+
+test("viewAddress keeps the issue the side panel shows", () => {
+  const tt = [
+    { name: "the view as saved, as Reset shows it", params: undefined, want: "/acme/issues?issue=ACME-42", alone: "/acme/issues" },
+    { name: "a search, as Save keeps it", params: new URLSearchParams({ q: "login" }), want: "/acme/issues?q=login&issue=ACME-42", alone: "/acme/issues?q=login" },
+    { name: "a change of the view", params: changesOf(saved, { ...saved, sort: [] }), want: "/acme/issues?sort=&issue=ACME-42", alone: "/acme/issues?sort=" },
+  ];
+  for (const { name, params, want, alone } of tt) {
+    assert.equal(viewAddress("/acme/issues", "ACME-42", params), want, name);
+    assert.equal(viewAddress("/acme/issues", null, params), alone, name + ", with no issue");
+  }
 });
 
 test("changesOf, changedParts and patchOf", () => {
