@@ -28,7 +28,6 @@ const (
 	PropertyRepository Property = "repository"
 	PropertyBranches   Property = "branches"
 	PropertyRelations  Property = "relations"
-	PropertyBlocked    Property = "blocked"
 	PropertyCreated    Property = "created"
 	PropertyUpdated    Property = "updated"
 	PropertyClosed     Property = "closed"
