@@ -370,11 +370,11 @@ function valueChoices(v, property) {
     ...agents.map((a) => ({ value: a.id, word: a.name, lead: avatar(a.name, true) }))];
   switch (property) {
     case "status": return Object.entries(issueStatuses).map(([value, s]) => ({ value, word: s.word, lead: statusIcon(s) }));
-    case "priority": return Object.entries(issuePriorities).map(([value, p]) => ({ value, word: p.word, lead: icon(p.icon) }));
-    case "estimate": return Object.entries(issueEstimates).map(([value, e]) => ({ value, word: e.word }));
+    case "priority": return Object.entries(issuePriorities).map(([value, p]) => ({ value, word: p.word, lead: propertyIcon("priority", value) }));
+    case "estimate": return Object.entries(issueEstimates).map(([value, e]) => ({ value, word: e.word, lead: propertyIcon("estimate", value) }));
     case "assignee": case "creator": return people();
     case "labels": return labels.map((l) => ({ value: l.id, word: labelTag(l) }));
-    case "repository": return repositories.map((r) => ({ value: r.id, word: r.slug, lead: icon("folder-git-2") }));
+    case "repository": return repositories.map((r) => ({ value: r.id, word: r.slug, lead: propertyIcon("repository", r) }));
   }
   return null;
 }

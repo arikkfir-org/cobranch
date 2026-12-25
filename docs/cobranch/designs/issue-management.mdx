@@ -598,6 +598,24 @@ flowchart LR
 - **An icon changes in place.** A page may draw an icon, then put it on the page once its other reads are done. The icon is the same element all along, so it shows the latest status when it lands. An icon that leaves the page, or doesn't land within a minute, is no longer followed.
 - **In Figma:** the [Status icon](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=763-2505) component, Kind=Issue and Kind=Branch, and the screens Issues · Status icons, Issue · Status icons and Branch · Status icons, each with its Dark, in the [design system](./design-system.mdx#screens).
 
+### Icons beside an issue's values
+
+An issue's properties each show their value after its icon, so a glance down the side column reads them without the words:
+
+| Property   | Its icon                                                            | Empty                                 |
+| ---------- | ------------------------------------------------------------------- | ------------------------------------- |
+| Status     | The status's icon, in its tone's colour                             | Never empty                           |
+| Priority   | The priority's own icon                                             | No priority: `minus`                  |
+| Estimate   | `ruler`, for every size                                             | No estimate: `ruler`                  |
+| Assignee   | The person's or the agent's avatar, 16px                            | Nobody yet: a dashed avatar           |
+| Repository | Its [own icon](./repository-icons.mdx), as the sidebar shows it     | No repository: `folder-git-2`         |
+
+- **An empty value has an icon too,** so the values stay in line.
+- **The menus that pick these values show the same icons,** on the issue's page, in the table's cells and in a filter's values.
+- **One function draws the properties,** `issueFacts` in `lib/issue.js`, for whatever shows an issue in full: its page now, and the [side panel](#side-panel) once it is built. Part of [ENG-658](https://linear.app/arikkfir/issue/ENG-658).
+
+[![An issue's page, its status, priority, estimate, assignee and repository each led by its icon: the Console beside the Figma screen, light and dark](./issue-management/property-icons.webp)](./issue-management/property-icons.webp)
+
 #### Status icons beside Figma
 
 **The Issues list: the Console on the left, Figma on the right, light above dark**

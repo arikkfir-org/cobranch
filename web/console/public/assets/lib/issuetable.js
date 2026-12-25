@@ -17,7 +17,7 @@ import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
-import { blockedMark, branchHref, issuePath, item, labelTag, statusItems } from "./issues.js";
+import { blockedMark, branchHref, issuePath, item, labelTag, nobodyAvatar, propertyIcon, statusItems } from "./issues.js";
 import { columnsOf, columnWidths, groupWord, groupsPath, issueEstimates, issuePriorities, leafPath, movedProperty, movedSelection, propertyWords,
   selectedAfter, shownGroups } from "./issueviews.js";
 import { pause, readTagged, watchLists } from "./live.js";
@@ -457,7 +457,7 @@ function cellOf(t, i, p) {
     case "priority": return menuCell(t, i, "Priority", [icon(issuePriorities[i.priority].icon), issuePriorities[i.priority].word],
       (choose) => Object.entries(issuePriorities).map(([v, pr]) => item(pr.word, v === i.priority, () => choose(pr.word, { priority: v }), icon(pr.icon))));
     case "estimate": return menuCell(t, i, "Estimate", i.estimate === "none" ? "–" : issueEstimates[i.estimate].word,
-      (choose) => Object.entries(issueEstimates).map(([v, es]) => item(es.word, v === i.estimate, () => choose(es.word, { estimate: v }))));
+      (choose) => Object.entries(issueEstimates).map(([v, es]) => item(es.word, v === i.estimate, () => choose(es.word, { estimate: v }), propertyIcon("estimate", v))));
     case "assignee": return menuCell(t, i, "Assignee", i.assignee ? [principalAvatar(i.assignee), i.assignee.displayName] : h("span", { class: "cell-unassigned" }, "Unassigned"),
       (choose) => assigneeItems(t, i, choose));
     case "labels": return labelsCell(t, i);
@@ -494,7 +494,7 @@ function menuCell(t, i, label, value, build) {
 function assigneeItems(t, i, choose) {
   const { members, agents } = t.choices;
   const offered = agents.filter((a) => (t.can("agents.assign") && worksIn(a, i.repository?.id)) || a.id === i.assignee?.id);
-  return [item("Nobody", !i.assignee, () => choose("Unassigned", { assigneeID: null })),
+  return [item("Nobody", !i.assignee, () => choose("Unassigned", { assigneeID: null }), nobodyAvatar()),
     members.map((m) => item(m.displayName + (m.userID === me?.id ? " (you)" : ""), m.userID === i.assignee?.id, () => choose(m.displayName, { assigneeID: m.userID }),
       avatar(m.displayName))),
     offered.map((a) => item(a.name, a.id === i.assignee?.id, () => choose(a.name, { assigneeID: a.id }), avatar(a.name, true)))];

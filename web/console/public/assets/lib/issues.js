@@ -2,11 +2,12 @@ import { api } from "./api.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { field, input } from "./forms.js";
-import { icon } from "./icons.js";
+import { avatar, icon } from "./icons.js";
+import { issuePriorities } from "./issueviews.js";
 import { closeMenu } from "./menu.js";
 import { visiting } from "./organization.js";
 import { base } from "./state.js";
-import { issueIcon, issueStatuses } from "./statusicons.js";
+import { issueIcon, issueStatuses, statusIcon } from "./statusicons.js";
 import { plainSubject } from "./subjectline.js";
 
 // issueStatuses are the issue statuses, as lib/statusicons.js draws them.
@@ -95,6 +96,24 @@ export function issuesPath(org, { filter, groups, ...query } = {}) {
   if (groups) params.set("groupBy", "status");
   return "/orgs/" + org.slug + "/issues" + (groups ? "/groups" : "") + (params.toString() ? "?" + params : "");
 }
+// propertyIcon is the icon that leads the value of an issue's property wherever the Console shows it with one, in its
+// row or its menu: a status's Status icon, a priority's own icon, the ruler of every estimate, and a repository's own
+// icon, or the folder of one that has none. A repository's value is the repository as the API lists it.
+export function propertyIcon(property, value) {
+  switch (property) {
+    case "status": return statusIcon(issueStatuses[value]);
+    case "priority": return icon(issuePriorities[value]?.icon || "minus");
+    case "estimate": return icon("ruler");
+    case "repository": return icon(value?.summary?.icon || "folder-git-2");
+  }
+  return null;
+}
+// nobodyAvatar is the avatar of an issue without an assignee: a dashed circle, at size as avatar takes it.
+export function nobodyAvatar(size = 20) {
+  const el = avatar("Nobody", false, size);
+  el.className += " avatar-unclaimed";
+  return el;
+}
 // issuePath is an issue's page under the Console's root: by its identifier, though the page reads only its number.
 export const issuePath = (org, i) => "/" + org.slug + "/issues/" + i.identifier;
 // branchHref is a live branch's page.
@@ -141,8 +160,8 @@ export function duplicateDialog({ issue, path, refresh }) {
 }
 
 // statusItems are the Status menu's items, one for each status, as the issue's page and the issues table offer them:
-// choose(word, patch) saves the one picked, but Duplicate opens duplicateDialog, since an issue is a Duplicate only of
+// choose(value, patch) saves the one picked, shown as value, but Duplicate opens duplicateDialog, since an issue is a Duplicate only of
 // another.
 export const statusItems = (page, choose) => Object.entries(issueStatuses).map(([s, st]) =>
-  item(st.word, s === page.issue.status, s !== "duplicate" ? () => choose(st.word, { status: s })
-    : () => { closeMenu(); if (page.issue.status !== "duplicate") duplicateDialog(page); }, icon(st.icon)));
+  item(st.word, s === page.issue.status, s !== "duplicate" ? () => choose([statusIcon(st), st.word], { status: s })
+    : () => { closeMenu(); if (page.issue.status !== "duplicate") duplicateDialog(page); }, statusIcon(st)));

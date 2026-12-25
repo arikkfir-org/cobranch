@@ -128,7 +128,7 @@ test("the header shows the Blocked mark while an open issue blocks the issue", a
 test("the Status menu's Duplicate asks which issue the issue duplicates", async (t) => {
   await t.test("every other status saves at once", () => {
     const chosen = [];
-    const items = statusItems(page(["issues.write"]), (word, patch) => chosen.push([word, patch]));
+    const items = statusItems(page(["issues.write"]), (value, patch) => chosen.push([value.map(textOf).join(""), patch]));
     assert.deepEqual(items.map(textOf), ["Backlog", "Todo", "In progress", "In review", "Merged", "Delivered", "Canceled", "Duplicate"]);
     items.find((x) => textOf(x) === "In review").listeners.click();
     assert.deepEqual(chosen, [["In review", { status: "in_review" }]]);
