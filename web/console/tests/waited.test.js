@@ -87,8 +87,8 @@ test("waitedThenRan", async (t) => {
 });
 
 // A merge card's candidate rows say each run's times with timesKept, which says them again every five seconds while
-// the run hasn't ended, until its words were on the page and left it. Each case says, tick by tick, whether the words
-// are on the page then, and what they say after it.
+// the run hasn't ended, until its words were on the page and left it, or never came onto it in a minute. Each case
+// says, tick by tick, whether the words are on the page then, and what they say after it.
 test("timesKept keeps a run's times current while it hasn't ended", async (t) => {
   const now = Date.parse("2026-12-25T12:10:00Z");
   const before = (s) => new Date(now - s * 1000).toISOString();
@@ -100,6 +100,9 @@ test("timesKept keeps a run's times current while it hasn't ended", async (t) =>
       ticks: [[true, "waited 20s · ran 3m 00s"]] },
     { name: "a run whose page is still drawing", r: running, ticks: [[false, "waited 20s · ran 45s"], [true, "waited 20s · ran 50s"]] },
     { name: "a run whose words left the page", r: running, ticks: [[true, "waited 20s · ran 45s"], [false, "waited 20s · ran 45s"], [true, "waited 20s · ran 45s"]] },
+    { name: "a run whose page never showed", r: running,
+      ticks: [...["45s", "50s", "55s", "1m 00s", "1m 05s", "1m 10s", "1m 15s", "1m 20s", "1m 25s", "1m 30s", "1m 35s", "1m 35s"]
+        .map((ran) => [false, "waited 20s · ran " + ran]), [true, "waited 20s · ran 1m 35s"]] },
   ];
   for (const c of cases) {
     await t.test(c.name, (t) => {
