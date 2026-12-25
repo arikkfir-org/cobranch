@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -46,10 +47,10 @@ func newMentionsFixture(t *testing.T) *mentionsFixture {
 	return f
 }
 
-func TestMentionStoreMentionable(t *testing.T) {
+func TestReferenceStoreMentionable(t *testing.T) {
 	t.Parallel()
 	f := newMentionsFixture(t)
-	s := NewMentionStore(f.pool)
+	s := NewReferenceStore(f.pool)
 	everyone := []string{"dana", "eve", "fay", "scout", "lint", "bot", "nobody"}
 	tests := []struct {
 		name string
@@ -79,6 +80,67 @@ func TestMentionStoreMentionable(t *testing.T) {
 			slices.Sort(got)
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("Mentionable() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestReferenceStoreCitedBranches checks that a text's numbers find the branches of its own repository, live and
+// archived, never those of a repository being deleted, and that a visitor finds those of a public repository alone.
+func TestReferenceStoreCitedBranches(t *testing.T) {
+	t.Parallel()
+	f := newVisitorsFixture(t)
+	s := NewReferenceStore(f.pool)
+	numbers := map[string]int32{}
+	for name, repo := range map[string]uuid.UUID{"ledger": f.ledger, "vault": f.vault} {
+		f.exec(t, `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at, archived_at, archive_cause)
+			VALUES (gen_random_uuid(), $1, $2, 'cited', repeat('a', 40), now(), now(), NULL, NULL),
+				(gen_random_uuid(), $1, $2, 'cited-archived', repeat('a', 40), now(), now(), now(), 'request')`, f.globex, repo)
+		for _, branch := range []string{"cited", "cited-archived"} {
+			var n int32
+			if err := f.pool.QueryRow(context.Background(), `SELECT number FROM branches WHERE repo_id = $1 AND name = $2`, repo, branch).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			numbers[name+"/"+branch] = n
+		}
+	}
+	// A repository being deleted keeps its branches, while another may hold its slug.
+	deleting := uuid.Must(uuid.NewV7())
+	f.exec(t, `INSERT INTO repositories (id, org_id, slug, name, deleting_at) VALUES ($1, $2, 'vault', 'Vault', now())`, deleting, f.globex)
+	f.exec(t, `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, $2, 'deleting-' || n, repeat('a', 40), now(), now() FROM generate_series(1, 20) n`, f.globex, deleting)
+	member, visitor := context.Background(), auth.AsVisitor(context.Background())
+	tests := []struct {
+		name string
+		ctx  context.Context
+		org  uuid.UUID
+		repo string
+		want []string
+	}{
+		{name: "a member", ctx: member, org: f.globex, repo: "vault", want: []string{"cited", "cited-archived"}},
+		{name: "a visitor of a public repository", ctx: visitor, org: f.globex, repo: "ledger", want: []string{"cited", "cited-archived"}},
+		{name: "a visitor of a private repository", ctx: visitor, org: f.globex, repo: "vault"},
+		{name: "another organization", ctx: member, org: f.acme, repo: "vault"},
+		{name: "no repository", ctx: member, org: f.globex, repo: "gone"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			byNumber := map[int32]string{numbers[tt.repo+"/cited"]: "cited", numbers[tt.repo+"/cited-archived"]: "cited-archived"}
+			found, err := s.CitedBranches(tt.ctx, tt.org, tt.repo, append(slices.Collect(maps.Keys(byNumber)), 9999))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, b := range found {
+				if byNumber[b.Number] != b.Name {
+					t.Errorf("CitedBranches() says #%d is %s, want %s", b.Number, b.Name, byNumber[b.Number])
+				}
+				got = append(got, b.Name)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("CitedBranches() = %v, want %v", got, tt.want)
 			}
 		})
 	}

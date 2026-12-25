@@ -120,7 +120,7 @@ flowchart LR
 - **No code runs.** MDX can hold JavaScript. Cobranch's reading of it can't. The renderer only parses the description, and never compiles it. A component's properties are data: text, numbers, lists and objects. A property that holds anything else, such as a variable or a function, stops the description from showing.
 - **Drawn where Mermaid is drawn.** The renderer frame runs script, has no origin and reaches no network ([Mermaid diagrams](./mermaid-diagrams.mdx)). It turns the description into HTML. The page shows that HTML as it shows a Markdown description: sanitized, in a frame that runs no script. The page that holds the session runs none of the description.
 - **Links work as in a Markdown description.** `ACME-4` opens that issue, a relative path opens a page of the organization, and a path from `/` opens that path in the Console. A relative image shows nothing, as in Markdown.
-- **A mention is text.** `@name` links only in a Markdown description.
+- **A mention is text, and so is a branch's number.** `@name` and `acme/website#412` link only in a Markdown description.
 - **The editor previews what it will save.** The editor stays a text box, and its help names the components. Beside it, Write and Preview switch between the text and the draft as the page will show it ([below](#previewing-a-draft)).
 - **In Figma:** Issue · MDX description, its Dark, Can't be shown, its Dark, and the Steps component, in the [design system](./design-system.mdx).
 
