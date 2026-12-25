@@ -5,11 +5,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-// Element is as much of a DOM element as lib/dom.js's h, lib/icons.js's icon and the cards drawn here use.
+// Element is as much of a DOM element as lib/dom.js's h, lib/icons.js's icon, lib/statusicons.js and the cards drawn
+// here use.
 class Element {
   constructor(tagName) {
-    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", title: "", innerHTML: "", children: [], attributes: new Map(), style: { setProperty() {} } });
-    this.classList = { add: (name) => { this.className = (this.className + " " + name).trim(); } };
+    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", title: "", innerHTML: "", children: [], attributes: new Map(), dataset: {}, style: { setProperty() {} } });
+    this.classList = { add: (...names) => { this.className = [this.className, ...names].join(" ").trim(); } };
   }
   setAttribute(k, v) { this.attributes.set(k, String(v)); }
   getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
@@ -28,7 +29,7 @@ class Element {
   }
 }
 
-globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {}, querySelector: () => null };
+globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
 globalThis.window = globalThis;
 globalThis.location = { href: "https://console.test/", pathname: "/", search: "", hash: "" };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
@@ -38,6 +39,7 @@ globalThis.addEventListener = () => {};
 globalThis.setInterval = () => 0;
 const { transcriptCard } = await import("../public/assets/lib/task.js");
 const { environmentCard, environmentsCard } = await import("../public/assets/lib/environments.js");
+const { branchIcon } = await import("../public/assets/lib/statusicons.js");
 const { subject } = await import("../public/assets/pages/repo/archived.js");
 const { setConfig } = await import("../public/assets/lib/state.js");
 setConfig({ restURL: "https://api.test" });
@@ -93,10 +95,11 @@ test("a task's transcript says where it started, linking a job's commit", async 
   });
 });
 
-// links are the links the environment cards draw, with a commit's page or, for a viewer who may not read the
-// repository's code, without one.
+// links are the links the environment cards draw, and their branch's icon, with a commit's page or, for a viewer who
+// may not read the repository's code, without one.
 const links = { environment: (id) => "/environments/" + id, delivery: (id, n) => "/environments/" + id + "/" + n, commit: (s) => "/commit/" + s,
-  branchPage: (name, tab) => "/branches/" + name + (tab ? "?tab=" + tab : ""), history: (ref) => "/commits/" + ref, blob: (ref, path) => "/blob/" + ref + "/" + path };
+  branchPage: (name, tab) => "/branches/" + name + (tab ? "?tab=" + tab : ""), history: (ref) => "/commits/" + ref, blob: (ref, path) => "/blob/" + ref + "/" + path,
+  branchIcon: (b) => branchIcon("acme", "web", b) };
 const plainLinks = { ...links, commit: null };
 
 // deliveries are an environment's deliveries in each state its status line tells apart.
