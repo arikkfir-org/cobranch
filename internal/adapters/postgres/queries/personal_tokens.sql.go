@@ -119,11 +119,12 @@ func (q *Queries) RevokePersonalToken(ctx context.Context, revokedAt time.Time, 
 }
 
 const setPersonalTokenPermissions = `-- name: SetPersonalTokenPermissions :one
-UPDATE credentials SET permissions = $1::text[] WHERE id = $2 AND kind = 'personal_token' RETURNING id, kind, token_hash, principal_id, hint, created_at, created_by, expires_at, last_used_at, revoked_at, name, permissions, issuer, subject, public_key, version
+UPDATE credentials SET permissions = $1::text[]
+WHERE id = $2 AND principal_id = $3 AND kind = 'personal_token' AND revoked_at IS NULL RETURNING id, kind, token_hash, principal_id, hint, created_at, created_by, expires_at, last_used_at, revoked_at, name, permissions, issuer, subject, public_key, version
 `
 
-func (q *Queries) SetPersonalTokenPermissions(ctx context.Context, permissions []string, iD uuid.UUID) (Credential, error) {
-	row := q.db.QueryRow(ctx, setPersonalTokenPermissions, permissions, iD)
+func (q *Queries) SetPersonalTokenPermissions(ctx context.Context, permissions []string, iD uuid.UUID, principalID uuid.UUID) (Credential, error) {
+	row := q.db.QueryRow(ctx, setPersonalTokenPermissions, permissions, iD, principalID)
 	var i Credential
 	err := row.Scan(
 		&i.ID,

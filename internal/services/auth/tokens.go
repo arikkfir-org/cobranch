@@ -92,7 +92,7 @@ func (s *Service) CreateToken(ctx context.Context, a Authentication, in TokenInp
 	secret := NewSecret(PrefixPersonalToken)
 	token := Credential{
 		ID: id, Kind: CredentialPersonalToken, PrincipalID: a.User.ID, Hint: Hint(secret), CreatedAt: now, CreatedBy: a.User.ID,
-		ExpiresAt: in.ExpiresAt, Name: in.Name, Permissions: in.Permissions, Issuer: a.Session.Issuer, Subject: a.Session.Subject,
+		ExpiresAt: in.ExpiresAt, Name: in.Name, Permissions: in.Permissions, Version: 1, Issuer: a.Session.Issuer, Subject: a.Session.Subject,
 	}
 	if err := s.store.CreateToken(ctx, token, Hash(secret)); err != nil {
 		return Credential{}, "", fmt.Errorf("recording the token: %w", err)

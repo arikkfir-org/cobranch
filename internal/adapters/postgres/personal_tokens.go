@@ -56,7 +56,7 @@ func (s *AuthStore) SetTokenPermissions(ctx context.Context, userID, id uuid.UUI
 		if version != auth.AnyVersion && version != currentVersion {
 			return auth.ErrChanged
 		}
-		row, err := q.SetPersonalTokenPermissions(ctx, permissions, id)
+		row, err := q.SetPersonalTokenPermissions(ctx, permissions, id, userID)
 		if err != nil {
 			return fmt.Errorf("updating the token: %w", err)
 		}

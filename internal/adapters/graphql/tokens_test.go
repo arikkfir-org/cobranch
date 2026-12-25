@@ -24,8 +24,8 @@ func TestPersonalTokens(t *testing.T) {
 	runPersonalTokenCases(t, []personalTokenCase{
 		{name: "list as Alice", viewer: asSelf, query: fixedQuery(`{ viewer { personalTokens { name hint permissions lastUsedAt } } }`),
 			wantBody: []string{`"name":"Old laptop"`, `"permissions":["repo.push","repo.read"],"lastUsedAt":null`}},
-		{name: "make one with the defaults", viewer: asSelf, query: fixedQuery(`mutation { createPersonalToken(input: {name: "Laptop"}) { token { name permissions } secret } }`),
-			wantBody: []string{`"name":"Laptop","permissions":["repo.push","repo.read"]`, `"secret":"cbp_`}},
+		{name: "make one with the defaults", viewer: asSelf, query: fixedQuery(`mutation { createPersonalToken(input: {name: "Laptop"}) { token { name permissions version } secret } }`),
+			wantBody: []string{`"name":"Laptop","permissions":["repo.push","repo.read"],"version":1`, `"secret":"cbp_`}},
 		{name: "make one with permissions", viewer: asSelf,
 			query:    fixedQuery(`mutation { createPersonalToken(input: {name: "CI", permissions: ["repo.read", "org.read"]}) { token { permissions } } }`),
 			wantBody: []string{`"permissions":["org.read","repo.read"]`}},

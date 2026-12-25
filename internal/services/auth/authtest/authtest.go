@@ -167,7 +167,6 @@ func (s *Store) CreateToken(_ context.Context, t auth.Credential, hash []byte) e
 	if s.Fail != nil {
 		return s.Fail
 	}
-	t.Version = 1
 	s.Credentials[string(hash)] = t
 	return nil
 }

@@ -16,7 +16,8 @@ SELECT version FROM credentials
 WHERE id = @id AND principal_id = @principal_id AND kind = 'personal_token' AND revoked_at IS NULL FOR UPDATE;
 
 -- name: SetPersonalTokenPermissions :one
-UPDATE credentials SET permissions = @permissions::text[] WHERE id = @id AND kind = 'personal_token' RETURNING *;
+UPDATE credentials SET permissions = @permissions::text[]
+WHERE id = @id AND principal_id = @principal_id AND kind = 'personal_token' AND revoked_at IS NULL RETURNING *;
 
 -- name: RevokePersonalToken :execrows
 UPDATE credentials SET revoked_at = @revoked_at::timestamptz

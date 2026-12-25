@@ -141,8 +141,8 @@ func checkCreated(permissions []string, expiresAt time.Time) func(t *testing.T, 
 	return func(t *testing.T, service *auth.Service, alice auth.Authentication, body []byte) {
 		t.Helper()
 		got := decode[PersonalTokenCreated](t, body)
-		if !slices.Equal(got.Token.Permissions, permissions) || !got.Token.ExpiresAt.Equal(expiresAt) || !strings.HasSuffix(got.Secret, got.Token.Hint) {
-			t.Errorf("created = %s, want %v ending %v", body, permissions, expiresAt)
+		if !slices.Equal(got.Token.Permissions, permissions) || !got.Token.ExpiresAt.Equal(expiresAt) || !strings.HasSuffix(got.Secret, got.Token.Hint) || got.Token.Version != 1 {
+			t.Errorf("created = %s, want %v ending %v, at version 1", body, permissions, expiresAt)
 		}
 		a, err := service.Authenticate(context.Background(), got.Secret)
 		if err != nil || a.User.ID != alice.User.ID || a.Credential.ID != got.Token.Id {
