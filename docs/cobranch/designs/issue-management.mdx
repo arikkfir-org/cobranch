@@ -614,6 +614,24 @@ flowchart LR
 
 The sidebars, the issues and the branches differ because the local installation has other data. The first picture shows the Issues list as it was before the [table](#table) replaced it in slice 7.
 
+### Icons beside an issue's values
+
+An issue's properties each show their value after its icon, so a glance down the side column reads them without the words:
+
+| Property   | Its icon                                                            | Empty                                 |
+| ---------- | ------------------------------------------------------------------- | ------------------------------------- |
+| Status     | The status's icon, in its tone's colour                             | Never empty                           |
+| Priority   | The priority's own icon                                             | No priority: `minus`                  |
+| Estimate   | `ruler`, for every size                                             | No estimate: `ruler`                  |
+| Assignee   | The person's or the agent's avatar, 16px                            | Nobody yet: a dashed avatar           |
+| Repository | Its [own icon](./repository-icons.mdx), as the sidebar shows it     | No repository: `folder-git-2`         |
+
+- **An empty value has an icon too,** so the values stay in line.
+- **The menus that pick these values show the same icons,** on the issue's page, in the table's cells and in a filter's values.
+- **One function draws the properties,** `issueFacts` in `lib/issue.js`, for whatever shows an issue in full: its page now, and the [side panel](#side-panel) once it is built. Part of [ENG-658](https://linear.app/arikkfir/issue/ENG-658).
+
+[![An issue's page, its status, priority, estimate, assignee and repository each led by its icon: the Console beside the Figma screen, light and dark](./issue-management/property-icons.webp)](./issue-management/property-icons.webp)
+
 ## Who may do what
 
 The three permissions stay. They cover the new parts.

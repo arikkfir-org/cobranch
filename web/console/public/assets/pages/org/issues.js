@@ -1,4 +1,4 @@
-import { taskPage, worksIn } from "../../lib/agent.js";
+import { worksIn } from "../../lib/agent.js";
 import { api } from "../../lib/api.js";
 import { branchBadge } from "../../lib/branches.js";
 import { issueSubject } from "../../lib/chat.js";
@@ -6,17 +6,18 @@ import { copyBranchName, designStyle, mdxStyle } from "../../lib/code.js";
 import { markCode } from "../../lib/codemarks.js";
 import { ask, openDialog } from "../../lib/dialog.js";
 import { h } from "../../lib/dom.js";
-import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js";
+import { ago, capitalized, whenExactly } from "../../lib/format.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
-import { blockedMark, branchHref, causeWords, exampleOf, issueChoices, issuePath, issuesPath, issueStatuses, issueStatusTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, openFilter, otherNumber, sidebarIssueOrder, sidebarIssuePaths, statusItems } from "../../lib/issues.js";
+import { issueFacts } from "../../lib/issue.js";
+import { blockedMark, branchHref, causeWords, exampleOf, issueChoices, issuePath, issuesPath, issueStatuses, issueStatusTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, openFilter, otherNumber, sidebarIssueOrder, sidebarIssuePaths } from "../../lib/issues.js";
 import { conditionOf, filterParams, issueEstimates, issuePriorities } from "../../lib/issueviews.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame, writtenFrame } from "../../lib/markdown.js";
 import { renderDescription, sentence } from "../../lib/mdx.js";
 import { mentionMenu } from "../../lib/mentionmenu.js";
-import { checkButton, closeMenu, popover, saving, showSaving } from "../../lib/menu.js";
+import { closeMenu, popover, saving, showSaving } from "../../lib/menu.js";
 import { visiting } from "../../lib/organization.js";
 import { principal } from "../../lib/principal.js";
 import { go } from "../../lib/router.js";
@@ -396,56 +397,6 @@ export function eventWords(issue, e) {
   }).flatMap((words, n) => (n ? [" · ", words] : [words]));
   return e.cause ? [...changeWords, ", because " + causeWords(e.cause)] : changeWords;
 }
-
-// taskAtWork are the states of a task still at work on its issue, which the issue's Task row shows as a Quiet badge.
-const taskAtWork = { queued: { word: "Queued", tone: "neutral" }, running: { word: "Running", tone: "ai" }, waiting: { word: "Waiting", tone: "neutral" } };
-
-// issueFacts are an issue's properties as Fact rows: its status, priority, estimate, assignee, the task its agent
-// works on it in, labels, repository, and when and by whom it was created and closed. For a viewer with issues.write
-// each of the first is a Small Ghost button that opens a Menu of its choices, checked as the issue stands, and saves a
-// pick at once, showing it saving (showSaving); its labels open a check menu (checkButton), which saves them all once
-// it closes. The Status menu's Duplicate asks first which issue it duplicates (duplicateDialog).
-function issueFacts(page) {
-  const { org, issue, can, choices, save } = page;
-  const write = can("issues.write");
-  const fact = (label, ...value) => h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, label), h("div", { class: "fact-value" }, value));
-  // menu is a fact's value as a ghost button opening the items build(choose) returns, or the value alone for a reader;
-  // choose(word, patch) closes it and saves patch, the button showing word saving meanwhile.
-  const menu = (label, value, build) => {
-    if (!write) return fact(label, value);
-    const button = h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-haspopup": "menu", "aria-label": label + ": change it" }, value, icon("chevron-down"));
-    button.addEventListener("click", () => saving(button) || popover(button, "start", (close) => build((word, patch) => { close(); showSaving(button, word, save(patch)); })));
-    return fact(label, button);
-  };
-  const { members, agents, repositories, labels } = choices;
-  const labelIDs = issue.labels.map((l) => l.id);
-  const offered = agents.filter((a) => (can("agents.assign") && worksIn(a, issue.repository?.id)) || a.id === issue.assignee?.id);
-  return [
-    menu("Status", issueStatuses[issue.status].word, (choose) => statusItems(page, choose)),
-    menu("Priority", issuePriorities[issue.priority].word, (choose) => Object.entries(issuePriorities).map(([p, pr]) =>
-      item(pr.word, p === issue.priority, () => choose(pr.word, { priority: p }), icon(pr.icon)))),
-    menu("Estimate", issueEstimates[issue.estimate].word, (choose) => Object.entries(issueEstimates).map(([e, es]) =>
-      item(es.word, e === issue.estimate, () => choose(es.word, { estimate: e })))),
-    menu("Assignee", issue.assignee ? issue.assignee.displayName : "Nobody yet", (choose) => [item("Nobody", !issue.assignee, () => choose("Nobody yet", { assigneeID: null })),
-      members.map((m) => item(m.displayName + (m.userID === me.id ? " (you)" : ""), m.userID === issue.assignee?.id, () => choose(m.displayName, { assigneeID: m.userID }), avatar(m.displayName))),
-      offered.map((a) => item(a.name, a.id === issue.assignee?.id, () => choose(a.name, { assigneeID: a.id }), avatar(a.name, true)))]),
-    issue.task && taskAtWork[issue.task.state] ? fact("Task", h("a", { class: "issue-task", href: taskPage(org, issue.task, issue.assignee.id), "data-nav": "" }, "#" + issue.task.number),
-      h("span", { class: "badge-quiet tone-" + taskAtWork[issue.task.state].tone }, taskAtWork[issue.task.state].word)) : null,
-    write && labels.length ? fact("Labels", checkButton({ choices: labels.map((l) => ({ id: l.id, name: l.name, title: l.description, lead: labelTag(l), checked: labelIDs.includes(l.id) })),
-      save: (added, removed) => save({ labelIDs: [...labelIDs.filter((id) => !removed.some((l) => l.id === id)), ...added.map((l) => l.id)] }),
-      empty: "None", "aria-label": "Labels: change them" }))
-      : menu("Labels", issue.labels.length ? issue.labels.map((l) => l.name).join(", ") : "None", () =>
-        [h("a", { class: "menu-item", href: base + org.slug + "/issues/labels", "data-nav": "", role: "menuitem" }, h("span", {}, "No labels yet: make one"))]),
-    menu("Repository", issue.repository ? issue.repository.slug : "No repository", (choose) => [
-      item("No repository", !issue.repository, () => choose("No repository", { repositoryID: null })),
-      repositories.map((r) => item(r.slug, r.id === issue.repository?.id, () => choose(r.slug, { repositoryID: r.id }), icon("folder-git-2")))]),
-    fact("Created", [h("span", { title: whenExactly(issue.createdAt) }, createdLabel(issue.createdAt)), " by ", issue.createdBy ? principal(issue.createdBy, { org }) : "someone since gone"]),
-    issue.closedAt ? fact("Closed", h("span", { title: whenExactly(issue.closedAt) }, when(issue.closedAt))) : null,
-  ];
-}
-
-// createdLabel is when an issue was opened, as its properties say it: how long ago on its first day, its date after.
-const createdLabel = (at) => Date.now() - new Date(at).getTime() < 24 * 60 * 60 * 1000 ? capitalized(since(at)) : when(at);
 
 // assignToAgent is Assign to an agent, which opens a Menu of the organization's agents and assigns the issue to the
 // one picked, which takes it as a task, showing it saving (showSaving) meanwhile.

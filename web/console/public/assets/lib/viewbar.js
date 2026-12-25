@@ -11,7 +11,7 @@ import { h } from "./dom.js";
 import { plural } from "./format.js";
 import { checkbox, failure, field, input, selectBox } from "./forms.js";
 import { avatar, icon } from "./icons.js";
-import { issueChoices, item, labelTag } from "./issues.js";
+import { issueChoices, item, labelTag, propertyIcon } from "./issues.js";
 import { issueTable } from "./issuetable.js";
 import { changedParts, changesOf, conditionOf, conditionWords, editedCondition, filterProperties, groupProperties, groupWords, issueEstimates, issuePriorities,
   operatorOf, operatorsOf, operatorWords, patchOf, propertyWords, savedDefinition, shownDefinition, shownProperties, sortProperties, sortWords,
@@ -22,7 +22,7 @@ import { visiting } from "./organization.js";
 import { go } from "./router.js";
 import { readSectionAgain } from "./sidebar.js";
 import { base, me } from "./state.js";
-import { issueStatuses, statusIcon } from "./statusicons.js";
+import { issueStatuses } from "./statusicons.js";
 
 // viewIcons are the icons of the built-in views, in the views menu and the sidebar; a saved view shows a pin once the
 // viewer pinned it.
@@ -363,18 +363,18 @@ function conditionHead(v, state, apply, draw) {
 }
 
 // valueChoices are the values a condition on property offers to check, each with its word and what leads it.
-function valueChoices(v, property) {
+export function valueChoices(v, property) {
   const { members, agents, labels, repositories } = v.choices;
   const people = () => [...(me ? [{ value: "me", word: "Me", lead: avatar(me.displayName) }] : []),
     ...members.filter((m) => m.userID !== me?.id).map((m) => ({ value: m.userID, word: m.displayName, lead: avatar(m.displayName) })),
     ...agents.map((a) => ({ value: a.id, word: a.name, lead: avatar(a.name, true) }))];
   switch (property) {
-    case "status": return Object.entries(issueStatuses).map(([value, s]) => ({ value, word: s.word, lead: statusIcon(s) }));
-    case "priority": return Object.entries(issuePriorities).map(([value, p]) => ({ value, word: p.word, lead: icon(p.icon) }));
-    case "estimate": return Object.entries(issueEstimates).map(([value, e]) => ({ value, word: e.word }));
+    case "status": return Object.entries(issueStatuses).map(([value, s]) => ({ value, word: s.word, lead: propertyIcon("status", value) }));
+    case "priority": return Object.entries(issuePriorities).map(([value, p]) => ({ value, word: p.word, lead: propertyIcon("priority", value) }));
+    case "estimate": return Object.entries(issueEstimates).map(([value, e]) => ({ value, word: e.word, lead: propertyIcon("estimate", value) }));
     case "assignee": case "creator": return people();
     case "labels": return labels.map((l) => ({ value: l.id, word: labelTag(l) }));
-    case "repository": return repositories.map((r) => ({ value: r.id, word: r.slug, lead: icon("folder-git-2") }));
+    case "repository": return repositories.map((r) => ({ value: r.id, word: r.slug, lead: propertyIcon("repository", r) }));
   }
   return null;
 }
