@@ -1253,6 +1253,8 @@ type Issue struct {
 	UpdatedAt time.Time       `json:"updatedAt"`
 	// When it was last closed; null while it is open.
 	ClosedAt *time.Time `json:"closedAt,omitempty"`
+	// In a grouped list, the value of each group the list lists it under, one for each level of the grouping, as issueGroups names the groups; null elsewhere.
+	Group []string `json:"group,omitempty"`
 	// Counts its changes from 1: a change names it in expectedVersion to refuse one made meanwhile.
 	Version int `json:"version"`
 	// What happened to it, oldest first; takes issues.read. A move between repositories names only those the viewer reads, as a link names only their branches.
@@ -1291,10 +1293,11 @@ type IssueChange struct {
 	To    *string `json:"to,omitempty"`
 }
 
-// How many issues are open and how many closed.
-type IssueCounts struct {
-	OpenCount   int `json:"openCount"`
-	ClosedCount int `json:"closedCount"`
+// One test of a filter. STATUS, PRIORITY and ESTIMATE take IS, IS_NOT, ANY_OF and NONE_OF, and PRIORITY and ESTIMATE also IS_SET and IS_NOT_SET, with their enums' names, NONE for not set. ASSIGNEE, CREATOR, LABELS, REPOSITORY, BRANCHES and RELATIONS take those six, with IDs, or NONE; ASSIGNEE and CREATOR also take ME, the viewer. RELATIONS are the other issues, whichever way each relation points. CREATED and UPDATED take BEFORE and AFTER; CLOSED also takes IS_SET and IS_NOT_SET. The times are in RFC 3339. TEXT takes CONTAINS, with the text to look for in the subject line or the description, or an identifier such as ACME-42. IS, IS_NOT, BEFORE, AFTER and CONTAINS take one value, ANY_OF and NONE_OF one or more, IS_SET and IS_NOT_SET none. A filter holds at most 100 values in all.
+type IssueCondition struct {
+	Property IssueFilterProperty `json:"property"`
+	Operator IssueFilterOperator `json:"operator"`
+	Values   []string            `json:"values,omitempty"`
 }
 
 // A draft of an issue's description as an issue shows it once saved.
@@ -1371,18 +1374,31 @@ type IssueEventTask struct {
 	Branch *string `json:"branch,omitempty"`
 }
 
-// Which of an organization's issues a list shows.
+// Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest.
 type IssueFilter struct {
-	// The statuses it shows; left out or empty, the open ones (BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, MERGED).
-	Statuses []IssueStatus `json:"statuses,omitempty"`
-	// Those assigned to one principal, by ID, or to nobody, for none.
-	AssigneeID *string `json:"assigneeID,omitempty"`
-	// Those about one repository, by ID, or about none, for none.
-	RepositoryID *string `json:"repositoryID,omitempty"`
-	// Those that carry every one of these labels, by ID, at most 20.
-	LabelIDs []string `json:"labelIDs,omitempty"`
-	// Those whose title or description holds this text, in any case, or whose identifier it is, such as ACME-42.
-	Text *string `json:"text,omitempty"`
+	Match *IssueFilterMatch `json:"match,omitempty"`
+	// At most 20.
+	Conditions []*IssueCondition `json:"conditions,omitempty"`
+}
+
+// One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is.
+type IssueGroup struct {
+	// A status's, a priority's or an estimate's name in lower case, as a listed issue's group says, a principal's, a label's or a repository's ID, or none for the issues where the property isn't set.
+	Value      string           `json:"value"`
+	Count      int              `json:"count"`
+	Principal  *IssuePrincipal  `json:"principal,omitempty"`
+	Label      *IssueLabel      `json:"label,omitempty"`
+	Repository *IssueRepository `json:"repository,omitempty"`
+	Groups     []*IssueGroup    `json:"groups"`
+}
+
+// How many issues a list holds, in all and in each of its groups.
+type IssueGroups struct {
+	// What the list groups by, as the request says.
+	GroupBy []IssueGroupProperty `json:"groupBy"`
+	// Every issue the list holds, each once.
+	Count  int           `json:"count"`
+	Groups []*IssueGroup `json:"groups"`
 }
 
 // What creates an issue.
@@ -1421,12 +1437,10 @@ type IssueLiveBranch struct {
 
 // A page of an organization's issues.
 type IssuePage struct {
-	// The page's issues, newest first, without their rendered descriptions.
+	// The page's issues, in the list's order, without their rendered descriptions.
 	Issues []*Issue `json:"issues"`
 	// Where the next page starts, for after; null after the last.
 	NextCursor *string `json:"nextCursor,omitempty"`
-	// How many of the organization's issues the filter matches in any status, open and closed, whichever statuses it shows.
-	Counts *IssueCounts `json:"counts"`
 }
 
 // What changes an issue: a field left out keeps its value, and null clears an assignee or a repository.
@@ -1470,6 +1484,12 @@ type IssueRepository struct {
 	ID   string `json:"id"`
 	Slug string `json:"slug"`
 	Name string `json:"name"`
+}
+
+// One level of a sort, from the smallest, or from the largest when descending. Priority runs from low to urgent, so descending lists the urgent issues first. A list sorts by at most three; newest first breaks every tie.
+type IssueSortKey struct {
+	Property   IssueSortProperty `json:"property"`
+	Descending *bool             `json:"descending,omitempty"`
 }
 
 // The task an issue's agent assignee works on it in.
@@ -2130,8 +2150,10 @@ type Organization struct {
 	Conversation *ChatPage `json:"conversation"`
 	// The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read.
 	IssueKey *string `json:"issueKey,omitempty"`
-	// A page of the organization's issues that filter matches, newest first, open ones unless filter names statuses: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100.
+	// A page of the organization's issues that filter shows, grouped and sorted as groupBy and sort say: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the issues before the page, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a filter it lists every issue. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100.
 	Issues *IssuePage `json:"issues"`
+	// How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count.
+	IssueGroups *IssueGroups `json:"issueGroups"`
 	// One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository.
 	Issue *Issue `json:"issue,omitempty"`
 	// A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write at the organization, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address.
@@ -5724,6 +5746,276 @@ func (e IssueEstimate) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// Whether a filter's issues meet all of its conditions or any of them.
+type IssueFilterMatch string
+
+const (
+	IssueFilterMatchAll IssueFilterMatch = "ALL"
+	IssueFilterMatchAny IssueFilterMatch = "ANY"
+)
+
+var AllIssueFilterMatch = []IssueFilterMatch{
+	IssueFilterMatchAll,
+	IssueFilterMatchAny,
+}
+
+func (e IssueFilterMatch) IsValid() bool {
+	switch e {
+	case IssueFilterMatchAll, IssueFilterMatchAny:
+		return true
+	}
+	return false
+}
+
+func (e IssueFilterMatch) String() string {
+	return string(e)
+}
+
+func (e *IssueFilterMatch) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueFilterMatch(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueFilterMatch", str)
+	}
+	return nil
+}
+
+func (e IssueFilterMatch) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueFilterMatch) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueFilterMatch) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a filter's condition tests its property.
+type IssueFilterOperator string
+
+const (
+	IssueFilterOperatorIs       IssueFilterOperator = "IS"
+	IssueFilterOperatorIsNot    IssueFilterOperator = "IS_NOT"
+	IssueFilterOperatorAnyOf    IssueFilterOperator = "ANY_OF"
+	IssueFilterOperatorNoneOf   IssueFilterOperator = "NONE_OF"
+	IssueFilterOperatorIsSet    IssueFilterOperator = "IS_SET"
+	IssueFilterOperatorIsNotSet IssueFilterOperator = "IS_NOT_SET"
+	IssueFilterOperatorBefore   IssueFilterOperator = "BEFORE"
+	IssueFilterOperatorAfter    IssueFilterOperator = "AFTER"
+	IssueFilterOperatorContains IssueFilterOperator = "CONTAINS"
+)
+
+var AllIssueFilterOperator = []IssueFilterOperator{
+	IssueFilterOperatorIs,
+	IssueFilterOperatorIsNot,
+	IssueFilterOperatorAnyOf,
+	IssueFilterOperatorNoneOf,
+	IssueFilterOperatorIsSet,
+	IssueFilterOperatorIsNotSet,
+	IssueFilterOperatorBefore,
+	IssueFilterOperatorAfter,
+	IssueFilterOperatorContains,
+}
+
+func (e IssueFilterOperator) IsValid() bool {
+	switch e {
+	case IssueFilterOperatorIs, IssueFilterOperatorIsNot, IssueFilterOperatorAnyOf, IssueFilterOperatorNoneOf, IssueFilterOperatorIsSet, IssueFilterOperatorIsNotSet, IssueFilterOperatorBefore, IssueFilterOperatorAfter, IssueFilterOperatorContains:
+		return true
+	}
+	return false
+}
+
+func (e IssueFilterOperator) String() string {
+	return string(e)
+}
+
+func (e *IssueFilterOperator) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueFilterOperator(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueFilterOperator", str)
+	}
+	return nil
+}
+
+func (e IssueFilterOperator) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueFilterOperator) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueFilterOperator) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a filter's condition tests.
+type IssueFilterProperty string
+
+const (
+	IssueFilterPropertyStatus     IssueFilterProperty = "STATUS"
+	IssueFilterPropertyPriority   IssueFilterProperty = "PRIORITY"
+	IssueFilterPropertyEstimate   IssueFilterProperty = "ESTIMATE"
+	IssueFilterPropertyAssignee   IssueFilterProperty = "ASSIGNEE"
+	IssueFilterPropertyCreator    IssueFilterProperty = "CREATOR"
+	IssueFilterPropertyLabels     IssueFilterProperty = "LABELS"
+	IssueFilterPropertyRepository IssueFilterProperty = "REPOSITORY"
+	IssueFilterPropertyBranches   IssueFilterProperty = "BRANCHES"
+	IssueFilterPropertyRelations  IssueFilterProperty = "RELATIONS"
+	IssueFilterPropertyCreated    IssueFilterProperty = "CREATED"
+	IssueFilterPropertyUpdated    IssueFilterProperty = "UPDATED"
+	IssueFilterPropertyClosed     IssueFilterProperty = "CLOSED"
+	IssueFilterPropertyText       IssueFilterProperty = "TEXT"
+)
+
+var AllIssueFilterProperty = []IssueFilterProperty{
+	IssueFilterPropertyStatus,
+	IssueFilterPropertyPriority,
+	IssueFilterPropertyEstimate,
+	IssueFilterPropertyAssignee,
+	IssueFilterPropertyCreator,
+	IssueFilterPropertyLabels,
+	IssueFilterPropertyRepository,
+	IssueFilterPropertyBranches,
+	IssueFilterPropertyRelations,
+	IssueFilterPropertyCreated,
+	IssueFilterPropertyUpdated,
+	IssueFilterPropertyClosed,
+	IssueFilterPropertyText,
+}
+
+func (e IssueFilterProperty) IsValid() bool {
+	switch e {
+	case IssueFilterPropertyStatus, IssueFilterPropertyPriority, IssueFilterPropertyEstimate, IssueFilterPropertyAssignee, IssueFilterPropertyCreator, IssueFilterPropertyLabels, IssueFilterPropertyRepository, IssueFilterPropertyBranches, IssueFilterPropertyRelations, IssueFilterPropertyCreated, IssueFilterPropertyUpdated, IssueFilterPropertyClosed, IssueFilterPropertyText:
+		return true
+	}
+	return false
+}
+
+func (e IssueFilterProperty) String() string {
+	return string(e)
+}
+
+func (e *IssueFilterProperty) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueFilterProperty(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueFilterProperty", str)
+	}
+	return nil
+}
+
+func (e IssueFilterProperty) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueFilterProperty) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueFilterProperty) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a list groups by: at most two, the first level, then the second.
+type IssueGroupProperty string
+
+const (
+	IssueGroupPropertyStatus     IssueGroupProperty = "STATUS"
+	IssueGroupPropertyPriority   IssueGroupProperty = "PRIORITY"
+	IssueGroupPropertyEstimate   IssueGroupProperty = "ESTIMATE"
+	IssueGroupPropertyAssignee   IssueGroupProperty = "ASSIGNEE"
+	IssueGroupPropertyLabels     IssueGroupProperty = "LABELS"
+	IssueGroupPropertyRepository IssueGroupProperty = "REPOSITORY"
+	IssueGroupPropertyCreator    IssueGroupProperty = "CREATOR"
+)
+
+var AllIssueGroupProperty = []IssueGroupProperty{
+	IssueGroupPropertyStatus,
+	IssueGroupPropertyPriority,
+	IssueGroupPropertyEstimate,
+	IssueGroupPropertyAssignee,
+	IssueGroupPropertyLabels,
+	IssueGroupPropertyRepository,
+	IssueGroupPropertyCreator,
+}
+
+func (e IssueGroupProperty) IsValid() bool {
+	switch e {
+	case IssueGroupPropertyStatus, IssueGroupPropertyPriority, IssueGroupPropertyEstimate, IssueGroupPropertyAssignee, IssueGroupPropertyLabels, IssueGroupPropertyRepository, IssueGroupPropertyCreator:
+		return true
+	}
+	return false
+}
+
+func (e IssueGroupProperty) String() string {
+	return string(e)
+}
+
+func (e *IssueGroupProperty) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueGroupProperty(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueGroupProperty", str)
+	}
+	return nil
+}
+
+func (e IssueGroupProperty) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueGroupProperty) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueGroupProperty) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // How urgent an issue is.
 type IssuePriority string
 
@@ -5843,6 +6135,80 @@ func (e *IssueRelationKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e IssueRelationKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a list sorts by within its groups. Issues without the property come last either way.
+type IssueSortProperty string
+
+const (
+	IssueSortPropertyIdentifier IssueSortProperty = "IDENTIFIER"
+	IssueSortPropertyTitle      IssueSortProperty = "TITLE"
+	IssueSortPropertyStatus     IssueSortProperty = "STATUS"
+	IssueSortPropertyPriority   IssueSortProperty = "PRIORITY"
+	IssueSortPropertyEstimate   IssueSortProperty = "ESTIMATE"
+	IssueSortPropertyAssignee   IssueSortProperty = "ASSIGNEE"
+	IssueSortPropertyCreator    IssueSortProperty = "CREATOR"
+	IssueSortPropertyRepository IssueSortProperty = "REPOSITORY"
+	IssueSortPropertyCreated    IssueSortProperty = "CREATED"
+	IssueSortPropertyUpdated    IssueSortProperty = "UPDATED"
+	IssueSortPropertyClosed     IssueSortProperty = "CLOSED"
+)
+
+var AllIssueSortProperty = []IssueSortProperty{
+	IssueSortPropertyIdentifier,
+	IssueSortPropertyTitle,
+	IssueSortPropertyStatus,
+	IssueSortPropertyPriority,
+	IssueSortPropertyEstimate,
+	IssueSortPropertyAssignee,
+	IssueSortPropertyCreator,
+	IssueSortPropertyRepository,
+	IssueSortPropertyCreated,
+	IssueSortPropertyUpdated,
+	IssueSortPropertyClosed,
+}
+
+func (e IssueSortProperty) IsValid() bool {
+	switch e {
+	case IssueSortPropertyIdentifier, IssueSortPropertyTitle, IssueSortPropertyStatus, IssueSortPropertyPriority, IssueSortPropertyEstimate, IssueSortPropertyAssignee, IssueSortPropertyCreator, IssueSortPropertyRepository, IssueSortPropertyCreated, IssueSortPropertyUpdated, IssueSortPropertyClosed:
+		return true
+	}
+	return false
+}
+
+func (e IssueSortProperty) String() string {
+	return string(e)
+}
+
+func (e *IssueSortProperty) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueSortProperty(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueSortProperty", str)
+	}
+	return nil
+}
+
+func (e IssueSortProperty) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueSortProperty) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueSortProperty) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

@@ -19,16 +19,27 @@ func (s *Service) WithNotifier(n live.Notifier) *Service {
 	return s
 }
 
-// FollowList sends the page of the organization's issues that f names, as List answers it, at once, then again each
-// time it changes (an issue created, changed, closed, assigned or deleted, a label renamed, the task or branch an issue
-// shows moving on), until ctx ends or a read fails, and then closes the channel. The issue lists and the sidebar
-// follow it.
-func (s *Service) FollowList(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter) (<-chan Page, error) {
+// FollowList sends the page of the organization's issues that req asks for, as List answers it, at once, then again
+// each time it changes (an issue created, changed, closed, assigned or deleted, a label renamed, the task or branch an
+// issue shows moving on), until ctx ends or a read fails, and then closes the channel. The issue
+// lists and the sidebar follow it.
+func (s *Service) FollowList(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (<-chan Page, error) {
 	pages, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (Page, error) {
-		page, err := s.List(ctx, v, orgID, f)
+		page, err := s.List(ctx, v, orgID, req)
 		return page, gone(err)
 	}, orgID)
 	return pages, wrap("following the issues", err)
+}
+
+// FollowGroups sends how many of the organization's issues req's list holds in each of its groups, as Groups counts
+// them, at once, then again each time that changes, as FollowList does, until ctx ends or a read fails, and then
+// closes the channel. A list's group headers follow it.
+func (s *Service) FollowGroups(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (<-chan Groups, error) {
+	groups, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (Groups, error) {
+		groups, err := s.Groups(ctx, v, orgID, req)
+		return groups, gone(err)
+	}, orgID)
+	return groups, wrap("following the issues' groups", err)
 }
 
 // FollowIssue sends one of the organization's issues, as Get answers it, at once, then again each time it changes,

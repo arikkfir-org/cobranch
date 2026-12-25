@@ -124,7 +124,13 @@ func parameterArguments(spec *openapi3.T, operation *openapi3.Operation, paramet
 		if p.Value.Deprecated {
 			continue
 		}
-		schema, err := inline(spec, p.Value.Schema)
+		ref := p.Value.Schema
+		// A parameter of JSON, such as an issue list's filter, has its schema in its content: the tool takes it as an
+		// object and sends it encoded.
+		if media := p.Value.Content.Get("application/json"); ref == nil && media != nil {
+			ref = media.Schema
+		}
+		schema, err := inline(spec, ref)
 		if err != nil {
 			return nil, 0, fmt.Errorf("reading parameter %s: %w", p.Value.Name, err)
 		}

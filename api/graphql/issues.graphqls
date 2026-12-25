@@ -5,8 +5,10 @@
 extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
-  "A page of the organization's issues that filter matches, newest first, open ones unless filter names statuses: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
-  issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage! @visitor
+  "A page of the organization's issues that filter shows, grouped and sorted as groupBy and sort say: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the issues before the page, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a filter it lists every issue. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100."
+  issues(filter: IssueFilter, groupBy: [IssueGroupProperty!], sort: [IssueSortKey!], group: [String!], repositoryID: ID, first: Int! = 50, after: String): IssuePage! @visitor
+  "How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count."
+  issueGroups(filter: IssueFilter, groupBy: [IssueGroupProperty!], repositoryID: ID): IssueGroups! @visitor
   "One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
   issue(number: Int!): Issue @visitor
   "A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write at the organization, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address."
@@ -15,34 +17,114 @@ extend type Organization {
   labels: [Label!]!
 }
 
-"Which of an organization's issues a list shows."
+"Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest."
 input IssueFilter {
-  "The statuses it shows; left out or empty, the open ones (BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, MERGED)."
-  statuses: [IssueStatus!]
-  "Those assigned to one principal, by ID, or to nobody, for none."
-  assigneeID: ID
-  "Those about one repository, by ID, or about none, for none."
-  repositoryID: ID
-  "Those that carry every one of these labels, by ID, at most 20."
-  labelIDs: [ID!]
-  "Those whose title or description holds this text, in any case, or whose identifier it is, such as ACME-42."
-  text: String
+  match: IssueFilterMatch = ALL
+  "At most 20."
+  conditions: [IssueCondition!]
+}
+
+"Whether a filter's issues meet all of its conditions or any of them."
+enum IssueFilterMatch {
+  ALL
+  ANY
+}
+
+"One test of a filter. STATUS, PRIORITY and ESTIMATE take IS, IS_NOT, ANY_OF and NONE_OF, and PRIORITY and ESTIMATE also IS_SET and IS_NOT_SET, with their enums' names, NONE for not set. ASSIGNEE, CREATOR, LABELS, REPOSITORY, BRANCHES and RELATIONS take those six, with IDs, or NONE; ASSIGNEE and CREATOR also take ME, the viewer. RELATIONS are the other issues, whichever way each relation points. CREATED and UPDATED take BEFORE and AFTER; CLOSED also takes IS_SET and IS_NOT_SET. The times are in RFC 3339. TEXT takes CONTAINS, with the text to look for in the subject line or the description, or an identifier such as ACME-42. IS, IS_NOT, BEFORE, AFTER and CONTAINS take one value, ANY_OF and NONE_OF one or more, IS_SET and IS_NOT_SET none. A filter holds at most 100 values in all."
+input IssueCondition {
+  property: IssueFilterProperty!
+  operator: IssueFilterOperator!
+  values: [String!]
+}
+
+"What a filter's condition tests."
+enum IssueFilterProperty {
+  STATUS
+  PRIORITY
+  ESTIMATE
+  ASSIGNEE
+  CREATOR
+  LABELS
+  REPOSITORY
+  BRANCHES
+  RELATIONS
+  CREATED
+  UPDATED
+  CLOSED
+  TEXT
+}
+
+"How a filter's condition tests its property."
+enum IssueFilterOperator {
+  IS
+  IS_NOT
+  ANY_OF
+  NONE_OF
+  IS_SET
+  IS_NOT_SET
+  BEFORE
+  AFTER
+  CONTAINS
+}
+
+"What a list groups by: at most two, the first level, then the second."
+enum IssueGroupProperty {
+  STATUS
+  PRIORITY
+  ESTIMATE
+  ASSIGNEE
+  LABELS
+  REPOSITORY
+  CREATOR
+}
+
+"What a list sorts by within its groups. Issues without the property come last either way."
+enum IssueSortProperty {
+  IDENTIFIER
+  TITLE
+  STATUS
+  PRIORITY
+  ESTIMATE
+  ASSIGNEE
+  CREATOR
+  REPOSITORY
+  CREATED
+  UPDATED
+  CLOSED
+}
+
+"One level of a sort, from the smallest, or from the largest when descending. Priority runs from low to urgent, so descending lists the urgent issues first. A list sorts by at most three; newest first breaks every tie."
+input IssueSortKey {
+  property: IssueSortProperty!
+  descending: Boolean = false
 }
 
 "A page of an organization's issues."
 type IssuePage {
-  "The page's issues, newest first, without their rendered descriptions."
+  "The page's issues, in the list's order, without their rendered descriptions."
   issues: [Issue!]!
   "Where the next page starts, for after; null after the last."
   nextCursor: String
-  "How many of the organization's issues the filter matches in any status, open and closed, whichever statuses it shows."
-  counts: IssueCounts!
 }
 
-"How many issues are open and how many closed."
-type IssueCounts {
-  openCount: Int!
-  closedCount: Int!
+"How many issues a list holds, in all and in each of its groups."
+type IssueGroups {
+  "What the list groups by, as the request says."
+  groupBy: [IssueGroupProperty!]!
+  "Every issue the list holds, each once."
+  count: Int!
+  groups: [IssueGroup!]!
+}
+
+"One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is."
+type IssueGroup {
+  "A status's, a priority's or an estimate's name in lower case, as a listed issue's group says, a principal's, a label's or a repository's ID, or none for the issues where the property isn't set."
+  value: String!
+  count: Int!
+  principal: IssuePrincipal
+  label: IssueLabel
+  repository: IssueRepository
+  groups: [IssueGroup!]!
 }
 
 "The live branch linked to an issue last: its repository, by ID and slug, and its name."
@@ -193,6 +275,8 @@ type Issue {
   updatedAt: Time!
   "When it was last closed; null while it is open."
   closedAt: Time
+  "In a grouped list, the value of each group the list lists it under, one for each level of the grouping, as issueGroups names the groups; null elsewhere."
+  group: [String!]
   "Counts its changes from 1: a change names it in expectedVersion to refuse one made meanwhile."
   version: Int!
   "What happened to it, oldest first; takes issues.read. A move between repositories names only those the viewer reads, as a link names only their branches."

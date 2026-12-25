@@ -9,7 +9,7 @@ A branch in Cobranch is its own request to merge into `main`: there is no pull r
 
 ## Before you start
 
-This skill is written for Cobranch built from a `main` that has commit 5eceb94; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
+This skill is written for Cobranch built from a `main` that has commit 08be671; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
 
 ## 1. Name it and push it
 

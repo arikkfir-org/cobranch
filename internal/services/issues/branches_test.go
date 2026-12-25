@@ -345,7 +345,7 @@ func TestIssueBranch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			page, err := f.service.List(ctx, tc.viewer(f), f.acme.ID, issues.Filter{})
+			page, err := f.service.List(ctx, tc.viewer(f), f.acme.ID, issues.ListRequest{})
 			if err != nil || len(page.Issues) != 1 {
 				t.Fatalf("List() = %+v, %v", page, err)
 			}

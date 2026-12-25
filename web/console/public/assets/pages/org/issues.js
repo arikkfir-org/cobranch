@@ -9,7 +9,7 @@ import { h } from "../../lib/dom.js";
 import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
-import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks } from "../../lib/issues.js";
+import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issuesPath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks, openFilter } from "../../lib/issues.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame } from "../../lib/markdown.js";
@@ -31,10 +31,11 @@ const descriptionHelp = "Markdown, or MDX when it uses Cobranch's components: As
 
 // nav puts Issues in the sidebar, counting the open ones, with the newest five open issues under it, after those the
 // viewer opened last, and follows them.
-const sidebarPath = (org) => "/orgs/" + org.slug + "/issues?limit=5";
+const sidebarPath = (org) => issuesPath(org, { filter: openFilter, limit: "5" });
+const sidebarCountPath = (org) => issuesPath(org, { filter: openFilter, groups: true });
 export const nav = { label: "Issues", order: 10, icon: "circle-dot",
-  items: ({ org }) => readTagged(sidebarPath(org)).then(({ data: d, tag }) => ({ count: d.counts.openCount, items: d.issues.map((i) => issueItem(org, i)),
-    follow: [[sidebarPath(org), tag]] })) };
+  items: ({ org }) => Promise.all([readTagged(sidebarPath(org)), readTagged(sidebarCountPath(org))]).then(([list, counted]) => ({ count: counted.data.count,
+    items: list.data.issues.map((i) => issueItem(org, i)), follow: [[sidebarPath(org), list.tag], [sidebarCountPath(org), counted.tag]] })) };
 // allowed opens the list and the labels to a viewer with issues.read at the organization, and an issue's page to anyone
 // else too: a visitor reads the issues of the repositories it makes public, one by one, and the API answers no other.
 export const allowed = (can, sub) => can("issues.read") || (!!sub && sub !== "new" && sub !== "labels");

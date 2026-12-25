@@ -19,8 +19,10 @@ import (
 // Issues is what the API needs of the issues' service, its organizations' labels included.
 type Issues interface {
 	Labels
-	List(ctx context.Context, v issues.Viewer, orgID uuid.UUID, f issues.Filter) (issues.Page, error)
-	FollowList(ctx context.Context, v issues.Viewer, orgID uuid.UUID, f issues.Filter) (<-chan issues.Page, error)
+	List(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (issues.Page, error)
+	FollowList(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (<-chan issues.Page, error)
+	Groups(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (issues.Groups, error)
+	FollowGroups(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (<-chan issues.Groups, error)
 	Create(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.Input) (issues.Issue, error)
 	Preview(ctx context.Context, v issues.Viewer, orgID uuid.UUID, orgSlug, description string) (issues.Preview, error)
 	Get(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (issues.Issue, error)
@@ -71,6 +73,9 @@ func issueOf(i issues.Issue) Issue {
 	if i.ClosedAt != nil {
 		at := i.ClosedAt.UTC()
 		out.ClosedAt = &at
+	}
+	if len(i.Group) > 0 {
+		out.Group = &i.Group
 	}
 	return out
 }
@@ -128,115 +133,6 @@ func failIssue(err error) error {
 		return refuse(http.StatusConflict, rerr.Code, rerr.Message)
 	}
 	return fail(err, "organization")
-}
-
-// ListIssues lists a page of the organization's issues, and links the next, or 304 while the caller holds that page,
-// after waiting for it to change as wait asks.
-func (a api) ListIssues(ctx context.Context, req ListIssuesRequestObject) (ListIssuesResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
-	if err != nil {
-		return nil, err
-	}
-	f, err := issueFilter(req.Params)
-	if err != nil {
-		return nil, err
-	}
-	return readList(ctx, waits, func(ctx context.Context) (issues.Page, error) {
-		page, err := a.issues.List(ctx, v, org.ID, f)
-		return page, failIssue(err)
-	}, func(ctx context.Context) (<-chan issues.Page, error) {
-		pages, err := a.issues.FollowList(ctx, v, org.ID, f)
-		return pages, failIssue(err)
-	}, func(page issues.Page) (ListIssuesResponseObject, bool, error) {
-		out := ListIssues200JSONResponse{}
-		out.Body.Issues = mapAll(page.Issues, issueOf)
-		out.Body.Counts = IssueCounts{OpenCount: page.OpenCount, ClosedCount: page.ClosedCount}
-		if page.Next != "" {
-			link := `<?` + nextIssues(req.Params, page.Next).Encode() + `>; rel="next"`
-			out.Headers.Link = &link
-		}
-		etag, err := bodyTag("issues", out.Body, out.Headers.Link)
-		if err != nil {
-			return nil, false, err
-		}
-		if matches(req.Params.IfNoneMatch, etag) {
-			return ListIssues304Response{Headers: ListIssues304ResponseHeaders{ETag: etag}}, true, nil
-		}
-		out.Headers.ETag = etag
-		return out, false, nil
-	})
-}
-
-// issueFilter is the filter a list's parameters name, or 400.
-func issueFilter(p ListIssuesParams) (issues.Filter, error) {
-	var f issues.Filter
-	if p.Status != nil {
-		for _, s := range *p.Status {
-			f.Statuses = append(f.Statuses, issues.Status(s))
-		}
-	}
-	var err error
-	if f.AssigneeID, err = idOrNone("assignee", p.Assignee); err != nil {
-		return f, err
-	}
-	if f.RepositoryID, err = idOrNone("repository", p.Repository); err != nil {
-		return f, err
-	}
-	if p.Label != nil {
-		f.LabelIDs = *p.Label
-	}
-	if p.Text != nil {
-		f.Text = *p.Text
-	}
-	if p.Cursor != nil {
-		f.Cursor = *p.Cursor
-	}
-	if p.Limit != nil {
-		f.Limit = *p.Limit
-		if f.Limit == 0 {
-			return f, refuse(http.StatusBadRequest, "limit.invalid", "A page holds 1 to 100 issues.")
-		}
-	}
-	return f, nil
-}
-
-// idOrNone is the ID a parameter names, uuid.Nil for none, or nil without one.
-func idOrNone(name string, value *string) (*uuid.UUID, error) {
-	if value == nil {
-		return nil, nil
-	}
-	if *value == "none" {
-		return &uuid.Nil, nil
-	}
-	id, err := uuid.Parse(*value)
-	if err != nil {
-		return nil, refuse(http.StatusBadRequest, name+".invalid", "Name the "+name+" by ID, or none.")
-	}
-	return &id, nil
-}
-
-// nextIssues is the query of the page after the one p asked for, which starts at cursor.
-func nextIssues(p ListIssuesParams, cursor string) url.Values {
-	next := url.Values{"cursor": {cursor}}
-	if p.Status != nil {
-		for _, s := range *p.Status {
-			next.Add("status", string(s))
-		}
-	}
-	if p.Label != nil {
-		for _, id := range *p.Label {
-			next.Add("label", id.String())
-		}
-	}
-	for name, value := range map[string]*string{"assignee": p.Assignee, "repository": p.Repository, "q": p.Text} {
-		if value != nil {
-			next.Set(name, *value)
-		}
-	}
-	if p.Limit != nil {
-		next.Set("limit", strconv.Itoa(*p.Limit))
-	}
-	return next
 }
 
 // CreateIssue creates an issue in the organization.

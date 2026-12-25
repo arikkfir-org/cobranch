@@ -107,11 +107,12 @@ func TestIssueLabels(t *testing.T) {
 	if len(last.Changes) != 1 || last.Changes[0] != (issues.Change{Field: "labels", From: "Bug, ui", To: "ui"}) {
 		t.Errorf("the last event's changes = %+v, want labels from Bug, ui to ui", last.Changes)
 	}
-	page, err := f.service.List(ctx, f.max, f.acme.ID, issues.Filter{LabelIDs: []uuid.UUID{ui.ID, ui.ID}})
+	page, err := f.service.List(ctx, f.max, f.acme.ID, withFilter(issues.Condition{Property: issues.PropertyLabels, Operator: issues.OperatorIs, Values: []string{ui.ID.String()}}))
 	if err != nil || len(page.Issues) != 1 || page.Issues[0].Number != issue.Number {
 		t.Errorf("List(ui) = %+v, %v; want %s alone", page.Issues, err, issue.Identifier())
 	}
-	if page, err = f.service.List(ctx, f.max, f.acme.ID, issues.Filter{LabelIDs: []uuid.UUID{ui.ID, bug.ID}}); err != nil || len(page.Issues) != 0 {
+	if page, err = f.service.List(ctx, f.max, f.acme.ID, withFilter(issues.Condition{Property: issues.PropertyLabels, Operator: issues.OperatorIs, Values: []string{ui.ID.String()}},
+		issues.Condition{Property: issues.PropertyLabels, Operator: issues.OperatorIs, Values: []string{bug.ID.String()}})); err != nil || len(page.Issues) != 0 {
 		t.Errorf("List(ui, Bug) = %+v, %v; want none", page.Issues, err)
 	}
 }

@@ -385,19 +385,22 @@ func argumentNames(t *testing.T, schema any) (required, optional []string) {
 	return required, optional
 }
 
+// toolCase is what TestToolsTakeTheirOperationsArguments expects of one tool.
+type toolCase struct {
+	tool         string
+	wantRequired []string
+	wantOptional []string
+	wantReadOnly bool
+	// wantAnswered is a property of the object the tool answers, as its output schema names it.
+	wantAnswered string
+	// wantDefaults are defaults the input schema names, and the descriptions it gives them, by argument.
+	wantDefaults map[string]Default
+}
+
 func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 	t.Parallel()
 	listed := listTools(t)
-	tests := []struct {
-		tool         string
-		wantRequired []string
-		wantOptional []string
-		wantReadOnly bool
-		// wantAnswered is a property of the object the tool answers, as its output schema names it.
-		wantAnswered string
-		// wantDefaults are defaults the input schema names, and the descriptions it gives them, by argument.
-		wantDefaults map[string]Default
-	}{
+	tests := []toolCase{
 		{tool: "whoami", wantRequired: []string{}, wantOptional: []string{"ifNoneMatch"}, wantReadOnly: true, wantAnswered: "displayName"},
 		{tool: "list_repositories", wantRequired: []string{"org"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true, wantAnswered: "repositories"},
 		{tool: "read_file", wantRequired: []string{"org", "path", "repo"}, wantOptional: []string{"ifNoneMatch", "ref"}, wantReadOnly: true, wantAnswered: "text"},
@@ -415,7 +418,10 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 		{tool: "post_event", wantRequired: []string{"name", "org", "repo"}, wantOptional: []string{"branch", "data"}, wantAnswered: "runs"},
 		{tool: "redeliver_environment", wantRequired: []string{"environment", "org", "repo"}, wantAnswered: "number"},
 		{tool: "list_issues", wantRequired: []string{"org"},
-			wantOptional: []string{"assignee", "cursor", "ifNoneMatch", "label", "limit", "q", "repository", "status", "waitSeconds"}, wantReadOnly: true, wantAnswered: "counts"},
+			wantOptional: []string{"cursor", "filter", "group", "groupBy", "ifNoneMatch", "limit", "repository", "sort", "waitSeconds"}, wantReadOnly: true,
+			wantAnswered: "issues"},
+		{tool: "list_issue_groups", wantRequired: []string{"org"},
+			wantOptional: []string{"filter", "groupBy", "ifNoneMatch", "repository", "waitSeconds"}, wantReadOnly: true, wantAnswered: "groups"},
 		{tool: "preview_issue_description", wantRequired: []string{"description", "org"}, wantReadOnly: true, wantAnswered: "descriptionFormat"},
 		{tool: "update_issue", wantRequired: []string{"ifMatch", "number", "org"}, wantOptional: []string{"assigneeID", "description", "estimate", "labelIDs", "priority", "repositoryID", "status", "statusOrigin", "title"}, wantAnswered: "version"},
 		{tool: "link_branch_issue", wantRequired: []string{"branch", "number", "org", "repo"}, wantOptional: []string{"verb"}, wantAnswered: "identifier"},
@@ -433,21 +439,26 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 			if at < 0 {
 				t.Fatalf("the server lists no tool %s", tt.tool)
 			}
-			tool := listed.Tools[at]
-			required, optional := argumentNames(t, tool.InputSchema)
-			if !slices.Equal(required, tt.wantRequired) || !slices.Equal(optional, tt.wantOptional) {
-				t.Errorf("required %v, optional %v; want %v, %v", required, optional, tt.wantRequired, tt.wantOptional)
-			}
-			encoded, _ := json.Marshal(tool.OutputSchema) // the SDK decoded it from JSON
-			if _, found := decodeSchema(t, tool.OutputSchema).Properties[tt.wantAnswered]; !found || strings.Contains(string(encoded), "$ref") {
-				t.Errorf("the output schema %s lacks %s, or references a schema outside it", encoded, tt.wantAnswered)
-			}
-			if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != tt.wantReadOnly {
-				t.Errorf("annotations = %+v, want read-only %t", tool.Annotations, tt.wantReadOnly)
-			}
-			checkDefaults(t, tool.InputSchema, tt.wantDefaults)
+			checkTool(t, listed.Tools[at], tt)
 		})
 	}
+}
+
+// checkTool fails t unless tool takes the arguments want names, answers what it names, and is read-only as it says.
+func checkTool(t *testing.T, tool *mcp.Tool, want toolCase) {
+	t.Helper()
+	required, optional := argumentNames(t, tool.InputSchema)
+	if !slices.Equal(required, want.wantRequired) || !slices.Equal(optional, want.wantOptional) {
+		t.Errorf("required %v, optional %v; want %v, %v", required, optional, want.wantRequired, want.wantOptional)
+	}
+	encoded, _ := json.Marshal(tool.OutputSchema) // the SDK decoded it from JSON
+	if _, found := decodeSchema(t, tool.OutputSchema).Properties[want.wantAnswered]; !found || strings.Contains(string(encoded), "$ref") {
+		t.Errorf("the output schema %s lacks %s, or references a schema outside it", encoded, want.wantAnswered)
+	}
+	if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != want.wantReadOnly {
+		t.Errorf("annotations = %+v, want read-only %t", tool.Annotations, want.wantReadOnly)
+	}
+	checkDefaults(t, tool.InputSchema, want.wantDefaults)
 }
 
 // checkDefaults fails t unless schema, a tool's input schema, says each argument of want defaults to its value there,
@@ -686,11 +697,17 @@ func TestIssueToolsCallTheirOperations(t *testing.T) {
 	t.Parallel()
 	issue := `{"number":42,"identifier":"ACME-42","title":"Crash on start","status":"todo","version":1}`
 	checkCalls(t, []toolCall{
-		{name: "issues filtered by several statuses and labels", tool: "list_issues",
-			arguments: map[string]any{"org": "acme", "status": []string{"todo", "in_progress"}, "label": []string{"l1", "l2"}, "assignee": "none"},
-			at:        "GET /v1/orgs/acme/issues", answer: fakeAnswer{status: 200, body: `{"issues":[],"counts":{"closedCount":0,"openCount":0}}`},
-			wantCall:   &seen{method: "GET", target: "/v1/orgs/acme/issues?assignee=none&label=l1&label=l2&status=todo&status=in_progress"},
-			wantResult: `{"counts":{"closedCount":0,"openCount":0},"issues":[]}`},
+		{name: "issues filtered and grouped", tool: "list_issues",
+			arguments: map[string]any{"org": "acme", "filter": map[string]any{"match": "any", "conditions": []any{
+				map[string]any{"property": "labels", "operator": "any_of", "values": []string{"l1", "l2"}}}}, "groupBy": "status,assignee", "sort": "-priority"},
+			at: "GET /v1/orgs/acme/issues", answer: fakeAnswer{status: 200, body: `{"issues":[]}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/issues?" + url.Values{"filter": {`{"conditions":[{"operator":"any_of","property":"labels","values":["l1","l2"]}],"match":"any"}`},
+				"groupBy": {"status,assignee"}, "sort": {"-priority"}}.Encode()},
+			wantResult: `{"issues":[]}`},
+		{name: "a repository's issues counted", tool: "list_issue_groups", arguments: map[string]any{"org": "acme", "groupBy": "status", "repository": "r1"},
+			at: "GET /v1/orgs/acme/issues/groups", answer: fakeAnswer{status: 200, body: `{"count":0,"groupBy":["status"],"groups":[]}`},
+			wantCall:   &seen{method: "GET", target: "/v1/orgs/acme/issues/groups?groupBy=status&repository=r1"},
+			wantResult: `{"count":0,"groupBy":["status"],"groups":[]}`},
 		{name: "an issue filed with labels", tool: "create_issue",
 			arguments: map[string]any{"org": "acme", "title": "Crash on start", "labelIDs": []string{"l1"}, "priority": "high"},
 			at:        "POST /v1/orgs/acme/issues", answer: fakeAnswer{status: 201, body: issue},
