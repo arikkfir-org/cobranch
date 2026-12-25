@@ -64,7 +64,8 @@ An import writes in other people's names, which no other call does. It takes a p
 | `closedAt`  | When it closed. A closed status needs it, and an open one refuses it                                              |
 | `comments`  | Each with `authorID`, `createdAt`, `body` and its `replies`, which hold the same. At most 1000 in all             |
 
-- **Times are in order.** None is before 1970 or after now. The issue doesn't change or close before it is created, and a reply isn't older than its comment.
+- **Numbers stop at a billion.** An import takes a number from 1 to 1,000,000,000, so that the issues created after it never run out of numbers.
+- **Times are in order.** None is before 1970 or after now. The issue doesn't change or close before it is created, and a reply isn't older than its comment. Comments of the same time keep the order they came in.
 - **A second try is safe.** The number is the import's key: a repeated import is refused and changes nothing.
 - **The next issue comes after.** The organization's next number is past every imported one. A number below the last can still be imported while no issue has it.
 - **It starts nothing.** An agent the issue is assigned to gets no task, and the comments ask no agent for one. Webhooks get one event for the issue, `issue.changed` with action `imported`, and none for its comments.
@@ -73,13 +74,13 @@ An import writes in other people's names, which no other call does. It takes a p
 
 ## Decisions
 
-| Decision                                                          | Why, and what was rejected                                                                                                                   | Status   |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| A permission of its own, `issues.import`, which Owner alone holds | Writing in others' names is narrower and graver than managing issues. Rejected: `issues.manage`, whose holders delete issues and edit labels | Proposed |
-| The creator and the authors are members or agents                 | A name nobody holds here is a forged one. Rejected: free text names beside the comments                                                      | Proposed |
-| One issue a call, in one transaction                              | A failure names its issue and leaves nothing half done. Rejected: a batch, which needs a status of its own                                   | Proposed |
-| An event of its own, `issue.imported`, at the time of the import  | The activity stays honest. Rejected: an `issue.created` written back in time                                                                 | Proposed |
-| A thread's ID is of the comment's time                            | A chat lists its threads by their IDs, so old comments show in their order                                                                   | Proposed |
+| Decision                                                          | Why, and what was rejected                                                                                                                                                                                                               | Status   |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| A permission of its own, `issues.import`, which Owner alone holds | Writing in others' names is narrower and graver than managing issues. Rejected: `issues.manage`, whose holders delete issues and edit labels; held by nobody by default, since a role is defined only from permissions its definer holds | Proposed |
+| The creator and the authors are members or agents                 | A name nobody holds here is a forged one. Rejected: free text names beside the comments                                                                                                                                                  | Proposed |
+| One issue a call, in one transaction                              | A failure names its issue and leaves nothing half done. Rejected: a batch, which needs a status of its own                                                                                                                               | Proposed |
+| An event of its own, `issue.imported`, at the time of the import  | The activity stays honest. Rejected: an `issue.created` written back in time                                                                                                                                                             | Proposed |
+| A thread's ID is of the comment's time                            | A chat lists its threads by their IDs, so old comments show in their order                                                                                                                                                               | Proposed |
 
 ## Security and failure modes
 

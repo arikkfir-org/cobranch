@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,6 +16,10 @@ import (
 
 // MaxImportedMessages is the most messages an imported issue's comments hold, their replies included.
 const MaxImportedMessages = 1000
+
+// MaxImportedNumber is the largest number an imported issue may have. It leaves the issues created after it over a
+// billion more: the database keeps a number as a 32-bit integer.
+const MaxImportedNumber = 1_000_000_000
 
 // ErrNumberTaken is an import under a number that another issue of the organization has.
 var ErrNumberTaken = errors.New("another issue has this number")
@@ -97,8 +100,8 @@ func validateImported(in ImportedIssue, now time.Time) (ImportedIssue, error) {
 	if in.Input, err = Validate(in.Input); err != nil {
 		return in, err
 	}
-	if in.Number < 1 || in.Number > math.MaxInt32 {
-		return in, &orgs.ValidationError{Field: "number", Code: "number.invalid", Message: "an issue's number is from 1 to 2147483647"}
+	if in.Number < 1 || in.Number > MaxImportedNumber {
+		return in, &orgs.ValidationError{Field: "number", Code: "number.invalid", Message: fmt.Sprintf("an imported issue's number is from 1 to %d", MaxImportedNumber)}
 	}
 	if in.Status.Closed() != (in.ClosedAt != nil) {
 		return in, &orgs.ValidationError{Field: "closedAt", Code: "closedAt.invalid", Message: "a closed issue has the time it closed, and an open one has none"}
@@ -188,20 +191,20 @@ func (s *Service) checkWriters(ctx context.Context, orgID uuid.UUID, in Imported
 	return nil
 }
 
-// identified is comments with an ID for each thread and message.
+// identified is comments with an ID for each thread and message, which keep the order of those of one time.
 func identified(comments []ImportedComment) ([]ImportedComment, error) {
 	out := make([]ImportedComment, 0, len(comments))
-	for _, c := range comments {
+	for i, c := range comments {
 		var err error
-		if c.ThreadID, err = idAt(c.CreatedAt); err != nil {
+		if c.ThreadID, err = idAt(c.CreatedAt, i); err != nil {
 			return nil, err
 		}
-		if c.ID, err = idAt(c.CreatedAt); err != nil {
+		if c.ID, err = idAt(c.CreatedAt, 0); err != nil {
 			return nil, err
 		}
 		replies := make([]ImportedMessage, 0, len(c.Replies))
-		for _, r := range c.Replies {
-			if r.ID, err = idAt(r.CreatedAt); err != nil {
+		for j, r := range c.Replies {
+			if r.ID, err = idAt(r.CreatedAt, j+1); err != nil {
 				return nil, err
 			}
 			replies = append(replies, r)
@@ -212,14 +215,14 @@ func identified(comments []ImportedComment) ([]ImportedComment, error) {
 	return out, nil
 }
 
-// idAt is a new UUIDv7 of the time at, not of now: a chat lists its threads by their IDs.
-func idAt(at time.Time) (uuid.UUID, error) {
+// idAt is a new UUIDv7 of the time at, not of now, since a chat lists its threads by their IDs. Of two of one
+// millisecond, the one of the greater position, below 4096, comes later.
+func idAt(at time.Time, position int) (uuid.UUID, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("making an ID: %w", err)
 	}
-	var millis [8]byte
-	binary.BigEndian.PutUint64(millis[:], uint64(at.UnixMilli())) //nolint:gosec // validated to be after 1970
-	copy(id[:6], millis[2:])
+	// A UUIDv7 starts with 48 bits of milliseconds, 4 of the version and 12 that may order those of one millisecond.
+	binary.BigEndian.PutUint64(id[:8], uint64(at.UnixMilli())<<16|7<<12|uint64(position)) //nolint:gosec // the time is after 1970
 	return id, nil
 }

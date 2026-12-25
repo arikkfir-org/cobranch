@@ -81,6 +81,7 @@ func TestIssueStoreImportNumbers(t *testing.T) {
 		{number: 7, wantNext: 44},
 		{number: 42, wantNext: 45, want: issues.ErrNumberTaken},
 		{number: 1, wantNext: 46, want: issues.ErrNumberTaken},
+		{number: issues.MaxImportedNumber, wantNext: issues.MaxImportedNumber + 1},
 	} {
 		issue, comments := f.imported(tt.number)
 		if _, err := f.is.Import(ctx, f.olivia, issue, comments); !errors.Is(err, tt.want) {

@@ -1427,7 +1427,7 @@ type IssueGroups struct {
 
 // An issue brought in from elsewhere. Its times are from 1970 until now, and none is before the time the issue was created, but for a comment's.
 type IssueImport struct {
-	// Its number, which no other issue of the organization has.
+	// Its number, from 1 to 1000000000, which no other issue of the organization has.
 	Number int         `json:"number"`
 	Issue  *IssueInput `json:"issue"`
 	// Who created it, one of the organization's members or agents.

@@ -58,6 +58,33 @@ func TestImport(t *testing.T) {
 	}
 }
 
+// Comments and replies of one time keep the order they came in.
+func TestImportOrder(t *testing.T) {
+	f := newFixture(t)
+	in := imported(f)
+	in.Comments[0].Replies[0].CreatedAt = in.Comments[0].CreatedAt
+	in.Comments[0].Replies = slices.Repeat(in.Comments[0].Replies, 300)
+	in.Comments = slices.Repeat(in.Comments, 3)
+	got, err := f.service.Import(context.Background(), f.olivia, f.acme.ID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var threads []string
+	for _, c := range f.store.Comments[got.ID] {
+		threads = append(threads, c.ThreadID.String())
+		messages := []string{c.ID.String()}
+		for _, r := range c.Replies {
+			messages = append(messages, r.ID.String())
+		}
+		if !slices.IsSorted(messages) {
+			t.Error("the IDs of a comment and its replies don't keep their order")
+		}
+	}
+	if !slices.IsSorted(threads) {
+		t.Errorf("the threads' IDs = %v; want them in order", threads)
+	}
+}
+
 func TestImportDates(t *testing.T) {
 	created := now.AddDate(0, -1, 0)
 	closed, updated := created.AddDate(0, 0, 1), created.AddDate(0, 0, 2)
@@ -102,7 +129,7 @@ func TestImportRefusals(t *testing.T) {
 		{"no title", owner, func(_ *fixture, in *issues.ImportedIssue) { in.Title = "" }, invalid("title.invalid")},
 		{"a duplicate", owner, func(_ *fixture, in *issues.ImportedIssue) { in.Status = issues.StatusDuplicate }, invalid("status.duplicate")},
 		{"no number", owner, func(_ *fixture, in *issues.ImportedIssue) { in.Number = 0 }, invalid("number.invalid")},
-		{"a number too large", owner, func(_ *fixture, in *issues.ImportedIssue) { in.Number = 1 << 31 }, invalid("number.invalid")},
+		{"a number too large", owner, func(_ *fixture, in *issues.ImportedIssue) { in.Number = issues.MaxImportedNumber + 1 }, invalid("number.invalid")},
 		{"a creator from outside", owner, func(f *fixture, in *issues.ImportedIssue) { in.CreatorID = f.nia.ID }, invalid("writer.invalid")},
 		{"a comment from outside", owner, func(f *fixture, in *issues.ImportedIssue) { in.Comments[0].AuthorID = f.nia.ID }, invalid("writer.invalid")},
 		{"a reply from outside", owner, func(f *fixture, in *issues.ImportedIssue) { in.Comments[0].Replies[0].AuthorID = f.nia.ID }, invalid("writer.invalid")},
