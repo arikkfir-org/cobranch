@@ -462,18 +462,19 @@ flowchart LR
 
 ### Filters, grouping and sorting
 
-| Part     | What it can do                                                                                                                                       |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Filter   | Conditions on any property, joined by "all of" or "any of", one level deep                                                                           |
-| Property | Status, priority, estimate, assignee, creator, labels, repository, relations, branches, created, updated, closed, and text in the subject or description |
-| Operator | Is, is not, any of, none of, is set, is not set, before, after, contains                                                                             |
-| "Me"     | An assignee or creator filter can say "me". A shared view then shows each viewer their own issues                                                    |
-| Group    | By status, priority, estimate, assignee, label, repository or creator. Two levels                                                                    |
-| Sort     | Up to three properties, each ascending or descending. Status sorts in workflow order, priority and estimate by size                                  |
+| Part     | What it can do                                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Filter   | Conditions on any property, joined by "all of" or "any of", one level deep                                                                                           |
+| Property | Identifier, status, priority, estimate, assignee, creator, labels, repository, relations, branches, created, updated, closed, and text in the subject or description |
+| Operator | Is, is not, any of, none of, is set, is not set, before, after, contains                                                                                             |
+| "Me"     | An assignee or creator filter can say "me". A shared view then shows each viewer their own issues                                                                    |
+| Group    | By status, priority, estimate, assignee, label, repository or creator. Two levels                                                                                    |
+| Sort     | Up to three properties, each ascending or descending. Status sorts in workflow order, priority and estimate by size                                                  |
 
 An issue with several labels shows in each of its label groups.
 
 - **Slice 6 built all of this in the API.** A condition on relations names the other issues, whichever way each relation points.
+- **A condition on identifiers names issues.** It takes an identifier such as `ACME-42`, whatever its key, or the number alone. So a page reads every issue it links to in one list, and follows that list. The sidebar reads the issues a viewer opened this way ([ENG-671](https://linear.app/arikkfir/issue/ENG-671)).
 - **A filter has limits.** It holds at most 20 conditions and 100 values in all. A grouping has two levels at most, and a sort three keys.
 - **Priority runs from Low to Urgent.** A descending sort lists the urgent issues first. Priority groups always start at Urgent.
 - **Newest first breaks every tie.** Issues without the sorted property come last, from either end.
