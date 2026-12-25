@@ -24,7 +24,7 @@ export const issueEstimates = {
 export const propertyWords = {
   identifier: "Identifier", title: "Subject line", status: "Status", priority: "Priority", estimate: "Estimate", assignee: "Assignee",
   creator: "Creator", labels: "Labels", repository: "Repository", branches: "Branches", relations: "Relations", blocked: "Blocked",
-  created: "Created", updated: "Updated", closed: "Closed",
+  created: "Created", updated: "Updated", closed: "Closed", text: "Text",
 };
 // shownProperties are what a table may show of each issue besides its subject line, in the Properties menu's order.
 // The identifier and the Blocked mark show in the Issue column, before and after the subject line; the rest are
@@ -54,7 +54,7 @@ const operatorsByProperty = {
   repository: ["is", "is_not", "is_set", "is_not_set"], branches: ["is_set", "is_not_set"], relations: ["is_set", "is_not_set"],
   created: ["before", "after"], updated: ["before", "after"], closed: ["before", "after", "is_set", "is_not_set"],
 };
-export const operatorsOf = (property) => operatorsByProperty[property] || [];
+export const operatorsOf = (property) => (Object.hasOwn(operatorsByProperty, property) ? operatorsByProperty[property] : []);
 // takenOperators are the operators the API takes for a property, as it names them: a menu's "is" and "is not" stand
 // for any_of and none_of too, and text, which the search writes, takes contains alone.
 const takenOperators = (property) => (property === "text" ? ["contains"]

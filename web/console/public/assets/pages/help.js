@@ -173,13 +173,23 @@ function menus() {
   const several = checkButton({ choices: ["Owner", "Member", "Release manager"].map((name, i) => ({ id: name, name, checked: i === 1 })), empty: "No role",
     save: () => new Promise((resolve) => setTimeout(resolve, 1500)), "aria-label": "Roles: change them" });
   return section("Menus", "Menus hold secondary actions behind a button or a right click. Items are 32px, icon then label then an optional shortcut. Destructive items come last, after a divider, in danger colour. A value of several choices (roles, labels) is a check button: its menu stays open through the picks and saves them once it closes, Escape closes it without saving. Every menu that saves by itself, single-choice ones too, shows its button saving, the new value beside a spinning loader-circle, until the save ends; a menu inside a form that saves as a whole doesn't.",
-    [["Menu", ".menu"], ["Menu item", ".menu-item .menu-shortcut"], ["Tone=Danger", ".menu-item-danger"], ["Divider", ".menu-divider"]],
+    [["Menu", ".menu"], ["Menu item", ".menu-item .menu-shortcut"], ["Tone=Danger", ".menu-item-danger"], ["Divider", ".menu-divider"],
+      ["Menu heading", ".menu-heading"], ["Menu note", ".menu-note"], ["Menu panel", ".menu-panel"]],
     h("div", { class: "specimens-row" },
       h("div", { class: "menu specimens-menu", role: "menu" }, item("pencil", "Rename branch"), item("link", "Copy link", {}, h("span", { class: "menu-shortcut" }, "⌘L")), item("copy", "Copy SHA"),
         h("hr", { class: "menu-divider" }), item("archive", "Archive branch"), Object.assign(item("trash-2", "Delete repository"), { className: "menu-item menu-item-danger" })),
       h("div", { class: "menu specimens-menu", role: "menu" }, item("user", "Owner", { role: "menuitemradio", "aria-checked": "true" }), item("user", "Member", { role: "menuitemradio", "aria-checked": "false" }),
-        item("user", "Guest", { role: "menuitemradio", "aria-checked": "false", disabled: true })), several));
+        item("user", "Guest", { role: "menuitemradio", "aria-checked": "false", disabled: true })),
+      h("div", { class: "menu specimens-menu", role: "menu" }, h("div", { class: "menu-heading" }, "Shared with Kfirs"), item("pin", "Bugs this week"), item("layers", "Ready to review"),
+        h("p", { class: "menu-note" }, "A note says what the items above can't.")),
+      h("div", { class: "menu menu-panel specimens-menu" }, h("button", { class: "btn btn-sm", type: "button" }, "Status", icon("chevron-down")),
+        h("p", { class: "menu-note" }, "A panel holds fields instead of items.")), several));
 }
+
+// groupRow is a Table/Group row specimen: a group of a tree table at level 1 or 2, open or closed.
+const groupRow = (level, open, label, count) => h("tr", { class: "table-group-row" + (level === 2 ? " table-group-row-level-2" : "") }, h("td", { colspan: "3" },
+  h("button", { class: "table-group-toggle", type: "button", "aria-expanded": String(open) }, icon(open ? "chevron-down" : "chevron-right"),
+    h("span", { class: "table-group-label" }, label), h("span", { class: "table-group-count" }, String(count)))));
 
 function tables() {
   const rows = [["feature/push-worker", branchStatuses.processing, h("span", { class: "avatar" }, icon("user")), "Noa Levi", "2 minutes ago"],
@@ -267,6 +277,8 @@ function patterns() {
       ["Section header", ".section-header .section-header-title .section-header-description"], ["Filters", ".filters .filters-count"], ["Card/Row", ".card-row .card-row-wrapped .card-row-text .card-row-title .card-row-meta .card-row-actions .card-row-label"],
       ["Card/Footer", ".card-footer"], ["Card Tone", ".card-success .card-danger"], ["Meter", ".meter .meter-share .meter-bar .meter-warning .meter-danger .meter-success"],
       ["Table/Cell Number, Actions, Two lines", ".cell-number .cell-actions .cell-two-lines"], ["Table/Cell Issue, Person, Unassigned, Branch", ".cell-issue .cell-person .cell-unassigned .cell-branch"],
+      ["Table/Cell Menu, Tags", ".cell-menu .cell-tags"], ["Table/Group header", ".table-group-header .table-group-label .table-group-count"],
+      ["Table/Group row", ".table-group-row .table-group-row-level-2 .table-group-toggle"], ["a column's resize edge", ".table-resize"],
       ["Table/Row Muted, Selected", ".row-muted .row-selected"], ["Copy field", ".copy-field"], ["Fact row", ".facts .fact-row .fact-label .fact-value .fact-row-person .fact-person .fact-person-name .fact-person-email .fact-row-code .fact-row-who"], ["Activity/Event", ".event-row"],
       ["Swatch", ".swatches .swatch .is-chosen"], ["Pattern/Agent row", ".agent-row"], ["Pattern/Reviewer row", ".reviewer-row .principal .reviewer-row-detail"], ["Activity/Item", ".activity-list .activity-item"],
       ["Run/Step row", ".step-row .step-row-name .step-row-time .step-row-quiet"], ["Log/Line", ".log .log-line .log-time .log-text .log-note"],
@@ -344,6 +356,13 @@ function patterns() {
         h("td", {}, h("span", { class: "cell-person" }, h("span", { class: "avatar" }, icon("user")), "Noa Levi")), h("td", { class: "cell-mono" }, h("span", { class: "cell-branch" }, h("a", { href: "#" }, "feature/push-worker"), ghost("copy", "Copy branch name feature/push-worker")))),
         h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, toned(icon("circle-slash", "Canceled"), "neutral"), h("code", {}, "KF-51"), h("a", { href: "#" }, "Public repositories"))),
           h("td", {}, h("span", { class: "cell-unassigned" }, "Unassigned")), h("td", {}, h("span", { class: "cell-unassigned" }, "–"))))),
+    h("div", { class: "table-group-header" }, statusIcon(issueStatuses.in_progress), h("span", { class: "table-group-label" }, "In progress"), h("span", { class: "table-group-count" }, "2")),
+    h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", { draggable: "true" }, "Issue", h("span", { class: "table-resize", "aria-hidden": "true" })), h("th", {}, "Status"), h("th", {}, "Labels"))),
+      h("tbody", {}, groupRow(1, true, "Todo", 1), groupRow(2, true, "Noa Levi", 1),
+        h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, h("code", {}, "KF-55"), h("a", { href: "#" }, "CLI login"))),
+          h("td", { class: "cell-menu" }, h("button", { class: "btn btn-ghost btn-sm", type: "button" }, statusIcon(issueStatuses.todo), h("span", {}, "Todo"))),
+          h("td", {}, h("span", { class: "cell-tags" }, h("span", { class: "tag tone-info" }, "cli"), h("span", { class: "tag tone-neutral" }, "docs")))),
+        groupRow(1, false, "Backlog", 2))),
     h("section", { class: "card" }, h("div", { class: "facts" },
       h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, "Status"), h("div", { class: "fact-value" }, h("button", { class: "btn btn-ghost btn-sm", type: "button" }, "In progress", icon("chevron-down")))),
       h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, "Created"), h("div", { class: "fact-value" }, "Oct 27, 2026 by Arik Kfir")),

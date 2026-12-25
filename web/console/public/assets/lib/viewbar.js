@@ -312,8 +312,9 @@ function chip(v, c, n) {
   const remove = () => change(v, withConditions(v, v.shown.filter.conditions.filter((x, m) => m !== n)));
   const x = icon("x", "Remove this filter");
   x.addEventListener("click", (e) => { e.stopPropagation(); remove(); });
-  const button = h("button", { class: "btn btn-sm", type: "button", "aria-haspopup": "dialog" }, h("span", {}, conditionWords(c, v.choices, me?.id)), x);
-  button.addEventListener("click", () => conditionPanel(v, button, n, c.property));
+  const edited = filterProperties.includes(c.property);
+  const button = h("button", { class: "btn btn-sm", type: "button", "aria-haspopup": edited ? "dialog" : null }, h("span", {}, conditionWords(c, v.choices, me?.id)), x);
+  if (edited) button.addEventListener("click", () => conditionPanel(v, button, n, c.property));
   button.addEventListener("keydown", (e) => { if (e.key === "Delete" || e.key === "Backspace") remove(); });
   return button;
 }

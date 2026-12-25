@@ -51,7 +51,7 @@ test("shownDefinition", () => {
       params: "filter=%7Bnope&groupBy=status,height,labels,priority&sort=-priority,title,height,created,updated&groupLayout=board&emptyGroups=maybe",
       want: { ...saved, groupBy: ["status", "labels"], sort: ["-priority", "title", "created"] } },
     { name: "a filter keeps the conditions the API takes: a known property with one of its operators, a search's text; none without values holds an empty list",
-      params: "filter=" + encodeURIComponent(JSON.stringify({ conditions: [{ property: "state", operator: "is", values: ["todo"] },
+      params: "filter=" + encodeURIComponent(JSON.stringify({ conditions: [{ property: "state", operator: "is", values: ["todo"] }, { property: "constructor", operator: "is" },
         { property: "created", operator: "is", values: ["2026-12-01T00:00:00Z"] }, { property: "status", operator: "any_of", values: ["todo", "backlog"] },
         { property: "labels", operator: "is_set" }, { property: "text", operator: "contains", values: ["footer"] }] })),
       want: { ...saved, filter: { match: "all", conditions: [{ property: "status", operator: "any_of", values: ["todo", "backlog"] },
@@ -130,6 +130,7 @@ test("conditionWords, sortWords and groupWords", () => {
     { name: "a repository", c: { property: "repository", operator: "none_of", values: ["r2", "none"] }, want: "Repository is not api, no repository" },
     { name: "no value", c: { property: "branches", operator: "is_not_set" }, want: "Branches is not set" },
     { name: "issues by their keys", c: { property: "identifier", operator: "any_of", values: ["ACME-1", "ACME-2"] }, want: "Identifier is ACME-1, ACME-2" },
+    { name: "text, which a view saved through the API may hold", c: { property: "text", operator: "contains", values: ["footer"] }, want: "Text contains “footer”" },
   ];
   for (const { name, c, meID, want } of tt) assert.equal(conditionWords(c, choices, meID), want, name);
   assert.deepEqual([sortWords([]), sortWords(["-priority", "title"]), groupWords([]), groupWords(["status", "assignee"])],

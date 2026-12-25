@@ -17,7 +17,7 @@ import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
-import { blockedMark, issuePath, item, labelTag, statusItems } from "./issues.js";
+import { blockedMark, branchHref, issuePath, item, labelTag, statusItems } from "./issues.js";
 import { columnsOf, columnWidths, groupWord, groupsPath, issueEstimates, issuePriorities, leafPath, movedProperty, movedSelection, propertyWords,
   selectedAfter, shownGroups } from "./issueviews.js";
 import { pause, readTagged, watchLists } from "./live.js";
@@ -456,8 +456,8 @@ function cellOf(t, i, p) {
     case "repository": return i.repository ? h("td", { class: "cell-mono" }, h("a", { href: base + t.org.slug + "/" + i.repository.slug, "data-nav": "" }, i.repository.slug))
       : h("td", {}, nothing());
     case "branches": return i.branch ? h("td", { class: "cell-mono" }, h("span", { class: "cell-branch" }, branchIcon(t.org.slug, i.branch.repository.slug, i.branch),
-      h("a", { href: base + t.org.slug + "/" + i.branch.repository.slug + "/branches/" + i.branch.name.split("/").map(encodeURIComponent).join("/"), "data-nav": "" },
-        i.branch.name), copyBranchName(i.branch.name))) : h("td", {}, nothing());
+      h("a", { href: branchHref(t.org, i.branch.repository.slug, i.branch.name), "data-nav": "" }, i.branch.name), copyBranchName(i.branch.name)))
+      : h("td", {}, nothing());
     case "created": return timeCell(i.createdAt);
     case "updated": return timeCell(i.updatedAt);
     case "closed": return timeCell(i.closedAt);
