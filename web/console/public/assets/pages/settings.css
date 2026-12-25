@@ -1,6 +1,9 @@
 /* Account and Preferences (pages/settings.js): their frames laid out as the Figma file's Account and Preferences
    screens lay them out. Layout only; every component on them is drawn by components.css. */
 .listing td:not(:first-child), .listing th:not(:first-child) { width: 1%; white-space: nowrap; }
+/* What a token may do adds nothing to its column's width, and is cut where the column ends: a long list would push the
+   row's button past the card's edge. */
+.listing td:first-child .row-meta { width: 0; min-width: 100%; }
 .listing td { padding-block: var(--space-8); }
 .listing td:last-child { text-align: right; }
 .preference { display: flex; align-items: center; gap: var(--space-16); padding: var(--space-12) var(--space-16); }
