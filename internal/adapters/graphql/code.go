@@ -422,7 +422,7 @@ func branch(b code.Branch) *Branch {
 		if annotations == nil {
 			annotations = []string{}
 		}
-		out.Requirements = &MergeRequirements{Annotations: annotations, LinearHistory: r.LinearHistory, ResolvedThreads: r.ResolvedThreads}
+		out.Requirements = &MergeRequirements{Annotations: annotations, LinearHistory: r.LinearHistory, ResolvedThreads: r.ResolvedThreads, LinkedIssue: r.LinkedIssue}
 		if r.Reviews != nil {
 			reviewers := append([]string{}, r.Reviews.Reviewers...)
 			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, Reviewers: reviewers}
@@ -627,7 +627,7 @@ var branchStatuses = map[code.BranchStatus]BranchStatus{
 // checkKinds maps the domain's kinds of checks to the schema's.
 var checkKinds = map[code.CheckKind]BranchCheckKind{
 	code.CheckAnnotation: BranchCheckKindAnnotation, code.CheckApprovals: BranchCheckKindApprovals, code.CheckReviewer: BranchCheckKindReviewer,
-	code.CheckThreads: BranchCheckKindThreads,
+	code.CheckThreads: BranchCheckKindThreads, code.CheckIssue: BranchCheckKindIssue,
 	// The kinds Cobranch works out no more, which a branch's stored checks hold until its status is worked out again.
 	"changes_requested": BranchCheckKindChangesRequested, "ai": BranchCheckKindAi,
 }

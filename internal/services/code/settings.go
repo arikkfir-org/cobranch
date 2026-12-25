@@ -169,8 +169,8 @@ func branchesRequirements(branches *yaml.Node) ([]git.Requirements, error) {
 }
 
 // branchRequirements reads one branch's settings under branches: requires, with its annotations, reviews,
-// linearHistory, which the default branch doesn't take, mergeQueue, which only it does, and resolvedThreads, true
-// unless it says false.
+// linearHistory, which the default branch doesn't take, mergeQueue, which only it does, resolvedThreads, true unless
+// it says false, and linkedIssue, false unless it says true.
 func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error) {
 	r := git.Requirements{Branch: branch, ResolvedThreads: true}
 	if isNull(node) {
@@ -183,7 +183,7 @@ func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error
 	if requires == nil || isNull(requires) {
 		return r, nil
 	}
-	if err := onlyKeys(requires, "requires", "annotations", "linearHistory", "reviews", "mergeQueue", "resolvedThreads"); err != nil {
+	if err := onlyKeys(requires, "requires", "annotations", "linearHistory", "reviews", "mergeQueue", "resolvedThreads", "linkedIssue"); err != nil {
 		return r, err
 	}
 	if n := valueOf(requires, "annotations"); n != nil && !isNull(n) {
@@ -200,26 +200,38 @@ func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error
 		}
 		r.Reviews = &reviews
 	}
-	if n := valueOf(requires, "resolvedThreads"); n != nil && !isNull(n) {
-		if n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(&r.ResolvedThreads) != nil {
-			return r, &SettingsError{Line: n.Line, Message: "resolvedThreads must be true or false"}
-		}
+	if err := decodeBool(requires, "resolvedThreads", &r.ResolvedThreads); err != nil {
+		return r, err
+	}
+	if err := decodeBool(requires, "linkedIssue", &r.LinkedIssue); err != nil {
+		return r, err
 	}
 	return r, mergeWays(&r, requires)
+}
+
+// decodeBool reads the true or false that node has under key into value, which stays as it is when the key is missing
+// or null.
+func decodeBool(node *yaml.Node, key string, value *bool) error {
+	n := valueOf(node, key)
+	if n == nil || isNull(n) {
+		return nil
+	}
+	if n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(value) != nil {
+		return &SettingsError{Line: n.Line, Message: key + " must be true or false"}
+	}
+	return nil
 }
 
 // mergeWays reads into r how merges into its branch must come, as requires says: linearHistory, for any branch but
 // the default one, whose merge queue lands merge commits, and mergeQueue, the timeout of the default branch's queue.
 func mergeWays(r *git.Requirements, requires *yaml.Node) error {
 	if n := valueOf(requires, "linearHistory"); n != nil && !isNull(n) {
-		var linear bool
-		switch {
-		case r.Branch == git.DefaultBranch:
+		if r.Branch == git.DefaultBranch {
 			return &SettingsError{Line: n.Line, Message: r.Branch + " takes no linearHistory: every merge into it goes through its merge queue, which lands merge commits"}
-		case n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(&linear) != nil:
-			return &SettingsError{Line: n.Line, Message: "linearHistory must be true or false"}
 		}
-		r.LinearHistory = linear
+		if err := decodeBool(requires, "linearHistory", &r.LinearHistory); err != nil {
+			return err
+		}
 	}
 	if n := valueOf(requires, "mergeQueue"); n != nil && !isNull(n) {
 		timeout, err := queueTimeoutOf(r.Branch, n)

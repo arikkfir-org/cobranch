@@ -151,7 +151,7 @@ func liveRow(r queries.OpenBranchesInRow) queries.LiveBranchesRow {
 	return queries.LiveBranchesRow{ID: r.ID, Number: r.Number, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Base: r.Base, Ahead: r.Ahead,
 		Behind: r.Behind, Merges: r.Merges, Status: r.Status, Checks: r.Checks, RequiredAnnotations: r.RequiredAnnotations,
 		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredReviewers: r.RequiredReviewers,
-		RequiredMergeQueueTimeoutSeconds: r.RequiredMergeQueueTimeoutSeconds, RequiredResolvedThreads: r.RequiredResolvedThreads, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
+		RequiredMergeQueueTimeoutSeconds: r.RequiredMergeQueueTimeoutSeconds, RequiredResolvedThreads: r.RequiredResolvedThreads, RequiredLinkedIssue: r.RequiredLinkedIssue, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
 		MergedBy: r.MergedBy, MergedByName: r.MergedByName, MergedByUsername: r.MergedByUsername, MergedAt: r.MergedAt, SettingsError: r.SettingsError, ManualJobs: r.ManualJobs}
 }
 
@@ -396,7 +396,8 @@ func branchFrom(r queries.LiveBranchesRow) (code.Branch, error) {
 		SettingsError: r.SettingsError, ManualJobs: r.ManualJobs}
 	if r.LinearHistory != nil || r.Name == git.DefaultBranch { // the default branch always requires its merge queue
 		b.Requirements = &git.Requirements{Branch: r.Name, Annotations: nonNil(r.RequiredAnnotations), LinearHistory: r.LinearHistory != nil && *r.LinearHistory,
-			MergeQueue: mergeQueueOf(r.Name, r.RequiredMergeQueueTimeoutSeconds), ResolvedThreads: r.RequiredResolvedThreads == nil || *r.RequiredResolvedThreads}
+			MergeQueue: mergeQueueOf(r.Name, r.RequiredMergeQueueTimeoutSeconds), ResolvedThreads: r.RequiredResolvedThreads == nil || *r.RequiredResolvedThreads,
+			LinkedIssue: r.RequiredLinkedIssue != nil && *r.RequiredLinkedIssue}
 		if r.RequiredApprovals != nil {
 			b.Requirements.Reviews = &git.ReviewRequirements{Approvals: int(*r.RequiredApprovals), Reviewers: nonNil(r.RequiredReviewers)}
 		}

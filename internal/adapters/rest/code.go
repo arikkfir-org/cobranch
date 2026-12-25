@@ -193,7 +193,7 @@ func branch(b code.Branch) Branch {
 		out.Ahead, out.Behind = &b.Facts.Ahead, &b.Facts.Behind
 	}
 	if r := b.Requirements; r != nil {
-		out.Requirements = &MergeRequirements{Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory, ResolvedThreads: r.ResolvedThreads}
+		out.Requirements = &MergeRequirements{Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory, ResolvedThreads: r.ResolvedThreads, LinkedIssue: r.LinkedIssue}
 		if r.Reviews != nil {
 			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, Reviewers: nonNil(r.Reviews.Reviewers)}
 		}

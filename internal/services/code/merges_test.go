@@ -102,6 +102,8 @@ func TestViolationsOfReviews(t *testing.T) {
 		{name: "the reviewer can't approve the head", brought: &git.Brought{Heads: []git.Head{feature}},
 			live: at(code.StatusBlocked, reviewer(code.ReviewerCannotApprove, code.BarredAuthor)),
 			want: []string{"main requires feature/login to be Ready: Security can't approve 9f3c2e1: wrote or pushed this head"}},
+		{name: "no issue linked", brought: &git.Brought{Heads: []git.Head{feature}}, live: at(code.StatusBlocked, code.Check{Kind: code.CheckIssue}),
+			want: []string{"main requires feature/login to be Ready: no issue is linked to it"}},
 		{name: "its review running", brought: &git.Brought{Heads: []git.Head{feature}},
 			live: at(code.StatusProcessing, reviewer(code.ReviewerRunning, "")),
 			want: []string{"main requires feature/login to be Ready: it is Processing"}},

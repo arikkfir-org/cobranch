@@ -14374,11 +14374,12 @@ components:
             pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names
             their username under reviews.reviewers or as a required reviewer of the organization's takes the head;
             threads, every thread that a review's comment started in its chat resolved, which the base requires unless
-            its requires.resolvedThreads is false;
+            its requires.resolvedThreads is false; issue, an issue linked to it, with either verb, which the base
+            requires when its requires.linkedIssue is true: it says whether one is linked, never which;
             linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any
             more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and
             a branch shows them only until its status is worked out again.
-          enum: [annotation, linear_history, approvals, reviewer, threads, changes_requested, ai, up_to_date]
+          enum: [annotation, linear_history, approvals, reviewer, threads, issue, changes_requested, ai, up_to_date]
         name:
           type: string
           description: The required annotation's name, for annotation; the username, as required, for reviewer.
@@ -14438,7 +14439,7 @@ components:
     MergeRequirements:
       type: object
       description: What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name, but main, which always has its merge queue.
-      required: [annotations, linearHistory, resolvedThreads]
+      required: [annotations, linearHistory, resolvedThreads, linkedIssue]
       properties:
         annotations:
           type: array
@@ -14453,6 +14454,11 @@ components:
           description: >-
             Whether a merge waits for every thread that a review's comment started in the incoming branch's chat to be
             resolved; true unless the file's requires.resolvedThreads is false.
+        linkedIssue:
+          type: boolean
+          description: >-
+            Whether a merge needs the incoming branch linked to an issue, by its name, its description or by hand,
+            with either verb; false unless the file's requires.linkedIssue is true.
         reviews:
           $ref: "#/components/schemas/ReviewRequirements"
         mergeQueue:

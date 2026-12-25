@@ -75,6 +75,14 @@ ON CONFLICT (branch_id, issue_id) DO UPDATE SET verb = excluded.verb, link_origi
 -- name: DeleteBranchLink :exec
 DELETE FROM branch_issues WHERE branch_id = $1 AND issue_id = $2;
 
+-- LockIssueBranches locks the live branches linked to an issue and answers their IDs, by ID, as every link change locks
+-- branches.
+-- name: LockIssueBranches :many
+SELECT b.id FROM branches b
+WHERE b.archived_at IS NULL AND b.id IN (SELECT l.branch_id FROM branch_issues l WHERE l.issue_id = $1 AND NOT l.unlinked)
+ORDER BY b.id
+FOR UPDATE;
+
 -- PushedBranches lists the live branches of a push's repository that the push created, moved or merged, leaving out
 -- the branches only Cobranch writes. They come by ID, the order in which every link change locks branches, so two
 -- transactions never deadlock on the branches. They still can on the issues they start (ENG-665).

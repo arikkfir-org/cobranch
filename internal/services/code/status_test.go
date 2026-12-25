@@ -57,15 +57,29 @@ func TestEvaluate(t *testing.T) {
 			want: code.StatusReady, wantChecks: []code.Check{}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, checks := code.Evaluate(tt.in)
-			if got != tt.want {
-				t.Errorf("Evaluate() = %s, want %s", got, tt.want)
-			}
-			if !reflect.DeepEqual(checks, tt.wantChecks) {
-				t.Errorf("checks = %+v, want %+v", checks, tt.wantChecks)
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { checkEvaluate(t, tt.in, tt.want, tt.wantChecks) })
+	}
+}
+
+func TestEvaluateLinkedIssue(t *testing.T) {
+	linked := git.Requirements{Branch: "main", LinkedIssue: true}
+	tests := []struct {
+		name       string
+		in         code.Standing
+		want       code.BranchStatus
+		wantChecks []code.Check
+	}{
+		{name: "an issue linked", in: code.Standing{Requirements: linked, Facts: git.Facts{Ahead: 1}, LinkedIssue: true},
+			want: code.StatusReady, wantChecks: []code.Check{{Kind: code.CheckIssue, Met: true}}},
+		{name: "no issue linked", in: code.Standing{Requirements: linked, Facts: git.Facts{Ahead: 1}},
+			want: code.StatusBlocked, wantChecks: []code.Check{{Kind: code.CheckIssue}}},
+		{name: "no issue linked with nothing to merge", in: code.Standing{Requirements: linked},
+			want: code.StatusEmpty, wantChecks: []code.Check{{Kind: code.CheckIssue}}},
+		{name: "no issue linked where the base doesn't require one", in: code.Standing{Facts: git.Facts{Ahead: 1}},
+			want: code.StatusReady, wantChecks: []code.Check{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkEvaluate(t, tt.in, tt.want, tt.wantChecks) })
 	}
 }
 

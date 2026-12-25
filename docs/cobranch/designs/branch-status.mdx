@@ -119,7 +119,7 @@ An annotation is a principal's verdict on a commit, such as `ci/build` passing o
 
 ## Merge requirements
 
-A branch's merge requirements are what a merge into it needs: the annotations its incoming head must carry, Successful, every review comment of the incoming branch resolved, which is on unless the file turns it off, and, for a branch other than `main`, optionally linear history, which is off by default. They are settings, so they live in the default branch's `/cobranch.yaml`, as the [architecture](./architecture.mdx#data-model) agreed, and PostgreSQL keeps a parsed copy:
+A branch's merge requirements are what a merge into it needs: the annotations its incoming head must carry, Successful, every review comment of the incoming branch resolved, which is on unless the file turns it off, an issue linked to the incoming branch, which is off unless the file turns it on, and, for a branch other than `main`, optionally linear history, which is off by default. They are settings, so they live in the default branch's `/cobranch.yaml`, as the [architecture](./architecture.mdx#data-model) agreed, and PostgreSQL keeps a parsed copy:
 
 ```yaml
 # /cobranch.yaml on main
@@ -127,6 +127,7 @@ branches:
   main:
     requires:
       annotations: [ci/build, ci/test]
+      linkedIssue: true        # merge only a branch linked to an issue
   release:
     requires:
       linearHistory: true
@@ -163,7 +164,10 @@ branches:
 - **A file that doesn't parse refuses the push** into `main`, naming the line, so the requirements in effect always match the file. No file, or no `branches` key, means no requirements but `main`'s own two.
 - **A branch named there has merge requirements,** even an empty list: [a push into it](#by-a-push) must merge Ready branches. A branch not named has none, and anyone with `repo.push` moves it, as today. Only `/cobranch.yaml`'s `branches` key counts in this slice; jobs ([ENG-214](https://linear.app/arikkfir/issue/ENG-214)), path rules and the Console's editing through `cobranch/settings` add to the same file later.
 - **Review comments are resolved first,** wherever a branch has merge requirements: `main` always, with or without the file, and each branch the file names. A thread that a [review's comment](./reviews.mdx#comments) started in the incoming branch's chat holds its merge while it is open, whichever commit it was written at and whoever wrote it, a person or an agent; a thread somebody started in the chat holds nothing. `resolvedThreads: false` under a branch's `requires` turns it off ([ENG-543](https://linear.app/arikkfir/issue/ENG-543)). It is on by default so that an approval with comments doesn't merge them unanswered: whoever wrote or pushed the branch's head resolves them ([reviews](./reviews.mdx#required-reviews)), or pushes a fix and leaves them to their reviewer.
+- **An issue is linked,** where `linkedIssue: true` stands under a branch's `requires` ([ENG-687](https://linear.app/arikkfir/issue/ENG-687)). It is off by default: not every repository tracks its work in issues. Any [link](./issue-management.mdx#branches-link-to-issues) of the incoming branch counts, whatever made it (its name, its description or a person by hand), with either verb, and whatever the issue's status. The check is kind `issue`. It says whether one is linked and never which, since whoever reads the branch may not read the issue.
 - **`main` always has its merge queue,** with or without the file ([ENG-515](https://linear.app/arikkfir/issue/ENG-515)). Branches merge into `main` only through the queue, and a Ready branch doesn't need `main`'s tip: the [merge queue](./merge-queue.mdx) brings it in. `mergeQueue: {timeout: 2h}` sets how long a candidate may take. The queue lands merge commits, so `main` takes no `linearHistory`: a file that sets it there is refused.
+
+[![A branch that main holds back for want of a linked issue: the Console beside the Figma screen, light and dark](./branch-status/no-issue-linked.webp)](./branch-status/no-issue-linked.webp)
 
 ## Branch status
 
@@ -172,13 +176,13 @@ Every live branch other than `main` is a request to merge into its base, `main` 
 <Flow
   id="fig-status"
   title="A branch’s status is the first rule that matches"
-  label="Processing while the push worker hasn’t processed its latest push or a required annotation runs; Blocked when it has commits to merge and a required annotation is missing or failed, or a required review is missing; Empty when nothing is left to merge and no merge took it there; Merged when a recorded merge took its head into main; otherwise Ready"
+  label="Processing while the push worker hasn’t processed its latest push or a required annotation runs; Blocked when it has commits to merge and a required annotation is missing or failed, a required review is missing, a review comment is open, or a required issue isn’t linked; Empty when nothing is left to merge and no merge took it there; Merged when a recorded merge took its head into main; otherwise Ready"
   nodes={[
       { id: 'in', kind: 'pill', x: 220, y: 14, w: 220, h: 34, title: 'A branch other than `main`' },
       { id: 'd1', kind: 'decision', x: 160, y: 72, w: 340, h: 76, title: 'Waiting for the push worker, or', lines: ['a required annotation running?'] },
       { id: 'proc', x: 540, y: 88, w: 204, h: 44, title: 'Processing', tone: 'accent' },
       { id: 'd2', kind: 'decision', x: 160, y: 176, w: 340, h: 76, title: 'Commits to merge, and', lines: ['a requirement unmet?'] },
-      { id: 'blocked', x: 520, y: 172, w: 224, h: 84, title: 'Blocked', lines: ['an annotation missing or Failed,', 'a required review missing,', 'or a review comment open'], tone: 'danger' },
+      { id: 'blocked', x: 520, y: 164, w: 224, h: 100, title: 'Blocked', lines: ['an annotation missing or Failed,', 'a required review missing,', 'a review comment open,', 'or no issue linked'], tone: 'danger' },
       { id: 'd3', kind: 'decision', x: 160, y: 280, w: 340, h: 76, title: 'Nothing to merge, and', lines: ['no merge took it there?'] },
       { id: 'empty', x: 540, y: 296, w: 204, h: 44, title: 'Empty', tone: 'muted' },
       { id: 'd4', kind: 'decision', x: 160, y: 384, w: 340, h: 76, title: 'Its head taken into `main`', lines: ['by a recorded merge?'] },
@@ -200,13 +204,13 @@ Every live branch other than `main` is a request to merge into its base, `main` 
   The order is the [product design’s](./product.mdx#branches). Reviews join Blocked’s requirements with [ENG-216](https://linear.app/arikkfir/issue/ENG-216), and jobs join Processing with [ENG-214](https://linear.app/arikkfir/issue/ENG-214).
 </Flow>
 
-| Status     | When                                                                                                                                            |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Processing | The push worker hasn't processed the push that last changed the branch, or a required annotation on its head is Pending or In progress          |
-| Blocked    | It has commits to merge, and a required annotation on its head is missing or Failed, a required review is, or a review comment's thread is open |
-| Empty      | Nothing to merge: its head is in `main`, and no merge took it there                                                                             |
-| Merged     | Its head is in `main`, and a merge took it there, by the principal it names                                                                     |
-| Ready      | Anything else: it has commits to merge and nothing blocks them                                                                                  |
+| Status     | When                                                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Processing | The push worker hasn't processed the push that last changed the branch, or a required annotation on its head is Pending or In progress                                         |
+| Blocked    | It has commits to merge, and a required annotation on its head is missing or Failed, a required review is, a review comment's thread is open, or a required issue isn't linked |
+| Empty      | Nothing to merge: its head is in `main`, and no merge took it there                                                                                                            |
+| Merged     | Its head is in `main`, and a merge took it there, by the principal it names                                                                                                    |
+| Ready      | Anything else: it has commits to merge and nothing blocks them                                                                                                                 |
 
 - **Blocked says why.** A Blocked branch lists each requirement and how it stands, as the [design system's branch screen](./design-system.mdx#screens) draws it: each required annotation on the head. Being behind `main` blocks nothing: the merge queue brings `main` in. Reviews join the list with [ENG-216](https://linear.app/arikkfir/issue/ENG-216).
 - **Merged is recorded, not inferred.** Git can't tell a branch merged by a fast-forward, `main` having moved on since, from a branch created at an old commit of `main` with nothing of its own; both are in `main`. So a branch is Merged only when a merge was recorded for its head; the other is Empty. A new commit on a Merged branch makes it a request again.
@@ -283,6 +287,7 @@ The status needs facts only Git's objects hold: how many commits a branch has th
 - **After a push,** the push worker claims it, records the merges it made, and computes the status of every branch that names it. A branch that a later push changed waits for that one instead.
 - **After an annotation changes,** the API's own transaction recomputes the status of every live branch whose head is that commit, unless it waits for the push worker, so a CI system's verdict shows at once.
 - **After a review comment's thread opens, resolves or opens again,** that change's transaction recomputes the status of its branch, wherever its head is, so resolving the last one makes the branch Ready without a push, and [queues its merge](./auto-merge.mdx) when auto-merge is on. A branch in the merge queue whose thread opens again leaves its place, as any branch that stops being Ready does.
+- **After a branch's links to issues change,** that change's transaction recomputes its status, where its base requires a linked issue: a link or an unlink by hand, a saved description, a new issue that the branch already names, or an issue's deletion. So linking one makes the branch Ready without a push, and unlinking the last one takes it out of the merge queue. A push links the branch by its name before its processing computes the status.
 - **The status is stored,** with the requirement checks behind it, so lists filter by status and a push's transaction checks Ready without recomputing.
 
 ## Merging
