@@ -23,7 +23,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.
 globalThis.setInterval = () => 0;
-const { began, ran, timesKept, waited, waitedThenRan } = await import("../public/assets/lib/runs.js");
+const { began, ran, timesKept, tookInAll, tookInAllKept, waited, waitedThenRan } = await import("../public/assets/lib/runs.js");
 const { unfollow } = await import("../public/assets/lib/state.js");
 const { deliveryWaitedThenRan, environmentsCard } = await import("../public/assets/lib/environments.js");
 const { metaLine } = await import("../public/assets/lib/delivery.js");
@@ -114,6 +114,58 @@ test("timesKept keeps a run's times current while it hasn't ended", async (t) =>
         t.mock.timers.tick(5000);
         assert.equal(span.textContent || textOf(span), want);
       }
+    });
+  }
+});
+
+// A page keeps several words current at once: a push's card says each of its runs' times and how long they took in
+// all. Each stops by itself, and the others go on.
+test("words kept current on one page stop one by one", (t) => {
+  const now = Date.parse("2026-12-25T12:10:00Z");
+  const before = (s) => new Date(now - s * 1000).toISOString();
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now });
+  t.after(() => { unfollow(); t.mock.timers.reset(); });
+  const runs = [{ definition: pod, queuedAt: before(60), stepsStartedAt: before(40) }, { definition: pod, queuedAt: before(50), stepsStartedAt: before(45) }];
+  const [first, second] = timesKept(runs);
+  const inAll = tookInAllKept(runs);
+  const said = () => [first, second, inAll].map((span) => span.textContent || textOf(span));
+  const ticks = [
+    { shown: [true, true, true], want: ["waited 20s · ran 45s", "waited 5s · ran 50s", "1m 05s so far"] },
+    { shown: [false, true, true], want: ["waited 20s · ran 45s", "waited 5s · ran 55s", "1m 10s so far"] },
+    { shown: [true, true, false], want: ["waited 20s · ran 45s", "waited 5s · ran 1m 00s", "1m 10s so far"] },
+    { shown: [true, false, true], want: ["waited 20s · ran 45s", "waited 5s · ran 1m 00s", "1m 10s so far"] },
+  ];
+  for (const tick of ticks) {
+    [first, second, inAll].forEach((span, i) => { span.isConnected = tick.shown[i]; });
+    t.mock.timers.tick(5000);
+    assert.deepEqual(said(), tick.want);
+  }
+  // Every word left the page, so nothing says them again: words kept from now on start anew.
+  const [again] = timesKept([runs[0]]);
+  again.isConnected = true;
+  t.mock.timers.tick(5000);
+  assert.equal(again.textContent, "waited 20s · ran 1m 05s");
+});
+
+test("tookInAll", async (t) => {
+  const now = Date.parse("2026-12-25T12:10:00Z");
+  const before = (s) => new Date(now - s * 1000).toISOString();
+  const cases = [
+    { name: "no runs", runs: [], want: null },
+    { name: "runs that ended", runs: [{ queuedAt: before(600), endedAt: before(400) }, { queuedAt: before(598), endedAt: before(311) }], want: "took 4m 49s" },
+    { name: "one that still runs", runs: [{ queuedAt: before(724), endedAt: before(400) }, { queuedAt: before(700) }], want: "12m 04s so far" },
+    { name: "a job run again later counts until its last run ended",
+      runs: [{ queuedAt: before(100), endedAt: before(40) }, { queuedAt: before(4000), endedAt: before(3900) }], want: "took 1h 06m" },
+    { name: "times written with and without fractions of a second",
+      runs: [{ queuedAt: "2026-12-25T12:00:00.9Z", endedAt: "2026-12-25T12:01:00Z" }, { queuedAt: "2026-12-25T12:00:00Z", endedAt: "2026-12-25T12:01:00.5Z" }], want: "took 1m 01s" },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, (t) => {
+      t.mock.timers.enable({ apis: ["Date"], now });
+      t.after(() => t.mock.timers.reset());
+      assert.equal(tookInAll(c.runs), c.want);
+      const span = tookInAllKept(c.runs);
+      assert.equal(span && textOf(span), c.want);
     });
   }
 });

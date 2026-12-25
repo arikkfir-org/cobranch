@@ -23,7 +23,7 @@ import { busyUntil } from "../../lib/reads.js";
 import { adviceFrom, openTask, pendingWhy, requiredReviewers, reviewerStanding, reviewerState, reviewerStates, reviewersOf } from "../../lib/reviewerdata.js";
 import { commitReviews, reviewDrafting } from "../../lib/reviews.js";
 import { go, render } from "../../lib/router.js";
-import { branchJobs, timesKept } from "../../lib/runs.js";
+import { branchJobs, timesKept, tookInAllKept } from "../../lib/runs.js";
 import { base, me, setCarried } from "../../lib/state.js";
 import { subjectLine } from "../../lib/subjectline.js";
 import { countTabs } from "../../lib/tabs.js";
@@ -82,8 +82,9 @@ async function repositoryBranch(ctx, name) {
   // and follows.
   const envs = { path: ctx.path + "/environments?" + new URLSearchParams({ branch: b.name }) };
   envs.read = readTagged(envs.path);
+  const [parts, headRuns] = b.status ? await Promise.all([queueParts(ctx, b), runsAtHead(ctx, b)]) : [];
   return [branchHeader(ctx, b, envs.read.then((r) => r.data.environments)), settingsError(ctx.at, b),
-    b.status ? mergeStatus(ctx, b, tab, required, await queueParts(ctx, b)) : null,
+    b.status ? mergeStatus(ctx, b, tab, required, parts, headRuns) : null,
     branchTabBar(ctx, b, tab), ...await tabContent(ctx, b, tab, envs)].filter(Boolean);
 }
 
@@ -238,14 +239,14 @@ const checking = ["blocked", "processing", "ready"];
 // each of its merge requirements as its status last worked them out, and how it stands in the merge queue, which an
 // Empty branch shows too, since its auto-merge stays on until someone turns it off, as the Branch screen draws them.
 // tab is the tab shown, whose sections its action may link. required is the base's requirements. parts is what
-// queueParts read about the queue.
-function mergeStatus(ctx, b, tab, required, parts) {
+// queueParts read about the queue, and headRuns what runsAtHead read.
+function mergeStatus(ctx, b, tab, required, parts, headRuns) {
   const shown = shownStatus(b);
   const s = branchStatuses[shown];
   // A visitor reads no auto-merge, so the queue's next step for b isn't theirs to see.
   const [title, message, action] = statusReason(ctx, b, tab, !visiting(ctx.org));
   const last = queueRows(ctx, b, required, parts);
-  const rows = (checking.includes(b.status) ? [...checkRows(ctx, b), last]
+  const rows = (checking.includes(b.status) ? [...checkRows(ctx, b, headRuns), last]
     : b.status === "empty" ? [last] : []).filter(Boolean);
   return h("section", { class: "card merge-status tone-" + statusTones[shown] },
     h("div", { class: "merge-status-reason" }, icon(s.icon), h("div", { class: "banner-text" }, h("strong", { class: "banner-title" }, title),
@@ -282,8 +283,9 @@ function statusReason({ at }, b, tab, queued) {
 // checkRows are b's merge requirements as check rows: its required annotations together, then its approvals, each
 // required reviewer's approval, a person's or an agent's, by username, and the change requests that are only advice,
 // each with how it stands on b's head. An agent's review that its approvals or its approval wait for links its task.
-// The last row says that the merge queue brings in the base's newer commits.
-function checkRows({ org, at }, b) {
+// The annotations' row also says how long the runs at b's head, headRuns, took in all, kept current while one hasn't
+// ended. The last row says that the merge queue brings in the base's newer commits.
+function checkRows({ org, at }, b, headRuns) {
   const head = () => commitLink(at, b.head);
   const on = () => [" on ", head()];
   const of = (kind) => b.checks.filter((c) => c.kind === kind);
@@ -293,8 +295,10 @@ function checkRows({ org, at }, b) {
   if (annotations.length) {
     const failing = annotations.find((c) => c.status === "failed") || annotations.find((c) => !c.status) || annotations.find((c) => !c.met);
     const s = failing && failing.status ? annotationStatuses[failing.status] : null;
-    rows.push(failing ? checkRow(s ? s.icon : "circle-x", s ? s.tone : "danger", "Required annotations pass", [failing.name + " " + (s ? s.word.toLowerCase() : "missing"), on()])
-      : checkRow("circle-check", "success", "Required annotations pass", [plural(annotations.length, "annotation") + " successful", on()]));
+    const took = tookInAllKept(headRuns);
+    const inAll = took ? [" · ", took] : null;
+    rows.push(failing ? checkRow(s ? s.icon : "circle-x", s ? s.tone : "danger", "Required annotations pass", [failing.name + " " + (s ? s.word.toLowerCase() : "missing"), on(), inAll])
+      : checkRow("circle-check", "success", "Required annotations pass", [plural(annotations.length, "annotation") + " successful", on(), inAll]));
   }
   const approvals = of("approvals")[0];
   if (approvals) {
@@ -319,6 +323,18 @@ function checkRows({ org, at }, b) {
   return rows;
 }
 const met = (c) => c.met ? ["circle-check", "success"] : ["circle-x", "danger"];
+
+// runsAtHead reads the runs at b's head on b, for a branch whose merge card lists its requirements, and the page follows
+// them, so that how long they took in all stays current. It answers none for any other branch, and when the read fails.
+async function runsAtHead({ path, follow }, b) {
+  if (!checking.includes(b.status)) return [];
+  const runsPath = path + "/runs?" + new URLSearchParams({ sha: b.head, branch: b.name, limit: "100" });
+  const answer = await readTagged(runsPath).catch(() => null);
+  if (!answer) return [];
+  // Under a key of its own: the Jobs tab follows the branch's runs, another query of the same list.
+  follow(runsPath, answer.tag, null, runsPath);
+  return answer.data.runs;
+}
 
 // queueParts reads what b's merge card needs to know about the merge queue. required is the base's requirements. While
 // the queue tests b, it reads the candidate, and the page follows the queue so that the annotations stay current. It
