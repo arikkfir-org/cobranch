@@ -1,29 +1,60 @@
 // Tests of the status icons before links to issues and branches (lib/statusicons.js): which lists the page reads their
-// statuses from, what a read of those lists says of each, and how each icon draws. Run with
-// `node --test web/console/tests/`.
+// statuses from, what a read of those lists says of each, how each icon draws, and that an icon on the page follows
+// its issue or its branch as its status changes. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-// Element is as much of a DOM element as lib/dom.js's h and lib/icons.js's icon use.
+// Element is as much of a DOM element as lib/dom.js's h, lib/icons.js's icon and lib/statusicons.js use. It is on the
+// page until a test takes it off.
 class Element {
   constructor(tagName) {
-    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", innerHTML: "", children: [], attributes: new Map(), dataset: {}, style: { setProperty() {} } });
+    const style = new Map();
+    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", innerHTML: "", children: [], attributes: new Map(), dataset: {}, isConnected: true,
+      style: { setProperty: (k, v) => style.set(k, v), getPropertyValue: (k) => style.get(k) ?? "" } });
     this.classList = { add: (...names) => { this.className += " " + names.join(" "); } };
   }
   setAttribute(k, v) { this.attributes.set(k, String(v)); }
   getAttribute(k) { return this.attributes.get(k) ?? null; }
+  removeAttribute(k) { this.attributes.delete(k); }
   addEventListener() {}
   append(...children) { this.children.push(...children); }
 }
 
-globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {}, querySelectorAll: () => [] };
+globalThis.document = { hidden: false, getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {} };
 globalThis.window = globalThis;
 globalThis.location = new URL("https://cobranch.test/acme/website");
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
-globalThis.localStorage = { getItem: () => null, setItem() {} };
+globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.
 globalThis.setInterval = () => 0;
+
+// The API: organization beta's issues, by the numbers a filter names, and the branches of its repository web, each
+// answered at once, then once they change. Its repository secret refuses the viewer, and untagged answers no ETag.
+// Every other list is not found.
+let branches = [], branchesVersion = 1, branchesChanged = () => {};
+let issues = {}, issuesVersion = 1, issuesChanged = () => {};
+const asked = [];
+const json = (status, data, etag) => ({ ok: status < 300, status, headers: { get: (k) => k === "ETag" ? etag : null }, json: async () => data });
+globalThis.fetch = async (url, { headers }) => {
+  const address = new URL(url);
+  const path = address.pathname.split("/v1")[1];
+  asked.push(path);
+  if (path === "/orgs/beta/repos/web/branches") {
+    if (headers["If-None-Match"] === String(branchesVersion)) await new Promise((resolve) => { branchesChanged = resolve; });
+    return json(200, { branches }, String(branchesVersion));
+  }
+  if (path === "/orgs/beta/issues") {
+    if (headers["If-None-Match"] === String(issuesVersion)) await new Promise((resolve) => { issuesChanged = resolve; });
+    const numbers = JSON.parse(address.searchParams.get("filter")).conditions[0].values.map(Number);
+    return json(200, { issues: numbers.filter((n) => issues[n]).map((n) => ({ number: n, status: issues[n] })) }, String(issuesVersion));
+  }
+  if (path === "/orgs/beta/repos/secret/branches") return json(403, { title: "Forbidden" });
+  if (path === "/orgs/beta/repos/untagged/branches") return json(200, { branches: [{ name: "five", status: "ready" }] }, null);
+  return json(404, { title: "Not Found" });
+};
+const { setConfig } = await import("../public/assets/lib/state.js");
+setConfig({ restURL: "https://api.test" });
 const { archivedBranch, branchIcon, issueIcon, issueStatuses, listsOf, statusesOf } = await import("../public/assets/lib/statusicons.js");
 
 test("listsOf reads an organization's issues by their numbers and a repository's branches whole", () => {
@@ -85,4 +116,102 @@ test("an icon says its status, and names what the page follows it by", () => {
     assert.equal(classes.find((name) => name.startsWith("tone-")) ?? null, c.tone, c.name + ": its tone");
     assert.deepEqual({ ...c.el.dataset }, c.data, c.name + ": what the page follows it by");
   }
+});
+
+// shown is what an icon shows: its tone, and its word.
+const shown = (el) => [el.className.split(" ").find((name) => name.startsWith("tone-")) ?? null, el.getAttribute("aria-label")];
+const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+const changeBranches = (next) => {
+  branches = next;
+  branchesVersion++;
+  branchesChanged();
+  return settled();
+};
+const changeIssues = (next) => {
+  issues = next;
+  issuesVersion++;
+  issuesChanged();
+  return settled();
+};
+const asks = (path) => asked.filter((p) => p === path).length;
+// drawnIcons are the icons the tests below drew, which the last of them takes off the page.
+const drawnIcons = [];
+const drawnIcon = (el) => {
+  drawnIcons.push(el);
+  return el;
+};
+
+test("a branch's icon follows its status, and only the icons whose status changed draw again", async () => {
+  branches = [{ name: "main" }, { name: "fix", status: "processing" }];
+  const fix = drawnIcon(branchIcon("beta", "web", { name: "fix" }));
+  const main = drawnIcon(branchIcon("beta", "web", { name: "main" }));
+  const gone = drawnIcon(branchIcon("beta", "web", { name: "gone", status: "ready" }));
+  assert.deepEqual(shown(fix), ["tone-neutral", null], "grey before the list is read");
+  assert.deepEqual(shown(gone), ["tone-success", "Ready"], "as the page read it, before the list is read");
+  await settled();
+  assert.deepEqual(shown(fix), ["tone-info", "Processing"]);
+  assert.deepEqual(shown(main), ["tone-neutral", null], "main has no status");
+  assert.deepEqual(shown(gone), ["tone-merged", "Archived"], "a branch the list doesn't hold was archived");
+  main.innerHTML = "as drawn";
+  await changeBranches([{ name: "main" }, { name: "fix", status: "ready" }]);
+  assert.deepEqual(shown(fix), ["tone-success", "Ready"], "the same element, drawn again in place");
+  assert.equal(main.innerHTML, "as drawn", "an icon whose status didn't change isn't drawn again");
+  assert.deepEqual(shown(drawnIcon(branchIcon("beta", "web", { name: "fix", status: "processing" }))), ["tone-success", "Ready"],
+    "an icon drawn later shows the status read last, at once");
+  await changeBranches([{ name: "main" }]);
+  assert.deepEqual(shown(fix), ["tone-merged", "Archived"]);
+  assert.equal(asks("/orgs/beta/repos/web/branches"), 4, "one read, then one after each answer, which waits for the next change");
+});
+
+test("a branch pushed since the list was read is read again at once", async () => {
+  branches = [{ name: "main" }, { name: "new", status: "blocked" }];
+  branchesVersion++; // the branch is pushed, and the read that waits on the list hasn't answered yet
+  const before = asks("/orgs/beta/repos/web/branches");
+  const pushed = drawnIcon(branchIcon("beta", "web", { name: "new" }));
+  await settled();
+  assert.deepEqual(shown(pushed), ["tone-danger", "Blocked"], "not shown as archived");
+  assert.equal(asks("/orgs/beta/repos/web/branches"), before + 2, "a read that answers at once, then one that waits");
+});
+
+test("an issue's icon follows its status, and goes once the issue does", async () => {
+  issues = { 7: "in_review", 42: "in_progress" };
+  const seven = drawnIcon(issueIcon("beta", { number: 7 }));
+  const fortyTwo = drawnIcon(issueIcon("beta", { identifier: "BETA-42" }));
+  assert.deepEqual(shown(fortyTwo), [null, null], "blank before the list is read");
+  await settled();
+  assert.deepEqual(shown(seven), ["tone-warning", "In review"]);
+  assert.deepEqual(shown(fortyTwo), ["tone-info", "In progress"]);
+  assert.ok(fortyTwo.className.includes("icon-spin"), "In progress spins");
+  assert.equal(asks("/orgs/beta/issues"), 2, "one list for the organization's issues: a read, then one that waits");
+  await changeIssues({ 7: "merged" });
+  assert.deepEqual(shown(seven), ["tone-success", "Merged"]);
+  assert.deepEqual(shown(fortyTwo), [null, null], "an issue gone, or hidden from the viewer, shows none");
+  assert.ok(!fortyTwo.className.includes("icon-spin"), "a blank icon doesn't spin");
+});
+
+test("a repository the viewer may not read is asked once, and its icons stay as they are", async () => {
+  drawnIcon(branchIcon("beta", "secret", { name: "x" }));
+  await settled();
+  const x = drawnIcon(branchIcon("beta", "secret", { name: "x", status: "ready" }));
+  await settled();
+  assert.deepEqual(shown(x), ["tone-success", "Ready"]);
+  assert.equal(asks("/orgs/beta/repos/secret/branches"), 1);
+});
+
+test("a list without an ETag is read once, since it can't be waited on", async () => {
+  const five = drawnIcon(branchIcon("beta", "untagged", { name: "five" }));
+  await settled();
+  await settled();
+  assert.deepEqual(shown(five), ["tone-success", "Ready"]);
+  assert.equal(asks("/orgs/beta/repos/untagged/branches"), 1);
+});
+
+test("a list is no longer asked for once its icons left the page", async () => {
+  drawnIcons.forEach((el) => { el.isConnected = false; });
+  await changeBranches(branches);
+  await changeIssues(issues);
+  const before = asked.length;
+  await changeBranches(branches);
+  await changeIssues(issues);
+  assert.equal(asked.length, before);
 });

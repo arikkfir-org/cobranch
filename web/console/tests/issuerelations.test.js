@@ -40,7 +40,11 @@ globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds, and the timer would keep this test running.
 globalThis.setInterval = () => 0;
 globalThis.fetch = (url, { method = "GET" } = {}) => {
-  calls.push([method, new URL(url, "http://console.test").pathname]);
+  const { pathname } = new URL(url, "http://console.test");
+  // The status icons read the statuses of the issues they show (lib/statusicons.js). Those reads aren't found here, and
+  // calls leaves them out.
+  if (method === "GET" && pathname === "/v1/orgs/acme/issues") return Promise.resolve({ status: 404, ok: false, headers: { get: () => null }, json: async () => ({}) });
+  calls.push([method, pathname]);
   return Promise.resolve({ status: 204, ok: true, headers: { get: () => null }, json: async () => ({}) });
 };
 const { eventWords, issueHeader, relationsCard, statusItems } = await import("../public/assets/pages/org/issues.js");

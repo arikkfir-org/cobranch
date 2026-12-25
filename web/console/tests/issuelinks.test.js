@@ -23,6 +23,8 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.
 globalThis.setInterval = () => 0;
+// The status icons read the statuses of the issues they show (lib/statusicons.js). Those reads aren't found here.
+globalThis.fetch = async () => ({ ok: false, status: 404, headers: { get: () => null }, json: async () => ({}) });
 const { branchIssueLinks, causeWords, linkEventWords, linkHow } = await import("../public/assets/lib/issues.js");
 
 // shown is what parts read as text: each status icon as its word in brackets, each link as its text, then where it
