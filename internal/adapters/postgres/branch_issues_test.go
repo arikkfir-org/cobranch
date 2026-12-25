@@ -87,9 +87,9 @@ func (f *linkFixture) linked(t *testing.T, issueID uuid.UUID) []string {
 	return out
 }
 
-// shows fails t unless the issue, read alone and in Acme's list, shows branch as its live branch, "repository/name",
-// or none for "".
-func (f *linkFixture) shows(t *testing.T, issueID uuid.UUID, branch string) {
+// shows fails t unless the issue, read alone and in Acme's list, shows branches, each "repository/name stage", then
+// ", deleted" for a deleted one.
+func (f *linkFixture) shows(t *testing.T, issueID uuid.UUID, branches ...string) {
 	t.Helper()
 	list, _, err := f.is.List(context.Background(), f.acme.ID, issues.Query{Limit: 10})
 	if err != nil {
@@ -97,15 +97,19 @@ func (f *linkFixture) shows(t *testing.T, issueID uuid.UUID, branch string) {
 	}
 	listed := slices.IndexFunc(list, func(i issues.Issue) bool { return i.ID == issueID })
 	for how, issue := range map[string]issues.Issue{"ByID": f.issue(t, issueID), "List": list[listed]} {
-		got := ""
-		if b := issue.Branch; b != nil {
+		var got []string
+		for _, b := range issue.Branches {
 			if b.Repository.ID != f.website.ID {
-				t.Errorf("%s: ACME-%d's branch is in repository %s, want website's", how, issue.Number, b.Repository.ID)
+				t.Errorf("%s: a branch of ACME-%d is in repository %s, want website's", how, issue.Number, b.Repository.ID)
 			}
-			got = b.Repository.Slug + "/" + b.Name
+			shown := b.Repository.Slug + "/" + b.Name + " " + string(b.Stage)
+			if b.Deleted {
+				shown += ", deleted"
+			}
+			got = append(got, shown)
 		}
-		if got != branch {
-			t.Errorf("%s: ACME-%d's branch = %q, want %q", how, issue.Number, got, branch)
+		if !slices.Equal(got, branches) {
+			t.Errorf("%s: ACME-%d's branches = %q, want %q", how, issue.Number, got, branches)
 		}
 	}
 }
@@ -217,7 +221,7 @@ func linkFeatureByHand(t *testing.T, f *linkFixture, feature issues.Branch) {
 	if got := f.issue(t, f.second.ID); got.Status != issues.StatusInProgress || !slices.Equal(f.linked(t, f.second.ID), []string{"website/feature fixes by hand"}) {
 		t.Fatalf("ACME-2 after the link = %s, %v", got.Status, f.linked(t, f.second.ID))
 	}
-	f.shows(t, f.second.ID, "website/feature")
+	f.shows(t, f.second.ID, "website/feature active")
 }
 
 // linkBesideTheName links branch acme-1-login, which its name links to ACME-1, to ACME-2 by hand too, then sets that
@@ -239,9 +243,9 @@ func linkBesideTheName(t *testing.T, f *linkFixture) issues.Branch {
 	if got := f.linked(t, f.second.ID); !slices.Equal(got, []string{"website/acme-1-login fixes by hand", "website/feature fixes by hand"}) {
 		t.Fatalf("ACME-2's branches = %v", got)
 	}
-	// An issue shows the live branch linked to it last.
-	f.shows(t, f.first.ID, "website/acme-1-login")
-	f.shows(t, f.second.ID, "website/acme-1-login")
+	// An issue shows the branch linked to it last first.
+	f.shows(t, f.first.ID, "website/acme-1-login active")
+	f.shows(t, f.second.ID, "website/acme-1-login active", "website/feature active")
 	if n := len(f.events(t, f.second.ID)); n != 4 {
 		t.Fatalf("ACME-2 has %d events, want created, two links and one change", n)
 	}
@@ -272,7 +276,7 @@ func unlinkByHand(t *testing.T, f *linkFixture, login, feature issues.Branch) {
 	if got := f.linked(t, f.first.ID); len(got) != 0 {
 		t.Fatalf("ACME-1's branches after the unlink and a push = %v", got)
 	}
-	f.shows(t, f.first.ID, "")
+	f.shows(t, f.first.ID)
 	if got := f.branch(t, "acme-1-login").Links; len(got) != 2 || !got[0].Unlinked {
 		t.Fatalf("acme-1-login's links after the unlink = %+v", got)
 	}
@@ -296,6 +300,7 @@ func deletedKeepsLinks(t *testing.T, f *linkFixture, feature issues.Branch) {
 	if got := f.linked(t, f.second.ID); !slices.Equal(got, []string{"website/acme-1-login part-of by hand", "website/feature fixes by hand, deleted"}) {
 		t.Fatalf("ACME-2's branches after the delete = %v", got)
 	}
+	f.shows(t, f.second.ID, "website/acme-1-login active", "website/feature abandoned, deleted")
 	if _, err := f.is.Branch(ctx, f.acme.ID, f.website.ID, "feature"); !errors.Is(err, issues.ErrBranchNotFound) {
 		t.Fatalf("Branch() of a deleted branch = %v", err)
 	}

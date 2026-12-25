@@ -109,9 +109,10 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
-       (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
-        JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
-        WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name, 'deleted', b.archived_at IS NOT NULL, 'stage', b.stage)
+                                  ORDER BY b.archived_at IS NOT NULL, bl.linked_at DESC, b.name, b.id), '[]')
+        FROM branch_issues bl JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
+        WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
        ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
              WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids
 FROM issues i
@@ -134,13 +135,13 @@ type IssueByNumberRow struct {
 	RepoSlug         *string
 	RepoName         *string
 	Labels           []byte
-	Branch           []byte
+	Branches         []byte
 	BlockerRepoIDs   []uuid.UUID
 }
 
 // IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
-// is assigned to, who created it and the repository it is about, and its labels by name and the live branch linked to
-// it last. It lists the repositories of the open issues that block it, one for each, the nil UUID for an issue about
+// is assigned to, who created it and the repository it is about, and its labels by name and the branches linked to it,
+// each with its stage, the live ones first and the one linked last before the others. It lists the repositories of the open issues that block it, one for each, the nil UUID for an issue about
 // none.
 func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int32) (IssueByNumberRow, error) {
 	row := q.db.QueryRow(ctx, issueByNumber, orgID, number)
@@ -172,7 +173,7 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 		&i.RepoSlug,
 		&i.RepoName,
 		&i.Labels,
-		&i.Branch,
+		&i.Branches,
 		&i.BlockerRepoIDs,
 	)
 	return i, err
@@ -400,9 +401,10 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
-       (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
-        JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
-        WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name, 'deleted', b.archived_at IS NOT NULL, 'stage', b.stage)
+                                  ORDER BY b.archived_at IS NOT NULL, bl.linked_at DESC, b.name, b.id), '[]')
+        FROM branch_issues bl JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
+        WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
        ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
              WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids,
        g1.value::text AS group_value_1, g2.value::text AS group_value_2
@@ -462,7 +464,7 @@ type ListIssuesRow struct {
 	RepoSlug         *string
 	RepoName         *string
 	Labels           []byte
-	Branch           []byte
+	Branches         []byte
 	BlockerRepoIDs   []uuid.UUID
 	GroupValue1      string
 	GroupValue2      string
@@ -529,7 +531,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 			&i.RepoSlug,
 			&i.RepoName,
 			&i.Labels,
-			&i.Branch,
+			&i.Branches,
 			&i.BlockerRepoIDs,
 			&i.GroupValue1,
 			&i.GroupValue2,

@@ -1241,7 +1241,7 @@ type Issue struct {
 	Task *IssueTask `json:"task,omitempty"`
 	// The repository it is about; null for none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
-	// The live branch linked to it last, which the list shows; null for none, and for a viewer who doesn't read its repository.
+	// The live branch linked to it last, of those in repositories the viewer reads; null for none.
 	Branch *IssueLiveBranch `json:"branch,omitempty"`
 	// The organization's labels it carries, by name.
 	Labels []*IssueLabel `json:"labels"`

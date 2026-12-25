@@ -1,6 +1,6 @@
 // A view of an organization's issues, as its Issues page and a repository's Issues tab show it (Figma "Issues · View"
-// and the screens beside it): the view bar over the filters and the table (lib/issuetable.js). The view bar picks the
-// view, changes its grouping, sort and columns, counts its issues, and saves a change, or acts on the view (More). The
+// and the screens beside it): the view bar over the filters and the table (lib/issuetable.js) or the board
+// (lib/issueboard.js). The view bar picks the view, changes its layout, grouping, sort and properties, counts its issues, and saves a change, or acts on the view (More). The
 // filters search the issues' text, and hold the view's conditions as chips, each opening its editor, all of them or
 // any of them met. A change lives in the address (lib/issueviews.js) until Save keeps it in the view, Save as new view
 // keeps it as a new one, or Reset drops it. A repository's tab shows the same views, about the repository alone.
@@ -11,11 +11,12 @@ import { h } from "./dom.js";
 import { plural } from "./format.js";
 import { checkbox, failure, field, input, selectBox } from "./forms.js";
 import { avatar, icon } from "./icons.js";
+import { issueBoard } from "./issueboard.js";
 import { issuePanel } from "./issuepanel.js";
 import { issueChoices, item, labelTag, propertyIcon } from "./issues.js";
 import { issueTable } from "./issuetable.js";
 import { changedParts, changesOf, conditionOf, conditionWords, editedCondition, filterProperties, groupProperties, groupWords, issueEstimates, issueNumber, issuePriorities,
-  operatorOf, operatorsOf, operatorWords, patchOf, propertyWords, savedDefinition, shownDefinition, shownProperties, sortProperties, sortWords,
+  laidOut, operatorOf, operatorsOf, operatorWords, patchOf, propertyWords, savedDefinition, shownDefinition, shownProperties, sortProperties, sortWords,
   takesValues, toggledProperty, viewAddress } from "./issueviews.js";
 import { readTagged } from "./live.js";
 import { closeMenu, popover } from "./menu.js";
@@ -27,14 +28,12 @@ import { issueStatuses } from "./statusicons.js";
 
 // viewIcons are the icons of the built-in views, in the views menu and the sidebar; a saved view shows a pin once the
 // viewer pinned it.
-export const viewIcons = { all: "layers", mine: "user" };
-// shownViews are the views the Console offers: every table, since boards come later.
-export const shownViews = (views) => views.filter((view) => (view.definition?.layout || "table") === "table");
+export const viewIcons = { all: "layers", board: "kanban", mine: "user" };
 // viewHref is the path of a view on the organization's Issues, or on a repository's tab.
 export const viewHref = (org, repository, id) => "/" + org.slug + (repository ? "/" + repository.slug : "") + "/issues" + (id === "all" ? "" : "/views/" + encodeURIComponent(id));
 
 // issuesView is a view of org's issues, or of those about repository on its tab, by its ID: the view bar, the filters
-// and the table, as the address changes the view. can is what the viewer may do with the issues; orgCan, with views,
+// and the issues, as the address changes the view. can is what the viewer may do with the issues; orgCan, with views,
 // which issues.write and issues.manage at the organization govern.
 export async function issuesView({ org, can, orgCan = can, repository = null, viewID = "all" }) {
   const viewPath = "/orgs/" + org.slug + "/issue-views/" + encodeURIComponent(viewID);
@@ -59,7 +58,7 @@ export async function issuesView({ org, can, orgCan = can, repository = null, vi
   v.count = h("span", { class: "issues-count" });
   // The numbers of the issues selected, as text, and the one a range starts at (lib/issuegroups.js).
   v.selection = { numbers: new Set(number ? [number] : []), anchor: number || null };
-  v.body = issueTable({ org, can, choices: v.choices, repository, viewID: v.view.id, fail: (err) => v.error.fail(err), empty: () => noIssues(v),
+  v.body = issuesBody({ org, can, choices: v.choices, repository, viewID: v.view.id, fail: (err) => v.error.fail(err), empty: () => noIssues(v),
     onCount: (n) => { v.count.textContent = n === null ? "" : plural(n, "issue"); }, onProperties: (properties) => change(v, { ...v.shown, properties }), selection: v.selection, onSelect: () => v.panel.show() });
   v.panel = issuePanel({ org, can, choices: v.choices, selection: v.selection, onName: (identifier) => { v.issueKey = identifier; keepAddress(v, location.hash); }, onClose: () => {
     Object.assign(v.selection, { numbers: new Set(), anchor: null });
@@ -70,6 +69,22 @@ export async function issuesView({ org, can, orgCan = can, repository = null, vi
   v.filters = filterRow(v);
   await Promise.all([v.body.show(v.shown, v.q), v.panel.show()]);
   return [v.error.el, v.bar.el, v.filters.el, h("div", { class: "issues-body" }, v.body.el, v.panel.el)];
+}
+
+// issuesBody is a view's issues in one element, whatever their layout: as a table or as a board, each made of options
+// when it first shows. Both take the same options and answer the same (lib/issuetable.js).
+function issuesBody(options) {
+  const el = h("div", { class: "issues-view-content" });
+  const bodies = {};
+  let body = null;
+  const show = async (shown, q) => {
+    const next = bodies[shown.layout] ??= (shown.layout === "board" ? issueBoard : issueTable)(options);
+    if (body !== next) body?.stop();
+    body = next;
+    await next.show(shown, q);
+    if (body === next && next.el.parentElement !== el) el.replaceChildren(next.el);
+  };
+  return { el, show, mark: () => body.mark() };
 }
 
 // keepAddress writes v to the address: what the viewer changed of the view, and the issue its side panel shows.
@@ -103,7 +118,7 @@ const barButton = (glyph, label) => {
   return { el: h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-haspopup": "menu" }, icon(glyph), text, icon("chevron-down")), text };
 };
 
-// viewBar is the view bar: the views menu, Group, Sort and Properties, then the count and, while the address
+// viewBar is the view bar: the views menu, whether the view shows as a table or a board, Group, Sort and Properties, then the count and, while the address
 // changes the view, Reset, Save as new view and, for a viewer who may change the view, Save; otherwise More.
 function viewBar(v) {
   const views = h("button", { class: "btn", type: "button", "aria-haspopup": "menu" }, h("span", {}, v.view.name), icon("chevron-down"));
@@ -115,13 +130,15 @@ function viewBar(v) {
   const properties = barButton("table", "Properties");
   properties.el.addEventListener("click", () => popover(properties.el, "start", () => propertyItems(v), "issues-properties-menu"));
   const actions = h("div", { class: "issues-view-actions" });
+  const layout = h("div", { class: "issues-layout" });
   const refresh = () => {
+    layout.replaceChildren(segmented([["table", "Table"], ["board", "Board"]], v.shown.layout, (picked) => change(v, laidOut(v.saved, v.shown, picked)), "Layout"));
     group.text.textContent = "Group: " + groupWords(v.shown.groupBy);
     sort.text.textContent = "Sort: " + sortWords(v.shown.sort);
     actions.replaceChildren(...(changedParts(v.saved, v.shown).length ? editActions(v) : [moreButton(v)]));
   };
   refresh();
-  return { el: h("div", { class: "issues-view-bar" }, views, h("span", { class: "issues-view-divider", "aria-hidden": "true" }), group.el, sort.el, properties.el,
+  return { el: h("div", { class: "issues-view-bar" }, views, layout, h("span", { class: "issues-view-divider", "aria-hidden": "true" }), group.el, sort.el, properties.el,
     h("span", { class: "issues-spacer" }), v.count, actions), refresh };
 }
 
@@ -130,26 +147,29 @@ function viewBar(v) {
 function viewItems(v) {
   const link = (view) => h("a", { class: "menu-item", href: base + viewHref(v.org, v.repository, view.id).slice(1), "data-nav": "", role: "menuitemradio",
     "aria-checked": String(view.id === v.view.id), onclick: () => closeMenu() }, icon(viewIcons[view.id] || (view.pinned ? "pin" : "layers")), h("span", {}, view.name));
-  const views = shownViews(v.views.length ? v.views : [v.view]);
+  const views = v.views.length ? v.views : [v.view];
   const section = (heading, list) => (list.length ? [h("div", { class: "menu-heading" }, heading), list.map(link)] : []);
   return [section("Built in", views.filter((view) => view.builtIn)), section("Shared with " + v.org.name, views.filter((view) => !view.builtIn && view.shared)),
     section("Yours", views.filter((view) => !view.builtIn && !view.shared))];
 }
 
 // segmented is a Segmented control of choices, each a value and its word, the one at value pressed; pick hears the one
-// pressed.
-function segmented(choices, value, pick) {
-  const el = h("div", { class: "segmented", role: "group" });
+// pressed. label names it where nothing beside it does.
+function segmented(choices, value, pick, label = null) {
+  const el = h("div", { class: "segmented", role: "group", "aria-label": label });
   const draw = (now) => el.replaceChildren(...choices.map(([choice, word]) => h("button", { type: "button", "aria-pressed": String(choice === now),
     onclick: () => { draw(choice); pick(choice); } }, word)));
   draw(value);
   return el;
 }
 
-// groupPanel is Group's panel: what the issues group by and then by, how the groups draw, and whether empty groups show.
+// groupPanel is Group's panel. On a table, it is what the issues group by and then by, how the groups draw, and whether
+// empty groups show; on a board, the property of its columns, which it always has and which is never the creator, and the
+// property of its swim-lanes.
 function groupPanel(v) {
-  const options = (chosen, other) => [h("option", { value: "" }, "Nothing"),
-    ...groupProperties.filter((p) => p !== other).map((p) => h("option", { value: p, selected: p === chosen }, propertyWords[p]))];
+  const board = v.shown.layout === "board";
+  const options = (chosen, other) => [board && !other ? null : h("option", { value: "" }, "Nothing"),
+    ...groupProperties.filter((p) => p !== other && !(board && !other && p === "creator")).map((p) => h("option", { value: p, selected: p === chosen }, propertyWords[p]))];
   const first = h("select", {}, options(v.shown.groupBy[0] || "", ""));
   const second = h("select", {}, options(v.shown.groupBy[1] || "", v.shown.groupBy[0]));
   second.disabled = !first.value;
@@ -161,6 +181,7 @@ function groupPanel(v) {
   };
   first.addEventListener("change", regroup);
   second.addEventListener("change", regroup);
+  if (board) return [field("Columns", selectBox(first)), field("Swim-lanes", selectBox(second))];
   const empty = h("input", { type: "checkbox", checked: v.shown.emptyGroupsShown, onchange: () => change(v, { ...v.shown, emptyGroupsShown: empty.checked }) });
   return [field("Group by", selectBox(first)), field("Then by", selectBox(second)),
     h("div", { class: "field" }, h("span", { class: "field-label" }, "Draw groups as"),
@@ -196,7 +217,7 @@ function sortPanel(v) {
   return [rows, h("p", { class: "menu-note" }, "Newest first breaks every tie. Issues without the property come last, either way.")];
 }
 
-// propertyItems are Properties' items: what the table shows of each issue, each checked while it shows. A repository's tab
+// propertyItems are Properties' items: what the table or a card shows of each issue, each checked while it shows. A repository's tab
 // leaves the repository out. The last one checked stays, since a view that names none shows the default ones.
 function propertyItems(v) {
   return [shownProperties.filter((p) => !(v.repository && p === "repository")).map((p) => {
@@ -207,7 +228,7 @@ function propertyItems(v) {
         b.setAttribute("aria-checked", String(v.shown.properties.includes(p)));
       } }, h("span", {}, propertyWords[p]));
     return b;
-  }), h("hr", { class: "menu-divider" }), h("p", { class: "menu-note" }, "Drag a column's header to move it, and its edge to resize it.")];
+  }), v.shown.layout === "board" ? null : [h("hr", { class: "menu-divider" }), h("p", { class: "menu-note" }, "Drag a column's header to move it, and its edge to resize it.")]];
 }
 
 // editActions are the view bar's buttons while the address changes the view: Reset, which shows it as saved, Save as
@@ -240,8 +261,7 @@ function saveDialog(v) {
     body: [field("Name", name), sharing ? h("div", { class: "field" }, checkbox(shared, "Share it with everyone in " + v.org.name),
       h("span", { class: "field-help" }, "A shared view belongs to the organization: its members read it and pin it. Leave it unticked to keep the view to yourself.")) : null],
     submit: async () => {
-      const view = await api("POST", "/orgs/" + v.org.slug + "/issue-views", { name: name.value.trim(), shared: sharing && shared.checked,
-        definition: { layout: "table", ...v.shown } });
+      const view = await api("POST", "/orgs/" + v.org.slug + "/issue-views", { name: name.value.trim(), shared: sharing && shared.checked, definition: v.shown });
       go(viewHref(v.org, v.repository, view.id));
     } });
   name.focus();

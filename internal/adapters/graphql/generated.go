@@ -16103,7 +16103,7 @@ type Issue {
   task: IssueTask
   "The repository it is about; null for none, and for a viewer who doesn't read it."
   repository: IssueRepository
-  "The live branch linked to it last, which the list shows; null for none, and for a viewer who doesn't read its repository."
+  "The live branch linked to it last, of those in repositories the viewer reads; null for none."
   branch: IssueLiveBranch
   "The organization's labels it carries, by name."
   labels: [IssueLabel!]!

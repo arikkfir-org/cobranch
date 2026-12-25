@@ -1,6 +1,7 @@
-// Tests of the issues table's views (lib/issueviews.js): a view's definition as the address changes it, what the
+// Tests of the views of the issues table and the issues board (lib/issueviews.js): a view's definition as the address changes it, what the
 // address and a save hold of a change, the API's paths the table reads, the words of its chips and buttons, the groups
-// it shows with empty ones, and how clicks and keys select its rows and move its columns. Run with
+// it shows with empty ones, a board's columns and lanes and what moving a card changes, and how clicks and keys select
+// issues and move columns. Run with
 // `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -13,7 +14,8 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 globalThis.setInterval = () => 0;
-const { changedParts, changesOf, conditionOf, conditionWords, defaultProperties, editedCondition, filterParams, groupsPath, groupWords, issueNumber, leafPath, movedProperty, movedSelection, operatorOf,
+const { boardOf, changedParts, changesOf, conditionOf, conditionWords, defaultProperties, editedCondition, filterParams, groupsPath, groupWords, issueNumber, laidOut, leafPath, movedCounts, movedIssue, movedPlace, movedProperty,
+  movedSelection, operatorOf,
   patchOf, savedDefinition, selectedAfter, shownDefinition, shownGroups, sortWords, toggledProperty, viewAddress } = await import("../public/assets/lib/issueviews.js");
 
 const org = { slug: "acme" };
@@ -30,10 +32,12 @@ test("savedDefinition", () => {
   const tt = [
     { name: "nothing saved: every issue, ungrouped, newest first, the default columns, separate grids",
       view: { definition: {} },
-      want: { filter: { match: "all", conditions: [] }, groupBy: [], sort: [], properties: defaultProperties, groupLayout: "grids", emptyGroupsShown: false } },
+      want: { layout: "table", filter: { match: "all", conditions: [] }, groupBy: [], sort: [], properties: defaultProperties, groupLayout: "grids", emptyGroupsShown: false } },
+    { name: "a board without a grouping takes its columns from the status", view: { definition: { layout: "board" } },
+      want: { layout: "board", filter: { match: "all", conditions: [] }, groupBy: ["status"], sort: [], properties: defaultProperties, groupLayout: "grids", emptyGroupsShown: false } },
     { name: "a view that says it all",
       view: { definition: { filter: { match: "any", conditions: [closed] }, groupBy: ["assignee", "status"], sort: ["estimate"], properties: ["status"], groupLayout: "tree", emptyGroupsShown: true } },
-      want: { filter: { match: "any", conditions: [closed] }, groupBy: ["assignee", "status"], sort: ["estimate"], properties: ["status"], groupLayout: "tree", emptyGroupsShown: true } },
+      want: { layout: "table", filter: { match: "any", conditions: [closed] }, groupBy: ["assignee", "status"], sort: ["estimate"], properties: ["status"], groupLayout: "tree", emptyGroupsShown: true } },
   ];
   for (const { name, view, want } of tt) assert.deepEqual(savedDefinition(view), want, name);
 });
@@ -43,12 +47,15 @@ test("shownDefinition", () => {
     { name: "no params: the view as saved", params: "", want: saved },
     { name: "each part the address changes", params: "filter=" + encodeURIComponent(JSON.stringify({ match: "any", conditions: [closed] })) +
       "&groupBy=assignee,labels&sort=title,-created&properties=status,labels&groupLayout=tree&emptyGroups=true",
-      want: { filter: { match: "any", conditions: [closed] }, groupBy: ["assignee", "labels"], sort: ["title", "-created"], properties: ["status", "labels"],
+      want: { layout: "table", filter: { match: "any", conditions: [closed] }, groupBy: ["assignee", "labels"], sort: ["title", "-created"], properties: ["status", "labels"],
         groupLayout: "tree", emptyGroupsShown: true } },
     { name: "no grouping and no sort, which the address says with empty params", params: "groupBy=&sort=",
       want: { ...saved, groupBy: [], sort: [] } },
+    { name: "a table shown as a board", params: "layout=board", want: { ...saved, layout: "board" } },
+    { name: "a board without columns: by status", params: "layout=board&groupBy=", want: { ...saved, layout: "board" } },
+    { name: "a board's columns are never the creator, whose lanes they become", params: "layout=board&groupBy=creator,priority", want: { ...saved, layout: "board", groupBy: ["priority", "creator"] } },
     { name: "what isn't a part leaves the view's: a broken filter, unknown names, a third grouping, a fourth sort, an unknown layout",
-      params: "filter=%7Bnope&groupBy=status,height,labels,priority&sort=-priority,title,height,created,updated&groupLayout=board&emptyGroups=maybe",
+      params: "layout=list&filter=%7Bnope&groupBy=status,height,labels,priority&sort=-priority,title,height,created,updated&groupLayout=board&emptyGroups=maybe",
       want: { ...saved, groupBy: ["status", "labels"], sort: ["-priority", "title", "created"] } },
     { name: "a filter keeps the conditions the API takes: a known property with one of its operators, a search's text; none without values holds an empty list",
       params: "filter=" + encodeURIComponent(JSON.stringify({ conditions: [{ property: "state", operator: "is", values: ["todo"] }, { property: "constructor", operator: "is" },
@@ -205,6 +212,100 @@ test("shownGroups", () => {
   for (const { name, shown, answer, meID, repositoryID, want } of tt) {
     assert.deepEqual(values(shownGroups({ count: 0, groups: answer }, shown, choices, { meID, repositoryID })), want, name);
   }
+});
+
+test("laidOut", () => {
+  const ungrouped = { ...saved, groupBy: [] };
+  const byStatus = { ...saved, layout: "board", groupBy: ["status"] };
+  const tt = [
+    { name: "a table without a grouping becomes a board by status", saved: ungrouped, shown: ungrouped, layout: "board", want: byStatus },
+    { name: "back in a table, its own grouping returns", saved: ungrouped, shown: byStatus, layout: "table", want: ungrouped },
+    { name: "back in a table, a grouping picked on the board stays", saved: ungrouped, shown: { ...byStatus, groupBy: ["priority"] }, layout: "table", want: { ...saved, groupBy: ["priority"] } },
+    { name: "a board by assignee as a table", saved: { ...byStatus, groupBy: ["assignee"] }, shown: { ...byStatus, groupBy: ["assignee"] }, layout: "table", want: { ...saved, groupBy: ["assignee"] } },
+  ];
+  for (const { name, saved: view, shown, layout, want } of tt) assert.deepEqual(laidOut(view, shown, layout), want, name);
+});
+
+test("boardOf", () => {
+  const words = (groups) => groups && groups.map((g) => g.value + ":" + g.count);
+  const website = { value: "r1", repository: { id: "r1", name: "web", slug: "web" } };
+  const api = { value: "r2", repository: { id: "r2", name: "api", slug: "api" } };
+  const tt = [
+    { name: "a column for each value, with cards or without", groupBy: ["priority"], groups: [{ value: "low", count: 2 }],
+      want: { columns: ["urgent:0", "high:0", "medium:0", "low:2", "none:0"], lanes: null } },
+    { name: "no column that the filter rules out", groupBy: ["priority"], groups: [], conditions: [{ property: "priority", operator: "any_of", values: ["high", "low"] }],
+      want: { columns: ["high:0", "low:0"], lanes: null } },
+    { name: "a lane for each group of the second grouping that holds cards, in its order, with the cards of its row", groupBy: ["estimate", "repository"],
+      groups: [{ value: "s", count: 3, groups: [{ ...website, count: 2 }, { value: "none", count: 1 }] }, { value: "m", count: 2, groups: [{ ...api, count: 1 }, { ...website, count: 1 }] }],
+      want: { columns: ["xs:0", "s:3", "m:2", "l:0", "xl:0", "none:0"], lanes: ["r2:1", "r1:3", "none:1"] } },
+  ];
+  for (const { name, groupBy, groups, conditions = [], want } of tt) {
+    const got = boardOf({ count: 0, groups }, { ...saved, layout: "board", groupBy, filter: { match: "all", conditions } }, choices);
+    assert.deepEqual({ columns: words(got.columns), lanes: words(got.lanes) }, want, name);
+  }
+});
+
+test("movedIssue", () => {
+  const [bug, apiLabel] = choices.labels;
+  const olivia = { id: "u1", displayName: "bea" };
+  const issue = { number: 4, status: "todo", priority: "low", estimate: "none", assignee: olivia, repository: { id: "r1", slug: "web" }, labels: [bug], version: 3 };
+  const at = (...values) => values.map((value) => (typeof value === "string" ? { value } : value));
+  const label = (l) => ({ value: l.id, label: l });
+  const tt = [
+    { name: "back where it was: nothing", groupBy: ["status"], from: at("todo"), to: at("todo"), want: null },
+    { name: "another status", groupBy: ["status"], from: at("todo"), to: at("in_review"), want: { issue: { ...issue, status: "in_review" }, patch: { status: "in_review" } } },
+    { name: "another column and another lane", groupBy: ["priority", "estimate"], from: at("low", "none"), to: at("urgent", "xl"),
+      want: { issue: { ...issue, priority: "urgent", estimate: "xl" }, patch: { priority: "urgent", estimate: "xl" } } },
+    { name: "another lane alone", groupBy: ["status", "assignee"], from: at("todo", "u1"), to: at("todo", { value: "u2", principal: { id: "u2", displayName: "Al" } }),
+      want: { issue: { ...issue, assignee: { id: "u2", displayName: "Al" } }, patch: { assigneeID: "u2" } } },
+    { name: "Unassigned", groupBy: ["assignee"], from: at("u1"), to: at("none"), want: { issue: { ...issue, assignee: undefined }, patch: { assigneeID: null } } },
+    { name: "No repository", groupBy: ["repository"], from: at("r1"), to: at("none"), want: { issue: { ...issue, repository: undefined }, patch: { repositoryID: null } } },
+    { name: "a label in place of the column's", groupBy: ["labels"], from: at(label(bug)), to: at(label(apiLabel)), want: { issue: { ...issue, labels: [apiLabel] }, patch: { labelIDs: ["l2"] } } },
+    { name: "a label it carries too", groupBy: ["labels"], issue: { ...issue, labels: [bug, apiLabel] }, from: at(label(bug)), to: at(label(apiLabel)),
+      want: { issue: { ...issue, labels: [apiLabel] }, patch: { labelIDs: ["l2"] } } },
+    { name: "its first label", groupBy: ["labels"], issue: { ...issue, labels: [] }, from: at("none"), to: at(label(bug)), want: { issue, patch: { labelIDs: ["l1"] } } },
+    { name: "No label", groupBy: ["labels"], issue: { ...issue, labels: [bug, apiLabel] }, from: at(label(bug)), to: at("none"), want: { issue: { ...issue, labels: [] }, patch: { labelIDs: [] } } },
+    { name: "another creator's lane: refused, with its column", groupBy: ["status", "creator"], from: at("todo", "u1"), to: at("merged", "u2"), want: null },
+    { name: "another column in its creator's lane", groupBy: ["status", "creator"], from: at("todo", "u1"), to: at("merged", "u1"),
+      want: { issue: { ...issue, status: "merged" }, patch: { status: "merged" } } },
+  ];
+  for (const c of tt) assert.deepEqual(movedIssue(c.issue || issue, c.groupBy, c.from, c.to), c.want, c.name);
+});
+
+test("movedCounts", () => {
+  const nested = [{ value: "todo", count: 2, groups: [{ value: "r1", count: 1 }, { value: "r2", count: 1 }] }, { value: "merged", count: 1, groups: [{ value: "r1", count: 1 }] }];
+  const tt = [
+    { name: "to a group that holds some", groups: [{ value: "todo", count: 2 }, { value: "merged", count: 1 }], from: ["todo"], to: ["merged"],
+      want: [{ value: "todo", count: 1 }, { value: "merged", count: 2 }] },
+    { name: "a group's last goes, to a group's first", groups: [{ value: "todo", count: 1 }], from: ["todo"], to: ["merged"], want: [{ value: "merged", count: 1, groups: [] }] },
+    { name: "across columns, in its lane", groups: nested, from: ["todo", "r1"], to: ["merged", "r1"],
+      want: [{ value: "todo", count: 1, groups: [{ value: "r2", count: 1 }] }, { value: "merged", count: 2, groups: [{ value: "r1", count: 2 }] }] },
+    { name: "across lanes, in its column", groups: nested, from: ["merged", "r1"], to: ["merged", "r2"],
+      want: [nested[0], { value: "merged", count: 1, groups: [{ value: "r2", count: 1, groups: [] }] }] },
+    { name: "to a label the issue has already, which counts it", groups: [{ value: "api", count: 1 }, { value: "ui", count: 1 }], from: ["api"], to: null, want: [{ value: "ui", count: 1 }] },
+    { name: "back from there", groups: [{ value: "ui", count: 1 }], from: null, to: ["api"], want: [{ value: "api", count: 1, groups: [] }, { value: "ui", count: 1 }] },
+  ];
+  const at = (values) => values && values.map((value) => ({ value }));
+  const byValue = (groups) => [...groups].sort((a, b) => a.value.localeCompare(b.value)).map((g) => ({ ...g, ...(g.groups ? { groups: byValue(g.groups) } : {}) }));
+  for (const { name, groups, from, to, want } of tt) assert.deepEqual(byValue(movedCounts({ count: 3, groups }, at(from), at(to)).groups), byValue(want), name);
+});
+
+test("movedPlace", () => {
+  const counts = [[2, 0, 3], [0, 1, 1]];
+  const at = (lane, column, index) => ({ lane, column, index });
+  const tt = [
+    { name: "nothing selected: the first card", at: null, key: "ArrowDown", want: at(0, 0, 0) },
+    { name: "no card at all", counts: [[0, 0]], at: null, key: "ArrowDown", want: null },
+    { name: "down", at: at(0, 0, 0), key: "ArrowDown", want: at(0, 0, 1) },
+    { name: "down into the next lane", at: at(0, 2, 2), key: "ArrowDown", want: at(1, 2, 0) },
+    { name: "down past the last card stays", at: at(0, 0, 1), key: "ArrowDown", want: at(0, 0, 1) },
+    { name: "up into the lane above, at its last card", at: at(1, 2, 0), key: "ArrowUp", want: at(0, 2, 2) },
+    { name: "up past the first card stays", at: at(0, 2, 0), key: "ArrowUp", want: at(0, 2, 0) },
+    { name: "right over an empty column", at: at(0, 0, 1), key: "ArrowRight", want: at(0, 2, 1) },
+    { name: "left to a shorter column", at: at(0, 2, 2), key: "ArrowLeft", want: at(0, 0, 1) },
+    { name: "left past the first column with cards stays", at: at(1, 1, 0), key: "ArrowLeft", want: at(1, 1, 0) },
+  ];
+  for (const c of tt) assert.deepEqual(movedPlace(c.counts || counts, c.at, c.key), c.want, c.name);
 });
 
 test("selectedAfter and movedSelection", () => {

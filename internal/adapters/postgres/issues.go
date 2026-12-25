@@ -144,7 +144,7 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 func listedIssueOf(r queries.ListIssuesRow, levelCount int) issues.Issue {
 	i := issueOf(queries.IssueByNumberRow{Issue: r.Issue, OrgSlug: r.OrgSlug, IssueKey: r.IssueKey, AssigneeName: r.AssigneeName,
 		AssigneeUsername: r.AssigneeUsername, AssigneeKind: r.AssigneeKind, CreatorName: r.CreatorName, CreatorUsername: r.CreatorUsername,
-		RepoSlug: r.RepoSlug, RepoName: r.RepoName, Labels: r.Labels, Branch: r.Branch, BlockerRepoIDs: r.BlockerRepoIDs})
+		RepoSlug: r.RepoSlug, RepoName: r.RepoName, Labels: r.Labels, Branches: r.Branches, BlockerRepoIDs: r.BlockerRepoIDs})
 	i.Group = []string{r.GroupValue1, r.GroupValue2}[:levelCount]
 	return i
 }
@@ -520,7 +520,7 @@ func issueOf(r queries.IssueByNumberRow) issues.Issue {
 		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, Username: orEmpty(r.AssigneeUsername),
 			IsAgent: r.AssigneeKind != nil && *r.AssigneeKind == string(auth.KindAgent)}
 	}
-	out.Branch = issueBranchOf(r.Branch)
+	out.Branches = issueBranchesOf(r.Branches)
 	if i.CreatedBy != nil && r.CreatorName != nil {
 		out.CreatedBy = &issues.Principal{ID: *i.CreatedBy, DisplayName: *r.CreatorName, Username: orEmpty(r.CreatorUsername)}
 	}
@@ -530,21 +530,24 @@ func issueOf(r queries.IssueByNumberRow) issues.Issue {
 	return out
 }
 
-// issueBranchOf is the live branch linked to an issue last, from the JSON IssueByNumber reads; nil for none.
-func issueBranchOf(raw []byte) *issues.LiveBranch {
-	if len(raw) == 0 {
-		return nil
-	}
-	var b struct {
-		Repo uuid.UUID `json:"repo"`
-		Slug string    `json:"slug"`
-		Name string    `json:"name"`
+// issueBranchesOf are the branches linked to an issue, in the order of the JSON IssueByNumber reads.
+func issueBranchesOf(raw []byte) []issues.BranchSummary {
+	var rows []struct {
+		Repo    uuid.UUID    `json:"repo"`
+		Slug    string       `json:"slug"`
+		Name    string       `json:"name"`
+		Deleted bool         `json:"deleted"`
+		Stage   issues.Stage `json:"stage"`
 	}
 	// The query builds this JSON itself: it never fails to read, and an issue shows no branch if it somehow did.
-	if err := json.Unmarshal(raw, &b); err != nil {
+	if err := json.Unmarshal(raw, &rows); err != nil {
 		return nil
 	}
-	return &issues.LiveBranch{Repository: issues.Repository{ID: b.Repo, Slug: b.Slug}, Name: b.Name}
+	branches := make([]issues.BranchSummary, 0, len(rows))
+	for _, b := range rows {
+		branches = append(branches, issues.BranchSummary{Repository: issues.Repository{ID: b.Repo, Slug: b.Slug}, Name: b.Name, Deleted: b.Deleted, Stage: b.Stage})
+	}
+	return branches
 }
 
 // issueTasksReader reads the tasks issues gave their agents: a scope of the store's, or a transaction's queries.

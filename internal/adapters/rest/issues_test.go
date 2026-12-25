@@ -562,6 +562,13 @@ func branchLinkReads() []orgCase {
 					t.Errorf("ACME-1 = %s, want website's feature", body)
 				}
 			}},
+		{name: "an issue shows its branches with how far each got", viewer: withLinks(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1"),
+			wantStatus: 200, wantTag: `"2-ACME-b`, check: func(t *testing.T, f *orgFixture, body []byte) {
+				got := decode[Issue](t, body).Branches
+				if len(got) != 1 || got[0].Name != "feature" || got[0].Repository.Id != f.website.ID || got[0].Deleted || got[0].Stage != BranchStageActive {
+					t.Errorf("ACME-1 = %s, want website's feature, active", body)
+				}
+			}},
 		{name: "a branch shows its issues", viewer: withPartOf(olivia), method: http.MethodGet, path: fixed(branches + "feature"),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				b := decode[Branch](t, body)
