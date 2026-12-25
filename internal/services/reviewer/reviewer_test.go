@@ -293,6 +293,7 @@ func TestPrepareLeavesGeneratedFilesOut(t *testing.T) {
 				code.ReviewNeutral)},
 		{name: "a change of only generated files", api: &api{diff: generated(change("go.sum", "api.gen.go"), "go.sum", "api.gen.go")},
 			check: ended(agents.TaskSucceeded, "Every file of this change that my reviewers' paths pick is one that Cobranch recognizes as generated", code.ReviewNeutral)},
+		{name: "generated files, and files past what the diff lists", api: &api{diff: leftOut(generated(change("api.gen.go"), "api.gen.go"))}, check: reviews},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, tt.run)
@@ -507,6 +508,16 @@ func TestReadDiff(t *testing.T) {
 			says(t, r.out, tt.want, tt.unwanted)
 		})
 	}
+}
+
+func TestReadDiffOfNoListedFile(t *testing.T) {
+	kit, err := reviewer.New(&api{diff: leftOut(generated(change("api.gen.go"), "api.gen.go"))}).Prepare(context.Background(), work())
+	if err != nil {
+		t.Fatal(err)
+	}
+	says(t, run(t, kit, "read_diff", `{}`).out, []string{"Cobranch recognizes 1 more as generated, which you don't review. " +
+		"1 of them are past the most a diff lists: read them in your workspace.\n\nThe diff lists no file for you to read here."}, []string{"api.gen.go"})
+	failedAs(t, run(t, kit, "read_diff", `{"from":1}`), "from is a file's number, from 0 to 0")
 }
 
 // submittedOnce checks that a was sent one review, want when it isn't nil, or none when !once.

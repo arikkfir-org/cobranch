@@ -47,7 +47,8 @@ func (t readDiff) Run(_ context.Context, c harness.Call) (string, error) {
 	if err := json.Unmarshal(c.Arguments, &args); err != nil {
 		return "", fmt.Errorf("read_diff takes an object of from, a number: %w", err)
 	}
-	if n := len(t.rv.diff.Files); args.From < 0 || args.From >= n {
+	// A diff that lists no file for the agent still has its first page, which says what it left out.
+	if n := max(len(t.rv.diff.Files), 1); args.From < 0 || args.From >= n {
 		return "", fmt.Errorf("from is a file's number, from 0 to %d", n-1)
 	}
 	return t.rv.page(args.From), nil
@@ -68,6 +69,9 @@ func (rv *review) page(from int) string {
 	}
 	if d.FilesLeftOut > 0 {
 		fmt.Fprintf(&b, " %d of them are past the most a diff lists: read them in your workspace.", d.FilesLeftOut)
+	}
+	if len(d.Files) == 0 {
+		return b.String() + "\n\nThe diff lists no file for you to read here."
 	}
 	to := from
 	for ; to < len(d.Files); to++ {
