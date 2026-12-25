@@ -139,12 +139,18 @@ func TestListIssuesAPI(t *testing.T) {
 			wantStatus: 200, check: issuesListed("ACME-3")},
 		{name: "sorted by priority, from the highest", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?sort=-priority"),
 			wantStatus: 200, check: issuesListed("ACME-1", "ACME-3", "ACME-2")},
+		{name: "a built-in view", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?view=mine"), wantStatus: 200,
+			check: issuesListed("ACME-1")},
+		{name: "a view with the request's own grouping", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?view=all&groupBy="),
+			wantStatus: 200, check: issuesListed("ACME-3", "ACME-2", "ACME-1")},
 	})
 }
 
 func TestListIssuesRefusesAPI(t *testing.T) {
 	t.Parallel()
 	runOrgCases(t, []orgCase{
+		{name: "a view that isn't", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?view=" + uuid.NewString()),
+			wantStatus: 404, wantCode: "issue_view.not_found"},
 		{name: "a filter that isn't JSON", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?filter=status"), wantStatus: 400},
 		{name: "an assignee that isn't an ID", viewer: maxim, method: http.MethodGet,
 			path:       fixed("/v1/orgs/acme/issues?" + filtered(`{"conditions":[{"property":"assignee","operator":"is","values":["max"]}]}`)),
@@ -184,7 +190,7 @@ func TestListIssueGroupsAPI(t *testing.T) {
 					t.Errorf("groups = %s, want Max's, then nobody's in two statuses", body)
 				}
 			}},
-		{name: "grouped by status", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/groups?groupBy=status"), wantStatus: 200,
+		{name: "a view's grouping", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/groups?view=board"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if got := decode[IssueGroups](t, body); len(got.GroupBy) != 1 || got.GroupBy[0] != "status" || got.Count != 3 {
 					t.Errorf("groups = %s", body)

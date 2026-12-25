@@ -1394,7 +1394,7 @@ type IssueGroup struct {
 
 // How many issues a list holds, in all and in each of its groups.
 type IssueGroups struct {
-	// What the list groups by, as the request says.
+	// What the list groups by, the view's grouping or the request's.
 	GroupBy []IssueGroupProperty `json:"groupBy"`
 	// Every issue the list holds, each once.
 	Count  int           `json:"count"`
@@ -1497,6 +1497,82 @@ type IssueTask struct {
 	// Its number among the organization's tasks.
 	Number int       `json:"number"`
 	State  TaskState `json:"state"`
+}
+
+// A way to look at the organization's issues, one of the built-in views or one that someone saved.
+type IssueView struct {
+	// A saved view's ID, or a built-in view's name (all, board or mine).
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Whether the view is the organization's. A personal view is its owner's alone. Every built-in view is shared.
+	Shared bool `json:"shared"`
+	// Whether it is one of the built-in views, which nobody changes or pins.
+	BuiltIn bool `json:"builtIn"`
+	// Who saved it; null for a built-in view, and once they are gone.
+	Owner      *IssuePrincipal      `json:"owner,omitempty"`
+	Definition *IssueViewDefinition `json:"definition"`
+	// Whether the viewer pinned it, which the Console shows under Issues in the sidebar.
+	Pinned bool `json:"pinned"`
+	// When it was saved; null for a built-in view.
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
+	// When it last changed; null for a built-in view.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
+	// Counts a saved view's changes from 1, 0 for a built-in view: a change names it in expectedVersion to refuse one made meanwhile.
+	Version int `json:"version"`
+}
+
+// One condition of a view's filter, as IssueCondition takes it.
+type IssueViewCondition struct {
+	Property IssueFilterProperty `json:"property"`
+	Operator IssueFilterOperator `json:"operator"`
+	Values   []string            `json:"values"`
+}
+
+// What a view shows: its layout, which issues, how it groups and sorts them, and what of each it shows.
+type IssueViewDefinition struct {
+	Layout     IssueViewLayout      `json:"layout"`
+	Filter     *IssueViewFilter     `json:"filter"`
+	GroupBy    []IssueGroupProperty `json:"groupBy"`
+	Sort       []*IssueViewSortKey  `json:"sort"`
+	Properties []IssueViewProperty  `json:"properties"`
+}
+
+// What a view shows, as IssueViewDefinition says. A board groups by status when it names no grouping, and never by the creator. Properties left out are identifier, status, priority, estimate, assignee, labels, repository and updated.
+type IssueViewDefinitionInput struct {
+	Layout *IssueViewLayout `json:"layout,omitempty"`
+	Filter *IssueFilter     `json:"filter,omitempty"`
+	// At most two.
+	GroupBy []IssueGroupProperty `json:"groupBy,omitempty"`
+	// At most three.
+	Sort       []*IssueSortKey     `json:"sort,omitempty"`
+	Properties []IssueViewProperty `json:"properties,omitempty"`
+}
+
+// A view's filter, as IssueFilter takes it.
+type IssueViewFilter struct {
+	Match      IssueFilterMatch      `json:"match"`
+	Conditions []*IssueViewCondition `json:"conditions"`
+}
+
+// What saves a view.
+type IssueViewInput struct {
+	// 1 to 100 characters on one line.
+	Name       string                    `json:"name"`
+	Shared     *bool                     `json:"shared,omitempty"`
+	Definition *IssueViewDefinitionInput `json:"definition,omitempty"`
+}
+
+// A change to a saved view, of the fields it names. Each part its definition names replaces that part of the view's.
+type IssueViewPatch struct {
+	Name       *string                   `json:"name,omitempty"`
+	Shared     *bool                     `json:"shared,omitempty"`
+	Definition *IssueViewDefinitionInput `json:"definition,omitempty"`
+}
+
+// One level of a view's sort, as IssueSortKey takes it.
+type IssueViewSortKey struct {
+	Property   IssueSortProperty `json:"property"`
+	Descending bool              `json:"descending"`
 }
 
 // A job as /cobranch.yaml declared it.
@@ -2150,10 +2226,14 @@ type Organization struct {
 	Conversation *ChatPage `json:"conversation"`
 	// The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read.
 	IssueKey *string `json:"issueKey,omitempty"`
-	// A page of the organization's issues that filter shows, grouped and sorted as groupBy and sort say: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the issues before the page, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a filter it lists every issue. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100.
+	// A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the issues before the page, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100.
 	Issues *IssuePage `json:"issues"`
-	// How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count.
+	// How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count.
 	IssueGroups *IssueGroups `json:"issueGroups"`
+	// The views of the organization's issues that the viewer reads: the built-in views (all, board and mine), then the shared views and the viewer's own personal ones, by name. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
+	IssueViews []*IssueView `json:"issueViews"`
+	// One of the views issueViews lists, by its id: null unless the viewer reads it.
+	IssueView *IssueView `json:"issueView,omitempty"`
 	// One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository.
 	Issue *Issue `json:"issue,omitempty"`
 	// A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write at the organization, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address.
@@ -6285,6 +6365,142 @@ func (e *IssueStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e IssueStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a view lays its issues out.
+type IssueViewLayout string
+
+const (
+	// Rows, a group's under its header.
+	IssueViewLayoutTable IssueViewLayout = "TABLE"
+	// Columns, one for each group of its first grouping, and swim-lanes for its second.
+	IssueViewLayoutBoard IssueViewLayout = "BOARD"
+)
+
+var AllIssueViewLayout = []IssueViewLayout{
+	IssueViewLayoutTable,
+	IssueViewLayoutBoard,
+}
+
+func (e IssueViewLayout) IsValid() bool {
+	switch e {
+	case IssueViewLayoutTable, IssueViewLayoutBoard:
+		return true
+	}
+	return false
+}
+
+func (e IssueViewLayout) String() string {
+	return string(e)
+}
+
+func (e *IssueViewLayout) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueViewLayout(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueViewLayout", str)
+	}
+	return nil
+}
+
+func (e IssueViewLayout) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueViewLayout) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueViewLayout) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a view shows of each issue besides its subject line.
+type IssueViewProperty string
+
+const (
+	IssueViewPropertyIdentifier IssueViewProperty = "IDENTIFIER"
+	IssueViewPropertyStatus     IssueViewProperty = "STATUS"
+	IssueViewPropertyPriority   IssueViewProperty = "PRIORITY"
+	IssueViewPropertyEstimate   IssueViewProperty = "ESTIMATE"
+	IssueViewPropertyAssignee   IssueViewProperty = "ASSIGNEE"
+	IssueViewPropertyCreator    IssueViewProperty = "CREATOR"
+	IssueViewPropertyLabels     IssueViewProperty = "LABELS"
+	IssueViewPropertyRepository IssueViewProperty = "REPOSITORY"
+	IssueViewPropertyBranches   IssueViewProperty = "BRANCHES"
+	IssueViewPropertyBlocked    IssueViewProperty = "BLOCKED"
+	IssueViewPropertyCreated    IssueViewProperty = "CREATED"
+	IssueViewPropertyUpdated    IssueViewProperty = "UPDATED"
+	IssueViewPropertyClosed     IssueViewProperty = "CLOSED"
+)
+
+var AllIssueViewProperty = []IssueViewProperty{
+	IssueViewPropertyIdentifier,
+	IssueViewPropertyStatus,
+	IssueViewPropertyPriority,
+	IssueViewPropertyEstimate,
+	IssueViewPropertyAssignee,
+	IssueViewPropertyCreator,
+	IssueViewPropertyLabels,
+	IssueViewPropertyRepository,
+	IssueViewPropertyBranches,
+	IssueViewPropertyBlocked,
+	IssueViewPropertyCreated,
+	IssueViewPropertyUpdated,
+	IssueViewPropertyClosed,
+}
+
+func (e IssueViewProperty) IsValid() bool {
+	switch e {
+	case IssueViewPropertyIdentifier, IssueViewPropertyStatus, IssueViewPropertyPriority, IssueViewPropertyEstimate, IssueViewPropertyAssignee, IssueViewPropertyCreator, IssueViewPropertyLabels, IssueViewPropertyRepository, IssueViewPropertyBranches, IssueViewPropertyBlocked, IssueViewPropertyCreated, IssueViewPropertyUpdated, IssueViewPropertyClosed:
+		return true
+	}
+	return false
+}
+
+func (e IssueViewProperty) String() string {
+	return string(e)
+}
+
+func (e *IssueViewProperty) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueViewProperty(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueViewProperty", str)
+	}
+	return nil
+}
+
+func (e IssueViewProperty) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueViewProperty) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueViewProperty) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

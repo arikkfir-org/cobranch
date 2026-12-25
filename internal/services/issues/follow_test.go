@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -191,6 +192,47 @@ func TestFollowGone(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("the follower went on after the issue was deleted")
+	}
+}
+
+// TestFollowView checks that the list of a saved view follows the view: a change to it changes the list, and its
+// deletion ends the follower.
+func TestFollowView(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f := newFixture(t)
+	f.create(t, f.max, issues.Input{Title: "First", Status: issues.StatusTodo})
+	f.create(t, f.max, issues.Input{Title: "Second"})
+	view := f.saveView(ctx, t, f.max, "Mine", false)
+	notifier := &livetest.Notifier{}
+	f.service.WithNotifier(notifier)
+	pages, err := f.service.FollowList(ctx, f.max, f.acme.ID, issues.ListRequest{View: view.Key()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := numbersOf(sent(t, pages).Issues); !slices.Equal(got, []int{2, 1}) {
+		t.Errorf("first = %v; want 2 and 1", got)
+	}
+	todo := issues.Filter{Conditions: []issues.Condition{condition(issues.PropertyStatus, issues.OperatorIs, "todo")}}
+	if view, err = f.service.UpdateView(ctx, f.max, f.acme.ID, view.Key(), issues.ViewPatch{Filter: &todo}, view.Version); err != nil {
+		t.Fatal(err)
+	}
+	notifier.Wake(f.acme.ID)
+	if got := numbersOf(sent(t, pages).Issues); !slices.Equal(got, []int{1}) {
+		t.Errorf("after the view's filter changed = %v; want 1 alone", got)
+	}
+	if err := f.service.DeleteView(ctx, f.max, f.acme.ID, view.Key(), view.Version); err != nil {
+		t.Fatal(err)
+	}
+	notifier.Wake(f.acme.ID)
+	select {
+	case got, ok := <-pages:
+		if ok {
+			t.Errorf("sent %v after the view was deleted; want the follower stopped", numbersOf(got.Issues))
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the follower went on after the view was deleted")
 	}
 }
 

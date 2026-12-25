@@ -12,10 +12,13 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// ListRequest is what a list of issues asks for: its filter, grouping and sort, each nil for none. RepositoryID keeps
-// the list to one repository, as a repository's Issues tab does. Group keeps it to one group, by its value at each
-// level of the grouping. Cursor and Limit say which page.
+// ListRequest is what a list of issues asks for. It names a view, or none. Its own filter, grouping and sort, each
+// when set, replace the view's: an empty one replaces it with none. RepositoryID keeps the list to one repository, as
+// a repository's Issues tab does. Group keeps it to one group, by its value at each level of the grouping. Cursor and
+// Limit say which page.
 type ListRequest struct {
+	// View is a built-in view's name or a saved view's ID; "" for none, which shows every issue.
+	View         string
 	Filter       *Filter
 	GroupBy      *[]Property
 	Sort         *[]SortKey
@@ -42,7 +45,7 @@ type Page struct {
 
 // Groups is how many issues a list holds, and how many each of its groups holds. Only groups that hold issues come.
 type Groups struct {
-	// GroupBy is what the list groups by.
+	// GroupBy is what the list groups by: the view's grouping or the request's.
 	GroupBy []Property
 	// Count counts every issue the list holds, each once.
 	Count  int
@@ -84,7 +87,7 @@ type Query struct {
 func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (Page, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.List")
 	defer span.End()
-	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
+	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.String("cobranch.issue_view.key", req.View))
 	q, r, empty, err := s.query(ctx, v, orgID, req)
 	if err != nil || empty {
 		return Page{}, recordFailure(span, "listing the issues", err)
@@ -108,7 +111,7 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, req ListR
 func (s *Service) Groups(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (Groups, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Groups")
 	defer span.End()
-	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
+	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.String("cobranch.issue_view.key", req.View))
 	req.Group, req.Cursor, req.Limit = nil, "", 0
 	q, _, empty, err := s.query(ctx, v, orgID, req)
 	if err != nil {
@@ -125,16 +128,17 @@ func (s *Service) Groups(ctx context.Context, v Viewer, orgID uuid.UUID, req Lis
 	return groups, nil
 }
 
-// query is req as the store runs it for v, with what v reaches, or a *orgs.ValidationError, or what reaches answers.
-// It is empty when the list holds nothing whatever the store keeps: a repository v doesn't read.
+// query is req as the store runs it for v, with what v reaches, or a *orgs.ValidationError, ErrViewNotFound, or what
+// reaches answers. It is empty when the list holds nothing whatever the store keeps: a repository v doesn't read.
 func (s *Service) query(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (q Query, r reach, empty bool, err error) {
 	if r, err = s.reaches(ctx, v, orgID); err != nil {
 		return Query{}, reach{}, false, err
 	}
-	if q, err = checked(req); err != nil {
+	d, err := s.definition(ctx, v, orgID, req)
+	if err != nil {
 		return Query{}, reach{}, false, err
 	}
-	q.Filter, q.RepositoryID = resolved(q.Filter, v.ID), req.RepositoryID
+	q = Query{Filter: resolved(d.Filter, v.ID), GroupBy: d.GroupBy, Sort: d.Sort, RepositoryID: req.RepositoryID}
 	if q.Group, err = groupValues(req.Group, q.GroupBy, v.ID); err != nil {
 		return Query{}, reach{}, false, err
 	}
@@ -156,25 +160,32 @@ func (s *Service) query(ctx context.Context, v Viewer, orgID uuid.UUID, req List
 	return q, r, false, nil
 }
 
-// checked is req's filter, grouping and sort as a query, once they are checked.
-func checked(req ListRequest) (Query, error) {
-	var q Query
+// definition is the view req names, with req's own filter, grouping and sort in place of the view's, all checked.
+func (s *Service) definition(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (Definition, error) {
+	var d Definition
+	if req.View != "" {
+		view, err := s.view(ctx, v, orgID, req.View)
+		if err != nil {
+			return Definition{}, err
+		}
+		d = view.Definition
+	}
 	if req.Filter != nil {
-		q.Filter = *req.Filter
+		d.Filter = *req.Filter
 	}
 	if req.GroupBy != nil {
-		q.GroupBy = *req.GroupBy
+		d.GroupBy = *req.GroupBy
 	}
 	if req.Sort != nil {
-		q.Sort = *req.Sort
+		d.Sort = *req.Sort
 	}
-	if err := ValidateFilter(q.Filter); err != nil {
-		return Query{}, err
+	if err := ValidateFilter(d.Filter); err != nil {
+		return Definition{}, err
 	}
-	if err := ValidateGrouping(q.GroupBy); err != nil {
-		return Query{}, err
+	if err := ValidateGrouping(d.GroupBy); err != nil {
+		return Definition{}, err
 	}
-	return q, ValidateSort(q.Sort)
+	return d, ValidateSort(d.Sort)
 }
 
 // groupValues is the values of the group a list keeps to, as the store compares them, for the viewer viewerID: one for

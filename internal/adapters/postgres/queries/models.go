@@ -429,6 +429,18 @@ type Issue struct {
 	StatusOrigin string
 }
 
+type IssueView struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	OwnerID    *uuid.UUID
+	Shared     bool
+	Name       string
+	Definition []byte
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	Version    int64
+}
+
 type JobRun struct {
 	ID                uuid.UUID
 	OrgID             uuid.UUID

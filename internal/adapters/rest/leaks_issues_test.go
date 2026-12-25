@@ -24,7 +24,9 @@ func TestVisitorsReadIssues(t *testing.T) {
 		}
 	}
 	cases = append(cases, read(acme+"/issues"), read(acme+"/issues?groupBy=status,repository"), read(acme+"/issues/groups?groupBy=repository"),
-		hidden(globex+"/issues"), hidden(globex+"/issues/groups"), hidden(globex+"/issues/1"), closed(http.MethodGet, acme+"/labels"), closed(http.MethodPost, acme+"/issues"),
+		read(acme+"/issue-views"), read(acme+"/issue-views/all"), hidden(globex+"/issues"), hidden(globex+"/issues/groups"), hidden(globex+"/issue-views"),
+		closed(http.MethodPost, acme+"/issue-views"), closed(http.MethodPut, acme+"/issue-views/all/pin"),
+		hidden(globex+"/issues/1"), closed(http.MethodGet, acme+"/labels"), closed(http.MethodPost, acme+"/issues"),
 		closed(http.MethodPatch, acme+"/issues/1"), closed(http.MethodDelete, acme+"/issues/1"), closed(http.MethodPost, acme+"/labels"),
 		read(websitePath+"/branches/feature/issues"), closed(http.MethodPut, websitePath+"/branches/feature/issues/2"),
 		closed(http.MethodDelete, websitePath+"/branches/feature/issues/2"),
