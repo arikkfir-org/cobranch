@@ -98,7 +98,7 @@ test("deliveryWaitedThenRan", async (t) => {
 });
 
 test("a delivery's line says how long it waited, then ran", async (t) => {
-  const at = { commit: (sha) => "/commit/" + sha, branchPage: (b) => "/branch/" + b };
+  const at = { commit: (sha) => "/commit/" + sha, branchPage: (b) => "/branch/" + b, branchIcon: () => null };
   const base = { trigger: "push", branch: "main", sha: "c0ffee1", subject: "fix: the thing" };
   const cases = [
     { name: "a delivery that ran", d: { ...base, ...delivery, state: "succeeded" }, want: "waited 1 min · ran 31 s" },
@@ -115,7 +115,7 @@ test("a delivery's line says how long it waited, then ran", async (t) => {
 });
 
 test("an environment's row on the Delivery page says how long its newest delivery waited, then ran", async (t) => {
-  const at = { environment: (id) => "/environments/" + id, delivery: (id, n) => "/environments/" + id + "/" + n, branchPage: (b) => "/branches/" + b };
+  const at = { environment: (id) => "/environments/" + id, delivery: (id, n) => "/environments/" + id + "/" + n, branchPage: (b) => "/branches/" + b, branchIcon: () => null };
   const base = { number: 7, kind: "deliver", ...delivery };
   const cases = [
     { name: "a delivery", d: { ...base, state: "succeeded" }, want: /#7 delivered .* ago · waited 1 min · ran 31 s/ },

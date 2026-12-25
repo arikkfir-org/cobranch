@@ -11,6 +11,7 @@ import { crumbsOf, subjectOf, visibilities, visibilityTag, visiting } from "./or
 import { busyUntil, readStore } from "./reads.js";
 import { go, render } from "./router.js";
 import { base, carried, config, setCarried } from "./state.js";
+import { branchIcon } from "./statusicons.js";
 import { countTabs } from "./tabs.js";
 
 // A repository's slug in a form: 1 to 100 lowercase letters, digits, dots, underscores and hyphens, from a letter
@@ -150,12 +151,14 @@ async function numberedPage(org, repo, number) {
 // repoLinks makes the links of a repository's code: to the history of a ref, through every parent or along first
 // parents, or of a path in it, to a branch's page and to one of its tabs (lib/branches.js branchTabs), to an archived branch's page and to one of its tabs, to a commit, to the runs at a commit, to a run, to an
 // environment, to one of its deliveries, to a directory or a file at a ref, and to a file's bytes, which the REST API serves.
+// branchIcon is the live status icon that starts a link to one of its branches (lib/statusicons.js).
 export function repoLinks(org, repo) {
   const root = base + org.slug + "/" + repo.slug;
   const parts = (...names) => names.filter(Boolean).join("/").split("/").map(encodeURIComponent).join("/");
   return {
     history: (ref, first, path) => root + "/commits/" + parts(ref) + (first ? "?parents=first" : path ? "?" + new URLSearchParams({ path }) : ""),
     branchPage: (name, tab) => root + "/branches/" + parts(name) + (tab ? "?tab=" + tab : ""),
+    branchIcon: (b) => branchIcon(org.slug, repo.slug, b),
     archived: (id, tab) => root + "/archived/" + id + (tab ? "?tab=" + tab : ""),
     changes: (name) => root + "/branches/" + parts(name) + "?tab=changes",
     commit: (sha) => root + "/commit/" + sha,

@@ -9,7 +9,7 @@ import { h } from "../../lib/dom.js";
 import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
-import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issuesPath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks, openFilter, sidebarIssueOrder, sidebarIssuePaths } from "../../lib/issues.js";
+import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issuesPath, issueStatuses, issueStatusTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks, openFilter, sidebarIssueOrder, sidebarIssuePaths } from "../../lib/issues.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame, writtenFrame } from "../../lib/markdown.js";
@@ -21,6 +21,7 @@ import { principal } from "../../lib/principal.js";
 import { go } from "../../lib/router.js";
 import { remember } from "../../lib/sidebar.js";
 import { base, me } from "../../lib/state.js";
+import { issueIcon } from "../../lib/statusicons.js";
 import { plainSubject, subjectLine } from "../../lib/subjectline.js";
 
 // subjectHelp says, under a subject line's field, which of its Markdown renders.
@@ -84,10 +85,10 @@ const issuePriorities = {
 const issueEstimates = {
   none: { word: "No estimate" }, xs: { word: "XS" }, s: { word: "S" }, m: { word: "M" }, l: { word: "L" }, xl: { word: "XL" },
 };
-// issueItem is an issue as the sidebar's Issues lists it: its identifier and subject line, with its status and the time
-// it last changed, by which the sidebar orders it.
-const issueItem = (org, i) => ({ key: String(i.number), label: i.identifier + " " + i.title, subject: true, href: base + issuePath(org, i).slice(1), icon: "circle-dot",
-  status: i.status, updatedAt: i.updatedAt });
+// issueItem is an issue as the sidebar's Issues lists it: its status's icon, its identifier and subject line, with its
+// status and the time it last changed, by which the sidebar orders it.
+const issueItem = (org, i) => ({ key: String(i.number), label: i.identifier + " " + i.title, subject: true, href: base + issuePath(org, i).slice(1),
+  statusIcon: issueStatuses[i.status], status: i.status, updatedAt: i.updatedAt });
 // branchName is the name to give a branch that works on an issue: its identifier and the words of its subject line in
 // lowercase, cut at a word within 60 characters, as Linear's "Copy git branch name" does.
 function branchName(i) {
@@ -292,7 +293,7 @@ export function issueHeader({ org, issue, can, save, fail, path, tag }) {
       submit: () => save({ title: title.value, description: description.value }) });
   };
   return h("header", { class: "issue-header" },
-    h("div", { class: "issue-key" }, h("code", { class: "row-mono" }, issue.identifier), issueTag(issue.status), issue.blocked ? blockedMark() : null,
+    h("div", { class: "issue-key" }, h("code", { class: "row-mono" }, issue.identifier), issueStatusTag(issue.status), issue.blocked ? blockedMark() : null,
       h("span", { class: "issue-spacer" }),
       can("issues.write") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: edit }, icon("pencil"), "Edit") : null, more),
     h("h1", { class: "page-header-title" }, subjectLine(issue.title, "large")));
@@ -312,17 +313,18 @@ const relationKinds = {
 const relationChoices = ["related", "blocks", "blocked_by", "duplicates", "duplicated_by"];
 
 // relationsCard is the card of an issue's relations to the organization's other issues that the viewer reads: each a
-// Card/Row of the other issue, linked to its page, over the relation's name and that issue's status. For a viewer with
-// issues.write, Add relation opens relateDialog and each row's Remove takes its relation off; with none, the card says
-// what a relation is. A reader sees no card while the issue has no relation.
+// Card/Row of the other issue, linked to its page, which starts with its live status icon, over the relation's name.
+// For a viewer with issues.write, Add relation opens relateDialog and each row's Remove takes its relation off; with
+// none, the card says what a relation is. A reader sees no card while the issue has no relation.
 export function relationsCard(page, relations) {
   const { org, can, fail, path, refresh } = page;
   const write = can("issues.write");
   if (!write && !relations.length) return null;
   const remove = (r) => api("DELETE", path + "/relations/" + r.kind + "/" + r.issue.number).then(() => refresh(), fail);
   const row = (r) => h("div", { class: "card-row" }, icon(relationKinds[r.kind].icon), h("div", { class: "card-row-text" },
-    h("a", { class: "card-row-title", href: base + issuePath(org, r.issue).slice(1), "data-nav": "" }, h("span", {}, r.issue.identifier, " ", subjectLine(r.issue.title))),
-    h("span", { class: "card-row-meta" }, relationKinds[r.kind].word + " · " + issueStatuses[r.issue.status].word)),
+    h("a", { class: "card-row-title", href: base + issuePath(org, r.issue).slice(1), "data-nav": "" }, issueIcon(org.slug, r.issue),
+      h("span", {}, r.issue.identifier, " ", subjectLine(r.issue.title))),
+    h("span", { class: "card-row-meta" }, relationKinds[r.kind].word)),
   write ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => remove(r) }, "Remove") : null);
   return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Relations"),
     h("span", { class: "card-meta" }, relations.length === 1 ? "1 issue" : relations.length + " issues"),

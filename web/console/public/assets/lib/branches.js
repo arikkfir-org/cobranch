@@ -110,14 +110,14 @@ export function archivePolicyHelp(b, offered = true) {
 // archiveWait is a policy's wait of seconds as /cobranch.yaml writes it, in days, or in hours when it isn't whole days.
 const archiveWait = (seconds) => seconds % 86400 ? plural(seconds / 3600, "hour") : plural(seconds / 86400, "day");
 
-// broughtByLink links b, the branch that brought a commit, as the Commit row and File · Blame draw it: icon/git-branch
-// for a live branch, which links its page, or icon/archive for an archived one, which links its archived page, then its
-// name, unless named is false, where a blamed run of one line has room for the icon alone, which then names it to
-// assistive technology. It traces a line of code to the conversation and the reviews behind it.
+// broughtByLink links b, the branch that brought a commit, as the Commit row and File · Blame draw it: its branch icon
+// in the colour of its status (lib/statusicons.js), which links its page, or its archived page for an archived
+// branch, then its name, unless named is false, where a blamed run of one line has room for the icon alone, which then
+// names it to assistive technology. It traces a line of code to the conversation and the reviews behind it.
 export function broughtByLink(at, b, named = true) {
   const said = "Came in with " + b.name + (b.archived ? ", since archived" : "");
   return h("a", { class: "row-branch", href: b.archived ? at.archived(b.id) : at.branchPage(b.name), "data-nav": "", title: said, "aria-label": named ? null : said },
-    icon(b.archived ? "archive" : "git-branch"), named ? b.name : null);
+    at.branchIcon(b), named ? b.name : null);
 }
 
 // descriptionCard is the Description card of a branch's overview: what b says of itself, as a pull request's

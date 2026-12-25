@@ -14,6 +14,7 @@ import { pause, readTagged, watchLists } from "./live.js";
 import { previewButton } from "./preview.js";
 import { render } from "./router.js";
 import { base, follows, me } from "./state.js";
+import { issueIcon } from "./statusicons.js";
 
 // checksPath is where the API keeps the checks of scope: a repository's ({ org, repo }), or an organization's own
 // content ({ org }).
@@ -319,12 +320,13 @@ const fields = { slug: "URL name", name: "name", description: "description", sum
   definition: "job definition", reason: "reason it ended", steps: "steps", title: "title", activity: "history", body: "body",
   branch: "branch", namespace: "namespace", revision: "revision", objects: "objects", note: "note" };
 
-// rowPlace is the row a finding sits in, by its name and as a link to its page where it has one, and what of it holds
+// rowPlace is the row a finding sits in, by its name and as a link to its page where it has one, an issue or a branch
+// after its live status icon, and what of it holds
 // the finding.
 function rowPlace(f, at, org) {
   const link = (href, label) => h("a", { href, "data-nav": "" }, label);
   const field = fields[f.field] || f.field;
-  const issue = () => link(base + org.slug + "/issues/" + f.objectNumber, org.issueKey + "-" + f.objectNumber);
+  const issue = () => h("span", {}, issueIcon(org.slug, { number: f.objectNumber }), "\u00a0", link(base + org.slug + "/issues/" + f.objectNumber, org.issueKey + "-" + f.objectNumber));
   switch (f.object) {
     case "organization": return [h("span", {}, org.name), "Its " + field];
     case "repository": return [h("span", {}, "This repository"), "Its " + field];
@@ -334,7 +336,7 @@ function rowPlace(f, at, org) {
     case "issue": return [issue(), "Its " + field];
     case "label": return [h("code", {}, f.path), "A label's " + field];
     case "comment": return f.objectNumber ? [issue(), "A comment in its chat"]
-      : [link(at.branchPage(f.path), h("code", {}, f.path)), "A comment in the branch's chat"];
+      : [h("span", {}, at.branchIcon({ name: f.path }), "\u00a0", link(at.branchPage(f.path), h("code", {}, f.path))), "A comment in the branch's chat"];
     case "review": return [link(at.commit(f.commitSHA), "Review of " + shortSHA(f.commitSHA)), "Its " + field];
     case "delivery": return [h("span", {}, "Delivery #" + f.objectNumber), "Its " + field];
     case "environment": return [link(at.environment(f.objectID), h("code", {}, f.path)), "An environment's " + field];
