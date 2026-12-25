@@ -114,8 +114,16 @@ async function diffParts(url, at, drafting, chat, viewed, missing, folds, whites
     if (!previews.has(i)) previews.set(i, { view, rendered: null, read() { return this.rendered ??= api("GET", previewURL(repo, d, f)).catch((err) => { this.rendered = null; throw err; }); } });
     return previews.get(i);
   };
-  const draw = () => cards.replaceChildren(...d.files.map((f, i) => diffCard(f, i, at, d, drafting, threads, layout, marks, folds,
-    f.hunks.length ? expansionOf(f, i) : null, previewFor(f, i))));
+  const draw = () => {
+    // The file that a message's link showed stays shown, folded or not as it was.
+    const linked = [...cards.children].findIndex((c) => c.classList.contains("diff-card-linked"));
+    const folded = linked >= 0 && cards.children[linked].classList.contains("diff-card-viewed");
+    cards.replaceChildren(...d.files.map((f, i) => diffCard(f, i, at, d, drafting, threads, layout, marks, folds,
+      f.hunks.length ? expansionOf(f, i) : null, previewFor(f, i))));
+    if (linked < 0) return;
+    cards.children[linked].classList.add("diff-card-linked");
+    cards.children[linked].classList.toggle("diff-card-viewed", folded);
+  };
   const drawAgain = () => { draw(); if (shown) shown.paint(); };
   const choose = (to) => () => {
     layout = to;

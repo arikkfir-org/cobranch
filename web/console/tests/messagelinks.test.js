@@ -192,13 +192,37 @@ test("opening a message's link on a branch's changes", async (t) => {
     await t.test(c.name, async () => {
       pages = [c.threads];
       viewed = c.viewed || {};
-      stored.set("cobranch.diff.viewed", "hide");
+      stored.set("cobranch.diff.shown", "not-viewed");
       scrolled.length = 0;
       opening(c.id);
       const [parts] = await diffView(branch + "/diff", at, null, subject, branch + "/viewed", null, null);
+      assert.deepEqual({ hiding: find(parts, hasClass("diff-cards")).classList.contains("diff-hide-viewed"), viewed: find(parts, hasClass("diff-card")).classList.contains("diff-card-viewed") },
+        { hiding: true, viewed: !!c.viewed }, "before the page shows");
       for (let i = 0; i < 3; i++) await tick();
       const { marked, open, inView } = shown(parts);
       assert.deepEqual({ marked, open, inView, folded: find(parts, hasClass("diff-card")).classList.contains("diff-card-viewed") }, c.want);
+    });
+  }
+});
+
+test("the file a message's link showed stays shown in another layout", async (t) => {
+  const cases = [
+    { name: "a file Not viewed hides", shown: "not-viewed", viewed: { "a.go": { object: "a1" } } },
+    { name: "a file With comments leaves out", shown: "with-comments", viewed: {} },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      pages = [[thread("t1", resolved)]];
+      viewed = c.viewed;
+      stored.set("cobranch.diff.shown", c.shown);
+      opening("t1m2");
+      const [parts] = await diffView(branch + "/diff", at, null, subject, branch + "/viewed", null, null);
+      for (let i = 0; i < 3; i++) await tick();
+      for (const label of ["Split", "Unified"]) {
+        find(parts, (b) => b.tagName === "button" && textOf(b) === label).click();
+        const card = find(parts, hasClass("diff-card"));
+        assert.deepEqual({ linked: card.classList.contains("diff-card-linked"), viewed: card.classList.contains("diff-card-viewed") }, { linked: true, viewed: false }, label);
+      }
     });
   }
 });
