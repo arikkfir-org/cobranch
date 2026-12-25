@@ -224,7 +224,7 @@ The three statuses with a thick border close an issue. Solid arrows are the usua
 | Duplicate   | `duplicate`   | Another issue covers it                       | Closed | A person       |
 
 - **A person may set any status at any time.** An issue with no branch, such as a task done by hand, is closed by setting Delivered.
-- **Merged is still open.** The work has not reached anyone yet, and its delivery can fail. Lists of open issues show it.
+- **Merged is still open.** The work has not reached anyone yet, and its delivery can fail. Lists of open issues show it. Only the sidebar lists it with the closed issues ([In the sidebar](#in-the-sidebar)).
 - **Every Done issue became Delivered** when slice 1 shipped. Done meant finished, and Delivered is the finished status.
 - **The branches set Merged and Delivered** since slice 4 ([ENG-655](https://linear.app/arikkfir/issue/ENG-655)). Before it, a person set Merged, and a linked branch's merge moved its issue straight to Delivered.
 
@@ -497,6 +497,23 @@ flowchart LR
 - **People pin views.** Pinned views show under Issues in the sidebar. A person pins any saved view they read, personal or shared. The built-in views always show there, so they have no pin.
 - **A repository's Issues tab shows the same views,** with the repository fixed in the filter.
 
+### In the sidebar
+
+```mermaid
+flowchart LR
+  opened["The issues the viewer opened<br/>in this browser, the last ten"] --> pool["The issues to pick from"]
+  newest["The newest five open issues"] --> pool
+  pool --> groups["Open first, then closed.<br/>Merged counts as closed here"]
+  groups --> order["In each group, the last changed first.<br/>A tie goes to the one opened last"]
+  order --> five["The sidebar shows the first five"]
+```
+
+- **The sidebar shows five issues at most** under Issues. It picks them from the issues the viewer opened last in this browser and the newest open issues.
+- **Open issues come first.** Merged, Delivered, Canceled and Duplicate count as closed here. A merged issue needs nothing more from the people who work on it, so it makes room for work still to do. The lists still show Merged as open.
+- **The issue that changed last comes first** in each group. An issue changes when a person or its branches change its status or another of its fields, as its `updatedAt` says. A comment doesn't change it. When two changed at the same time, the one the viewer opened last comes first.
+- **The rows stay current.** The sidebar reads the issues the viewer opened by their identifiers, in one list, and follows it with the newest open issues. A row moves once its issue changes, without a reload. An issue that is gone, or that the viewer can no longer read, leaves the sidebar.
+- **Built in [ENG-671](https://linear.app/arikkfir/issue/ENG-671).**
+
 ### Side panel
 
 - **One issue selected: the issue in full.** Subject line, description, every field, relations, its branches and its activity. Everything edits as on the issue's page. The conversation pane shows its comments.
@@ -638,6 +655,7 @@ erDiagram
 | A hand-set status holds until the branches have news                     | A person can correct the status, and the automation keeps working after                                         | Locking the status after a hand move. The issue would then go stale                          |
 | Canceled and Duplicate by hand are final                                 | They are decisions. A stray push must not undo one                                                              |                                                                                              |
 | Merged is open, Delivered is closed                                      | Merged work can still fail to deliver                                                                           | Closing at merge. A failed delivery would hide in the closed list                            |
+| The sidebar lists Merged after the open issues                           | The sidebar holds the work in hand. A merged issue needs nothing more from the people who work on it            | Following the lists. Merged issues would push out work still to do                           |
 | The description is MDX only through a fixed set of components            | Real MDX runs code. A description is written by anyone who can write issues                                     | Running MDX as written                                                                       |
 | The server decides whether a description is MDX, and the API says so     | Every client, the Console, an agent or a script, reads the description the same way                             | Each client guessing from the text                                                           |
 | A draft's preview is a `POST` that saves nothing                         | A draft can be 65,536 characters, too long for an address. An address lands in logs and traces too              | A `GET` with the draft in its address. A Markdown renderer in the browser                    |
