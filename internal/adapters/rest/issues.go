@@ -51,7 +51,7 @@ type Issues interface {
 func issueOf(i issues.Issue) Issue {
 	out := Issue{Id: i.ID, Number: i.Number, Identifier: i.Identifier(), Title: i.Title, Description: i.Description,
 		DescriptionFormat: IssueDescriptionFormat(i.DescriptionFormat()), Status: IssueStatus(i.Status), StatusOrigin: IssueStatusOrigin(i.StatusOrigin), Priority: IssuePriority(i.Priority.String()), Estimate: IssueEstimate(i.Estimate.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
-		Version: i.Version, Blocked: i.Blocked}
+		Version: i.Version, BlockedBy: append([]string{}, i.BlockedBy...)}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML
 	}
@@ -84,9 +84,9 @@ func issueOf(i issues.Issue) Issue {
 }
 
 // issueTag is an issue's ETag: its version, then its organization's issue key, then the number and state of the task
-// it shows and a digest of the branches it shows, then x while it is blocked, quoted. The key is in it because a
+// it shows, a digest of the branches it shows and one of the open issues that block it, quoted. The key is in it because a
 // changed key renames the issue without changing its version, and a client holding the old name must read the new; the
-// task, the branches and the Blocked mark, because they move on without changing the issue.
+// task, the branches and the blockers, because they move on without changing the issue.
 func issueTag(i issues.Issue) string {
 	tag := strconv.FormatInt(i.Version, 10) + "-" + i.Key
 	if i.Task != nil {
@@ -99,8 +99,10 @@ func issueTag(i issues.Issue) string {
 		}
 		tag += "-b" + strconv.FormatUint(uint64(h.Sum32()), 36)
 	}
-	if i.Blocked {
-		tag += "-x"
+	if len(i.BlockedBy) > 0 {
+		h := fnv.New32a()
+		_, _ = fmt.Fprintln(h, i.BlockedBy) // a hash's Write never fails
+		tag += "-x" + strconv.FormatUint(uint64(h.Sum32()), 36)
 	}
 	return `"` + tag + `"`
 }

@@ -84,7 +84,7 @@ func issueOf(i issues.Issue) *Issue {
 		Description: i.Description, DescriptionFormat: IssueDescriptionFormat(strings.ToUpper(string(i.DescriptionFormat()))), Status: IssueStatus(strings.ToUpper(string(i.Status))),
 		StatusOrigin: StatusOrigin(strings.ToUpper(string(i.StatusOrigin))), Priority: issuePriorities[i.Priority],
 		Estimate: IssueEstimate(strings.ToUpper(i.Estimate.String())), Assignee: issuePrincipal(i.Assignee),
-		CreatedBy: issuePrincipal(i.CreatedBy), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(), Version: int(i.Version), Blocked: i.Blocked}
+		CreatedBy: issuePrincipal(i.CreatedBy), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(), Version: int(i.Version), BlockedBy: append([]string{}, i.BlockedBy...)}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML
 	}

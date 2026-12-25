@@ -12,7 +12,7 @@ import { h } from "./dom.js";
 import { ago, capitalized, since, when, whenExactly } from "./format.js";
 import { banner, field, input, selectBox, textarea } from "./forms.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
-import { blockedMark, branchHref, causeWords, exampleOf, issueKeyLink, issuePath, issueStatuses, issueStatusTag, item, labelTag, linkEventWords, linkOrigins, linkVerbs,
+import { blockedByMark, branchHref, causeWords, exampleOf, issueKeyLink, issuePath, issueStatuses, issueStatusTag, item, labelTag, linkEventWords, linkOrigins, linkVerbs,
   nobodyAvatar, otherNumber, propertyIcon, statusItems } from "./issues.js";
 import { issueEstimates, issuePriorities } from "./issueviews.js";
 import { readTagged } from "./live.js";
@@ -185,7 +185,7 @@ function mdxDescription(org, issue) {
   return el;
 }
 
-// issueKeyLine is an issue's key line: its key, its status and its Blocked mark, then, for a viewer with issues.write,
+// issueKeyLine is an issue's key line: its key, its status and its Blocked by mark, then, for a viewer with issues.write,
 // Edit, which edits its subject line and description, an icon alone when compact, and, for a member, More: its branch
 // name and its link to copy, and Delete for issues.manage.
 function issueKeyLine({ org, issue, can, save, fail, path, tag, onDelete }, compact = false) {
@@ -209,8 +209,8 @@ function issueKeyLine({ org, issue, can, save, fail, path, tag, onDelete }, comp
   };
   const editButton = compact ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Edit", title: "Edit", onclick: edit }, icon("pencil"))
     : h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: edit }, icon("pencil"), "Edit");
-  return [compact ? issueKeyLink(org, issue) : h("code", { class: "row-mono" }, issue.identifier),
-    issueStatusTag(issue.status), issue.blocked ? blockedMark() : null, h("span", { class: "issue-spacer" }), can("issues.write") ? editButton : null, more];
+  return [h("div", { class: "issue-marks" }, compact ? issueKeyLink(org, issue) : h("code", { class: "row-mono" }, issue.identifier),
+    issueStatusTag(issue.status), blockedByMark(issue)), can("issues.write") ? editButton : null, more];
 }
 
 // issueHeader is the top of an issue's page: its key line, then its subject line.
@@ -226,7 +226,7 @@ export const issuePanelHeader = (page, closeButton) => [h("header", { class: "ca
 // the Relations card, and what its activity says was done (added) and undone (removed) to relate them, given the other
 // issue's identifier.
 const relationKinds = {
-  blocked_by: { word: "Blocked by", icon: "octagon-alert", added: (o) => "marked it blocked by " + o, removed: (o) => "unmarked it blocked by " + o },
+  blocked_by: { word: "Blocked by", icon: "arrow-left", added: (o) => "marked it blocked by " + o, removed: (o) => "unmarked it blocked by " + o },
   blocks: { word: "Blocks", icon: "arrow-right", added: (o) => "marked it blocking " + o, removed: (o) => "unmarked it blocking " + o },
   duplicates: { word: "Duplicates", icon: "copy", added: (o) => "marked it a duplicate of " + o, removed: (o) => "unmarked it a duplicate of " + o },
   duplicated_by: { word: "Duplicated by", icon: "copy", added: (o) => "marked " + o + " a duplicate of it", removed: (o) => "unmarked " + o + " a duplicate of it" },

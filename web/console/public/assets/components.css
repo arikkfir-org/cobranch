@@ -392,16 +392,25 @@ a.tag:hover { text-decoration: underline; }
 .cell-two-lines:has(> .icon) > :not(.icon) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Table/Cell Kind=Issue: an issue as the Issues table leads its row with it: its 16px state icon in its tone's solid
    colour, its key in Code/Small muted, which opens the issue (.issue-key-link), its title in Body/Medium, which fills the width the other columns leave and
-   truncates, then its Blocked mark and its tags; the cells after it keep to one line. Kind=Person (.cell-person) is an avatar beside a
+   truncates, then its Blocked by mark and its tags; the cells after it keep to one line. Kind=Person (.cell-person) is an avatar beside a
    name, and Kind=Unassigned what stands for nobody, or nothing (a dash), in fg/subtle. */
 .table td:has(> .cell-issue) { width: 100%; max-width: 0; padding-block: var(--space-8); }
 .table td:has(> .cell-issue) ~ td { white-space: nowrap; }
-.cell-issue { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.cell-issue { container: issue-cell / inline-size; display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 .cell-issue > .icon { color: var(--tone-solid); }
-:is(.cell-issue, .issue-card-head, .card-header) > .issue-key-link { flex: none; color: var(--color-fg-muted); text-decoration: none; }
+:is(.cell-issue, .issue-card-head, .issue-marks) > .issue-key-link { flex: none; color: var(--color-fg-muted); text-decoration: none; }
 .issue-key-link > code { color: inherit; font: var(--text-code-small); white-space: nowrap; }
-:is(.cell-issue, .issue-card-head, .card-header) > .issue-key-link:is(:hover, :focus-visible) { text-decoration: underline; }
-.cell-issue-subject { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-body-medium); text-overflow: ellipsis; white-space: nowrap; }
+:is(.cell-issue, .issue-card-head, .issue-marks) > .issue-key-link:is(:hover, :focus-visible) { text-decoration: underline; }
+/* In a card or a narrow column, the Blocked by mark's words are cut before the subject line is, and the issue it names never. */
+:is(.cell-issue, .issue-card-head) > .tag { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+:is(.cell-issue, .issue-card-head) > .tag > :not(.tag-words) { flex: none; }
+.tag > .tag-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cell-issue-subject { flex: 1 0 var(--space-48); min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-body-medium); text-overflow: ellipsis; white-space: nowrap; }
+@container issue-cell (width < 16rem) {
+  .cell-issue > .tag { flex: none; }
+  .tag > .tag-words { display: none; }
+  .cell-issue-subject { flex-shrink: 1; }
+}
 .cell-unassigned { color: var(--color-fg-subtle); }
 /* Table/Cell Kind=Menu (.cell-menu): a property that changes in place, as a Ghost Small button that opens its menu,
    4px from the row's divider and 8px in, so its label lines up with its column's header. A reader's button is
@@ -441,7 +450,7 @@ a.tag:hover { text-decoration: underline; }
 /* An issue's row or card is picked by a click anywhere on it but its links and controls: the hand says so, and a range
    picked with Shift selects no text. */
 :is(.issues-row, .issue-card) { cursor: pointer; user-select: none; -webkit-user-select: none; }
-/* Issue card (.issue-card): an issue on a board: its identifier, its Blocked mark and its assignee's avatar at the end,
+/* Issue card (.issue-card): an issue on a board: its identifier, its Blocked by mark and its assignee's avatar at the end,
    its subject line, its other properties, its labels, and its branches with how far each got. State=Dragging fades it;
    State=Saving leads the avatar with a loader. */
 .issue-card {
@@ -454,6 +463,7 @@ a.tag:hover { text-decoration: underline; }
 .issue-card-dragging { opacity: 0.5; }
 .issue-card-head { display: flex; align-items: center; gap: var(--space-8); min-height: var(--space-20); }
 .issue-card-head > :nth-child(1 of .icon, .avatar) { margin-left: auto; }
+.issue-card-head > .avatar { flex: none; }
 .issue-card-head > .icon { color: var(--color-fg-muted); }
 .issue-card-title { color: var(--color-fg-default); font: var(--text-body-medium); overflow-wrap: anywhere; }
 .issue-card :is(a:hover, a:focus-visible) { text-decoration: underline; }

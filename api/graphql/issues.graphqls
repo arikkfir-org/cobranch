@@ -1,4 +1,4 @@
-# An organization's issues: the work its members create, assign, relate to each other and move through eight statuses,
+# An organization's issues: the work its members create, assign, relate to each other and move through nine statuses,
 # each named by the organization's issue key and a number, such as ACME-42
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx).
 
@@ -159,7 +159,7 @@ enum IssueViewProperty {
   LABELS
   REPOSITORY
   BRANCHES
-  BLOCKED
+  BLOCKED_BY
   CREATED
   UPDATED
   CLOSED
@@ -263,6 +263,8 @@ enum IssueStatus {
   TODO
   "Someone works on it."
   IN_PROGRESS
+  "Its work waits for something. A person or an agent sets it, and the next stage of a linked branch moves the issue on."
+  BLOCKED
   "Its work waits for review."
   IN_REVIEW
   "Its work is merged into main and waits for its delivery."
@@ -388,8 +390,8 @@ type Issue {
   branch: IssueLiveBranch
   "The organization's labels it carries, by name."
   labels: [IssueLabel!]!
-  "Whether an open issue that the viewer reads blocks it."
-  blocked: Boolean!
+  "The identifiers of the open issues that block it, of those the viewer reads, by number. They don't change its status."
+  blockedBy: [String!]!
   "Who created it; null once they are gone."
   createdBy: IssuePrincipal
   createdAt: Time!

@@ -222,7 +222,7 @@ export function needText(need) {
 
 // issueStatusText is an issue's status in words.
 export function issueStatusText(status) {
-  return { backlog: 'backlog', todo: 'to do', in_progress: 'in progress', in_review: 'in review', merged: 'merged' }[status] || status
+  return { backlog: 'backlog', todo: 'to do', in_progress: 'in progress', blocked: 'blocked', in_review: 'in review', merged: 'merged' }[status] || status
 }
 
 // subjectMark is a piece of inline Markdown in an issue's subject line, as the Console reads it: a backslash's escape,

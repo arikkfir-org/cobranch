@@ -92,7 +92,7 @@ test("each property's value follows its icon", async (t) => {
 
 test("a property's menu offers each choice with its icon, and shows the one picked saving with its icon", async (t) => {
   const cases = [
-    { label: "Status", icons: ["circle-dashed", "circle", "loader-circle", "eye", "git-merge", "circle-check", "circle-slash", "copy"], pick: 1, patch: { status: "todo" } },
+    { label: "Status", icons: ["circle-dashed", "circle", "loader-circle", "octagon-alert", "eye", "git-merge", "circle-check", "circle-slash", "copy"], pick: 1, patch: { status: "todo" } },
     { label: "Priority", icons: ["triangle-alert", "signal-high", "signal-medium", "signal-low", "minus"], pick: 0, patch: { priority: "urgent" } },
     { label: "Estimate", icons: ["ruler", "ruler", "ruler", "ruler", "ruler", "ruler"], pick: 5, patch: { estimate: "xl" } },
     { label: "Assignee", icons: ["user", "user"], pick: 1, patch: { assigneeID: "u1" } },
@@ -130,7 +130,7 @@ test("a table cell's menu offers the choices of the issue's page", async (t) => 
 
 test("a filter's values each lead with their icon", async (t) => {
   const cases = [
-    { property: "status", icons: ["circle-dashed", "circle", "loader-circle", "eye", "git-merge", "circle-check", "circle-slash", "copy"] },
+    { property: "status", icons: ["circle-dashed", "circle", "loader-circle", "octagon-alert", "eye", "git-merge", "circle-check", "circle-slash", "copy"] },
     { property: "priority", icons: ["triangle-alert", "signal-high", "signal-medium", "signal-low", "minus"] },
     { property: "estimate", icons: ["ruler", "ruler", "ruler", "ruler", "ruler", "ruler"] },
     { property: "repository", icons: ["app-window", "folder-git-2"] },

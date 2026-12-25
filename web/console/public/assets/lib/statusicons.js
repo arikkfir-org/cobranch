@@ -18,6 +18,7 @@ export const issueStatuses = {
   backlog: { word: "Backlog", icon: "circle-dashed", tone: "neutral" },
   todo: { word: "Todo", icon: "circle", tone: "neutral" },
   in_progress: { word: "In progress", icon: "loader-circle", tone: "info" },
+  blocked: { word: "Blocked", icon: "octagon-alert", tone: "danger" },
   in_review: { word: "In review", icon: "eye", tone: "warning" },
   merged: { word: "Merged", icon: "git-merge", tone: "success" },
   delivered: { word: "Delivered", icon: "circle-check", tone: "success" },

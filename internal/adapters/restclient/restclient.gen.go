@@ -543,6 +543,7 @@ func (e IssuePriority) Valid() bool {
 // Defines values for IssueStatus.
 const (
 	IssueStatusBacklog    IssueStatus = "backlog"
+	IssueStatusBlocked    IssueStatus = "blocked"
 	IssueStatusCanceled   IssueStatus = "canceled"
 	IssueStatusDelivered  IssueStatus = "delivered"
 	IssueStatusDuplicate  IssueStatus = "duplicate"
@@ -556,6 +557,8 @@ const (
 func (e IssueStatus) Valid() bool {
 	switch e {
 	case IssueStatusBacklog:
+		return true
+	case IssueStatusBlocked:
 		return true
 	case IssueStatusCanceled:
 		return true
@@ -1370,7 +1373,7 @@ type BranchIssue struct {
 	// Priority How urgent an issue is.
 	Priority IssuePriority `json:"priority"`
 
-	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
+	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 	Status IssueStatus `json:"status"`
 
 	// Title Its subject line, one line of Markdown.
@@ -1805,7 +1808,7 @@ type IssueRepository struct {
 	Slug string             `json:"slug"`
 }
 
-// IssueStatus Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
+// IssueStatus Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 type IssueStatus string
 
 // LinkOrigin What made a branch's link to an issue: its name, its description, or a person by hand. A link by the description goes when the description stops naming the issue. A link by hand stands.

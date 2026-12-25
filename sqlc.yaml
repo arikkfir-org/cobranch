@@ -24,7 +24,6 @@ sql:
           running_ids: RunningIDs
           unsettled_ids: UnsettledIDs
           oauth_grant_id: OAuthGrantID
-          blocker_repo_ids: BlockerRepoIDs
         overrides:
           - db_type: uuid
             go_type: github.com/google/uuid.UUID

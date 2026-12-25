@@ -170,9 +170,14 @@ func (r reach) coversRepository(repoID uuid.UUID) bool {
 	return r.everyIssue || (repoID != uuid.Nil && slices.Contains(r.repoIDs, repoID))
 }
 
-// marked is issue with its Blocked mark as a viewer who reaches r sees it: set while an open issue in r blocks it.
+// marked is issue with the open issues that block it as a viewer who reaches r sees them: those in r.
 func marked(issue Issue, r reach) Issue {
-	issue.Blocked = slices.ContainsFunc(issue.BlockerRepositoryIDs, r.coversRepository)
+	issue.BlockedBy = nil
+	for _, b := range issue.Blockers {
+		if r.coversRepository(b.RepositoryID) {
+			issue.BlockedBy = append(issue.BlockedBy, Issue{Key: issue.Key, Number: b.Number}.Identifier())
+		}
+	}
 	return issue
 }
 

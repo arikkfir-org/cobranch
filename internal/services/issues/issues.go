@@ -1,5 +1,5 @@
 // Package issues is the domain of an organization's issues: the work its members create, assign, relate to each other
-// and move through eight statuses, each named by the organization's issue key and a number, such as ACME-42. It knows nothing of HTTP or
+// and move through nine statuses, each named by the organization's issue key and a number, such as ACME-42. It knows nothing of HTTP or
 // PostgreSQL: adapters bring those through its port, Store, and every permission check goes through sign-in's
 // authorizer (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx).
 package issues
@@ -20,16 +20,18 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// Status is where an issue stands. Eight are fixed, in the order work goes through them. Merged means the work is in
-// main and waits for its delivery, so the issue is still open. Delivered, Canceled and Duplicate close an issue. An issue
-// is a Duplicate while it duplicates another issue, and only then.
+// Status is where an issue stands. Nine are fixed, in the order work goes through them. Blocked means the
+// work waits for something: a person or an agent sets it, and the branches never do. Merged means the work is in main
+// and waits for its delivery, so the issue is still open. Delivered, Canceled and Duplicate close an issue. An issue is
+// a Duplicate while it duplicates another issue, and only then.
 type Status string
 
-// The eight statuses.
+// The nine statuses.
 const (
 	StatusBacklog    Status = "backlog"
 	StatusTodo       Status = "todo"
 	StatusInProgress Status = "in_progress"
+	StatusBlocked    Status = "blocked"
 	StatusInReview   Status = "in_review"
 	StatusMerged     Status = "merged"
 	StatusDelivered  Status = "delivered"
@@ -38,7 +40,7 @@ const (
 )
 
 // Statuses lists the statuses in their order.
-var Statuses = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged, StatusDelivered, StatusCanceled, StatusDuplicate}
+var Statuses = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusBlocked, StatusInReview, StatusMerged, StatusDelivered, StatusCanceled, StatusDuplicate}
 
 // Closed reports whether the status closes an issue: Delivered, Canceled or Duplicate.
 func (s Status) Closed() bool {
@@ -178,11 +180,11 @@ type Issue struct {
 	Branches []BranchSummary
 	// Labels are the organization's labels it carries, by name.
 	Labels []IssueLabel
-	// Blocked is whether an open issue the viewer reads blocks it. The service sets it from BlockerRepositoryIDs.
-	Blocked bool
-	// BlockerRepositoryIDs are the repositories of the open issues that block it, one for each, uuid.Nil for an issue
-	// about none, as the store reads them.
-	BlockerRepositoryIDs []uuid.UUID
+	// BlockedBy are the identifiers of the open issues the viewer reads that block it. The service picks them from
+	// Blockers. They change no status: an issue is Blocked only once someone says so.
+	BlockedBy []string
+	// Blockers are the open issues that block it, by number, as the store reads them.
+	Blockers []Blocker
 	// CreatedBy is who created it; nil once they are gone.
 	CreatedBy *Principal
 	CreatedAt time.Time
@@ -194,6 +196,13 @@ type Issue struct {
 	// Group is the value of each group a grouped list lists it under, one for each level of the grouping. It is empty
 	// anywhere else.
 	Group []string
+}
+
+// Blocker is an open issue that blocks another.
+type Blocker struct {
+	Number int
+	// RepositoryID is the repository it is about; uuid.Nil for none.
+	RepositoryID uuid.UUID
 }
 
 // Identifier is how people name the issue: its organization's key and its number, such as ACME-42.
@@ -320,10 +329,10 @@ func ValidateDescription(description string) error {
 	return nil
 }
 
-// ValidateStatus refuses a status that isn't one of the eight.
+// ValidateStatus refuses a status that isn't one of the nine.
 func ValidateStatus(field string, s Status) error {
 	if !slices.Contains(Statuses, s) {
-		return &orgs.ValidationError{Field: field, Code: "status.invalid", Message: "backlog, todo, in_progress, in_review, merged, delivered, canceled or duplicate"}
+		return &orgs.ValidationError{Field: field, Code: "status.invalid", Message: "backlog, todo, in_progress, blocked, in_review, merged, delivered, canceled or duplicate"}
 	}
 	return nil
 }

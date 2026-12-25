@@ -86,7 +86,7 @@
 .issue-description-views { flex: none; width: 160px; }
 .issue-header { display: flex; flex-direction: column; gap: var(--space-8); }
 .issue-key { display: flex; align-items: center; gap: var(--space-8); }
-.issue-spacer { flex: 1; }
+.issue-marks { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); min-width: 0; }
 .issue-activity { display: flex; flex-direction: column; gap: var(--space-24); }
 .issue-events { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
 @media (max-width: 1100px) {

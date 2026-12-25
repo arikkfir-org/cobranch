@@ -19,7 +19,7 @@ var savedDefinition = issues.Definition{Layout: issues.LayoutBoard, GroupBy: []i
 		{Property: issues.PropertyAssignee, Operator: issues.OperatorIs, Values: []string{issues.ValueMe}},
 		{Property: issues.PropertyText, Operator: issues.OperatorContains, Values: []string{"100% "}},
 		{Property: issues.PropertyClosed, Operator: issues.OperatorIsNotSet}}},
-	Properties: []issues.Property{issues.PropertyIdentifier, issues.PropertyBlocked}, GroupLayout: issues.GroupLayoutTree, EmptyGroupsShown: true}
+	Properties: []issues.Property{issues.PropertyIdentifier, issues.PropertyBlockedBy}, GroupLayout: issues.GroupLayoutTree, EmptyGroupsShown: true}
 
 func (f *issueFixture) saveView(t *testing.T, owner uuid.UUID, name string, shared bool) issues.View {
 	t.Helper()

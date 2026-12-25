@@ -70,6 +70,7 @@ export default [
   ] },
   { label: 'Working together', designs: [
     ['Issues', 'issues'],
+    ['Epics', 'epics'],
     ['Issue management', 'issue-management'],
     ['Issue import', 'issue-import'],
     ['Conversations', 'conversations'],
