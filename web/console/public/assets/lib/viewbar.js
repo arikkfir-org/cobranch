@@ -121,8 +121,6 @@ const barButton = (glyph, label) => {
 // viewBar is the view bar: the views menu, whether the view shows as a table or a board, Group, Sort and Properties, then the count and, while the address
 // changes the view, Reset, Save as new view and, for a viewer who may change the view, Save; otherwise More.
 function viewBar(v) {
-  const views = h("button", { class: "btn", type: "button", "aria-haspopup": "menu" }, h("span", {}, "View: " + v.view.name), icon("chevron-down"));
-  views.addEventListener("click", () => popover(views, "start", () => viewItems(v), "issues-views-menu"));
   const group = barButton("layers", "");
   group.el.addEventListener("click", () => popover(group.el, "start", () => groupPanel(v), "menu-panel issues-group-panel"));
   const sort = barButton("arrow-up-down", "");
@@ -138,8 +136,15 @@ function viewBar(v) {
     actions.replaceChildren(...(changedParts(v.saved, v.shown).length ? editActions(v) : [moreButton(v)]));
   };
   refresh();
-  return { el: h("div", { class: "issues-view-bar" }, views, layout, h("span", { class: "issues-view-divider", "aria-hidden": "true" }), group.el, sort.el, properties.el,
+  return { el: h("div", { class: "issues-view-bar" }, viewsButton(v), layout, h("span", { class: "issues-view-divider", "aria-hidden": "true" }), group.el, sort.el, properties.el,
     h("span", { class: "issues-spacer" }), v.count, actions), refresh };
+}
+
+// viewsButton is the button that names the view shown and opens the views menu.
+export function viewsButton(v) {
+  const button = h("button", { class: "btn", type: "button", "aria-haspopup": "menu" }, h("span", {}, "View: " + v.view.name), icon("chevron-down"));
+  button.addEventListener("click", () => popover(button, "start", () => viewItems(v), "issues-views-menu"));
+  return button;
 }
 
 // viewItems are the views menu's items, under their headings: the built-in views, those shared with the organization,

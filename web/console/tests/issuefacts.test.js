@@ -1,7 +1,7 @@
 // Tests of an issue's properties as its page shows them (lib/issue.js issueFacts): each value beside its icon, for a
 // viewer who may change it and for a reader, and the icons of its menu's choices; of the same menus in the issues
 // table's cells (lib/issuetable.js cellOf); of the icons of the values a view's filter offers (lib/viewbar.js
-// valueChoices); and of where a table's row and a board's card link to, and the branches a card names. Run with
+// valueChoices), and of the button that picks the view (viewsButton) with its menu; and of where a table's row and a board's card link to, and the branches a card names. Run with
 // `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -44,7 +44,7 @@ globalThis.fetch = async () => ({ ok: false, status: 404, headers: { get: () => 
 const { issueFacts } = await import("../public/assets/lib/issue.js");
 const { cellOf, issueRow } = await import("../public/assets/lib/issuetable.js");
 const { issueCard } = await import("../public/assets/lib/issueboard.js");
-const { valueChoices } = await import("../public/assets/lib/viewbar.js");
+const { valueChoices, viewsButton } = await import("../public/assets/lib/viewbar.js");
 const { icon } = await import("../public/assets/lib/icons.js");
 const { setMe } = await import("../public/assets/lib/state.js");
 setMe({ id: "u1" });
@@ -144,6 +144,27 @@ test("a filter's values each lead with their icon", async (t) => {
   for (const c of cases) {
     await t.test(c.property, () => {
       assert.deepEqual(valueChoices({ choices }, c.property).map((choice) => leadOf(choice.lead)), c.icons.map(drawing));
+    });
+  }
+});
+
+test("the views button and its menu say what a view is", async (t) => {
+  const builtIn = { id: "epics", name: "Epics", builtIn: true };
+  const shared = { id: "v1", name: "Bugs this week", builtIn: false, shared: true };
+  const personal = { id: "v2", name: "Agent work", builtIn: false, shared: false };
+  const note = "A view sets which issues show and how they are laid out.";
+  const cases = [
+    { name: "a built-in view", view: builtIn, views: [builtIn], label: "View: Epics", menu: ["Built in", "Epics", "", note] },
+    { name: "a saved view", view: personal, views: [builtIn, shared, personal], label: "View: Agent work",
+      menu: ["Built in", "Epics", "Shared with Acme", "Bugs this week", "Yours", "Agent work", "", note] },
+    { name: "a view whose list can't be read", view: shared, views: [], label: "View: Bugs this week", menu: ["Shared with Acme", "Bugs this week", "", note] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const button = viewsButton({ org: { ...org, name: "Acme" }, repository: null, view: c.view, views: c.views });
+      assert.equal(textOf(button), c.label);
+      button.listeners.click();
+      assert.deepEqual(body.children.at(-1).children.map(textOf), c.menu);
     });
   }
 });
