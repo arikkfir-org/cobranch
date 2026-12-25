@@ -167,6 +167,19 @@ func TestImportRefusals(t *testing.T) {
 	}
 }
 
+// TestImportNamesFirstWriterFromOutside checks that of several writers from outside, the refusal names the first.
+func TestImportNamesFirstWriterFromOutside(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	in := imported(f)
+	in.Comments[0].AuthorID, in.Comments[0].Replies[0].AuthorID = uuid.New(), uuid.New()
+	_, err := f.service.Import(context.Background(), f.olivia, f.acme.ID, in)
+	refusal, ok := errors.AsType[*orgs.ValidationError](err)
+	if !ok || refusal.Field != "comments[0].authorID" {
+		t.Errorf("Import() = %v; want comments[0].authorID refused", err)
+	}
+}
+
 // An import starts no work, whoever the issue is assigned to.
 func TestImportAssignedToAnAgent(t *testing.T) {
 	t.Parallel()

@@ -6,7 +6,7 @@ description: "One call brings in an issue from elsewhere as it was there: its nu
 import { Badge } from '@astrojs/starlight/components';
 import { Flow } from './components/index.js';
 
-<Badge text="Permission proposed" variant="caution" /> · Builds on [issues](./issues.mdx) and [conversations](./conversations.mdx)
+<Badge text="Agreed 2026-12-25" variant="success" /> · Builds on [issues](./issues.mdx) and [conversations](./conversations.mdx)
 
 One call brings in an issue from elsewhere as it was there: its number, its creator, its dates and its comments, each with its author and time.
 
@@ -34,8 +34,6 @@ An organization that moves to Cobranch brings its issues along. Created through 
 </Flow>
 
 ## The permission
-
-<Badge text="Proposed: to agree before the merge" variant="caution" />
 
 An import writes in other people's names, which no other call does. It takes a permission of its own, `issues.import`, at the organization.
 
@@ -76,11 +74,11 @@ An import writes in other people's names, which no other call does. It takes a p
 
 | Decision                                                          | Why, and what was rejected                                                                                                                                                                                                               | Status   |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| A permission of its own, `issues.import`, which Owner alone holds | Writing in others' names is narrower and graver than managing issues. Rejected: `issues.manage`, whose holders delete issues and edit labels; held by nobody by default, since a role is defined only from permissions its definer holds | Proposed |
-| The creator and the authors are members or agents                 | A name nobody holds here is a forged one. Rejected: free text names beside the comments                                                                                                                                                  | Proposed |
-| One issue a call, in one transaction                              | A failure names its issue and leaves nothing half done. Rejected: a batch, which needs a status of its own                                                                                                                               | Proposed |
-| An event of its own, `issue.imported`, at the time of the import  | The activity stays honest. Rejected: an `issue.created` written back in time                                                                                                                                                             | Proposed |
-| A thread's ID is of the comment's time                            | A chat lists its threads by their IDs, so old comments show in their order                                                                                                                                                               | Proposed |
+| A permission of its own, `issues.import`, which Owner alone holds | Writing in others' names is narrower and graver than managing issues. Rejected: `issues.manage`, whose holders delete issues and edit labels; held by nobody by default, since a role is defined only from permissions its definer holds | Agreed   |
+| The creator and the authors are members or agents                 | A name nobody holds here is a forged one. Rejected: free text names beside the comments                                                                                                                                                  | Agreed   |
+| One issue a call, in one transaction                              | A failure names its issue and leaves nothing half done. Rejected: a batch, which needs a status of its own                                                                                                                               | Agreed   |
+| An event of its own, `issue.imported`, at the time of the import  | The activity stays honest. Rejected: an `issue.created` written back in time                                                                                                                                                             | Agreed   |
+| A thread's ID is of the comment's time                            | A chat lists its threads by their IDs, so old comments show in their order                                                                                                                                                               | Agreed   |
 
 ## Security and failure modes
 
@@ -93,4 +91,4 @@ A migration adds `issues.import` to Owner. Nothing else changes until someone im
 
 ## Open questions
 
-1. **Is `issues.import`, held by Owner alone, the right permission?** Recommended: yes.
+None. The one there was, whether `issues.import`, which Owner alone holds of the built-in roles, is the right permission, was agreed on 2026-12-25.

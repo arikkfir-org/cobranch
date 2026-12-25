@@ -115,7 +115,7 @@ func TestIssueStoreImportFailed(t *testing.T) {
 	}
 }
 
-// TestIssueImportMigrationDown checks that rolling migration 00172 back takes issues.import from every role, and keeps
+// TestIssueImportMigrationDown checks that rolling migration 00173 back takes issues.import from every role, and keeps
 // an imported issue, whose activity says it was created.
 func TestIssueImportMigrationDown(t *testing.T) {
 	t.Parallel()
@@ -130,8 +130,8 @@ func TestIssueImportMigrationDown(t *testing.T) {
 	exec(ctx, t, pool, "INSERT INTO principals (id, kind, display_name) VALUES ($1, 'user', 'Olivia')", actor)
 	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, number, title, status) VALUES ($1, $2, 42, 'Imported', 'todo')", issue, org)
 	exec(ctx, t, pool, "INSERT INTO events (actor_id, org_id, kind, subject_id, details) VALUES ($1, $2, 'issue.imported', $3, '{}')", actor, org, issue)
-	if _, err := newSchema(t, pool, migrations.FS, migrations.Go...).provider.DownTo(ctx, 171); err != nil {
-		t.Fatalf("rolling 00172 back = %v", err)
+	if _, err := newSchema(t, pool, migrations.FS, migrations.Go...).provider.DownTo(ctx, 172); err != nil {
+		t.Fatalf("rolling 00173 back = %v", err)
 	}
 	if n := count(t, pool, owners, auth.RoleOwner); n != 0 {
 		t.Error("Owner holds issues.import after the rollback")

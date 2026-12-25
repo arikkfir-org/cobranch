@@ -165,27 +165,34 @@ func validateMessage(field string, m ImportedMessage, from, now time.Time) error
 }
 
 // checkWriters refuses an import whose creator, or a comment's author, is neither a member nor an agent of the
-// organization.
+// organization, naming the first who isn't.
 func (s *Service) checkWriters(ctx context.Context, orgID uuid.UUID, in ImportedIssue) error {
-	fields := map[uuid.UUID]string{in.CreatorID: "creatorID"}
-	name := func(id uuid.UUID, field string) {
-		if _, named := fields[id]; !named {
-			fields[id] = field
+	checkedIDs := map[uuid.UUID]bool{}
+	check := func(id uuid.UUID, field string) error {
+		if checkedIDs[id] {
+			return nil
 		}
-	}
-	for i, c := range in.Comments {
-		name(c.AuthorID, fmt.Sprintf("comments[%d].authorID", i))
-		for j, r := range c.Replies {
-			name(r.AuthorID, fmt.Sprintf("comments[%d].replies[%d].authorID", i, j))
-		}
-	}
-	for id, field := range fields {
+		checkedIDs[id] = true
 		_, err := s.store.Assignee(ctx, orgID, id)
 		if errors.Is(err, ErrNotFound) {
 			return &orgs.ValidationError{Field: field, Code: "writer.invalid", Message: "not a member or an agent of this organization"}
 		}
 		if err != nil {
 			return fmt.Errorf("finding the principal of %s: %w", field, err)
+		}
+		return nil
+	}
+	if err := check(in.CreatorID, "creatorID"); err != nil {
+		return err
+	}
+	for i, c := range in.Comments {
+		if err := check(c.AuthorID, fmt.Sprintf("comments[%d].authorID", i)); err != nil {
+			return err
+		}
+		for j, r := range c.Replies {
+			if err := check(r.AuthorID, fmt.Sprintf("comments[%d].replies[%d].authorID", i, j)); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
