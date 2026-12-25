@@ -19,9 +19,10 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
-       (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
-        JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
-        WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name, 'deleted', b.archived_at IS NOT NULL, 'stage', b.stage)
+                                  ORDER BY b.archived_at IS NOT NULL, bl.linked_at DESC, b.name, b.id), '[]')
+        FROM branch_issues bl JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
+        WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
        ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
              WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids
 FROM issues i
@@ -43,9 +44,10 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
-       (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
-        JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
-        WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name, 'deleted', b.archived_at IS NOT NULL, 'stage', b.stage)
+                                  ORDER BY b.archived_at IS NOT NULL, bl.linked_at DESC, b.name, b.id), '[]')
+        FROM branch_issues bl JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
+        WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
        ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
              WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids,
        g1.value::text AS group_value_1, g2.value::text AS group_value_2

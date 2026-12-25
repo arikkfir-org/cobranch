@@ -138,11 +138,13 @@ type Repository struct {
 	Name string
 }
 
-// LiveBranch is the live branch linked to an issue last, as the organization's list of issues shows it: its
-// repository, by ID and slug, and its name.
-type LiveBranch struct {
+// BranchSummary is a branch linked to an issue, as the issue itself and the lists of issues show it: its repository, by
+// ID and slug, its name, whether it was deleted since, and how far it got.
+type BranchSummary struct {
 	Repository Repository
 	Name       string
+	Deleted    bool
+	Stage      Stage
 }
 
 // Issue is a piece of an organization's work.
@@ -171,8 +173,9 @@ type Issue struct {
 	Task *Task
 	// Repository is the repository it is about; nil for none, or for a viewer who doesn't read it.
 	Repository *Repository
-	// Branch is the live branch linked to it last; nil for none, or for a viewer who doesn't read its repository.
-	Branch *LiveBranch
+	// Branches are the branches linked to it, in the repositories the viewer reads: the live ones first, and of each kind
+	// the one linked last first.
+	Branches []BranchSummary
 	// Labels are the organization's labels it carries, by name.
 	Labels []IssueLabel
 	// Blocked is whether an open issue the viewer reads blocks it. The service sets it from BlockerRepositoryIDs.
@@ -196,6 +199,14 @@ type Issue struct {
 // Identifier is how people name the issue: its organization's key and its number, such as ACME-42.
 func (i Issue) Identifier() string {
 	return fmt.Sprintf("%s-%d", i.Key, i.Number)
+}
+
+// LiveBranch is the live branch linked to the issue last, of those it shows; nil for none.
+func (i Issue) LiveBranch() *BranchSummary {
+	if len(i.Branches) == 0 || i.Branches[0].Deleted {
+		return nil
+	}
+	return &i.Branches[0]
 }
 
 // Input is what creates an issue. A zero Status is Backlog; a nil AssigneeID or RepositoryID is none.

@@ -329,18 +329,36 @@ func TestBranches(t *testing.T) {
 	}
 }
 
-func TestIssueBranch(t *testing.T) {
-	f, issue := shipFixture(t)
-	ctx := context.Background()
+func TestIssueShowsBranches(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		viewer func(f *fixture) issues.Viewer
-		want   string
+		change func(t *testing.T, f *fixture, number int)
+		// want are the branches the issue shows, each with its stage, and live the one it names as its live branch.
+		want []string
+		live string
 	}{
-		{"the owner sees the branch linked last", func(f *fixture) issues.Viewer { return f.olivia }, "secret/ship"},
-		{"a member who doesn't read its repository sees none", func(f *fixture) issues.Viewer { return f.max }, ""},
+		{"the owner sees them all, the one linked last first", func(f *fixture) issues.Viewer { return f.olivia }, nil,
+			[]string{"secret/ship active", "website/ship reviewed"}, "secret/ship"},
+		{"a member sees those of the repositories they read", func(f *fixture) issues.Viewer { return f.max }, nil,
+			[]string{"website/ship reviewed"}, "website/ship"},
+		{"an unlinked branch is gone", func(f *fixture) issues.Viewer { return f.olivia }, func(t *testing.T, f *fixture, number int) {
+			if err := f.service.Unlink(context.Background(), f.olivia, f.acme.ID, f.secret.ID, "ship", number); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"website/ship reviewed"}, "website/ship"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			f, issue := shipFixture(t)
+			ctx := context.Background()
+			for id, b := range f.store.Live {
+				if b.Repository.ID == f.website.ID {
+					f.store.Stages[id] = issues.StageReviewed
+				}
+			}
+			if tc.change != nil {
+				tc.change(t, f, issue.Number)
+			}
 			got, err := f.service.Get(ctx, tc.viewer(f), f.acme.ID, issue.Number)
 			if err != nil {
 				t.Fatal(err)
@@ -350,18 +368,15 @@ func TestIssueBranch(t *testing.T) {
 				t.Fatalf("List() = %+v, %v", page, err)
 			}
 			for how, i := range map[string]issues.Issue{"Get": got, "List": page.Issues[0]} {
-				if branch := branchOf(i); branch != tc.want {
-					t.Errorf("%s: the issue's branch = %q, want %q", how, branch, tc.want)
+				shown := make([]string, 0, len(i.Branches))
+				for _, b := range i.Branches {
+					shown = append(shown, b.Repository.Slug+"/"+b.Name+" "+string(b.Stage))
+				}
+				if !slices.Equal(shown, tc.want) || branchOf(i) != tc.live {
+					t.Errorf("%s: the issue's branches = %v, live %q; want %v, live %q", how, shown, branchOf(i), tc.want, tc.live)
 				}
 			}
 		})
-	}
-	// Once secret's branch is unlinked, website's is the newest left.
-	if err := f.service.Unlink(ctx, f.olivia, f.acme.ID, f.secret.ID, "ship", issue.Number); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := f.service.Get(ctx, f.max, f.acme.ID, issue.Number); err != nil || branchOf(got) != "website/ship" || got.Branch.Repository.ID != f.website.ID {
-		t.Errorf("Get() once secret's branch is unlinked = %+v, %v; want website/ship", got.Branch, err)
 	}
 }
 
@@ -401,10 +416,11 @@ func TestCreateHidesBranches(t *testing.T) {
 
 // branchOf is the issue's live branch as "repository/name", or "" for none.
 func branchOf(i issues.Issue) string {
-	if i.Branch == nil {
+	b := i.LiveBranch()
+	if b == nil {
 		return ""
 	}
-	return i.Branch.Repository.Slug + "/" + i.Branch.Name
+	return b.Repository.Slug + "/" + b.Name
 }
 
 func TestLinkEventsHideRepositories(t *testing.T) {

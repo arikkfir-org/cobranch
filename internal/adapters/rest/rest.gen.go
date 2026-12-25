@@ -5244,8 +5244,11 @@ type Issue struct {
 	// Blocked Whether an open issue that the viewer reads blocks it.
 	Blocked bool `json:"blocked"`
 
-	// Branch The live branch linked to an issue last; absent for none, and for a viewer who doesn't read its repository.
+	// Branch The live branch linked to an issue last, of those in repositories the viewer reads; absent for none.
 	Branch *IssueLiveBranch `json:"branch,omitempty"`
+
+	// Branches The branches linked to it, in the repositories the viewer reads: the live ones first, and of each kind the one linked last first.
+	Branches []IssueBranchSummary `json:"branches"`
 
 	// ClosedAt When it was last closed; absent while it is open.
 	ClosedAt  *time.Time `json:"closedAt,omitempty"`
@@ -5328,6 +5331,19 @@ type IssueBranch struct {
 
 	// VerbOrigin Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
 	VerbOrigin VerbOrigin `json:"verbOrigin"`
+}
+
+// IssueBranchSummary A branch linked to an issue, as the issue shows it, with how far it got. A deleted branch stays linked.
+type IssueBranchSummary struct {
+	Deleted    bool   `json:"deleted"`
+	Name       string `json:"name"`
+	Repository struct {
+		Id   openapi_types.UUID `json:"id"`
+		Slug string             `json:"slug"`
+	} `json:"repository"`
+
+	// Stage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
+	Stage BranchStage `json:"stage"`
 }
 
 // IssueChange A field a change changed, with its values as people read them, a labels' change their names by name, comma-separated; a description's change names no values, and a repository's only those the viewer reads.
@@ -5540,7 +5556,7 @@ type IssueLabel struct {
 	Name  string             `json:"name"`
 }
 
-// IssueLiveBranch The live branch linked to an issue last; absent for none, and for a viewer who doesn't read its repository.
+// IssueLiveBranch The live branch linked to an issue last, of those in repositories the viewer reads; absent for none.
 type IssueLiveBranch struct {
 	Name       string `json:"name"`
 	Repository struct {

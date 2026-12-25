@@ -14666,7 +14666,7 @@ components:
     Issue:
       type: object
       description: A piece of the organization's work, named by its organization's issue key and its number.
-      required: [id, number, identifier, title, description, descriptionFormat, status, statusOrigin, priority, estimate, labels, blocked, createdAt, updatedAt, version]
+      required: [id, number, identifier, title, description, descriptionFormat, status, statusOrigin, priority, estimate, branches, labels, blocked, createdAt, updatedAt, version]
       properties:
         id:
           type: string
@@ -14703,6 +14703,13 @@ components:
           $ref: "#/components/schemas/IssueRepository"
         branch:
           $ref: "#/components/schemas/IssueLiveBranch"
+        branches:
+          type: array
+          description: >-
+            The branches linked to it, in the repositories the viewer reads: the live ones first, and of each kind the one
+            linked last first.
+          items:
+            $ref: "#/components/schemas/IssueBranchSummary"
         labels:
           type: array
           description: The organization's labels it carries, by name.
@@ -14758,7 +14765,7 @@ components:
           type: string
     IssueLiveBranch:
       type: object
-      description: The live branch linked to an issue last; absent for none, and for a viewer who doesn't read its repository.
+      description: The live branch linked to an issue last, of those in repositories the viewer reads; absent for none.
       required: [repository, name]
       properties:
         repository:
@@ -14772,6 +14779,26 @@ components:
               type: string
         name:
           type: string
+    IssueBranchSummary:
+      type: object
+      description: A branch linked to an issue, as the issue shows it, with how far it got. A deleted branch stays linked.
+      required: [repository, name, deleted, stage]
+      properties:
+        repository:
+          type: object
+          required: [id, slug]
+          properties:
+            id:
+              type: string
+              format: uuid
+            slug:
+              type: string
+        name:
+          type: string
+        deleted:
+          type: boolean
+        stage:
+          $ref: "#/components/schemas/BranchStage"
     IssueFilter:
       type: object
       description: >-

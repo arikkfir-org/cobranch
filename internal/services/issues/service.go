@@ -212,8 +212,8 @@ func (s *Service) readable(ctx context.Context, v Viewer, orgID uuid.UUID) ([]uu
 	return ids, nil
 }
 
-// shown is issue as v sees it: without its repository unless v reads it, and without its task unless v reads the
-// repository the task works in.
+// shown is issue as v sees it: without its repository unless v reads it, without its task unless v reads the
+// repository the task works in, and with the branches of the repositories v reads alone.
 func shown(issue Issue, readable []uuid.UUID) Issue {
 	if issue.Repository != nil && !slices.Contains(readable, issue.Repository.ID) {
 		issue.Repository = nil
@@ -221,9 +221,13 @@ func shown(issue Issue, readable []uuid.UUID) Issue {
 	if issue.Task != nil && issue.Task.RepoID != uuid.Nil && !slices.Contains(readable, issue.Task.RepoID) {
 		issue.Task = nil
 	}
-	if issue.Branch != nil && !slices.Contains(readable, issue.Branch.Repository.ID) {
-		issue.Branch = nil
+	branches := make([]BranchSummary, 0, len(issue.Branches))
+	for _, b := range issue.Branches {
+		if slices.Contains(readable, b.Repository.ID) {
+			branches = append(branches, b)
+		}
 	}
+	issue.Branches = branches
 	return issue
 }
 

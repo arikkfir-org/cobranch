@@ -66,10 +66,11 @@ func issueOf(i issues.Issue) Issue {
 	if r := i.Repository; r != nil {
 		out.Repository = &IssueRepository{Id: r.ID, Slug: r.Slug, Name: r.Name}
 	}
-	if b := i.Branch; b != nil {
+	if b := i.LiveBranch(); b != nil {
 		out.Branch = &IssueLiveBranch{Name: b.Name}
 		out.Branch.Repository.Id, out.Branch.Repository.Slug = b.Repository.ID, b.Repository.Slug
 	}
+	out.Branches = mapAll(i.Branches, issueBranchSummary)
 	out.Labels = mapAll(i.Labels, issueLabel)
 	if i.ClosedAt != nil {
 		at := i.ClosedAt.UTC()
@@ -82,17 +83,19 @@ func issueOf(i issues.Issue) Issue {
 }
 
 // issueTag is an issue's ETag: its version, then its organization's issue key, then the number and state of the task
-// it shows and a digest of the branch it shows, then x while it is blocked, quoted. The key is in it because a changed key renames the issue
-// without changing its version, and a client holding the old name must read the new; the task, the branch and the
-// Blocked mark, because they move on without changing the issue.
+// it shows and a digest of the branches it shows, then x while it is blocked, quoted. The key is in it because a
+// changed key renames the issue without changing its version, and a client holding the old name must read the new; the
+// task, the branches and the Blocked mark, because they move on without changing the issue.
 func issueTag(i issues.Issue) string {
 	tag := strconv.FormatInt(i.Version, 10) + "-" + i.Key
 	if i.Task != nil {
 		tag += "-" + strconv.FormatInt(i.Task.Number, 10) + "-" + string(i.Task.State)
 	}
-	if b := i.Branch; b != nil {
+	if len(i.Branches) > 0 {
 		h := fnv.New32a()
-		_, _ = h.Write([]byte(b.Repository.ID.String() + "/" + b.Name)) // a hash's Write never fails
+		for _, b := range i.Branches {
+			_, _ = fmt.Fprintln(h, b.Repository.ID, b.Repository.Slug, b.Name, b.Deleted, b.Stage) // a hash's Write never fails
+		}
 		tag += "-b" + strconv.FormatUint(uint64(h.Sum32()), 36)
 	}
 	if i.Blocked {
@@ -402,6 +405,13 @@ func (a api) ListIssueBranches(ctx context.Context, req ListIssueBranchesRequest
 				return ListIssueBranches304Response{Headers: ListIssueBranches304ResponseHeaders{ETag: etag}}
 			})
 	})
+}
+
+// issueBranchSummary is a branch of an issue as the issue shows it.
+func issueBranchSummary(b issues.BranchSummary) IssueBranchSummary {
+	out := IssueBranchSummary{Name: b.Name, Deleted: b.Deleted, Stage: BranchStage(b.Stage)}
+	out.Repository.Id, out.Repository.Slug = b.Repository.ID, b.Repository.Slug
+	return out
 }
 
 func issueBranch(b issues.LinkedBranch) IssueBranch {

@@ -4,6 +4,7 @@
 package issuestest
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,10 +22,11 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// Store is an issues.Store in memory. Repos are the repositories issues may be about, by ID, Live their live branches,
-// by ID, each with its links, which an issue shows the newest of, Archived their archived ones, by ID, each with the links it kept, and Labels the organizations' labels, by ID. Agents are the organizations' agents, whom
-// issues may be assigned to too, by ID, each with its organization, and TaskOf, when set, finds the task an agent works
-// on an issue in. Pairs are the relations between issues, oldest first. Fail, when set, fails every write.
+// Store is an issues.Store in memory. Repos are the repositories issues may be about, by ID, Live their live
+// branches, by ID, each with its links, which an issue shows, Archived their archived ones, by ID, each with the
+// links it kept, and Labels the organizations' labels, by ID. Agents are the organizations' agents, whom issues may
+// be assigned to too, by ID, each with its organization, and TaskOf, when set, finds the task an agent works on an
+// issue in. Pairs are the relations between issues, oldest first. Fail, when set, fails every write.
 type Store struct {
 	Orgs   *orgstest.Store
 	Repos  map[uuid.UUID]repos.Repository
@@ -118,7 +120,7 @@ func (s *Store) filled(issue issues.Issue) issues.Issue {
 		r := s.Repos[issue.Repository.ID]
 		issue.Repository = &issues.Repository{ID: r.ID, Slug: r.Slug, Name: r.Name}
 	}
-	issue.Branch = s.lastBranch(issue.ID)
+	issue.Branches = s.branchesOf(issue.ID)
 	var labels []issues.IssueLabel
 	for _, l := range issue.Labels {
 		if label, ok := s.Kept[l.ID]; ok {
@@ -768,22 +770,26 @@ func linkOf(b issues.Branch, issueID uuid.UUID) (issues.BranchLink, bool) {
 	return b.Links[i], true
 }
 
-// lastBranch is the live branch linked to the issue last, as an issue shows it; nil for none.
-func (s *Store) lastBranch(issueID uuid.UUID) *issues.LiveBranch {
-	var last *issues.Branch
-	order := func(b issues.Branch) int { return s.linkOrder[[2]uuid.UUID{b.ID, issueID}] }
-	for _, b := range s.Live {
-		if l, ok := linkOf(b, issueID); !ok || l.Unlinked {
-			continue
+// branchesOf are the branches linked to the issue, as an issue shows them: the live ones first, and of each kind the one
+// linked last first.
+func (s *Store) branchesOf(issueID uuid.UUID) []issues.BranchSummary {
+	var out []issues.BranchSummary
+	for _, kept := range []map[uuid.UUID]issues.Branch{s.Live, s.Archived} {
+		var linked []issues.Branch
+		for _, b := range kept {
+			if l, ok := linkOf(b, issueID); ok && !l.Unlinked {
+				linked = append(linked, b)
+			}
 		}
-		if last == nil || order(b) > order(*last) || order(b) == order(*last) && b.Name < last.Name {
-			last = &b
+		slices.SortFunc(linked, func(a, b issues.Branch) int {
+			return cmp.Or(cmp.Compare(s.linkOrder[[2]uuid.UUID{b.ID, issueID}], s.linkOrder[[2]uuid.UUID{a.ID, issueID}]), strings.Compare(a.Name, b.Name))
+		})
+		for _, b := range linked {
+			_, live := s.Live[b.ID]
+			out = append(out, issues.BranchSummary{Repository: issues.Repository{ID: b.Repository.ID, Slug: b.Repository.Slug}, Name: b.Name, Deleted: !live, Stage: s.stage(b.ID)})
 		}
 	}
-	if last == nil {
-		return nil
-	}
-	return &issues.LiveBranch{Repository: issues.Repository{ID: last.Repository.ID, Slug: last.Repository.Slug}, Name: last.Name}
+	return out
 }
 
 // Branch finds a live branch by name.

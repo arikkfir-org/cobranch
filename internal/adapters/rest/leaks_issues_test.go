@@ -42,7 +42,8 @@ func TestVisitorsReadIssues(t *testing.T) {
 		decodeInto(t, s.call("anyone", http.MethodGet, acme+"/issues/2"), &issue)
 		var branches struct{ Branches []IssueBranch }
 		decodeInto(t, s.call("anyone", http.MethodGet, acme+"/issues/2/branches"), &branches)
-		if issue.Branch == nil || issue.Branch.Name != "feature" || len(branches.Branches) != 2 {
+		if issue.Branch == nil || issue.Branch.Name != "feature" || len(branches.Branches) != 2 ||
+			len(issue.Branches) != 2 || issue.Branches[0].Name != "feature" || !issue.Branches[1].Deleted {
 			t.Errorf("issue %+v, branches %+v; want feature linked last, and feature and old", issue, branches.Branches)
 		}
 	})
