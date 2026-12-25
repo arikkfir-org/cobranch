@@ -4,7 +4,7 @@
 // doesn't hold says so. A link the address names after the pane drew moves the mark, or clears it and the banner once it
 // names none, a Markdown file's thread shows its lines without changing the viewer's view, and a link to a branch only
 // archived opens it, on the tab and at the message the link names (pages/repo/branches.js noLiveBranch). And Copy link,
-// which copies the link the API answers. Run with `node --test web/console/tests/`.
+// which copies the link the API answers. And a link inside a message, which keeps its title. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -128,7 +128,7 @@ globalThis.fetch = (url) => {
   if (u.pathname.endsWith("/archived-branches")) return answer({ branches: archivedBranches });
   return new Promise(() => {}); // the chat's updates, a Markdown file's preview and a page drawn after a redirect, which never come
 };
-const { conversation } = await import("../public/assets/lib/chat.js");
+const { conversation, messageBody } = await import("../public/assets/lib/chat.js");
 const { diffView } = await import("../public/assets/lib/diff.js");
 const { noLiveBranch } = await import("../public/assets/pages/repo/branches.js");
 const { converse, paneElement, setOpen } = await import("../public/assets/lib/pane.js");
@@ -311,6 +311,26 @@ test("Copy link copies the link the API answers", async (t) => {
       if (button) button.click();
       await tick();
       assert.deepEqual(button ? copied : null, c.want);
+    });
+  }
+});
+
+test("a link in a message keeps its title", async (t) => {
+  // The parser answers one link, the only element these messages hold.
+  const parsed = (attributes) => ({ nodeType: 1, tagName: "A", childNodes: [], classList: { contains: () => false },
+    hasAttribute: (k) => k in attributes, getAttribute: (k) => attributes[k] ?? null });
+  const cases = [
+    { name: "a branch's number, titled with its name", attributes: { href: "http://console.test/acme/web/412", title: "fix-login" }, want: "fix-login" },
+    { name: "another site's page", attributes: { href: "https://example.org/", title: "An example" }, want: "An example" },
+    { name: "no title", attributes: { href: "http://console.test/acme/web/412" }, want: "" },
+  ];
+  globalThis.Node = { TEXT_NODE: 3, ELEMENT_NODE: 1 };
+  Object.assign(globalThis.location, { href: "http://console.test/acme/web/branches/x", origin: "http://console.test" });
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      globalThis.DOMParser = class { parseFromString() { return { body: { childNodes: [parsed(c.attributes)] } }; } };
+      const [link] = messageBody("");
+      assert.equal(link.title, c.want);
     });
   }
 });
