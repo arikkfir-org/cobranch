@@ -186,6 +186,12 @@ function menus() {
         h("p", { class: "menu-note" }, "A panel holds fields instead of items.")), several));
 }
 
+// issueCard is an Issue card specimen, with a property of each kind.
+const issueCard = (key, subject, state = "") => h("article", { class: "issue-card" + state }, h("div", { class: "issue-card-head" }, h("code", {}, key),
+  h("span", { class: "tag tone-danger" }, icon("octagon-alert"), h("span", {}, "Blocked")), h("span", { class: "avatar" }, icon("user"))), h("a", { class: "issue-card-title", href: "#" }, subject),
+h("div", { class: "issue-card-properties" }, h("span", {}, icon("signal-high"), "High"), h("span", {}, "Estimate M"), h("span", {}, icon("folder-git-2"), h("code", {}, "cobranch"))),
+h("div", { class: "issue-card-labels" }, h("span", { class: "tag tone-warning" }, "security"), h("span", { class: "tag tone-info" }, "api")),
+h("div", { class: "issue-card-branch" }, icon("git-branch"), h("a", { href: "#" }, "feature/push-worker"), h("span", {}, "Reviewed")));
 // groupRow is a Table/Group row specimen: a group of a tree table at level 1 or 2, open or closed.
 const groupRow = (level, open, label, count) => h("tr", { class: "table-group-row" + (level === 2 ? " table-group-row-level-2" : "") }, h("td", { colspan: "3" },
   h("button", { class: "table-group-toggle", type: "button", "aria-expanded": String(open) }, icon(open ? "chevron-down" : "chevron-right"),
@@ -279,6 +285,7 @@ function patterns() {
       ["Table/Cell Number, Actions, Two lines", ".cell-number .cell-actions .cell-two-lines"], ["Table/Cell Issue, Person, Unassigned, Branch", ".cell-issue .cell-person .cell-unassigned .cell-branch"],
       ["Table/Cell Menu, Tags", ".cell-menu .cell-tags"], ["Table/Group header", ".table-group-header .table-group-label .table-group-count"],
       ["Table/Group row", ".table-group-row .table-group-row-level-2 .table-group-toggle"], ["a column's resize edge", ".table-resize"],
+      ["Board/Cell", ".board-cell .board-cell-over"], ["Issue card", ".issue-card .issue-card-head .issue-card-title .issue-card-properties .issue-card-labels .issue-card-branch .issue-card-selected .issue-card-dragging"],
       ["Table/Row Muted, Selected", ".row-muted .row-selected"], ["Copy field", ".copy-field"], ["Fact row", ".facts .fact-row .fact-label .fact-value .fact-row-person .fact-person .fact-person-name .fact-person-email .fact-row-code .fact-row-who"], ["Activity/Event", ".event-row"],
       ["Swatch", ".swatches .swatch .is-chosen"], ["Pattern/Agent row", ".agent-row"], ["Pattern/Reviewer row", ".reviewer-row .principal .reviewer-row-detail"], ["Activity/Item", ".activity-list .activity-item"],
       ["Run/Step row", ".step-row .step-row-name .step-row-time .step-row-quiet"], ["Log/Line", ".log .log-line .log-time .log-text .log-note"],
@@ -363,6 +370,8 @@ function patterns() {
           h("td", { class: "cell-menu" }, h("button", { class: "btn btn-ghost btn-sm", type: "button" }, statusIcon(issueStatuses.todo), h("span", {}, "Todo"))),
           h("td", {}, h("span", { class: "cell-tags" }, h("span", { class: "tag tone-info" }, "cli"), h("span", { class: "tag tone-neutral" }, "docs")))),
         groupRow(1, false, "Backlog", 2))),
+    h("div", { class: "specimens-row" }, h("div", { class: "board-cell" }, issueCard("KF-61", "Rotate API keys without a sign-out", " issue-card-selected"), issueCard("KF-42", "Show pushes before the client returns")),
+      h("div", { class: "board-cell board-cell-over" }, issueCard("KF-66", "Rotate a webhook's secret without losing an event", " issue-card-dragging"))),
     h("section", { class: "card" }, h("div", { class: "facts" },
       h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, "Status"), h("div", { class: "fact-value" }, h("button", { class: "btn btn-ghost btn-sm", type: "button" }, "In progress", icon("chevron-down")))),
       h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, "Created"), h("div", { class: "fact-value" }, "Oct 27, 2026 by Arik Kfir")),

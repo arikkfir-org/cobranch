@@ -423,6 +423,38 @@ a.tag:hover { text-decoration: underline; }
 .table th[draggable="true"] { position: relative; cursor: grab; }
 .table-resize { position: absolute; top: 0; right: 0; bottom: 0; width: var(--space-6); cursor: col-resize; }
 
+/* Board/Cell (.board-cell): where a column of an issues board crosses a swim-lane, its cards 8px apart; .board-cell-over
+   while it takes the card dragged over it. */
+.board-cell {
+  display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; padding: var(--space-8);
+  border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); background: var(--color-bg-sunken);
+}
+.board-cell-over { border-color: var(--color-border-focus); background: var(--color-bg-selected); }
+/* Issue card (.issue-card): an issue on a board: its identifier, its Blocked mark and its assignee's avatar at the end,
+   its subject line, its other properties, its labels, and its branches with how far each got. State=Dragging fades it;
+   State=Saving leads the avatar with a loader. */
+.issue-card {
+  display: flex; flex-direction: column; flex: none; gap: var(--space-8); padding: var(--space-12);
+  border: 1px solid var(--color-border-default); border-radius: var(--radius-md); background: var(--color-bg-surface); box-shadow: var(--shadow-elevation-1);
+}
+.issue-card[draggable="true"] { cursor: grab; }
+.issue-card:hover { background: var(--color-bg-hover); }
+.issue-card:focus { outline: none; }
+.issue-card-selected, .issue-card:focus-visible { border-color: var(--color-border-focus); background: var(--color-bg-selected); }
+.issue-card-dragging { opacity: 0.5; }
+.issue-card-head { display: flex; align-items: center; gap: var(--space-8); min-height: var(--space-20); }
+.issue-card-head > code { color: var(--color-fg-muted); font: var(--text-code-small); }
+.issue-card-head > :nth-child(1 of .icon, .avatar) { margin-left: auto; }
+.issue-card-head > .icon { color: var(--color-fg-muted); }
+.issue-card-title { color: var(--color-fg-default); font: var(--text-body-medium); overflow-wrap: anywhere; text-decoration: none; }
+.issue-card :is(a:hover, a:focus-visible) { text-decoration: underline; }
+.issue-card-properties { display: flex; flex-wrap: wrap; gap: var(--space-6) var(--space-12); color: var(--color-fg-muted); font: var(--text-caption); }
+.issue-card-properties > span { display: flex; align-items: center; gap: var(--space-4); }
+.issue-card-properties code { color: inherit; font: var(--text-code-small); }
+.issue-card-labels { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.issue-card-branch { display: flex; align-items: center; gap: var(--space-4); color: var(--color-fg-muted); font: var(--text-caption); }
+.issue-card-branch > :is(a, code) { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-code-small); text-overflow: ellipsis; text-decoration: none; white-space: nowrap; }
+
 /* Table/Cell Kind=Branch (.cell-branch): a branch's name, then Copy branch name. The button fits in the row's 36px. */
 .cell-branch { display: flex; align-items: center; gap: var(--space-4); }
 .cell-branch > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

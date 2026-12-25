@@ -5,7 +5,7 @@ description: Issues follow their branches from the first push to delivery, and t
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2, 3, 4, 5, 6 and 7 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653), [ENG-654](https://linear.app/arikkfir/issue/ENG-654), [ENG-656](https://linear.app/arikkfir/issue/ENG-656)), and so is the editor's preview ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1 to 8 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653), [ENG-654](https://linear.app/arikkfir/issue/ENG-654), [ENG-656](https://linear.app/arikkfir/issue/ENG-656), [ENG-657](https://linear.app/arikkfir/issue/ENG-657)), and so is the editor's preview ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
 Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
@@ -457,7 +457,6 @@ flowchart LR
 - **How the groups are drawn is part of the view.** Slice 7 added two fields to a view's definition in the API: `groupLayout`, which is `grids` or `tree`, and `emptyGroupsShown`. A view saved before reads as grids, without its empty groups.
 - **Empty groups show at the first level only.** A group within a group shows once it has an issue.
 - **A viewer who may not change issues** sees every cell as plain text.
-- **The Console shows table views only** until slice 8 builds the board. The built-in Board view and saved boards stay in the API.
 - **The selection stays in the page** until slice 9 builds the side panel. The address doesn't hold it yet.
 
 [![The Issues page as a view, its groups as separate grids: the Console beside the Figma screen, light and dark](./issue-management/table.webp)](./issue-management/table.webp)
@@ -473,6 +472,23 @@ The Console is on the left and Figma on the right, light above dark. The issues 
 - **Dragging a card changes the property.** A card moved to another column takes that column's value. A card dropped on Duplicate asks which issue it duplicates. Moved to another lane, it takes the lane's value too. A move between status columns is a person setting the status.
 - **Cards show the subject line and the properties the view picks:** identifier, priority, assignee, estimate, labels, repository, branches with how far each got, the Blocked mark, last change.
 - **Cards follow the view's sort.** Nobody orders them by hand.
+- **Built in slice 8** ([ENG-657](https://linear.app/arikkfir/issue/ENG-657)). Table and Board in the view bar switch any view between the two. The filter, the sort and the properties stay as they were.
+- **Group names a board's columns and its swim-lanes.** They are the view's first and second grouping, so a view keeps them when it becomes a table.
+- **Every column shows,** an empty one too, so a card can be dropped there. A column goes only when the view's filter rules its value out. A lane shows once it has an issue.
+- **A label column replaces a label.** A card dropped on another label's column loses the label it came from and keeps its others. A card dropped on No label loses them all.
+- **A lane by creator can't be changed.** Nobody changes who created an issue, so a card moves along such a lane and not out of it.
+- **A dropped card moves at once.** If the save is refused, the card goes back, shows the newer values and says why.
+- **A card can show rarer properties too:** its status, its creator, and when it was created or closed. It names three branches at most, then how many more there are.
+- **Cards are selected as the table's rows are.** The arrow keys move between cards and columns, and Escape clears the selection.
+- **The API names every branch of an issue** in `branches`, each with how far it got. A branch in a repository the viewer can't read is left out.
+
+[![The board, a column for each status: the Console beside the Figma screen, light and dark](./issue-management/board.webp)](./issue-management/board.webp)
+
+[![The board with a swim-lane for each repository, while a card is dragged to another column: the Console beside the Figma screen, light and dark](./issue-management/board-lanes.webp)](./issue-management/board-lanes.webp)
+
+[![The board's Group menu, which picks its columns and its swim-lanes: the Console beside the Figma screen, light and dark](./issue-management/board-group.webp)](./issue-management/board-group.webp)
+
+The Console is on the left and Figma on the right, light above dark. The issues differ because the local installation has other data.
 
 ### Filters, grouping and sorting
 
@@ -539,7 +555,7 @@ flowchart LR
 - **The issue that changed last comes first** in each group. An issue changes when a person or its branches change its status or another of its fields, as its `updatedAt` says. A comment doesn't change it. When two changed at the same time, the one the viewer opened last comes first.
 - **The rows stay current.** The sidebar reads the issues the viewer opened by their identifiers, in one list, and follows it with the newest open issues. A row moves once its issue changes, without a reload. An issue that is gone, or that the viewer can no longer read, leaves the sidebar.
 - **Built in [ENG-671](https://linear.app/arikkfir/issue/ENG-671).**
-- **The views come before the issues** since slice 7 ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)): All issues, My issues, then the views the viewer pinned, by name. A view is highlighted only on its own address.
+- **The views come before the issues** since slice 7 ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)): All issues, Board, My issues, then the views the viewer pinned, by name. A view is highlighted only on its own address.
 
 ### Side panel
 
@@ -570,6 +586,7 @@ sequenceDiagram
 - **A row that leaves the filter goes. A card that changes status moves** to its new column.
 - **The viewer's own change shows at once.** If the save is refused because someone changed the issue first, the row goes back and shows the newer values.
 - **The table is live since slice 7** ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)). It follows the view's groups, and the pages of the groups in sight. A group that is closed or scrolled out of sight is no longer followed, and is read again when it comes back. So a view with many groups holds few reads open.
+- **The board is live since slice 8** ([ENG-657](https://linear.app/arikkfir/issue/ENG-657)). It follows each column's cards as the table follows its groups. A change that arrives during a drag, or while a menu is open, shows once it ends.
 - **A cell shows its new value at once,** with a spinner until the save ends. The row moves to its new group once the change saved.
 - **The server answers a view.** It filters, groups and sorts. The Console holds only what it shows, so a view of ten thousand issues opens as fast as one of ten.
 

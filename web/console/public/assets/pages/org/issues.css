@@ -13,14 +13,31 @@
 .issues-filters { gap: var(--space-12); }
 .issues-filters > .input { flex: 0 1 320px; }
 .issues-conditions { flex-wrap: wrap; }
+.issues-conditions:empty { display: none; }
 .issues-spacer { flex: 1; }
 .issues-view-divider { flex: none; width: 1px; height: 20px; background: var(--color-border-default); }
 .issues-count { color: var(--color-fg-muted); font: var(--text-body-small); white-space: nowrap; }
 .issues-match > .segmented { width: 160px; }
+.issues-layout > .segmented { width: 140px; }
 /* The groups scroll sideways together once their columns are wider than the page, the Issue column 240px at least. */
 .issues-groups { display: flex; flex-direction: column; gap: var(--space-24); min-width: 0; overflow-x: auto; }
 .issues-group { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
 .issues-table { table-layout: fixed; }
+/* The board reaches the page's bottom, and is 480px high at least, past which the page scrolls: it scrolls both ways
+   itself, with its columns' names held at its top and its lanes' at its left. Its columns are 264px wide, 12px apart. */
+.app-content:has(.issues-board) { display: flex; flex-direction: column; }
+.app-content > main.page:has(.issues-board) { display: flex; flex-direction: column; flex: 1 0 auto; }
+.issues-view-content:has(> .issues-board) { display: flex; flex: 1 0 480px; min-width: 0; height: 0; }
+.issues-board { flex: 1; min-width: 0; overflow: auto; }
+.issues-board-grid {
+  display: grid; grid-template-columns: repeat(var(--issues-board-columns), 264px); grid-auto-rows: auto; grid-template-rows: auto minmax(0, 1fr);
+  column-gap: var(--space-12); width: max-content; min-height: 100%;
+}
+.issues-board-grid > .table-group-header { position: sticky; top: 0; z-index: 1; box-sizing: content-box; padding-bottom: var(--space-8); background: var(--color-bg-canvas); }
+.issues-board-lanes { grid-template-rows: none; align-content: start; }
+.issues-board-lane { grid-column: 1 / -1; padding-block: var(--space-12) var(--space-4); }
+.table-group-header + .issues-board-lane { padding-top: var(--space-4); }
+.issues-board-lane > .table-group-header { position: sticky; left: 0; width: max-content; }
 /* The view bar's menus and panels, and a cell's. */
 .issues-views-menu { width: 260px; }
 .issues-view-actions-menu { width: 240px; }

@@ -23,7 +23,7 @@ import { go } from "../../lib/router.js";
 import { remember } from "../../lib/sidebar.js";
 import { base, me } from "../../lib/state.js";
 import { issueIcon } from "../../lib/statusicons.js";
-import { issuesView, shownViews, viewHref, viewIcons } from "../../lib/viewbar.js";
+import { issuesView, viewHref, viewIcons } from "../../lib/viewbar.js";
 import { plainSubject, subjectLine } from "../../lib/subjectline.js";
 
 // subjectHelp says, under a subject line's field, which of its Markdown renders.
@@ -32,7 +32,7 @@ const subjectHelp = "One line. Code, bold, italic and strikethrough render.";
 // descriptionHelp says, under a description's field, what it is written in.
 const descriptionHelp = "Markdown, or MDX when it uses Cobranch's components: Aside, Badge, Card, CardGrid, Steps, Tabs and TabItem, Flow and Sequence.";
 
-// nav puts Issues in the sidebar, counting the open ones. Under it are the views first: All issues, My issues for a
+// nav puts Issues in the sidebar, counting the open ones. Under it are the views first: All issues, Board, My issues for a
 // member, and the views the viewer pinned. Then come five issues at most, from those the viewer opened last and the
 // newest open ones, in the order of sidebarIssueOrder. It follows the issues and the count; the views list has no ETag
 // to follow, so the pages that pin, rename or delete a view read the section again.
@@ -46,11 +46,12 @@ export const nav = { label: "Issues", order: 10, icon: "circle-dot", itemOrder: 
     return { count: counted.data.count, items: [...listed.values()], leading: viewItems(org, await views), sought: visited,
       follow: paths.map((path, n) => [path, [counted, ...lists][n].tag]) };
   } };
-// viewItems are the views the sidebar shows under Issues: All issues and My issues, built in, then the views the viewer
+// viewItems are the views the sidebar shows under Issues: All issues, Board and My issues, built in, then the views the viewer
 // pinned, by name. Each is current only on its own address, not on an issue's page under it.
 function viewItems(org, views) {
-  const shown = shownViews(views).filter((v) => (v.builtIn && viewIcons[v.id] && (v.id === "all" || me)) || (!v.builtIn && v.pinned));
-  const ordered = [...shown.filter((v) => v.builtIn).sort((a, b) => (a.id === "all" ? -1 : b.id === "all" ? 1 : 0)),
+  const shown = views.filter((v) => (v.builtIn && viewIcons[v.id] && (v.id !== "mine" || me)) || (!v.builtIn && v.pinned));
+  const builtIn = Object.keys(viewIcons);
+  const ordered = [...shown.filter((v) => v.builtIn).sort((a, b) => builtIn.indexOf(a.id) - builtIn.indexOf(b.id)),
     ...shown.filter((v) => !v.builtIn).sort((a, b) => a.name.localeCompare(b.name))];
   return ordered.map((v) => ({ key: "view-" + v.id, label: v.builtIn && v.id === "all" ? "All issues" : v.builtIn && v.id === "mine" ? "My issues" : v.name,
     href: base + viewHref(org, null, v.id).slice(1), icon: v.builtIn ? viewIcons[v.id] : "pin", exact: true }));

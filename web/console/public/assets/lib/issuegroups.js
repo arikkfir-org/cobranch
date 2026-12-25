@@ -81,6 +81,7 @@ async function followGroups(t, path, tag, signal) {
     await settled(t, signal);
     try {
       const answer = await readTagged(path);
+      await idle(t, signal);
       if (signal.aborted) return;
       tag = answer.tag;
       t.answer = answer.data;
@@ -92,12 +93,20 @@ async function followGroups(t, path, tag, signal) {
   }
 }
 
-// settled waits for the burst of changes a change came in to end, then while the viewer has a menu or a dialog open,
-// since what it opened from may redraw, or while the layout is busy.
+// settled waits for the burst of changes a change came in to end, then until the layout is idle.
 async function settled(t, signal) {
   await new Promise((resolve) => setTimeout(resolve, burstMillis));
+  await idle(t, signal);
+}
+
+// idle waits while the viewer has a menu or a dialog open, since what it opened from may redraw, and while the layout is
+// busy. What a read answered waits too, since the viewer may have opened one, or begun a drag, while it was read.
+async function idle(t, signal) {
   while (!signal.aborted && (t.busyCount || document.querySelector("dialog[open], .app-popover"))) await new Promise((resolve) => setTimeout(resolve, 200));
 }
+
+// stopGroups stops following a layout's groups, once another layout takes its place.
+export const stopGroups = (t) => t.stop?.abort();
 
 // placeLeaves makes wanted, by key, the groups t shows, once their boxes are drawn: it drops the others and reads and
 // follows those in sight. With first, it answers once the first groups' issues have shown.
@@ -227,6 +236,7 @@ async function refreshLeaf(t, leaf, delay, signal) {
     const longer = await pause(delay);
     return signal.aborted ? undefined : refreshLeaf(t, leaf, longer, signal);
   }
+  await idle(t, signal);
   if (signal.aborted) return;
   leaf.pages = pages;
   leaf.next = next;
@@ -237,6 +247,20 @@ async function refreshLeaf(t, leaf, delay, signal) {
 
 // sameIssue is whether two answers of the API say the same of an issue.
 const sameIssue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// putChildren makes nodes the children of el, in their order, leaving in place each that is there already, so that it
+// keeps its focus, its scroll and the drag it is in.
+export function putChildren(el, nodes) {
+  let at = el.firstChild;
+  for (const node of nodes) {
+    if (node === at) at = at.nextSibling; else el.insertBefore(node, at);
+  }
+  while (at) {
+    const gone = at;
+    at = at.nextSibling;
+    gone.remove();
+  }
+}
 
 // placeItems puts a group's issues in the order of issues, under its head: the element of an issue it shows already as
 // it is stays, an issue that changed gets a new one in place of its old one, and the elements of issues gone go. A
@@ -250,15 +274,7 @@ function placeItems(t, leaf, issues) {
     const old = leaf.items.get(issue.number);
     items.set(issue.number, old && sameIssue(old.issue, issue) ? old : { issue, el: t.itemOf(t, issue) });
   }
-  let at = leaf.head ? leaf.head.nextSibling : leaf.box.firstChild;
-  for (const { el } of items.values()) {
-    if (el === at) at = at.nextSibling; else leaf.box.insertBefore(el, at);
-  }
-  while (at) {
-    const gone = at;
-    at = at.nextSibling;
-    gone.remove();
-  }
+  putChildren(leaf.box, [...(leaf.head ? [leaf.head] : []), ...[...items.values()].map(({ el }) => el)]);
   leaf.items = items;
   showItems(t, leaf);
   if (focused && items.has(Number(focused))) items.get(Number(focused)).el.focus({ preventScroll: true });
@@ -280,14 +296,14 @@ export function markSelection(t) {
   for (const el of t.root.querySelectorAll("[data-number]")) el.classList.toggle(t.selectedClass, t.selection.numbers.has(el.dataset.number));
 }
 
-// selectIssue selects the issue of number as a click with modifiers does (selectedAfter), focuses it, and tells
-// onSelect.
-export function selectIssue(t, number, modifiers = {}) {
+// selectIssue selects the issue of number as a click with modifiers does (selectedAfter), focuses el, the one of its
+// elements the viewer is at, or its first, and tells onSelect.
+export function selectIssue(t, number, modifiers = {}, el = null) {
   const next = selectedAfter(shownNumbers(t.root), t.selection.numbers, t.selection.anchor, number, modifiers);
   t.selection.numbers = next.selected;
   t.selection.anchor = next.anchor;
   markSelection(t);
-  t.root.querySelector('[data-number="' + number + '"]:not([hidden])')?.focus({ preventScroll: false });
+  (el || t.root.querySelector('[data-number="' + number + '"]:not([hidden])'))?.focus({ preventScroll: false });
   t.onSelect();
 }
 
@@ -306,7 +322,7 @@ const controls = "a, button, input, select";
 export function clickedIssue(t, e) {
   const el = e.target.closest("[data-number]");
   if (!el || e.target.closest(controls)) return;
-  selectIssue(t, el.dataset.number, { range: e.shiftKey, toggle: e.metaKey || e.ctrlKey });
+  selectIssue(t, el.dataset.number, { range: e.shiftKey, toggle: e.metaKey || e.ctrlKey }, el);
 }
 
 // keyedIssue is the element of the issue a key was pressed on, undefined for a key pressed on a control of an issue,

@@ -1,7 +1,7 @@
-// Views of an organization's issues as the issues table shows them (docs/cobranch/designs/issue-management.mdx,
-// "Table" and "Saved views"): a view's definition as the address changes it, the API's paths that answer it, the words
-// its view bar and its filters say, the groups it shows, and how a click selects its rows. A change to a view's filter,
-// grouping, sort, columns or groups lives in the address, as query parameters, until someone saves it. This module
+// Views of an organization's issues as the issues table and the issues board show them (docs/cobranch/designs/issue-management.mdx,
+// "Table", "Board" and "Saved views"): a view's definition as the address changes it, the API's paths that answer it, the words
+// its view bar and its filters say, the groups it shows, what moving a card changes, and how a click selects its issues.
+// A change to a view's layout, filter, grouping, sort, columns or groups lives in the address, as query parameters, until someone saves it. This module
 // draws nothing, so its tests run in Node (web/console/tests/issueviews.test.js).
 
 import { issueStatuses } from "./statusicons.js";
@@ -82,16 +82,22 @@ export function conditionOf(property, operator, values = []) {
   return { property, operator, values: operator === "before" || operator === "after" ? values.slice(0, 1) : values };
 }
 
-// savedDefinition is a view's definition as its table draws it, with the API's defaults in place of what it leaves
-// out: every issue, no grouping, newest first, the default properties, separate grids, no empty groups. Each condition
+// boardGrouping is a grouping as a board takes it: the property of its columns, which is never the creator, and status
+// when it names none, then the property of its swim-lanes.
+export const boardGrouping = ([first, second]) => (first === "creator" ? [second || "status", first] : [first || "status", ...(second ? [second] : [])]);
+
+// savedDefinition is a view's definition as its table or its board draws it, with the API's defaults in place of what it
+// leaves out: a table, every issue, no grouping, newest first, the default properties, separate grids, no empty groups. Each condition
 // holds its property, operator and values in that order, as conditionOf and filterOf make them, so that the same
 // condition compares equal wherever it came from.
 export function savedDefinition(view) {
   const d = view.definition || {};
+  const layout = d.layout === "board" ? "board" : "table";
   return {
+    layout,
     filter: { match: d.filter?.match === "any" ? "any" : "all",
       conditions: (d.filter?.conditions || []).map((c) => ({ property: c.property, operator: c.operator, values: c.values || [] })) },
-    groupBy: d.groupBy || [],
+    groupBy: layout === "board" ? boardGrouping(d.groupBy || []) : d.groupBy || [],
     sort: d.sort || [],
     properties: d.properties?.length ? d.properties : defaultProperties,
     groupLayout: d.groupLayout === "tree" ? "tree" : "grids",
@@ -119,13 +125,15 @@ export function filterOf(text) {
   return { match: f.match === "any" ? "any" : "all", conditions: conditions.map((c) => ({ property: c.property, operator: c.operator, values: c.values || [] })) };
 }
 
-// shownDefinition is what the table shows of a view whose definition is saved, as the address's params change it:
-// filter, groupBy, sort, properties, groupLayout and emptyGroups each replace that part of it. A part the address
-// holds but that isn't one leaves the view's as it is.
+// shownDefinition is what the Issues page shows of a view whose definition is saved, as the address's params change it:
+// layout, filter, groupBy, sort, properties, groupLayout and emptyGroups each replace that part of it. A part the
+// address holds but that isn't one leaves the view's as it is.
 export function shownDefinition(saved, params) {
   const d = { ...saved };
+  if (["table", "board"].includes(params.get("layout"))) d.layout = params.get("layout");
   if (params.has("filter")) d.filter = filterOf(params.get("filter")) || saved.filter;
   if (params.has("groupBy")) d.groupBy = namesOf(params.get("groupBy"), groupProperties).slice(0, 2);
+  if (d.layout === "board") d.groupBy = boardGrouping(d.groupBy);
   if (params.has("sort")) d.sort = sortOf(params.get("sort"));
   if (params.has("properties")) d.properties = namesOf(params.get("properties"), shownProperties);
   if (["grids", "tree"].includes(params.get("groupLayout"))) d.groupLayout = params.get("groupLayout");
@@ -135,6 +143,7 @@ export function shownDefinition(saved, params) {
 
 // The parts of a definition, each with the address's param that changes it and how the param writes it.
 const parts = [
+  ["layout", "layout", (d) => d.layout],
   ["filter", "filter", (d) => JSON.stringify(d.filter)],
   ["groupBy", "groupBy", (d) => d.groupBy.join(",")],
   ["sort", "sort", (d) => d.sort.join(",")],
@@ -153,6 +162,13 @@ export function changesOf(saved, shown, q = "") {
   for (const [, param, write] of parts) if (write(saved) !== write(shown)) params.set(param, write(shown));
   if (q) params.set("q", q);
   return params;
+}
+
+// laidOut is a definition shown in another layout. A board needs a grouping, so a view without one groups by status
+// there; back in the view's own layout, its own grouping returns unless the viewer picked another meanwhile.
+export function laidOut(saved, shown, layout) {
+  if (layout === "board") return { ...shown, layout, groupBy: boardGrouping(shown.groupBy) };
+  return { ...shown, layout, groupBy: boardGrouping(saved.groupBy).join() === shown.groupBy.join() ? saved.groupBy : shown.groupBy };
 }
 
 // filterParams are the address's params that show a view filtered by conditions alone, all of them, as a link to such
@@ -303,9 +319,61 @@ export function shownGroups(answer, shown, choices, { meID = null, repositoryID 
   const property = shown.groupBy[0];
   const byValue = new Map(answer.groups.map((g) => [g.value, g]));
   const extra = knownGroups(property, choices, repositoryID).filter((g) => !byValue.has(g.value) && allowedBy(shown.filter, property, g.value, meID));
-  const ranked = [...answer.groups, ...extra].map((g, n) => ({ g, n, rank: rankOf(property, g) }));
-  ranked.sort((a, b) => (a.rank === null) - (b.rank === null) || (a.rank === null ? 0 : a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0) || a.n - b.n);
-  return ranked.map((r) => r.g);
+  return ranked(property, [...answer.groups, ...extra]);
+}
+
+// ranked are the groups of a grouping by property in the API's order (rankOf), those that rank alike as they came.
+function ranked(property, groups) {
+  const ranks = groups.map((g, n) => ({ g, n, rank: rankOf(property, g) }));
+  ranks.sort((a, b) => (a.rank === null) - (b.rank === null) || (a.rank === null ? 0 : a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0) || a.n - b.n);
+  return ranks.map((r) => r.g);
+}
+
+// boardOf is a board's columns and swim-lanes, from the API's groups: a column for each group the first grouping may
+// hold that the filter doesn't rule out, with issues or without, so that a card can move to any of them; and a lane for
+// each group of the second that holds issues, counting the cards in its row, or null for a board without lanes.
+export function boardOf(answer, shown, choices, options = {}) {
+  const [, lanesProperty] = shown.groupBy;
+  const columns = shownGroups(answer, { ...shown, emptyGroupsShown: true }, choices, options);
+  if (!lanesProperty) return { columns, lanes: null };
+  const lanes = new Map();
+  for (const g of columns.flatMap((c) => c.groups || [])) lanes.set(g.value, { ...g, count: g.count + (lanes.get(g.value)?.count || 0) });
+  return { columns, lanes: ranked(lanesProperty, [...lanes.values()]) };
+}
+
+// valuesOfGroup give an issue the value of a group g of a grouping by each property, in place of the value from: a card
+// that leaves a label's column takes the label it moves to instead, and keeps its others, or none in No label's.
+const valuesOfGroup = {
+  status: (i, g) => ({ status: g.value }), priority: (i, g) => ({ priority: g.value }), estimate: (i, g) => ({ estimate: g.value }),
+  assignee: (i, g) => ({ assignee: g.principal }), repository: (i, g) => ({ repository: g.repository }),
+  labels: (i, g, from) => ({ labels: g.value === "none" ? [] : [...i.labels.filter((l) => l.id !== from.value && l.id !== g.value), g.label] }),
+};
+// patchesOf are the merge patches that save each property of an issue as it is.
+const patchesOf = {
+  status: (i) => ({ status: i.status }), priority: (i) => ({ priority: i.priority }), estimate: (i) => ({ estimate: i.estimate }),
+  assignee: (i) => ({ assigneeID: i.assignee?.id ?? null }), repository: (i) => ({ repositoryID: i.repository?.id ?? null }),
+  labels: (i) => ({ labelIDs: i.labels.map((l) => l.id) }),
+};
+
+// movedIssue is what dropping issue's card changes, from the cell of groups from to the cell of groups to, the column's
+// and then the lane's on a board grouped by groupBy: the issue as it will be, and the merge patch that makes it so. It is
+// null for a drop that changes nothing, and for one on another creator's lane, since nobody changes who created an issue.
+export function movedIssue(issue, groupBy, from, to) {
+  const changed = groupBy.filter((p, n) => from[n].value !== to[n].value);
+  if (!changed.length || changed.includes("creator")) return null;
+  const moved = changed.reduce((i, p) => ({ ...i, ...valuesOfGroup[p](i, to[groupBy.indexOf(p)], from[groupBy.indexOf(p)]) }), issue);
+  return { issue: moved, patch: Object.assign({}, ...changed.map((p) => patchesOf[p](moved))) };
+}
+
+// movedCounts is the API's counts of a list's groups once an issue left the group at from for the one at to, each the
+// groups of one level after another: a group left without issues goes, and one that gets its first joins.
+export function movedCounts(answer, from, to) {
+  const counted = (groups, [at, ...inner], change) => {
+    const old = groups.find((g) => g.value === at.value) || { ...at, count: 0, groups: [] };
+    const next = { ...old, count: old.count + change, ...(inner.length ? { groups: counted(old.groups, inner, change) } : {}) };
+    return [...groups.map((g) => (g.value === at.value ? next : g)), ...(groups.includes(old) ? [] : [next])].filter((g) => g.count > 0);
+  };
+  return { ...answer, groups: counted(counted(answer.groups, from, -1), to, 1) };
 }
 
 // selectedAfter is the rows selected after a click on row key, of the rows keys in their order, with selected those
@@ -331,6 +399,28 @@ export function movedSelection(keys, at, step) {
   const n = keys.indexOf(at);
   if (n < 0) return keys[step > 0 ? 0 : keys.length - 1];
   return keys[Math.min(keys.length - 1, Math.max(0, n + step))];
+}
+
+// movedPlace is the place of the card an arrow key moves the selection to, from the card at, each { lane, column, index }:
+// counts holds how many cards each cell shows, by lane and then by column. Up and down go on in the column's next lane,
+// and left and right go to the lane's next column with cards, as far down it as they can. It answers at when there is
+// none that way, the first card when at is null, and null when there is no card.
+export function movedPlace(counts, at, key) {
+  if (!at) {
+    const lane = counts.findIndex((cells) => cells.some((n) => n));
+    return lane < 0 ? null : { lane, column: counts[lane].findIndex((n) => n), index: 0 };
+  }
+  const step = key === "ArrowDown" || key === "ArrowRight" ? 1 : -1;
+  if (key === "ArrowLeft" || key === "ArrowRight") {
+    let column = at.column + step;
+    while (counts[at.lane][column] === 0) column += step;
+    const count = counts[at.lane][column];
+    return count ? { lane: at.lane, column, index: Math.min(at.index, count - 1) } : at;
+  }
+  if (at.index + step >= 0 && at.index + step < counts[at.lane][at.column]) return { ...at, index: at.index + step };
+  let lane = at.lane + step;
+  while (counts[lane]?.[at.column] === 0) lane += step;
+  return counts[lane] ? { lane, column: at.column, index: step > 0 ? 0 : counts[lane][at.column] - 1 } : at;
 }
 
 // movedProperty is properties with from moved next to to, before it or after it, as a drop of a column's header on

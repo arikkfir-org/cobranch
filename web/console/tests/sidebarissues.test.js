@@ -120,10 +120,11 @@ test("nav.items of Issues", async (t) => {
     { name: "a visitor: no views", org: { slug: "acme", viewerPermissions: [] }, visited: [], answers: { status: [listed(5, "todo")] },
       want: { asked: ["/v1/orgs/acme/issues", "/v1/orgs/acme/issues/groups"], items: [["5", "todo"]], sought: [], tags: ['"status"', '"status"'], leading: [] } },
   ];
-  // leading are the views over the issues for a signed-out member: All issues, then the tables they pinned by name; My
-  // issues needs a viewer, and boards come later.
-  const leading = [["view-all", "All issues", "layers", "https://cobranch.test/acme/issues"], ["view-v1", "Bugs", "pin", "https://cobranch.test/acme/issues/views/v1"],
-    ["view-v2", "Triage", "pin", "https://cobranch.test/acme/issues/views/v2"]];
+  // leading are the views over the issues for a signed-out member: All issues and Board, then those they pinned by
+  // name; My issues needs a viewer.
+  const leading = [["view-all", "All issues", "layers", "https://cobranch.test/acme/issues"],
+    ["view-board", "Board", "kanban", "https://cobranch.test/acme/issues/views/board"], ["view-v1", "Bugs", "pin", "https://cobranch.test/acme/issues/views/v1"],
+    ["view-v4", "Lanes", "pin", "https://cobranch.test/acme/issues/views/v4"], ["view-v2", "Triage", "pin", "https://cobranch.test/acme/issues/views/v2"]];
   for (const c of cases) {
     await t.test(c.name, async () => {
       const asked = answering(c.answers);

@@ -14,7 +14,7 @@ import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
 import { changeIssue, clickedIssue, createGroups, isOpen, issueAPIPath, keyedIssue, leafOf, markSelection, placeLeaves, selectIssue, selectNone, showGroups,
-  shownNumbers } from "./issuegroups.js";
+  shownNumbers, stopGroups } from "./issuegroups.js";
 import { blockedMark, branchHref, issuePath, item, labelTag, statusItems } from "./issues.js";
 import { columnsOf, columnWidths, groupWord, issueEstimates, issuePriorities, movedProperty, movedSelection, propertyWords, shownGroups } from "./issueviews.js";
 import { checkMenu, popover, saving, showSaving } from "./menu.js";
@@ -29,7 +29,7 @@ import { subjectLine } from "./subjectline.js";
 // answers once it shows. onCount hears how many issues it holds, or null when its read failed; empty() is what it
 // shows when it holds none; onProperties(properties) hears the columns' new order once the viewer moves one; fail shows
 // what went wrong. selection and onSelect are the issues selected (createGroups), which mark() shows again once
-// something else changed them.
+// something else changed them. stop() stops following the groups.
 export function issueTable({ org, viewID, ...options }) {
   const t = createGroups({ org, ...options, root: h("div", { class: "issues-groups" }), sync, box: () => h("tbody", {}), itemOf: issueRow, selectedClass: "row-selected" });
   t.widthsKey = "cobranch.issue-columns." + org.id + "." + viewID;
@@ -37,7 +37,7 @@ export function issueTable({ org, viewID, ...options }) {
   for (const [p, w] of Object.entries(t.widths)) t.root.style.setProperty("--issues-col-" + p, w + "px");
   t.root.addEventListener("click", (e) => clickedIssue(t, e));
   t.root.addEventListener("keydown", (e) => keyed(t, e));
-  return { el: t.root, show: (shown, q) => show(t, shown, q), mark: () => markSelection(t) };
+  return { el: t.root, show: (shown, q) => show(t, shown, q), mark: () => markSelection(t), stop: () => stopGroups(t) };
 }
 
 // storedWidths are the column widths this browser keeps for a view, in pixels, by property.
@@ -172,7 +172,7 @@ function resize(t, p, th, edge, e) {
 
 // groupLeading is what leads a group's name: its status's or priority's icon, a person's or an agent's avatar, or
 // the icon of a label or a repository; an estimate's group has none.
-function groupLeading(property, g) {
+export function groupLeading(property, g) {
   switch (property) {
     case "status": return issueStatuses[g.value] ? statusIcon(issueStatuses[g.value]) : null;
     case "priority": return icon(issuePriorities[g.value]?.icon || "minus");
