@@ -172,6 +172,7 @@ sequenceDiagram
   Everything else passes in silence: a run that passes, an agent's messages, a delivery that was cancelled, and a dry run or a teardown that succeeded.
 - **Nothing is posted anywhere.** No webhook, no scheduled task, no line in a project's chat. The script's lines go to the session that started it.
 - **Claude holds its place.** The script keeps nothing, and prints where to wait from each time it ends. A wait that vanished, such as when a cloud session's machine was replaced, starts again from the same place and misses nothing.
+- **Claude tells you what happened** each time an event ends a wait, in a line: that a review came with two comments and it is fixing them, that the branch merged, that the change is live.
 - **An hourly reminder is the safety net,** which Claude sets for itself where the session has a tool for one. It checks that the wait still runs.
 - **The script needs `bash`, `curl` and `jq`,** and a token, below.
 
