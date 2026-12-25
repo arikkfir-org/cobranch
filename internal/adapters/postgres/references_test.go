@@ -86,7 +86,7 @@ func TestReferenceStoreMentionable(t *testing.T) {
 }
 
 // TestReferenceStoreCitedBranches checks that a text's numbers find the branches of its own repository, live and
-// archived, and that a visitor finds those of a public repository alone.
+// archived, never those of a repository being deleted, and that a visitor finds those of a public repository alone.
 func TestReferenceStoreCitedBranches(t *testing.T) {
 	t.Parallel()
 	f := newVisitorsFixture(t)
@@ -104,6 +104,11 @@ func TestReferenceStoreCitedBranches(t *testing.T) {
 			numbers[name+"/"+branch] = n
 		}
 	}
+	// A repository being deleted keeps its branches, while another may hold its slug.
+	deleting := uuid.Must(uuid.NewV7())
+	f.exec(t, `INSERT INTO repositories (id, org_id, slug, name, deleting_at) VALUES ($1, $2, 'vault', 'Vault', now())`, deleting, f.globex)
+	f.exec(t, `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, $2, 'deleting-' || n, repeat('a', 40), now(), now() FROM generate_series(1, 20) n`, f.globex, deleting)
 	member, visitor := context.Background(), auth.AsVisitor(context.Background())
 	tests := []struct {
 		name string

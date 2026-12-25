@@ -81,7 +81,7 @@ WHERE b.repo_id = @repo_id AND b.number = @number::integer;
 SELECT b.number::integer AS number, b.name
 FROM branches b
 JOIN repositories r ON r.id = b.repo_id
-WHERE r.org_id = @org_id AND r.slug = @repo_slug AND b.number = ANY (@numbers::integer[]);
+WHERE r.org_id = @org_id AND r.slug = @repo_slug AND r.deleting_at IS NULL AND b.number = ANY (@numbers::integer[]);
 
 -- ArchivedBranches lists at most @lim of the repository's archived branches, latest archived first, before the one
 -- archived at @before_at with ID @before_id when @before_at is set, each as ArchivedBranchNamed reads one. It keeps

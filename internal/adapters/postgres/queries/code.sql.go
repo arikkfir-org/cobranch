@@ -287,7 +287,7 @@ const branchesNumbered = `-- name: BranchesNumbered :many
 SELECT b.number::integer AS number, b.name
 FROM branches b
 JOIN repositories r ON r.id = b.repo_id
-WHERE r.org_id = $1 AND r.slug = $2 AND b.number = ANY ($3::integer[])
+WHERE r.org_id = $1 AND r.slug = $2 AND r.deleting_at IS NULL AND b.number = ANY ($3::integer[])
 `
 
 type BranchesNumberedRow struct {
