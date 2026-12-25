@@ -13,7 +13,8 @@ usage: wait-for-events.sh <org>/<repo> <branch> [--from <time or cursor>] [--on 
           printed. Now when left out.
   --on    What ends the wait, of: failed review message merged unqueued delivery stalled push ready.
           The first seven when left out.
-  --skip  Your own: the IDs of the messages and reviews you posted, and the commits you pushed, since --from.
+  --skip  What you know of already: the IDs of the messages and reviews you posted or read, and the
+          commits you pushed, since --from.
 
 COBRANCH_TOKEN, when set, is the token the reads carry. COBRANCH_URL is the REST API of an installation other than
 cobranch.app, where its operator serves it, such as https://cobranch.example.com/api: a job's COBRANCH_URL names the same.
