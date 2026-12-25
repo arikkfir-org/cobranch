@@ -800,7 +800,7 @@ type ComplexityRoot struct {
 	Issue struct {
 		Activity          func(childComplexity int) int
 		Assignee          func(childComplexity int) int
-		Blocked           func(childComplexity int) int
+		BlockedBy         func(childComplexity int) int
 		Branch            func(childComplexity int) int
 		Branches          func(childComplexity int) int
 		Chat              func(childComplexity int, first int, after *string) int
@@ -5747,12 +5747,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.Assignee(childComplexity), true
-	case "Issue.blocked":
-		if e.ComplexityRoot.Issue.Blocked == nil {
+	case "Issue.blockedBy":
+		if e.ComplexityRoot.Issue.BlockedBy == nil {
 			break
 		}
 
-		return e.ComplexityRoot.Issue.Blocked(childComplexity), true
+		return e.ComplexityRoot.Issue.BlockedBy(childComplexity), true
 	case "Issue.branch":
 		if e.ComplexityRoot.Issue.Branch == nil {
 			break
@@ -15799,7 +15799,7 @@ enum DeliveryState {
   CANCELLED
 }
 `, BuiltIn: false},
-	{Name: "../../../api/graphql/issues.graphqls", Input: `# An organization's issues: the work its members create, assign, relate to each other and move through eight statuses,
+	{Name: "../../../api/graphql/issues.graphqls", Input: `# An organization's issues: the work its members create, assign, relate to each other and move through nine statuses,
 # each named by the organization's issue key and a number, such as ACME-42
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx).
 
@@ -15960,7 +15960,7 @@ enum IssueViewProperty {
   LABELS
   REPOSITORY
   BRANCHES
-  BLOCKED
+  BLOCKED_BY
   CREATED
   UPDATED
   CLOSED
@@ -16064,6 +16064,8 @@ enum IssueStatus {
   TODO
   "Someone works on it."
   IN_PROGRESS
+  "Its work waits for something. A person or an agent sets it, and the next stage of a linked branch moves the issue on."
+  BLOCKED
   "Its work waits for review."
   IN_REVIEW
   "Its work is merged into main and waits for its delivery."
@@ -16189,8 +16191,8 @@ type Issue {
   branch: IssueLiveBranch
   "The organization's labels it carries, by name."
   labels: [IssueLabel!]!
-  "Whether an open issue that the viewer reads blocks it."
-  blocked: Boolean!
+  "The identifiers of the open issues that block it, of those the viewer reads, by number. They don't change its status."
+  blockedBy: [String!]!
   "Who created it; null once they are gone."
   createdBy: IssuePrincipal
   createdAt: Time!
@@ -20036,8 +20038,8 @@ func (ec *executionContext) childFields_Issue(ctx context.Context, field graphql
 		return ec.fieldContext_Issue_branch(ctx, field)
 	case "labels":
 		return ec.fieldContext_Issue_labels(ctx, field)
-	case "blocked":
-		return ec.fieldContext_Issue_blocked(ctx, field)
+	case "blockedBy":
+		return ec.fieldContext_Issue_blockedBy(ctx, field)
 	case "createdBy":
 		return ec.fieldContext_Issue_createdBy(ctx, field)
 	case "createdAt":
@@ -41785,27 +41787,27 @@ func (ec *executionContext) fieldContext_Issue_labels(_ context.Context, field g
 	return fc, nil
 }
 
-func (ec *executionContext) _Issue_blocked(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+func (ec *executionContext) _Issue_blockedBy(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Issue_blocked(ctx, field)
+			return ec.fieldContext_Issue_blockedBy(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Blocked, nil
+			return obj.BlockedBy, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Issue_blocked(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+func (ec *executionContext) fieldContext_Issue_blockedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Issue", field, false, false, "String")
 }
 
 func (ec *executionContext) _Issue_createdBy(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
@@ -79858,8 +79860,8 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "blocked":
-			out.Values[i] = ec._Issue_blocked(ctx, field, obj)
+		case "blockedBy":
+			out.Values[i] = ec._Issue_blockedBy(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

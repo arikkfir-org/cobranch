@@ -62,8 +62,14 @@ export function causeWords(c) {
   return what + " " + (branchEvents[c.event] || c.event);
 }
 
-// blockedMark is the Blocked mark of an issue that an open issue blocks: a Danger Tag.
-export const blockedMark = () => h("span", { class: "tag tone-danger", title: "An open issue blocks it" }, icon("octagon-alert"), h("span", {}, "Blocked"));
+// blockedByMark is the mark of an issue that open issues block: a Warning Tag that names the first and counts the
+// others, whose title names them all; null while none does. Its status says Blocked only once someone sets it.
+export function blockedByMark(issue) {
+  const [first, ...others] = issue.blockedBy || [];
+  if (!first) return null;
+  return h("span", { class: "tag tone-warning", title: "Blocked by " + issue.blockedBy.join(", ") }, icon("arrow-left"),
+    h("span", { class: "tag-words" }, "Blocked by "), h("span", {}, first + (others.length ? " +" + others.length : "")));
+}
 
 // closedStatuses are the statuses that close an issue: Delivered, Canceled and Duplicate.
 const closedStatuses = ["delivered", "canceled", "duplicate"];

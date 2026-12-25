@@ -14,7 +14,7 @@ import { since, whenExactly } from "./format.js";
 import { icon, principalAvatar } from "./icons.js";
 import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, placeLeaves, putChildren, selectIssue, selectNone,
   showGroups, stopGroups } from "./issuegroups.js";
-import { blockedMark, branchHref, duplicateDialog, issueKeyLink, issuePath, labelTag, propertyIcon } from "./issues.js";
+import { blockedByMark, branchHref, duplicateDialog, issueKeyLink, issuePath, labelTag, propertyIcon } from "./issues.js";
 import { groupLeading } from "./issuetable.js";
 import { boardOf, groupWord, issueEstimates, issuePriorities, movedCounts, movedIssue, movedPlace, propertyWords } from "./issueviews.js";
 import { go } from "./router.js";
@@ -84,11 +84,11 @@ async function sync(t, first = false) {
 const groupHeader = (property, g) => h("div", { class: "table-group-header" }, groupLeading(property, g),
   h("span", { class: "table-group-label" }, groupWord(property, g)), h("span", { class: "table-group-count" }, String(g.count)));
 
-// issueCard is an issue's Issue card: its identifier, which opens it, its Blocked mark and whom it is assigned to, its subject line, then
+// issueCard is an issue's Issue card: its identifier, which opens it, its Blocked by mark and whom it is assigned to, its subject line, then
 // its other properties, its labels and its branches. While saving, a spinner leads the assignee, and the card stays.
 export function issueCard(t, i, saving = false) {
   const shows = (p) => t.shown.properties.includes(p) && !(t.repository && p === "repository");
-  const head = [shows("identifier") ? issueKeyLink(t.org, i) : null, shows("blocked") && i.blocked ? blockedMark() : null,
+  const head = [shows("identifier") ? issueKeyLink(t.org, i) : null, shows("blocked_by") ? blockedByMark(i) : null,
     saving ? icon("loader-circle", "Saving") : null, shows("assignee") && i.assignee ? principalAvatar(i.assignee) : null].filter(Boolean);
   const properties = t.shown.properties.filter(shows).map((p) => cardProperty(t, i, p)).filter(Boolean);
   const branches = shows("branches") ? i.branches : [];

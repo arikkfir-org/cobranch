@@ -1471,25 +1471,25 @@ func (e IssuePriority) Valid() bool {
 
 // Defines values for IssueRelationKind.
 const (
-	BlockedBy    IssueRelationKind = "blocked_by"
-	Blocks       IssueRelationKind = "blocks"
-	DuplicatedBy IssueRelationKind = "duplicated_by"
-	Duplicates   IssueRelationKind = "duplicates"
-	Related      IssueRelationKind = "related"
+	IssueRelationKindBlockedBy    IssueRelationKind = "blocked_by"
+	IssueRelationKindBlocks       IssueRelationKind = "blocks"
+	IssueRelationKindDuplicatedBy IssueRelationKind = "duplicated_by"
+	IssueRelationKindDuplicates   IssueRelationKind = "duplicates"
+	IssueRelationKindRelated      IssueRelationKind = "related"
 )
 
 // Valid indicates whether the value is a known member of the IssueRelationKind enum.
 func (e IssueRelationKind) Valid() bool {
 	switch e {
-	case BlockedBy:
+	case IssueRelationKindBlockedBy:
 		return true
-	case Blocks:
+	case IssueRelationKindBlocks:
 		return true
-	case DuplicatedBy:
+	case IssueRelationKindDuplicatedBy:
 		return true
-	case Duplicates:
+	case IssueRelationKindDuplicates:
 		return true
-	case Related:
+	case IssueRelationKindRelated:
 		return true
 	default:
 		return false
@@ -1499,6 +1499,7 @@ func (e IssueRelationKind) Valid() bool {
 // Defines values for IssueStatus.
 const (
 	IssueStatusBacklog    IssueStatus = "backlog"
+	IssueStatusBlocked    IssueStatus = "blocked"
 	IssueStatusCanceled   IssueStatus = "canceled"
 	IssueStatusDelivered  IssueStatus = "delivered"
 	IssueStatusDuplicate  IssueStatus = "duplicate"
@@ -1512,6 +1513,8 @@ const (
 func (e IssueStatus) Valid() bool {
 	switch e {
 	case IssueStatusBacklog:
+		return true
+	case IssueStatusBlocked:
 		return true
 	case IssueStatusCanceled:
 		return true
@@ -1589,7 +1592,7 @@ func (e IssueViewDefinitionLayout) Valid() bool {
 // Defines values for IssueViewDefinitionProperties.
 const (
 	IssueViewDefinitionPropertiesAssignee   IssueViewDefinitionProperties = "assignee"
-	IssueViewDefinitionPropertiesBlocked    IssueViewDefinitionProperties = "blocked"
+	IssueViewDefinitionPropertiesBlockedBy  IssueViewDefinitionProperties = "blocked_by"
 	IssueViewDefinitionPropertiesBranches   IssueViewDefinitionProperties = "branches"
 	IssueViewDefinitionPropertiesClosed     IssueViewDefinitionProperties = "closed"
 	IssueViewDefinitionPropertiesCreated    IssueViewDefinitionProperties = "created"
@@ -1608,7 +1611,7 @@ func (e IssueViewDefinitionProperties) Valid() bool {
 	switch e {
 	case IssueViewDefinitionPropertiesAssignee:
 		return true
-	case IssueViewDefinitionPropertiesBlocked:
+	case IssueViewDefinitionPropertiesBlockedBy:
 		return true
 	case IssueViewDefinitionPropertiesBranches:
 		return true
@@ -4003,7 +4006,7 @@ type BranchIssue struct {
 	// Priority How urgent an issue is.
 	Priority IssuePriority `json:"priority"`
 
-	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
+	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 	Status IssueStatus `json:"status"`
 
 	// Title Its subject line, one line of Markdown.
@@ -5250,8 +5253,8 @@ type Issue struct {
 	// Assignee Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Assignee *Principal `json:"assignee,omitempty"`
 
-	// Blocked Whether an open issue that the viewer reads blocks it.
-	Blocked bool `json:"blocked"`
+	// BlockedBy The identifiers of the open issues that block it, of those the viewer reads, by number. They don't change its status.
+	BlockedBy []string `json:"blockedBy"`
 
 	// Branch The live branch linked to an issue last, of those in repositories the viewer reads; absent for none.
 	Branch *IssueLiveBranch `json:"branch,omitempty"`
@@ -5295,7 +5298,7 @@ type Issue struct {
 	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 
-	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
+	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 	Status IssueStatus `json:"status"`
 
 	// StatusOrigin Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by hand holds for good.
@@ -5550,7 +5553,7 @@ type IssueInput struct {
 	// RepositoryID One of the organization's repositories, which the viewer reads.
 	RepositoryID *openapi_types.UUID `json:"repositoryID,omitempty"`
 
-	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
+	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 	Status *IssueStatus `json:"status,omitempty"`
 
 	// Title 1 to 200 characters on one line, of Markdown.
@@ -5594,7 +5597,7 @@ type IssuePatch struct {
 	// RepositoryID One of the organization's repositories, which the viewer reads, or null for none.
 	RepositoryID nullable.Nullable[openapi_types.UUID] `json:"repositoryID,omitempty"`
 
-	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
+	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 	Status *IssueStatus `json:"status,omitempty"`
 
 	// StatusOrigin Refused with 400 statusOrigin.read_only, since only Cobranch sets it. Sending status sets it to hand.
@@ -5631,7 +5634,7 @@ type IssueRepository struct {
 	Slug string             `json:"slug"`
 }
 
-// IssueStatus Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
+// IssueStatus Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 type IssueStatus string
 
 // IssueStatusOrigin Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by hand holds for good.
@@ -7383,7 +7386,7 @@ type RelatedIssue struct {
 	Identifier string `json:"identifier"`
 	Number     int    `json:"number"`
 
-	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
+	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 	Status IssueStatus `json:"status"`
 
 	// Title Its subject line, one line of Markdown.

@@ -23,13 +23,13 @@ export const issueEstimates = {
 // propertyWords name each property of an issue that a view shows, filters, groups or sorts by.
 export const propertyWords = {
   identifier: "Identifier", title: "Subject line", status: "Status", priority: "Priority", estimate: "Estimate", assignee: "Assignee",
-  creator: "Creator", labels: "Labels", repository: "Repository", branches: "Branches", relations: "Relations", blocked: "Blocked",
+  creator: "Creator", labels: "Labels", repository: "Repository", branches: "Branches", relations: "Relations", blocked_by: "Blocked by",
   created: "Created", updated: "Updated", closed: "Closed", text: "Text",
 };
 // shownProperties are what a table may show of each issue besides its subject line, in the Properties menu's order.
-// The identifier and the Blocked mark show in the Issue column, before and after the subject line; the rest are
+// The identifier and the Blocked by mark show in the Issue column, before and after the subject line; the rest are
 // columns of their own.
-export const shownProperties = ["identifier", "status", "priority", "estimate", "assignee", "creator", "labels", "repository", "branches", "blocked",
+export const shownProperties = ["identifier", "status", "priority", "estimate", "assignee", "creator", "labels", "repository", "branches", "blocked_by",
   "created", "updated", "closed"];
 // defaultProperties are what a view that names none shows, as the API says.
 export const defaultProperties = ["identifier", "status", "priority", "estimate", "assignee", "labels", "repository", "updated"];

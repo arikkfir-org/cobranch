@@ -82,7 +82,7 @@ const response = (status, body) => ({ status, ok: status < 300, headers: { get: 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const org = { id: "o1", slug: "acme", name: "Acme", viewerPermissions: ["org.read", "issues.read", "issues.write"] };
-const issue = { id: "i2", identifier: "ACME-2", number: 2, title: "Fix the footer", status: "todo", blocked: false, labels: [], version: 1,
+const issue = { id: "i2", identifier: "ACME-2", number: 2, title: "Fix the footer", status: "todo", blockedBy: [], labels: [], version: 1,
   description: "Saved", descriptionFormat: "markdown", descriptionHTML: "<p>Saved</p>" };
 
 // editor opens the issue's Edit dialog, and answers its Description: its text box, its views and what Preview shows.

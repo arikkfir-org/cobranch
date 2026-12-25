@@ -129,10 +129,10 @@ func TestIssueRelations(t *testing.T) {
 		{name: "a member relates two issues", viewer: withIssues(maxim),
 			document: onAcme(`mutation { addIssueRelation(organizationID: "$org", number: 1, kind: BLOCKS, other: 3) { kind issue { identifier status } createdBy { displayName } } }`),
 			want:     []string{`"addIssueRelation":{"kind":"BLOCKS","issue":{"identifier":"ACME-3","status":"TODO"},"createdBy":{"displayName":"Max"}}`}},
-		{name: "each issue names the relation its own way, and the blocked one says so", viewer: withRelations(maxim),
-			document: fixed(`{ organization(slug: "acme") { one: issue(number: 1) { blocked relations { kind issue { identifier } } } three: issue(number: 3) { blocked relations { kind issue { identifier } } activity { kind relation { kind identifier deleted } } } } }`),
-			want: []string{`"one":{"blocked":false,"relations":[{"kind":"BLOCKS","issue":{"identifier":"ACME-3"}}]}`,
-				`"three":{"blocked":true,"relations":[{"kind":"BLOCKED_BY","issue":{"identifier":"ACME-1"}}]`,
+		{name: "each issue names the relation its own way, and the blocked one names what blocks it", viewer: withRelations(maxim),
+			document: fixed(`{ organization(slug: "acme") { one: issue(number: 1) { blockedBy relations { kind issue { identifier } } } three: issue(number: 3) { blockedBy relations { kind issue { identifier } } activity { kind relation { kind identifier deleted } } } } }`),
+			want: []string{`"one":{"blockedBy":[],"relations":[{"kind":"BLOCKS","issue":{"identifier":"ACME-3"}}]}`,
+				`"three":{"blockedBy":["ACME-1"],"relations":[{"kind":"BLOCKED_BY","issue":{"identifier":"ACME-1"}}]`,
 				`{"kind":"issue.relation_added","relation":{"kind":"BLOCKED_BY","identifier":"ACME-1","deleted":false}}`}},
 		{name: "another relation between the same issues", viewer: withRelations(maxim),
 			document: onAcme(`mutation { addIssueRelation(organizationID: "$org", number: 3, kind: RELATED, other: 1) { kind } }`),
@@ -273,13 +273,13 @@ func TestBranchLinks(t *testing.T) {
 		{name: "a branch shows its issues", viewer: withLinks(olivia),
 			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { feature: branch(name: "feature") { issues { issue { identifier } verb linkOrigin } } main: branch(name: "main") { issues { verb } } } } }`),
 			want:     []string{`"feature":{"issues":[{"issue":{"identifier":"ACME-1"},"verb":"FIXES","linkOrigin":"HAND"}]}`, `"main":{"issues":[]}`}},
-		{name: "a branch's issues say an open issue blocks one", viewer: withLinks(func(f *orgFixture) *auth.Authentication {
+		{name: "a branch's issues name what blocks one", viewer: withLinks(func(f *orgFixture) *auth.Authentication {
 			if _, err := f.issues.Relate(context.Background(), f.olivia.User, f.acme.ID, 3, issues.RelationBlocks, 1); err != nil {
 				panic(err)
 			}
 			return &f.max
 		}),
-			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "feature") { issues { issue { identifier blocked } } } } } }`),
-			want:     []string{`"issues":[{"issue":{"identifier":"ACME-1","blocked":true}}]`}},
+			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "feature") { issues { issue { identifier blockedBy } } } } } }`),
+			want:     []string{`"issues":[{"issue":{"identifier":"ACME-1","blockedBy":["ACME-3"]}}]`}},
 	})
 }

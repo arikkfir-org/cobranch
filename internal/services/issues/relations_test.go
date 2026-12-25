@@ -341,14 +341,14 @@ func originalUnrelated(t *testing.T, f *fixture) {
 	}
 }
 
-func TestBlocked(t *testing.T) {
+func TestBlockedBy(t *testing.T) {
 	ctx := context.Background()
 	f, rae := publicFixture(t)
 	// Secret's issue 2 blocks website's 1.
 	if _, err := f.service.Relate(ctx, f.olivia, f.acme.ID, 2, issues.RelationBlocks, 1); err != nil {
 		t.Fatal(err)
 	}
-	blocked := func(v issues.Viewer) (bool, bool) {
+	blockedBy := func(v issues.Viewer) (got, listed []string) {
 		t.Helper()
 		issue, err := f.service.Get(ctx, v, f.acme.ID, 1)
 		if err != nil {
@@ -359,19 +359,22 @@ func TestBlocked(t *testing.T) {
 			t.Fatal(err)
 		}
 		i := slices.IndexFunc(page.Issues, func(i issues.Issue) bool { return i.Number == 1 })
-		return issue.Blocked, i >= 0 && page.Issues[i].Blocked
+		if i < 0 {
+			t.Fatalf("issues = %+v, want issue 1 among them", page.Issues)
+		}
+		return issue.BlockedBy, page.Issues[i].BlockedBy
 	}
 	for _, tc := range []struct {
 		name   string
 		viewer issues.Viewer
-		want   bool
+		want   []string
 	}{
-		{"a member", f.max, true},
-		{"a triager of website alone", rae, false},
-		{"someone from elsewhere", f.nia, false},
+		{"a member", f.max, []string{"ACME-2"}},
+		{"a triager of website alone", rae, nil},
+		{"someone from elsewhere", f.nia, nil},
 	} {
-		if got, listed := blocked(tc.viewer); got != tc.want || listed != tc.want {
-			t.Errorf("%s: Blocked = %t, listed %t; want %t", tc.name, got, listed, tc.want)
+		if got, listed := blockedBy(tc.viewer); !slices.Equal(got, tc.want) || !slices.Equal(listed, tc.want) {
+			t.Errorf("%s: BlockedBy = %q, listed %q; want %q", tc.name, got, listed, tc.want)
 		}
 	}
 	if got := f.relations(t, rae, 1); len(got) != 0 {
@@ -389,7 +392,7 @@ func TestBlocked(t *testing.T) {
 	if _, err := f.service.Update(ctx, f.olivia, f.acme.ID, 2, issues.Patch{Status: new(issues.StatusCanceled)}); err != nil {
 		t.Fatal(err)
 	}
-	if got, listed := blocked(f.max); got || listed {
-		t.Errorf("Blocked once the blocker closed = %t, listed %t; want false", got, listed)
+	if got, listed := blockedBy(f.max); len(got) != 0 || len(listed) != 0 {
+		t.Errorf("BlockedBy once the blocker closed = %q, listed %q; want none", got, listed)
 	}
 }

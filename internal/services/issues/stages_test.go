@@ -85,6 +85,8 @@ var followCases = []struct {
 	{"a stale branch archived beside a live one", issues.StatusInProgress, issues.StatusOriginBranches, []followBranch{{issues.VerbFixes, abandonedFacts}, {issues.VerbFixes, reviewedFacts}}, issues.StatusInReview},
 	{"a duplicate stays", issues.StatusDuplicate, issues.StatusOriginHand, []followBranch{{issues.VerbFixes, mergedFacts}}, issues.StatusDuplicate},
 	{"a status set by hand gives way", issues.StatusTodo, issues.StatusOriginHand, []followBranch{{issues.VerbFixes, mergedFacts}}, issues.StatusMerged},
+	{"Blocked gives way to a branch that got a review", issues.StatusBlocked, issues.StatusOriginHand, []followBranch{{issues.VerbFixes, reviewedFacts}}, issues.StatusInReview},
+	{"Blocked with no branch stays", issues.StatusBlocked, issues.StatusOriginHand, nil, issues.StatusBlocked},
 	{"a person's Delivered gives way to a merged branch", issues.StatusDelivered, issues.StatusOriginHand, []followBranch{{issues.VerbFixes, mergedFacts}}, issues.StatusMerged},
 }
 

@@ -1249,8 +1249,8 @@ type Issue struct {
 	Branch *IssueLiveBranch `json:"branch,omitempty"`
 	// The organization's labels it carries, by name.
 	Labels []*IssueLabel `json:"labels"`
-	// Whether an open issue that the viewer reads blocks it.
-	Blocked bool `json:"blocked"`
+	// The identifiers of the open issues that block it, of those the viewer reads, by number. They don't change its status.
+	BlockedBy []string `json:"blockedBy"`
 	// Who created it; null once they are gone.
 	CreatedBy *IssuePrincipal `json:"createdBy,omitempty"`
 	CreatedAt time.Time       `json:"createdAt"`
@@ -6334,6 +6334,8 @@ const (
 	IssueStatusTodo IssueStatus = "TODO"
 	// Someone works on it.
 	IssueStatusInProgress IssueStatus = "IN_PROGRESS"
+	// Its work waits for something. A person or an agent sets it, and the next stage of a linked branch moves the issue on.
+	IssueStatusBlocked IssueStatus = "BLOCKED"
 	// Its work waits for review.
 	IssueStatusInReview IssueStatus = "IN_REVIEW"
 	// Its work is merged into main and waits for its delivery.
@@ -6350,6 +6352,7 @@ var AllIssueStatus = []IssueStatus{
 	IssueStatusBacklog,
 	IssueStatusTodo,
 	IssueStatusInProgress,
+	IssueStatusBlocked,
 	IssueStatusInReview,
 	IssueStatusMerged,
 	IssueStatusDelivered,
@@ -6359,7 +6362,7 @@ var AllIssueStatus = []IssueStatus{
 
 func (e IssueStatus) IsValid() bool {
 	switch e {
-	case IssueStatusBacklog, IssueStatusTodo, IssueStatusInProgress, IssueStatusInReview, IssueStatusMerged, IssueStatusDelivered, IssueStatusCanceled, IssueStatusDuplicate:
+	case IssueStatusBacklog, IssueStatusTodo, IssueStatusInProgress, IssueStatusBlocked, IssueStatusInReview, IssueStatusMerged, IssueStatusDelivered, IssueStatusCanceled, IssueStatusDuplicate:
 		return true
 	}
 	return false
@@ -6529,7 +6532,7 @@ const (
 	IssueViewPropertyLabels     IssueViewProperty = "LABELS"
 	IssueViewPropertyRepository IssueViewProperty = "REPOSITORY"
 	IssueViewPropertyBranches   IssueViewProperty = "BRANCHES"
-	IssueViewPropertyBlocked    IssueViewProperty = "BLOCKED"
+	IssueViewPropertyBlockedBy  IssueViewProperty = "BLOCKED_BY"
 	IssueViewPropertyCreated    IssueViewProperty = "CREATED"
 	IssueViewPropertyUpdated    IssueViewProperty = "UPDATED"
 	IssueViewPropertyClosed     IssueViewProperty = "CLOSED"
@@ -6545,7 +6548,7 @@ var AllIssueViewProperty = []IssueViewProperty{
 	IssueViewPropertyLabels,
 	IssueViewPropertyRepository,
 	IssueViewPropertyBranches,
-	IssueViewPropertyBlocked,
+	IssueViewPropertyBlockedBy,
 	IssueViewPropertyCreated,
 	IssueViewPropertyUpdated,
 	IssueViewPropertyClosed,
@@ -6553,7 +6556,7 @@ var AllIssueViewProperty = []IssueViewProperty{
 
 func (e IssueViewProperty) IsValid() bool {
 	switch e {
-	case IssueViewPropertyIdentifier, IssueViewPropertyStatus, IssueViewPropertyPriority, IssueViewPropertyEstimate, IssueViewPropertyAssignee, IssueViewPropertyCreator, IssueViewPropertyLabels, IssueViewPropertyRepository, IssueViewPropertyBranches, IssueViewPropertyBlocked, IssueViewPropertyCreated, IssueViewPropertyUpdated, IssueViewPropertyClosed:
+	case IssueViewPropertyIdentifier, IssueViewPropertyStatus, IssueViewPropertyPriority, IssueViewPropertyEstimate, IssueViewPropertyAssignee, IssueViewPropertyCreator, IssueViewPropertyLabels, IssueViewPropertyRepository, IssueViewPropertyBranches, IssueViewPropertyBlockedBy, IssueViewPropertyCreated, IssueViewPropertyUpdated, IssueViewPropertyClosed:
 		return true
 	}
 	return false

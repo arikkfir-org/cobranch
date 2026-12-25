@@ -104,15 +104,15 @@ func TestIssueStoreBlockers(t *testing.T) {
 	t.Parallel()
 	f, blocker, blocked, _, _ := relatedIssues(t)
 	ctx := context.Background()
-	if got, err := f.is.Get(ctx, f.acme.ID, blocked.Number); err != nil || !slices.Equal(got.BlockerRepositoryIDs, []uuid.UUID{f.website.ID}) {
-		t.Errorf("Get() = %v, %v; want the open blocker's repository", got.BlockerRepositoryIDs, err)
+	if got, err := f.is.Get(ctx, f.acme.ID, blocked.Number); err != nil || !slices.Equal(got.Blockers, []issues.Blocker{{Number: blocker.Number, RepositoryID: f.website.ID}}) {
+		t.Errorf("Get() = %v, %v; want the open blocker with its repository", got.Blockers, err)
 	}
 	blocker.Status, blocker.ClosedAt = issues.StatusDelivered, &now
 	if _, err := f.is.Update(ctx, f.olivia, blocker, blocker.Version, nil); err != nil {
 		t.Fatal(err)
 	}
 	if list, _, err := f.is.List(ctx, f.acme.ID, issues.Query{Limit: 10}); err != nil || len(list) != 3 ||
-		len(list[1].BlockerRepositoryIDs) != 0 {
+		len(list[1].Blockers) != 0 {
 		t.Errorf("List() = %+v, %v; want no blocker once the blocker closed", list, err)
 	}
 }

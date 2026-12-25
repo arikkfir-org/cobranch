@@ -1,5 +1,5 @@
 // Tests of an issue's relations in the Console (lib/issue.js, lib/issues.js): the Relations card and its
-// Remove, the Blocked mark in the issue's header, the Status menu's Duplicate, which asks which issue it duplicates,
+// Remove, the Blocked by mark in the issue's header, the Status menu's Duplicate, which asks which issue it duplicates,
 // and what the activity says about a relation. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -51,7 +51,7 @@ const { eventWords, issueHeader, relationsCard } = await import("../public/asset
 const { statusItems } = await import("../public/assets/lib/issues.js");
 
 const org = { id: "o1", slug: "acme", name: "Acme", viewerPermissions: ["org.read", "issues.read", "issues.write"] };
-const issue = { id: "i2", identifier: "ACME-2", number: 2, title: "Fix the footer", status: "todo", blocked: false, labels: [], version: 1 };
+const issue = { id: "i2", identifier: "ACME-2", number: 2, title: "Fix the footer", status: "todo", blockedBy: [], labels: [], version: 1 };
 const path = "/orgs/acme/issues/2";
 // page is what the issue's page hands its parts, for a viewer who holds permissions.
 const page = (permissions, changes = {}) => {
@@ -115,12 +115,17 @@ test("who holds issues.write adds and removes relations, and a reader only reads
   });
 });
 
-test("the header shows the Blocked mark while an open issue blocks the issue", async (t) => {
-  for (const blocked of [true, false]) {
-    await t.test(blocked ? "blocked" : "not blocked", () => {
-      const header = issueHeader(page(["issues.read", "issues.write"], { blocked }));
-      const marks = byClass(header, "tone-danger").filter((x) => textOf(x) === "Blocked");
-      assert.equal(marks.length, blocked ? 1 : 0);
+test("the header names the open issues that block the issue", async (t) => {
+  const cases = [
+    { name: "none", issue: { blockedBy: [] }, want: [] },
+    { name: "one", issue: { blockedBy: ["ACME-5"] }, want: [["Blocked by ACME-5", "Blocked by ACME-5"]] },
+    { name: "several", issue: { blockedBy: ["ACME-5", "ACME-7", "ACME-9"] }, want: [["Blocked by ACME-5 +2", "Blocked by ACME-5, ACME-7, ACME-9"]] },
+    { name: "status Blocked, with no issue in the way", issue: { status: "blocked", blockedBy: [] }, want: [] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const header = issueHeader(page(["issues.read", "issues.write"], c.issue));
+      assert.deepEqual(byClass(header, "tone-warning").map((x) => [textOf(x), x.getAttribute("title")]), c.want);
     });
   }
 });
@@ -129,7 +134,7 @@ test("the Status menu's Duplicate asks which issue the issue duplicates", async 
   await t.test("every other status saves at once", () => {
     const chosen = [];
     const items = statusItems(page(["issues.write"]), (value, patch) => chosen.push([value.map(textOf).join(""), patch]));
-    assert.deepEqual(items.map(textOf), ["Backlog", "Todo", "In progress", "In review", "Merged", "Delivered", "Canceled", "Duplicate"]);
+    assert.deepEqual(items.map(textOf), ["Backlog", "Todo", "In progress", "Blocked", "In review", "Merged", "Delivered", "Canceled", "Duplicate"]);
     items.find((x) => textOf(x) === "In review").listeners.click();
     assert.deepEqual(chosen, [["In review", { status: "in_review" }]]);
   });
