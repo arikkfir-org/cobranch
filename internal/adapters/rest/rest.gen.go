@@ -4332,7 +4332,7 @@ type Delivery struct {
 	// EnvironmentID Its environment's ID.
 	EnvironmentID openapi_types.UUID `json:"environmentID"`
 
-	// Estimate What to estimate its end from, while it is queued or runs: how its target did over the fewest of 7, 30 and 90 days in which 5 of its deliveries succeeded. Such a delivery usually waits waitSeconds and then runs runSeconds. Absent otherwise, for a resync, a teardown and a dry delivery, and while fewer of its target's deliveries succeeded in 90 days.
+	// Estimate What to estimate its end from, while it is queued or runs: how its target did over the fewest of 7, 30 and 90 days in which 5 of its deliveries succeeded. Such a delivery usually waits waitSeconds and then runs runSeconds. Absent otherwise, for a resync, a teardown and a dry delivery, while fewer of its target's deliveries succeeded in 90 days, and in the answer to a request that changes a delivery or queues one.
 	Estimate *Performance       `json:"estimate,omitempty"`
 	Id       openapi_types.UUID `json:"id"`
 
@@ -4342,7 +4342,7 @@ type Delivery struct {
 	// Number Counts the repository's deliveries from 1.
 	Number int64 `json:"number"`
 
-	// Performance How its target did over 7, 30 and 90 days, in that order; absent for a resync, a teardown and a dry delivery, and in a list of deliveries.
+	// Performance How its target did over 7, 30 and 90 days, in that order; absent for a resync, a teardown and a dry delivery, in a list of deliveries, and in the answer to a request that changes a delivery or queues one.
 	Performance *[]Performance `json:"performance,omitempty"`
 
 	// Push The push that queued it; absent for any other.
@@ -7805,7 +7805,7 @@ type Run struct {
 	Definition Job        `json:"definition"`
 	EndedAt    *time.Time `json:"endedAt,omitempty"`
 
-	// Estimate What to estimate its end from, while it is queued or runs: how its job did over the fewest of 7, 30 and 90 days in which 5 of its runs succeeded. Such a run usually waits waitSeconds and then runs runSeconds. Absent otherwise, and while fewer of its job's runs succeeded in 90 days.
+	// Estimate What to estimate its end from, while it is queued or runs: how its job did over the fewest of 7, 30 and 90 days in which 5 of its runs succeeded. Such a run usually waits waitSeconds and then runs runSeconds. Absent otherwise, while fewer of its job's runs succeeded in 90 days, and in the answer to a request that changes a run or queues one.
 	Estimate *Performance       `json:"estimate,omitempty"`
 	Id       openapi_types.UUID `json:"id"`
 
@@ -7821,7 +7821,7 @@ type Run struct {
 	// Number Counts the repository's runs from 1.
 	Number int64 `json:"number"`
 
-	// Performance How its job did over 7, 30 and 90 days, in that order; absent in a list of runs.
+	// Performance How its job did over 7, 30 and 90 days, in that order; absent in a list of runs, and in the answer to a request that changes a run or queues one.
 	Performance *[]Performance `json:"performance,omitempty"`
 	QueuedAt    time.Time      `json:"queuedAt"`
 

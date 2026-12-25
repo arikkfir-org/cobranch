@@ -15590,9 +15590,9 @@ type Delivery {
   queuedAt: Time!
   startedAt: Time
   endedAt: Time
-  "What to estimate its end from, while it is queued or runs: how its target did over the fewest of 7, 30 and 90 days in which 5 of its deliveries succeeded. Such a delivery usually waits waitSeconds and then runs runSeconds. Null otherwise, for a resync, a teardown and a dry delivery, and while fewer of its target's deliveries succeeded in 90 days."
+  "What to estimate its end from, while it is queued or runs: how its target did over the fewest of 7, 30 and 90 days in which 5 of its deliveries succeeded. Such a delivery usually waits waitSeconds and then runs runSeconds. Null otherwise, for a resync, a teardown and a dry delivery, while fewer of its target's deliveries succeeded in 90 days, and in the answer of a mutation."
   estimate: Performance
-  "How its target did over 7, 30 and 90 days, in that order; null for a resync, a teardown and a dry delivery, and in a list of deliveries."
+  "How its target did over 7, 30 and 90 days, in that order; null for a resync, a teardown and a dry delivery, in a list of deliveries, and in the answer of a mutation."
   performance: [Performance!]
   "Counts its changes from 1."
   version: Int!
@@ -16595,9 +16595,9 @@ type Run {
   "When its first step started. The run waits until then: in its queue, then for its pod. Null until then, and for a run of a webhook or an agent, which has no steps."
   stepsStartedAt: Time
   endedAt: Time
-  "What to estimate its end from, while it is queued or runs: how its job did over the fewest of 7, 30 and 90 days in which 5 of its runs succeeded. Such a run usually waits waitSeconds and then runs runSeconds. Null otherwise, and while fewer of its job's runs succeeded in 90 days."
+  "What to estimate its end from, while it is queued or runs: how its job did over the fewest of 7, 30 and 90 days in which 5 of its runs succeeded. Such a run usually waits waitSeconds and then runs runSeconds. Null otherwise, while fewer of its job's runs succeeded in 90 days, and in the answer of a mutation."
   estimate: Performance
-  "How its job did over 7, 30 and 90 days, in that order; null in a list of runs."
+  "How its job did over 7, 30 and 90 days, in that order; null in a list of runs, and in the answer of a mutation."
   performance: [Performance!]
   "Counts its changes from 1."
   version: Int!

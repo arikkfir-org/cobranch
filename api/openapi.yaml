@@ -15852,12 +15852,13 @@ components:
           description: >-
             What to estimate its end from, while it is queued or runs: how its job did over the fewest of 7, 30 and 90
             days in which 5 of its runs succeeded. Such a run usually waits waitSeconds and then runs runSeconds.
-            Absent otherwise, and while fewer of its job's runs succeeded in 90 days.
+            Absent otherwise, while fewer of its job's runs succeeded in 90 days, and in the answer to a request that
+            changes a run or queues one.
           allOf:
             - $ref: "#/components/schemas/Performance"
         performance:
           type: array
-          description: How its job did over 7, 30 and 90 days, in that order; absent in a list of runs.
+          description: How its job did over 7, 30 and 90 days, in that order; absent in a list of runs, and in the answer to a request that changes a run or queues one.
           items:
             $ref: "#/components/schemas/Performance"
         version:
@@ -16759,13 +16760,13 @@ components:
           description: >-
             What to estimate its end from, while it is queued or runs: how its target did over the fewest of 7, 30 and
             90 days in which 5 of its deliveries succeeded. Such a delivery usually waits waitSeconds and then runs
-            runSeconds. Absent otherwise, for a resync, a teardown and a dry delivery, and while fewer of its target's
-            deliveries succeeded in 90 days.
+            runSeconds. Absent otherwise, for a resync, a teardown and a dry delivery, while fewer of its target's
+            deliveries succeeded in 90 days, and in the answer to a request that changes a delivery or queues one.
           allOf:
             - $ref: "#/components/schemas/Performance"
         performance:
           type: array
-          description: How its target did over 7, 30 and 90 days, in that order; absent for a resync, a teardown and a dry delivery, and in a list of deliveries.
+          description: How its target did over 7, 30 and 90 days, in that order; absent for a resync, a teardown and a dry delivery, in a list of deliveries, and in the answer to a request that changes a delivery or queues one.
           items:
             $ref: "#/components/schemas/Performance"
         version:
