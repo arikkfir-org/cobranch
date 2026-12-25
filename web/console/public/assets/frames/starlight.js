@@ -1,7 +1,9 @@
 // Starlight's components, as an MDX page that the Console renders imports them from @astrojs/starlight/components
-// (frames/mdx-worker.js): Starlight's are Astro components, which only Astro builds, so Cobranch's own stand in for
-// them, drawn as the Console's components (components.css): a Badge as a Tag, an Aside as a Banner, a Card as a
-// Card. A component of Starlight's that isn't here renders only its children.
+// (frames/mdx-worker.js), and as an issue's MDX description uses them: Starlight's are Astro components, which only
+// Astro builds, so Cobranch's own stand in for them, drawn as the Console's components (components.css): a Badge as a
+// Tag, an Aside as a Banner, a Card as a Card, Steps as Steps and Tabs as a Tab bar over each tab's content. A
+// component of Starlight's that isn't here renders only its children.
+import { Children, isValidElement } from "../vendor/mdx/react.js";
 import { jsx, jsxs } from "../vendor/mdx/react-jsx-runtime.js";
 
 // tones are the Console's tones for Starlight's variants of a Badge and types of an Aside.
@@ -43,3 +45,26 @@ export const LinkCard = ({ title, href, description }) => jsx("a", { className: 
 ] }) });
 
 export const CardGrid = ({ children }) => jsx("div", { className: "card-grid", children });
+
+// Steps draws its ordered list as Steps: each item numbered, the numbers joined by a line.
+export const Steps = ({ children }) => jsx("div", { className: "steps", children });
+
+// tabsCount counts the Tabs drawn, so that each tab's and panel's ids are their own. A worker renders one page or
+// description, so they are unique within it.
+let tabsCount = 0;
+
+// Tabs draws its TabItems as a Tab bar over their content, the first selected and the rest hidden. A document's frame
+// runs no script, so the Console switches between them (lib/markdown.js renderedFrame).
+export const Tabs = ({ children }) => {
+  const items = Children.toArray(children).filter(isValidElement), tabs = ++tabsCount;
+  const ids = items.map((_, i) => ["tab-" + tabs + "-" + i, "tab-panel-" + tabs + "-" + i]);
+  return jsxs("div", { className: "tabs", children: [
+    jsx("div", { className: "tab-bar", role: "tablist", children: items.map((item, i) => jsx("span", { className: "tab", role: "tab", id: ids[i][0],
+      "aria-controls": ids[i][1], "aria-selected": String(i === 0), tabIndex: 0, children: item.props.label }, i)) }),
+    ...items.map((item, i) => jsx("div", { className: "tab-panel", role: "tabpanel", id: ids[i][1], "aria-labelledby": ids[i][0],
+      hidden: i !== 0, children: item.props.children }, "panel-" + i)),
+  ] });
+};
+
+// TabItem is one tab of Tabs, which draws its label and content. Outside Tabs, it draws its content alone.
+export const TabItem = ({ children }) => children ?? null;

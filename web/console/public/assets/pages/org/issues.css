@@ -1,5 +1,6 @@
 /* The issues pages' layout: the list's filters, its menus and its empty card, New issue's card, the labels' table,
-   and an issue's page, its main column beside its properties; the components draw everything else. */
+   and an issue's page, its main column and its description beside its properties; the components draw everything
+   else. */
 .new-issue { max-width: calc(3 * var(--size-sidebar)); }
 .new-issue > .card-body { gap: var(--space-16); }
 .issue-columns { display: flex; align-items: flex-start; gap: var(--space-24); }
@@ -20,6 +21,7 @@
 .labels-table th:nth-child(3) { width: 120px; }
 .labels-table th:nth-child(4) { width: 180px; }
 .issue-task { flex: 1; }
+.issue-description { display: flex; flex-direction: column; gap: var(--space-12); }
 .issue-header { display: flex; flex-direction: column; gap: var(--space-8); }
 .issue-key { display: flex; align-items: center; gap: var(--space-8); }
 .issue-spacer { flex: 1; }

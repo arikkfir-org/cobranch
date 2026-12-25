@@ -1,5 +1,6 @@
 import { drawDiagrams, drawingWidth, markShrunkDiagrams, shrunkDiagram } from "./diagrams.js";
 import { h } from "./dom.js";
+import { selectTab } from "./mdx.js";
 import { mentionsIn } from "./principal.js";
 import { go } from "./router.js";
 import { base } from "./state.js";
@@ -14,7 +15,7 @@ const frameStyle = "html,body{margin:0;background:transparent}body{color:var(--c
   "h3,h4,h5,h6{font:var(--text-body-medium-strong);letter-spacing:var(--text-body-medium-strong-tracking)}" +
   "h1,h2,h3,h4,h5,h6,p,ul,ol,table,pre,blockquote,details,figure{margin:0 0 var(--space-12)}ul,ol{padding-left:var(--space-20)}li+li{margin-top:var(--space-4)}" +
   "code{font:var(--text-code-medium);padding:0 var(--space-4);border-radius:var(--radius-sm);background:var(--color-bg-code)}" +
-  "pre{padding:var(--space-12);overflow:auto;border-radius:var(--radius-md);background:var(--color-bg-sunken)}" +
+  "pre{padding:var(--space-12);overflow:auto;border-radius:var(--radius-md);background:var(--color-bg-sunken);font:var(--text-code-small)}" +
   "pre code{padding:0;font:var(--text-code-small);background:none}" +
   "table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}th,td{padding:var(--space-6) var(--space-12);border:1px solid var(--color-border-default)}" +
   "blockquote{margin-left:0;padding:0 var(--space-16);color:var(--color-fg-muted);border-left:4px solid var(--color-border-default)}" +
@@ -73,8 +74,8 @@ function drawnTheme() {
 // renderedFrame shows a document's HTML, which the API rendered and sanitized, in a frame that runs nothing and loads
 // only images, the REST API's and other hosts', and the Console's typefaces: sandboxed without scripts and under its
 // own Content Security Policy, as a second guard behind the sanitizer. The Console sizes the frame to its content,
-// draws its mermaid blocks as their diagrams (lib/diagrams.js) and follows its links: its own pages within the
-// Console, anchors by scrolling to them, anything else in a new tab. Its mentions draw as the page draws a person or an
+// draws its mermaid blocks as their diagrams (lib/diagrams.js), switches its tabs (lib/mdx.js selectTab) and follows
+// its links: its own pages within the Console, anchors by scrolling to them, anything else in a new tab. Its mentions draw as the page draws a person or an
 // agent, with their cards (lib/principal.js). With extraStyle, the frame draws with it after a document's own style,
 // as a diff's Preview draws a change's marks.
 export function renderedFrame(html, extraStyle = "") {
@@ -101,8 +102,8 @@ export function renderedFrame(html, extraStyle = "") {
     doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", fit));
     // A details element that opens or closes changes the document's height; its toggle doesn't bubble.
     doc.addEventListener("toggle", fit, true);
-    doc.addEventListener("click", (e) => (enlarge(e) ? undefined : follow(e, frame)));
-    doc.addEventListener("keydown", enlarge);
+    doc.addEventListener("click", (e) => (selectTab(e) ? fit() : enlarge(e) ? undefined : follow(e, frame)));
+    doc.addEventListener("keydown", (e) => (selectTab(e) ? fit() : enlarge(e)));
     drawDiagrams(frame, fit);
     if (location.hash) reveal(frame, location.hash.slice(1), "auto");
   });

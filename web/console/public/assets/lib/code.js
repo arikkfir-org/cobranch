@@ -479,12 +479,22 @@ function unannotate(code) {
 // markdownFile is a Markdown file's views: rendered, or its lines (renderedFile).
 const markdownFile = (f, code, lines) => renderedFile(h("div", { class: "file-markdown" }, renderedFrame(f.html)), code, lines);
 
-// mdxStyle draws the Console's components that stand in for Starlight's in an MDX page (frames/starlight.js), with
-// their rules as the page has them, read once, and spaced as the document's other blocks are.
+// mdxStyle draws the Console's components that stand in for Starlight's in an MDX page or an issue's MDX description
+// (frames/starlight.js), with their rules as the page has them, read once, and spaced as the document's other blocks
+// are.
 let mdxRules = null;
-const mdxStyle = () => mdxRules ??= pageRules(/\.(tag|banner(-[a-z]+)?|card(-[a-z]+)?|tone-[a-z]+|icon)(?![\w-])/) +
-  ".banner,.card,.card-grid{margin:0 0 var(--space-12)}.banner-text>:last-child,.card-body>:last-child{margin-bottom:0}" +
+export const mdxStyle = () => mdxRules ??= pageRules(/\.(tag|banner(-[a-z]+)?|card(-[a-z]+)?|tone-[a-z]+|icon|steps|tab(-bar)?)(?![\w-])/) +
+  ".banner,.card,.card-grid,.steps,.tabs{margin:0 0 var(--space-12)}" +
+  ".banner-text>:last-child,.card-body>:last-child,.tab-panel>:last-child{margin-bottom:0}.tab-panel{padding-top:var(--space-12)}" +
   ".card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:var(--space-16)}";
+
+// designStyle answers the design pages' stylesheet, which draws an issue description's Flow and Sequence diagrams
+// as a design page does (frames/designs.js), from the Console's copy of it, read once. It answers none when it
+// can't be read, and reads it again next time.
+let designRules = null;
+export const designStyle = () => designRules ??= fetch(new URL("../frames/designs/components.css", import.meta.url))
+  .then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.statusText))))
+  .catch(() => { designRules = null; return ""; });
 
 // mdxFile is an MDX page's views, as a Markdown file's (renderedFile): its page, which the browser renders with the
 // components it imports (lib/mdx.js), or its lines. Its Preview says Rendering… until the page shows, and why it

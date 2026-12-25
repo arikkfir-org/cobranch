@@ -5093,7 +5093,7 @@ paths:
     get:
       operationId: getIssue
       x-visitor: true
-      summary: One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+      summary: One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -14272,10 +14272,14 @@ components:
       type: string
       description: How big an issue is, as a size from xs to xl, or none.
       enum: [none, xs, s, m, l, xl]
+    IssueDescriptionFormat:
+      type: string
+      description: What an issue's description is written in. Nobody picks it. It is mdx when a tag outside code names one of Cobranch's components (Aside, Badge, Card, CardGrid, Steps, Tabs, TabItem, Flow or Sequence), and markdown otherwise.
+      enum: [markdown, mdx]
     Issue:
       type: object
       description: A piece of the organization's work, named by its organization's issue key and its number.
-      required: [id, number, identifier, title, description, status, priority, estimate, labels, blocked, createdAt, updatedAt, version]
+      required: [id, number, identifier, title, description, descriptionFormat, status, priority, estimate, labels, blocked, createdAt, updatedAt, version]
       properties:
         id:
           type: string
@@ -14290,10 +14294,12 @@ components:
           description: Its subject line, one line of Markdown.
         description:
           type: string
-          description: Markdown.
+          description: Markdown, or MDX when it uses one of Cobranch's components, as descriptionFormat says.
+        descriptionFormat:
+          $ref: "#/components/schemas/IssueDescriptionFormat"
         descriptionHTML:
           type: string
-          description: The description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description.
+          description: A Markdown description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description. An MDX description has none, because the Console renders it in the browser.
         status:
           $ref: "#/components/schemas/IssueStatus"
         priority:
@@ -14389,7 +14395,7 @@ components:
           description: 1 to 200 characters on one line, of Markdown.
         description:
           type: string
-          description: Markdown, at most 65536 characters.
+          description: Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
         status:
           $ref: "#/components/schemas/IssueStatus"
         priority:
@@ -14419,7 +14425,7 @@ components:
           description: 1 to 200 characters on one line, of Markdown.
         description:
           type: string
-          description: Markdown, at most 65536 characters.
+          description: Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
         status:
           $ref: "#/components/schemas/IssueStatus"
         priority:

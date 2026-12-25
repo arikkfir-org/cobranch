@@ -7,7 +7,7 @@ extend type Organization {
   issueKey: String
   "A page of the organization's issues that filter matches, newest first, open ones unless filter names statuses: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
   issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage! @visitor
-  "One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
+  "One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
   issue(number: Int!): Issue @visitor
   "The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization."
   labels: [Label!]!
@@ -109,6 +109,12 @@ enum IssueEstimate {
   XL
 }
 
+"What an issue's description is written in. Nobody picks it: MDX when a tag outside code names one of Cobranch's components (Aside, Badge, Card, CardGrid, Steps, Tabs, TabItem, Flow or Sequence), and MARKDOWN otherwise."
+enum IssueDescriptionFormat {
+  MARKDOWN
+  MDX
+}
+
 "How urgent an issue is."
 enum IssuePriority {
   NONE
@@ -128,9 +134,10 @@ type Issue {
   identifier: String!
   "Its subject line, one line of Markdown."
   title: String!
-  "Markdown."
+  "Markdown, or MDX when it uses one of Cobranch's components, as descriptionFormat says."
   description: String!
-  "The description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description."
+  descriptionFormat: IssueDescriptionFormat!
+  "A Markdown description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description. An MDX description has none, because the Console renders it in the browser."
   descriptionHTML: String
   status: IssueStatus!
   priority: IssuePriority!
@@ -357,7 +364,7 @@ type IssueChange {
 input IssueInput {
   "1 to 200 characters on one line, of Markdown."
   title: String!
-  "Markdown, at most 65536 characters."
+  "Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters."
   description: String
   "BACKLOG when left out. Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate."
   status: IssueStatus
@@ -377,6 +384,7 @@ input IssueInput {
 input IssuePatch {
   "1 to 200 characters on one line, of Markdown."
   title: String
+  "Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters."
   description: String
   "Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate. A DUPLICATE moved to another status no longer duplicates its original."
   status: IssueStatus

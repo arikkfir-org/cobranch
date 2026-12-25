@@ -1,10 +1,11 @@
 // Tests of lib/mdx.js and frames/mdx-modules.js, which render an MDX page in the browser: how the renderer's worker
-// finds and rewrites the modules a page imports, how the Console points the page's links and images, and how it waits
-// for the renderer. Run with `node --test web/console/tests/`.
+// finds and rewrites the modules a page imports, how the Console points the page's links and images, an issue
+// description's too, how it waits for the renderer, and how a rendered document's tabs switch. Run with
+// `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { frontmatterTitle, importsOf, isFileSpecifier, kindOf, reasonOf, resolve, specifierPath, standIn, waitLoop, withImports } from "../public/assets/frames/mdx-modules.js";
-import { image, limits, link, renderer, rewrite, sentence } from "../public/assets/lib/mdx.js";
+import { image, limits, link, organizationLinks, renderer, rewrite, selectTab, sentence } from "../public/assets/lib/mdx.js";
 
 // fakeTimers are timers a test fires by hand: fire(ms) runs the pending timeout that waits ms.
 function fakeTimers() {
@@ -163,6 +164,8 @@ test("reasonOf", async (t) => {
     { name: "MDX's message, at its span", err: { reason: "Could not parse expression", place: { start: { line: 3 } } }, want: "line 3: Could not parse expression" },
     { name: "MDX's message, naming a span inside it", err: { reason: "Expected a closing tag for `<Aside>` (7:17-7:24) before the end of `paragraph`", place: { start: { line: 7 } } },
       want: "line 7: Expected a closing tag for `<Aside>` before the end of `paragraph`" },
+    { name: "MDX's message, naming its place only inside it", err: { reason: "Expected a closing tag for `<Aside>` (3:1-3:8)" },
+      want: "line 3: Expected a closing tag for `<Aside>`" },
     { name: "acorn's message, in an imported file", err: Object.assign(new SyntaxError("Unexpected token (3:4)"), { loc: { line: 3 }, path: "components/index.js" }),
       want: "components/index.js, line 3: Unexpected token" },
     { name: "the page's own code", err: new Error("Expected component `Foo` to be defined: you likely forgot to import it.\nMore"),
@@ -185,12 +188,32 @@ test("link", async (t) => {
     { name: "a web address", href: " https://example.com/x ", want: "https://example.com/x" },
     { name: "a mail address", href: "mailto:a@example.com", want: "mailto:a@example.com" },
     { name: "a host alone", href: "//example.com/x", want: "https://example.com/x" },
+    { name: "a third slash starts a path, not a host", href: "///README.md", want: "/acme/site/blob/main/README.md" },
     { name: "script", href: "javascript:alert(1)", want: null },
     { name: "data", href: "data:text/html,x", want: null },
     { name: "above the root", href: "../../x.md", want: null },
     { name: "nothing", href: "", want: null },
   ];
   for (const c of cases) await t.test(c.name, () => assert.equal(link(c.href, "docs/page.mdx", links), c.want));
+});
+
+test("link, of an issue's description", async (t) => {
+  const consoleURL = "https://console.example";
+  const cases = [
+    { name: "an issue beside", href: "ACME-4", want: consoleURL + "/acme/issues/ACME-4" },
+    { name: "the issues, with a query", href: "../issues?status=todo#list", want: consoleURL + "/acme/issues?status=todo#user-content-list" },
+    { name: "a question mark in the fragment is no query", href: "ACME-4#plan?x", want: consoleURL + "/acme/issues/ACME-4#user-content-plan%3Fx" },
+    { name: "a repository of the organization", href: "../site/tree/main/docs/", want: consoleURL + "/acme/site/tree/main/docs" },
+    { name: "from the root, as it is written", href: "/beta/issues/", want: consoleURL + "/beta/issues/" },
+    { name: "an escaped slash stays in its segment", href: "/%2F%2Fexample.com", want: consoleURL + "/%2F%2Fexample.com" },
+    { name: "a third slash starts a path, not a host", href: "///example.com", want: consoleURL + "///example.com" },
+    { name: "an anchor of the description", href: "#plan", want: "#user-content-plan" },
+    { name: "a web address", href: "https://example.com/x", want: "https://example.com/x" },
+    { name: "a host alone", href: "//example.com/x", want: "https://example.com/x" },
+    { name: "above the organization", href: "../../x", want: null },
+    { name: "script", href: "javascript:alert(1)", want: null },
+  ];
+  for (const c of cases) await t.test(c.name, () => assert.equal(link(c.href, "issues/ACME-1", organizationLinks("acme", consoleURL)), c.want));
 });
 
 test("image", async (t) => {
@@ -202,11 +225,15 @@ test("image", async (t) => {
     { name: "an inline SVG", src: "data:image/svg+xml;base64,PHN2Zz4=", want: null },
     { name: "a web address", src: "https://example.com/a.png", want: "https://example.com/a.png" },
     { name: "a host alone", src: "//example.com/a.png", want: "https://example.com/a.png" },
+    { name: "a third slash starts a path, not a host", src: "///img/a.svg", want: "https://api.test/raw?path=img/a.svg" },
     { name: "another scheme", src: "file:///etc/passwd", want: null },
     { name: "the root", src: "..", want: null },
     { name: "nothing", src: " ", want: null },
   ];
   for (const c of cases) await t.test(c.name, () => assert.equal(image(c.src, "docs/page.mdx", links), c.want));
+  await t.test("a file, in an issue's description, which has none", () => assert.equal(image("./logo.png", "issues/ACME-1", organizationLinks("acme", "https://console.example")), null));
+  await t.test("a web address, in an issue's description", () =>
+    assert.equal(image("https://example.com/a.png", "issues/ACME-1", organizationLinks("acme", "https://console.example")), "https://example.com/a.png"));
 });
 
 // element is an element of a page's HTML, as rewrite reads and changes it: its name and its attributes, and whether
@@ -367,4 +394,46 @@ test("renderer", async (t) => {
       assert.deepEqual(await answer, { error: c.want }, "a later word changes nothing");
     });
   }
+});
+
+// tabsDocument is a rendered document with Tabs of two tabs, as frames/starlight.js draws them, the first selected:
+// its tabs, by their ids, and its panels, by theirs.
+function tabsDocument() {
+  const ids = new Map(), tabs = [], panels = [];
+  const doc = { getElementById: (id) => ids.get(id) ?? null };
+  const bar = { children: tabs };
+  for (const i of [0, 1]) {
+    const attrs = new Map([["aria-selected", String(i === 0)], ["aria-controls", "user-content-tab-panel-1-" + i]]);
+    const tab = { ownerDocument: doc, parentElement: bar, getAttribute: (n) => attrs.get(n) ?? null, setAttribute: (n, v) => attrs.set(n, v) };
+    tab.closest = (selector) => (selector === '[role="tab"]' ? tab : null);
+    const panel = { hidden: i !== 0 };
+    ids.set("user-content-tab-panel-1-" + i, panel);
+    tabs.push(tab);
+    panels.push(panel);
+  }
+  return { tabs, panels };
+}
+
+test("selectTab", async (t) => {
+  const event = (target, type = "click", key = undefined) => ({ target, type, key, prevented: false, preventDefault() { this.prevented = true; } });
+  const selected = ({ tabs, panels }) => [tabs.map((tab) => tab.getAttribute("aria-selected")), panels.map((panel) => panel.hidden)];
+  await t.test("a click on a tab selects it and shows its panel", () => {
+    const doc = tabsDocument(), e = event(doc.tabs[1]);
+    assert.equal(selectTab(e), true);
+    assert.equal(e.prevented, true);
+    assert.deepEqual(selected(doc), [["false", "true"], [true, false]]);
+  });
+  await t.test("Enter and Space select a tab", () => {
+    for (const key of ["Enter", " "]) {
+      const doc = tabsDocument();
+      assert.equal(selectTab(event(doc.tabs[1], "keydown", key)), true);
+      assert.deepEqual(selected(doc), [["false", "true"], [true, false]]);
+    }
+  });
+  await t.test("another key does nothing", () => {
+    const doc = tabsDocument();
+    assert.equal(selectTab(event(doc.tabs[1], "keydown", "a")), false);
+    assert.deepEqual(selected(doc), [["true", "false"], [false, true]]);
+  });
+  await t.test("a click elsewhere does nothing", () => assert.equal(selectTab(event({ closest: () => null })), false));
 });

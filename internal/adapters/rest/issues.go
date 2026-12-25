@@ -45,7 +45,7 @@ type Issues interface {
 // issueOf is i as the API shows it.
 func issueOf(i issues.Issue) Issue {
 	out := Issue{Id: i.ID, Number: i.Number, Identifier: i.Identifier(), Title: i.Title, Description: i.Description,
-		Status: IssueStatus(i.Status), Priority: IssuePriority(i.Priority.String()), Estimate: IssueEstimate(i.Estimate.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
+		DescriptionFormat: IssueDescriptionFormat(i.DescriptionFormat()), Status: IssueStatus(i.Status), Priority: IssuePriority(i.Priority.String()), Estimate: IssueEstimate(i.Estimate.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
 		Version: i.Version, Blocked: i.Blocked}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML

@@ -795,31 +795,32 @@ type ComplexityRoot struct {
 	}
 
 	Issue struct {
-		Activity        func(childComplexity int) int
-		Assignee        func(childComplexity int) int
-		Blocked         func(childComplexity int) int
-		Branch          func(childComplexity int) int
-		Branches        func(childComplexity int) int
-		Chat            func(childComplexity int, first int, after *string) int
-		ClosedAt        func(childComplexity int) int
-		CreatedAt       func(childComplexity int) int
-		CreatedBy       func(childComplexity int) int
-		Description     func(childComplexity int) int
-		DescriptionHTML func(childComplexity int) int
-		Estimate        func(childComplexity int) int
-		ID              func(childComplexity int) int
-		Identifier      func(childComplexity int) int
-		Labels          func(childComplexity int) int
-		Number          func(childComplexity int) int
-		OrganizationID  func(childComplexity int) int
-		Priority        func(childComplexity int) int
-		Relations       func(childComplexity int) int
-		Repository      func(childComplexity int) int
-		Status          func(childComplexity int) int
-		Task            func(childComplexity int) int
-		Title           func(childComplexity int) int
-		UpdatedAt       func(childComplexity int) int
-		Version         func(childComplexity int) int
+		Activity          func(childComplexity int) int
+		Assignee          func(childComplexity int) int
+		Blocked           func(childComplexity int) int
+		Branch            func(childComplexity int) int
+		Branches          func(childComplexity int) int
+		Chat              func(childComplexity int, first int, after *string) int
+		ClosedAt          func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		CreatedBy         func(childComplexity int) int
+		Description       func(childComplexity int) int
+		DescriptionFormat func(childComplexity int) int
+		DescriptionHTML   func(childComplexity int) int
+		Estimate          func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Identifier        func(childComplexity int) int
+		Labels            func(childComplexity int) int
+		Number            func(childComplexity int) int
+		OrganizationID    func(childComplexity int) int
+		Priority          func(childComplexity int) int
+		Relations         func(childComplexity int) int
+		Repository        func(childComplexity int) int
+		Status            func(childComplexity int) int
+		Task              func(childComplexity int) int
+		Title             func(childComplexity int) int
+		UpdatedAt         func(childComplexity int) int
+		Version           func(childComplexity int) int
 	}
 
 	IssueBranch struct {
@@ -5684,6 +5685,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.Description(childComplexity), true
+	case "Issue.descriptionFormat":
+		if e.ComplexityRoot.Issue.DescriptionFormat == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Issue.DescriptionFormat(childComplexity), true
 	case "Issue.descriptionHTML":
 		if e.ComplexityRoot.Issue.DescriptionHTML == nil {
 			break
@@ -15274,7 +15281,7 @@ extend type Organization {
   issueKey: String
   "A page of the organization's issues that filter matches, newest first, open ones unless filter names statuses: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
   issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage! @visitor
-  "One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
+  "One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
   issue(number: Int!): Issue @visitor
   "The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization."
   labels: [Label!]!
@@ -15376,6 +15383,12 @@ enum IssueEstimate {
   XL
 }
 
+"What an issue's description is written in. Nobody picks it: MDX when a tag outside code names one of Cobranch's components (Aside, Badge, Card, CardGrid, Steps, Tabs, TabItem, Flow or Sequence), and MARKDOWN otherwise."
+enum IssueDescriptionFormat {
+  MARKDOWN
+  MDX
+}
+
 "How urgent an issue is."
 enum IssuePriority {
   NONE
@@ -15395,9 +15408,10 @@ type Issue {
   identifier: String!
   "Its subject line, one line of Markdown."
   title: String!
-  "Markdown."
+  "Markdown, or MDX when it uses one of Cobranch's components, as descriptionFormat says."
   description: String!
-  "The description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description."
+  descriptionFormat: IssueDescriptionFormat!
+  "A Markdown description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description. An MDX description has none, because the Console renders it in the browser."
   descriptionHTML: String
   status: IssueStatus!
   priority: IssuePriority!
@@ -15624,7 +15638,7 @@ type IssueChange {
 input IssueInput {
   "1 to 200 characters on one line, of Markdown."
   title: String!
-  "Markdown, at most 65536 characters."
+  "Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters."
   description: String
   "BACKLOG when left out. Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate."
   status: IssueStatus
@@ -15644,6 +15658,7 @@ input IssueInput {
 input IssuePatch {
   "1 to 200 characters on one line, of Markdown."
   title: String
+  "Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters."
   description: String
   "Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate. A DUPLICATE moved to another status no longer duplicates its original."
   status: IssueStatus
@@ -19162,6 +19177,8 @@ func (ec *executionContext) childFields_Issue(ctx context.Context, field graphql
 		return ec.fieldContext_Issue_title(ctx, field)
 	case "description":
 		return ec.fieldContext_Issue_description(ctx, field)
+	case "descriptionFormat":
+		return ec.fieldContext_Issue_descriptionFormat(ctx, field)
 	case "descriptionHTML":
 		return ec.fieldContext_Issue_descriptionHTML(ctx, field)
 	case "status":
@@ -40144,6 +40161,29 @@ func (ec *executionContext) _Issue_description(ctx context.Context, field graphq
 }
 func (ec *executionContext) fieldContext_Issue_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Issue", field, false, false, "String")
+}
+
+func (ec *executionContext) _Issue_descriptionFormat(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Issue_descriptionFormat(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DescriptionFormat, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueDescriptionFormat) graphql.Marshaler {
+			return ec.marshalNIssueDescriptionFormat2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueDescriptionFormat(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Issue_descriptionFormat(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Issue", field, false, false, "IssueDescriptionFormat")
 }
 
 func (ec *executionContext) _Issue_descriptionHTML(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
@@ -76513,6 +76553,11 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "descriptionFormat":
+			out.Values[i] = ec._Issue_descriptionFormat(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "descriptionHTML":
 			out.Values[i] = ec._Issue_descriptionHTML(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -86901,6 +86946,16 @@ func (ec *executionContext) marshalNIssueCounts2ᚖcobranchᚗdevᚋinternalᚋa
 		return graphql.Null
 	}
 	return ec._IssueCounts(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNIssueDescriptionFormat2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueDescriptionFormat(ctx context.Context, v any) (IssueDescriptionFormat, error) {
+	var res IssueDescriptionFormat
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNIssueDescriptionFormat2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueDescriptionFormat(ctx context.Context, sel ast.SelectionSet, v IssueDescriptionFormat) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) unmarshalNIssueEstimate2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEstimate(ctx context.Context, v any) (IssueEstimate, error) {

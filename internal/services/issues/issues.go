@@ -159,7 +159,8 @@ type Issue struct {
 	Number  int
 	// Title is its subject line: one line of Markdown.
 	Title string
-	// Description is Markdown; DescriptionHTML is it rendered, which only reading one issue answers.
+	// Description is Markdown, or MDX when it uses one of Components (DescriptionFormat). DescriptionHTML is a
+	// Markdown one rendered, which only reading one issue answers. The Console renders an MDX one in the browser.
 	Description     string
 	DescriptionHTML string
 	Status          Status

@@ -1223,9 +1223,10 @@ type Issue struct {
 	Identifier string `json:"identifier"`
 	// Its subject line, one line of Markdown.
 	Title string `json:"title"`
-	// Markdown.
-	Description string `json:"description"`
-	// The description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description.
+	// Markdown, or MDX when it uses one of Cobranch's components, as descriptionFormat says.
+	Description       string                 `json:"description"`
+	DescriptionFormat IssueDescriptionFormat `json:"descriptionFormat"`
+	// A Markdown description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description. An MDX description has none, because the Console renders it in the browser.
 	DescriptionHTML *string       `json:"descriptionHTML,omitempty"`
 	Status          IssueStatus   `json:"status"`
 	Priority        IssuePriority `json:"priority"`
@@ -1361,7 +1362,7 @@ type IssueFilter struct {
 type IssueInput struct {
 	// 1 to 200 characters on one line, of Markdown.
 	Title string `json:"title"`
-	// Markdown, at most 65536 characters.
+	// Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
 	// BACKLOG when left out. Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate.
 	Status *IssueStatus `json:"status,omitempty"`
@@ -1404,7 +1405,8 @@ type IssuePage struct {
 // What changes an issue: a field left out keeps its value, and null clears an assignee or a repository.
 type IssuePatch struct {
 	// 1 to 200 characters on one line, of Markdown.
-	Title       *string `json:"title,omitempty"`
+	Title *string `json:"title,omitempty"`
+	// Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
 	// Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate. A DUPLICATE moved to another status no longer duplicates its original.
 	Status   *IssueStatus   `json:"status,omitempty"`
@@ -2103,7 +2105,7 @@ type Organization struct {
 	IssueKey *string `json:"issueKey,omitempty"`
 	// A page of the organization's issues that filter matches, newest first, open ones unless filter names statuses: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100.
 	Issues *IssuePage `json:"issues"`
-	// One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository.
+	// One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository.
 	Issue *Issue `json:"issue,omitempty"`
 	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization.
 	Labels []*Label `json:"labels"`
@@ -5422,6 +5424,62 @@ func (e *HistoryParents) UnmarshalJSON(b []byte) error {
 }
 
 func (e HistoryParents) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What an issue's description is written in. Nobody picks it: MDX when a tag outside code names one of Cobranch's components (Aside, Badge, Card, CardGrid, Steps, Tabs, TabItem, Flow or Sequence), and MARKDOWN otherwise.
+type IssueDescriptionFormat string
+
+const (
+	IssueDescriptionFormatMarkdown IssueDescriptionFormat = "MARKDOWN"
+	IssueDescriptionFormatMdx      IssueDescriptionFormat = "MDX"
+)
+
+var AllIssueDescriptionFormat = []IssueDescriptionFormat{
+	IssueDescriptionFormatMarkdown,
+	IssueDescriptionFormatMdx,
+}
+
+func (e IssueDescriptionFormat) IsValid() bool {
+	switch e {
+	case IssueDescriptionFormatMarkdown, IssueDescriptionFormatMdx:
+		return true
+	}
+	return false
+}
+
+func (e IssueDescriptionFormat) String() string {
+	return string(e)
+}
+
+func (e *IssueDescriptionFormat) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueDescriptionFormat(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueDescriptionFormat", str)
+	}
+	return nil
+}
+
+func (e IssueDescriptionFormat) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueDescriptionFormat) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueDescriptionFormat) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

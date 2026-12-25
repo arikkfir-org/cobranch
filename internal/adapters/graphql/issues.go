@@ -70,7 +70,7 @@ func issuePrincipal(p *issues.Principal) *IssuePrincipal {
 // issueOf is i as the API shows it.
 func issueOf(i issues.Issue) *Issue {
 	out := &Issue{ID: i.ID.String(), OrganizationID: i.OrgID.String(), Number: i.Number, Identifier: i.Identifier(), Title: i.Title,
-		Description: i.Description, Status: IssueStatus(strings.ToUpper(string(i.Status))), Priority: issuePriorities[i.Priority],
+		Description: i.Description, DescriptionFormat: IssueDescriptionFormat(strings.ToUpper(string(i.DescriptionFormat()))), Status: IssueStatus(strings.ToUpper(string(i.Status))), Priority: issuePriorities[i.Priority],
 		Estimate: IssueEstimate(strings.ToUpper(i.Estimate.String())), Assignee: issuePrincipal(i.Assignee),
 		CreatedBy: issuePrincipal(i.CreatedBy), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(), Version: int(i.Version), Blocked: i.Blocked}
 	if i.DescriptionHTML != "" {
