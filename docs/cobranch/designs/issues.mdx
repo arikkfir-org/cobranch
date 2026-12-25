@@ -14,7 +14,7 @@ An organization tracks its work in Linear-like issues, `ACME-42`, with a status,
 
 ## Scope
 
-How an organization tracks its work ([ENG-217](https://linear.app/arikkfir/issue/ENG-217)): Linear-like issues that its members create, assign and move through their statuses, linked to the branches that work on them, by a branch's name or by hand, and handed to an agent as its task. The [product design](./product.mdx#issues-and-integrations) fixed that issues belong to the organization and link to branches by name or by hand, and the [design system's Issue screen](./design-system.mdx#screens) drew the page; this one builds them on [organizations](./sign-in-and-organizations.mdx), [Git hosting](./git-hosting.mdx#a-push) and [branch status](./branch-status.mdx#branch-status), and agrees its seams with agents ([ENG-215](https://linear.app/arikkfir/issue/ENG-215)).
+How an organization tracks its work ([ENG-217](https://linear.app/arikkfir/issue/ENG-217)): Linear-like issues that its members create, assign and move through their statuses, linked to the branches that work on them, by a branch's name or description, or by hand, and handed to an agent as its task. The [product design](./product.mdx#issues-and-integrations) fixed that issues belong to the organization and link to branches by name or by hand, and slice 3 of [issue management](./issue-management.mdx) added the description, and the [design system's Issue screen](./design-system.mdx#screens) drew the page; this one builds them on [organizations](./sign-in-and-organizations.mdx), [Git hosting](./git-hosting.mdx#a-push) and [branch status](./branch-status.mdx#branch-status), and agrees its seams with agents ([ENG-215](https://linear.app/arikkfir/issue/ENG-215)).
 
 <Flow
   id="fig-scope"
@@ -263,7 +263,7 @@ A branch works on any number of issues, and an issue has any number of branches.
 
 ### By name
 
-- **The name names the issue.** A branch whose name holds an issue's identifier as a word of its own, in any case, is linked to that issue: `acme-42-login`, `alice/ACME-42`, `fix/acme-42_retry`. A word is bounded by the name's ends or by anything but a letter or digit, so `acme-420` names issue 420 and `xacme-42` none. The first identifier in the name wins, and links as fixes. `main` and the merge queue's own branches are never linked.
+- **The name names the issue.** A branch whose name holds an issue's identifier as a word of its own, in any case, is linked to that issue: `acme-42-login`, `alice/ACME-42`, `fix/acme-42_retry`. A word is bounded by the name's ends or by anything but a letter or digit, so `acme-420` names issue 420 and `xacme-42` none. A number never starts with 0, so `acme-042` names none. The first identifier in the name wins, and links as fixes. `main` and the merge queue's own branches are never linked.
 - **The push worker links it,** while it processes each push to the branch, so the push itself stays as fast as before. A name that names no issue yet is tried again when that issue is created: creating `ACME-42` links the organization's live branches that name it.
 - **The Console offers the name.** An issue's page shows a branch name to copy, its identifier and the words of its subject line in lowercase, such as `acme-42-show-pushes-before-the-client-returns`, as Linear's "Copy git branch name" does.
 
