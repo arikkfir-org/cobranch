@@ -523,6 +523,7 @@ func submittedOnce(t *testing.T, a *api, once bool, want *code.ReviewInput) {
 func TestSubmitReview(t *testing.T) {
 	comments := `{"state":"changes_requested","body":"Two things.","comments":[{"path":"a.go","line":4,"body":"Off by one."},` +
 		`{"path":"a.go","side":"old","line":3,"endLine":4,"body":"Keep this."}]}`
+	withGenerated := func(d *code.Diff) { *d = generated(change("a.go", "api.gen.go"), "api.gen.go") }
 	tests := []struct {
 		name, args string
 		diff       func(*code.Diff)
@@ -538,12 +539,14 @@ func TestSubmitReview(t *testing.T) {
 			wantInput: &code.ReviewInput{State: code.ReviewChangesRequested, Body: "Two things.", Branch: "feature", Comments: []code.ReviewComment{
 				{Anchor: code.Anchor{SHA: head, Path: "a.go", StartLine: 4, EndLine: 4}, Body: "Off by one."},
 				{Anchor: code.Anchor{SHA: base, Path: "a.go", StartLine: 3, EndLine: 4}, Body: "Keep this."}}}},
-		{name: "a review of a change with generated files", args: `{"state":"approved","body":"Fine."}`, diff: func(d *code.Diff) { *d = generated(change("a.go", "api.gen.go"), "api.gen.go") },
-			want:      "Submitted your review of aaaaaaaaaaaa, approved, with 0 comments.",
+		{name: "a review of a change with generated files", args: `{"state":"approved","body":"Fine."}`, diff: withGenerated, want: "Submitted your review of aaaaaaaaaaaa, approved, with 0 comments.",
 			wantInput: &code.ReviewInput{State: code.ReviewApproved, Body: "Fine.\n\n_This review leaves out 1 file that Cobranch recognizes as generated._"}},
-		{name: "a review without a body of a change with generated files", args: `{"state":"approved"}`, diff: func(d *code.Diff) { *d = generated(change("a.go", "api.gen.go"), "api.gen.go") },
-			want:      "Submitted your review of aaaaaaaaaaaa, approved, with 0 comments.",
+		{name: "a review without a body of a change with generated files", args: `{"state":"approved"}`, diff: withGenerated, want: "Submitted your review of aaaaaaaaaaaa, approved, with 0 comments.",
 			wantInput: &code.ReviewInput{State: code.ReviewApproved, Body: "_This review leaves out 1 file that Cobranch recognizes as generated._"}},
+		{name: "changes requested without saying what, on a change with generated files", args: `{"state":"changes_requested"}`, diff: withGenerated,
+			wantErr: "the review isn't one Cobranch takes\nbody: a review that requests changes or comments says what"},
+		{name: "a body too long once the note joins it", args: `{"state":"approved","body":"` + strings.Repeat("a", code.MaxReviewBody) + `"}`, diff: withGenerated,
+			wantErr: "the review isn't one Cobranch takes with its note on generated files\nbody: at most 65,536 characters"},
 		{name: "a second review", args: `{"state":"approved"}`, twice: true, want: "You submitted your review of aaaaaaaaaaaa already: approved. Call finish now."},
 		{name: "a side that isn't one", args: `{"state":"neutral","comments":[{"path":"a.go","side":"left","line":1,"body":"Hm."}]}`,
 			wantErr: "comment 0's side is new or old"},

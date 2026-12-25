@@ -205,7 +205,7 @@ func (rv *review) input(args json.RawMessage) (code.ReviewInput, error) {
 	if err := json.Unmarshal(args, &a); err != nil {
 		return code.ReviewInput{}, fmt.Errorf("submit_review takes an object of state, body and comments: %w", err)
 	}
-	in := code.ReviewInput{State: a.State, Body: rv.withGeneratedNote(a.Body)}
+	in := code.ReviewInput{State: a.State, Body: a.Body}
 	for i, c := range a.Comments {
 		sha := rv.task.SHA
 		switch c.Side {
@@ -225,6 +225,11 @@ func (rv *review) input(args json.RawMessage) (code.ReviewInput, error) {
 	}
 	if err := code.ValidateReview(in); err != nil {
 		return code.ReviewInput{}, errors.Join(errors.New("the review isn't one Cobranch takes"), err)
+	}
+	// The note joins the body only after the check, so it never stands in for what the review says itself.
+	in.Body = rv.withGeneratedNote(in.Body)
+	if err := code.ValidateReview(in); err != nil {
+		return code.ReviewInput{}, errors.Join(errors.New("the review isn't one Cobranch takes with its note on generated files"), err)
 	}
 	return in, nil
 }
