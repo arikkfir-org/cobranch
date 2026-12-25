@@ -42,6 +42,9 @@ BEGIN
     INSERT INTO job_runs (id, org_id, repo_id, number, job_id, sha, ref, trigger, definition, state)
     VALUES (run, org, repo, 1, job, sha, 'refs/heads/main', '{}', '{}', 'queued');
     INSERT INTO job_run_steps (run_id, position, name, state) VALUES (run, 0, 'test', 'waiting');
+    -- A run that ended, which its job's day of performance_days counts.
+    INSERT INTO job_runs (id, org_id, repo_id, number, job_id, sha, ref, trigger, definition, state, ended_at)
+    VALUES (gen_random_uuid(), org, repo, 2, job, sha, 'refs/heads/main', '{}', '{}', 'succeeded', now());
     INSERT INTO run_artifacts (run_id, name, size_bytes, kept) VALUES (run, 'image', 3, true);
     INSERT INTO delivery_targets (principal_id, org_id, repo_id, name) VALUES (target, org, repo, 'preview');
     INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace, service_account)

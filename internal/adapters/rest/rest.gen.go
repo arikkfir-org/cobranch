@@ -4331,13 +4331,19 @@ type Delivery struct {
 
 	// EnvironmentID Its environment's ID.
 	EnvironmentID openapi_types.UUID `json:"environmentID"`
-	Id            openapi_types.UUID `json:"id"`
+
+	// Estimate What to estimate its end from, while it is queued or runs: how its target did over the fewest of 7, 30 and 90 days in which 5 of its deliveries succeeded. Such a delivery usually waits waitSeconds and then runs runSeconds. Absent otherwise, for a resync, a teardown and a dry delivery, while fewer of its target's deliveries succeeded in 90 days, and in the answer to a request that changes a delivery or queues one.
+	Estimate *Performance       `json:"estimate,omitempty"`
+	Id       openapi_types.UUID `json:"id"`
 
 	// Kind What a delivery does. deliver renders a commit and applies it; resync applies the last render again, once the cluster drifted from it; teardown deletes what the environment holds.
 	Kind DeliveryKind `json:"kind"`
 
 	// Number Counts the repository's deliveries from 1.
 	Number int64 `json:"number"`
+
+	// Performance How its target did over 7, 30 and 90 days, in that order. Only a delivery read by its number, or the one its log stream sends, carries it, and never a resync, a teardown or a dry delivery.
+	Performance *[]Performance `json:"performance,omitempty"`
 
 	// Push The push that queued it; absent for any other.
 	Push     *openapi_types.UUID `json:"push,omitempty"`
@@ -4371,7 +4377,7 @@ type Delivery struct {
 	// Trigger What queued it. The controller's own are drift, for an environment whose cluster it found differing from its render, retry, the next try of a failed delivery, and schedule, the teardown of an environment whose branch or target is gone.
 	Trigger DeliveryTrigger `json:"trigger"`
 
-	// Version Counts its changes from 1. Its ETag is this number and a digest of how it reads, which the names of its target and of who started it shape too, in quotes.
+	// Version Counts its changes from 1. Its ETag is this number and a digest of how it reads, which the names of its target and of who started it and how its target did shape too, in quotes.
 	Version int64 `json:"version"`
 }
 
@@ -6918,6 +6924,20 @@ type Paths struct {
 	Truncated bool `json:"truncated"`
 }
 
+// Performance How a job's runs, or a target's deliveries, that ended in their last days did, by days in UTC. One that was cancelled counts as neither a success nor a failure. A target's deliveries are those that render a commit and apply it: a resync, a teardown and a dry delivery aren't counted.
+type Performance struct {
+	// Days How many days before today it counts from, 7, 30 or 90; today counts too.
+	Days         int32 `json:"days"`
+	FailureCount int32 `json:"failureCount"`
+
+	// RunSeconds How long those that succeeded ran once they began, on average; absent when none succeeded.
+	RunSeconds   *float64 `json:"runSeconds,omitempty"`
+	SuccessCount int32    `json:"successCount"`
+
+	// WaitSeconds How long those that succeeded waited before they began, on average; absent when none succeeded.
+	WaitSeconds *float64 `json:"waitSeconds,omitempty"`
+}
+
 // PermissionLabel A permission as people read it, the area of Cobranch it is about and what it lets its holder do.
 type PermissionLabel struct {
 	// Group The area it is about, such as Organization, Repositories or Issues.
@@ -7798,9 +7818,12 @@ type Run struct {
 	CausedBy *Actor `json:"causedBy,omitempty"`
 
 	// Definition A job as /cobranch.yaml declared it.
-	Definition Job                `json:"definition"`
-	EndedAt    *time.Time         `json:"endedAt,omitempty"`
-	Id         openapi_types.UUID `json:"id"`
+	Definition Job        `json:"definition"`
+	EndedAt    *time.Time `json:"endedAt,omitempty"`
+
+	// Estimate What to estimate its end from, while it is queued or runs: how its job did over the fewest of 7, 30 and 90 days in which 5 of its runs succeeded. Such a run usually waits waitSeconds and then runs runSeconds. Absent otherwise, while fewer of its job's runs succeeded in 90 days, and in the answer to a request that changes a run or queues one.
+	Estimate *Performance       `json:"estimate,omitempty"`
+	Id       openapi_types.UUID `json:"id"`
 
 	// IdTokenAudiences The audiences it was issued ID tokens for, in order; absent in a list of runs, for a run issued none, and to a visitor.
 	IdTokenAudiences *[]string `json:"idTokenAudiences,omitempty"`
@@ -7812,8 +7835,11 @@ type Run struct {
 	Job Principal `json:"job"`
 
 	// Number Counts the repository's runs from 1.
-	Number   int64     `json:"number"`
-	QueuedAt time.Time `json:"queuedAt"`
+	Number int64 `json:"number"`
+
+	// Performance How its job did over 7, 30 and 90 days, in that order. Only a run read by its number, or the one its log stream sends, carries it.
+	Performance *[]Performance `json:"performance,omitempty"`
+	QueuedAt    time.Time      `json:"queuedAt"`
 
 	// Reason Why it waits, failed or was cancelled; empty otherwise. A visitor reads it without the secrets it names, nor the repository a grant on one may be made on.
 	Reason string `json:"reason"`
@@ -7844,7 +7870,7 @@ type Run struct {
 	// Trigger The event that queued a run.
 	Trigger RunTrigger `json:"trigger"`
 
-	// Version Counts its changes from 1. Its ETag is this number in quotes.
+	// Version Counts its changes from 1. Its ETag is this number and a digest of how it reads, which how its job did shapes too, in quotes.
 	Version int64 `json:"version"`
 }
 

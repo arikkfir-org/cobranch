@@ -198,18 +198,18 @@ func TestRunAPI(t *testing.T) {
 				}
 			}},
 		{name: "one by number", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/2"), wantStatus: 200,
-			wantHeader: http.Header{"Etag": {`"1"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			wantTag: `"1-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if r := decode[Run](t, body); r.Number != 2 || r.State != RunStateWaiting || r.CausedBy == nil || r.CausedBy.Kind != "job" {
 					t.Errorf("run = %s, want #2, waiting, caused by a job", body)
 				}
 			}},
 		{name: "one the caller holds", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/2"),
-			header: http.Header{"If-None-Match": {`"1"`}}, wantStatus: 304, wantHeader: http.Header{"Etag": {`"1"`}}},
+			headerFor: held(maxReading, fixed(runsPath+"/2")), wantStatus: 304, wantTag: `"1-`},
 		{name: "one the caller holds an older version of", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/2"),
-			header: http.Header{"If-None-Match": {`"0"`}}, wantStatus: 200, wantHeader: http.Header{"Etag": {`"1"`}}},
+			header: http.Header{"If-None-Match": {`"0"`}}, wantStatus: 200, wantTag: `"1-`},
 		{name: "one that isn't there", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/9"), wantStatus: 404},
 		{name: "a Developer cancels one", viewer: withRuns(maxDeveloping), method: http.MethodPost, path: fixed(runsPath + "/3/cancel"), wantStatus: 200,
-			wantHeader: http.Header{"Etag": {`"2"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			wantTag: `"2-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if r := decode[Run](t, body); r.State != RunStateCancelled || r.Reason != "cancelled by Max" || r.EndedAt == nil {
 					t.Errorf("run = %s", body)
 				}
@@ -217,7 +217,7 @@ func TestRunAPI(t *testing.T) {
 		{name: "one that has ended", viewer: withRuns(maxDeveloping), method: http.MethodPost, path: fixed(runsPath + "/1/cancel"), wantStatus: 409, wantCode: "run.ended"},
 		{name: "a Reader may not cancel", viewer: withRuns(maxReading), method: http.MethodPost, path: fixed(runsPath + "/3/cancel"), wantStatus: 403},
 		{name: "a Developer starts a waiting one", viewer: withRuns(maxDeveloping), method: http.MethodPost, path: fixed(runsPath + "/2/start"), wantStatus: 202,
-			wantHeader: http.Header{"Location": {runsPath + "/2"}, "Etag": {`"2"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
+			wantHeader: http.Header{"Location": {runsPath + "/2"}}, wantTag: `"2-`, check: func(t *testing.T, f *orgFixture, body []byte) {
 				if r := decode[Run](t, body); r.State != RunStateQueued || r.StartedBy == nil || r.StartedBy.Id != f.max.User.ID || r.StartedBy.DisplayName != "Max" {
 					t.Errorf("run = %s", body)
 				}
@@ -246,7 +246,7 @@ func TestRunTriggersAPI(t *testing.T) {
 	const repoPath = "/v1/orgs/acme/repos/website"
 	runOrgCases(t, []orgCase{
 		{name: "a Developer re-runs an ended run", viewer: withRuns(maxDeveloping), method: http.MethodPost, path: fixed(runsPath + "/1/rerun"),
-			wantStatus: 201, wantHeader: http.Header{"Location": {runsPath + "/4"}, "Etag": {`"1"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
+			wantStatus: 201, wantHeader: http.Header{"Location": {runsPath + "/4"}}, wantTag: `"1-`, check: func(t *testing.T, f *orgFixture, body []byte) {
 				r := decode[Run](t, body)
 				if r.Number != 4 || r.Attempt != 2 || r.RerunOf == nil || *r.RerunOf != 1 || r.State != RunStateQueued || r.StartedBy == nil || r.StartedBy.Id != f.max.User.ID {
 					t.Errorf("run = %s", body)

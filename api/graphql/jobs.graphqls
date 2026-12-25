@@ -37,6 +37,18 @@ type RunPage {
   total: Int
 }
 
+"How a job's runs, or a target's deliveries, that ended in their last days did, by days in UTC. One that was cancelled counts as neither a success nor a failure. A target's deliveries are those that render a commit and apply it: a resync, a teardown and a dry delivery aren't counted."
+type Performance {
+  "How many days before today it counts from, 7, 30 or 90; today counts too."
+  days: Int!
+  successCount: Int!
+  failureCount: Int!
+  "How long those that succeeded waited before they began, on average; null when none succeeded."
+  waitSeconds: Float
+  "How long those that succeeded ran once they began, on average; null when none succeeded."
+  runSeconds: Float
+}
+
 "One run of a repository's job: at a commit and a ref, for the event that queued it, of the job as it was declared then."
 type Run {
   id: ID!
@@ -79,6 +91,10 @@ type Run {
   "When its first step started. The run waits until then: in its queue, then for its pod. Null until then, and for a run of a webhook or an agent, which has no steps."
   stepsStartedAt: Time
   endedAt: Time
+  "What to estimate its end from, while it is queued or runs: how its job did over the fewest of 7, 30 and 90 days in which 5 of its runs succeeded. Such a run usually waits waitSeconds and then runs runSeconds. Null otherwise, while fewer of its job's runs succeeded in 90 days, and in the answer of a mutation."
+  estimate: Performance
+  "How its job did over 7, 30 and 90 days, in that order; null unless the run is read by its number or its log stream sends it."
+  performance: [Performance!]
   "Counts its changes from 1."
   version: Int!
   """

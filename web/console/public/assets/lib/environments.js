@@ -5,7 +5,7 @@ import { queuedNote } from "./deliverywaits.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { fact, healthBadge, notesLog, quiet, releaseBadge, section } from "./facts.js";
-import { age, cantStart, capitalized, commitLink, doing, doingOrState, fromNow, plural, shortSHA, whenExactly } from "./format.js";
+import { age, cantStart, capitalized, commitLink, doing, doingOrState, fromNow, plural, shortSHA, timeLeft, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { popover } from "./menu.js";
@@ -66,11 +66,16 @@ export function took(from, to) {
   return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min" : Math.floor(s / 3600) + " h";
 }
 
-// deliveryWaitedThenRan says how long a delivery waited before it started, and how long it ran once it did: "waited
-// 1 min · ran 31 s". A delivery waits in its queue: for its commit's jobs, for the delivery before it, or for a
-// member. It waits until now while it waits, and until it ended if it never started.
+// deliveryLeft says how long a delivery has until it ends, if it goes as its target's deliveries usually do
+// (timeLeft): "about 20 s left". It is null once the delivery ended, while it can't start, and without an estimate.
+export const deliveryLeft = (d) => (ended(d) || cantStart(d) ? null : timeLeft(d.estimate, d.queuedAt, d.startedAt, [" s", " min", " h"]));
+
+// deliveryWaitedThenRan says how long a delivery waited before it started, how long it ran once it did, and how long
+// it has left while it hasn't ended: "waited 1 min · ran 31 s · about 20 s left". A delivery waits in its queue: for
+// its commit's jobs, for the delivery before it, or for a member. It waits until now while it waits, and until it
+// ended if it never started.
 export const deliveryWaitedThenRan = (d) =>
-  ["waited " + took(d.queuedAt, d.startedAt || d.endedAt), d.startedAt ? "ran " + took(d.startedAt, d.endedAt) : null].filter(Boolean).join(" · ");
+  ["waited " + took(d.queuedAt, d.startedAt || d.endedAt), d.startedAt ? "ran " + took(d.startedAt, d.endedAt) : null, deliveryLeft(d)].filter(Boolean).join(" · ");
 
 // sha links a commit, in Code/Small; with no at.commit, for a viewer who can't read the commits it would link, it shows
 // the SHA alone.
@@ -85,11 +90,14 @@ function standing(at, d) {
   if (d.state === "cancelled") return [["cancelled " + fromNow(d.endedAt || d.queuedAt) + reason], false];
   if (d.state === "waiting") return [[plainText(d.reason) || "waits to start"], false];
   if (cantStart(d)) return [["queued " + fromNow(d.queuedAt) + " · " + plainText(d.reason)], false];
-  if (d.state === "queued") return [["queued", d.sha ? [" for ", commitLink(at, d.sha)] : "", queuedNote(d, false)], false];
+  if (d.state === "queued") return [["queued", d.sha ? [" for ", commitLink(at, d.sha)] : "", queuedNote(d, false), andLeft(d)], false];
   if (running(d)) return [[doingOrState(d), d.sha ? [" ", commitLink(at, d.sha)] : "", " · " + deliveryWaitedThenRan(d)], false];
   if (d.dryRun) return [["dry run " + fromNow(d.endedAt) + " · " + deliveryWaitedThenRan(d)], false];
   return [[(d.kind === "resync" ? "resynced " : "delivered ") + fromNow(d.endedAt) + " · " + deliveryWaitedThenRan(d)], false];
 }
+
+// andLeft is deliveryLeft after a dot, where a line says it after other words; nothing when deliveryLeft is null.
+const andLeft = (d) => (deliveryLeft(d) ? " · " + deliveryLeft(d) : "");
 
 // numbered is how a delivery stands, as an environment's status line says it: its number, then its standing.
 function numbered(at, d) {
@@ -217,14 +225,14 @@ function releasesTable(releases) {
 }
 
 // deliveryAside is the end of a Delivery row: when it ended and how long it waited, then ran, why it failed, or what
-// it waits on.
+// it waits on and how long it has left.
 function deliveryAside(d) {
   if (d.state === "succeeded") return [fromNow(d.endedAt) + " · " + deliveryWaitedThenRan(d) + (d.dryRun ? " · " + wouldChange(d) : ""), false];
   if (d.state === "failed") return [fromNow(d.endedAt || d.queuedAt) + " · failed" + (d.reason ? ": " + plainText(d.reason) : ""), true];
   if (d.state === "cancelled") return [fromNow(d.endedAt || d.queuedAt) + " · cancelled" + (d.reason ? ": " + plainText(d.reason) : ""), false];
   if (d.state === "waiting") return ["pushed " + fromNow(d.queuedAt) + " · waiting for a member", false];
-  if (d.state === "queued") return ["queued " + fromNow(d.queuedAt) + queuedNote(d, cantStart(d)), false];
-  return ["started " + fromNow(d.startedAt || d.queuedAt) + " · " + doingOrState(d), false];
+  if (d.state === "queued") return ["queued " + fromNow(d.queuedAt) + queuedNote(d, cantStart(d)) + andLeft(d), false];
+  return ["started " + fromNow(d.startedAt || d.queuedAt) + " · " + doingOrState(d) + andLeft(d), false];
 }
 
 // deliveryRow is one of e's deliveries: its state's icon, its number, linking to its page, its commit and the commit's

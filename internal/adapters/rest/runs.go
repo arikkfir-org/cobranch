@@ -26,6 +26,7 @@ func run(r code.Run) (Run, error) {
 		out.CauseRun = &r.CauseRun
 	}
 	out.Attempt = max(r.Attempt, 1)
+	out.Estimate, out.Performance = estimate(r.Estimate), performances(r.Performance)
 	if r.RerunOf != 0 {
 		out.RerunOf = &r.RerunOf
 	}
@@ -62,9 +63,15 @@ func recode(in, out any) error {
 	return nil
 }
 
-// runTag is r's ETag: its version, quoted.
-func runTag(r code.Run) string {
-	return `"` + strconv.FormatInt(r.Version, 10) + `"`
+// taggedRun is r as the API shows it, with its ETag, which digests how it reads: how its job did changes without its
+// version.
+func taggedRun(r code.Run) (Run, string, error) {
+	body, err := run(r)
+	if err != nil {
+		return Run{}, "", err
+	}
+	tag, err := versionTag(r.Version, body)
+	return body, tag, err
 }
 
 // ListRuns lists a page of the repository's runs, and links the next, or 304 while the caller holds that page, after
@@ -170,13 +177,12 @@ func (a api) GetRun(ctx context.Context, req GetRunRequestObject) (GetRunRespons
 	if err != nil {
 		return nil, fail(err, "run")
 	}
-	tag := runTag(r)
-	if matches(req.Params.IfNoneMatch, tag) {
-		return GetRun304Response{Headers: GetRun304ResponseHeaders{ETag: tag}}, nil
-	}
-	apiRun, err := run(r)
+	apiRun, tag, err := taggedRun(r)
 	if err != nil {
 		return nil, err
+	}
+	if matches(req.Params.IfNoneMatch, tag) {
+		return GetRun304Response{Headers: GetRun304ResponseHeaders{ETag: tag}}, nil
 	}
 	return GetRun200JSONResponse{Body: apiRun, Headers: GetRun200ResponseHeaders{ETag: tag}}, nil
 }
@@ -195,11 +201,11 @@ func (a api) CancelRun(ctx context.Context, req CancelRunRequestObject) (CancelR
 	if err != nil {
 		return nil, fail(err, "run")
 	}
-	apiRun, err := run(r)
+	apiRun, tag, err := taggedRun(r)
 	if err != nil {
 		return nil, err
 	}
-	return CancelRun200JSONResponse{Body: apiRun, Headers: CancelRun200ResponseHeaders{ETag: runTag(r)}}, nil
+	return CancelRun200JSONResponse{Body: apiRun, Headers: CancelRun200ResponseHeaders{ETag: tag}}, nil
 }
 
 // StartRun queues one of the repository's waiting runs for the viewer, and names it in Location.
@@ -216,11 +222,11 @@ func (a api) StartRun(ctx context.Context, req StartRunRequestObject) (StartRunR
 	if err != nil {
 		return nil, fail(err, "run")
 	}
-	apiRun, err := run(r)
+	apiRun, tag, err := taggedRun(r)
 	if err != nil {
 		return nil, err
 	}
-	return StartRun202JSONResponse{Body: apiRun, Headers: StartRun202ResponseHeaders{ETag: runTag(r), Location: runURL(req.Org, req.Repo, r.Number)}}, nil
+	return StartRun202JSONResponse{Body: apiRun, Headers: StartRun202ResponseHeaders{ETag: tag, Location: runURL(req.Org, req.Repo, r.Number)}}, nil
 }
 
 // RerunRun runs an ended run again as its next attempt.
@@ -237,11 +243,11 @@ func (a api) RerunRun(ctx context.Context, req RerunRunRequestObject) (RerunRunR
 	if err != nil {
 		return nil, fail(err, "run")
 	}
-	apiRun, err := run(r)
+	apiRun, tag, err := taggedRun(r)
 	if err != nil {
 		return nil, err
 	}
-	return RerunRun201JSONResponse{Body: apiRun, Headers: RerunRun201ResponseHeaders{ETag: runTag(r), Location: runURL(req.Org, req.Repo, r.Number)}}, nil
+	return RerunRun201JSONResponse{Body: apiRun, Headers: RerunRun201ResponseHeaders{ETag: tag, Location: runURL(req.Org, req.Repo, r.Number)}}, nil
 }
 
 // RunJob starts a manual job at its branch's head.
@@ -258,11 +264,11 @@ func (a api) RunJob(ctx context.Context, req RunJobRequestObject) (RunJobRespons
 	if err != nil {
 		return nil, fail(err, "job")
 	}
-	apiRun, err := run(r)
+	apiRun, tag, err := taggedRun(r)
 	if err != nil {
 		return nil, err
 	}
-	return RunJob201JSONResponse{Body: apiRun, Headers: RunJob201ResponseHeaders{ETag: runTag(r), Location: runURL(req.Org, req.Repo, r.Number)}}, nil
+	return RunJob201JSONResponse{Body: apiRun, Headers: RunJob201ResponseHeaders{ETag: tag, Location: runURL(req.Org, req.Repo, r.Number)}}, nil
 }
 
 // PostEvent posts an event, which queues the runs of the jobs that follow it.

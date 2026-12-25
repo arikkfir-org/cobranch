@@ -1,0 +1,171 @@
+---
+title: Performance
+description: How long a run or a delivery has left, and how often its job or target succeeds.
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow } from './components/index.js';
+
+<Badge text="Agreed 2026-12-25" variant="success" /> · Adds to [jobs](./jobs.mdx#waited-and-ran) and [delivery](./delivery.mdx) · [ENG-691](https://linear.app/arikkfir/issue/ENG-691) · One slice
+
+A run or a delivery that hasn't ended says how long it likely has left, from how its job's runs or its target's deliveries did lately. A run's page and a delivery's page also say how often the job or the target succeeds, over 7, 30 and 90 days.
+
+## How it works
+
+<Flow
+  id="fig-performance"
+  title="A run or a delivery that ends is counted into its day; a read sums the days"
+  label="When a run ends, succeeded or failed, a trigger adds it to its job's row for that day in table performance_days. When a delivery of a commit ends, a trigger adds it to its target's row for that day. A read sums a job's or a target's days over the last 7, 30 and 90 days. From the sums come the success rates on a run's and a delivery's page, and the estimate: the fewest days in which 5 succeeded, from which each page says how long a queued or running one has left."
+  width={964}
+  nodes={[
+      { id: 'run', x: 24, y: 24, w: 200, title: 'A run ends', lines: ['succeeded or failed'] },
+      { id: 'del', x: 24, y: 128, w: 200, title: 'A delivery of a commit ends', lines: ['succeeded or failed'] },
+      { id: 'days', kind: 'store', x: 316, y: 58, w: 220, h: 96, title: '`performance_days`', lines: ['a row per job or target, per day:', 'successes, failures,', 'seconds waited and ran'], tone: 'accent' },
+      { id: 'sum', x: 620, y: 80, w: 150, title: 'A read sums', lines: ['7, 30 and 90 days'] },
+      { id: 'rates', x: 810, y: 24, w: 144, title: 'Success rates', lines: ['a run’s page,', 'a delivery’s page'], tone: 'success' },
+      { id: 'left', x: 810, y: 128, w: 144, title: 'Time left', lines: ['wherever one is', 'queued or runs'], tone: 'success' },
+    ]}
+  edges={[
+      { from: 'run', to: 'days', label: 'trigger' },
+      { from: 'del', to: 'days', label: 'trigger' },
+      { from: 'days', to: 'sum' },
+      { points: [[770, 105], [790, 105], [790, 57], [810, 57]] },
+      { points: [[790, 105], [790, 161], [810, 161]] },
+    ]}
+>
+  Nothing runs on a schedule. The table is exact the moment a run or a delivery ends, and a read costs a few rows.
+</Flow>
+
+## What is counted
+
+| What                 | Counted for                                                                                    | Counted when it ends | Not counted                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------- | -------------------- | -------------------------------------------------------- |
+| A run                | Its job, in its repository                                                                     | Succeeded or failed  | A cancelled run                                          |
+| A delivery           | Its target, the environment's name in `/cobranch.yaml`, in its repository, across its branches | Succeeded or failed  | A cancelled one, a resync, a teardown and a dry delivery |
+
+- **A day is a UTC day,** the day the run or the delivery ended.
+- **Only successes say how long.** A day keeps how long its successful runs waited and ran, in all. A failed run often ends early, so it would make the estimate too short.
+- **Waited and ran** mean what [the pages already say](./jobs.mdx#waited-and-ran): a run in a pod waits until its first step starts.
+- **The last 7 days** are today and the 7 days before it, in UTC. 30 and 90 count the same way.
+
+## Time left
+
+<Flow
+  id="fig-estimate"
+  title="The estimate comes from the fewest days that say enough"
+  label="For a run or a delivery that is queued or runs: if 5 of its job's runs, or its target's deliveries, succeeded in the last 7 days, the estimate is their average. If not, and 5 succeeded in the last 30 days, it is their average. If not, and 5 succeeded in the last 90 days, it is their average. Otherwise there is no estimate, and the pages say nothing."
+  nodes={[
+      { id: 'd7', kind: 'decision', x: 20, y: 20, w: 200, h: 76, title: '5 succeeded', lines: ['in 7 days?'] },
+      { id: 'd30', kind: 'decision', x: 280, y: 20, w: 200, h: 76, title: '5 succeeded', lines: ['in 30 days?'] },
+      { id: 'd90', kind: 'decision', x: 540, y: 20, w: 200, h: 76, title: '5 succeeded', lines: ['in 90 days?'] },
+      { id: 'e7', x: 40, y: 150, w: 160, title: 'Their average', lines: ['over 7 days'], tone: 'success' },
+      { id: 'e30', x: 300, y: 150, w: 160, title: 'Their average', lines: ['over 30 days'], tone: 'success' },
+      { id: 'e90', x: 560, y: 150, w: 160, title: 'Their average', lines: ['over 90 days'], tone: 'success' },
+      { id: 'none', x: 560, y: 240, w: 160, title: 'No estimate', lines: ['the pages say nothing'], tone: 'muted' },
+    ]}
+  edges={[
+      { from: 'd7', to: 'd30', label: 'no' },
+      { from: 'd30', to: 'd90', label: 'no' },
+      { from: 'd7', to: 'e7', label: 'yes' },
+      { from: 'd30', to: 'e30', label: 'yes' },
+      { from: 'd90', to: 'e90', label: 'yes' },
+      { points: [[740, 58], [752, 58], [752, 264], [720, 264]], label: 'no', label_at: [744, 164], label_anchor: 'end' },
+    ]}
+  height={300}
+/>
+
+| While it           | Time left                                          |
+| ------------------ | -------------------------------------------------- |
+| Is queued          | What is left of the usual wait, plus the usual run |
+| Runs               | What is left of the usual run                      |
+| Ran past its usual | None: it says "over its usual 4m"                  |
+
+- **The words** are "about 3m left": to 10 seconds under a minute, then to the minute, then to the hour.
+- **Where:** the Jobs table's Duration column, a run's page, a branch's Jobs tab and merge card, the Delivery tab, an environment's page and a delivery's page. Each adds it to the "waited · ran" it already says.
+- **No estimate** for one that waits for a member, since nobody knows when they start it, and none for one that [can't start](./jobs.mdx#a-start-that-fails).
+- **Kept current.** The words of a run tick every 5 seconds, with the page's other times. A delivery's words redraw when its page's data changes, as its other times do.
+
+## Success rates
+
+A run's page says how its job did, and a delivery's page how its target did, in a line under the page's first line:
+
+> Success rate: 96% of 50 runs in 7 days · 94% of 191 in 30 days · 91% of 563 in 90 days
+
+- **The rate** is successes out of successes and failures. A rate that would round up to 100% while one failed says 99%.
+- **Days in which none ended** say "no runs in 7 days". The line is left out when none ended in 90 days.
+- **A resync, a teardown and a dry delivery** show no line: they aren't counted.
+
+## Data and APIs
+
+- **Table `performance_days`** (migration `00170`): a row per job or target and day, with `success_count`, `failure_count`, `wait_seconds` and `run_seconds`. Triggers `keep_performance` on `job_runs` and `deliveries` fill it. The migration counts the last 91 days of runs and deliveries once.
+- **REST and GraphQL.** A run and a delivery carry `estimate` while they are queued or run and enough succeeded: the days it counts, `successCount`, `failureCount`, and the averages `waitSeconds` and `runSeconds`. One read by its number, and the one its log stream sends, also carry `performance`, the same for 7, 30 and 90 days. Nothing else does: not a list, an environment's newest delivery, or the answer to a request that changes one. A list carries `estimate` alone.
+- **A run's ETag** now changes with what the run says, so a page that waits on it learns of a new estimate.
+
+## Console and Figma
+
+Each picture shows Figma first, then the Console, at 1440 wide. Click one to open it at full size.
+
+[![A run's page, light: Figma, then the Console](./performance/run-light.webp)](./performance/run-light.webp)
+
+[![A run's page, dark: Figma, then the Console](./performance/run-dark.webp)](./performance/run-dark.webp)
+
+[![A delivery's page, light: Figma, then the Console](./performance/delivery-light.webp)](./performance/delivery-light.webp)
+
+[![A delivery's page, dark: Figma, then the Console](./performance/delivery-dark.webp)](./performance/delivery-dark.webp)
+
+[![The Jobs table, light: Figma, then the Console](./performance/jobs-light.webp)](./performance/jobs-light.webp)
+
+[![The Jobs table, dark: Figma, then the Console](./performance/jobs-dark.webp)](./performance/jobs-dark.webp)
+
+[![The Delivery tab, light: Figma, then the Console](./performance/environments-light.webp)](./performance/environments-light.webp)
+
+[![The Delivery tab, dark: Figma, then the Console](./performance/environments-dark.webp)](./performance/environments-dark.webp)
+
+[![A branch's merge card, light: Figma, then the Console](./performance/merge-card-light.webp)](./performance/merge-card-light.webp)
+
+[![A branch's merge card, dark: Figma, then the Console](./performance/merge-card-dark.webp)](./performance/merge-card-dark.webp)
+
+Figma has no screen of a running run's page or a running delivery's page. The Console's own, light and dark:
+
+[![A running run's page, light, the Console](./performance/running-run-light.webp)](./performance/running-run-light.webp)
+
+[![A running run's page, dark, the Console](./performance/running-run-dark.webp)](./performance/running-run-dark.webp)
+
+[![A running delivery's page, light, the Console](./performance/running-delivery-light.webp)](./performance/running-delivery-light.webp)
+
+[![A running delivery's page, dark, the Console](./performance/running-delivery-dark.webp)](./performance/running-delivery-dark.webp)
+
+## Decisions
+
+| #   | Decision                                                                              | Status            | Rejected                                                                                                                                                                                                                 |
+| --- | ------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P1  | Keep daily totals, filled by triggers                                                 | Agreed 2026-12-25 | Reading the runs live, with a new index: medians instead of averages, but 31 ms a read on a typical repository and 790 ms on a busy one, against 3 ms. Measured on 2.3 million runs                                      |
+| P2  | Estimate from 7 days, then 30, then 90, then not at all                               | Agreed 2026-12-25 | One fixed span: too little history for a rare job, or too old for a busy one                                                                                                                                             |
+| P3  | A span says enough once 5 succeeded in it                                             | Agreed 2026-12-25 | Fewer: one odd run would set the estimate                                                                                                                                                                                |
+| P4  | A cancelled one counts as neither a success nor a failure                             | Agreed 2026-12-25 | Counting it as a failure: a newer push cancels runs all day, which says nothing of the job                                                                                                                               |
+| P5  | A delivery counts for its target, across branches                                     | Agreed 2026-12-25 | Per environment: a branch's environment has too few deliveries to say anything                                                                                                                                           |
+| P6  | Success rates on a run's page and a delivery's page                                   | Agreed 2026-12-25 | In every list: three rates a row is noise                                                                                                                                                                                |
+| P7  | Averages of the successes alone                                                       | Proposed          | Counting failures' times too: a failure often ends early                                                                                                                                                                 |
+| P8  | A resync, a teardown and a dry delivery are not counted, and get no estimate          | Proposed          | Counting them: they do other work than a delivery of a commit, and take other times                                                                                                                                      |
+| P9  | The rates are a line under the page's first line                                      | Proposed          | A card of their own: a run's page has several shapes, and a line fits each                                                                                                                                               |
+| P10 | Days are never pruned                                                                 | Proposed          | Deleting days older than 90: a row a day per job is small, and pruning needs a scheduled task                                                                                                                            |
+
+## Security and failure modes
+
+| What could go wrong                             | What holds it                                                                                                                                              |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Another organization reads a job's days         | The table has `org_id` and policy `organization`, as every table has ([tenant isolation](./tenant-isolation.mdx))                                          |
+| A visitor reads a private repository's days     | Visitors read the days of public repositories alone, as they read those repositories' runs ([public access](./public-access.mdx))                          |
+| A run is counted twice                          | The trigger fires only when a run's state changes to succeeded or failed, and an ended run never changes state again; a re-run is a new run                |
+| A trigger slows every run's end                 | It adds one row write, 0.06 ms as measured                                                                                                                 |
+| One very slow run shifts the estimate           | It is an average of at least 5. The words say "about", and a run past its usual says so instead of a time                                                  |
+| A job changes and its old runs mislead          | The estimate prefers the last 7 days, so it follows a change within days on a job that runs often                                                          |
+| A job or a target is deleted                    | Its days go with its principal                                                                                                                             |
+
+## Rollout
+
+One migration adds the table and the triggers, and counts the last 91 days once: 1.6 seconds for 2.3 million runs, as measured. No chart value and no manual step. Reverting the change drops the table; the runs and deliveries it counted stay.
+
+## Open questions
+
+None.

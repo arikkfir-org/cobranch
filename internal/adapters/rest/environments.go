@@ -47,6 +47,7 @@ func delivery(d code.Delivery) Delivery {
 	if d.SHA != "" {
 		out.Sha = &d.SHA
 	}
+	out.Estimate, out.Performance = estimate(d.Estimate), performances(d.Performance)
 	return out
 }
 
@@ -75,7 +76,7 @@ func taggedEnvironment(e code.Environment) (Environment, string, error) {
 }
 
 // taggedDelivery is d as the API shows it, with its ETag, which digests how it reads: the names of its target and of
-// who started it change without its version.
+// who started it, and how its target did, change without its version.
 func taggedDelivery(d code.Delivery) (Delivery, string, error) {
 	body := delivery(d)
 	tag, err := versionTag(d.Version, body)

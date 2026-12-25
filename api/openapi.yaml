@@ -15875,10 +15875,49 @@ components:
         endedAt:
           type: string
           format: date-time
+        estimate:
+          description: >-
+            What to estimate its end from, while it is queued or runs: how its job did over the fewest of 7, 30 and 90
+            days in which 5 of its runs succeeded. Such a run usually waits waitSeconds and then runs runSeconds.
+            Absent otherwise, while fewer of its job's runs succeeded in 90 days, and in the answer to a request that
+            changes a run or queues one.
+          allOf:
+            - $ref: "#/components/schemas/Performance"
+        performance:
+          type: array
+          description: How its job did over 7, 30 and 90 days, in that order. Only a run read by its number, or the one its log stream sends, carries it.
+          items:
+            $ref: "#/components/schemas/Performance"
         version:
           type: integer
           format: int64
-          description: Counts its changes from 1. Its ETag is this number in quotes.
+          description: Counts its changes from 1. Its ETag is this number and a digest of how it reads, which how its job did shapes too, in quotes.
+    Performance:
+      type: object
+      description: >-
+        How a job's runs, or a target's deliveries, that ended in their last days did, by days in UTC. One that was
+        cancelled counts as neither a success nor a failure. A target's deliveries are those that render a commit and
+        apply it: a resync, a teardown and a dry delivery aren't counted.
+      required: [days, successCount, failureCount]
+      properties:
+        days:
+          type: integer
+          format: int32
+          description: How many days before today it counts from, 7, 30 or 90; today counts too.
+        successCount:
+          type: integer
+          format: int32
+        failureCount:
+          type: integer
+          format: int32
+        waitSeconds:
+          type: number
+          format: double
+          description: How long those that succeeded waited before they began, on average; absent when none succeeded.
+        runSeconds:
+          type: number
+          format: double
+          description: How long those that succeeded ran once they began, on average; absent when none succeeded.
     EventInput:
       type: object
       description: An event to post to a repository.
@@ -16744,10 +16783,23 @@ components:
         endedAt:
           type: string
           format: date-time
+        estimate:
+          description: >-
+            What to estimate its end from, while it is queued or runs: how its target did over the fewest of 7, 30 and
+            90 days in which 5 of its deliveries succeeded. Such a delivery usually waits waitSeconds and then runs
+            runSeconds. Absent otherwise, for a resync, a teardown and a dry delivery, while fewer of its target's
+            deliveries succeeded in 90 days, and in the answer to a request that changes a delivery or queues one.
+          allOf:
+            - $ref: "#/components/schemas/Performance"
+        performance:
+          type: array
+          description: How its target did over 7, 30 and 90 days, in that order. Only a delivery read by its number, or the one its log stream sends, carries it, and never a resync, a teardown or a dry delivery.
+          items:
+            $ref: "#/components/schemas/Performance"
         version:
           type: integer
           format: int64
-          description: Counts its changes from 1. Its ETag is this number and a digest of how it reads, which the names of its target and of who started it shape too, in quotes.
+          description: Counts its changes from 1. Its ETag is this number and a digest of how it reads, which the names of its target and of who started it and how its target did shape too, in quotes.
     DeliveryState:
       type: string
       description: Where a delivery stands. Waiting deliveries wait for a member to start them; queued ones for the controller. A teardown is deleting until what its environment held is gone. A superseded one is cancelled, saying by which.
