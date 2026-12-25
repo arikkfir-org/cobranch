@@ -70,7 +70,8 @@ func issuePrincipal(p *issues.Principal) *IssuePrincipal {
 // issueOf is i as the API shows it.
 func issueOf(i issues.Issue) *Issue {
 	out := &Issue{ID: i.ID.String(), OrganizationID: i.OrgID.String(), Number: i.Number, Identifier: i.Identifier(), Title: i.Title,
-		Description: i.Description, DescriptionFormat: IssueDescriptionFormat(strings.ToUpper(string(i.DescriptionFormat()))), Status: IssueStatus(strings.ToUpper(string(i.Status))), Priority: issuePriorities[i.Priority],
+		Description: i.Description, DescriptionFormat: IssueDescriptionFormat(strings.ToUpper(string(i.DescriptionFormat()))), Status: IssueStatus(strings.ToUpper(string(i.Status))),
+		StatusOrigin: StatusOrigin(strings.ToUpper(string(i.StatusOrigin))), Priority: issuePriorities[i.Priority],
 		Estimate: IssueEstimate(strings.ToUpper(i.Estimate.String())), Assignee: issuePrincipal(i.Assignee),
 		CreatedBy: issuePrincipal(i.CreatedBy), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(), Version: int(i.Version), Blocked: i.Blocked}
 	if i.DescriptionHTML != "" {
@@ -107,6 +108,16 @@ func issueEvent(e issues.Event) *IssueEvent {
 			change.To = &c.To
 		}
 		out.Changes = append(out.Changes, change)
+	}
+	if e.StatusOrigin != "" {
+		origin := StatusOrigin(strings.ToUpper(string(e.StatusOrigin)))
+		out.StatusOrigin = &origin
+	}
+	if c := e.Cause; c != nil {
+		out.Cause = &IssueEventCause{Event: BranchEvent(strings.ToUpper(string(c.Event)))}
+		if c.Branch != "" {
+			out.Cause.Repository, out.Cause.Branch = &c.RepositorySlug, &c.Branch
+		}
 	}
 	if b := e.Branch; b != nil {
 		out.Branch = &IssueEventBranch{Origin: linkOrigins[b.Origin], Verb: verbs.schemaOf(b.Verb), PreviousVerb: verbs.schemaOf(b.PreviousVerb)}
@@ -174,7 +185,7 @@ func branchIssue(l issues.Link) *BranchIssue {
 
 func issueBranch(b issues.LinkedBranch) *IssueBranch {
 	out := &IssueBranch{Repository: &IssueRepository{ID: b.Repository.ID.String(), Slug: b.Repository.Slug, Name: b.Repository.Name}, Name: b.Name,
-		Head: b.Head, Deleted: b.Deleted, Verb: verbs.schema[b.Verb], LinkOrigin: linkOrigins[b.LinkOrigin], VerbOrigin: verbOrigins[b.VerbOrigin],
+		Head: b.Head, Deleted: b.Deleted, Stage: BranchStage(strings.ToUpper(string(b.Stage))), Verb: verbs.schema[b.Verb], LinkOrigin: linkOrigins[b.LinkOrigin], VerbOrigin: verbOrigins[b.VerbOrigin],
 		LinkedAt: b.LinkedAt.UTC()}
 	if b.Status != "" {
 		status := branchStatuses[code.BranchStatus(b.Status)]

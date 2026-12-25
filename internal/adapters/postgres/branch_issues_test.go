@@ -446,7 +446,7 @@ func TestBranchLinksMerge(t *testing.T) {
 	f.push(t, []git.RefUpdate{created("main", shaA), created("acme-1-login", shaB), created("acme-2-sign-up", shaB), created("acme-3-ship", shaB)})
 	f.describe(t, "acme-1-login", "Part of ACME-4")
 	canceled := f.issue(t, f.second.ID)
-	canceled.Status, canceled.ClosedAt = issues.StatusCanceled, &now
+	canceled.Status, canceled.StatusOrigin, canceled.ClosedAt = issues.StatusCanceled, issues.StatusOriginHand, &now
 	if _, err := f.is.Update(context.Background(), f.olivia, canceled, canceled.Version, nil); err != nil {
 		t.Fatal(err)
 	}

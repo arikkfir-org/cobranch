@@ -17,10 +17,10 @@ FROM issues i
 WHERE i.id = $1;
 
 -- IssueBranches lists the branches linked to an issue, the live ones first, by repository and name, with their
--- repositories, their status as requests to merge and their links.
+-- repositories, their status as requests to merge, their stages and their links.
 -- name: IssueBranches :many
-SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.archived_at, l.verb, l.link_origin, l.verb_origin,
-       l.linked_at
+SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.archived_at, b.stage, l.verb, l.link_origin,
+       l.verb_origin, l.linked_at
 FROM branch_issues l
     JOIN branches b ON b.id = l.branch_id
     JOIN repositories r ON r.id = b.repo_id
@@ -100,22 +100,3 @@ WHERE b.org_id = @org_id AND b.archived_at IS NULL
   AND (strpos(lower(b.name), lower(@text::text)) > 0 OR strpos(lower(b.description), lower(@text::text)) > 0)
 ORDER BY b.id;
 
--- MergedIssues lists the issues that the branches of a repository a push merged fix, with those branches' names: the
--- merges the push worker recorded. It finds a branch by the ID the push kept, deleted since or not, and one the push
--- kept no ID of by its name, while it is live. A branch that is only part of an issue finishes none.
--- name: MergedIssues :many
-SELECT l.issue_id::uuid AS issue_id, i.org_id, b.name
-FROM branches b
-    JOIN branch_issues l ON l.branch_id = b.id
-    JOIN issues i ON i.id = l.issue_id
-WHERE b.repo_id = @repo_id AND (b.id = ANY (@ids::uuid[]) OR (b.name = ANY (@names::text[]) AND b.archived_at IS NULL))
-  AND l.verb = 'fixes' AND NOT l.unlinked
-ORDER BY b.name;
--- MoveIssue moves an issue to a status from one of the statuses it may leave, as its branches do, and stamps when it
--- closed: no row when it is in none of them now.
--- name: MoveIssue :one
-WITH old AS (SELECT o.id, o.status FROM issues o WHERE o.id = @id AND o.status = ANY (@from_statuses::text[]) FOR UPDATE)
-UPDATE issues i SET status = @status::text, updated_at = now(),
-    closed_at = CASE WHEN @status::text IN ('delivered', 'canceled') THEN now() END
-FROM old WHERE i.id = old.id
-RETURNING old.status AS old_status;

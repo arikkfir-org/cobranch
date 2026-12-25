@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -48,7 +47,7 @@ func (s *IssueStore) Branches(ctx context.Context, issueID uuid.UUID) ([]issues.
 	out := make([]issues.LinkedBranch, 0, len(rows))
 	for _, r := range rows {
 		b := issues.LinkedBranch{Repository: issues.Repository{ID: r.RepoID, Slug: r.RepoSlug, Name: r.RepoName}, Name: r.Name, Head: r.Head,
-			Deleted: r.ArchivedAt != nil, Verb: issues.Verb(r.Verb), LinkOrigin: issues.LinkOrigin(r.LinkOrigin),
+			Deleted: r.ArchivedAt != nil, Stage: issues.Stage(r.Stage), Verb: issues.Verb(r.Verb), LinkOrigin: issues.LinkOrigin(r.LinkOrigin),
 			VerbOrigin: issues.VerbOrigin(r.VerbOrigin), LinkedAt: r.LinkedAt}
 		if r.Status != nil {
 			b.Status = *r.Status
@@ -185,7 +184,10 @@ func (s *IssueStore) Unlink(ctx context.Context, actor uuid.UUID, branch issues.
 		if !linked {
 			return nil
 		}
-		return linkEvent(ctx, q, actor, "issue.branch_unlinked", issueID, b, map[string]any{"by": issues.LinkOriginHand})
+		if err := linkEvent(ctx, q, actor, "issue.branch_unlinked", issueID, b, map[string]any{"by": issues.LinkOriginHand}); err != nil {
+			return err
+		}
+		return followLink(ctx, q, actor, b, issueID, issues.BranchUnlinked)
 	})
 }
 
@@ -262,11 +264,12 @@ func textLinkTo(named []issueTextLink, issueID uuid.UUID) (issues.TextLink, bool
 	return named[i].TextLink, true
 }
 
-// linkText makes a live branch's links follow its text, for actor. A link the text makes is added, and starts its
-// issue. A link the description made goes when the description no longer names its issue. A verb the text set follows
+// linkText makes a live branch's links follow its text, for actor. A link the text makes is added. A link the
+// description made goes when the description no longer names its issue. A verb the text set follows
 // the text, and is fixes again once the text names the issue no more. A link or an unlink by hand stands, and so does
 // a verb set by hand. A link read under an older issue key follows the text under that key too, so text written
-// before the key changed keeps its links. A branch deleted meanwhile changes nothing.
+// before the key changed keeps its links. After each change of a link, its issue follows its branches. A branch
+// deleted meanwhile changes nothing.
 func linkText(ctx context.Context, q *queries.Queries, actor, branchID uuid.UUID) error {
 	b, links, err := lockedLinks(ctx, q, branchID)
 	if errors.Is(err, issues.ErrBranchNotFound) {
@@ -320,7 +323,10 @@ func followText(ctx context.Context, q *queries.Queries, actor uuid.UUID, b quer
 		if err := q.DeleteBranchLink(ctx, b.ID, current.IssueID); err != nil {
 			return fmt.Errorf("deleting the link of branch %s: %w", b.Name, err)
 		}
-		return linkEvent(ctx, q, actor, "issue.branch_unlinked", current.IssueID, b, map[string]any{"by": issues.LinkOriginDescription})
+		if err := linkEvent(ctx, q, actor, "issue.branch_unlinked", current.IssueID, b, map[string]any{"by": issues.LinkOriginDescription}); err != nil {
+			return err
+		}
+		return followLink(ctx, q, actor, b, current.IssueID, issues.BranchUnlinked)
 	}
 	// cause is the text that changed the link: the one that names its issue, or the description, which named it with a
 	// verb the name never gives.
@@ -354,8 +360,8 @@ func putLink(ctx context.Context, q *queries.Queries, b queries.LockBranchTextRo
 	return nil
 }
 
-// addLink writes a new link of the branch, records event issue.branch_linked, and moves the issue from Backlog or
-// Todo to In progress, as actor.
+// addLink writes a new link of the branch, records event issue.branch_linked, and has the issue follow its branches,
+// as actor.
 func addLink(ctx context.Context, q *queries.Queries, actor uuid.UUID, b queries.LockBranchTextRow, l issues.BranchLink) error {
 	if err := putLink(ctx, q, b, l); err != nil {
 		return err
@@ -363,17 +369,20 @@ func addLink(ctx context.Context, q *queries.Queries, actor uuid.UUID, b queries
 	if err := linkEvent(ctx, q, actor, "issue.branch_linked", l.IssueID, b, map[string]any{"by": l.LinkOrigin, "verb": l.Verb}); err != nil {
 		return err
 	}
-	return moveIssue(ctx, q, b.OrgID, actor, l.IssueID, issues.StatusInProgress, issues.StartsFrom)
+	return followLink(ctx, q, actor, b, l.IssueID, issues.BranchLinked)
 }
 
-// changeVerb writes a link whose verb changed from previous, and records event issue.branch_linked with both verbs and
-// what changed it, as actor.
+// changeVerb writes a link whose verb changed from previous, records event issue.branch_linked with both verbs and
+// what changed it, and has the issue follow its branches, as actor.
 func changeVerb(ctx context.Context, q *queries.Queries, actor uuid.UUID, b queries.LockBranchTextRow, l issues.BranchLink, previous issues.Verb,
 	by issues.LinkOrigin) error {
 	if err := putLink(ctx, q, b, l); err != nil {
 		return err
 	}
-	return linkEvent(ctx, q, actor, "issue.branch_linked", l.IssueID, b, map[string]any{"by": by, "verb": l.Verb, "previousVerb": previous})
+	if err := linkEvent(ctx, q, actor, "issue.branch_linked", l.IssueID, b, map[string]any{"by": by, "verb": l.Verb, "previousVerb": previous}); err != nil {
+		return err
+	}
+	return followLink(ctx, q, actor, b, l.IssueID, issues.BranchVerbChanged)
 }
 
 // linkEvent appends event kind, issue.branch_linked or issue.branch_unlinked, about the issue, naming the branch, with
@@ -384,26 +393,8 @@ func linkEvent(ctx context.Context, q *queries.Queries, actor uuid.UUID, kind st
 	return issueEvent(ctx, q, b.OrgID, actor, kind, issueID, details)
 }
 
-// moveIssue moves the issue to status to, as actor, when it is in one of the statuses from, and appends event
-// issue.changed with the change; it leaves an issue in any other status as it is.
-func moveIssue(ctx context.Context, q *queries.Queries, orgID, actor, issueID uuid.UUID, to issues.Status, from []issues.Status) error {
-	statuses := make([]string, 0, len(from))
-	for _, s := range from {
-		statuses = append(statuses, string(s))
-	}
-	old, err := q.MoveIssue(ctx, string(to), issueID, statuses)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("moving the issue to %s: %w", to, err)
-	}
-	return issueEvent(ctx, q, orgID, actor, "issue.changed", issueID,
-		map[string]any{"changes": []change{{Field: "status", From: old, To: string(to)}}})
-}
-
 // linkNaming makes the organization's live branches whose name or description holds the identifier of the issue,
-// which was just created, follow their text, for actor: true when any held it, which may have started the issue.
+// which was just created, follow their text, for actor: true when any held it, which may have moved the issue.
 func linkNaming(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue issues.Issue) (bool, error) {
 	ids, err := q.BranchesHolding(ctx, issue.OrgID, issue.Key+"-"+strconv.Itoa(issue.Number))
 	if err != nil {
@@ -430,44 +421,6 @@ func linkPushed(ctx context.Context, q *queries.Queries, push queries.ClaimPushR
 	}
 	for _, id := range ids {
 		if err := linkText(ctx, q, *push.PusherID, id); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// finishMerged moves, in the push worker's transaction, the open issues that the branches the claimed push merged fix
-// to Delivered, for the pusher, once each, after recordMerges recorded the merges: a branch by the ID the push kept,
-// so a merge finishes its issue though the branch is deleted before the worker gets to it. A push whose pusher is gone
-// moves none, since an event names its actor.
-func finishMerged(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
-	var heads []headJSON
-	if err := json.Unmarshal(push.MergedHeads, &heads); err != nil {
-		return fmt.Errorf("reading the push's merges: %w", err)
-	}
-	if len(heads) == 0 || push.PusherID == nil {
-		return nil
-	}
-	var ids []uuid.UUID
-	var names []string
-	for _, h := range heads {
-		if h.ID != nil {
-			ids = append(ids, *h.ID)
-		} else {
-			names = append(names, h.Branch)
-		}
-	}
-	rows, err := q.MergedIssues(ctx, push.RepoID, ids, names)
-	if err != nil {
-		return fmt.Errorf("finding the issues the push's merges finish: %w", err)
-	}
-	done := map[uuid.UUID]bool{}
-	for _, r := range rows {
-		if done[r.IssueID] {
-			continue
-		}
-		done[r.IssueID] = true
-		if err := moveIssue(ctx, q, r.OrgID, *push.PusherID, r.IssueID, issues.StatusDelivered, issues.FinishesFrom); err != nil {
 			return err
 		}
 	}

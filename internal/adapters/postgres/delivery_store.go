@@ -317,10 +317,21 @@ func renderOf(ctx context.Context, q *queries.Queries, kind code.DeliveryKind, d
 	return manifests, true, nil
 }
 
+// deliverOnSuccess records the merges of the repository that a commit's delivery delivered, when the delivery
+// succeeded (deliverMerges).
+func deliverOnSuccess(ctx context.Context, q *queries.Queries, state code.DeliveryState, repoID uuid.UUID) error {
+	if state != code.DeliverySucceeded {
+		return nil
+	}
+	_, err := deliverMerges(ctx, q, repoID)
+	return err
+}
+
 // Record records how an apply ended, in one transaction: the delivery's end and its token's; the environment's
 // inventory; for one that succeeded the environment's revision, health and sync, and for one that failed its failure (failed);
 // and, for a commit's, the target's annotation (deliverer.Store). A delivery that ended already, as another controller took its apply
 // when its lease lapsed, records nothing more: the environment's inventory may be a newer delivery's by then.
+// A commit's delivery that succeeded also records the merges it delivered (deliverMerges).
 func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 	a := o.Apply
 	return s.db.Everywhere(controllerQueues).Transact(ctx, "recording the delivery's apply", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
@@ -352,6 +363,9 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 		}
 		if a.Kind != code.DeliverCommit {
 			return nil
+		}
+		if err := deliverOnSuccess(ctx, q, o.State, row.RepoID); err != nil {
+			return err
 		}
 		return annotate(ctx, q, deliveryTarget{OrgID: row.OrgID, RepoID: row.RepoID, Sha: row.Sha, TargetID: row.TargetID, TargetName: row.TargetName}, o.Report)
 	})
@@ -630,7 +644,8 @@ func (s *DeliveryStore) Objects(ctx context.Context, environmentID uuid.UUID) ([
 }
 
 // SetHealth records the health of an environment's objects and its own and, when its own changed, sets the annotation
-// of its revision's delivery to report (deliverer.Store).
+// of its revision's delivery to report. An environment that turned Healthy may deliver merges (deliverMerges)
+// (deliverer.Store).
 func (s *DeliveryStore) SetHealth(ctx context.Context, environmentID uuid.UUID, objects []deliverer.Object, health code.Health,
 	report code.AnnotationInput) error {
 	return s.db.Everywhere(controllerQueues).Transact(ctx, "recording the environment's health", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
@@ -650,6 +665,11 @@ func (s *DeliveryStore) SetHealth(ctx context.Context, environmentID uuid.UUID, 
 			return fmt.Errorf("recording environment %s's health: %w", environmentID, err)
 		case row.Revision == nil:
 			return nil
+		}
+		if health == code.Healthy {
+			if _, err := deliverMerges(ctx, q, row.RepoID); err != nil {
+				return err
+			}
 		}
 		return annotate(ctx, q, deliveryTarget{OrgID: row.OrgID, RepoID: row.RepoID, Sha: *row.Revision, TargetID: row.TargetID, TargetName: row.TargetName}, report)
 	})

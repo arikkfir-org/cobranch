@@ -416,7 +416,7 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 		{tool: "redeliver_environment", wantRequired: []string{"environment", "org", "repo"}, wantAnswered: "number"},
 		{tool: "list_issues", wantRequired: []string{"org"},
 			wantOptional: []string{"assignee", "cursor", "ifNoneMatch", "label", "limit", "q", "repository", "status", "waitSeconds"}, wantReadOnly: true, wantAnswered: "counts"},
-		{tool: "update_issue", wantRequired: []string{"ifMatch", "number", "org"}, wantOptional: []string{"assigneeID", "description", "estimate", "labelIDs", "priority", "repositoryID", "status", "title"}, wantAnswered: "version"},
+		{tool: "update_issue", wantRequired: []string{"ifMatch", "number", "org"}, wantOptional: []string{"assigneeID", "description", "estimate", "labelIDs", "priority", "repositoryID", "status", "statusOrigin", "title"}, wantAnswered: "version"},
 		{tool: "link_branch_issue", wantRequired: []string{"branch", "number", "org", "repo"}, wantOptional: []string{"verb"}, wantAnswered: "identifier"},
 		{tool: "list_branch_issues", wantRequired: []string{"branch", "org", "repo"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true,
 			wantAnswered: "issues"},

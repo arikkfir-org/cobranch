@@ -6,11 +6,11 @@ description: "An organization tracks its work in Linear-like issues, ACME-42, wi
 import { Badge } from '@astrojs/starlight/components';
 import { Flow, Sequence } from './components/index.js';
 
-<Badge text="Proposed 2026-11-02" variant="caution" />, questions taken · [ENG-217](https://linear.app/arikkfir/issue/ENG-217) · Builds the [product’s issues](./product.mdx#issues-and-integrations) on [branch status](./branch-status.mdx) · Adds no workload and no chart value · Built by [ENG-217](https://linear.app/arikkfir/issue/ENG-217), in four pull requests · `issues.read` on a repository by [public access](./public-access.mdx) ([ENG-339](https://linear.app/arikkfir/issue/ENG-339)) · Statuses, estimates and subject lines by [issue management](./issue-management.mdx) ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)), relations and Duplicate by its second slice ([ENG-651](https://linear.app/arikkfir/issue/ENG-651)) · Many issues per branch, with verbs, by its third slice ([ENG-652](https://linear.app/arikkfir/issue/ENG-652))
+<Badge text="Proposed 2026-11-02" variant="caution" />, questions taken · [ENG-217](https://linear.app/arikkfir/issue/ENG-217) · Builds the [product’s issues](./product.mdx#issues-and-integrations) on [branch status](./branch-status.mdx) · Adds no workload and no chart value · Built by [ENG-217](https://linear.app/arikkfir/issue/ENG-217), in four pull requests · `issues.read` on a repository by [public access](./public-access.mdx) ([ENG-339](https://linear.app/arikkfir/issue/ENG-339)) · Statuses, estimates and subject lines by [issue management](./issue-management.mdx) ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)), relations and Duplicate by its second slice ([ENG-651](https://linear.app/arikkfir/issue/ENG-651)) · Many issues per branch, with verbs, by its third slice ([ENG-652](https://linear.app/arikkfir/issue/ENG-652)) · Statuses that follow the branches by its fourth slice ([ENG-655](https://linear.app/arikkfir/issue/ENG-655))
 
-[Issue management](./issue-management.mdx) proposes what comes next for issues: eight statuses that follow the branches to delivery, relations, and table and board views. Four of its slices are built. The first ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)) brought seven of the statuses in place of six states, an estimate, and a subject line that renders inline Markdown. The second ([ENG-651](https://linear.app/arikkfir/issue/ENG-651)) brought relations between issues and the eighth status, Duplicate. The third ([ENG-652](https://linear.app/arikkfir/issue/ENG-652)) lets a branch link to any number of issues, and each link says whether the branch fixes the issue or is part of it. The fifth ([ENG-653](https://linear.app/arikkfir/issue/ENG-653)) lets a description be MDX. This page describes issues as they are built.
+[Issue management](./issue-management.mdx) proposes what comes next for issues: eight statuses that follow the branches to delivery, relations, and table and board views. Five of its slices are built. The first ([ENG-650](https://linear.app/arikkfir/issue/ENG-650)) brought seven of the statuses in place of six states, an estimate, and a subject line that renders inline Markdown. The second ([ENG-651](https://linear.app/arikkfir/issue/ENG-651)) brought relations between issues and the eighth status, Duplicate. The third ([ENG-652](https://linear.app/arikkfir/issue/ENG-652)) lets a branch link to any number of issues, and each link says whether the branch fixes the issue or is part of it. The fourth ([ENG-655](https://linear.app/arikkfir/issue/ENG-655)) makes the status follow the branches: a link, a review, a merge and a delivery move the issue. The fifth ([ENG-653](https://linear.app/arikkfir/issue/ENG-653)) lets a description be MDX. This page describes issues as they are built.
 
-An organization tracks its work in Linear-like issues, `ACME-42`, with a status, a priority, an estimate, an assignee and a Markdown or MDX description. A branch whose name or description holds an issue’s identifier links to it, as can anyone by hand; a link starts the issue and the merge of a branch that fixes it finishes it, and assigning an issue to an agent hands it over as the agent’s task.
+An organization tracks its work in Linear-like issues, `ACME-42`, with a status, a priority, an estimate, an assignee and a Markdown or MDX description. A branch whose name or description holds an issue’s identifier links to it, as can anyone by hand; the issue then follows its branches from In progress to Delivered, and assigning an issue to an agent hands it over as the agent’s task.
 
 ## Scope
 
@@ -86,12 +86,12 @@ An issue is a piece of the organization's work: what is wrong or wanted, who doe
 
 ## Statuses
 
-Eight fixed statuses, in Linear's order; an organization doesn't define its own. People move an issue between any two, and two moves happen by themselves, from the branches linked to it. An issue becomes a Duplicate only by duplicating another ([relations](./issue-management.mdx#relations)). A later slice of [issue management](./issue-management.mdx#statuses) makes the status follow every branch.
+Eight fixed statuses, in Linear's order; an organization doesn't define its own. People move an issue between any two, and the branches linked to it move it too ([issue management](./issue-management.mdx#branches-drive-the-status)). An issue becomes a Duplicate only by duplicating another ([relations](./issue-management.mdx#relations)).
 
 <Flow
   id="fig-statuses"
-  title="Eight statuses; people move an issue between any two, and two moves come from its branches"
-  label="An issue starts in Backlog or Todo; linking a branch moves Backlog or Todo to In progress; people move it to In review and Merged; merging a branch that fixes it moves any open issue to Delivered; Canceled is reached by hand from any status; Duplicate is reached by marking it a duplicate of another issue; people move it between any two statuses"
+  title="Eight statuses; people move an issue between any two, and its branches move it along"
+  label="An issue starts in Backlog or Todo; linking a branch moves it to In progress; a review of every branch moves it to In review; the merge of a branch that fixes it moves it to Merged, and its delivery to Delivered, or straight to Delivered where nothing delivers main; Canceled is reached by hand from any status, or when every branch is archived unmerged; Duplicate is reached by marking it a duplicate of another issue; people move it between any two statuses"
   groups={[
       { x: 8, y: 8, w: 744, h: 132, label: 'Open', tone: 'plain' },
       { x: 8, y: 220, w: 744, h: 72, label: 'Closed', tone: 'plain' },
@@ -109,18 +109,18 @@ Eight fixed statuses, in Linear's order; an organization doesn't define its own.
   edges={[
       { from: 'back', to: 'todo' },
       { from: 'todo', to: 'prog', label: 'a branch is linked', tone: 'accent' },
-      { from: 'prog', to: 'rev' },
-      { from: 'rev', to: 'merged', dashed: true },
-      { from: 'prog', to: 'deli', from_side: 'bottom', to_side: 'top', from_offset: 20, to_offset: 30, label: ['a fixing branch', 'is merged'], label_at: [518, 112], label_anchor: 'end', tone: 'success' },
+      { from: 'prog', to: 'rev', tone: 'accent' },
+      { from: 'rev', to: 'merged', tone: 'success' },
+      { from: 'prog', to: 'deli', from_side: 'bottom', to_side: 'top', from_offset: 20, to_offset: 30, label: ['merged, with', 'nothing to deliver'], label_at: [518, 112], label_anchor: 'end', tone: 'success' },
       { from: 'merged', to: 'deli', from_side: 'bottom', to_side: 'right', tone: 'success' },
       { from: 'todo', to: 'can', from_side: 'bottom', to_side: 'top', dashed: true, label: 'by hand', label_at: [226, 160], label_anchor: 'end' },
       { from: 'todo', to: 'dup', from_side: 'bottom', to_side: 'top', from_offset: 30, dashed: true, via: [[null, 200], [360]], label: ['a duplicate', 'of another'], label_at: [268, 150], label_anchor: 'start' },
     ]}
   texts={[
-      { x: 16, y: 322, text: 'Solid arrows are the usual path; people move an issue between any two statuses, and only the two coloured moves are automatic.' },
+      { x: 16, y: 322, text: 'Solid arrows are the usual path; people move an issue between any two statuses, and the coloured moves come from its branches.' },
     ]}
 >
-  A link moves only Backlog and Todo, and a merge never reopens a closed issue: the automatic moves never fight a person.
+  The branches never undo Canceled or Duplicate set by a person. Any other status set by hand holds until a branch changes stage, or a link changes.
 </Flow>
 
 | Status      | API value     | Means                                        | Badge                    |
@@ -135,9 +135,9 @@ Eight fixed statuses, in Linear's order; an organization doesn't define its own.
 | Duplicate   | `duplicate`   | Another issue covers it                      | `copy`, neutral          |
 
 - **The APIs call it `status`.** REST's and GraphQL's field, filter and change, and the MCP tools' arguments, all say `status`; GraphQL writes the values in capitals, `IN_PROGRESS`. No API answers the old name `state`.
-- **A link starts it.** When a branch is linked to an issue in Backlog or Todo, by its name, its description or by hand, the issue moves to In progress, for the principal who linked it, described the branch or pushed it.
-- **A merge finishes it.** When a branch that fixes an issue turns Merged ([branch status](./branch-status.mdx#branch-status)), by a push into `main` or by asking Cobranch, the issue moves to Delivered, for the principal who merged it, unless it is closed already. Its other branches stay linked. A branch that is part of the issue leaves it as it is when it merges: more work is still to come.
-- **Merged is set by hand, for now.** A merge moves an issue straight to Delivered, so that nothing waits in Merged with nothing to move it on. A later slice of [issue management](./issue-management.mdx#branches-drive-the-status) moves a merged issue to Merged, and on to Delivered once its delivery succeeds.
+- **Its branches move it.** The issue is as far as its least advanced linked branch. It is In progress while any branch is active, In review once every branch got a review, Merged once every branch is merged into `main` and one of them fixes it, and Delivered once every environment of `main` holds those merges. Branches archived without a merge are left out. A repository where nothing delivers `main` delivers at the merge. A branch that is only part of the issue never takes it past In progress. [Issue management](./issue-management.mdx#branches-drive-the-status) has the whole rule and every case.
+- **A person always can.** A status set by hand holds until a linked branch changes stage or a link changes. Canceled and Duplicate set by hand hold for good. The APIs' `statusOrigin` says who set the status last, a person or the branches, and only Cobranch sets it.
+- **The activity names the branch.** Each move the branches make names the branch, what happened to it, and who did that: the person who linked, pushed, reviewed or merged it, or Cobranch for a delivery.
 - **Delivered, Canceled and Duplicate close it,** and the issue keeps when; reopening clears it. Merged is still open. Lists show open issues by default.
 - **Done became Delivered.** The issues that were Done became Delivered when the statuses came, and so did the `issue.changed` events that had moved them there.
 
@@ -229,7 +229,7 @@ A branch works on any number of issues, and an issue has any number of branches.
 <Sequence
   id="fig-link"
   title="A push links a branch by its name and its description; a saved description and a new issue link too"
-  label="A client pushes acme-42-login; the Git server records the push; later the push worker claims it, finds ACME-42 in the name and the keys in the description, links the branch to each new one with its verb and moves Todo issues to In progress for the pusher. Separately, a member saves a branch's description, and the API server makes the branch's links follow it in the same transaction. And someone creates issue ACME-43, and the API server links the live branches that name it in the same transaction"
+  label="A client pushes acme-42-login; the Git server records the push; later the push worker claims it, finds ACME-42 in the name and the keys in the description, links the branch to each new one with its verb, and the issues follow their branches, for the pusher. Separately, a member saves a branch's description, and the API server makes the branch's links follow it in the same transaction. And someone creates issue ACME-43, and the API server links the live branches that name it in the same transaction"
   number
   actors={[
       { id: 'c', name: 'Git client' },
@@ -246,7 +246,7 @@ A branch works on any number of issues, and an issue has any number of branches.
       { frame: 'later', label: 'when the push worker processes the push' },
       { from: 'pg', to: 'w', text: 'claim the push', reply: true },
       { from: 'w', to: 'w', text: 'each branch it pushed: the first `ACME-<n>` word in its name, and every key in its description', wrap: 220 },
-      { from: 'w', to: 'pg', text: 'link each new one with its verb; Backlog or Todo turns In progress, for the pusher; record both', wrap: 220 },
+      { from: 'w', to: 'pg', text: 'link each new one with its verb; each issue follows its branches, for the pusher; record both', wrap: 220 },
       { end: true, over: ['pg', 'w'] },
       { frame: 'any time', label: 'a description is saved' },
       { from: 'u', to: 'api', text: '`PUT …/description`', wrap: 150 },
@@ -322,7 +322,7 @@ The seams with agents ([ENG-215](https://linear.app/arikkfir/issue/ENG-215)), ag
 <Sequence
   id="fig-agent"
   title="Assigning an issue to an agent creates the agent’s task; its branch links back by name"
-  label="A member assigns ACME-42 to the agent Builder; the API server checks issues.write and agents.assign and, in one transaction, sets the assignee and creates a task through the agents service naming the issue, its repository and the member as assigner; the controller starts the agent; the agent pushes acme-42-retry, which links by name and moves the issue to In progress; when the branch merges, the issue moves to Delivered"
+  label="A member assigns ACME-42 to the agent Builder; the API server checks issues.write and agents.assign and, in one transaction, sets the assignee and creates a task through the agents service naming the issue, its repository and the member as assigner; the controller starts the agent; the agent pushes acme-42-retry, which links by name and moves the issue to In progress; when the branch merges and is delivered, the issue moves on to Delivered"
   number
   actors={[
       { id: 'u', name: 'Member' },
@@ -339,7 +339,7 @@ The seams with agents ([ENG-215](https://linear.app/arikkfir/issue/ENG-215)), ag
       { from: 'pg', to: 'ctl', text: 'a task waits', reply: true },
       { from: 'ctl', to: 'a', text: 'start it, as the member at most', tone: 'ai' },
       { from: 'a', to: 'g', text: 'push `acme-42-retry`', tone: 'ai' },
-      { note: 'The push worker links the branch by name: ACME-42 turns In progress. A merge of it turns ACME-42 Delivered.', over: ['pg', 'g'], w: 320, tone: 'accent' },
+      { note: 'The push worker links the branch by name: ACME-42 turns In progress. Its merge and its delivery take ACME-42 to Delivered.', over: ['pg', 'g'], w: 320, tone: 'accent' },
     ]}
 >
   Reassigning the issue cancels the agent’s open task. Mentioning the agent in the issue’s comments, its chat, hands it work as in a branch chat, once agents follow mentions.
@@ -348,7 +348,7 @@ The seams with agents ([ENG-215](https://linear.app/arikkfir/issue/ENG-215)), ag
 - **Assigning an agent creates its task,** in the same transaction as the assignment: the agents service checks it and the agents' store records it in the issue's transaction, so both happen or neither does. The viewer is the task's assigner, so the agent does no more than they can, and must read the issue's repository, where the task works. The task is of kind `issue`; its title is the issue's identifier and title, its instructions the description, cut to the 20,000 characters a task holds with a line that says so. The task row names its issue (`agent_tasks.issue_id`), and the issue shows the task's number and state beside the agent, to viewers who read its repository.
 - **Its task reads as the issue does.** The task carries the issue's title and description, so the agents service shows a task of kind `issue` only to viewers who hold `issues.read`, beside `repo.read` on the repository it names: a Guest who reads the repository finds neither the issue nor its task, and nobody without `issues.read` finds the task of an issue about no repository.
 - **Reassigning cancels it.** Moving the issue to another assignee, or nobody, cancels the agent's open task in the same transaction, for whoever moved it; a task that has ended stays as it ended. Closing the issue leaves a running task to finish its turn and record it. Deleting the issue cancels its task too, which then names no issue.
-- **The agent works like anyone.** It pushes a branch named after the issue, which links by name and moves the issue to In progress, and the branch's merge moves it to Delivered.
+- **The agent works like anyone.** It pushes a branch named after the issue, which links by name and moves the issue to In progress, and the branch's merge and delivery move it on to Delivered.
 - **Comments reach it as a chat does.** The issue's [comments](#comments) are a chat, so mentioning an agent there hands it work as a branch chat's mention does, once agents follow mentions.
 
 ## APIs
@@ -507,6 +507,6 @@ Nothing changes for an operator: no workload, no chart value. An organization's 
 Taken on their recommendations on 2026-11-02, while the owner was away, so the work could go on; either can be revisited.
 
 1. **Should Guests read issues (`issues.read` in the Guest role)?** Taken: no. A Guest is there for the repositories granted to them, not the organization's plans; an organization that wants Guests to read issues gives them a custom role that holds `issues.read`.
-2. **Is the automation right: a link moves an issue to In progress, a merge to Done?** Taken: yes, with no switch in this slice. Since ENG-650 the merge moves it to Delivered. It is Linear's default; a switch per organization can follow when someone needs one.
+2. **Is the automation right: a link moves an issue to In progress, a merge to Done?** Taken: yes, with no switch in this slice. Since ENG-650 the merge moves it to Delivered. Since [ENG-655](https://linear.app/arikkfir/issue/ENG-655) the branches drive every move ([issue management](./issue-management.mdx#branches-drive-the-status)). It is Linear's default; a switch per organization can follow when someone needs one.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

@@ -70,6 +70,28 @@ enum IssueStatus {
   DUPLICATE
 }
 
+"Who set an issue's status last. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. CANCELED set by hand holds for good."
+enum StatusOrigin {
+  "A person set it, by hand."
+  HAND
+  "Its branches set it, as far as its least advanced branch got."
+  BRANCHES
+}
+
+"How far a branch linked to an issue got. The issue is as far as its least advanced branch."
+enum BranchStage {
+  "It is live and not merged."
+  ACTIVE
+  "It got a review since its last merge, from someone other than its head's author or pusher. A job's review doesn't count."
+  REVIEWED
+  "It was merged into main."
+  MERGED
+  "It was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main."
+  DELIVERED
+  "It was archived without a merge."
+  ABANDONED
+}
+
 "How an issue relates to another, in its own words. RELATED reads the same from both issues. The other issue names BLOCKS as BLOCKED_BY, and DUPLICATES as DUPLICATED_BY."
 enum IssueRelationKind {
   RELATED
@@ -140,6 +162,8 @@ type Issue {
   "A Markdown description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description. An MDX description has none, because the Console renders it in the browser."
   descriptionHTML: String
   status: IssueStatus!
+  "Who set its status last. Only Cobranch sets it: a change of the status sets it to HAND."
+  statusOrigin: StatusOrigin!
   priority: IssuePriority!
   estimate: IssueEstimate!
   "Who works on it; null for nobody, or once they are gone."
@@ -170,7 +194,7 @@ type Issue {
   relations: [IssueRelation!]! @visitor
 }
 
-"A branch linked to an issue: the commit it is at, its status as a request to merge, and its link. A deleted branch stays linked."
+"A branch linked to an issue: the commit it is at, its status as a request to merge, its stage, and its link. A deleted branch stays linked."
 type IssueBranch {
   repository: IssueRepository!
   "Its name, without refs/heads/."
@@ -180,13 +204,15 @@ type IssueBranch {
   "Where it stands as a request to merge into its base; null until a push works it out."
   status: BranchStatus
   deleted: Boolean!
+  "How far it got, which moves the issue."
+  stage: BranchStage!
   verb: LinkVerb!
   linkOrigin: LinkOrigin!
   verbOrigin: VerbOrigin!
   linkedAt: Time!
 }
 
-"What a branch does for an issue it works on. Only a branch that fixes an issue finishes it when it merges."
+"What a branch does for an issue it works on. Only a branch that fixes an issue takes it to MERGED and DELIVERED."
 enum LinkVerb {
   "It fixes the issue."
   FIXES
@@ -325,12 +351,48 @@ type IssueEvent {
   at: Time!
   "The fields an issue.changed changed."
   changes: [IssueChange!]!
+  "Who set the status, for an issue.changed that changed it; null for other events."
+  statusOrigin: StatusOrigin
+  "The branch behind an issue.changed that its branches made, and what happened to it; null for other events."
+  cause: IssueEventCause
   "The branch an issue.branch_linked or issue.branch_unlinked names; null for the other kinds."
   branch: IssueEventBranch
   "The task an issue.task_started names; null for the other kinds. The event is left out for a viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work."
   task: IssueEventTask
   "The relation an issue.relation_added or issue.relation_removed names; null for the other kinds. The event is left out for a viewer who doesn't read the other issue. One to an issue deleted since shows only to viewers who read every issue of the organization."
   relation: IssueEventRelation
+}
+
+"The branch behind an issue.changed that the branches made, and what happened to it."
+type IssueEventCause {
+  "Its repository's slug; null for a viewer who doesn't read the repository."
+  repository: String
+  "Its name, without refs/heads/; null for a viewer who doesn't read the repository."
+  branch: String
+  "What happened to it."
+  event: BranchEvent!
+}
+
+"What happened to a branch that moved its issues."
+enum BranchEvent {
+  "It was linked to the issue."
+  LINKED
+  "It was unlinked from the issue."
+  UNLINKED
+  "Its link's verb changed."
+  VERB_CHANGED
+  "It got new commits after a merge."
+  PUSHED
+  "It got a review."
+  REVIEWED
+  "It was merged into main."
+  MERGED
+  "Its merge was delivered."
+  DELIVERED
+  "It was archived."
+  ARCHIVED
+  "It was restored from the archive."
+  RESTORED
 }
 
 "The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue."
@@ -410,7 +472,7 @@ extend type Mutation {
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
   "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG."
   deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
-  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A new link moves an issue in BACKLOG or TODO to IN_PROGRESS. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid)."
+  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid)."
   linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!, verb: LinkVerb): BranchIssue!
   "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage."
   createLabel(organizationID: ID!, input: LabelInput!): Label!

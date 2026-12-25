@@ -411,21 +411,22 @@ type Invitation struct {
 }
 
 type Issue struct {
-	ID          uuid.UUID
-	OrgID       uuid.UUID
-	Number      int32
-	Title       string
-	Description string
-	Status      string
-	Priority    int16
-	AssigneeID  *uuid.UUID
-	RepoID      *uuid.UUID
-	CreatedBy   *uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	ClosedAt    *time.Time
-	Version     int64
-	Estimate    *string
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	Number       int32
+	Title        string
+	Description  string
+	Status       string
+	Priority     int16
+	AssigneeID   *uuid.UUID
+	RepoID       *uuid.UUID
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	ClosedAt     *time.Time
+	Version      int64
+	Estimate     *string
+	StatusOrigin string
 }
 
 type JobRun struct {

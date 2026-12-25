@@ -22,7 +22,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.
 globalThis.setInterval = () => 0;
-const { branchIssueLinks, linkEventWords, linkHow } = await import("../public/assets/lib/issues.js");
+const { branchIssueLinks, causeWords, linkEventWords, linkHow } = await import("../public/assets/lib/issues.js");
 
 // shown is what parts read as text: each link as its text, then where it leads.
 const shown = (parts) => [parts].flat(Infinity).filter((p) => p != null).map((p) => (typeof p === "string" ? p : p.children.join("") + " <" + p.attributes.get("href") + ">")).join("");
@@ -77,4 +77,16 @@ test("linkEventWords", () => {
       want: "linked a branch of a repository you don't read, which fixes it, by its name" },
   ];
   for (const { name, e, want } of tt) assert.equal(linkEventWords(e), want, name);
+});
+
+test("causeWords", () => {
+  const tt = [
+    { name: "a review", cause: { repository: "website", branch: "feature", event: "reviewed" }, want: "website/feature got a review" },
+    { name: "a merge", cause: { repository: "website", branch: "feature", event: "merged" }, want: "website/feature was merged" },
+    { name: "a delivery", cause: { repository: "website", branch: "feature", event: "delivered" }, want: "website/feature was delivered" },
+    { name: "new commits after a merge", cause: { repository: "website", branch: "feature", event: "pushed" }, want: "website/feature got new commits" },
+    { name: "a change of the verb", cause: { repository: "website", branch: "feature", event: "verb_changed" }, want: "website/feature changed its verb" },
+    { name: "a branch the viewer can't read", cause: { event: "archived" }, want: "a branch of a repository you don't read was archived" },
+  ];
+  for (const { name, cause, want } of tt) assert.equal(causeWords(cause), want, name);
 });

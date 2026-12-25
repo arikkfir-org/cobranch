@@ -34,8 +34,8 @@ type Store interface {
 	// Counts counts the organization's issues that q matches in any status and on any page: those in OpenStatuses, then
 	// the rest.
 	Counts(ctx context.Context, orgID uuid.UUID, q Query) (openCount, closedCount int, err error)
-	// Update writes issue's fields over the one at version, records event issue.changed with its changes, and answers
-	// it as kept, or ErrChanged when it is at another version now, or ErrNotFound when it is gone.
+	// Update writes issue's fields over the one at version, records event issue.changed with its changes when it has
+	// any, and answers it as kept, or ErrChanged when it is at another version now, or ErrNotFound when it is gone.
 	Update(ctx context.Context, actor uuid.UUID, issue Issue, version int64, changes []Change) (Issue, error)
 	// Delete deletes the issue at version with its events and records event issue.deleted at the organization, or
 	// ErrChanged when it is at another version now, or ErrNotFound when it is gone.
@@ -62,12 +62,13 @@ type Store interface {
 	LabelStore
 	// Link links a live branch to an issue by hand, beside the issues it works on, or sets the verb of its link to the
 	// issue by hand for a verb that isn't empty, and answers the link as it left it. A new link without a verb takes
-	// the one the branch's text gives the issue, or fixes. It records event issue.branch_linked, and a new link moves
-	// the issue from a status of StartsFrom to In progress, recording issue.changed, all for actor.
-	// ErrBranchNotFound when the branch was deleted.
+	// the one the branch's text gives the issue, or fixes. It records event issue.branch_linked, and the issue follows
+	// its branches (Follow), recording issue.changed when that moves it, all for actor. ErrBranchNotFound when the
+	// branch was deleted.
 	Link(ctx context.Context, actor uuid.UUID, branch Branch, issueID uuid.UUID, verb Verb) (BranchLink, error)
 	// Unlink unlinks a live branch from an issue by hand, so its text never links it again, and records event
-	// issue.branch_unlinked when it was linked, for actor. ErrBranchNotFound when the branch was deleted.
+	// issue.branch_unlinked when it was linked, for actor. The issue then follows the branches it has left (Follow).
+	// ErrBranchNotFound when the branch was deleted.
 	Unlink(ctx context.Context, actor uuid.UUID, branch Branch, issueID uuid.UUID) error
 	// Relations lists the relations of the issue, each named as the issue shows it.
 	Relations(ctx context.Context, issueID uuid.UUID) ([]Relation, error)
@@ -78,6 +79,10 @@ type Store interface {
 	Unrelate(ctx context.Context, actor uuid.UUID, p Pair) (bool, error)
 	// Lock locks the issues until the transaction of ctx ends, so another change of their relations waits for it.
 	Lock(ctx context.Context, issueIDs ...uuid.UUID) error
+	// DeliverMerges records the merges that every environment of main holds but that no delivery recorded, in every
+	// organization, one repository at a time, and moves their issues, for Cobranch. It answers how many branches it
+	// delivered.
+	DeliverMerges(ctx context.Context) (int, error)
 }
 
 // Renderer renders an issue's description, as the code browsing design renders a repository's Markdown.
@@ -386,7 +391,7 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 		return Issue{}, fmt.Errorf("making an ID: %w", err)
 	}
 	now := s.now()
-	issue := Issue{ID: id, OrgID: orgID, Title: in.Title, Description: in.Description, Status: in.Status, Priority: in.Priority,
+	issue := Issue{ID: id, OrgID: orgID, Title: in.Title, Description: in.Description, Status: in.Status, StatusOrigin: StatusOriginHand, Priority: in.Priority,
 		Estimate: in.Estimate, CreatedBy: &Principal{ID: v.ID}, CreatedAt: now, UpdatedAt: now, Version: 1}
 	if in.Status.Closed() {
 		issue.ClosedAt = &now

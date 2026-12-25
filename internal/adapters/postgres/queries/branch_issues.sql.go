@@ -94,8 +94,8 @@ func (q *Queries) DeleteBranchLink(ctx context.Context, branchID uuid.UUID, issu
 }
 
 const issueBranches = `-- name: IssueBranches :many
-SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.archived_at, l.verb, l.link_origin, l.verb_origin,
-       l.linked_at
+SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.archived_at, b.stage, l.verb, l.link_origin,
+       l.verb_origin, l.linked_at
 FROM branch_issues l
     JOIN branches b ON b.id = l.branch_id
     JOIN repositories r ON r.id = b.repo_id
@@ -111,6 +111,7 @@ type IssueBranchesRow struct {
 	Head       string
 	Status     *string
 	ArchivedAt *time.Time
+	Stage      string
 	Verb       string
 	LinkOrigin string
 	VerbOrigin string
@@ -118,7 +119,7 @@ type IssueBranchesRow struct {
 }
 
 // IssueBranches lists the branches linked to an issue, the live ones first, by repository and name, with their
-// repositories, their status as requests to merge and their links.
+// repositories, their status as requests to merge, their stages and their links.
 func (q *Queries) IssueBranches(ctx context.Context, issueID uuid.UUID) ([]IssueBranchesRow, error) {
 	rows, err := q.db.Query(ctx, issueBranches, issueID)
 	if err != nil {
@@ -136,6 +137,7 @@ func (q *Queries) IssueBranches(ctx context.Context, issueID uuid.UUID) ([]Issue
 			&i.Head,
 			&i.Status,
 			&i.ArchivedAt,
+			&i.Stage,
 			&i.Verb,
 			&i.LinkOrigin,
 			&i.VerbOrigin,
@@ -152,7 +154,7 @@ func (q *Queries) IssueBranches(ctx context.Context, issueID uuid.UUID) ([]Issue
 }
 
 const issueByID = `-- name: IssueByID :one
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, i.status_origin, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
@@ -205,6 +207,7 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (IssueByIDRow, er
 		&i.Issue.ClosedAt,
 		&i.Issue.Version,
 		&i.Issue.Estimate,
+		&i.Issue.StatusOrigin,
 		&i.OrgSlug,
 		&i.IssueKey,
 		&i.AssigneeName,
@@ -349,62 +352,6 @@ func (q *Queries) LockBranchText(ctx context.Context, id uuid.UUID) (LockBranchT
 		&i.IssueKey,
 	)
 	return i, err
-}
-
-const mergedIssues = `-- name: MergedIssues :many
-SELECT l.issue_id::uuid AS issue_id, i.org_id, b.name
-FROM branches b
-    JOIN branch_issues l ON l.branch_id = b.id
-    JOIN issues i ON i.id = l.issue_id
-WHERE b.repo_id = $1 AND (b.id = ANY ($2::uuid[]) OR (b.name = ANY ($3::text[]) AND b.archived_at IS NULL))
-  AND l.verb = 'fixes' AND NOT l.unlinked
-ORDER BY b.name
-`
-
-type MergedIssuesRow struct {
-	IssueID uuid.UUID
-	OrgID   uuid.UUID
-	Name    string
-}
-
-// MergedIssues lists the issues that the branches of a repository a push merged fix, with those branches' names: the
-// merges the push worker recorded. It finds a branch by the ID the push kept, deleted since or not, and one the push
-// kept no ID of by its name, while it is live. A branch that is only part of an issue finishes none.
-func (q *Queries) MergedIssues(ctx context.Context, repoID uuid.UUID, ids []uuid.UUID, names []string) ([]MergedIssuesRow, error) {
-	rows, err := q.db.Query(ctx, mergedIssues, repoID, ids, names)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []MergedIssuesRow
-	for rows.Next() {
-		var i MergedIssuesRow
-		if err := rows.Scan(&i.IssueID, &i.OrgID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const moveIssue = `-- name: MoveIssue :one
-WITH old AS (SELECT o.id, o.status FROM issues o WHERE o.id = $2 AND o.status = ANY ($3::text[]) FOR UPDATE)
-UPDATE issues i SET status = $1::text, updated_at = now(),
-    closed_at = CASE WHEN $1::text IN ('delivered', 'canceled') THEN now() END
-FROM old WHERE i.id = old.id
-RETURNING old.status AS old_status
-`
-
-// MoveIssue moves an issue to a status from one of the statuses it may leave, as its branches do, and stamps when it
-// closed: no row when it is in none of them now.
-func (q *Queries) MoveIssue(ctx context.Context, status string, iD uuid.UUID, fromStatuses []string) (string, error) {
-	row := q.db.QueryRow(ctx, moveIssue, status, iD, fromStatuses)
-	var old_status string
-	err := row.Scan(&old_status)
-	return old_status, err
 }
 
 const pushedBranches = `-- name: PushedBranches :many

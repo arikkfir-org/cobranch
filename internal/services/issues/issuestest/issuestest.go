@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -35,6 +36,8 @@ type Store struct {
 	Agents   map[uuid.UUID]uuid.UUID
 	TaskOf   func(issueID, agentID uuid.UUID) *issues.Task
 	last     map[uuid.UUID]int
+	// Stages holds the stages of the live branches, by ID: Active for one it doesn't hold.
+	Stages map[uuid.UUID]issues.Stage
 	// linkOrder orders the live branches' links, by branch and issue, the higher the newer, up to links.
 	linkOrder map[[2]uuid.UUID]int
 	links     int
@@ -53,7 +56,8 @@ type Pair struct {
 // NewStore returns an empty Store over o.
 func NewStore(o *orgstest.Store) *Store {
 	return &Store{Orgs: o, Repos: map[uuid.UUID]repos.Repository{}, Events: map[uuid.UUID][]issues.Event{},
-		Live: map[uuid.UUID]issues.Branch{}, Archived: map[uuid.UUID]issues.Branch{}, Kept: map[uuid.UUID]issues.Label{}, Agents: map[uuid.UUID]uuid.UUID{}, last: map[uuid.UUID]int{}, linkOrder: map[[2]uuid.UUID]int{}}
+		Live: map[uuid.UUID]issues.Branch{}, Archived: map[uuid.UUID]issues.Branch{}, Kept: map[uuid.UUID]issues.Label{}, Agents: map[uuid.UUID]uuid.UUID{}, last: map[uuid.UUID]int{},
+		Stages: map[uuid.UUID]issues.Stage{}, linkOrder: map[[2]uuid.UUID]int{}}
 }
 
 // TasksOf is a TaskOf over the tasks kept answers, oldest first, as an agents' fake keeps them: the newest task the
@@ -265,7 +269,9 @@ func (s *Store) Update(_ context.Context, actor uuid.UUID, issue issues.Issue, v
 	}
 	issue.Version = version + 1
 	s.Issues[i] = issue
-	s.event(actor, issue.ID, "issue.changed", changes)
+	if len(changes) > 0 {
+		s.event(actor, issue.ID, "issue.changed", changes)
+	}
 	return s.filled(issue), nil
 }
 
@@ -420,7 +426,7 @@ func (s *Store) Branches(_ context.Context, issueID uuid.UUID) ([]issues.LinkedB
 	var out []issues.LinkedBranch
 	for _, b := range s.Live {
 		if l, ok := linkOf(b, issueID); ok && !l.Unlinked {
-			out = append(out, issues.LinkedBranch{Repository: b.Repository, Name: b.Name, Verb: l.Verb, LinkOrigin: l.LinkOrigin,
+			out = append(out, issues.LinkedBranch{Repository: b.Repository, Name: b.Name, Stage: s.stage(b.ID), Verb: l.Verb, LinkOrigin: l.LinkOrigin,
 				VerbOrigin: l.VerbOrigin})
 		}
 	}
@@ -475,8 +481,8 @@ func (s *Store) ArchivedBranch(_ context.Context, orgID, repoID, branchID uuid.U
 	return issues.Branch{}, issues.ErrBranchNotFound
 }
 
-// Link links the branch to the issue by hand, or sets the verb of its link by hand, and starts the issue a new link
-// links. A new link without a verb is one of fixes, since a fake branch has no description.
+// Link links the branch to the issue by hand, or sets the verb of its link by hand, and has the issue follow its
+// branches. A new link without a verb is one of fixes, since a fake branch has no description.
 func (s *Store) Link(_ context.Context, actor uuid.UUID, branch issues.Branch, issueID uuid.UUID, verb issues.Verb) (issues.BranchLink, error) {
 	if s.Fail != nil {
 		return issues.BranchLink{}, s.Fail
@@ -493,6 +499,7 @@ func (s *Store) Link(_ context.Context, actor uuid.UUID, branch issues.Branch, i
 			s.put(cur, l)
 			if was != verb {
 				s.linkEvent(actor, issueID, "issue.branch_linked", cur, issues.EventBranch{Origin: issues.LinkOriginHand, Verb: verb, PreviousVerb: was})
+				s.follow(actor, issueID, cur, issues.BranchVerbChanged)
 			}
 		}
 		return l, nil
@@ -505,7 +512,7 @@ func (s *Store) Link(_ context.Context, actor uuid.UUID, branch issues.Branch, i
 	return l, nil
 }
 
-// Unlink unlinks the branch from the issue by hand.
+// Unlink unlinks the branch from the issue by hand, and has the issue follow the branches it has left.
 func (s *Store) Unlink(_ context.Context, actor uuid.UUID, branch issues.Branch, issueID uuid.UUID) error {
 	if s.Fail != nil {
 		return s.Fail
@@ -515,11 +522,13 @@ func (s *Store) Unlink(_ context.Context, actor uuid.UUID, branch issues.Branch,
 		return issues.ErrBranchNotFound
 	}
 	l, ok := linkOf(cur, issueID)
-	if ok && !l.Unlinked {
-		s.linkEvent(actor, issueID, "issue.branch_unlinked", cur, issues.EventBranch{Origin: issues.LinkOriginHand})
-	}
+	linked := ok && !l.Unlinked
 	l.IssueID, l.Unlinked = issueID, true
 	s.put(cur, l)
+	if linked {
+		s.linkEvent(actor, issueID, "issue.branch_unlinked", cur, issues.EventBranch{Origin: issues.LinkOriginHand})
+		s.follow(actor, issueID, cur, issues.BranchUnlinked)
+	}
 	return nil
 }
 
@@ -539,12 +548,52 @@ func (s *Store) add(actor uuid.UUID, b issues.Branch, l issues.BranchLink) {
 	s.links++
 	s.linkOrder[[2]uuid.UUID{b.ID, l.IssueID}] = s.links
 	s.linkEvent(actor, l.IssueID, "issue.branch_linked", b, issues.EventBranch{Origin: l.LinkOrigin, Verb: l.Verb})
-	i := slices.IndexFunc(s.Issues, func(i issues.Issue) bool { return i.ID == l.IssueID })
-	if i >= 0 && slices.Contains(issues.StartsFrom, s.Issues[i].Status) {
-		from := s.Issues[i].Status
-		s.Issues[i].Status, s.Issues[i].Version = issues.StatusInProgress, s.Issues[i].Version+1
-		s.event(actor, l.IssueID, "issue.changed", []issues.Change{{Field: "status", From: string(from), To: string(issues.StatusInProgress)}})
+	s.follow(actor, l.IssueID, b, issues.BranchLinked)
+}
+
+// DeliverMerges delivers nothing: the fake keeps no environments.
+func (s *Store) DeliverMerges(context.Context) (int, error) {
+	return 0, s.Fail
+}
+
+// stage is the stage of the live branch of id: Active unless Stages holds another.
+func (s *Store) stage(id uuid.UUID) issues.Stage {
+	if stage, ok := s.Stages[id]; ok {
+		return stage
 	}
+	return issues.StageActive
+}
+
+// follow has the issue follow the live branches linked to it, as the database does after what happened to b, and
+// records issue.changed naming b when that moves it.
+func (s *Store) follow(actor, issueID uuid.UUID, b issues.Branch, event issues.BranchEvent) {
+	i := slices.IndexFunc(s.Issues, func(i issues.Issue) bool { return i.ID == issueID })
+	if i < 0 {
+		return
+	}
+	var branches []issues.FollowedBranch
+	for _, live := range s.Live {
+		if l, ok := linkOf(live, issueID); ok && !l.Unlinked {
+			branches = append(branches, issues.FollowedBranch{Verb: l.Verb, Stage: s.stage(live.ID)})
+		}
+	}
+	from := s.Issues[i].Status
+	to := issues.Follow(from, s.Issues[i].StatusOrigin, branches)
+	if to == from {
+		return
+	}
+	s.Issues[i].Status, s.Issues[i].StatusOrigin, s.Issues[i].Version = to, issues.StatusOriginBranches, s.Issues[i].Version+1
+	switch {
+	case !to.Closed():
+		s.Issues[i].ClosedAt = nil
+	case !from.Closed():
+		now := time.Now()
+		s.Issues[i].ClosedAt = &now
+	}
+	s.Events[issueID] = append(s.Events[issueID], issues.Event{ID: uuid.New(), Kind: "issue.changed",
+		Actor:   &issues.Principal{ID: actor, DisplayName: s.Orgs.Names[actor]},
+		Changes: []issues.Change{{Field: "status", From: string(from), To: string(to)}}, StatusOrigin: issues.StatusOriginBranches,
+		Cause: &issues.EventCause{RepositoryID: b.Repository.ID, RepositorySlug: b.Repository.Slug, Branch: b.Name, Event: event}})
 }
 
 // Labels lists the organization's labels by name, with how many issues carry each.

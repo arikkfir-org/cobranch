@@ -159,3 +159,15 @@ test("the activity says what was done to a relation", async (t) => {
     await t.test(c.name, () => assert.equal(eventWords(issue, c.e), c.want));
   }
 });
+
+test("the activity names the branch behind a move its branches made", async (t) => {
+  const moved = { field: "status", from: "in_progress", to: "in_review" };
+  const cases = [
+    { name: "a review", e: { kind: "issue.changed", changes: [moved], statusOrigin: "branches", cause: { repository: "website", branch: "feature", event: "reviewed" } },
+      want: ["moved it to In review", ", because website/feature got a review"] },
+    { name: "a change by hand", e: { kind: "issue.changed", changes: [moved], statusOrigin: "hand" }, want: ["moved it to In review"] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.deepEqual(eventWords(issue, c.e), c.want));
+  }
+});

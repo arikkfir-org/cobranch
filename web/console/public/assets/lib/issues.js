@@ -62,6 +62,16 @@ export function linkEventWords(e) {
   return "linked " + what + ", which " + (b.verb === "fixes" ? "fixes it" : "is part of it") + ", " + linkOrigins[b.origin];
 }
 
+// branchEvents say what happened to the branch that moved an issue, after the branch's name.
+const branchEvents = { linked: "was linked", unlinked: "was unlinked", verb_changed: "changed its verb", pushed: "got new commits",
+  reviewed: "got a review", merged: "was merged", delivered: "was delivered", archived: "was archived", restored: "was restored" };
+
+// causeWords say which branch moved an issue, and what happened to it.
+export function causeWords(c) {
+  const what = c.branch ? c.repository + "/" + c.branch : "a branch of a repository you don't read";
+  return what + " " + (branchEvents[c.event] || c.event);
+}
+
 // blockedMark is the Blocked mark of an issue that an open issue blocks: a Danger Tag.
 export const blockedMark = () => h("span", { class: "tag tone-danger", title: "An open issue blocks it" }, icon("octagon-alert"), h("span", {}, "Blocked"));
 

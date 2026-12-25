@@ -5,7 +5,7 @@ description: Issues follow their branches from the first push to delivery, and t
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2, 3 and 5 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-653](https://linear.app/arikkfir/issue/ENG-653)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2, 3, 4 and 5 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
 Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
@@ -71,7 +71,7 @@ flowchart LR
 | ------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | Subject line | One line of at most 200 characters. Inline Markdown renders: code, bold, italic, strikethrough | Built in slice 1. Plain text before, called the title                    |
 | Description  | Markdown, or MDX when it uses a component ([below](#the-description))                          | Built in slice 5. Markdown before                                        |
-| Status       | One of eight ([below](#statuses))                                                              | Built in slices 1 and 2. Six states before, field `state`                |
+| Status       | One of eight ([below](#statuses))                                                              | Built in slices 1, 2 and 4. Six states before, field `state`             |
 | Priority     | None, Urgent, High, Medium or Low                                                              | The same                                                                 |
 | Assignee     | One principal of the organization                                                              | The same                                                                 |
 | Estimate     | None, XS, S, M, L or XL                                                                        | Built in slice 1                                                         |
@@ -185,7 +185,7 @@ The three statuses with a thick border close an issue. Solid arrows are the usua
 - **A person may set any status at any time.** An issue with no branch, such as a task done by hand, is closed by setting Delivered.
 - **Merged is still open.** The work has not reached anyone yet, and its delivery can fail. Lists of open issues show it.
 - **Every Done issue became Delivered** when slice 1 shipped. Done meant finished, and Delivered is the finished status.
-- **Until slice 4, a person sets Merged.** Until then a linked branch's merge moves its issue straight to Delivered ([Slices](#slices)).
+- **The branches set Merged and Delivered** since slice 4 ([ENG-655](https://linear.app/arikkfir/issue/ENG-655)). Before it, a person set Merged, and a linked branch's merge moved its issue straight to Delivered.
 
 ## Relations
 
@@ -553,6 +553,7 @@ erDiagram
   branches {
     timestamptz reviewed_at "its first review since its last merge"
     timestamptz delivered_at "main's environments hold its merge"
+    text stage "active, reviewed, merged, delivered or abandoned"
   }
   issue_views {
     uuid owner_id
@@ -567,7 +568,8 @@ erDiagram
   }
 ```
 
-- **The stage lives on the branch.** `reviewed_at` and `delivered_at` are facts about the branch. The merge and the archive are there already.
+- **The stage lives on the branch.** `reviewed_at` and `delivered_at` are facts about the branch. The merge and the archive are there already. `stage` keeps the stage that Cobranch last worked out from them. A transaction that changes one of the facts works the stage out again. Only when it differs from `stage` do the branch's issues move.
+- **Branches made before slice 4 got their stage from their history.** The migration read each branch's reviews since its last merge, and the environments of `main` at the time. Issues kept their statuses, set by hand. They follow their branches from the next change of a stage or a link.
 - **The status is stored, not computed on read.** The transaction that changes a branch's stage also moves its issues. Lists filter and sort on a plain column.
 - **`status_origin` says who set the status last:** a person or the branches. It is what lets a restored branch reopen an issue its branches canceled, and not one a person canceled.
 - **The new tables carry the organization, row-level security and the audit trigger,** as every table of the organization's data does.
@@ -599,7 +601,7 @@ erDiagram
 
 - **MDX is the new risk.** A description is input from anyone who writes issues. The fixed component set, properties as data, and the frame with no origin and no network keep it from running anything where the session lives.
 - **A filter is input too.** The query takes it as a value. It is never part of the query's text. Its size and depth are capped.
-- **A status can lag a delivery.** If the transaction that records a delivery fails, the status stays Merged. The next delivery, or the hourly maintenance run, sets it right. Slice 4 adds that step to maintenance.
+- **A status can lag a delivery.** If the transaction that records a delivery fails, the status stays Merged. The next delivery, or the hourly maintenance run, sets it right. Each run of maintenance records the merges that every environment of `main` holds, in each repository with a merge that waits.
 - **A wrong key in a branch name moves the wrong issue.** The activity log names the branch. Unlinking it by hand keeps it unlinked. The issue then follows the branches it has left. If it has none left, its status stays where the branch moved it, and a person moves it back.
 - **A view that a viewer may not fully read shows less, not an error.** A filter never reveals an issue the viewer doesn't read, and counts leave them out. A condition on branches or relations matches only the branches and issues the viewer reads. One that names a branch or an issue they don't read matches nothing.
 
@@ -620,7 +622,7 @@ flowchart LR
 ```
 
 - **Each slice ships on its own** and leaves `main` working. Slice 1 renamed `state` and moved Done to Delivered in one step. It added Merged, and left Duplicate out. Slice 2 added Duplicate together with its relation, so Duplicate never exists without it.
-- **Until slice 4, a merge still finishes an issue.** Before slice 1, a linked branch's merge moved its issue to Done. Since slice 1 it moves it to Delivered, so nothing waits in Merged with nothing to deliver it. Slice 4 changes the merge to Merged, and adds the move to Delivered. From slice 3 until then, only a `fixes` branch's merge finishes an issue. A `part-of` branch's merge leaves it.
+- **Until slice 4, a merge finished an issue.** Before slice 1, a linked branch's merge moved its issue to Done. From slice 1 it moved it to Delivered, so nothing waited in Merged with nothing to deliver it. Slice 4 changed the merge to Merged, and added the move to Delivered. From slice 3 until then, only a `fixes` branch's merge finished an issue. A `part-of` branch's merge left it.
 - **Slices 7, 8 and 9 start in Figma.** The table, the board, the view bar and the side panel are new screens. The design system gets them first. Slices 1 and 2 start there too, for less: Merged, Delivered and Duplicate each get an icon and a tone in Figma before the Console draws them. Slice 1 also added the subject line, the Estimate row and the Status and Estimate menus ([design system](./design-system.mdx#screens)). Slice 2 added the Relations card, the Blocked mark and the dialogs that relate an issue and mark it a duplicate.
 - **One Linear project holds the slices,** one issue each, created now that this design is agreed.
 

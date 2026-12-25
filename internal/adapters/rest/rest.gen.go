@@ -473,6 +473,33 @@ func (e BranchCheckReviewerKind) Valid() bool {
 	}
 }
 
+// Defines values for BranchStage.
+const (
+	BranchStageAbandoned BranchStage = "abandoned"
+	BranchStageActive    BranchStage = "active"
+	BranchStageDelivered BranchStage = "delivered"
+	BranchStageMerged    BranchStage = "merged"
+	BranchStageReviewed  BranchStage = "reviewed"
+)
+
+// Valid indicates whether the value is a known member of the BranchStage enum.
+func (e BranchStage) Valid() bool {
+	switch e {
+	case BranchStageAbandoned:
+		return true
+	case BranchStageActive:
+		return true
+	case BranchStageDelivered:
+		return true
+	case BranchStageMerged:
+		return true
+	case BranchStageReviewed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BranchStatus.
 const (
 	BranchStatusBlocked    BranchStatus = "blocked"
@@ -1229,6 +1256,45 @@ func (e IssueEstimate) Valid() bool {
 	}
 }
 
+// Defines values for IssueEventCauseEvent.
+const (
+	IssueEventCauseEventArchived    IssueEventCauseEvent = "archived"
+	IssueEventCauseEventDelivered   IssueEventCauseEvent = "delivered"
+	IssueEventCauseEventLinked      IssueEventCauseEvent = "linked"
+	IssueEventCauseEventMerged      IssueEventCauseEvent = "merged"
+	IssueEventCauseEventPushed      IssueEventCauseEvent = "pushed"
+	IssueEventCauseEventRestored    IssueEventCauseEvent = "restored"
+	IssueEventCauseEventReviewed    IssueEventCauseEvent = "reviewed"
+	IssueEventCauseEventUnlinked    IssueEventCauseEvent = "unlinked"
+	IssueEventCauseEventVerbChanged IssueEventCauseEvent = "verb_changed"
+)
+
+// Valid indicates whether the value is a known member of the IssueEventCauseEvent enum.
+func (e IssueEventCauseEvent) Valid() bool {
+	switch e {
+	case IssueEventCauseEventArchived:
+		return true
+	case IssueEventCauseEventDelivered:
+		return true
+	case IssueEventCauseEventLinked:
+		return true
+	case IssueEventCauseEventMerged:
+		return true
+	case IssueEventCauseEventPushed:
+		return true
+	case IssueEventCauseEventRestored:
+		return true
+	case IssueEventCauseEventReviewed:
+		return true
+	case IssueEventCauseEventUnlinked:
+		return true
+	case IssueEventCauseEventVerbChanged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssuePriority.
 const (
 	IssuePriorityHigh   IssuePriority = "high"
@@ -1313,6 +1379,24 @@ func (e IssueStatus) Valid() bool {
 	case IssueStatusMerged:
 		return true
 	case IssueStatusTodo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueStatusOrigin.
+const (
+	IssueStatusOriginBranches IssueStatusOrigin = "branches"
+	IssueStatusOriginHand     IssueStatusOrigin = "hand"
+)
+
+// Valid indicates whether the value is a known member of the IssueStatusOrigin enum.
+func (e IssueStatusOrigin) Valid() bool {
+	switch e {
+	case IssueStatusOriginBranches:
+		return true
+	case IssueStatusOriginHand:
 		return true
 	default:
 		return false
@@ -3691,7 +3775,7 @@ type BranchIssue struct {
 	// Title Its subject line, one line of Markdown.
 	Title string `json:"title"`
 
-	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
 	Verb LinkVerb `json:"verb"`
 
 	// VerbOrigin Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
@@ -3709,6 +3793,9 @@ type BranchMerge struct {
 	// Head The head it brought into the base.
 	Head string `json:"head"`
 }
+
+// BranchStage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
+type BranchStage string
 
 // BranchStatus Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 type BranchStatus string
@@ -4962,6 +5049,9 @@ type Issue struct {
 	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 	Status IssueStatus `json:"status"`
 
+	// StatusOrigin Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by hand holds for good.
+	StatusOrigin IssueStatusOrigin `json:"statusOrigin"`
+
 	// Task The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, for a viewer who doesn't read the repository the task works in, and to a visitor, who reads no agent's work.
 	Task *IssueTask `json:"task,omitempty"`
 
@@ -4973,7 +5063,7 @@ type Issue struct {
 	Version int64 `json:"version"`
 }
 
-// IssueBranch A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to merge while a push has worked it out, and its link. A deleted branch stays linked.
+// IssueBranch A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to merge while a push has worked it out, its stage, and its link. A deleted branch stays linked.
 type IssueBranch struct {
 	Deleted bool `json:"deleted"`
 
@@ -4990,10 +5080,13 @@ type IssueBranch struct {
 	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
 	Repository IssueRepository `json:"repository"`
 
+	// Stage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
+	Stage BranchStage `json:"stage"`
+
 	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 	Status *BranchStatus `json:"status,omitempty"`
 
-	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
 	Verb LinkVerb `json:"verb"`
 
 	// VerbOrigin Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
@@ -5034,6 +5127,9 @@ type IssueEvent struct {
 	// Branch The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new link, or a change of a link's verb, which previousVerb then names. Its repository and name are left out for a viewer who doesn't read the repository.
 	Branch *IssueEventBranch `json:"branch,omitempty"`
 
+	// Cause The branch behind an issue.changed that the branches made, and what happened to it; absent on other events. Its repository and branch are left out for a viewer who doesn't read the repository.
+	Cause *IssueEventCause `json:"cause,omitempty"`
+
 	// Changes The fields an issue.changed changed.
 	Changes []IssueChange      `json:"changes"`
 	Id      openapi_types.UUID `json:"id"`
@@ -5043,6 +5139,9 @@ type IssueEvent struct {
 
 	// Relation The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue. The event is left out for a viewer who doesn't read the other issue. An issue deleted since shows only to viewers who read every issue of the organization.
 	Relation *IssueEventRelation `json:"relation,omitempty"`
+
+	// StatusOrigin Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by hand holds for good.
+	StatusOrigin *IssueStatusOrigin `json:"statusOrigin,omitempty"`
 
 	// Task The task an issue.task_started names, which its agent assignee started on it; the event is left out for a viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work.
 	Task *IssueEventTask `json:"task,omitempty"`
@@ -5056,15 +5155,30 @@ type IssueEventBranch struct {
 	// Origin What made a branch's link to an issue: its name, its description, or a person by hand. A link by the description goes when the description stops naming the issue. A link by hand stands.
 	Origin LinkOrigin `json:"origin"`
 
-	// PreviousVerb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	// PreviousVerb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
 	PreviousVerb *LinkVerb `json:"previousVerb,omitempty"`
 
 	// Repository Its repository's slug.
 	Repository *string `json:"repository,omitempty"`
 
-	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
 	Verb *LinkVerb `json:"verb,omitempty"`
 }
+
+// IssueEventCause The branch behind an issue.changed that the branches made, and what happened to it; absent on other events. Its repository and branch are left out for a viewer who doesn't read the repository.
+type IssueEventCause struct {
+	// Branch Its name, without refs/heads/.
+	Branch *string `json:"branch,omitempty"`
+
+	// Event What happened to it: linked, unlinked or verb_changed for its link, or a change of its stage. pushed is a merged branch that got new commits. reviewed, merged, delivered, archived and restored say what they name.
+	Event IssueEventCauseEvent `json:"event"`
+
+	// Repository Its repository's slug.
+	Repository *string `json:"repository,omitempty"`
+}
+
+// IssueEventCauseEvent What happened to it: linked, unlinked or verb_changed for its link, or a change of its stage. pushed is a merged branch that got new commits. reviewed, merged, delivered, archived and restored say what they name.
+type IssueEventCauseEvent string
 
 // IssueEventRelation The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue. The event is left out for a viewer who doesn't read the other issue. An issue deleted since shows only to viewers who read every issue of the organization.
 type IssueEventRelation struct {
@@ -5157,6 +5271,9 @@ type IssuePatch struct {
 	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 	Status *IssueStatus `json:"status,omitempty"`
 
+	// StatusOrigin Refused with 400 statusOrigin.read_only, since only Cobranch sets it. Sending status sets it to hand.
+	StatusOrigin *string `json:"statusOrigin,omitempty"`
+
 	// Title 1 to 200 characters on one line, of Markdown.
 	Title *string `json:"title,omitempty"`
 }
@@ -5190,6 +5307,9 @@ type IssueRepository struct {
 
 // IssueStatus Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 type IssueStatus string
+
+// IssueStatusOrigin Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by hand holds for good.
+type IssueStatusOrigin string
 
 // IssueTask The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, for a viewer who doesn't read the repository the task works in, and to a visitor, who reads no agent's work.
 type IssueTask struct {
@@ -5442,14 +5562,14 @@ type LabelPatch struct {
 
 // LinkBranchInput The verb to set on a branch's link to an issue.
 type LinkBranchInput struct {
-	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
 	Verb *LinkVerb `json:"verb,omitempty"`
 }
 
 // LinkOrigin What made a branch's link to an issue: its name, its description, or a person by hand. A link by the description goes when the description stops naming the issue. A link by hand stands.
 type LinkOrigin string
 
-// LinkVerb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+// LinkVerb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
 type LinkVerb string
 
 // LogFinding What looks like a secret in the log kept of a run of a public repository, and where; never the value.
@@ -7982,7 +8102,7 @@ type WebhookDelivery struct {
 	// EndedAt When it was delivered or failed for good.
 	EndedAt *time.Time `json:"endedAt,omitempty"`
 
-	// Event What a webhook's post carries, as its body or wrapped as text: an event's id, which a receiver ignores a repeat by, its kind and time, who did it, and the IDs, names and REST URLs of what it happened to, which the receiver reads through the API with its own credential. Each kind names its own: push a push; branch.merged and branch.status_changed a branch; review.submitted a review, with the live branches at its commit; message.posted a thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue and the action; run.ended a run; delivery.ended a delivery; auto_merge.changed a branch, its auto-merge and the action; run.stalled a run and the action; delivery.stalled a delivery and the action; task.stalled a task, the action, and the branch it works on, if any. URLs are absent when the installation's REST API has no public URL.
+	// Event What a webhook's post carries, as its body or wrapped as text: an event's id, which a receiver ignores a repeat by, its kind and time, who did it, and the IDs, names and REST URLs of what it happened to, which the receiver reads through the API with its own credential. Each kind names its own: push a push; branch.merged and branch.status_changed a branch; review.submitted a review, with the live branches at its commit; message.posted a thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue, with its status and who set it, and the action; run.ended a run; delivery.ended a delivery; auto_merge.changed a branch, its auto-merge and the action; run.stalled a run and the action; delivery.stalled a delivery and the action; task.stalled a task, the action, and the branch it works on, if any. URLs are absent when the installation's REST API has no public URL.
 	Event   WebhookEvent       `json:"event"`
 	EventID openapi_types.UUID `json:"eventID"`
 
@@ -8011,7 +8131,7 @@ type WebhookDeliveryList struct {
 // WebhookDeliveryState Where a delivery stands; pending, not yet posted, or posted and refused and due again; delivered, its receiver answered 2xx; failed, its receiver's address is one webhooks may not reach, or a day of tries passed.
 type WebhookDeliveryState string
 
-// WebhookEvent What a webhook's post carries, as its body or wrapped as text: an event's id, which a receiver ignores a repeat by, its kind and time, who did it, and the IDs, names and REST URLs of what it happened to, which the receiver reads through the API with its own credential. Each kind names its own: push a push; branch.merged and branch.status_changed a branch; review.submitted a review, with the live branches at its commit; message.posted a thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue and the action; run.ended a run; delivery.ended a delivery; auto_merge.changed a branch, its auto-merge and the action; run.stalled a run and the action; delivery.stalled a delivery and the action; task.stalled a task, the action, and the branch it works on, if any. URLs are absent when the installation's REST API has no public URL.
+// WebhookEvent What a webhook's post carries, as its body or wrapped as text: an event's id, which a receiver ignores a repeat by, its kind and time, who did it, and the IDs, names and REST URLs of what it happened to, which the receiver reads through the API with its own credential. Each kind names its own: push a push; branch.merged and branch.status_changed a branch; review.submitted a review, with the live branches at its commit; message.posted a thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue, with its status and who set it, and the action; run.ended a run; delivery.ended a delivery; auto_merge.changed a branch, its auto-merge and the action; run.stalled a run and the action; delivery.stalled a delivery and the action; task.stalled a task, the action, and the branch it works on, if any. URLs are absent when the installation's REST API has no public URL.
 type WebhookEvent = json.RawMessage
 
 // WebhookEventBranch A branch an event names, with its head, and for a change of its status the status and the one before.
@@ -10953,7 +11073,7 @@ type ServerInterface interface {
 	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, and repo.read. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
 	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	UnlinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number)
-	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A new link moves an issue in Backlog or Todo to In progress. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
+	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
 	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	LinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number)
 	// RunJob Starts a job that the branch's head declares with a manual trigger, at that head, for the viewer; takes jobs.run. A job without a manual trigger answers 409 job.not_manual, and one whose run at the head hasn't ended 409 run.active.
@@ -66077,7 +66197,7 @@ type StrictServerInterface interface {
 	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, and repo.read. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
 	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	UnlinkBranch(ctx context.Context, request UnlinkBranchRequestObject) (UnlinkBranchResponseObject, error)
-	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A new link moves an issue in Backlog or Todo to In progress. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
+	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
 	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	LinkBranch(ctx context.Context, request LinkBranchRequestObject) (LinkBranchResponseObject, error)
 	// RunJob Starts a job that the branch's head declares with a manual trigger, at that head, for the viewer; takes jobs.run. A job without a manual trigger answers 409 job.not_manual, and one whose run at the head hasn't ended 409 run.active.
