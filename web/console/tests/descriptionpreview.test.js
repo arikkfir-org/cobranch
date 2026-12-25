@@ -184,3 +184,21 @@ test("Preview shows the latest draft's answer, whichever answer comes last", asy
   await settled();
   assert.match(byClass(e.shown, "markdown")[0].getAttribute("srcdoc"), /<body><p>second<\/p>$/);
 });
+
+test("an answer to an earlier Preview renders nothing", async () => {
+  const e = editor();
+  const resolvers = [];
+  answers = [0, 1].map(() => new Promise((resolve) => resolvers.push(resolve)));
+  e.text.value = "<Aside>first</Aside>";
+  click(e.preview);
+  click(e.write);
+  e.text.value = "second";
+  click(e.preview);
+  resolvers[1](response(200, { descriptionFormat: "markdown", descriptionHTML: "<p>second</p>" }));
+  await settled();
+  const frames = document.body.children.filter((x) => x.tagName === "IFRAME").length;
+  resolvers[0](response(200, { descriptionFormat: "mdx" }));
+  await settled();
+  assert.equal(document.body.children.filter((x) => x.tagName === "IFRAME").length, frames);
+  assert.match(byClass(e.shown, "markdown")[0].getAttribute("srcdoc"), /<body><p>second<\/p>$/);
+});

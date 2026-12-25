@@ -238,10 +238,11 @@ function descriptionField(org, description, identifier, help) {
     if (!previewing) return description.focus();
     const draft = description.value, mine = ++asked;
     preview.replaceChildren(h("p", { class: "muted" }, "Rendering…"));
-    api("POST", "/orgs/" + org.slug + "/issues/preview", { description: draft })
-      .then((rendered) => descriptionView(org, { ...rendered, description: draft, identifier }, "Nothing to preview yet."))
-      .catch((err) => banner("danger", "This draft can't be previewed", err.message))
-      .then((shown) => { if (mine === asked) preview.replaceChildren(shown); });
+    // An answer to an earlier Preview draws nothing, so the browser doesn't render an MDX draft nobody will see.
+    const latest = (draw) => (answer) => { if (mine === asked) preview.replaceChildren(draw(answer)); };
+    api("POST", "/orgs/" + org.slug + "/issues/preview", { description: draft }).then(
+      latest((rendered) => descriptionView(org, { ...rendered, description: draft, identifier }, "Nothing to preview yet.")),
+      latest((err) => banner("danger", "This draft can't be previewed", err.message)));
   } }, word);
   description.setAttribute("aria-label", "Description");
   return h("div", { class: "field" }, h("div", { class: "issue-description-label" }, h("span", { class: "field-label" }, "Description"),
