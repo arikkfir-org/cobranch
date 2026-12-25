@@ -94,7 +94,7 @@ Each person still signs in with `/mcp`, as themselves. An organization on anothe
 
 Run one yourself with `/cobranch:<skill>`, such as `/cobranch:review-a-branch`. A repository's own `CLAUDE.md` comes first: the skills tell Claude to read it after cloning.
 
-The skills are written for the Cobranch of the plugin's commit: today, Cobranch built from a `main` that has commit dcbb181. Each calls `get_version` first, and tells you when your installation is older than a step needs.
+The skills are written for the Cobranch of the plugin's commit: today, Cobranch built from a `main` that has commit 246998f. Each calls `get_version` first, and tells you when your installation is older than a step needs.
 
 ## The band and the pane
 
