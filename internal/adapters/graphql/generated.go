@@ -1892,6 +1892,7 @@ type ComplexityRoot struct {
 		StartedBy        func(childComplexity int) int
 		State            func(childComplexity int) int
 		Steps            func(childComplexity int) int
+		StepsStartedAt   func(childComplexity int) int
 		TaskNumber       func(childComplexity int) int
 		Trigger          func(childComplexity int) int
 		Version          func(childComplexity int) int
@@ -11656,6 +11657,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Run.Steps(childComplexity), true
+	case "Run.stepsStartedAt":
+		if e.ComplexityRoot.Run.StepsStartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Run.StepsStartedAt(childComplexity), true
 	case "Run.taskNumber":
 		if e.ComplexityRoot.Run.TaskNumber == nil {
 			break
@@ -16473,6 +16480,8 @@ type Run {
   causedBy: Actor
   queuedAt: Time!
   startedAt: Time
+  "When its first step started. The run waits until then: in its queue, then for its pod. Null until then, and for a run of a webhook or an agent, which has no steps."
+  stepsStartedAt: Time
   endedAt: Time
   "Counts its changes from 1."
   version: Int!
@@ -21752,6 +21761,8 @@ func (ec *executionContext) childFields_Run(ctx context.Context, field graphql.C
 		return ec.fieldContext_Run_queuedAt(ctx, field)
 	case "startedAt":
 		return ec.fieldContext_Run_startedAt(ctx, field)
+	case "stepsStartedAt":
+		return ec.fieldContext_Run_stepsStartedAt(ctx, field)
 	case "endedAt":
 		return ec.fieldContext_Run_endedAt(ctx, field)
 	case "version":
@@ -64990,6 +65001,29 @@ func (ec *executionContext) fieldContext_Run_startedAt(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Run", field, false, false, "Time")
 }
 
+func (ec *executionContext) _Run_stepsStartedAt(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Run_stepsStartedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StepsStartedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Run_stepsStartedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Run", field, false, false, "Time")
+}
+
 func (ec *executionContext) _Run_endedAt(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -86332,6 +86366,11 @@ func (ec *executionContext) _Run(ctx context.Context, sel ast.SelectionSet, obj 
 			}
 		case "startedAt":
 			out.Values[i] = ec._Run_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "stepsStartedAt":
+			out.Values[i] = ec._Run_stepsStartedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

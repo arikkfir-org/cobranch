@@ -35,14 +35,37 @@ export function runStatus(r) {
   return h("span", { class: "badge-quiet tone-" + s.tone, title: runStates[r.state].word + (r.reason ? ": " + capitalized(r.reason) : "") }, s.word);
 }
 
-// duration is how long a run ran, as the Jobs table says it: 38s, 4m 12s, 1h 05m; until now while it runs, and a dash
-// before it starts.
-export function duration(r) {
-  if (!r.startedAt) return "—";
-  const s = Math.max(0, Math.round(((r.endedAt ? new Date(r.endedAt) : new Date()) - new Date(r.startedAt)) / 1000));
+// clock is how long from one moment to another, or to now, as the Jobs table says it: 38s, 4m 12s, 1h 05m.
+function clock(from, to) {
+  const s = Math.max(0, Math.round(((to ? new Date(to) : new Date()) - new Date(from)) / 1000));
   const two = (n) => String(n).padStart(2, "0");
   return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m " + two(s % 60) + "s" : Math.floor(s / 3600) + "h " + two(Math.floor(s / 60) % 60) + "m";
 }
+
+// duration is how long a step, a root or a task ran: until now while it runs, and a dash before it starts.
+export const duration = (x) => x.startedAt ? clock(x.startedAt, x.endedAt) : "—";
+
+// began is when a run began to run. A run in a pod begins when its first step starts. The run says when once Cobranch
+// kept it, and steps, as its page reads them, say it before then. A run of a webhook or an agent has no steps, so it
+// begins when it starts. Until it begins, a run waits: in its queue, then for its pod.
+export function began(r, steps = []) {
+  if (r.definition.kind === "webhook" || r.definition.kind === "agent") return r.startedAt || null;
+  const times = steps.filter((s) => s.startedAt).map((s) => new Date(s.startedAt).getTime());
+  return r.stepsStartedAt || (times.length ? new Date(Math.min(...times)).toISOString() : null);
+}
+
+// waited is how long a run waited before it began: until now while it waits, and until it ended if it never began.
+export const waited = (r, steps = []) => clock(r.queuedAt, began(r, steps) || r.endedAt);
+
+// ran is how long a run ran once it began: until now while it runs, and a dash before it begins.
+export function ran(r, steps = []) {
+  const at = began(r, steps);
+  return at ? clock(at, r.endedAt) : "—";
+}
+
+// waitedThenRan says how long a run waited, and how long it ran once it began: "waited 35s · ran 2m 50s".
+export const waitedThenRan = (r, steps = []) =>
+  ["waited " + waited(r, steps), began(r, steps) ? "ran " + ran(r, steps) : null].filter(Boolean).join(" · ");
 
 // runsTable is a repository's runs as the Jobs screen's table draws them, newest first, a page at a time, Older runs
 // adding the next under those shown. load shows the page at from, in place of those shown unless adding, and answers
@@ -50,7 +73,7 @@ export function duration(r) {
 export function runsTable(path, at, fail) {
   const rows = h("tbody");
   const table = h("table", { class: "table runs-table" },
-    h("thead", {}, h("tr", {}, ["Job", "Branch", "Commit", "Status", "Started", "Duration", "By"].map((t) => h("th", {}, t)))), rows);
+    h("thead", {}, h("tr", {}, ["Job", "Branch", "Commit", "Status", "Started", "Waited", "Duration", "By"].map((t) => h("th", {}, t)))), rows);
   const more = h("button", { class: "btn btn-sm", type: "button", hidden: true }, "Older runs");
   let next = null;
   let loadCount = 0;
@@ -186,7 +209,8 @@ async function pushCard(path, at, b, sha, can, fail) {
 }
 
 // jobRow is a run in a push's card (Annotation row, Details off): its status, as its job's annotation says it; its job,
-// linking to its page; what the annotation found, or that it waits for a member; its job's avatar; and how long it ran.
+// linking to its page; what the annotation found, or that it waits for a member; its job's avatar; and how long it
+// waited, then ran.
 function jobRow(at, r, found) {
   const status = Object.entries(runStatuses).find(([, v]) => v.states.includes(r.state))[0];
   const s = annotationStatuses[status];
@@ -196,7 +220,7 @@ function jobRow(at, r, found) {
     h("span", { class: "tone-" + s.tone }, icon(s.icon, runStates[r.state].word + (r.reason ? ": " + capitalized(r.reason) : ""))),
     h("a", { class: "row-title", href: at.run(r.number), "data-nav": "", title: r.job.displayName + " #" + r.number }, r.job.displayName),
     h("span", { class: "row-description", title: why || null }, why),
-    machineAvatar(r.job.displayName), h("span", { class: "row-aside", title: r.startedAt ? "Started " + whenExactly(r.startedAt) : null }, duration(r)));
+    machineAvatar(r.job.displayName), h("span", { class: "row-aside", title: r.startedAt ? "Started " + whenExactly(r.startedAt) : null }, waitedThenRan(r)));
 }
 
 // manualRow is a job b's head starts by hand, in its card: its name, and, for a viewer holding jobs.run, Run, which
@@ -217,7 +241,8 @@ export const noRuns = (glyph, title, text, action = null) => h("section", { clas
   h("div", { class: "empty-icon" }, icon(glyph)), h("h2", { class: "empty-title" }, title), h("p", { class: "empty-description" }, text), action));
 
 // runRow is a run's row in the Jobs table: its job and number, linking to its page; its branch, linking to its page,
-// or tag; its commit; its status; when it started, or was queued while it waits; how long it ran; and who caused it.
+// or tag; its commit; its status; when it started, or was queued while it waits; how long it waited, then ran; and who
+// caused it.
 // Copy branch name follows a branch.
 const runRow = (at, r) => {
   const ref = r.ref.replace(/^refs\/(heads|tags)\//, "");
@@ -230,7 +255,8 @@ const runRow = (at, r) => {
     h("td", { class: "cell-mono" }, h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha))),
     h("td", {}, runStatus(r)),
     h("td", { class: "cell-muted", title: whenExactly(r.startedAt || r.queuedAt) }, since(r.startedAt || r.queuedAt)),
-    h("td", {}, duration(r)),
+    h("td", {}, waited(r)),
+    h("td", {}, ran(r)),
     h("td", {}, causer(r)));
 };
 

@@ -116,13 +116,13 @@ const environment = { id: "env-1", target: { id: "t-1", displayName: "preview" }
 
 test("an environment's row says how its newest delivery stands, linking the commit it takes", async (t) => {
   const cases = [
-    { name: "a delivery that succeeded", d: "succeeded", text: "#4 delivered 8 minutes ago", hrefs: [] },
+    { name: "a delivery that succeeded", d: "succeeded", text: "#4 delivered 8 minutes ago · waited 0 s · ran 2 min", hrefs: [] },
     { name: "a queued delivery", d: "queued", text: /^#5 queued for a1b2c3d/, hrefs: ["/commit/" + sha] },
     { name: "a queued delivery, without commit links", d: "queued", at: plainLinks, text: /^#5 queued for a1b2c3d/, hrefs: [] },
     { name: "a running delivery", d: "running", text: /^#5 applying a1b2c3d · /, hrefs: ["/commit/" + sha] },
     { name: "a failed delivery", d: "failed", text: "#5 failed 1 minute ago: apply failed", hrefs: [] },
     { name: "a paused environment behind its branch", d: "succeeded", e: { paused: true, sync: "out_of_sync" },
-      text: "#4 delivered 8 minutes ago · a push since waits until resumed", hrefs: [] },
+      text: "#4 delivered 8 minutes ago · waited 0 s · ran 2 min · a push since waits until resumed", hrefs: [] },
     { name: "an environment nothing delivered", e: { revision: "" }, text: "nothing delivered yet", hrefs: [] },
   ];
   for (const c of cases) {
@@ -140,13 +140,13 @@ test("an environment's row says how its newest delivery stands, linking the comm
 test("an environment's status line says how its deliveries stand, linking the commits they take", async (t) => {
   const base = "/orgs/acme/repos/web/environments/env-1";
   const cases = [
-    { name: "a delivery that succeeded", list: ["succeeded"], text: /^· #4 delivered 8 minutes ago in 2 min$/, hrefs: [] },
+    { name: "a delivery that succeeded", list: ["succeeded"], text: /^· #4 delivered 8 minutes ago · waited 0 s · ran 2 min$/, hrefs: [] },
     { name: "a queued delivery", list: ["queued", "succeeded"], text: /^· #5 queued for a1b2c3d/, hrefs: ["/commit/" + sha] },
     { name: "a queued delivery, without commit links", list: ["queued", "succeeded"], at: plainLinks, text: /^· #5 queued for a1b2c3d/, hrefs: [] },
     { name: "a running delivery", list: ["running", "succeeded"], text: /^· #5 applying a1b2c3d · /, hrefs: ["/commit/" + sha] },
     { name: "a failed delivery", list: ["failed", "succeeded"], e: { latestDelivery: deliveries.failed }, text: /^· #5 failed 1 minute ago: apply failed/, hrefs: [] },
     { name: "a paused environment its branch's head passed", list: ["succeeded"], e: { paused: true, sync: "out_of_sync" }, head: sha,
-      text: /^· #4 delivered 8 minutes ago in 2 min · a1b2c3d was pushed since and waits until the environment resumes$/, hrefs: ["/commit/" + sha] },
+      text: /^· #4 delivered 8 minutes ago · waited 0 s · ran 2 min · a1b2c3d was pushed since and waits until the environment resumes$/, hrefs: ["/commit/" + sha] },
     { name: "a paused environment its branch's head passed, without commit links", list: ["succeeded"], at: plainLinks, e: { paused: true, sync: "out_of_sync" }, head: sha,
       text: /· a1b2c3d was pushed since and waits until the environment resumes$/, hrefs: [] },
     { name: "a paused environment behind a push it didn't read", list: ["succeeded"], e: { paused: true, sync: "out_of_sync" },

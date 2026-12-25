@@ -42,6 +42,7 @@ type Run struct {
 	CausedBy         *Actor        `json:"causedBy,omitempty"`
 	QueuedAt         time.Time     `json:"queuedAt"`
 	StartedAt        *time.Time    `json:"startedAt,omitempty"`
+	StepsStartedAt   *time.Time    `json:"stepsStartedAt,omitempty"`
 	EndedAt          *time.Time    `json:"endedAt,omitempty"`
 	Version          int           `json:"version"`
 	repoID           uuid.UUID
@@ -57,7 +58,7 @@ func run(r code.Run) (*Run, error) {
 		Trigger: trigger(r.Trigger), Definition: def, State: RunState(strings.ToUpper(string(r.State))), Reason: r.Reason,
 		StartProblem: startProblem(r.StartProblem),
 		StartedBy:    commitPrincipal(r.StartedBy), CausedBy: actor(r.CausedBy), QueuedAt: r.QueuedAt.UTC(), StartedAt: utc(r.StartedAt),
-		EndedAt: utc(r.EndedAt), IDTokensIssued: int(r.IDTokensIssued), IDTokenAudiences: r.IDTokenAudiences, Version: int(r.Version), repoID: r.RepoID}
+		StepsStartedAt: utc(r.StepsStartedAt), EndedAt: utc(r.EndedAt), IDTokensIssued: int(r.IDTokensIssued), IDTokenAudiences: r.IDTokenAudiences, Version: int(r.Version), repoID: r.RepoID}
 	if r.CauseRun != 0 {
 		cause := int(r.CauseRun)
 		out.CauseRun = &cause
