@@ -8573,7 +8573,8 @@ paths:
       x-visitor: true
       summary: >-
         The issues the branch works on: those it fixes first, then those it is part of, each by number. Takes repo.read
-        and lists only the issues the viewer reads. main and a branch only Cobranch writes work on none.
+        and lists only the issues the viewer reads. main works on none. A branch only Cobranch writes isn't found (404,
+        branch.not_found).
         With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client
         follows them by asking again with the answer's ETag.
       parameters:
