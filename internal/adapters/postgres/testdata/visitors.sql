@@ -56,7 +56,10 @@ BEGIN
         (twin_issue, org, 5000 + n, 'Broken again', repo, author);
     INSERT INTO issue_relations (from_issue_id, to_issue_id, org_id, kind) VALUES (issue, twin_issue, org, 'related'), (issue, loose_issue, org, 'blocks');
     INSERT INTO issue_labels (issue_id, label_id) VALUES (issue, label), (loose_issue, label);
-    INSERT INTO branch_issues (branch_id, org_id, issue_id, link_method) VALUES (branch, org, issue, 'name'), (loose_branch, org, loose_issue, 'hand');
+    INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin, issue_key)
+    SELECT l.branch_id, org, l.issue_id, l.link_origin, o.issue_key
+    FROM (VALUES (branch, issue, 'name'), (loose_branch, loose_issue, 'hand')) l (branch_id, issue_id, link_origin), organizations o
+    WHERE o.id = org;
     INSERT INTO chat_threads (id, org_id, repo_id, branch_id) VALUES (gen_random_uuid(), org, repo, branch) RETURNING id INTO thread;
     INSERT INTO chat_messages (id, thread_id, org_id, author_id, body) VALUES (gen_random_uuid(), thread, org, author, 'On the branch');
     INSERT INTO chat_threads (id, org_id, issue_id) VALUES (gen_random_uuid(), org, issue) RETURNING id INTO thread;

@@ -5194,9 +5194,9 @@ paths:
       operationId: listIssueBranches
       x-visitor: true
       summary: >-
-        The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by
-        repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the
-        branches of repositories the viewer reads.
+        The branches linked to one of the organization's issues, the branches that fix it and those that are part of it,
+        each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on
+        the issue's repository, and lists only the branches of repositories the viewer reads.
         With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client
         follows them by asking again with the answer's ETag.
       parameters:
@@ -8567,26 +8567,73 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/branches/{branch}/issue:
-    put:
-      operationId: linkBranch
+  /orgs/{org}/repos/{repo}/branches/{branch}/issues:
+    get:
+      operationId: listBranchIssues
+      x-visitor: true
       summary: >-
-        Links the branch to one of the organization's issues by hand, in place of any issue it works on, for the
-        viewer; takes issues.write, and repo.read. An issue in Backlog or Todo moves to In progress. main works on no
-        issue: 400 branch.default, as for an issue the organization doesn't have, issue.invalid.
+        The issues the branch works on: those it fixes first, then those it is part of, each by number. Takes repo.read
+        and lists only the issues the viewer reads. main works on none. A branch only Cobranch writes isn't found (404,
+        branch.not_found).
+        With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client
+        follows them by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The branch's issues.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [issues]
+                properties:
+                  issues:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BranchIssue"
+        "304":
+          description: The issues are still those If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number}:
+    put:
+      operationId: linkBranch
+      summary: >-
+        Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets
+        the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's
+        name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the
+        issue, or fixes, and a link the branch has stays as it is. A new link moves an issue in Backlog or Todo to In
+        progress. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400
+        branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/branch"
+        - $ref: "#/components/parameters/number"
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/LinkBranchInput"
       responses:
         "200":
-          description: The branch's issue.
+          description: The branch's link to the issue.
           content:
             application/json:
               schema:
@@ -8604,15 +8651,19 @@ paths:
     delete:
       operationId: unlinkBranch
       summary: >-
-        Unlinks the branch from its issue by hand, for the viewer, so its name never links it again; takes issues.write,
-        and repo.read. A branch with no issue answers 204 too.
+        Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description
+        never link it again; takes issues.write, and repo.read. A branch that doesn't work on the issue answers 204 too,
+        and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
+        - $ref: "#/components/parameters/number"
       responses:
         "204":
-          description: The branch works on no issue.
+          description: The branch doesn't work on the issue.
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
@@ -13389,8 +13440,13 @@ components:
           $ref: "#/components/schemas/MergeRequirements"
         merge:
           $ref: "#/components/schemas/BranchMerge"
-        issue:
-          $ref: "#/components/schemas/BranchIssue"
+        issues:
+          type: array
+          description: >-
+            The issues it works on, for getBranch: those it fixes first, then those it is part of, each by number. It
+            leaves out the issues the viewer doesn't read. A list of branches leaves it out.
+          items:
+            $ref: "#/components/schemas/BranchIssue"
         settingsError:
           type: string
           description: >-
@@ -13666,10 +13722,8 @@ components:
           description: The agent's username, in any case; left out, the only agent reviewing the head.
     BranchIssue:
       type: object
-      description: >-
-        The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a
-        list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
-      required: [number, identifier, title, status, priority, linkedBy]
+      description: An issue a branch works on, with its link. The link says whether the branch fixes the issue or is part of it, and what set each.
+      required: [number, identifier, title, status, priority, verb, linkOrigin, verbOrigin]
       properties:
         number:
           type: integer
@@ -13683,26 +13737,40 @@ components:
           $ref: "#/components/schemas/IssueStatus"
         priority:
           $ref: "#/components/schemas/IssuePriority"
-        linkedBy:
-          $ref: "#/components/schemas/LinkedBy"
-    LinkedBy:
+        verb:
+          $ref: "#/components/schemas/LinkVerb"
+        linkOrigin:
+          $ref: "#/components/schemas/LinkOrigin"
+        verbOrigin:
+          $ref: "#/components/schemas/VerbOrigin"
+    LinkVerb:
       type: string
-      description: How a branch was linked to its issue, or unlinked from it, by its name, or by hand, which its name never undoes.
-      enum: [name, hand]
+      description: >-
+        What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more
+        branches finish. Only a branch that fixes an issue finishes it when it merges.
+      enum: [fixes, part-of]
+    LinkOrigin:
+      type: string
+      description: >-
+        What made a branch's link to an issue: its name, its description, or a person by hand. A link by the
+        description goes when the description stops naming the issue. A link by hand stands.
+      enum: [name, description, hand]
+    VerbOrigin:
+      type: string
+      description: Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
+      enum: [text, hand]
     LinkBranchInput:
       type: object
-      description: The issue to link a branch to.
-      required: [number]
+      description: The verb to set on a branch's link to an issue.
       properties:
-        number:
-          type: integer
-          description: One of the organization's issues, by its number.
+        verb:
+          $ref: "#/components/schemas/LinkVerb"
     IssueBranch:
       type: object
       description: >-
         A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to
-        merge while a push has worked it out, and how it was linked. A deleted branch stays linked.
-      required: [repository, name, head, deleted, linkedBy, linkedAt]
+        merge while a push has worked it out, and its link. A deleted branch stays linked.
+      required: [repository, name, head, deleted, verb, linkOrigin, verbOrigin, linkedAt]
       properties:
         repository:
           $ref: "#/components/schemas/IssueRepository"
@@ -13716,8 +13784,12 @@ components:
           $ref: "#/components/schemas/BranchStatus"
         deleted:
           type: boolean
-        linkedBy:
-          $ref: "#/components/schemas/LinkedBy"
+        verb:
+          $ref: "#/components/schemas/LinkVerb"
+        linkOrigin:
+          $ref: "#/components/schemas/LinkOrigin"
+        verbOrigin:
+          $ref: "#/components/schemas/VerbOrigin"
         linkedAt:
           type: string
           format: date-time
@@ -13802,8 +13874,13 @@ components:
           description: Whether it merged at the head it was archived at.
         merge:
           $ref: "#/components/schemas/BranchMerge"
-        issue:
-          $ref: "#/components/schemas/BranchIssue"
+        issues:
+          type: array
+          description: >-
+            The issues it worked on, for getArchivedBranch, as getBranch lists a live branch's. A list of branches leaves
+            it out.
+          items:
+            $ref: "#/components/schemas/BranchIssue"
         description:
           $ref: "#/components/schemas/BranchDescription"
         autoMergeEnded:
@@ -14506,9 +14583,10 @@ components:
     IssueEventBranch:
       type: object
       description: >-
-        The branch an issue.branch_linked or issue.branch_unlinked names, and how; its repository and name are left out
-        for a viewer who doesn't read the repository.
-      required: [linkedBy]
+        The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new
+        link, or a change of a link's verb, which previousVerb then names. Its repository and name are left out for a
+        viewer who doesn't read the repository.
+      required: [origin]
       properties:
         repository:
           type: string
@@ -14516,8 +14594,12 @@ components:
         name:
           type: string
           description: Its name, without refs/heads/.
-        linkedBy:
-          $ref: "#/components/schemas/LinkedBy"
+        origin:
+          $ref: "#/components/schemas/LinkOrigin"
+        verb:
+          $ref: "#/components/schemas/LinkVerb"
+        previousVerb:
+          $ref: "#/components/schemas/LinkVerb"
     IssueChange:
       type: object
       description: A field a change changed, with its values as people read them, a labels' change their names by name, comma-separated; a description's change names no values, and a repository's only those the viewer reads.

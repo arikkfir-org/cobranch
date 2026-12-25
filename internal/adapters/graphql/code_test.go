@@ -485,7 +485,8 @@ func withArchivedLink(viewer func(f *orgFixture) *auth.Authentication) func(f *o
 	return func(f *orgFixture) *auth.Authentication {
 		b := f.issueStore.AddBranch(f.website.ID, "feature/two")
 		delete(f.issueStore.Live, b.ID)
-		b.ID, b.IssueID, b.LinkedBy = archivedID(2), f.issueStore.Issues[0].ID, issues.LinkedByName
+		b.ID = archivedID(2)
+		b.Links = []issues.BranchLink{{IssueID: f.issueStore.Issues[0].ID, Verb: issues.VerbFixes, LinkOrigin: issues.LinkOriginName, VerbOrigin: issues.VerbOriginText}}
 		f.issueStore.Archived[b.ID] = b
 		return viewer(f)
 	}
@@ -541,10 +542,10 @@ func TestArchivedBranchQuery(t *testing.T) {
 			want: []string{`"archivedBranch":{"autoMergeEnded":{"reason":"MERGED","by":{"displayName":"Olivia"},"head":"` + shaOf("d") + `"}}`}},
 		{name: "one that never had auto-merge on", viewer: olivia, document: one(archivedID(1).String(), "autoMergeEnded { reason }"),
 			want: []string{`"archivedBranch":{"autoMergeEnded":null}`}},
-		{name: "the issue it worked on", viewer: withIssues(withArchivedLink(olivia)), document: one(archivedID(2).String(), "issue { issue { identifier } linkedBy }"),
-			want: []string{`"archivedBranch":{"issue":{"issue":{"identifier":"ACME-1"},"linkedBy":"NAME"}}`}},
-		{name: "one that worked on no issue", viewer: withIssues(withArchivedLink(olivia)), document: one(archivedID(1).String(), "issue { linkedBy }"),
-			want: []string{`"archivedBranch":{"issue":null}`}},
+		{name: "the issues it worked on", viewer: withIssues(withArchivedLink(olivia)), document: one(archivedID(2).String(), "issues { issue { identifier } verb linkOrigin }"),
+			want: []string{`"archivedBranch":{"issues":[{"issue":{"identifier":"ACME-1"},"verb":"FIXES","linkOrigin":"NAME"}]}`}},
+		{name: "one that worked on no issue", viewer: withIssues(withArchivedLink(olivia)), document: one(archivedID(1).String(), "issues { verb }"),
+			want: []string{`"archivedBranch":{"issues":[]}`}},
 		{name: "an ID no archived branch has is null", viewer: olivia, document: one(archivedID(9).String(), "name"), want: []string{`"archivedBranch":null`}},
 		{name: "an ID that is none is null", viewer: olivia, document: one("one", "name"), want: []string{`"archivedBranch":null`}},
 		{name: "a live branch names its ID, which its archived branch keeps", viewer: olivia, want: []string{`"branch":{"id":"`},

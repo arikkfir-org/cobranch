@@ -1,6 +1,7 @@
 package issues
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,45 +19,98 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// LinkedBy says how a branch came to work on its issue: by its name, which the push worker and the issue's creation
-// link, or by hand, which nothing undoes.
-type LinkedBy string
+// Verb says what a branch does for an issue it links to: it fixes the issue, or it is part of the work on it, which
+// more branches finish.
+type Verb string
 
-// How a branch is linked to its issue.
+// The verbs of a link.
 const (
-	LinkedByName LinkedBy = "name"
-	LinkedByHand LinkedBy = "hand"
+	VerbFixes  Verb = "fixes"
+	VerbPartOf Verb = "part-of"
+)
+
+// verbs are the verbs of a link, in the order a branch lists its issues by.
+var verbs = []Verb{VerbFixes, VerbPartOf}
+
+// Valid is whether v is one of the verbs.
+func (v Verb) Valid() bool {
+	return slices.Contains(verbs, v)
+}
+
+// LinkOrigin says what made a branch's link to an issue: the branch's name, its description, or a person by hand. The
+// text's links follow the text. A link by hand stands until a person unlinks it.
+type LinkOrigin string
+
+// What makes a link.
+const (
+	LinkOriginName        LinkOrigin = "name"
+	LinkOriginDescription LinkOrigin = "description"
+	LinkOriginHand        LinkOrigin = "hand"
+)
+
+// VerbOrigin says who set a link's verb: the branch's text, or a person by hand. The text no longer changes a verb set
+// by hand.
+type VerbOrigin string
+
+// Who sets a verb.
+const (
+	VerbOriginText VerbOrigin = "text"
+	VerbOriginHand VerbOrigin = "hand"
 )
 
 // LinkedBranch is a branch linked to an issue, as the issue's page lists it: its repository, its name, its head and
-// its status as a request to merge, empty until a push works it out, and whether it was deleted since.
+// its status as a request to merge, empty until a push works it out, whether it was deleted since, and its link.
 type LinkedBranch struct {
 	Repository Repository
 	Name       string
 	Head       string
 	Status     string
 	Deleted    bool
-	LinkedBy   LinkedBy
+	Verb       Verb
+	LinkOrigin LinkOrigin
+	VerbOrigin VerbOrigin
 	LinkedAt   time.Time
 }
 
-// Branch is a branch of one of the organization's repositories, live or archived, and its link: the issue it works on, if any, and
-// how it was linked. A branch unlinked by hand has a link with no issue, which its name never replaces.
+// Branch is a branch of one of the organization's repositories, live or archived, with its links.
 type Branch struct {
 	ID         uuid.UUID
 	OrgID      uuid.UUID
 	Repository Repository
 	Name       string
-	// IssueID is the issue it works on; uuid.Nil for none.
-	IssueID uuid.UUID
-	// LinkedBy is how its link was made; "" while it has none.
-	LinkedBy LinkedBy
+	// Links are the branch's links to issues, with the issues a person unlinked it from.
+	Links []BranchLink
 }
 
-// Link is the issue a branch works on, as the branch's page shows it, and how the branch was linked.
+// BranchLink is a branch's link to one issue, or a person's unlink of it from one.
+type BranchLink struct {
+	IssueID    uuid.UUID
+	Verb       Verb
+	LinkOrigin LinkOrigin
+	VerbOrigin VerbOrigin
+	// Unlinked is whether a person unlinked the branch from the issue. The text never links it again.
+	Unlinked bool
+	// Key is the organization's issue key when the branch's text last named the issue. After the key changes, the
+	// text still follows the link under the key it holds, so text written before the change keeps its links.
+	Key string
+}
+
+// link is the branch's link to the issue, linked or unlinked, and whether it has one.
+func (b Branch) link(issueID uuid.UUID) (BranchLink, bool) {
+	for _, l := range b.Links {
+		if l.IssueID == issueID {
+			return l, true
+		}
+	}
+	return BranchLink{}, false
+}
+
+// Link is an issue a branch works on, as the branch's page shows it, with the link's verb and origins.
 type Link struct {
-	Issue    Issue
-	LinkedBy LinkedBy
+	Issue      Issue
+	Verb       Verb
+	LinkOrigin LinkOrigin
+	VerbOrigin VerbOrigin
 }
 
 // EventBranch is the branch an issue.branch_linked or issue.branch_unlinked event names; its repository's slug and its
@@ -65,7 +119,13 @@ type EventBranch struct {
 	RepositoryID   uuid.UUID
 	RepositorySlug string
 	Name           string
-	LinkedBy       LinkedBy
+	// Origin is what made the link, undid it or changed its verb: the branch's name, its description, or a hand.
+	Origin LinkOrigin
+	// Verb is the link's verb, its new one after a change. It is empty for an unlink, and in the events recorded before
+	// links had verbs.
+	Verb Verb
+	// PreviousVerb is the verb that a change of the verb replaced. It is empty for every other event.
+	PreviousVerb Verb
 }
 
 // ErrBranchNotFound is a branch that isn't one of the repository's live branches.
@@ -74,19 +134,20 @@ var ErrBranchNotFound = errors.New("no such branch")
 // StartsFrom lists the statuses that linking a branch moves an issue out of, to In progress.
 var StartsFrom = []Status{StatusBacklog, StatusTodo}
 
-// FinishesFrom lists the statuses that the merge of a branch linked to an issue moves it out of, to Delivered: every
+// FinishesFrom lists the statuses that the merge of a branch that fixes an issue moves it out of, to Delivered: every
 // open one.
 var FinishesFrom = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged}
 
 // IssueNumberIn is the number of the issue a branch's name names under the organization's key: its first identifier that
 // stands as a word of its own, in any case, bounded by the name's ends or by anything but a letter or a digit of any
 // script, so acme-42-login, alice/ACME-42 and fix/acme-42_retry name 42, acme-420 names 420, and xacme-42 and caféacme-42
-// none. The default branch names none.
+// none. A number never starts with 0, so acme-042 names none, as no identifier is written so. The default branch names
+// none.
 func IssueNumberIn(name, key string) (int, bool) {
 	if name == git.DefaultBranch || key == "" {
 		return 0, false
 	}
-	pattern, err := regexp.Compile(`(?i)(?:^|[^\p{L}\p{N}])` + regexp.QuoteMeta(key) + `-([0-9]+)(?:$|[^\p{L}\p{N}])`)
+	pattern, err := regexp.Compile(`(?i)(?:^|[^\p{L}\p{N}])` + regexp.QuoteMeta(key) + `-([1-9][0-9]*)(?:$|[^\p{L}\p{N}])`)
 	if err != nil {
 		return 0, false // a key is letters and digits: it always compiles
 	}
@@ -131,10 +192,11 @@ func (s *Service) Branches(ctx context.Context, v Viewer, orgID uuid.UUID, numbe
 	return linkedBranches, nil
 }
 
-// OfBranch is the issue a live branch of the organization's repository works on, for v: nil when it has none, when
-// v doesn't read that issue, since a branch shows its issue only to those who read it, and when v doesn't read the
-// repository or the branch doesn't live, as the branch's own page answers those.
-func (s *Service) OfBranch(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string) (*Link, error) {
+// OfBranch lists the issues a live branch of the organization's repository works on, for v: those it fixes first,
+// then those it is part of, each by number. It leaves out the issues v doesn't read, since a branch shows its issues
+// only to those who read them. It answers none when v doesn't read the repository or the branch doesn't live, as the
+// branch's own page answers those.
+func (s *Service) OfBranch(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string) ([]Link, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.OfBranch")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name))
@@ -146,26 +208,26 @@ func (s *Service) OfBranch(ctx context.Context, v Viewer, orgID, repoID uuid.UUI
 		return nil, nil
 	}
 	if err != nil {
-		return nil, recordFailure(span, "reading the branch's issue", err)
+		return nil, recordFailure(span, "reading the branch's issues", err)
 	}
 	b, err := s.branch(ctx, v, orgID, repoID, name)
 	if errors.Is(err, ErrBranchNotFound) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, recordFailure(span, "reading the branch's issue", err)
+		return nil, recordFailure(span, "reading the branch's issues", err)
 	}
-	link, err := s.linkOf(ctx, v, orgID, r, b)
+	links, err := s.linksOf(ctx, v, orgID, r, b)
 	if err != nil {
-		return nil, recordFailure(span, "reading the branch's issue", err)
+		return nil, recordFailure(span, "reading the branch's issues", err)
 	}
-	return link, nil
+	return links, nil
 }
 
-// OfArchivedBranch is the issue an archived branch of the organization's repository worked on, for v, as OfBranch
-// answers a live one's: nil when it had none, when v doesn't read that issue, and when v doesn't read the repository
-// or it has no archived branch of that ID. The archived branch's page shows it.
-func (s *Service) OfArchivedBranch(ctx context.Context, v Viewer, orgID, repoID, branchID uuid.UUID) (*Link, error) {
+// OfArchivedBranch lists the issues an archived branch of the organization's repository worked on, for v, as OfBranch
+// lists a live one's. It answers none when v doesn't read the repository or it has no archived branch of that ID.
+// The archived branch's page shows them.
+func (s *Service) OfArchivedBranch(ctx context.Context, v Viewer, orgID, repoID, branchID uuid.UUID) ([]Link, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.OfArchivedBranch")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch.id", branchID.String()))
@@ -174,11 +236,11 @@ func (s *Service) OfArchivedBranch(ctx context.Context, v Viewer, orgID, repoID,
 		return nil, nil
 	}
 	if err != nil {
-		return nil, recordFailure(span, "reading the archived branch's issue", err)
+		return nil, recordFailure(span, "reading the archived branch's issues", err)
 	}
 	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, repoID)
 	if err != nil {
-		return nil, recordFailure(span, "reading the archived branch's issue",
+		return nil, recordFailure(span, "reading the archived branch's issues",
 			fmt.Errorf("reading the viewer's permissions on the repository: %w", err))
 	}
 	if !slices.Contains(permissions, repos.PermRead) {
@@ -189,36 +251,46 @@ func (s *Service) OfArchivedBranch(ctx context.Context, v Viewer, orgID, repoID,
 		return nil, nil
 	}
 	if err != nil {
-		return nil, recordFailure(span, "reading the archived branch's issue", wrap("finding the archived branch", err))
+		return nil, recordFailure(span, "reading the archived branch's issues", wrap("finding the archived branch", err))
 	}
-	link, err := s.linkOf(ctx, v, orgID, r, b)
+	links, err := s.linksOf(ctx, v, orgID, r, b)
 	if err != nil {
-		return nil, recordFailure(span, "reading the archived branch's issue", err)
+		return nil, recordFailure(span, "reading the archived branch's issues", err)
 	}
-	return link, nil
+	return links, nil
 }
 
-// linkOf is the issue b works on, for v, who reads the issues r reaches: nil when b has none, or one beyond r, which a
-// visitor's read finds not there at all.
-func (s *Service) linkOf(ctx context.Context, v Viewer, orgID uuid.UUID, r reach, b Branch) (*Link, error) {
-	if b.IssueID == uuid.Nil {
-		return nil, nil
+// linksOf lists the issues b works on, for v, who reads the issues r reaches: fixes first, then part-of, each by
+// number. It leaves out the issues a person unlinked, and those beyond r, which a visitor's read finds not there at
+// all.
+func (s *Service) linksOf(ctx context.Context, v Viewer, orgID uuid.UUID, r reach, b Branch) ([]Link, error) {
+	var readable []uuid.UUID
+	links := []Link{}
+	for _, l := range b.Links {
+		if l.Unlinked {
+			continue
+		}
+		issue, err := s.store.ByID(ctx, l.IssueID)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, wrap("finding the issue", err)
+		}
+		if !r.covers(issue) {
+			continue
+		}
+		if readable == nil {
+			if readable, err = s.readable(ctx, v, orgID); err != nil {
+				return nil, err
+			}
+		}
+		links = append(links, Link{Issue: shown(marked(issue, r), readable), Verb: l.Verb, LinkOrigin: l.LinkOrigin, VerbOrigin: l.VerbOrigin})
 	}
-	issue, err := s.store.ByID(ctx, b.IssueID)
-	if errors.Is(err, ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, wrap("finding the issue", err)
-	}
-	if !r.covers(issue) {
-		return nil, nil
-	}
-	readable, err := s.readable(ctx, v, orgID)
-	if err != nil {
-		return nil, err
-	}
-	return &Link{Issue: shown(marked(issue, r), readable), LinkedBy: b.LinkedBy}, nil
+	slices.SortFunc(links, func(a, b Link) int {
+		return cmp.Or(cmp.Compare(slices.Index(verbs, a.Verb), slices.Index(verbs, b.Verb)), cmp.Compare(a.Issue.Number, b.Issue.Number))
+	})
+	return links, nil
 }
 
 // branch finds the live branch of the organization's repository by name, which v reads, or ErrBranchNotFound.
@@ -237,59 +309,78 @@ func (s *Service) branch(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	return b, nil
 }
 
-// Link links a live branch of the organization's repository to one of its issues by hand, for v, in place of any
-// issue it worked on, and answers the link, with the issue as the link left it; it takes issues.write, and repo.read on
-// the repository. An issue in Backlog or Todo moves to In progress, for v. The default branch works on no issue.
-func (s *Service) Link(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string, number int) (Link, error) {
-	ctx, span := tracer.Start(ctx, "issues.Service.Link")
-	defer span.End()
-	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name),
-		attribute.Int("cobranch.issue.number", number))
+// linkable finds the live branch of the organization's repository by name, which v reads, and the issue of number,
+// for a change of the branch's link to it by hand. It takes issues.write, and repo.read on the repository. The default
+// branch and Cobranch's own branches link to no issue.
+func (s *Service) linkable(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string, number int) (Branch, Issue, error) {
 	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
-		return Link{}, recordFailure(span, "linking the branch", err)
+		return Branch{}, Issue{}, err
 	}
 	if name == git.DefaultBranch {
-		return Link{}, &orgs.ValidationError{Field: "branch", Code: "branch.default", Message: "the default branch works on no issue"}
+		return Branch{}, Issue{}, &orgs.ValidationError{Field: "branch", Code: "branch.default", Message: "the default branch works on no issue"}
+	}
+	if git.Hidden(name) {
+		return Branch{}, Issue{}, &orgs.ValidationError{Field: "branch", Code: "branch.hidden",
+			Message: "a branch only Cobranch writes works on no issue"}
 	}
 	b, err := s.branch(ctx, v, orgID, repoID, name)
 	if err != nil {
-		return Link{}, recordFailure(span, "linking the branch", err)
+		return Branch{}, Issue{}, err
 	}
 	issue, err := s.store.Get(ctx, orgID, number)
 	if errors.Is(err, ErrNotFound) {
-		return Link{}, &orgs.ValidationError{Field: "number", Code: "issue.invalid", Message: "not an issue of this organization"}
+		return Branch{}, Issue{}, &orgs.ValidationError{Field: "number", Code: "issue.invalid", Message: "not an issue of this organization"}
 	}
 	if err != nil {
-		return Link{}, recordFailure(span, "linking the branch", fmt.Errorf("finding the issue: %w", err))
+		return Branch{}, Issue{}, fmt.Errorf("finding the issue: %w", err)
 	}
-	how := b.LinkedBy
-	if b.IssueID != issue.ID {
-		if err := s.store.Link(ctx, v.ID, b, &issue.ID); err != nil {
+	return b, issue, nil
+}
+
+// Link links a live branch of the organization's repository to one of its issues by hand, for v, beside the issues it
+// already works on, and answers the link, with the issue as the link left it. It takes issues.write, and repo.read on
+// the repository. A verb sets the link's verb by hand, and the text no longer changes it. Without one, a new link
+// takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A new link
+// moves an issue in Backlog or Todo to In progress, for v. The default branch and Cobranch's own branches work on no
+// issue.
+func (s *Service) Link(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string, number int, verb Verb) (Link, error) {
+	ctx, span := tracer.Start(ctx, "issues.Service.Link")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name),
+		attribute.Int("cobranch.issue.number", number), attribute.String("cobranch.issue.verb", string(verb)))
+	if verb != "" && !verb.Valid() {
+		return Link{}, &orgs.ValidationError{Field: "verb", Code: "verb.invalid", Message: "the verb is fixes or part-of"}
+	}
+	b, issue, err := s.linkable(ctx, v, orgID, repoID, name, number)
+	if err != nil {
+		return Link{}, recordFailure(span, "linking the branch", err)
+	}
+	current, ok := b.link(issue.ID)
+	if !ok || current.Unlinked || (verb != "" && (verb != current.Verb || current.VerbOrigin != VerbOriginHand)) {
+		if current, err = s.store.Link(ctx, v.ID, b, issue.ID, verb); err != nil {
 			return Link{}, recordFailure(span, "linking the branch", err)
 		}
-		how = LinkedByHand
 	}
 	if issue, err = s.find(ctx, v, orgID, number); err != nil {
 		return Link{}, recordFailure(span, "linking the branch", fmt.Errorf("reading the issue back: %w", err))
 	}
-	return Link{Issue: issue, LinkedBy: how}, nil
+	return Link{Issue: issue, Verb: current.Verb, LinkOrigin: current.LinkOrigin, VerbOrigin: current.VerbOrigin}, nil
 }
 
-// Unlink unlinks a live branch of the organization's repository from its issue by hand, for v, so its name never links
-// it again; it takes issues.write, and repo.read on the repository.
-func (s *Service) Unlink(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string) error {
+// Unlink unlinks a live branch of the organization's repository from one of its issues by hand, for v, so its text
+// never links it again. It takes issues.write, and repo.read on the repository. Unlinking an issue the branch doesn't
+// link still keeps its text from linking it.
+func (s *Service) Unlink(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string, number int) error {
 	ctx, span := tracer.Start(ctx, "issues.Service.Unlink")
 	defer span.End()
-	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name))
-	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
-		return recordFailure(span, "unlinking the branch", err)
-	}
-	b, err := s.branch(ctx, v, orgID, repoID, name)
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name),
+		attribute.Int("cobranch.issue.number", number))
+	b, issue, err := s.linkable(ctx, v, orgID, repoID, name, number)
 	if err != nil {
 		return recordFailure(span, "unlinking the branch", err)
 	}
-	if b.IssueID == uuid.Nil && b.LinkedBy == LinkedByHand {
+	if current, ok := b.link(issue.ID); ok && current.Unlinked {
 		return nil
 	}
-	return recordFailure(span, "unlinking the branch", s.store.Link(ctx, v.ID, b, nil))
+	return recordFailure(span, "unlinking the branch", s.store.Unlink(ctx, v.ID, b, issue.ID))
 }

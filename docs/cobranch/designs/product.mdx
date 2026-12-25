@@ -386,7 +386,7 @@ Eleven kinds of object make up an installation, and every actor among them is a 
       { from: 'commit', to: 'review', label: 'receives' },
       { from: 'job', to: 'annotation', label: 'sets' },
       { from: 'review', to: 'chat', label: ['its change requests', 'point at messages'], label_at: [654, 298], label_anchor: 'end' },
-      { points: [[664, 68], [664, 196], [430, 196], [430, 224]], label: ['linked by branch name,', 'or by hand'], label_at: [656, 112], label_anchor: 'end' },
+      { points: [[664, 68], [664, 196], [430, 196], [430, 224]], label: ['linked by branch name', 'or description, or by hand'], label_at: [656, 112], label_anchor: 'end' },
     ]}
 >
   The [architecture’s data model](./architecture.mdx#data-model) turns these objects into tables.
@@ -587,7 +587,7 @@ An Argo CD-like GitOps controller, built in. Delivery roots, environments per br
 
 ### Issues and integrations
 
-Issues are Linear-like and belong to an organization. A branch is linked to an issue by its name, or by hand, so an issue shows the branches that work on it and a branch shows its issue; agents take issues as tasks. The details are in [Issues](./issues.mdx). Identity providers are the first integration, Slack comes in phase 2 with several use cases still to design, and more follow.
+Issues are Linear-like and belong to an organization. A branch is linked to issues by its name, its description or by hand, and either fixes each one or is part of it, so an issue shows the branches that work on it and a branch shows its issues; agents take issues as tasks. The details are in [Issues](./issues.mdx). Identity providers are the first integration, Slack comes in phase 2 with several use cases still to design, and more follow.
 
 ## Architecture
 
@@ -686,7 +686,7 @@ Only the Git server reads Git objects: the Console's files, trees, history and r
 | APIs                   | Auth, GraphQL, REST and Admin servers, each a workload the operator routes                                                                                                                                                                                                                                             |
 | Git serving            | A workload of its own beside the APIs; exposing SSH is the operator's                                                                                                                                                                                                                                                  |
 | Delivery               | GitOps roots, an environment per branch, target clusters by branch pattern in `/cobranch.yaml`                                                                                                                                                                                                                         |
-| Issues                 | Linked to branches by branch name, or by hand                                                                                                                                                                                                                                                                          |
+| Issues                 | Linked to branches by branch name or description, or by hand                                                                                                                                                                                                                                                           |
 | Organizations          | Repositories belong to organizations; one installation serves many, and a user may belong to several                                                                                                                                                                                                                   |
 | Operator surface       | The Back-office starts small and evolves                                                                                                                                                                                                                                                                               |
 | Infrastructure as code | A Terraform provider for Cobranch's resources, a client of the REST API like any other, in [phase 2](#phase-2), once the roadmap's slices have landed                                                                                                                                                                  |

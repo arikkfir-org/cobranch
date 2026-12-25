@@ -99,7 +99,7 @@ func (f *deliveryFixture) linkedIssue(t *testing.T, is *IssueStore) issues.Issue
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := is.Link(ctx, f.olivia, login, &issue.ID); err != nil {
+	if _, err := is.Link(ctx, f.olivia, login, issue.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE kind = 'issue.branch_linked' AND details ->> 'repoId' = $1::text", f.website.ID); n != 1 {

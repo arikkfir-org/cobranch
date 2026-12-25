@@ -72,5 +72,14 @@ a.branch-task-title:hover { text-decoration: underline; }
 .reviewer-row:last-child { border-bottom: 0; }
 .reviewer-row-detail { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-muted); font: var(--text-body-small); text-overflow: ellipsis; white-space: nowrap; }
 .branch-menu { width: 240px; }
-.linked-issue { display: flex; align-items: center; gap: var(--space-8); color: var(--color-fg-default); font: var(--text-body-small); }
-.linked-issue > span:first-child { flex: 1; min-width: 0; }
+/* Branch · Link to an issue: the issues the branch works on, each a line of its key, subject line, status, verb and
+   Unlink over what made the link, under a divider the fields that link another issue, its Issue beside its Verb. */
+.link-dialog { --dialog-width: 640px; }
+/* The dialog's body is a grid, whose items grow to their content: a long subject line shrinks to its ellipsis instead. */
+.linked-issues, .linked-issues > ul, .linked-issue, .linked-issue-line, .link-another { min-width: 0; }
+.linked-issues { display: grid; gap: var(--space-12); padding: var(--space-4) 0 var(--space-16); border-bottom: 1px solid var(--color-border-subtle); }
+.linked-issues > ul { display: grid; gap: var(--space-12); margin: 0; padding: 0; list-style: none; }
+.linked-issue { display: grid; gap: var(--space-4); }
+.linked-issue-line { display: flex; align-items: center; gap: var(--space-8); color: var(--color-fg-default); font: var(--text-body-small); }
+.linked-issue-line > :nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-another { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-12); padding-top: var(--space-4); }

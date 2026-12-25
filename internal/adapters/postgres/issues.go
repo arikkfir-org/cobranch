@@ -31,8 +31,8 @@ func NewIssueStore(pool *pgxpool.Pool) *IssueStore {
 var _ issues.Store = (*IssueStore)(nil)
 
 // Create numbers the issue after its organization's last, records it with its labels and appends event issue.created,
-// then links the live branches whose names name it and have no link, which starts it, in one transaction that acts for
-// actor (issues.Store).
+// then links the live branches whose names or descriptions name it, beside the links they already have, which starts
+// it, in one transaction that acts for actor (issues.Store).
 func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.Issue) (issues.Issue, error) {
 	var out issues.Issue
 	err := s.db.In(issue.OrgID).Transact(ctx, "creating the issue", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -253,6 +253,10 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 			RepoID  uuid.UUID `json:"repoId"`
 			Repo    string    `json:"repo"`
 			By      string    `json:"by"`
+			// Verb and PreviousVerb are a link's verb, and the one a change of it replaced; the events recorded before
+			// links had verbs carry neither.
+			Verb         string `json:"verb"`
+			PreviousVerb string `json:"previousVerb"`
 			eventRelation
 		}
 		if err := json.Unmarshal(r.Details, &details); err != nil {
@@ -266,7 +270,7 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 		}
 		if details.Branch != "" {
 			e.Branch = &issues.EventBranch{RepositoryID: details.RepoID, RepositorySlug: details.Repo, Name: details.Branch,
-				LinkedBy: issues.LinkedBy(details.By)}
+				Origin: issues.LinkOrigin(details.By), Verb: issues.Verb(details.Verb), PreviousVerb: issues.Verb(details.PreviousVerb)}
 		}
 		out = append(out, e)
 	}

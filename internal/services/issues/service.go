@@ -54,17 +54,21 @@ type Store interface {
 	ByID(ctx context.Context, issueID uuid.UUID) (Issue, error)
 	// Branches lists the branches linked to the issue, the live ones first, by repository and name.
 	Branches(ctx context.Context, issueID uuid.UUID) ([]LinkedBranch, error)
-	// Branch finds a live branch of the organization's repository by name, with its link, or ErrBranchNotFound.
+	// Branch finds a live branch of the organization's repository by name, with its links, or ErrBranchNotFound.
 	Branch(ctx context.Context, orgID, repoID uuid.UUID, name string) (Branch, error)
-	// ArchivedBranch finds an archived branch of the organization's repository by its ID, with its link, or
+	// ArchivedBranch finds an archived branch of the organization's repository by its ID, with its links, or
 	// ErrBranchNotFound.
 	ArchivedBranch(ctx context.Context, orgID, repoID, branchID uuid.UUID) (Branch, error)
 	LabelStore
-	// Link links a live branch to an issue by hand, or unlinks it by hand for nil, in place of the issue it works on
-	// when the change applies, which may differ from branch's: it records event issue.branch_unlinked on that one and
-	// issue.branch_linked on this one, and moves this one from a status of StartsFrom to In progress, recording
-	// issue.changed, all for actor. ErrBranchNotFound when the branch was deleted.
-	Link(ctx context.Context, actor uuid.UUID, branch Branch, issueID *uuid.UUID) error
+	// Link links a live branch to an issue by hand, beside the issues it works on, or sets the verb of its link to the
+	// issue by hand for a verb that isn't empty, and answers the link as it left it. A new link without a verb takes
+	// the one the branch's text gives the issue, or fixes. It records event issue.branch_linked, and a new link moves
+	// the issue from a status of StartsFrom to In progress, recording issue.changed, all for actor.
+	// ErrBranchNotFound when the branch was deleted.
+	Link(ctx context.Context, actor uuid.UUID, branch Branch, issueID uuid.UUID, verb Verb) (BranchLink, error)
+	// Unlink unlinks a live branch from an issue by hand, so its text never links it again, and records event
+	// issue.branch_unlinked when it was linked, for actor. ErrBranchNotFound when the branch was deleted.
+	Unlink(ctx context.Context, actor uuid.UUID, branch Branch, issueID uuid.UUID) error
 	// Relations lists the relations of the issue, each named as the issue shows it.
 	Relations(ctx context.Context, issueID uuid.UUID) ([]Relation, error)
 	// Relate records p for actor, with event issue.relation_added on each of its issues.

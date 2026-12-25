@@ -130,8 +130,8 @@ type Branch struct {
 	// Merged is whether it merged at its head, and Merge its last merge into main; nil for none.
 	Merged bool
 	Merge  *BranchMerge
-	// Issue is the issue it works on, which a branch read alone carries; nil for none, or in a list.
-	Issue *BranchIssue
+	// Issues are the issues it works on, which a branch read alone carries: none in a list.
+	Issues []BranchIssue
 	// Description is what its people wrote it changes and why, in Markdown, which a branch read alone carries; empty
 	// for none, or in a list.
 	Description string
@@ -144,11 +144,11 @@ type BranchMerge struct {
 	At   time.Time
 }
 
-// BranchIssue is the issue a branch works on: its key and number, such as ACME-42, title and status, and how the
-// branch was linked to it, by its name or by hand.
+// BranchIssue is an issue a branch works on: its key and number, such as ACME-42, title and status, and its link: the
+// verb, fixes or part-of, and what made the link, the branch's name, its description or a hand.
 type BranchIssue struct {
-	Identifier, Title, Status, LinkedBy string
-	Number                              int64
+	Identifier, Title, Status, Verb, LinkOrigin string
+	Number                                      int64
 }
 
 // ArchivedBranchQuery keeps the archived branches whose name holds Name, ignoring case, that Person archived, merged

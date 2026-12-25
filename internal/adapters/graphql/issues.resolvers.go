@@ -12,8 +12,8 @@ import (
 	"cobranch.dev/internal/services/issues"
 )
 
-// Issue is the resolver for the issue field.
-func (r *archivedBranchResolver) Issue(ctx context.Context, obj *ArchivedBranch) (*BranchIssue, error) {
+// Issues is the resolver for the issues field.
+func (r *archivedBranchResolver) Issues(ctx context.Context, obj *ArchivedBranch) ([]*BranchIssue, error) {
 	v, err := viewer(ctx)
 	if err != nil {
 		return nil, err
@@ -22,24 +22,24 @@ func (r *archivedBranchResolver) Issue(ctx context.Context, obj *ArchivedBranch)
 	if err != nil {
 		return nil, err
 	}
-	link, err := r.IssueService.OfArchivedBranch(ctx, v.User, obj.orgID, obj.repoID, branchID)
-	if err != nil || link == nil {
-		return nil, issueFail(ctx, err, "reading the archived branch's issue")
+	links, err := r.IssueService.OfArchivedBranch(ctx, v.User, obj.orgID, obj.repoID, branchID)
+	if err != nil {
+		return nil, issueFail(ctx, err, "reading the archived branch's issues")
 	}
-	return branchIssue(*link), nil
+	return mapAll(links, branchIssue), nil
 }
 
-// Issue is the resolver for the issue field.
-func (r *branchResolver) Issue(ctx context.Context, obj *Branch) (*BranchIssue, error) {
+// Issues is the resolver for the issues field.
+func (r *branchResolver) Issues(ctx context.Context, obj *Branch) ([]*BranchIssue, error) {
 	v, err := viewer(ctx)
 	if err != nil {
 		return nil, err
 	}
-	link, err := r.IssueService.OfBranch(ctx, v.User, obj.orgID, obj.repoID, obj.Name)
-	if err != nil || link == nil {
-		return nil, issueFail(ctx, err, "reading the branch's issue")
+	links, err := r.IssueService.OfBranch(ctx, v.User, obj.orgID, obj.repoID, obj.Name)
+	if err != nil {
+		return nil, issueFail(ctx, err, "reading the branch's issues")
 	}
-	return branchIssue(*link), nil
+	return mapAll(links, branchIssue), nil
 }
 
 // Activity is the resolver for the activity field.
@@ -135,7 +135,7 @@ func (r *mutationResolver) DeleteIssue(ctx context.Context, organizationID strin
 }
 
 // LinkBranch is the resolver for the linkBranch field.
-func (r *mutationResolver) LinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int) (*BranchIssue, error) {
+func (r *mutationResolver) LinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int, verb *LinkVerb) (*BranchIssue, error) {
 	v, orgID, err := issueOrg(ctx, organizationID)
 	if err != nil {
 		return nil, err
@@ -144,7 +144,11 @@ func (r *mutationResolver) LinkBranch(ctx context.Context, organizationID string
 	if err != nil {
 		return nil, err
 	}
-	link, err := r.IssueService.Link(ctx, v, orgID, repoID, branch, number)
+	var linkVerb issues.Verb
+	if verb != nil {
+		linkVerb = verbs.domain[*verb]
+	}
+	link, err := r.IssueService.Link(ctx, v, orgID, repoID, branch, number, linkVerb)
 	if err != nil {
 		return nil, issueFail(ctx, err, "linking the branch")
 	}
@@ -202,7 +206,7 @@ func (r *mutationResolver) DeleteLabel(ctx context.Context, organizationID strin
 }
 
 // UnlinkBranch is the resolver for the unlinkBranch field.
-func (r *mutationResolver) UnlinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string) (bool, error) {
+func (r *mutationResolver) UnlinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int) (bool, error) {
 	v, orgID, err := issueOrg(ctx, organizationID)
 	if err != nil {
 		return false, err
@@ -211,7 +215,7 @@ func (r *mutationResolver) UnlinkBranch(ctx context.Context, organizationID stri
 	if err != nil {
 		return false, err
 	}
-	if err := r.IssueService.Unlink(ctx, v, orgID, repoID, branch); err != nil {
+	if err := r.IssueService.Unlink(ctx, v, orgID, repoID, branch, number); err != nil {
 		return false, issueFail(ctx, err, "unlinking the branch")
 	}
 	return true, nil

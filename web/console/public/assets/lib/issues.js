@@ -10,7 +10,7 @@ import { principal } from "./principal.js";
 import { visiting } from "./organization.js";
 import { go } from "./router.js";
 import { base, me } from "./state.js";
-import { subjectLine } from "./subjectline.js";
+import { plainSubject, subjectLine } from "./subjectline.js";
 
 // The issue statuses as the design system draws them, in the order the side column offers them (Issue · Status menu):
 // Delivered, Canceled and Duplicate close an issue. Merged is still open: its work waits for its delivery. An issue
@@ -25,10 +25,41 @@ export const issueStatuses = {
   canceled: { word: "Canceled", icon: "circle-slash", tone: "neutral" },
   duplicate: { word: "Duplicate", icon: "copy", tone: "neutral" },
 };
-// issueBadge is an issue's status as a badge, as branchBadge draws a branch's.
-export function issueBadge(status) {
-  const s = issueStatuses[status];
-  return h("span", { class: "badge tone-" + s.tone }, icon(s.icon), s.word);
+// issueTag is an issue's status as a Tag in its tone, as the issue's page and a branch's link dialog show it.
+export const issueTag = (status) => h("span", { class: "tag tone-" + issueStatuses[status].tone }, issueStatuses[status].word);
+
+// linkVerbs are the words for what a branch does for an issue it links to, by the link's verb, in the order a branch
+// lists its issues: those it fixes, then those it is part of.
+export const linkVerbs = { fixes: "fixes", "part-of": "part of" };
+// linkOrigins say what made a branch's link to an issue: its name, its description or a person.
+export const linkOrigins = { name: "by its name", description: "by its description", hand: "by hand" };
+// branchIssueLinks are the issues a branch works on as its meta line names them, each linked to its page: those it
+// fixes, then those it is part of, such as " · fixes ACME-42, ACME-43 · part of ACME-30".
+export const branchIssueLinks = (org, issues) => Object.keys(linkVerbs).map((verb) => {
+  const linked = issues.filter((i) => i.verb === verb);
+  return linked.length ? [" · " + linkVerbs[verb] + " ", linked.flatMap((i, n) => [n ? ", " : null,
+    h("a", { href: base + org.slug + "/issues/" + i.identifier, "data-nav": "", title: plainSubject(i.title) }, i.identifier)])] : null;
+});
+
+// linkHow says what made a branch's link to issue i, and what set its verb where that was something else: a person, or
+// the description saying part of.
+export function linkHow(i) {
+  const made = "Linked " + linkOrigins[i.linkOrigin];
+  if (i.verbOrigin === "hand") return i.linkOrigin === "hand" ? made : made + ", its verb set by hand";
+  if (i.verb !== "part-of") return made;
+  return made + (i.linkOrigin === "description" ? ", which says part of" : ", and its description says part of");
+}
+
+// linkEventWords says what a link event did with a branch, and what did it: linked it, with what it does for the issue
+// unless the event is older than verbs, changed its verb, or unlinked it, by hand or because its name or description
+// stopped naming the issue. A branch the viewer can't read goes unnamed.
+export function linkEventWords(e) {
+  const b = e.branch || {};
+  const what = b.name ? b.repository + "/" + b.name : "a branch of a repository you don't read";
+  if (e.kind === "issue.branch_unlinked") return "unlinked " + what + (b.origin === "name" || b.origin === "description" ? ", whose " + b.origin + " no longer names it" : "");
+  if (b.previousVerb) return "changed " + what + " from " + linkVerbs[b.previousVerb] + " to " + linkVerbs[b.verb] + ", " + linkOrigins[b.origin];
+  if (!b.verb) return "linked " + what + (b.origin === "name" ? " by its name" : "");
+  return "linked " + what + ", which " + (b.verb === "fixes" ? "fixes it" : "is part of it") + ", " + linkOrigins[b.origin];
 }
 
 // blockedMark is the Blocked mark of an issue that an open issue blocks: a Danger Tag.

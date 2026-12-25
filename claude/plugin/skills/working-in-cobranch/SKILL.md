@@ -9,7 +9,7 @@ Cobranch hosts an organization's code, runs its jobs, delivers what merges and h
 
 ## Check the installation first
 
-This plugin's skills are written for Cobranch built from a `main` that has commit 246998f; release v0.0.1 is older. Call `get_version` before anything else, and `whoami` to learn who you act as. If the version is an older release, or a tool a skill names isn't among your tools, the installation runs an older Cobranch: tell the person which version it runs, say which step needs a newer one, and do what the tools you have allow.
+This plugin's skills are written for Cobranch built from a `main` that has commit 2001a08; release v0.0.1 is older. Call `get_version` before anything else, and `whoami` to learn who you act as. If the version is an older release, or a tool a skill names isn't among your tools, the installation runs an older Cobranch: tell the person which version it runs, say which step needs a newer one, and do what the tools you have allow.
 
 The tools' names carry the prefix your client gives the server, such as `mcp__plugin_cobranch_cobranch__` when this plugin connects it; the skills name them without it.
 
@@ -20,7 +20,7 @@ The tools' names carry the prefix your client gives the server, such as `mcp__pl
 | Organization | Holds repositories, members, roles, issues, agents and secrets. Tools take its slug as `org`; `list_organizations` finds it |
 | Repository | Git repository of an organization. Tools take its slug as `repo`; `list_repositories` finds it |
 | `main` | Every repository's default branch. It moves only by merges |
-| Branch | Every other branch is a request to merge into `main`, as a pull request is elsewhere: there are no pull requests. It carries a description, a status, checks, reviews, a chat and perhaps an issue |
+| Branch | Every other branch is a request to merge into `main`, as a pull request is elsewhere: there are no pull requests. It carries a description, a status, checks, reviews, a chat and the issues it fixes or is part of |
 | Status | Processing (Cobranch is working it out), Blocked (a requirement holds it back), Empty (nothing to merge), Ready, or Merged |
 | Checks | Annotations on the branch's head: a job's result, such as `ci/build`, or anything a principal sets. `main`'s `/cobranch.yaml` says which a merge needs |
 | Chat | Threads of Markdown messages on a branch or an issue, some on lines of a file: review comments and discussion. Each message's `url` opens it in the Console: give that link when you point someone at a message |

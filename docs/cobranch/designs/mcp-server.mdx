@@ -233,7 +233,7 @@ In Cobranch a branch is the request to merge: there is no separate pull request.
 <Flow
   id="fig-loop"
   title="Claude takes a branch from push to merge"
-  label="Claude pushes a branch with Git. Through the MCP server it describes the branch and links its issue, then follows the branch: its runs, annotations and reviews. When the branch isn’t ready to merge, Claude reads the failing run’s log and the review’s threads, fixes, answers the threads and pushes again, then follows again. When it is ready, Claude merges it."
+  label="Claude pushes a branch with Git. Through the MCP server it describes the branch and links its issues, then follows the branch: its runs, annotations and reviews. When the branch isn’t ready to merge, Claude reads the failing run’s log and the review’s threads, fixes, answers the threads and pushes again, then follows again. When it is ready, Claude merges it."
   nodes={[
       { id: 'push', x: 16, y: 24, w: 150, h: 72, title: 'Push', lines: ['`git push`, with a', 'Git credential'] },
       { id: 'desc', x: 190, y: 24, w: 170, h: 72, title: 'Describe', lines: ['`set_branch_description`', '`link_branch_issue`'], mono: false },
@@ -258,7 +258,7 @@ In Cobranch a branch is the request to merge: there is no separate pull request.
 | ------------------------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | A pull request                       | A branch, whose [status](./branch-status.mdx#branch-status) says what a merge still needs | `get_branch`, `list_branches`                                                              |
 | Its description                      | The branch's description ([ENG-379](https://linear.app/arikkfir/issue/ENG-379))           | `set_branch_description`                                                                   |
-| Its linked issue                     | The branch's issue                                                                        | `link_branch_issue`                                                                        |
+| Its linked issues                    | The issues the branch fixes or is part of                                                 | `list_branch_issues`, `link_branch_issue`                                                  |
 | Files changed                        | The branch's diff against its base                                                        | `get_branch_diff`                                                                          |
 | Checks and commit statuses           | [Annotations](./branch-status.mdx#annotations) and [runs](./jobs.mdx)                     | `list_annotations`, `list_runs`, `read_run_log`                                            |
 | Reviews                              | [Reviews](./reviews.mdx) of a commit                                                      | `list_reviews`, `submit_review`                                                            |
@@ -295,11 +295,12 @@ In Cobranch a branch is the request to merge: there is no separate pull request.
 | Tool                                                                                                         | What it does                                                                                                                                     | Needs                          |
 | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
 | `list_branches`                                                                                              | Live branches, with each one's status                                                                                                            | `repo.read`                    |
-| `get_branch`                                                                                                 | One branch: head, status, what a merge needs, description, issue                                                                                 | `repo.read`                    |
+| `get_branch`                                                                                                 | One branch: head, status, what a merge needs, description, issues                                                                                | `repo.read`                    |
 | `get_branch_diff`, `count_branch_changes`                                                                    | Its diff against its base, whole or for named paths, whitespace shown or ignored; how many files and lines it changes                            | `repo.read`                    |
 | `get_markdown_diff`                                                                                          | A Markdown file's change between two commits, rendered with its changes marked                                                                   | `repo.read`                    |
 | `set_branch_description`                                                                                     | Writes the branch's description                                                                                                                  | `repo.push`                    |
-| `link_branch_issue`, `unlink_branch_issue`                                                                   | Links the branch to an issue by hand; unlinks it                                                                                                 | `issues.write`                 |
+| `list_branch_issues`                                                                                         | The issues the branch fixes or is part of, those the viewer reads                                                                                | `repo.read`                    |
+| `link_branch_issue`, `unlink_branch_issue`                                                                   | Links the branch to an issue by hand, or sets the link's verb, fixes or part-of; unlinks it from one                                             | `issues.write`, `repo.read`    |
 | `merge_branch`                                                                                               | Merges a branch past `main`'s merge queue, with `skipQueue`; without it, 409 `merge.queue_required`                                              | `repo.merge` and `repo.bypass` |
 | `get_auto_merge`                                                                                             | The branch's auto-merge while it is on: who holds it, how it merges, since when; while it is off, `get_branch`'s `autoMergeEnded` says why       | `repo.read`                    |
 | `enable_auto_merge`, `disable_auto_merge`                                                                    | Turns auto-merge on, which adds the branch to `main`'s merge queue once it is Ready, the way every branch merges, or takes it over; turns it off | `repo.merge`                   |
@@ -359,7 +360,7 @@ A log tool answers the log as `text`, a field of data. The REST API and GraphQL 
 | Tool                                           | What it does                                                                                                                             | Needs           |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | `list_issues`, `get_issue`                     | Issues by status, label, assignee, repository or text; one, with its description                                                         | `issues.read`   |
-| `list_issue_branches`, `list_issue_activity`   | The branches linked to an issue; what happened to it                                                                                     | `issues.read`   |
+| `list_issue_branches`, `list_issue_activity`   | The branches linked to an issue, each with its verb; what happened to it                                                                 | `issues.read`   |
 | `list_issue_relations`                         | An issue's relations to the organization's other issues, each named as the issue shows it                                                | `issues.read`   |
 | `add_issue_relation`, `remove_issue_relation`  | Relates an issue to another, or removes the relation; duplicates makes it a Duplicate                                                    | `issues.write`  |
 | `create_issue`, `update_issue`                 | Files an issue; changes its subject line, description, status, priority, estimate, labels or assignee, or moves it to another repository | `issues.write`  |
@@ -367,7 +368,7 @@ A log tool answers the log as `text`, a field of data. The REST API and GraphQL 
 | `list_labels`, `get_label`                     | The organization's labels; one                                                                                                           | `issues.read`   |
 | `create_label`, `update_label`, `delete_label` | Manages the organization's labels                                                                                                        | `issues.manage` |
 
-A branch is linked to an issue with `link_branch_issue` and unlinked with `unlink_branch_issue`, in [Branches](#branches).
+A branch is linked to an issue, or its link's verb set, with `link_branch_issue`, and unlinked with `unlink_branch_issue`, in [Branches](#branches). `list_branch_issues` lists a branch's issues.
 
 ### The rest of the API
 

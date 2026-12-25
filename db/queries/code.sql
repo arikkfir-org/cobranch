@@ -92,7 +92,7 @@ WHERE b.repo_id = @repo_id AND b.archived_at IS NOT NULL
     AND (sqlc.narg(person_id)::uuid IS NULL OR b.archived_by = sqlc.narg(person_id)::uuid OR b.merged_by = sqlc.narg(person_id)::uuid
         OR EXISTS (SELECT 1 FROM commits c WHERE c.repo_id = b.repo_id AND c.sha = b.head AND c.author_id = sqlc.narg(person_id)::uuid))
     AND (sqlc.narg(issue_number)::bigint IS NULL OR EXISTS (SELECT 1 FROM branch_issues l JOIN issues i ON i.id = l.issue_id
-        WHERE l.branch_id = b.id AND i.number = sqlc.narg(issue_number)::bigint))
+        WHERE l.branch_id = b.id AND NOT l.unlinked AND i.number = sqlc.narg(issue_number)::bigint))
     AND (sqlc.narg(merged)::boolean IS NULL OR (b.merged_head IS NOT DISTINCT FROM b.head) = sqlc.narg(merged)::boolean)
     AND (sqlc.narg(since)::timestamptz IS NULL OR b.archived_at >= sqlc.narg(since)::timestamptz)
     AND (sqlc.narg(until)::timestamptz IS NULL OR b.archived_at < sqlc.narg(until)::timestamptz)

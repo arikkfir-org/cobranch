@@ -23,8 +23,9 @@ func TestVisitorsReadIssues(t *testing.T) {
 	cases = append(cases, read(acme+"/issues"), read(acme+"/issues?status=delivered&status=canceled"), hidden(globex+"/issues"),
 		hidden(globex+"/issues/1"), closed(http.MethodGet, acme+"/labels"), closed(http.MethodPost, acme+"/issues"),
 		closed(http.MethodPatch, acme+"/issues/1"), closed(http.MethodDelete, acme+"/issues/1"), closed(http.MethodPost, acme+"/labels"),
-		closed(http.MethodPut, websitePath+"/branches/feature/issue"), closed(http.MethodPut, acme+"/issues/1/relations/related/2"),
-		closed(http.MethodDelete, acme+"/issues/1/relations/related/2"))
+		read(websitePath+"/branches/feature/issues"), closed(http.MethodPut, websitePath+"/branches/feature/issues/2"),
+		closed(http.MethodDelete, websitePath+"/branches/feature/issues/2"),
+		closed(http.MethodPut, acme+"/issues/1/relations/related/2"), closed(http.MethodDelete, acme+"/issues/1/relations/related/2"))
 	s.check(t, cases)
 	t.Run("a visitor reads a relation only to an issue they read", func(t *testing.T) { visitorsReadRelations(t, s) })
 	t.Run("a visitor lists website's issues alone", func(t *testing.T) {

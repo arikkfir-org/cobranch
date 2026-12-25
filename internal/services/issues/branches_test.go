@@ -3,6 +3,7 @@ package issues_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -29,6 +30,7 @@ func TestNamed(t *testing.T) {
 		{"xacme-42", "ACME", 0, false},
 		{"acme-42x", "ACME", 0, false},
 		{"acme-0", "ACME", 0, false},
+		{"acme-042", "ACME", 0, false},
 		{"acme-", "ACME", 0, false},
 		{"acme-99999999999", "ACME", 0, false},
 		{"globe-3", "ACME", 0, false},
@@ -60,100 +62,162 @@ func (f *fixture) writer() issues.Viewer {
 	return wren
 }
 
+// linkCase is a case of TestLink: who links which branch to which issue, with what verb, and what follows.
+type linkCase struct {
+	name   string
+	viewer func(f *fixture) issues.Viewer
+	branch string
+	repo   func(f *fixture) uuid.UUID
+	number int
+	verb   issues.Verb
+	want   error
+	status issues.Status
+}
+
 func TestLink(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		viewer func(f *fixture) issues.Viewer
-		branch string
-		repo   func(f *fixture) uuid.UUID
-		number int
-		want   error
-		status issues.Status
-	}{
-		{"a member links a branch", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, nil,
+	for _, tc := range []linkCase{
+		{"a member links a branch", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, "", nil,
 			issues.StatusInProgress},
+		{"a member links a branch as part of the issue", func(f *fixture) issues.Viewer { return f.max }, "login",
+			func(f *fixture) uuid.UUID { return f.website.ID }, 1, issues.VerbPartOf, nil, issues.StatusInProgress},
 		{"an issue delivered already stays delivered", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 2,
-			nil, issues.StatusDelivered},
-		{"a guest", func(f *fixture) issues.Viewer { return f.gwen }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, auth.ErrForbidden,
+			"", nil, issues.StatusDelivered},
+		{"a guest", func(f *fixture) issues.Viewer { return f.gwen }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, "", auth.ErrForbidden,
 			issues.StatusBacklog},
-		{"a writer who reads no issues", (*fixture).writer, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, nil, issues.StatusInProgress},
+		{"a writer who reads no issues", (*fixture).writer, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, "", nil, issues.StatusInProgress},
 		{"a repository the viewer doesn't read", func(f *fixture) issues.Viewer { return f.max }, "deploy", func(f *fixture) uuid.UUID { return f.secret.ID },
-			1, issues.ErrBranchNotFound, issues.StatusBacklog},
-		{"no such branch", func(f *fixture) issues.Viewer { return f.max }, "nope", func(f *fixture) uuid.UUID { return f.website.ID }, 1,
+			1, "", issues.ErrBranchNotFound, issues.StatusBacklog},
+		{"no such branch", func(f *fixture) issues.Viewer { return f.max }, "nope", func(f *fixture) uuid.UUID { return f.website.ID }, 1, "",
 			issues.ErrBranchNotFound, issues.StatusBacklog},
-		{"the default branch", func(f *fixture) issues.Viewer { return f.olivia }, "main", func(f *fixture) uuid.UUID { return f.website.ID }, 1,
+		{"the default branch", func(f *fixture) issues.Viewer { return f.olivia }, "main", func(f *fixture) uuid.UUID { return f.website.ID }, 1, "",
 			&orgs.ValidationError{}, issues.StatusBacklog},
-		{"no such issue", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 9,
+		{"a branch only Cobranch writes", func(f *fixture) issues.Viewer { return f.olivia }, "cobranch/queue/1",
+			func(f *fixture) uuid.UUID { return f.website.ID }, 1, "", &orgs.ValidationError{}, issues.StatusBacklog},
+		{"no such issue", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 9, "",
+			&orgs.ValidationError{}, issues.StatusBacklog},
+		{"no such verb", func(f *fixture) issues.Viewer { return f.max }, "login", func(f *fixture) uuid.UUID { return f.website.ID }, 1, "closes",
 			&orgs.ValidationError{}, issues.StatusBacklog},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newFixture(t)
-			first := f.create(t, f.olivia, issues.Input{Title: "Log in"})
-			done := f.create(t, f.olivia, issues.Input{Title: "Done", Status: issues.StatusDelivered})
-			f.store.AddBranch(f.website.ID, "login")
-			f.store.AddBranch(f.website.ID, "main")
-			f.store.AddBranch(f.secret.ID, "deploy")
-			ctx := context.Background()
-			link, err := f.service.Link(ctx, tc.viewer(f), f.acme.ID, tc.repo(f), tc.branch, tc.number)
-			if failed(t, "Link", err, tc.want) {
-				if got, _ := f.store.ByID(ctx, first.ID); got.Status != tc.status {
-					t.Fatalf("the issue is %s, want %s", got.Status, tc.status)
-				}
-				return
-			}
-			if link.LinkedBy != issues.LinkedByHand || link.Issue.Number != tc.number || link.Issue.Status != tc.status {
-				t.Fatalf("Link = %+v", link)
-			}
-			want := []string{"issue.created", "issue.branch_linked", "issue.changed"}
-			if tc.number == done.Number {
-				want = want[:2]
-			}
-			if got := kinds(f.store.Events[link.Issue.ID]); !slices.Equal(got, want) {
-				t.Fatalf("events %v, want %v", got, want)
-			}
-		})
+		t.Run(tc.name, func(t *testing.T) { runLinkCase(t, tc) })
 	}
 }
 
-func TestRelinkAndUnlink(t *testing.T) {
+// runLinkCase links as tc says, in a fixture with ACME-1, open, and ACME-2, delivered, and branches of website and
+// of secret, and checks the link, the issue's status and its events.
+func runLinkCase(t *testing.T, tc linkCase) {
+	t.Helper()
+	f := newFixture(t)
+	first := f.create(t, f.olivia, issues.Input{Title: "Log in"})
+	done := f.create(t, f.olivia, issues.Input{Title: "Done", Status: issues.StatusDelivered})
+	f.store.AddBranch(f.website.ID, "login")
+	f.store.AddBranch(f.website.ID, "main")
+	f.store.AddBranch(f.secret.ID, "deploy")
+	f.store.AddBranch(f.website.ID, "cobranch/queue/1")
 	ctx := context.Background()
+	link, err := f.service.Link(ctx, tc.viewer(f), f.acme.ID, tc.repo(f), tc.branch, tc.number, tc.verb)
+	if failed(t, "Link", err, tc.want) {
+		if got, _ := f.store.ByID(ctx, first.ID); got.Status != tc.status {
+			t.Fatalf("the issue is %s, want %s", got.Status, tc.status)
+		}
+		return
+	}
+	verb, verbOrigin := issues.VerbFixes, issues.VerbOriginText
+	if tc.verb != "" {
+		verb, verbOrigin = tc.verb, issues.VerbOriginHand
+	}
+	if link.LinkOrigin != issues.LinkOriginHand || link.Verb != verb || link.VerbOrigin != verbOrigin || link.Issue.Number != tc.number ||
+		link.Issue.Status != tc.status {
+		t.Fatalf("Link = %+v", link)
+	}
+	want := []string{"issue.created", "issue.branch_linked", "issue.changed"}
+	if tc.number == done.Number {
+		want = want[:2]
+	}
+	if got := kinds(f.store.Events[link.Issue.ID]); !slices.Equal(got, want) {
+		t.Fatalf("events %v, want %v", got, want)
+	}
+}
+
+// TestManyLinksAndUnlink checks that a branch links to two issues and sets the verb of one, then unlinks it and links
+// it again, each change recorded once however often it is asked.
+func TestManyLinksAndUnlink(t *testing.T) {
 	f := newFixture(t)
 	first := f.create(t, f.olivia, issues.Input{Title: "Log in"})
 	second := f.create(t, f.olivia, issues.Input{Title: "Sign up", Status: issues.StatusInReview})
 	f.store.AddBranch(f.website.ID, "login")
-	if _, err := f.service.Link(ctx, f.max, f.acme.ID, f.website.ID, "login", first.Number); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.service.Link(ctx, f.max, f.acme.ID, f.website.ID, "login", first.Number); err != nil {
-		t.Fatal(err)
+	linkTwoIssues(t, f, first, second)
+	unlinkTheSecond(t, f, first, second)
+}
+
+// linkTwoIssues links branch login to the first issue twice, then to the second, whose status stays, and sets the
+// second link's verb to part-of twice.
+func linkTwoIssues(t *testing.T, f *fixture, first, second issues.Issue) {
+	t.Helper()
+	ctx := context.Background()
+	for range 2 {
+		if _, err := f.service.Link(ctx, f.max, f.acme.ID, f.website.ID, "login", first.Number, ""); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if got := kinds(f.store.Events[first.ID]); !slices.Equal(got, []string{"issue.created", "issue.branch_linked", "issue.changed"}) {
 		t.Fatalf("linking twice: events %v", got)
 	}
-	link, err := f.service.Link(ctx, f.max, f.acme.ID, f.website.ID, "login", second.Number)
+	link, err := f.service.Link(ctx, f.max, f.acme.ID, f.website.ID, "login", second.Number, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if link.Issue.Status != issues.StatusInReview {
 		t.Fatalf("an issue in review moved to %s", link.Issue.Status)
 	}
-	if got := kinds(f.store.Events[first.ID]); got[len(got)-1] != "issue.branch_unlinked" {
-		t.Fatalf("the first issue's events %v, want the unlink last", got)
+	if got := kinds(f.store.Events[first.ID]); len(got) != 3 {
+		t.Fatalf("linking a second issue changed the first: events %v", got)
 	}
-	if err := f.service.Unlink(ctx, f.gwen, f.acme.ID, f.website.ID, "login"); !errors.Is(err, auth.ErrForbidden) {
-		t.Fatalf("a guest's Unlink = %v", err)
-	}
+	// Setting the verb records it, once.
 	for range 2 {
-		if err := f.service.Unlink(ctx, f.max, f.acme.ID, f.website.ID, "login"); err != nil {
+		if link, err = f.service.Link(ctx, f.max, f.acme.ID, f.website.ID, "login", second.Number, issues.VerbPartOf); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := kinds(f.store.Events[second.ID]); !slices.Equal(got, []string{"issue.created", "issue.branch_linked", "issue.branch_unlinked"}) {
+	if link.Verb != issues.VerbPartOf || link.VerbOrigin != issues.VerbOriginHand || link.LinkOrigin != issues.LinkOriginHand {
+		t.Fatalf("Link with a verb = %+v", link)
+	}
+	events := f.store.Events[second.ID]
+	if b := events[len(events)-1].Branch; len(events) != 3 || b.Verb != issues.VerbPartOf || b.PreviousVerb != issues.VerbFixes {
+		t.Fatalf("the second issue's events after the verb %+v", events)
+	}
+	links, err := f.service.OfBranch(ctx, f.max, f.acme.ID, f.website.ID, "login")
+	if err != nil || len(links) != 2 || links[0].Issue.ID != first.ID || links[1].Issue.ID != second.ID {
+		t.Fatalf("OfBranch = %+v, %v; want the first issue fixed, then the second", links, err)
+	}
+}
+
+// unlinkTheSecond unlinks branch login from the second issue twice, after a guest and an issue that isn't are refused,
+// then links it again by hand.
+func unlinkTheSecond(t *testing.T, f *fixture, first, second issues.Issue) {
+	t.Helper()
+	ctx := context.Background()
+	if err := f.service.Unlink(ctx, f.gwen, f.acme.ID, f.website.ID, "login", second.Number); !errors.Is(err, auth.ErrForbidden) {
+		t.Fatalf("a guest's Unlink = %v", err)
+	}
+	if err := f.service.Unlink(ctx, f.max, f.acme.ID, f.website.ID, "login", 9); !errors.As(err, new(*orgs.ValidationError)) {
+		t.Fatalf("Unlink of no such issue = %v", err)
+	}
+	for range 2 {
+		if err := f.service.Unlink(ctx, f.max, f.acme.ID, f.website.ID, "login", second.Number); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := kinds(f.store.Events[second.ID]); !slices.Equal(got, []string{"issue.created", "issue.branch_linked", "issue.branch_linked",
+		"issue.branch_unlinked"}) {
 		t.Fatalf("the second issue's events %v", got)
 	}
-	got, err := f.service.OfBranch(ctx, f.max, f.acme.ID, f.website.ID, "login")
-	if err != nil || got != nil {
-		t.Fatalf("OfBranch after the unlink = %+v, %v", got, err)
+	links, err := f.service.OfBranch(ctx, f.max, f.acme.ID, f.website.ID, "login")
+	if err != nil || len(links) != 1 || links[0].Issue.ID != first.ID {
+		t.Fatalf("OfBranch after the unlink = %+v, %v; want the first issue alone", links, err)
+	}
+	// A link by hand undoes the unlink.
+	if link, err := f.service.Link(ctx, f.max, f.acme.ID, f.website.ID, "login", second.Number, ""); err != nil || link.Verb != issues.VerbFixes {
+		t.Fatalf("Link after the unlink = %+v, %v", link, err)
 	}
 }
 
@@ -167,7 +231,7 @@ func shipFixture(t *testing.T) (*fixture, issues.Issue) {
 	f.store.AddBranch(f.secret.ID, "ship")
 	f.store.AddBranch(f.website.ID, "other")
 	for _, repo := range []uuid.UUID{f.website.ID, f.secret.ID} {
-		if _, err := f.service.Link(context.Background(), f.olivia, f.acme.ID, repo, "ship", issue.Number); err != nil {
+		if _, err := f.service.Link(context.Background(), f.olivia, f.acme.ID, repo, "ship", issue.Number, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -196,14 +260,43 @@ func TestOfBranch(t *testing.T) {
 		{"the default branch", func(f *fixture) issues.Viewer { return f.max }, func(f *fixture) uuid.UUID { return f.website.ID }, "main", false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			link, err := f.service.OfBranch(ctx, tc.viewer(f), f.acme.ID, tc.repo(f), tc.branch)
+			links, err := f.service.OfBranch(ctx, tc.viewer(f), f.acme.ID, tc.repo(f), tc.branch)
 			if failed(t, "OfBranch", err, tc.want) {
 				return
 			}
-			if (link != nil) != tc.linked || (link != nil && (link.Issue.ID != issue.ID || link.LinkedBy != issues.LinkedByHand)) {
-				t.Fatalf("OfBranch = %+v, want linked %v", link, tc.linked)
+			if (len(links) == 1) != tc.linked || len(links) > 1 || (tc.linked && (links[0].Issue.ID != issue.ID || links[0].LinkOrigin != issues.LinkOriginHand)) {
+				t.Fatalf("OfBranch = %+v, want linked %v", links, tc.linked)
 			}
 		})
+	}
+}
+
+// TestOfBranchOrder checks that a branch lists the issues it fixes before those it is part of, each by number.
+func TestOfBranchOrder(t *testing.T) {
+	f, first := shipFixture(t)
+	ctx := context.Background()
+	second := f.create(t, f.olivia, issues.Input{Title: "Part of it"})
+	third := f.create(t, f.olivia, issues.Input{Title: "Fix it too"})
+	if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.website.ID, "ship", second.Number, issues.VerbPartOf); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.website.ID, "ship", first.Number, issues.VerbPartOf); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.website.ID, "ship", third.Number, issues.VerbFixes); err != nil {
+		t.Fatal(err)
+	}
+	links, err := f.service.OfBranch(ctx, f.olivia, f.acme.ID, f.website.ID, "ship")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range links {
+		got = append(got, fmt.Sprintf("%s %d", l.Verb, l.Issue.Number))
+	}
+	want := []string{fmt.Sprintf("fixes %d", third.Number), fmt.Sprintf("part-of %d", first.Number), fmt.Sprintf("part-of %d", second.Number)}
+	if !slices.Equal(got, want) {
+		t.Fatalf("OfBranch = %v, want %v", got, want)
 	}
 }
 
@@ -264,7 +357,7 @@ func TestIssueBranch(t *testing.T) {
 		})
 	}
 	// Once secret's branch is unlinked, website's is the newest left.
-	if err := f.service.Unlink(ctx, f.olivia, f.acme.ID, f.secret.ID, "ship"); err != nil {
+	if err := f.service.Unlink(ctx, f.olivia, f.acme.ID, f.secret.ID, "ship", issue.Number); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := f.service.Get(ctx, f.max, f.acme.ID, issue.Number); err != nil || branchOf(got) != "website/ship" || got.Branch.Repository.ID != f.website.ID {
@@ -299,7 +392,7 @@ func TestCreateHidesBranches(t *testing.T) {
 			}
 			// Linked by its name, as the database links it.
 			if linked, err := f.service.Branches(ctx, f.olivia, f.acme.ID, created.Number); err != nil || len(linked) != 1 ||
-				linked[0].LinkedBy != issues.LinkedByName {
+				linked[0].LinkOrigin != issues.LinkOriginName || linked[0].Verb != issues.VerbFixes {
 				t.Errorf("Olivia's Branches() = %+v, %v; want acme-1-ship linked by name", linked, err)
 			}
 		})
@@ -319,7 +412,7 @@ func TestLinkEventsHideRepositories(t *testing.T) {
 	f := newFixture(t)
 	issue := f.create(t, f.olivia, issues.Input{Title: "Ship it"})
 	f.store.AddBranch(f.secret.ID, "ship")
-	if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.secret.ID, "ship", issue.Number); err != nil {
+	if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.secret.ID, "ship", issue.Number, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -357,7 +450,7 @@ func TestOfArchivedBranch(t *testing.T) {
 		b := f.store.AddBranch(repoID, name)
 		delete(f.store.Live, b.ID)
 		if issueID != uuid.Nil {
-			b.IssueID, b.LinkedBy = issueID, issues.LinkedByName
+			b.Links = []issues.BranchLink{{IssueID: issueID, Verb: issues.VerbFixes, LinkOrigin: issues.LinkOriginName, VerbOrigin: issues.VerbOriginText}}
 		}
 		f.store.Archived[b.ID] = b
 		return b.ID
@@ -387,12 +480,12 @@ func TestOfArchivedBranch(t *testing.T) {
 		{"an ID no branch has", f.max, f.website.ID, uuid.New(), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			link, err := f.service.OfArchivedBranch(ctx, tc.viewer, f.acme.ID, tc.repoID, tc.id)
+			links, err := f.service.OfArchivedBranch(ctx, tc.viewer, f.acme.ID, tc.repoID, tc.id)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if (link != nil) != tc.linked || (link != nil && (link.Issue.ID != issue.ID || link.LinkedBy != issues.LinkedByName)) {
-				t.Fatalf("OfArchivedBranch = %+v, want linked %v", link, tc.linked)
+			if (len(links) == 1) != tc.linked || len(links) > 1 || (tc.linked && (links[0].Issue.ID != issue.ID || links[0].LinkOrigin != issues.LinkOriginName)) {
+				t.Fatalf("OfArchivedBranch = %+v, want linked %v", links, tc.linked)
 			}
 		})
 	}

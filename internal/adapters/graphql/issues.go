@@ -25,10 +25,10 @@ type Issues interface {
 	Delete(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, version int64) error
 	Activity(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.Event, error)
 	Branches(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.LinkedBranch, error)
-	OfBranch(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) (*issues.Link, error)
-	OfArchivedBranch(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) (*issues.Link, error)
-	Link(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int) (issues.Link, error)
-	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) error
+	OfBranch(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) ([]issues.Link, error)
+	OfArchivedBranch(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) ([]issues.Link, error)
+	Link(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int, verb issues.Verb) (issues.Link, error)
+	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int) error
 	Relations(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.Relation, error)
 	Relate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) (issues.Relation, error)
 	Unrelate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) error
@@ -109,7 +109,7 @@ func issueEvent(e issues.Event) *IssueEvent {
 		out.Changes = append(out.Changes, change)
 	}
 	if b := e.Branch; b != nil {
-		out.Branch = &IssueEventBranch{LinkedBy: linkedBy[b.LinkedBy]}
+		out.Branch = &IssueEventBranch{Origin: linkOrigins[b.Origin], Verb: verbs.schemaOf(b.Verb), PreviousVerb: verbs.schemaOf(b.PreviousVerb)}
 		if b.Name != "" {
 			out.Branch.Repository, out.Branch.Name = &b.RepositorySlug, &b.Name
 		}
@@ -127,6 +127,34 @@ func issueEvent(e issues.Event) *IssueEvent {
 	return out
 }
 
+// linkVerbs maps a link's verbs between the domain and the schema, both ways.
+type linkVerbs struct {
+	schema map[issues.Verb]LinkVerb
+	domain map[LinkVerb]issues.Verb
+}
+
+// verbs maps the domain's verbs of a link to the schema's, and back.
+var verbs = linkVerbs{
+	schema: map[issues.Verb]LinkVerb{issues.VerbFixes: LinkVerbFixes, issues.VerbPartOf: LinkVerbPartOf},
+	domain: map[LinkVerb]issues.Verb{LinkVerbFixes: issues.VerbFixes, LinkVerbPartOf: issues.VerbPartOf},
+}
+
+// schemaOf is the schema's verb for v, nil for none.
+func (m linkVerbs) schemaOf(v issues.Verb) *LinkVerb {
+	verb, ok := m.schema[v]
+	if !ok {
+		return nil
+	}
+	return &verb
+}
+
+// linkOrigins and verbOrigins map what made a link and who set its verb, from the domain to the schema.
+var (
+	linkOrigins = map[issues.LinkOrigin]LinkOrigin{issues.LinkOriginName: LinkOriginName, issues.LinkOriginDescription: LinkOriginDescription,
+		issues.LinkOriginHand: LinkOriginHand}
+	verbOrigins = map[issues.VerbOrigin]VerbOrigin{issues.VerbOriginText: VerbOriginText, issues.VerbOriginHand: VerbOriginHand}
+)
+
 // relationKindOf is the domain's name of a relation of the schema's, which names it in capitals.
 func relationKindOf(k IssueRelationKind) issues.RelationKind {
 	return issues.RelationKind(strings.ToLower(string(k)))
@@ -139,17 +167,15 @@ func issueRelation(r issues.Relation) *IssueRelation {
 			Status: IssueStatus(strings.ToUpper(string(r.Issue.Status)))}}
 }
 
-// linkedBy maps the domain's ways of linking a branch to the schema's.
-var linkedBy = map[issues.LinkedBy]LinkedBy{issues.LinkedByName: LinkedByName, issues.LinkedByHand: LinkedByHand}
-
 // branchIssue is a branch's link as the API shows it.
 func branchIssue(l issues.Link) *BranchIssue {
-	return &BranchIssue{Issue: issueOf(l.Issue), LinkedBy: linkedBy[l.LinkedBy]}
+	return &BranchIssue{Issue: issueOf(l.Issue), Verb: verbs.schema[l.Verb], LinkOrigin: linkOrigins[l.LinkOrigin], VerbOrigin: verbOrigins[l.VerbOrigin]}
 }
 
 func issueBranch(b issues.LinkedBranch) *IssueBranch {
 	out := &IssueBranch{Repository: &IssueRepository{ID: b.Repository.ID.String(), Slug: b.Repository.Slug, Name: b.Repository.Name}, Name: b.Name,
-		Head: b.Head, Deleted: b.Deleted, LinkedBy: linkedBy[b.LinkedBy], LinkedAt: b.LinkedAt.UTC()}
+		Head: b.Head, Deleted: b.Deleted, Verb: verbs.schema[b.Verb], LinkOrigin: linkOrigins[b.LinkOrigin], VerbOrigin: verbOrigins[b.VerbOrigin],
+		LinkedAt: b.LinkedAt.UTC()}
 	if b.Status != "" {
 		status := branchStatuses[code.BranchStatus(b.Status)]
 		out.Status = &status

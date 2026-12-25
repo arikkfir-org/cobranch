@@ -75,29 +75,29 @@ func (s *Service) FollowRelations(ctx context.Context, v Viewer, orgID uuid.UUID
 	return relations, wrap("following the issue's relations", err)
 }
 
-// FollowBranchLink sends the issue a repository's branch works on, as OfBranch answers it, at once, then again each
-// time it changes (the branch linked to an issue, or unlinked), until ctx ends or a read fails, and then closes the
-// channel. It follows the repository, which a link names (migration 00076): a branch's page follows it beside the
-// branch, and the issue's own title and status show at the page's next ask.
-func (s *Service) FollowBranchLink(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string) (<-chan *Link, error) {
-	link, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (*Link, error) {
-		link, err := s.OfBranch(ctx, v, orgID, repoID, name)
-		return link, gone(err)
+// FollowBranchLinks sends the issues a repository's branch works on, as OfBranch lists them, at once, then again each
+// time they change (the branch linked to an issue, unlinked, or its verb changed), until ctx ends or a read fails, and
+// then closes the channel. It follows the repository, which a link names (migration 00076): a branch's page follows it
+// beside the branch, and the issues' own titles and statuses show at the page's next ask.
+func (s *Service) FollowBranchLinks(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string) (<-chan []Link, error) {
+	links, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]Link, error) {
+		links, err := s.OfBranch(ctx, v, orgID, repoID, name)
+		return links, gone(err)
 	}, repoID)
-	return link, wrap("following the branch's issue", err)
+	return links, wrap("following the branch's issues", err)
 }
 
-// FollowArchivedBranchLink sends the issue an archived branch of the organization's repository worked on, as
-// OfArchivedBranch answers it, at once, then again each time it changes (the issue renamed, moved to another status or
-// priority, or deleted: the link itself is the archived branch's for good), until ctx ends or a read fails, and then
-// closes the channel. It follows the organization, which an issue's change names: an archived branch's page follows it
-// beside the branch, so what it shows of the issue is never older than the issue.
-func (s *Service) FollowArchivedBranchLink(ctx context.Context, v Viewer, orgID, repoID, branchID uuid.UUID) (<-chan *Link, error) {
-	link, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (*Link, error) {
-		link, err := s.OfArchivedBranch(ctx, v, orgID, repoID, branchID)
-		return link, gone(err)
+// FollowArchivedBranchLinks sends the issues an archived branch of the organization's repository worked on, as
+// OfArchivedBranch lists them, at once, then again each time they change (an issue renamed, moved to another status or
+// priority, or deleted: the links themselves are the archived branch's for good), until ctx ends or a read fails, and
+// then closes the channel. It follows the organization, which an issue's change names: an archived branch's page
+// follows it beside the branch, so what it shows of the issues is never older than the issues.
+func (s *Service) FollowArchivedBranchLinks(ctx context.Context, v Viewer, orgID, repoID, branchID uuid.UUID) (<-chan []Link, error) {
+	links, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]Link, error) {
+		links, err := s.OfArchivedBranch(ctx, v, orgID, repoID, branchID)
+		return links, gone(err)
 	}, orgID)
-	return link, wrap("following the archived branch's issue", err)
+	return links, wrap("following the archived branch's issues", err)
 }
 
 // gone marks err live.ErrGone when it says that what a follower reads is gone or no longer the viewer's to read (the

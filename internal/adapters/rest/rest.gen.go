@@ -1370,18 +1370,39 @@ func (e LabelColor) Valid() bool {
 	}
 }
 
-// Defines values for LinkedBy.
+// Defines values for LinkOrigin.
 const (
-	LinkedByHand LinkedBy = "hand"
-	LinkedByName LinkedBy = "name"
+	LinkOriginDescription LinkOrigin = "description"
+	LinkOriginHand        LinkOrigin = "hand"
+	LinkOriginName        LinkOrigin = "name"
 )
 
-// Valid indicates whether the value is a known member of the LinkedBy enum.
-func (e LinkedBy) Valid() bool {
+// Valid indicates whether the value is a known member of the LinkOrigin enum.
+func (e LinkOrigin) Valid() bool {
 	switch e {
-	case LinkedByHand:
+	case LinkOriginDescription:
 		return true
-	case LinkedByName:
+	case LinkOriginHand:
+		return true
+	case LinkOriginName:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkVerb.
+const (
+	Fixes  LinkVerb = "fixes"
+	PartOf LinkVerb = "part-of"
+)
+
+// Valid indicates whether the value is a known member of the LinkVerb enum.
+func (e LinkVerb) Valid() bool {
+	switch e {
+	case Fixes:
+		return true
+	case PartOf:
 		return true
 	default:
 		return false
@@ -2573,6 +2594,24 @@ func (e TreeEntryKind) Valid() bool {
 	}
 }
 
+// Defines values for VerbOrigin.
+const (
+	VerbOriginHand VerbOrigin = "hand"
+	VerbOriginText VerbOrigin = "text"
+)
+
+// Valid indicates whether the value is a known member of the VerbOrigin enum.
+func (e VerbOrigin) Valid() bool {
+	switch e {
+	case VerbOriginHand:
+		return true
+	case VerbOriginText:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VisibilityChangeVisibility.
 const (
 	VisibilityChangeVisibilityPrivate VisibilityChangeVisibility = "private"
@@ -3217,8 +3256,8 @@ type ArchivedBranch struct {
 	Head string             `json:"head"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
-	Issue *BranchIssue `json:"issue,omitempty"`
+	// Issues The issues it worked on, for getArchivedBranch, as getBranch lists a live branch's. A list of branches leaves it out.
+	Issues *[]BranchIssue `json:"issues,omitempty"`
 
 	// Merge The last merge recorded of a branch into its base, which a push made; left out when none was. The branch is merged while its head is the merge's.
 	Merge *BranchMerge `json:"merge,omitempty"`
@@ -3541,8 +3580,8 @@ type Branch struct {
 	// Id Names the branch for good, archived too; a branch pushed again under its name is another.
 	Id openapi_types.UUID `json:"id"`
 
-	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
-	Issue *BranchIssue `json:"issue,omitempty"`
+	// Issues The issues it works on, for getBranch: those it fixes first, then those it is part of, each by number. It leaves out the issues the viewer doesn't read. A list of branches leaves it out.
+	Issues *[]BranchIssue `json:"issues,omitempty"`
 
 	// ManualJobs The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it, by name.
 	ManualJobs *[]string `json:"manualJobs,omitempty"`
@@ -3634,14 +3673,14 @@ type BranchDescriptionInput struct {
 	Description string `json:"description"`
 }
 
-// BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
+// BranchIssue An issue a branch works on, with its link. The link says whether the branch fixes the issue or is part of it, and what set each.
 type BranchIssue struct {
 	// Identifier Its organization's issue key and its number, such as ACME-42.
 	Identifier string `json:"identifier"`
 
-	// LinkedBy How a branch was linked to its issue, or unlinked from it, by its name, or by hand, which its name never undoes.
-	LinkedBy LinkedBy `json:"linkedBy"`
-	Number   int      `json:"number"`
+	// LinkOrigin What made a branch's link to an issue: its name, its description, or a person by hand. A link by the description goes when the description stops naming the issue. A link by hand stands.
+	LinkOrigin LinkOrigin `json:"linkOrigin"`
+	Number     int        `json:"number"`
 
 	// Priority How urgent an issue is.
 	Priority IssuePriority `json:"priority"`
@@ -3651,6 +3690,12 @@ type BranchIssue struct {
 
 	// Title Its subject line, one line of Markdown.
 	Title string `json:"title"`
+
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	Verb LinkVerb `json:"verb"`
+
+	// VerbOrigin Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
+	VerbOrigin VerbOrigin `json:"verbOrigin"`
 }
 
 // BranchMerge The last merge recorded of a branch into its base, which a push made; left out when none was. The branch is merged while its head is the merge's.
@@ -4928,16 +4973,16 @@ type Issue struct {
 	Version int64 `json:"version"`
 }
 
-// IssueBranch A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to merge while a push has worked it out, and how it was linked. A deleted branch stays linked.
+// IssueBranch A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to merge while a push has worked it out, and its link. A deleted branch stays linked.
 type IssueBranch struct {
 	Deleted bool `json:"deleted"`
 
 	// Head The object it is at, or was at when it was deleted.
-	Head     string    `json:"head"`
-	LinkedAt time.Time `json:"linkedAt"`
+	Head string `json:"head"`
 
-	// LinkedBy How a branch was linked to its issue, or unlinked from it, by its name, or by hand, which its name never undoes.
-	LinkedBy LinkedBy `json:"linkedBy"`
+	// LinkOrigin What made a branch's link to an issue: its name, its description, or a person by hand. A link by the description goes when the description stops naming the issue. A link by hand stands.
+	LinkOrigin LinkOrigin `json:"linkOrigin"`
+	LinkedAt   time.Time  `json:"linkedAt"`
 
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
@@ -4947,6 +4992,12 @@ type IssueBranch struct {
 
 	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 	Status *BranchStatus `json:"status,omitempty"`
+
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	Verb LinkVerb `json:"verb"`
+
+	// VerbOrigin Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
+	VerbOrigin VerbOrigin `json:"verbOrigin"`
 }
 
 // IssueChange A field a change changed, with its values as people read them, a labels' change their names by name, comma-separated; a description's change names no values, and a repository's only those the viewer reads.
@@ -4980,7 +5031,7 @@ type IssueEvent struct {
 	App *App      `json:"app,omitempty"`
 	At  time.Time `json:"at"`
 
-	// Branch The branch an issue.branch_linked or issue.branch_unlinked names, and how; its repository and name are left out for a viewer who doesn't read the repository.
+	// Branch The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new link, or a change of a link's verb, which previousVerb then names. Its repository and name are left out for a viewer who doesn't read the repository.
 	Branch *IssueEventBranch `json:"branch,omitempty"`
 
 	// Changes The fields an issue.changed changed.
@@ -4997,16 +5048,22 @@ type IssueEvent struct {
 	Task *IssueEventTask `json:"task,omitempty"`
 }
 
-// IssueEventBranch The branch an issue.branch_linked or issue.branch_unlinked names, and how; its repository and name are left out for a viewer who doesn't read the repository.
+// IssueEventBranch The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new link, or a change of a link's verb, which previousVerb then names. Its repository and name are left out for a viewer who doesn't read the repository.
 type IssueEventBranch struct {
-	// LinkedBy How a branch was linked to its issue, or unlinked from it, by its name, or by hand, which its name never undoes.
-	LinkedBy LinkedBy `json:"linkedBy"`
-
 	// Name Its name, without refs/heads/.
 	Name *string `json:"name,omitempty"`
 
+	// Origin What made a branch's link to an issue: its name, its description, or a person by hand. A link by the description goes when the description stops naming the issue. A link by hand stands.
+	Origin LinkOrigin `json:"origin"`
+
+	// PreviousVerb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	PreviousVerb *LinkVerb `json:"previousVerb,omitempty"`
+
 	// Repository Its repository's slug.
 	Repository *string `json:"repository,omitempty"`
+
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	Verb *LinkVerb `json:"verb,omitempty"`
 }
 
 // IssueEventRelation The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue. The event is left out for a viewer who doesn't read the other issue. An issue deleted since shows only to viewers who read every issue of the organization.
@@ -5383,14 +5440,17 @@ type LabelPatch struct {
 	Name *string `json:"name,omitempty"`
 }
 
-// LinkBranchInput The issue to link a branch to.
+// LinkBranchInput The verb to set on a branch's link to an issue.
 type LinkBranchInput struct {
-	// Number One of the organization's issues, by its number.
-	Number int `json:"number"`
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+	Verb *LinkVerb `json:"verb,omitempty"`
 }
 
-// LinkedBy How a branch was linked to its issue, or unlinked from it, by its name, or by hand, which its name never undoes.
-type LinkedBy string
+// LinkOrigin What made a branch's link to an issue: its name, its description, or a person by hand. A link by the description goes when the description stops naming the issue. A link by hand stands.
+type LinkOrigin string
+
+// LinkVerb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue finishes it when it merges.
+type LinkVerb string
 
 // LogFinding What looks like a secret in the log kept of a run of a public repository, and where; never the value.
 type LogFinding struct {
@@ -7799,6 +7859,9 @@ type UsernameCheck struct {
 	Username string `json:"username"`
 }
 
+// VerbOrigin Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
+type VerbOrigin string
+
 // Version defines model for Version.
 type Version struct {
 	// Version The version the server was built as, a release version or a commit's short SHA.
@@ -9203,6 +9266,15 @@ type GetBranchDiffParamsWhitespace string
 
 // GetBranchDiffCountsParams defines parameters for GetBranchDiffCounts.
 type GetBranchDiffCountsParams struct {
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// ListBranchIssuesParams defines parameters for ListBranchIssues.
+type ListBranchIssuesParams struct {
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
@@ -10612,7 +10684,7 @@ type ServerInterface interface {
 	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/activity)
 	ListIssueActivity(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueActivityParams)
-	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranches The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueBranchesParams)
 	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
@@ -10875,12 +10947,15 @@ type ServerInterface interface {
 	// GetBranchDiffCounts How much the branch's diff changes, without its files: the files and lines it adds and removes, counted in full, which the Console shows on the branch's Files changed tab; takes repo.read. Main merges into nothing and answers 400 branch.default. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/diff-counts)
 	GetBranchDiffCounts(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, params GetBranchDiffCountsParams)
-	// UnlinkBranch Unlinks the branch from its issue by hand, for the viewer, so its name never links it again; takes issues.write, and repo.read. A branch with no issue answers 204 too.
-	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issue)
-	UnlinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName)
-	// LinkBranch Links the branch to one of the organization's issues by hand, in place of any issue it works on, for the viewer; takes issues.write, and repo.read. An issue in Backlog or Todo moves to In progress. main works on no issue: 400 branch.default, as for an issue the organization doesn't have, issue.invalid.
-	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issue)
-	LinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName)
+	// ListBranchIssues The issues the branch works on: those it fixes first, then those it is part of, each by number. Takes repo.read and lists only the issues the viewer reads. main works on none. A branch only Cobranch writes isn't found (404, branch.not_found). With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/issues)
+	ListBranchIssues(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, params ListBranchIssuesParams)
+	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, and repo.read. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
+	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
+	UnlinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number)
+	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A new link moves an issue in Backlog or Todo to In progress. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
+	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
+	LinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number)
 	// RunJob Starts a job that the branch's head declares with a manual trigger, at that head, for the viewer; takes jobs.run. A job without a manual trigger answers 409 job.not_manual, and one whose run at the head hasn't ended 409 run.active.
 	// (POST /orgs/{org}/repos/{repo}/branches/{branch}/jobs/{job}/runs)
 	RunJob(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, job JobName)
@@ -21267,6 +21342,87 @@ func (siw *ServerInterfaceWrapper) GetBranchDiffCounts(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListBranchIssues operation middleware
+func (siw *ServerInterfaceWrapper) ListBranchIssues(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "branch" -------------
+	var branchName BranchName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "branch", r.PathValue("branch"), &branchName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "branch", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBranchIssuesParams
+
+	// ------------- Optional query parameter "waitSeconds" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBranchIssues(w, r, org, repo, branchName, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UnlinkBranch operation middleware
 func (siw *ServerInterfaceWrapper) UnlinkBranch(w http.ResponseWriter, r *http.Request) {
 
@@ -21300,8 +21456,17 @@ func (siw *ServerInterfaceWrapper) UnlinkBranch(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UnlinkBranch(w, r, org, repo, branchName)
+		siw.Handler.UnlinkBranch(w, r, org, repo, branchName, number)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21344,8 +21509,17 @@ func (siw *ServerInterfaceWrapper) LinkBranch(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.LinkBranch(w, r, org, repo, branchName)
+		siw.Handler.LinkBranch(w, r, org, repo, branchName, number)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30307,8 +30481,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages/{message}", wrapper.GetArchivedChatMessage)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages/{message}", wrapper.EditArchivedChatMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates", wrapper.ListArchivedChatUpdates)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/issue", wrapper.UnlinkBranch)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/issue", wrapper.LinkBranch)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/issues", wrapper.ListBranchIssues)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/issues/{number}", wrapper.UnlinkBranch)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/issues/{number}", wrapper.LinkBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/merge", wrapper.MergeBranch)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/auto-merge", wrapper.DisableAutoMerge)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/auto-merge", wrapper.GetAutoMerge)
@@ -49751,10 +49926,107 @@ func (response GetBranchDiffCountsdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type ListBranchIssuesRequestObject struct {
+	Org        Org        `json:"org"`
+	Repo       Repo       `json:"repo"`
+	BranchName BranchName `json:"branch"`
+	Params     ListBranchIssuesParams
+}
+
+type ListBranchIssuesResponseObject interface {
+	VisitListBranchIssuesResponse(w http.ResponseWriter) error
+}
+
+type ListBranchIssues200ResponseHeaders struct {
+	ETag string
+}
+
+type ListBranchIssues200JSONResponse struct {
+	Body struct {
+		Issues []BranchIssue `json:"issues"`
+	}
+	Headers ListBranchIssues200ResponseHeaders
+}
+
+func (response ListBranchIssues200JSONResponse) VisitListBranchIssuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBranchIssues304ResponseHeaders struct {
+	ETag string
+}
+
+type ListBranchIssues304Response struct {
+	Headers ListBranchIssues304ResponseHeaders
+}
+
+func (response ListBranchIssues304Response) VisitListBranchIssuesResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type ListBranchIssues401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListBranchIssues401ApplicationProblemPlusJSONResponse) VisitListBranchIssuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBranchIssues404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBranchIssues404ApplicationProblemPlusJSONResponse) VisitListBranchIssuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBranchIssuesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListBranchIssuesdefaultApplicationProblemPlusJSONResponse) VisitListBranchIssuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UnlinkBranchRequestObject struct {
 	Org        Org        `json:"org"`
 	Repo       Repo       `json:"repo"`
 	BranchName BranchName `json:"branch"`
+	Number     Number     `json:"number"`
 }
 
 type UnlinkBranchResponseObject interface {
@@ -49769,9 +50041,23 @@ func (response UnlinkBranch204Response) VisitUnlinkBranchResponse(w http.Respons
 	return nil
 }
 
-type UnlinkBranch401ApplicationProblemPlusJSONResponse struct {
+type UnlinkBranch400ApplicationProblemPlusJSONResponse struct {
 	ProblemApplicationProblemPlusJSONResponse
 }
+
+func (response UnlinkBranch400ApplicationProblemPlusJSONResponse) VisitUnlinkBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkBranch401ApplicationProblemPlusJSONResponse Problem
 
 func (response UnlinkBranch401ApplicationProblemPlusJSONResponse) VisitUnlinkBranchResponse(w http.ResponseWriter) error {
 
@@ -49834,6 +50120,7 @@ type LinkBranchRequestObject struct {
 	Org        Org        `json:"org"`
 	Repo       Repo       `json:"repo"`
 	BranchName BranchName `json:"branch"`
+	Number     Number     `json:"number"`
 	Body       *LinkBranchJSONRequestBody
 }
 
@@ -65521,7 +65808,7 @@ type StrictServerInterface interface {
 	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/activity)
 	ListIssueActivity(ctx context.Context, request ListIssueActivityRequestObject) (ListIssueActivityResponseObject, error)
-	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranches The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(ctx context.Context, request ListIssueBranchesRequestObject) (ListIssueBranchesResponseObject, error)
 	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
@@ -65784,11 +66071,14 @@ type StrictServerInterface interface {
 	// GetBranchDiffCounts How much the branch's diff changes, without its files: the files and lines it adds and removes, counted in full, which the Console shows on the branch's Files changed tab; takes repo.read. Main merges into nothing and answers 400 branch.default. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/diff-counts)
 	GetBranchDiffCounts(ctx context.Context, request GetBranchDiffCountsRequestObject) (GetBranchDiffCountsResponseObject, error)
-	// UnlinkBranch Unlinks the branch from its issue by hand, for the viewer, so its name never links it again; takes issues.write, and repo.read. A branch with no issue answers 204 too.
-	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issue)
+	// ListBranchIssues The issues the branch works on: those it fixes first, then those it is part of, each by number. Takes repo.read and lists only the issues the viewer reads. main works on none. A branch only Cobranch writes isn't found (404, branch.not_found). With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/issues)
+	ListBranchIssues(ctx context.Context, request ListBranchIssuesRequestObject) (ListBranchIssuesResponseObject, error)
+	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, and repo.read. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
+	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	UnlinkBranch(ctx context.Context, request UnlinkBranchRequestObject) (UnlinkBranchResponseObject, error)
-	// LinkBranch Links the branch to one of the organization's issues by hand, in place of any issue it works on, for the viewer; takes issues.write, and repo.read. An issue in Backlog or Todo moves to In progress. main works on no issue: 400 branch.default, as for an issue the organization doesn't have, issue.invalid.
-	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issue)
+	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A new link moves an issue in Backlog or Todo to In progress. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
+	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	LinkBranch(ctx context.Context, request LinkBranchRequestObject) (LinkBranchResponseObject, error)
 	// RunJob Starts a job that the branch's head declares with a manual trigger, at that head, for the viewer; takes jobs.run. A job without a manual trigger answers 409 job.not_manual, and one whose run at the head hasn't ended 409 run.active.
 	// (POST /orgs/{org}/repos/{repo}/branches/{branch}/jobs/{job}/runs)
@@ -71612,13 +71902,43 @@ func (sh *strictHandler) GetBranchDiffCounts(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// ListBranchIssues operation middleware
+func (sh *strictHandler) ListBranchIssues(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, params ListBranchIssuesParams) {
+	var request ListBranchIssuesRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.BranchName = branchName
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListBranchIssues(ctx, request.(ListBranchIssuesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBranchIssues")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBranchIssuesResponseObject); ok {
+		if err := validResponse.VisitListBranchIssuesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UnlinkBranch operation middleware
-func (sh *strictHandler) UnlinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName) {
+func (sh *strictHandler) UnlinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number) {
 	var request UnlinkBranchRequestObject
 
 	request.Org = org
 	request.Repo = repo
 	request.BranchName = branchName
+	request.Number = number
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.UnlinkBranch(ctx, request.(UnlinkBranchRequestObject))
@@ -71641,19 +71961,23 @@ func (sh *strictHandler) UnlinkBranch(w http.ResponseWriter, r *http.Request, or
 }
 
 // LinkBranch operation middleware
-func (sh *strictHandler) LinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName) {
+func (sh *strictHandler) LinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number) {
 	var request LinkBranchRequestObject
 
 	request.Org = org
 	request.Repo = repo
 	request.BranchName = branchName
+	request.Number = number
 
 	var body LinkBranchJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
 	}
-	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.LinkBranch(ctx, request.(LinkBranchRequestObject))

@@ -12,6 +12,7 @@ import { archivedDeliveries } from "../../lib/environments.js";
 import { banner } from "../../lib/forms.js";
 import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
+import { branchIssueLinks } from "../../lib/issues.js";
 import { nameCrumb } from "../../lib/layout.js";
 import { readTagged } from "../../lib/live.js";
 import { visiting } from "../../lib/organization.js";
@@ -20,7 +21,6 @@ import { commitReviews } from "../../lib/reviews.js";
 import { go } from "../../lib/router.js";
 import { branchJobs } from "../../lib/runs.js";
 import { base } from "../../lib/state.js";
-import { plainSubject } from "../../lib/subjectline.js";
 import { countTabs } from "../../lib/tabs.js";
 import { branchTabs, tabShown } from "./branches.js";
 import { author as authorPrincipal, principal } from "../../lib/principal.js";
@@ -108,9 +108,9 @@ const codeShown = (org, b) => !visiting(org) || b.merged || b.aheadCount === 0;
 // its name, at the head they saw, and then opens the repository's archived branches. A head that moved meanwhile, or
 // agent tasks that still work on b, show in the dialog's banner and keep it open.
 const deleteCard = ({ path, root }, b) => dangerCard({ title: "Delete this branch for good", action: "Delete for good",
-  meta: "Its conversation, its issue link and the Viewed marks on it go. Its commits keep their reviews, annotations and runs.",
+  meta: "Its conversation, its issue links and the Viewed marks on it go. Its commits keep their reviews, annotations and runs.",
   open: () => confirmByName({ title: "Delete " + b.name + " for good?", action: "Delete for good", name: b.name,
-    text: "Its conversation, its issue link and the Viewed marks on it go. Its commits are still served by their SHAs, " + shortSHA(b.head) +
+    text: "Its conversation, its issue links and the Viewed marks on it go. Its commits are still served by their SHAs, " + shortSHA(b.head) +
       " among them, with their reviews, annotations and runs; its deliveries and its agents’ tasks stay, naming no branch. The audit log keeps a record " +
       "of what was deleted. This can’t be undone.",
     submit: async () => {
@@ -136,7 +136,7 @@ function archivedTabBar({ path, at }, b, shownTab, changes) {
 }
 
 // archivedHeader is b's heading: its name, that it is archived, and Merged or Not merged; its number, who merged it into main, or
-// for whom it merged by itself, or whose head wanted to merge what, when it was created and the issue it worked on, for
+// for whom it merged by itself, or whose head wanted to merge what, when it was created and the issues it worked on, for
 // a viewer who may read issues.
 // Copy branch name follows the name.
 function archivedHeader({ org, orgCan }, b) {
@@ -151,8 +151,7 @@ function archivedHeader({ org, orgCan }, b) {
   if (holder) what = ["Merged", ...into, " " + autoMergedHow(b) + ", for ", principal(holder)];
   else if (b.merged) what = [merger ? [principal(merger), " merged it"] : "Merged", ...into];
   else what = [author ? [authorPrincipal(author), " wanted to merge "] : "Wanted to merge ", commits, ...into];
-  const issue = b.issue && orgCan("issues.read") ? [" · linked to ", h("a", { href: base + org.slug + "/issues/" + b.issue.identifier, "data-nav": "",
-    title: plainSubject(b.issue.title) }, b.issue.identifier)] : null;
+  const issue = b.issues && orgCan("issues.read") ? branchIssueLinks(org, b.issues) : null;
   return h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" }, title,
     h("p", { class: "branch-meta" }, branchNumber(b), what, " · created ", h("span", { title: whenExactly(b.createdAt) }, fromNow(b.createdAt)), issue)));
 }
