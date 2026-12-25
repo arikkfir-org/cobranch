@@ -271,6 +271,98 @@ func TestIssueStoreOrder(t *testing.T) {
 	}
 }
 
+// sortedIssues is newIssueFixture with four of Acme's issues, whose values of each property a list sorts by differ, but
+// for those a tie puts newest first. ACME-4 has no priority, estimate, assignee or repository.
+func sortedIssues(t *testing.T) *issueFixture {
+	t.Helper()
+	f := newIssueFixture(t)
+	hours := func(n int) time.Time { return now.Add(time.Duration(n) * time.Hour) }
+	early, late := hours(1), hours(2)
+	for n, issue := range []issues.Issue{
+		{Title: "bravo", Status: issues.StatusInProgress, Priority: issues.PriorityLow, Estimate: issues.EstimateS, Assignee: &issues.Principal{ID: f.olivia},
+			CreatedBy: &issues.Principal{ID: f.max}, Repository: &issues.Repository{ID: f.website.ID}, CreatedAt: hours(2)},
+		{Title: "Charlie", Status: issues.StatusBacklog, Priority: issues.PriorityUrgent, Estimate: issues.EstimateXL, Assignee: &issues.Principal{ID: f.max},
+			CreatedBy: &issues.Principal{ID: f.olivia}, Repository: &issues.Repository{ID: f.secret.ID}, CreatedAt: hours(0)},
+		{Title: "alpha", Status: issues.StatusDuplicate, Priority: issues.PriorityMedium, Estimate: issues.EstimateXS, CreatedBy: &issues.Principal{ID: f.max},
+			CreatedAt: hours(3), ClosedAt: &early},
+		{Title: "delta", Status: issues.StatusDelivered, CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: hours(1), ClosedAt: &late},
+	} {
+		issue.ID, issue.OrgID, issue.Version = uuid.Must(uuid.NewV7()), f.acme.ID, 1
+		f.create(t, issue)
+		updatedAt := hours([]int{1, 3, 0, 2}[n])
+		if _, err := f.pool.Exec(context.Background(), "UPDATE issues SET updated_at = $1 WHERE id = $2", updatedAt, issue.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, name := range map[uuid.UUID]string{f.olivia: "Olivia", f.max: "max"} {
+		if _, err := f.pool.Exec(context.Background(), "UPDATE principals SET display_name = $1 WHERE id = $2", name, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.pool.Exec(context.Background(), "UPDATE repositories SET name = slug WHERE org_id = $1", f.acme.ID); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestIssueStoreSorts(t *testing.T) {
+	t.Parallel()
+	f := sortedIssues(t)
+	orders := map[issues.Property]struct{ ascending, descending []int }{
+		issues.PropertyIdentifier: {[]int{1, 2, 3, 4}, []int{4, 3, 2, 1}},
+		issues.PropertyTitle:      {[]int{3, 1, 2, 4}, []int{4, 2, 1, 3}},
+		issues.PropertyStatus:     {[]int{2, 1, 4, 3}, []int{3, 4, 1, 2}},
+		issues.PropertyPriority:   {[]int{1, 3, 2, 4}, []int{2, 3, 1, 4}},
+		issues.PropertyEstimate:   {[]int{3, 1, 2, 4}, []int{2, 1, 3, 4}},
+		issues.PropertyAssignee:   {[]int{2, 1, 4, 3}, []int{1, 2, 4, 3}},
+		issues.PropertyCreator:    {[]int{3, 1, 4, 2}, []int{4, 2, 3, 1}},
+		issues.PropertyRepository: {[]int{2, 1, 4, 3}, []int{1, 2, 4, 3}},
+		issues.PropertyCreated:    {[]int{2, 4, 1, 3}, []int{3, 1, 4, 2}},
+		issues.PropertyUpdated:    {[]int{3, 1, 4, 2}, []int{2, 4, 1, 3}},
+		issues.PropertyClosed:     {[]int{3, 4, 2, 1}, []int{4, 3, 2, 1}},
+	}
+	var cases []listCase
+	for _, p := range issues.SortProperties {
+		order, ok := orders[p]
+		if !ok {
+			t.Errorf("no order to check for property %s", p)
+		}
+		cases = append(cases,
+			listCase{string(p), with(f.where(), func(q *issues.Query) { q.Sort = []issues.SortKey{{Property: p}} }), order.ascending, nil},
+			listCase{string(p) + ", descending", with(f.where(), func(q *issues.Query) { q.Sort = []issues.SortKey{{Property: p, Descending: true}} }),
+				order.descending, nil})
+	}
+	runListCases(t, f, cases)
+}
+
+func TestIssueStoreGroupOrder(t *testing.T) {
+	t.Parallel()
+	f := sortedIssues(t)
+	for _, tt := range []struct {
+		property issues.Property
+		want     []string
+		numbers  []int
+	}{
+		{issues.PropertyStatus, []string{"backlog", "in_progress", "delivered", "duplicate"}, []int{2, 1, 4, 3}},
+		{issues.PropertyPriority, []string{"urgent", "medium", "low", issues.ValueNone}, []int{2, 3, 1, 4}},
+		{issues.PropertyEstimate, []string{"xs", "s", "xl", issues.ValueNone}, []int{3, 1, 2, 4}},
+	} {
+		q := with(f.where(), func(q *issues.Query) { q.GroupBy = []issues.Property{tt.property} })
+		listed, counted := [][]string{}, []groupCount{}
+		for _, value := range tt.want {
+			listed, counted = append(listed, []string{value}), append(counted, groupCount{value, 1, nil})
+		}
+		runListCases(t, f, []listCase{{"by " + string(tt.property), q, tt.numbers, listed}})
+		groups, err := f.is.Groups(context.Background(), f.acme.ID, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := countsOf(t, f.max, groups.Groups); fmt.Sprint(got) != fmt.Sprint(counted) {
+			t.Errorf("Groups(by %s) = %v, want %v", tt.property, got, counted)
+		}
+	}
+}
+
 // groupCount is a group's value and count, with its subgroups'.
 type groupCount struct {
 	value string

@@ -9017,7 +9017,7 @@ type ListIssuesParams struct {
 	// GroupBy What the list groups by: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
 	GroupBy *IssueListGroupBy `form:"groupBy,omitempty" json:"groupBy,omitempty"`
 
-	// Sort What the list sorts by within its groups: up to three properties, comma-separated, each from the smallest, or from the largest with - before it, such as sort=priority,-updated. Issues without a property come last either way. Newest first breaks every tie. An empty value sorts by nothing but that.
+	// Sort What the list sorts by within its groups: up to three properties, comma-separated, each from the smallest, or from the largest with - before it, such as sort=-priority,-updated. Priority runs from low to urgent, so -priority lists the urgent issues first. Issues without a property come last either way. Newest first breaks every tie. An empty value sorts by nothing but that.
 	Sort *IssueListSort `form:"sort,omitempty" json:"sort,omitempty"`
 
 	// Group Only the issues of one group, by its value at each level of the grouping, comma-separated, as a listed issue's group says: such as group=todo, or group=todo,none for the issues in Todo assigned to nobody. A value for the first level alone lists the whole group.

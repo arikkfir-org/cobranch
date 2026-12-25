@@ -91,7 +91,7 @@ $$;
 -- +goose StatementEnd
 
 -- issue_sort_key is the key an issue sorts by for a property, as text that sorts in the property's order. Status
--- sorts in workflow order, priority from urgent to low, estimate from XS to XL, people and repositories by name, and
+-- sorts in workflow order, priority from low to urgent, estimate from XS to XL, people and repositories by name, and
 -- times from the earliest. A property that isn't set has no key, and those issues come last. So does an empty
 -- property, which sorts nothing.
 -- +goose StatementBegin
@@ -101,7 +101,7 @@ BEGIN
         WHEN 'identifier' THEN RETURN lpad(i.number::text, 10, '0');
         WHEN 'title' THEN RETURN lower(i.title);
         WHEN 'status' THEN RETURN lpad(array_position(ARRAY['backlog', 'todo', 'in_progress', 'in_review', 'merged', 'delivered', 'canceled', 'duplicate'], i.status)::text, 2, '0');
-        WHEN 'priority' THEN RETURN nullif(i.priority, 0)::text;
+        WHEN 'priority' THEN RETURN nullif(5 - i.priority, 5)::text;
         WHEN 'estimate' THEN RETURN array_position(ARRAY['xs', 's', 'm', 'l', 'xl'], i.estimate)::text;
         WHEN 'assignee' THEN RETURN (SELECT lower(p.display_name) FROM principals p WHERE p.id = i.assignee_id);
         WHEN 'creator' THEN RETURN (SELECT lower(p.display_name) FROM principals p WHERE p.id = i.created_by);
@@ -118,6 +118,7 @@ $$;
 -- issue_groups lists the groups an issue falls in when a list groups by a property: each group's value and the rank
 -- that orders the groups. An issue falls in one group, or in one for each of its labels. A property that isn't set
 -- puts it in group "none", which has no rank and comes last. An empty property puts every issue in one group, "".
+-- The groups come in the order of issue_sort_key, but those of priorities come from urgent to low.
 -- No list groups by relations, so the groups read no other issue.
 CREATE FUNCTION issue_groups(i issues, property text, repos uuid[]) RETURNS TABLE (value text, rank text) LANGUAGE sql STABLE AS $$
     SELECT l.id::text, lower(l.name) FROM issue_labels il JOIN labels l ON l.id = il.label_id
@@ -125,7 +126,9 @@ CREATE FUNCTION issue_groups(i issues, property text, repos uuid[]) RETURNS TABL
     UNION ALL
     SELECT 'none', NULL WHERE property = 'labels' AND NOT EXISTS (SELECT 1 FROM issue_labels il WHERE il.issue_id = i.id)
     UNION ALL
-    SELECT coalesce((issue_values(i, property, repos, '{}'))[1], 'none'), issue_sort_key(i, property, repos) WHERE property NOT IN ('labels', '')
+    SELECT coalesce((issue_values(i, property, repos, '{}'))[1], 'none'),
+           CASE property WHEN 'priority' THEN nullif(i.priority, 0)::text ELSE issue_sort_key(i, property, repos) END
+    WHERE property NOT IN ('labels', '')
     UNION ALL
     SELECT '', NULL WHERE property = ''
 $$;

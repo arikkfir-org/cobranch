@@ -1486,7 +1486,7 @@ type IssueRepository struct {
 	Name string `json:"name"`
 }
 
-// One level of a sort, from the smallest, or from the largest when descending. A list sorts by at most three; newest first breaks every tie.
+// One level of a sort, from the smallest, or from the largest when descending. Priority runs from low to urgent, so descending lists the urgent issues first. A list sorts by at most three; newest first breaks every tie.
 type IssueSortKey struct {
 	Property   IssueSortProperty `json:"property"`
 	Descending *bool             `json:"descending,omitempty"`

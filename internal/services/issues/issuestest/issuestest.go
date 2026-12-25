@@ -360,10 +360,13 @@ func (s *Store) groupsOf(i issues.Issue, q issues.Query) []grouping {
 		held := s.values(i, p, q)
 		ranks := []string{}
 		for _, value := range held {
-			if p == issues.PropertyLabels {
+			switch p {
+			case issues.PropertyLabels:
 				n := slices.IndexFunc(i.Labels, func(l issues.IssueLabel) bool { return l.ID.String() == value })
 				ranks = append(ranks, strings.ToLower(i.Labels[n].Name))
-			} else {
+			case issues.PropertyPriority:
+				ranks = append(ranks, strconv.Itoa(int(i.Priority)))
+			default:
 				ranks = append(ranks, s.sortKey(i, p, q.ReadableIDs))
 			}
 		}
@@ -406,7 +409,7 @@ func (s *Store) sortKey(i issues.Issue, p issues.Property, readable []uuid.UUID)
 		if i.Priority == issues.PriorityNone {
 			return ""
 		}
-		return strconv.Itoa(int(i.Priority))
+		return strconv.Itoa(int(issues.PriorityLow - i.Priority))
 	case issues.PropertyEstimate:
 		if i.Estimate == issues.EstimateNone {
 			return ""

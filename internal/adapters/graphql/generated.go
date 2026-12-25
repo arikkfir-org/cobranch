@@ -15528,7 +15528,7 @@ enum IssueSortProperty {
   CLOSED
 }
 
-"One level of a sort, from the smallest, or from the largest when descending. A list sorts by at most three; newest first breaks every tie."
+"One level of a sort, from the smallest, or from the largest when descending. Priority runs from low to urgent, so descending lists the urgent issues first. A list sorts by at most three; newest first breaks every tie."
 input IssueSortKey {
   property: IssueSortProperty!
   descending: Boolean = false

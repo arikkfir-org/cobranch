@@ -12139,9 +12139,10 @@ components:
       name: sort
       in: query
       description: >-
-        What the list sorts by within its groups: up to three properties, comma-separated, each from the smallest, or from the largest with - before it, such as sort=priority,-updated.
-        Issues without a property come last either way. Newest first breaks every tie. An empty value sorts by nothing
-        but that.
+        What the list sorts by within its groups: up to three properties, comma-separated, each from the smallest, or
+        from the largest with - before it, such as sort=-priority,-updated. Priority runs from low to urgent, so
+        -priority lists the urgent issues first. Issues without a property come last either way. Newest first breaks
+        every tie. An empty value sorts by nothing but that.
       schema:
         type: string
     issueListRepository:
