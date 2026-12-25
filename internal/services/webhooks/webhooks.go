@@ -39,7 +39,7 @@ const (
 	KindReviewSubmitted Kind = "review.submitted"
 	// KindMessagePosted is a message posted in a branch's chat or an issue's, a thread's first among them.
 	KindMessagePosted Kind = "message.posted"
-	// KindIssueChanged is an issue created, changed, deleted, or linked to a branch or unlinked from one.
+	// KindIssueChanged is an issue created, imported, changed, deleted, or linked to a branch or unlinked from one.
 	KindIssueChanged Kind = "issue.changed"
 	// KindRunEnded is a run of a job that ended, however it ended.
 	KindRunEnded Kind = "run.ended"

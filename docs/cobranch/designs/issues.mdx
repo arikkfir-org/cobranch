@@ -27,7 +27,7 @@ How an organization tracks its work ([ENG-217](https://linear.app/arikkfir/issue
   nodes={[
       { id: 'in0', x: 24, y: 44, w: 332, h: 42, title: 'Issues', lines: ['`ACME-42`: subject line, Markdown, status, priority'], tone: 'accent' },
       { id: 'in1', x: 24, y: 94, w: 332, h: 42, title: 'Assignee and repository', lines: ['a member, or an agent of the organization'] },
-      { id: 'in2', x: 24, y: 144, w: 332, h: 42, title: 'Three permissions', lines: ['`issues.read`, `issues.write`, `issues.manage`'] },
+      { id: 'in2', x: 24, y: 144, w: 332, h: 42, title: 'Four permissions', lines: ['`issues.` and `read`, `write`, `manage`, `import`'] },
       { id: 'in3', x: 24, y: 194, w: 332, h: 42, title: 'Branch links', lines: ['by name in the push worker, or by hand'], tone: 'accent' },
       { id: 'in4', x: 24, y: 244, w: 332, h: 42, title: 'Two automatic moves', lines: ['linked: In progress; merged: Delivered'] },
       { id: 'in5', x: 24, y: 294, w: 332, h: 42, title: 'Labels', lines: ['the organization’s, five colours, filters'] },
@@ -37,7 +37,7 @@ How an organization tracks its work ([ENG-217](https://linear.app/arikkfir/issue
       { id: 'later2', x: 404, y: 144, w: 332, h: 42, title: 'Custom statuses', lines: ['an organization’s own workflow'], dashed: true },
       { id: 'later3', x: 404, y: 194, w: 332, h: 42, title: 'Notifications', lines: ['mail and Slack (phase 2)'], dashed: true },
       { id: 'later4', x: 404, y: 244, w: 332, h: 42, title: 'Search', lines: ['full-text and semantic (phase 2)'], dashed: true },
-      { id: 'later5', x: 404, y: 294, w: 332, h: 42, title: 'Issues from outside', lines: ['importers, forms, webhooks'], dashed: true },
+      { id: 'later5', x: 404, y: 294, w: 332, h: 42, title: 'Issues from outside', lines: ['forms, webhooks'], dashed: true },
     ]}
 >
   Nothing here needs a new workload: the API servers serve issues, and the push worker links branches as it processes pushes.
@@ -81,7 +81,7 @@ An issue is a piece of the organization's work: what is wrong or wanted, who doe
 - **One assignee, any principal of the organization** who acts: a member, or one of its agents once they exist. Assigning an agent hands it the issue as its task ([below](#agents)).
 - **Its repository is a hint,** not an owner: the agent its task goes to works there, and the Console filters by it. Only viewers who read that repository see which one it is.
 - **A version, its ETag.** Each change bumps an issue's version. Its ETag is the version and the organization's key, `"3-ACME"`, since a changed key renames the issue without changing it, and while an agent works on it, its task's number and state, `"3-ACME-12-running"`, since the task moves on without changing it. REST's `PATCH` and `DELETE` name the ETag they were made from in `If-Match`, by its version: 412 when another change came first, 428 without it, as for annotations ([branch status](./branch-status.mdx#annotations)); a key changed meanwhile doesn't refuse them. GraphQL's `expectedVersion` does the same, optionally.
-- **Its activity** is the [architecture](./architecture.mdx#events-and-background-work)'s events with the issue as their subject: `issue.created`, `issue.changed` with each field's old and new value (a label's by name), `issue.branch_linked` and `issue.branch_unlinked`, `issue.relation_added` and `issue.relation_removed`, each naming its actor, so the issue page shows who moved it and when; among them `issue.task_started`, read from the tasks its assignments gave agents, names the agent, the task and its branch, and only to the readers of the task's repository. A deleted issue's events go with it, and the organization's own event `issue.deleted` keeps its number and title. Its [comments](#comments) show beside them, a chat of its own; the table carries trigger `audit()`.
+- **Its activity** is the [architecture](./architecture.mdx#events-and-background-work)'s events with the issue as their subject: `issue.created`, or `issue.imported` for one [brought in from elsewhere](./issue-import.mdx), `issue.changed` with each field's old and new value (a label's by name), `issue.branch_linked` and `issue.branch_unlinked`, `issue.relation_added` and `issue.relation_removed`, each naming its actor, so the issue page shows who moved it and when; among them `issue.task_started`, read from the tasks its assignments gave agents, names the agent, the task and its branch, and only to the readers of the task's repository. A deleted issue's events go with it, and the organization's own event `issue.deleted` keeps its number and title. Its [comments](#comments) show beside them, a chat of its own; the table carries trigger `audit()`.
 - **Deleting is for mistakes.** `issues.manage` deletes an issue, its links and its activity with it; work that won't be done is Canceled, which keeps its history.
 
 ## Statuses
@@ -185,16 +185,17 @@ An organization's labels sort its issues across its repositories: one set, the o
 
 ## Who may do what
 
-Three permissions at the organization scope, added to the [catalog](./principals-and-permissions.mdx#permissions), and to the built-in roles by the migration that adds them.
+Four permissions at the organization scope, added to the [catalog](./principals-and-permissions.mdx#permissions), and to the built-in roles by the migration that adds them.
 
 <Flow
   id="fig-permissions"
-  title="Three new permissions, at the organization; Members track work, Owners also delete"
-  label="Owner holds issues.read, issues.write and issues.manage; Member holds issues.read and issues.write; Guest holds none"
+  title="Four new permissions, at the organization; Members track work, Owners also delete and import"
+  label="Owner holds issues.read, issues.write, issues.manage and issues.import; Member holds issues.read and issues.write; Guest holds none"
   nodes={[
       { id: 'p0', x: 16, y: 56, w: 200, h: 30, kind: 'pill', title: '`issues.read`', mono: true },
       { id: 'p1', x: 16, y: 100, w: 200, h: 30, kind: 'pill', title: '`issues.write`', mono: true },
       { id: 'p2', x: 16, y: 144, w: 200, h: 30, kind: 'pill', title: '`issues.manage`', mono: true },
+      { id: 'p3', x: 16, y: 188, w: 200, h: 30, kind: 'pill', title: '`issues.import`', mono: true },
       { id: 'r0', x: 272, y: 12, w: 96, h: 30, title: 'Owner', tone: 'accent' },
       { id: 'r1', x: 432, y: 12, w: 96, h: 30, title: 'Member' },
       { id: 'r2', x: 592, y: 12, w: 96, h: 30, title: 'Guest' },
@@ -207,9 +208,12 @@ Three permissions at the organization scope, added to the [catalog](./principals
       { id: 'c20', x: 272, y: 144, w: 96, h: 30, kind: 'pill', title: 'yes', tone: 'success' },
       { id: 'c21', x: 432, y: 144, w: 96, h: 30, kind: 'pill', title: '—', tone: 'muted' },
       { id: 'c22', x: 592, y: 144, w: 96, h: 30, kind: 'pill', title: '—', tone: 'muted' },
+      { id: 'c30', x: 272, y: 188, w: 96, h: 30, kind: 'pill', title: 'yes', tone: 'success' },
+      { id: 'c31', x: 432, y: 188, w: 96, h: 30, kind: 'pill', title: '—', tone: 'muted' },
+      { id: 'c32', x: 592, y: 188, w: 96, h: 30, kind: 'pill', title: '—', tone: 'muted' },
     ]}
   texts={[
-      { x: 16, y: 200, text: 'Assigning an agent also takes `agents.assign`; linking a branch also takes `repo.read` on its repository.' },
+      { x: 16, y: 244, text: 'Assigning an agent also takes `agents.assign`; linking a branch also takes `repo.read` on its repository.' },
     ]}
 >
   The migration adds them to the built-in roles; custom roles take them when someone adds them.
@@ -220,8 +224,9 @@ Three permissions at the organization scope, added to the [catalog](./principals
 | `issues.read`   | See the organization's issues, their activity and links; held on a repository, those attached to it |
 | `issues.write`  | Create issues, change any field of them, their labels included, link and unlink branches            |
 | `issues.manage` | Delete issues; create, change and delete the organization's labels                                  |
+| `issues.import` | [Import issues](./issue-import.mdx#the-permission) with the creators, authors and times they had    |
 
-- **Members track work, Guests don't see it.** Owners hold all three, Members `issues.read` and `issues.write`, Guests none, since a Guest is there for the repositories granted to them. A custom role takes any of them.
+- **Members track work, Guests don't see it.** Owners hold all four, Members `issues.read` and `issues.write`, Guests none, since a Guest is there for the repositories granted to them. A custom role takes any of them.
 - **`issues.read` on a repository reads its issues.** Held on a repository, through a repository role or the Public reader of a [public repository](./public-access.mdx), it reads the issues attached to that repository, their activity and their links, and nothing else of the organization's issues: one attached to another repository or to none answers as one that isn't there, and the labels' list stays for `issues.read` at the organization.
 - **Links respect repositories.** An issue lists only the branches of repositories its viewer reads, and a branch shows only the issues its viewer reads. Linking by hand takes `issues.write` and `repo.read` on the branch's repository.
 - **An agent takes more.** Assigning an issue to an agent takes `agents.assign` too, and the task then does no more than its assigner can ([principals](./principals-and-permissions.mdx#permissions)).
@@ -363,6 +368,7 @@ REST under `/v1/orgs/{org}`, GraphQL beside it, by the house's API rules: an ETa
 | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | List issues by a view or a filter, grouped and sorted ([views](./issue-management.mdx#apis)) | `GET /issues`, `GET /issues/groups`                                              | `Organization.issues`, `Organization.issueGroups`                          | `issues.read`; on a repository, lists those attached to it                    |
 | Create an issue                                                                              | `POST /issues`, 201 with `Location`                                              | `createIssue`                                                              | `issues.write`                                                                |
+| [Import an issue](./issue-import.mdx) with its number, creator, dates and comments           | `POST /issues/import`, 201 with `Location`, 409 for a number taken               | `importIssue`                                                              | `issues.import`                                                               |
 | Read one, with its rendered description and the open issues that block it                    | `GET /issues/{number}`, 304 on its ETag                                          | `Organization.issue(number)`                                               | `issues.read`, or `issues.read` on its repository                             |
 | Change fields                                                                                | `PATCH /issues/{number}`, merge patch, `If-Match`                                | `updateIssue`                                                              | `issues.write`, and `agents.assign` for an agent                              |
 | Preview a draft of a description, rendered as one saved is, saving nothing                   | `POST /issues/preview`, the draft in the body, 200                               | `Organization.issueDescriptionPreview`                                     | `issues.write`                                                                |

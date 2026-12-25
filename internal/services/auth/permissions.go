@@ -8,7 +8,7 @@ var (
 	InstallationPermissions = []string{"installation.manage", "installation.users.manage", "orgs.create"}
 	OrganizationPermissions = []string{
 		"org.view", "org.read", "org.manage", "org.members.manage", "org.grants.manage", "org.principals.manage", "org.audit.read",
-		"agents.create", "agents.assign", "repos.create", "issues.read", "issues.write", "issues.manage",
+		"agents.create", "agents.assign", "repos.create", "issues.read", "issues.write", "issues.manage", "issues.import",
 	}
 	RepositoryPermissions = []string{
 		"repo.read", "repo.push", "repo.merge", "repo.bypass", "repo.manage", "repo.mirrors.manage",

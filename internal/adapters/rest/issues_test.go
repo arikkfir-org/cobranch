@@ -76,6 +76,39 @@ func TestCreateIssueAPI(t *testing.T) {
 	})
 }
 
+// importBody is an import of issue number, delivered, by Max, with a comment and a reply.
+func importBody(number string) func(f *orgFixture) string {
+	return func(f *orgFixture) string {
+		return strings.NewReplacer("$number", number, "$max", f.max.User.ID.String(), "$olivia", f.olivia.User.ID.String()).Replace(
+			`{"number":$number,"creatorID":"$max","createdAt":"2026-01-02T03:04:05Z","closedAt":"2026-01-04T03:04:05Z","issue":{"title":"Show pushes","status":"delivered"},` +
+				`"comments":[{"authorID":"$max","createdAt":"2026-01-03T03:04:05Z","body":"Hello","replies":[{"authorID":"$olivia","createdAt":"2026-01-03T04:04:05Z","body":"Hi"}]}]}`)
+	}
+}
+
+func TestImportIssueAPI(t *testing.T) {
+	t.Parallel()
+	runOrgCases(t, []orgCase{
+		{name: "an owner imports one", viewer: olivia, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues/import"), bodyOf: importBody("42"), wantStatus: 201,
+			wantHeader: http.Header{"Location": {"/v1/orgs/acme/issues/42"}, "Etag": {`"1-ACME"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
+				i := decode[Issue](t, body)
+				closed := time.Date(2026, 1, 4, 3, 4, 5, 0, time.UTC)
+				if i.Identifier != "ACME-42" || i.CreatedBy == nil || i.CreatedBy.Id != f.max.User.ID || !i.CreatedAt.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)) ||
+					i.ClosedAt == nil || !i.ClosedAt.Equal(closed) || !i.UpdatedAt.Equal(closed) {
+					t.Errorf("issue = %s", body)
+				}
+				if c := f.issueStore.Comments[i.Id]; len(c) != 1 || c[0].Body != "Hello" || len(c[0].Replies) != 1 || c[0].Replies[0].AuthorID != f.olivia.User.ID {
+					t.Errorf("comments = %+v", c)
+				}
+			}},
+		{name: "a number another issue has", viewer: withIssues(olivia), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues/import"),
+			bodyOf: importBody("1"), wantStatus: 409, wantCode: "issue.number_taken"},
+		{name: "no number", viewer: olivia, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues/import"), bodyOf: importBody("0"), wantStatus: 400},
+		{name: "a member may not", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues/import"), bodyOf: importBody("42"), wantStatus: 403},
+		{name: "an outsider learns nothing", viewer: nia, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues/import"), bodyOf: importBody("42"),
+			wantStatus: 404, wantCode: "organization.not_found"},
+	})
+}
+
 // filtered is the query parameter of a filter, given as JSON.
 func filtered(filter string) string {
 	return "filter=" + url.QueryEscape(filter)

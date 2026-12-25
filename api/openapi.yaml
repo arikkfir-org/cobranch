@@ -5126,6 +5126,51 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/import:
+    post:
+      operationId: importIssue
+      summary: >-
+        Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or
+        nothing; takes issues.import, and repo.read on the repository it is about. Its creator and its comments' authors
+        are members or agents of the organization. The audit log and the issue's activity name the viewer as who
+        imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned
+        to gets no task. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second
+        issue.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueImport"
+      responses:
+        "201":
+          description: The issue.
+          headers:
+            Location:
+              description: The issue's URL.
+              required: true
+              schema:
+                type: string
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Issue"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/issues/preview:
     post:
       operationId: previewIssueDescription
@@ -15046,6 +15091,78 @@ components:
           items:
             type: string
             format: uuid
+    IssueImport:
+      type: object
+      description: >-
+        An issue brought in from elsewhere. Its times are from 1970 until now, and none is before the time the issue was
+        created, but for a comment's.
+      required: [number, issue, creatorID, createdAt]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+          maximum: 1000000000
+          description: Its number, which no other issue of the organization has.
+        issue:
+          $ref: "#/components/schemas/IssueInput"
+        creatorID:
+          type: string
+          format: uuid
+          description: Who created it, one of the organization's members or agents.
+        createdAt:
+          type: string
+          format: date-time
+          description: When it was created.
+        updatedAt:
+          type: string
+          format: date-time
+          description: When it last changed; left out, when it closed, or when it was created if it is open.
+        closedAt:
+          type: string
+          format: date-time
+          description: When it closed, which a closed status needs and an open one refuses.
+        comments:
+          type: array
+          description: The comments on it, at most 1000 with the replies to them.
+          items:
+            $ref: "#/components/schemas/ImportedComment"
+    ImportedComment:
+      type: object
+      description: A comment on an imported issue, which starts a thread of the issue's chat.
+      required: [authorID, createdAt, body]
+      properties:
+        authorID:
+          type: string
+          format: uuid
+          description: Who wrote it, one of the organization's members or agents.
+        createdAt:
+          type: string
+          format: date-time
+          description: When it was posted.
+        body:
+          type: string
+          description: Markdown, at most 20000 characters.
+        replies:
+          type: array
+          description: The replies to it, none from before it.
+          items:
+            $ref: "#/components/schemas/ImportedReply"
+    ImportedReply:
+      type: object
+      description: A reply to a comment on an imported issue.
+      required: [authorID, createdAt, body]
+      properties:
+        authorID:
+          type: string
+          format: uuid
+          description: Who wrote it, one of the organization's members or agents.
+        createdAt:
+          type: string
+          format: date-time
+          description: When it was posted.
+        body:
+          type: string
+          description: Markdown, at most 20000 characters.
     IssuePatch:
       type: object
       description: What changes an issue, as a merge patch; a field left out keeps its value.
@@ -15160,8 +15277,8 @@ components:
         kind:
           type: string
           description: >-
-            issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added,
-            issue.relation_removed or issue.task_started.
+            issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked,
+            issue.relation_added, issue.relation_removed or issue.task_started.
         actor:
           $ref: "#/components/schemas/Principal"
         app:
@@ -18149,8 +18266,8 @@ components:
         commits main took; branch.status_changed, a branch whose status Cobranch worked out anew, never as Processing, which
         says it is working it out; review.submitted, a review submitted on
         a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a
-        private conversation's; issue.changed, an issue created, changed, deleted, or linked to a branch or unlinked from
-        one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync
+        private conversation's; issue.changed, an issue created, imported, changed, deleted, or linked to a branch or
+        unlinked from one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync
         none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the
         branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has
         failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on
@@ -18659,7 +18776,7 @@ components:
             with auto-merge still on, or off; or to the run, the delivery or the task of a run.stalled, delivery.stalled
             or task.stalled event: stalled once the controller has failed to start it, or the cluster its pod, for ten
             minutes, and resumed once it got on after that, or a task's pod that stalled stopped or another replaced it.
-          enum: [created, changed, deleted, branch_linked, branch_unlinked, relation_added, relation_removed, "on", taken_over, queued, unqueued, "off", stalled, resumed]
+          enum: [created, imported, changed, deleted, branch_linked, branch_unlinked, relation_added, relation_removed, "on", taken_over, queued, unqueued, "off", stalled, resumed]
         push:
           type: object
           required: [id, commitCount, refCount, refs]

@@ -1304,6 +1304,7 @@ type ComplexityRoot struct {
 		GrantRepositoryRole         func(childComplexity int, repositoryID string, principalID string, roleID string) int
 		GrantRole                   func(childComplexity int, organizationID string, userID string, roleID string) int
 		GrantSecret                 func(childComplexity int, organizationID string, id string, principalID string) int
+		ImportIssue                 func(childComplexity int, organizationID string, input IssueImport) int
 		InviteMember                func(childComplexity int, organizationID string, email string, roleID string) int
 		LeaveOrganization           func(childComplexity int, id string) int
 		LinkBranch                  func(childComplexity int, organizationID string, repositoryID string, branch string, number int, verb *LinkVerb) int
@@ -2313,6 +2314,7 @@ type MutationResolver interface {
 	ResumeEnvironment(ctx context.Context, repositoryID string, environmentID string) (*Environment, error)
 	StartDelivery(ctx context.Context, repositoryID string, number int) (*Delivery, error)
 	CreateIssue(ctx context.Context, organizationID string, input IssueInput) (*Issue, error)
+	ImportIssue(ctx context.Context, organizationID string, input IssueImport) (*Issue, error)
 	UpdateIssue(ctx context.Context, organizationID string, number int, input IssuePatch, expectedVersion *int) (*Issue, error)
 	DeleteIssue(ctx context.Context, organizationID string, number int, expectedVersion *int) (bool, error)
 	LinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int, verb *LinkVerb) (*BranchIssue, error)
@@ -8258,6 +8260,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.GrantSecret(childComplexity, args["organizationID"].(string), args["id"].(string), args["principalID"].(string)), true
+	case "Mutation.importIssue":
+		if e.ComplexityRoot.Mutation.ImportIssue == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_importIssue_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.ImportIssue(childComplexity, args["organizationID"].(string), args["input"].(IssueImport)), true
 	case "Mutation.inviteMember":
 		if e.ComplexityRoot.Mutation.InviteMember == nil {
 			break
@@ -13062,8 +13075,11 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ChatMessageInput", ec.unmarshalInputChatMessageInput),
 			graphql.NewInputUnmarshaler("ChatThreadInput", ec.unmarshalInputChatThreadInput),
 			graphql.NewInputUnmarshaler("ConversationScope", ec.unmarshalInputConversationScope),
+			graphql.NewInputUnmarshaler("ImportedComment", ec.unmarshalInputImportedComment),
+			graphql.NewInputUnmarshaler("ImportedReply", ec.unmarshalInputImportedReply),
 			graphql.NewInputUnmarshaler("IssueCondition", ec.unmarshalInputIssueCondition),
 			graphql.NewInputUnmarshaler("IssueFilter", ec.unmarshalInputIssueFilter),
+			graphql.NewInputUnmarshaler("IssueImport", ec.unmarshalInputIssueImport),
 			graphql.NewInputUnmarshaler("IssueInput", ec.unmarshalInputIssueInput),
 			graphql.NewInputUnmarshaler("IssuePatch", ec.unmarshalInputIssuePatch),
 			graphql.NewInputUnmarshaler("IssueSortKey", ec.unmarshalInputIssueSortKey),
@@ -16359,7 +16375,7 @@ type IssueRepository {
 "Something that happened to an issue."
 type IssueEvent {
   id: ID!
-  "issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started."
+  "issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started."
   kind: String!
   "Who did it; null once they are gone."
   actor: IssuePrincipal
@@ -16459,6 +16475,42 @@ input IssueInput {
   labelIDs: [ID!]
 }
 
+"An issue brought in from elsewhere. Its times are from 1970 until now, and none is before the time the issue was created, but for a comment's."
+input IssueImport {
+  "Its number, from 1 to 1000000000, which no other issue of the organization has."
+  number: Int!
+  issue: IssueInput!
+  "Who created it, one of the organization's members or agents."
+  creatorID: ID!
+  createdAt: Time!
+  "When it last changed; left out, when it closed, or when it was created if it is open."
+  updatedAt: Time
+  "When it closed, which a closed status needs and an open one refuses."
+  closedAt: Time
+  "The comments on it, at most 1000 with the replies to them."
+  comments: [ImportedComment!]
+}
+
+"A comment on an imported issue, which starts a thread of the issue's chat."
+input ImportedComment {
+  "Who wrote it, one of the organization's members or agents."
+  authorID: ID!
+  createdAt: Time!
+  "Markdown, at most 20000 characters."
+  body: String!
+  "The replies to it, none from before it."
+  replies: [ImportedReply!]
+}
+
+"A reply to a comment on an imported issue."
+input ImportedReply {
+  "Who wrote it, one of the organization's members or agents."
+  authorID: ID!
+  createdAt: Time!
+  "Markdown, at most 20000 characters."
+  body: String!
+}
+
 "What changes an issue: a field left out keeps its value, and null clears an assignee or a repository."
 input IssuePatch {
   "1 to 200 characters on one line, of Markdown."
@@ -16485,6 +16537,8 @@ extend input OrganizationSettings {
 extend type Mutation {
   "Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about."
   createIssue(organizationID: ID!, input: IssueInput!): Issue!
+  "Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, and repo.read on the repository it is about. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. An agent it is assigned to gets no task. A number another issue has is refused (CONFLICT, issue.number_taken)."
+  importIssue(organizationID: ID!, input: IssueImport!): Issue!
   "Changes the fields input names of one of the organization's issues and answers it as it now is; takes issues.write, and repo.read on a repository it makes it about. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
   "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG."
@@ -18404,7 +18458,7 @@ enum WebhookEventKind {
   REVIEW_SUBMITTED
   "A message posted in a branch's or an issue's chat; never one of a private conversation."
   MESSAGE_POSTED
-  "An issue created, changed, deleted, or linked to a branch or unlinked from one."
+  "An issue created, imported, changed, deleted, or linked to a branch or unlinked from one."
   ISSUE_CHANGED
   "A run ended."
   RUN_ENDED
@@ -24567,6 +24621,28 @@ func (ec *executionContext) field_Mutation_grantSecret_args(ctx context.Context,
 		return nil, err
 	}
 	args["principalID"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_importIssue_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (IssueImport, error) {
+			return ec.unmarshalNIssueImport2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueImport(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
 	return args, nil
 }
 
@@ -51507,6 +51583,50 @@ func (ec *executionContext) fieldContext_Mutation_createIssue(ctx context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_importIssue(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_importIssue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().ImportIssue(ctx, fc.Args["organizationID"].(string), fc.Args["input"].(IssueImport))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Issue) graphql.Marshaler {
+			return ec.marshalNIssue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssue(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_importIssue(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Issue(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_importIssue_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_updateIssue(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -72464,6 +72584,125 @@ func UnmarshalConversationScope(ctx context.Context, raw any) (ConversationScope
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputImportedComment(ctx context.Context, obj any) (ImportedComment, error) {
+	var it ImportedComment
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"authorID", "createdAt", "body", "replies"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "authorID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("authorID"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AuthorID = data
+		case "createdAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("createdAt"))
+			data, err := ec.unmarshalNTime2timeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CreatedAt = data
+		case "body":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("body"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Body = data
+		case "replies":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("replies"))
+			data, err := ec.unmarshalOImportedReply2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐImportedReplyᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Replies = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalImportedComment unmarshals raw into the ImportedComment input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalImportedComment(ctx context.Context, raw any) (ImportedComment, error) {
+	var out ImportedComment
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ImportedComment", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputImportedReply(ctx context.Context, obj any) (ImportedReply, error) {
+	var it ImportedReply
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"authorID", "createdAt", "body"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "authorID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("authorID"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AuthorID = data
+		case "createdAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("createdAt"))
+			data, err := ec.unmarshalNTime2timeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CreatedAt = data
+		case "body":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("body"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Body = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalImportedReply unmarshals raw into the ImportedReply input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalImportedReply(ctx context.Context, raw any) (ImportedReply, error) {
+	var out ImportedReply
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ImportedReply", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputIssueCondition(ctx context.Context, obj any) (IssueCondition, error) {
 	var it IssueCondition
 	if obj == nil {
@@ -72570,6 +72809,90 @@ func (ec *executionContext) unmarshalInputIssueFilter(ctx context.Context, obj a
 func UnmarshalIssueFilter(ctx context.Context, raw any) (IssueFilter, error) {
 	var out IssueFilter
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "IssueFilter", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputIssueImport(ctx context.Context, obj any) (IssueImport, error) {
+	var it IssueImport
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"number", "issue", "creatorID", "createdAt", "updatedAt", "closedAt", "comments"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "number":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("number"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Number = data
+		case "issue":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("issue"))
+			data, err := ec.unmarshalNIssueInput2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Issue = data
+		case "creatorID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("creatorID"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CreatorID = data
+		case "createdAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("createdAt"))
+			data, err := ec.unmarshalNTime2timeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CreatedAt = data
+		case "updatedAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("updatedAt"))
+			data, err := ec.unmarshalOTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.UpdatedAt = data
+		case "closedAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("closedAt"))
+			data, err := ec.unmarshalOTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ClosedAt = data
+		case "comments":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("comments"))
+			data, err := ec.unmarshalOImportedComment2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐImportedCommentᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Comments = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalIssueImport unmarshals raw into the IssueImport input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalIssueImport(ctx context.Context, raw any) (IssueImport, error) {
+	var out IssueImport
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "IssueImport", raw, &out)
 	return out, err
 }
 
@@ -83101,6 +83424,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "importIssue":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_importIssue(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "updateIssue":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateIssue(ctx, field)
@@ -90607,6 +90937,16 @@ func (ec *executionContext) marshalNID2ᚕstringᚄ(ctx context.Context, sel ast
 	return ret
 }
 
+func (ec *executionContext) unmarshalNImportedComment2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐImportedComment(ctx context.Context, v any) (*ImportedComment, error) {
+	res, err := ec.unmarshalInputImportedComment(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNImportedReply2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐImportedReply(ctx context.Context, v any) (*ImportedReply, error) {
+	res, err := ec.unmarshalInputImportedReply(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNInstallation2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐInstallation(ctx context.Context, sel ast.SelectionSet, v *Installation) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "Installation!")
@@ -90927,9 +91267,19 @@ func (ec *executionContext) marshalNIssueGroups2ᚖcobranchᚗdevᚋinternalᚋa
 	return ec._IssueGroups(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNIssueImport2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueImport(ctx context.Context, v any) (IssueImport, error) {
+	res, err := ec.unmarshalInputIssueImport(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNIssueInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueInput(ctx context.Context, v any) (IssueInput, error) {
 	res, err := ec.unmarshalInputIssueInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNIssueInput2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueInput(ctx context.Context, v any) (*IssueInput, error) {
+	res, err := ec.unmarshalInputIssueInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalNIssueLabel2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueLabelᚄ(ctx context.Context, sel ast.SelectionSet, v []*IssueLabel) graphql.Marshaler {
@@ -94107,6 +94457,40 @@ func (ec *executionContext) marshalOID2ᚖstring(ctx context.Context, sel ast.Se
 	_ = ctx
 	res := graphql.MarshalID(*v)
 	return res
+}
+
+func (ec *executionContext) unmarshalOImportedComment2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐImportedCommentᚄ(ctx context.Context, v any) ([]*ImportedComment, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*ImportedComment, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNImportedComment2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐImportedComment(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalOImportedReply2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐImportedReplyᚄ(ctx context.Context, v any) ([]*ImportedReply, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*ImportedReply, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNImportedReply2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐImportedReply(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 func (ec *executionContext) unmarshalOInt2ᚕintᚄ(ctx context.Context, v any) ([]int, error) {
