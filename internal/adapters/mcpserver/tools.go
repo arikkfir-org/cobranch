@@ -422,7 +422,7 @@ var issueTools = []Tool{
 	{Name: "create_issue", Operation: "createIssue",
 		Description: "Files an issue in an organization, numbered after its last, with the caller its creator. A branch named after it, such as acme-42-login, works on it once pushed."},
 	{Name: "preview_issue_description", Operation: "previewIssueDescription",
-		Description: "Renders a draft of an issue's description as get_issue will show it once saved, and keeps nothing: whether it is Markdown or MDX, and a Markdown draft's HTML, its links and mentions included. An MDX draft has no HTML: the Console renders it. Takes issues.write.",
+		Description: "Renders a draft of an issue's description as get_issue will show it once saved, and keeps nothing: whether it is Markdown or MDX, and a Markdown draft's HTML, its links and mentions included. An MDX draft has no HTML: the Console renders it. Takes issues.write, which an app its person let only read doesn't hold.",
 		ReadOnly:    true},
 	{Name: "update_issue", Operation: "updateIssue",
 		Description: "Changes the fields given of an issue: its title, description, status (delivered or canceled closes it), priority, estimate, assignee, labels, which replace those it carries, or repository, which moves it; null unassigns it or makes it about no repository. Status duplicate is refused: add_issue_relation with kind duplicates makes an issue a duplicate of another. A status set here holds until a linked branch changes stage or a link changes; canceled holds for good. ifMatch is the etag of the issue as last read, or its version."},
