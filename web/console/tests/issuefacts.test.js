@@ -50,9 +50,10 @@ const { setMe } = await import("../public/assets/lib/state.js");
 setMe({ id: "u1" });
 
 const choices = { members: [{ userID: "u1", displayName: "Alice" }], agents: [], labels: [],
+  epics: [{ number: 7, identifier: "ACME-7", title: "Billing", open: true }, { number: 3, identifier: "ACME-3", title: "Dark mode", open: false }],
   repositories: [{ id: "r1", slug: "website", summary: { icon: "app-window" } }, { id: "r2", slug: "infra", summary: {} }] };
 const org = { id: "o1", slug: "acme" };
-const issue = { id: "i2", identifier: "ACME-2", number: 2, title: "Fix the footer", status: "in_review", priority: "high", estimate: "m", assignee: null,
+const issue = { id: "i2", identifier: "ACME-2", number: 2, kind: "issue", title: "Fix the footer", status: "in_review", priority: "high", estimate: "m", assignee: null,
   repository: null, labels: [], createdAt: "2026-12-01T10:00:00Z", version: 1 };
 // factsOf are the issue's Fact rows by their label, for a viewer who holds permissions.
 const factsOf = (permissions, changes = {}) => {
@@ -73,6 +74,8 @@ test("each property's value follows its icon", async (t) => {
     { name: "no estimate", label: "Estimate", changes: { estimate: "none" }, icon: "ruler", text: "No estimate" },
     { name: "assignee", label: "Assignee", changes: { assignee: { id: "u1", displayName: "Alice" } }, icon: "user", text: "Alice", avatar: "avatar avatar-16" },
     { name: "nobody", label: "Assignee", icon: "user", text: "Nobody yet", avatar: "avatar avatar-16 avatar-unclaimed" },
+    { name: "an epic", label: "Epic", changes: { epic: { number: 7, identifier: "ACME-7", title: "Billing" } }, icon: "boxes", text: "Billing" },
+    { name: "no epic", label: "Epic", icon: "boxes", text: "No epic" },
     { name: "a repository with an icon of its own", label: "Repository", changes: { repository: { id: "r1", slug: "website" } }, icon: "app-window", text: "website" },
     { name: "a repository with none", label: "Repository", changes: { repository: { id: "r2", slug: "infra" } }, icon: "folder-git-2", text: "infra" },
     { name: "no repository", label: "Repository", icon: "folder-git-2", text: "No repository" },
@@ -96,6 +99,7 @@ test("a property's menu offers each choice with its icon, and shows the one pick
     { label: "Priority", icons: ["triangle-alert", "signal-high", "signal-medium", "signal-low", "minus"], pick: 0, patch: { priority: "urgent" } },
     { label: "Estimate", icons: ["ruler", "ruler", "ruler", "ruler", "ruler", "ruler"], pick: 5, patch: { estimate: "xl" } },
     { label: "Assignee", icons: ["user", "user"], pick: 1, patch: { assigneeID: "u1" } },
+    { label: "Epic", icons: ["boxes", "boxes"], pick: 1, patch: { epicNumber: 7 } },
     { label: "Repository", icons: ["folder-git-2", "app-window", "folder-git-2"], pick: 1, patch: { repositoryID: "r1" } },
   ];
   for (const c of cases) {
@@ -114,7 +118,7 @@ test("a property's menu offers each choice with its icon, and shows the one pick
 });
 
 test("a table cell's menu offers the choices of the issue's page", async (t) => {
-  for (const p of ["status", "priority", "estimate", "assignee"]) {
+  for (const p of ["status", "priority", "estimate", "assignee", "epic"]) {
     await t.test(p, () => {
       const permissions = ["issues.read", "issues.write"];
       const choicesOf = (button) => {
@@ -134,6 +138,8 @@ test("a filter's values each lead with their icon", async (t) => {
     { property: "priority", icons: ["triangle-alert", "signal-high", "signal-medium", "signal-low", "minus"] },
     { property: "estimate", icons: ["ruler", "ruler", "ruler", "ruler", "ruler", "ruler"] },
     { property: "repository", icons: ["app-window", "folder-git-2"] },
+    { property: "kind", icons: ["circle-dot", "boxes"] },
+    { property: "epic", icons: ["boxes", "boxes"] },
   ];
   for (const c of cases) {
     await t.test(c.property, () => {
@@ -168,4 +174,26 @@ test("a board's card names three branches, then says how many more there are", a
       assert.equal(all(card).filter((x) => x.className === "issue-card-properties").map(textOf).join(), c.want);
     });
   }
+});
+
+test("an epic shows its icon and its progress where an issue shows its epic", async (t) => {
+  const billing = { ...issue, epic: { number: 7, identifier: "ACME-7", title: "Billing" } };
+  const epic = { ...issue, kind: "epic", progress: { deliveredCount: 2, issueCount: 5 } };
+  const layouts = { "table's row": issueRow, "board's card": issueCard };
+  const cases = [
+    { name: "an issue in an epic", of: billing, icon: false, says: "Billing", width: undefined },
+    { name: "an epic", of: epic, icon: true, says: "2 of 5", width: "width: 40.0%" },
+    { name: "an epic without issues", of: { ...epic, progress: undefined }, icon: true, width: undefined },
+  ];
+  for (const c of cases) {
+    for (const [layout, draw] of Object.entries(layouts)) {
+      await t.test(c.name + ", in a " + layout, () => {
+        const els = all(draw({ org, choices, shown: { properties: ["identifier", "epic", "progress"] }, can: () => true }, c.of));
+        assert.equal(els.some((x) => x.className.includes("epic-icon")), c.icon);
+        assert.equal(els.find((x) => x.className === "meter-bar")?.getAttribute("style"), c.width);
+        if (c.says) assert.ok(textOf(els[0]).includes(c.says), textOf(els[0]));
+      });
+    }
+  }
+  await t.test("an epic is in none, so its properties say no epic", () => assert.equal(factsOf(["issues.write"], epic).rows.has("Epic"), false));
 });

@@ -51,6 +51,8 @@ export function popover(anchor, align, build, kind = "", onClose = null) {
   el.style.top = Math.round(r.bottom + 4) + "px";
   if (align === "end") el.style.right = Math.round(document.documentElement.clientWidth - r.right) + "px";
   else el.style.left = Math.round(r.left) + "px";
+  // A menu that would leave the window on the right stops short of its edge, as the page's own content does.
+  if (align !== "end" && el.getBoundingClientRect().right > document.documentElement.clientWidth) el.style.left = Math.max(4, Math.round(document.documentElement.clientWidth - 24 - el.offsetWidth)) + "px";
   // A menu that would leave the window opens above its button instead.
   if (align === "above" || el.getBoundingClientRect().bottom > window.innerHeight) el.style.top = Math.max(4, Math.round(r.top - 4 - el.offsetHeight)) + "px";
   open = { el, anchor, close };

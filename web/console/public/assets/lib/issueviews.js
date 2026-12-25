@@ -5,6 +5,7 @@
 // draws nothing, so its tests run in Node (web/console/tests/issueviews.test.js).
 
 import { issueStatuses } from "./statusicons.js";
+import { plainSubject } from "./subjectline.js";
 
 // The priorities, most urgent first, as a priority group's rank orders them.
 export const issuePriorities = {
@@ -19,39 +20,43 @@ export const issueEstimates = {
   none: { word: "No estimate" }, xs: { word: "XS", rank: "1" }, s: { word: "S", rank: "2" }, m: { word: "M", rank: "3" },
   l: { word: "L", rank: "4" }, xl: { word: "XL", rank: "5" },
 };
+// The kinds: an issue, or an epic, which holds the issues of one large piece of work.
+export const issueKinds = { issue: { word: "Issue", icon: "circle-dot" }, epic: { word: "Epic", icon: "boxes" } };
 
 // propertyWords name each property of an issue that a view shows, filters, groups or sorts by.
 export const propertyWords = {
-  identifier: "Identifier", title: "Subject line", status: "Status", priority: "Priority", estimate: "Estimate", assignee: "Assignee",
-  creator: "Creator", labels: "Labels", repository: "Repository", branches: "Branches", relations: "Relations", blocked_by: "Blocked by",
+  identifier: "Identifier", kind: "Kind", title: "Subject line", status: "Status", priority: "Priority", estimate: "Estimate", assignee: "Assignee",
+  creator: "Creator", labels: "Labels", epic: "Epic", progress: "Progress", repository: "Repository", branches: "Branches", relations: "Relations",
+  blocked_by: "Blocked by",
   created: "Created", updated: "Updated", closed: "Closed", text: "Text",
 };
 // shownProperties are what a table may show of each issue besides its subject line, in the Properties menu's order.
 // The identifier and the Blocked by mark show in the Issue column, before and after the subject line; the rest are
 // columns of their own.
-export const shownProperties = ["identifier", "status", "priority", "estimate", "assignee", "creator", "labels", "repository", "branches", "blocked_by",
-  "created", "updated", "closed"];
+export const shownProperties = ["identifier", "status", "priority", "estimate", "assignee", "creator", "labels", "epic", "progress", "repository",
+  "branches", "blocked_by", "created", "updated", "closed"];
 // defaultProperties are what a view that names none shows, as the API says.
 export const defaultProperties = ["identifier", "status", "priority", "estimate", "assignee", "labels", "repository", "updated"];
 // groupProperties are what a list groups by; sortProperties what it sorts by; filterProperties what the Filter menu
 // offers a condition on. The search box is the filter's condition on text.
-export const groupProperties = ["status", "priority", "estimate", "assignee", "labels", "repository", "creator"];
-export const sortProperties = ["identifier", "title", "status", "priority", "estimate", "assignee", "creator", "repository", "created", "updated", "closed"];
-export const filterProperties = ["identifier", "status", "priority", "estimate", "assignee", "creator", "labels", "repository", "branches", "relations",
-  "created", "updated", "closed"];
+export const groupProperties = ["status", "priority", "estimate", "assignee", "labels", "epic", "repository", "creator"];
+export const sortProperties = ["identifier", "title", "status", "priority", "estimate", "assignee", "creator", "epic", "repository", "created", "updated",
+  "closed"];
+export const filterProperties = ["identifier", "kind", "status", "priority", "estimate", "assignee", "creator", "labels", "epic", "repository", "branches",
+  "relations", "created", "updated", "closed"];
 // columnWidths are each column's width in pixels as the design system draws it, until the viewer resizes it. The Issue
 // column takes the width the others leave.
-export const columnWidths = { status: 136, priority: 120, estimate: 92, assignee: 150, creator: 150, labels: 116, repository: 120, branches: 220,
-  created: 100, updated: 100, closed: 100 };
+export const columnWidths = { status: 136, priority: 120, estimate: 92, assignee: 150, creator: 150, labels: 116, epic: 206, progress: 160, repository: 120,
+  branches: 220, created: 100, updated: 100, closed: 100 };
 // columnsOf are the columns a definition's properties make after the Issue column, in its order.
 export const columnsOf = (definition) => definition.properties.filter((p) => columnWidths[p]);
 
 // The operators a condition's menu offers on each property, as the filter's words for them. "is" and "is not" take one
 // value or more: the API's is and is_not for one, any_of and none_of for more.
 const operatorsByProperty = {
-  identifier: ["is", "is_not"], status: ["is", "is_not"], priority: ["is", "is_not", "is_set", "is_not_set"], estimate: ["is", "is_not", "is_set", "is_not_set"],
+  identifier: ["is", "is_not"], kind: ["is", "is_not"], status: ["is", "is_not"], priority: ["is", "is_not", "is_set", "is_not_set"], estimate: ["is", "is_not", "is_set", "is_not_set"],
   assignee: ["is", "is_not", "is_set", "is_not_set"], creator: ["is", "is_not", "is_set", "is_not_set"], labels: ["is", "is_not", "is_set", "is_not_set"],
-  repository: ["is", "is_not", "is_set", "is_not_set"], branches: ["is_set", "is_not_set"], relations: ["is_set", "is_not_set"],
+  epic: ["is", "is_not", "is_set", "is_not_set"], repository: ["is", "is_not", "is_set", "is_not_set"], branches: ["is_set", "is_not_set"], relations: ["is_set", "is_not_set"],
   created: ["before", "after"], updated: ["before", "after"], closed: ["before", "after", "is_set", "is_not_set"],
 };
 export const operatorsOf = (property) => (Object.hasOwn(operatorsByProperty, property) ? operatorsByProperty[property] : []);
@@ -171,6 +176,15 @@ export function laidOut(saved, shown, layout) {
   return { ...shown, layout, groupBy: boardGrouping(saved.groupBy).join() === shown.groupBy.join() ? saved.groupBy : shown.groupBy };
 }
 
+// listedKind is the kind of issue that a list with filter shows, which its words name: epic for one that asks for epics
+// alone, as the view Epics does, and issue for any other.
+export function listedKind(filter) {
+  const epics = filter.conditions.some((c) => epicsAsked(c)) && (filter.match === "all" || filter.conditions.length === 1);
+  return epics ? "epic" : "issue";
+}
+// epicsAsked is whether a condition asks for epics alone.
+export const epicsAsked = (c) => c.property === "kind" && c.values.length === 1 && ((c.operator === "is" && c.values[0] === "epic") || (c.operator === "is_not" && c.values[0] === "issue"));
+
 // issueNumber is the number of the issue that value names by its key and number, such as ACME-12, or by its number alone,
 // as text; undefined when it names none.
 export const issueNumber = (value) => /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(value?.trim())?.[1];
@@ -227,10 +241,18 @@ export function leafPath(org, shown, values, options = {}, limit = 50) {
 // choiceOf finds a principal, a label or a repository of choices by its ID.
 const principalOf = (choices, id) => choices.members.find((m) => m.userID === id) || choices.agents.find((a) => a.id === id);
 const principalName = (p) => p?.displayName || p?.name;
+// epicOf finds an epic of choices by the identifier or the number that names it.
+const epicOf = (choices, name) => choices.epics.find((e) => String(e.number) === issueNumber(name));
+// epicName is an epic's identifier and its subject line, as a group or a menu names it.
+export const epicName = (epic) => epic.identifier + " " + plainSubject(epic.title);
 
 // valueWord is the word for a value of a condition on property.
 export function valueWord(property, value, choices, meID = null) {
   switch (property) {
+    case "epic": {
+      const epic = epicOf(choices, value);
+      return value === "none" ? "no epic" : epic ? plainSubject(epic.title) : issueNumber(value) === value ? "an epic" : value;
+    }
     case "status": return issueStatuses[value]?.word || value;
     case "priority": return issuePriorities[value]?.word || value;
     case "estimate": return issueEstimates[value]?.word || value;
@@ -269,13 +291,14 @@ export function groupWord(property, g) {
     case "assignee": return g.value === "none" ? "Unassigned" : principalName(g.principal) || "Someone since gone";
     case "creator": return g.value === "none" ? "Someone since gone" : principalName(g.principal) || "Someone since gone";
     case "labels": return g.value === "none" ? "No label" : g.label?.name || "A label";
+    case "epic": return g.value === "none" ? "No epic" : g.epic ? epicName(g.epic) : "An epic";
     case "repository": return g.value === "none" ? "No repository" : g.repository?.slug || "A repository";
   }
   return g.value;
 }
 
 // rankOf orders the groups of a grouping by property as the API does: statuses in their workflow, priorities from
-// urgent, estimates from the smallest, and people, labels and repositories by name. none comes last.
+// urgent, estimates from the smallest, people, labels and repositories by name, and epics by subject line. none comes last.
 function rankOf(property, g) {
   if (g.value === "none") return null;
   switch (property) {
@@ -284,14 +307,15 @@ function rankOf(property, g) {
     case "estimate": return issueEstimates[g.value]?.rank ?? null;
     case "assignee": case "creator": return (principalName(g.principal) || "").toLowerCase();
     case "labels": return (g.label?.name || "").toLowerCase();
+    case "epic": return (g.epic?.title || "").toLowerCase();
     case "repository": return (g.repository?.name || "").toLowerCase();
   }
   return g.value;
 }
 
 // knownGroups are every group a grouping by property may hold, each without issues: the statuses, priorities and
-// estimates, and the organization's members and agents, labels and repositories (only the one a repository's tab is
-// about), each with none.
+// estimates, and the organization's members and agents, labels, open epics and repositories (only the one a repository's
+// tab is about), each with none.
 function knownGroups(property, choices, repositoryID) {
   const none = { value: "none", count: 0 };
   const people = [...choices.members.map((m) => ({ value: m.userID, count: 0, principal: { id: m.userID, displayName: m.displayName } })),
@@ -302,6 +326,7 @@ function knownGroups(property, choices, repositoryID) {
     case "estimate": return Object.keys(issueEstimates).map((value) => ({ value, count: 0 }));
     case "assignee": case "creator": return [...people, none];
     case "labels": return [...choices.labels.map((l) => ({ value: l.id, count: 0, label: l })), none];
+    case "epic": return [...choices.epics.filter((e) => e.open).map((e) => ({ value: String(e.number), count: 0, epic: e })), none];
     case "repository": return [...choices.repositories.filter((r) => !repositoryID || r.id === repositoryID).map((r) => ({ value: r.id, count: 0, repository: r })),
       ...(repositoryID ? [] : [none])];
   }
@@ -313,7 +338,7 @@ function knownGroups(property, choices, repositoryID) {
 function allowedBy(filter, property, value, meID) {
   if (filter.match !== "all" && filter.conditions.length > 1) return true;
   return filter.conditions.filter((c) => c.property === property).every((c) => {
-    const values = (c.values || []).map((v) => (v === "me" ? meID : v));
+    const values = (c.values || []).map((v) => (v === "me" ? meID : property === "epic" ? issueNumber(v) || v : v));
     switch (c.operator) {
       case "is": case "any_of": return values.includes(value);
       case "is_not": case "none_of": return !values.includes(value);
@@ -358,21 +383,23 @@ export function boardOf(answer, shown, choices, options = {}) {
 const valuesOfGroup = {
   status: (i, g) => ({ status: g.value }), priority: (i, g) => ({ priority: g.value }), estimate: (i, g) => ({ estimate: g.value }),
   assignee: (i, g) => ({ assignee: g.principal }), repository: (i, g) => ({ repository: g.repository }),
+  epic: (i, g) => ({ epic: g.epic }),
   labels: (i, g, from) => ({ labels: g.value === "none" ? [] : [...i.labels.filter((l) => l.id !== from.value && l.id !== g.value), g.label] }),
 };
 // patchesOf are the merge patches that save each property of an issue as it is.
 const patchesOf = {
   status: (i) => ({ status: i.status }), priority: (i) => ({ priority: i.priority }), estimate: (i) => ({ estimate: i.estimate }),
   assignee: (i) => ({ assigneeID: i.assignee?.id ?? null }), repository: (i) => ({ repositoryID: i.repository?.id ?? null }),
-  labels: (i) => ({ labelIDs: i.labels.map((l) => l.id) }),
+  epic: (i) => ({ epicNumber: i.epic?.number ?? null }), labels: (i) => ({ labelIDs: i.labels.map((l) => l.id) }),
 };
 
 // movedIssue is what dropping issue's card changes, from the cell of groups from to the cell of groups to, the column's
 // and then the lane's on a board grouped by groupBy: the issue as it will be, and the merge patch that makes it so. It is
-// null for a drop that changes nothing, and for one on another creator's lane, since nobody changes who created an issue.
+// null for a drop that changes nothing, for one on another creator's lane, since nobody changes who created an issue, and for
+// an epic's on another epic, since an epic is in none.
 export function movedIssue(issue, groupBy, from, to) {
   const changed = groupBy.filter((p, n) => from[n].value !== to[n].value);
-  if (!changed.length || changed.includes("creator")) return null;
+  if (!changed.length || changed.includes("creator") || (issue.kind === "epic" && changed.includes("epic"))) return null;
   const moved = changed.reduce((i, p) => ({ ...i, ...valuesOfGroup[p](i, to[groupBy.indexOf(p)], from[groupBy.indexOf(p)]) }), issue);
   return { issue: moved, patch: Object.assign({}, ...changed.map((p) => patchesOf[p](moved))) };
 }

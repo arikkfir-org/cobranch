@@ -6,6 +6,9 @@ import { beforeEach, test } from "node:test";
 
 // Element is as much of a DOM element as the panel and its menus use.
 class Element {
+  get firstChild() { return this.children[0] ?? null; }
+  get lastElementChild() { return this.children.at(-1) ?? null; }
+  get nextSibling() { return this.parent?.children[this.parent.children.indexOf(this) + 1] ?? null; }
   constructor(tagName) {
     Object.assign(this, { tagName: tagName.toUpperCase(), className: "", innerHTML: "", text: "", children: [], attributes: new Map(), listeners: {}, parent: null,
       dataset: {}, style: { setProperty() {}, removeProperty() {} } });
@@ -49,6 +52,8 @@ globalThis.location = new URL("http://console.test/acme/issues");
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 // The conversation pane is open, so its header names what it is about.
 globalThis.localStorage = { getItem: (key) => (key === "cobranch.pane" ? "open" : null), setItem() {} };
+// The issues of an epic load whether or not they are in sight, so nothing here is.
+globalThis.IntersectionObserver = class { observe() {} unobserve() {} };
 globalThis.CSS = { escape: (s) => s };
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds, and the timer would keep this test running.
@@ -57,6 +62,7 @@ globalThis.setInterval = () => 0;
 let issues = []; // the organization's issues, as the API lists them
 let patches = []; // the changes the API got: their issue's number, version and patch
 let readCount = 0; // how many times the API was asked for one issue
+let epicIssues = []; // the issues in the epic the panel shows
 let readRefusals = {}; // the API's answer to a read of an issue, by its number, where it refuses
 let refusals = {}; // the API's answer to a change of an issue, by its number, where it refuses
 const problem = (status, detail) => ({ status, ok: false, headers: { get: () => null }, json: async () => ({ title: detail, detail, code: "x" }) });
@@ -69,6 +75,7 @@ globalThis.fetch = async (url, { method = "GET", headers = {}, body: sent } = {}
     patches.push([Number(number), headers["If-Match"], JSON.parse(sent)]);
     return refusals[number] || found(issues.find((i) => i.number === Number(number)));
   }
+  if (number === undefined && pathname.endsWith("/groups")) return found({ count: epicIssues.length, groups: [] });
   if (part) return found({ events: [], relations: [], branches: [] });
   if (number) {
     readCount++;
@@ -77,6 +84,7 @@ globalThis.fetch = async (url, { method = "GET", headers = {}, body: sent } = {}
     return one ? found(one) : problem(404, "No such issue");
   }
   const filter = JSON.parse(searchParams.get("filter") || "{}");
+  if (filter.conditions?.[0].property === "epic") return found({ issues: epicIssues });
   return found({ issues: issues.filter((i) => filter.conditions?.[0].values.includes(String(i.number))) });
 };
 const { changeIssues, issuePanel, labelsPatch } = await import("../public/assets/lib/issuepanel.js");
@@ -89,14 +97,16 @@ const bug = { id: "l1", name: "Bug", tone: "red" };
 const docs = { id: "l2", name: "Docs", tone: "green" };
 const alice = { id: "u1", displayName: "Alice", kind: "user" };
 const org = { id: "o1", slug: "acme", name: "Acme", viewerPermissions: ["org.read", "issues.read", "issues.write"] };
-const choices = { members: [{ userID: "u1", displayName: "Alice" }], agents: [], labels: [bug, docs], repositories: [] };
-const issueOf = (number, changes) => ({ id: "i" + number, identifier: "ACME-" + number, number, title: "Issue " + number, status: "todo", priority: "high", estimate: "m",
+const choices = { members: [{ userID: "u1", displayName: "Alice" }], agents: [], labels: [bug, docs], repositories: [],
+  epics: [{ number: 7, identifier: "ACME-7", title: "Billing", open: true }] };
+const issueOf = (number, changes) => ({ id: "i" + number, identifier: "ACME-" + number, number, kind: "issue", title: "Issue " + number, status: "todo", priority: "high", estimate: "m",
   assignee: null, repository: null, labels: [], blockedBy: [], description: "", descriptionHTML: "", creator: alice, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z",
   version: number, ...changes });
 
 beforeEach(() => {
   unfollow();
   issues = [];
+  epicIssues = [];
   patches = [];
   readCount = 0;
   readRefusals = {};
@@ -132,6 +142,33 @@ test("the panel with one issue shows it in full", async () => {
   assert.deepEqual({ Status, Priority, Estimate, Assignee, Labels, Repository },
     { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Alice", Labels: "Bug", Repository: "No repository" });
   for (const word of ["ACME-2", "Issue 2", "Relations", "Activity"]) assert.ok(el.textContent.includes(word), word);
+});
+
+test("the panel with an epic shows its issues, and nothing of branches", async (t) => {
+  const progress = { deliveredCount: 1, issueCount: 2 };
+  const cases = [
+    { name: "with issues", epicIssues: [issueOf(3), issueOf(4, { status: "delivered" })], progress, says: ["1 of 2 delivered", "ACME-3 Issue 3", "ACME-4 Issue 4"] },
+    { name: "with every issue canceled", epicIssues: [issueOf(3, { status: "canceled" })], says: ["1 issue", "ACME-3 Issue 3"] },
+    { name: "without issues", epicIssues: [], says: ["No issues", "No issue yet. Add a new one"] },
+    { name: "without issues, for a reader", epicIssues: [], permissions: ["issues.read"], says: ["No issues", "No issue yet."], lacks: ["Add issue"] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      issues = [issueOf(2, { kind: "epic", progress: c.progress })];
+      ({ epicIssues } = c);
+      const { panel, selection, el } = await shown([2], c.permissions);
+      for (const words of c.says) assert.ok(el.textContent.includes(words), el.textContent);
+      for (const words of ["Fixed by", ...(c.lacks || [])]) assert.ok(!el.textContent.includes(words), words);
+      assert.equal(factsOf(el).Epic, undefined);
+      const section = all(el).find((x) => x.className === "epic-issues");
+      await panel.show();
+      assert.ok(all(el).includes(section), "the panel shown again keeps the issues it shows");
+      issues.push(issueOf(3));
+      selection.numbers = new Set(["3"]);
+      await panel.show();
+      assert.ok(!all(el).some((x) => x.className === "epic-issues"), "an issue shows none");
+    });
+  }
 });
 
 test("the panel follows the selection", async (t) => {
@@ -198,12 +235,12 @@ test("a part of the panel whose issue changed elsewhere stays in place", async (
 
 test("several issues show what they share", async (t) => {
   const cases = [
-    { name: "all the same", second: {}, want: { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Nobody yet", Labels: "None" } },
-    { name: "nothing the same", second: { status: "backlog", priority: "low", estimate: "none", assignee: alice, labels: [bug] },
-      want: { Status: "Mixed", Priority: "Mixed", Estimate: "Mixed", Assignee: "Mixed", Labels: "Mixed" } },
-    { name: "one label of two shared", first: { labels: [bug] }, second: { labels: [bug, docs] }, want: { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Nobody yet", Labels: "Mixed" } },
+    { name: "all the same", second: {}, want: { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Nobody yet", Labels: "None", Epic: "No epic" } },
+    { name: "nothing the same", second: { status: "backlog", priority: "low", estimate: "none", assignee: alice, labels: [bug], epic: { number: 7, title: "Billing" } },
+      want: { Status: "Mixed", Priority: "Mixed", Estimate: "Mixed", Assignee: "Mixed", Labels: "Mixed", Epic: "Mixed" } },
+    { name: "one label of two shared", first: { labels: [bug] }, second: { labels: [bug, docs] }, want: { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Nobody yet", Labels: "Mixed", Epic: "No epic" } },
     { name: "the same labels in another order", first: { labels: [docs, bug] }, second: { labels: [bug, docs] },
-      want: { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Nobody yet", Labels: "Docs, Bug" } },
+      want: { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Nobody yet", Labels: "Docs, Bug", Epic: "No epic" } },
   ];
   for (const c of cases) {
     for (const [viewer, permissions] of [["a writer", ["issues.read", "issues.write"]], ["a reader", ["issues.read"]]]) {
@@ -222,6 +259,7 @@ test("a change of several issues", async (t) => {
     { name: "changes each from the version it was read at", label: "Priority", pick: "Urgent", want: [[2, '"2"', { priority: "urgent" }], [3, '"3"', { priority: "urgent" }]] },
     { name: "leaves an issue that has the value already", label: "Status", pick: "Backlog", second: { status: "backlog" }, want: [[2, '"2"', { status: "backlog" }]] },
     { name: "unassigns", label: "Assignee", pick: "Nobody", second: { assignee: alice }, want: [[3, '"3"', { assigneeID: null }]] },
+    { name: "puts each in an epic", label: "Epic", pick: "ACME-7 Billing", second: { epic: { number: 7, title: "Billing" } }, want: [[2, '"2"', { epicNumber: 7 }]] },
     { name: "says which issue someone else changed", label: "Estimate", pick: "XS", refusals: { 3: problem(412, "Changed") }, count: 2,
       says: ["1 of 2 issues wasn’t changed", "ACME-3: someone else changed it meanwhile. Try again."] },
     { name: "says why each issue failed", label: "Estimate", pick: "XS", refusals: { 2: problem(403, "You may not"), 3: problem(404, "Gone") }, count: 2,

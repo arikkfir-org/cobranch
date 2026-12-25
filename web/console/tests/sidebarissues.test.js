@@ -88,7 +88,7 @@ test("subItemsOf", async (t) => {
 // views are the organization's views as the API lists them: the built-in ones, a pinned view and one that isn't, and a
 // pinned board.
 const views = [{ id: "all", name: "All issues", builtIn: true, definition: { layout: "table" } }, { id: "board", name: "Board", builtIn: true, definition: { layout: "board" } },
-  { id: "mine", name: "My issues", builtIn: true, definition: { layout: "table" } }, { id: "v2", name: "Triage", pinned: true, definition: { layout: "table" } },
+  { id: "mine", name: "My issues", builtIn: true, definition: { layout: "table" } }, { id: "epics", name: "Epics", builtIn: true, definition: { layout: "table" } }, { id: "v2", name: "Triage", pinned: true, definition: { layout: "table" } },
   { id: "v1", name: "Bugs", pinned: true, definition: { layout: "table" } }, { id: "v3", name: "Old", pinned: false, definition: { layout: "table" } },
   { id: "v4", name: "Lanes", pinned: true, definition: { layout: "board" } }];
 
@@ -120,10 +120,10 @@ test("nav.items of Issues", async (t) => {
     { name: "a visitor: no views", org: { slug: "acme", viewerPermissions: [] }, visited: [], answers: { status: [listed(5, "todo")] },
       want: { asked: ["/v1/orgs/acme/issues", "/v1/orgs/acme/issues/groups"], items: [["5", "todo"]], sought: [], tags: ['"status"', '"status"'], leading: [] } },
   ];
-  // leading are the views over the issues for a signed-out member: All issues and Board, then those they pinned by
+  // leading are the views over the issues for a signed-out member: All issues, Board and Epics, then those they pinned by
   // name; My issues needs a viewer.
   const leading = [["view-all", "All issues", "layers", "https://cobranch.test/acme/issues"],
-    ["view-board", "Board", "kanban", "https://cobranch.test/acme/issues/views/board"], ["view-v1", "Bugs", "pin", "https://cobranch.test/acme/issues/views/v1"],
+    ["view-board", "Board", "kanban", "https://cobranch.test/acme/issues/views/board"], ["view-epics", "Epics", "boxes", "https://cobranch.test/acme/issues/views/epics"], ["view-v1", "Bugs", "pin", "https://cobranch.test/acme/issues/views/v1"],
     ["view-v4", "Lanes", "pin", "https://cobranch.test/acme/issues/views/v4"], ["view-v2", "Triage", "pin", "https://cobranch.test/acme/issues/views/v2"]];
   for (const c of cases) {
     await t.test(c.name, async () => {

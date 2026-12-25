@@ -54,7 +54,7 @@ type Definition struct {
 type View struct {
 	// ID is a saved view's ID; uuid.Nil for a built-in one.
 	ID uuid.UUID
-	// BuiltIn names a built-in view: all, board or mine; "" for a saved one.
+	// BuiltIn names a built-in view: all, board, mine or epics; "" for a saved one.
 	BuiltIn string
 	Name    string
 	// Shared is whether the view is the organization's. A personal view is its owner's alone.
@@ -159,6 +159,11 @@ var builtInViews = []View{
 	{BuiltIn: "mine", Name: "My issues", Shared: true, Definition: Definition{Layout: LayoutTable, GroupBy: []Property{PropertyStatus},
 		Filter:     Filter{Match: MatchAll, Conditions: []Condition{{Property: PropertyAssignee, Operator: OperatorIs, Values: []string{ValueMe}}}},
 		Properties: defaultProperties, GroupLayout: GroupLayoutGrids}},
+	{BuiltIn: "epics", Name: "Epics", Shared: true, Definition: Definition{Layout: LayoutTable,
+		Filter: Filter{Match: MatchAll, Conditions: []Condition{{Property: PropertyKind, Operator: OperatorIs, Values: []string{string(KindEpic)}}}},
+		Sort:   []SortKey{{Property: PropertyPriority, Descending: true}},
+		Properties: []Property{PropertyIdentifier, PropertyStatus, PropertyProgress, PropertyPriority, PropertyAssignee, PropertyLabels,
+			PropertyUpdated}, GroupLayout: GroupLayoutGrids}},
 }
 
 // BuiltInViews lists the views every organization has.

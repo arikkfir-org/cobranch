@@ -319,6 +319,9 @@ a.tag:hover { text-decoration: underline; }
   content: ""; width: var(--size-icon-sm); height: var(--size-icon-sm); margin-left: auto; background: currentColor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+/* A menu whose items name issues is at most a pane wide, and cuts a longer subject line. */
+.menu:has(> .menu-item .subject-line) { max-width: var(--size-pane); }
+.menu-item > span:has(> .subject-line) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .menu-divider { height: 1px; margin: var(--space-4) 0; border: 0; background: var(--color-border-subtle); }
 /* Menu heading: the title of a section of a menu's items, in Label/Small, fg/subtle. Menu note: a Caption under a
    menu's items that says how they work, muted; it wraps. */
@@ -398,6 +401,8 @@ a.tag:hover { text-decoration: underline; }
 .table td:has(> .cell-issue) ~ td { white-space: nowrap; }
 .cell-issue { container: issue-cell / inline-size; display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 .cell-issue > .icon { color: var(--tone-solid); }
+/* An epic's icon (.epic-icon), before its key wherever it is listed, is muted as the key is. */
+:is(.cell-issue, .issue-card-head, .issue-marks) > .epic-icon { color: var(--color-fg-muted); }
 :is(.cell-issue, .issue-card-head, .issue-marks) > .issue-key-link { flex: none; color: var(--color-fg-muted); text-decoration: none; }
 .issue-key-link > code { color: inherit; font: var(--text-code-small); white-space: nowrap; }
 :is(.cell-issue, .issue-card-head, .issue-marks) > .issue-key-link:is(:hover, :focus-visible) { text-decoration: underline; }
@@ -420,11 +425,14 @@ a.tag:hover { text-decoration: underline; }
 .table td.cell-menu > .btn:disabled { opacity: 1; }
 .table td.cell-menu > .btn > span:not(.icon, .tag, .avatar) { overflow: hidden; text-overflow: ellipsis; }
 .cell-tags { display: flex; align-items: center; gap: var(--space-4); min-width: 0; overflow: hidden; }
+/* Table/Cell Kind=Progress (.cell-progress): an epic's Meter, which fills the cell, then how many of its issues are delivered. */
+.cell-progress { display: flex; align-items: center; gap: var(--space-8); color: var(--color-fg-muted); font: var(--text-body-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(.cell-progress, .issue-card-progress) > .meter-share { flex: 1; min-width: 0; }
 /* Table/Group header: a group of a table drawn as separate grids, over its grid: what leads the group (a status's
    icon, an avatar), its name in Body/Small Strong and its count, muted. Table/Group row: a group of a table drawn as one
    tree, a row across its columns on bg/sunken, its chevron open or closed before the same; Level=2 sits 24px in. */
 .table-group-header { display: flex; align-items: center; gap: var(--space-8); height: var(--size-control-sm); }
-.table-group-label { color: var(--color-fg-default); font: var(--text-body-small-strong); }
+.table-group-label { min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-body-small-strong); text-overflow: ellipsis; white-space: nowrap; }
 .table-group-count { color: var(--color-fg-muted); font: var(--text-body-small); }
 .table tr.table-group-row > td { padding: var(--space-8) var(--space-16); background: var(--color-bg-sunken); }
 .table tr.table-group-row-level-2 > td { padding-left: var(--space-40); }
@@ -462,11 +470,14 @@ a.tag:hover { text-decoration: underline; }
 .issue-card-selected, .issue-card:focus-visible { border-color: var(--color-border-focus); background: var(--color-bg-selected); }
 .issue-card-dragging { opacity: 0.5; }
 .issue-card-head { display: flex; align-items: center; gap: var(--space-8); min-height: var(--space-20); }
-.issue-card-head > :nth-child(1 of .icon, .avatar) { margin-left: auto; }
+.issue-card-head > :nth-child(1 of .icon:not(.epic-icon), .avatar) { margin-left: auto; }
 .issue-card-head > .avatar { flex: none; }
 .issue-card-head > .icon { color: var(--color-fg-muted); }
 .issue-card-title { color: var(--color-fg-default); font: var(--text-body-medium); overflow-wrap: anywhere; }
 .issue-card :is(a:hover, a:focus-visible) { text-decoration: underline; }
+.issue-card-epic, .issue-card-progress { display: flex; align-items: center; gap: var(--space-4); min-width: 0; color: var(--color-fg-muted); font: var(--text-caption); white-space: nowrap; }
+.issue-card-epic > .subject-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.issue-card-progress { gap: var(--space-8); font-variant-numeric: tabular-nums; }
 .issue-card-properties { display: flex; flex-wrap: wrap; gap: var(--space-6) var(--space-12); color: var(--color-fg-muted); font: var(--text-caption); }
 .issue-card-properties > span { display: flex; align-items: center; gap: var(--space-4); }
 .issue-card-properties code { color: inherit; font: var(--text-code-small); }
@@ -550,6 +561,8 @@ a.card-row-title:hover { text-decoration: underline; }
 .fact-value > a:not(.principal) { color: var(--color-fg-link); text-decoration: none; }
 .fact-value > a:not(.principal):hover { text-decoration: underline; }
 .fact-value > .btn-ghost { flex-wrap: wrap; justify-content: flex-start; height: auto; min-height: var(--size-control-sm); text-align: left; }
+/* A subject line as the value (an issue's epic) wraps beside its icon. */
+.fact-value > .btn-ghost:has(> .subject-line) { flex-wrap: nowrap; white-space: normal; }
 /* The value of a property on which several objects differ, Mixed, is muted. */
 .fact-mixed { color: var(--color-fg-muted); }
 /* Kind=Person (.fact-row-person) is a person as the value: their 32px avatar, then their name in Body/Medium Strong

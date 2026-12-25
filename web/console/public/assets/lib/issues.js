@@ -3,12 +3,12 @@ import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { field, input } from "./forms.js";
 import { avatar, icon } from "./icons.js";
-import { issueNumber, issuePriorities } from "./issueviews.js";
+import { issueKinds, issueNumber, issuePriorities } from "./issueviews.js";
 import { closeMenu } from "./menu.js";
 import { visiting } from "./organization.js";
 import { base } from "./state.js";
 import { issueIcon, issueStatuses, statusIcon } from "./statusicons.js";
-import { plainSubject } from "./subjectline.js";
+import { plainSubject, subjectLine } from "./subjectline.js";
 
 // issueStatuses are the issue statuses, as lib/statusicons.js draws them.
 export { issueStatuses };
@@ -75,6 +75,21 @@ export function blockedByMark(issue) {
     h("span", { class: "tag-words" }, "Blocked by "), h("span", {}, first + (others.length ? " +" + others.length : "")));
 }
 
+// epicIcon is the icon that tells an epic from an issue, before its identifier; null for an issue.
+export function epicIcon(issue) {
+  if (issue.kind !== "epic") return null;
+  const el = icon(issueKinds.epic.icon, "Epic");
+  el.className += " epic-icon";
+  return el;
+}
+// epicMark is the mark of an issue in an epic: a Tag that names the epic and opens it; null in none.
+export const epicMark = (org, { epic }) => (epic ? h("a", { class: "tag", href: base + issuePath(org, epic).slice(1), "data-nav": "", title: "In epic " + epic.identifier },
+  icon(issueKinds.epic.icon), h("span", { class: "tag-words" }, plainSubject(epic.title))) : null);
+// progressWords say how many of an epic's issues are delivered, and progressMeter shows it as a Meter, a bar without words.
+export const progressWords = ({ deliveredCount, issueCount }) => deliveredCount + " of " + issueCount;
+export const progressMeter = ({ deliveredCount, issueCount }) => h("span", { class: "meter-share meter-success", "aria-hidden": "true" },
+  h("span", { class: "meter-bar", style: "width: " + (100 * deliveredCount / issueCount).toFixed(1) + "%" }));
+
 // closedStatuses are the statuses that close an issue: Delivered, Canceled and Duplicate.
 const closedStatuses = ["delivered", "canceled", "duplicate"];
 // openFilter is the API's filter of the issues still open: those in no status that closes one.
@@ -107,13 +122,16 @@ export function issuesPath(org, { filter, groups, ...query } = {}) {
   return "/orgs/" + org.slug + "/issues" + (groups ? "/groups" : "") + (params.toString() ? "?" + params : "");
 }
 // propertyIcon is the icon that leads the value of an issue's property wherever the Console shows it with one, in its
-// row or its menu: a status's Status icon, a priority's own icon, the ruler of every estimate, and a repository's own
-// icon, or the folder of one that has none. A repository's value is the repository as the API lists it.
+// row or its menu: a status's Status icon, a priority's own icon, the ruler of every estimate, a kind's own icon, the
+// epic's of every epic, and a repository's own icon, or the folder of one that has none. A repository's value is the
+// repository as the API lists it.
 export function propertyIcon(property, value) {
   switch (property) {
     case "status": return statusIcon(issueStatuses[value]);
     case "priority": return icon(issuePriorities[value]?.icon || "minus");
     case "estimate": return icon("ruler");
+    case "kind": return icon(issueKinds[value].icon);
+    case "epic": return icon(issueKinds.epic.icon);
     case "repository": return icon(value?.summary?.icon || "folder-git-2");
   }
   return null;
@@ -131,17 +149,22 @@ export const issueKeyLink = (org, i) => h("a", { class: "issue-key-link", href: 
   h("code", {}, i.identifier));
 // branchHref is a live branch's page.
 export const branchHref = (org, repo, name) => base + org.slug + "/" + repo + "/branches/" + name.split("/").map(encodeURIComponent).join("/");
-// issueChoices are whom an issue may be assigned to, what it may be about and what it may carry: the
-// organization's members and agents, the repositories the viewer reads, and the organization's labels. A visitor reads
-// no member or agent of the organization, and its labels only where the API lets them: without them, a visitor's list
+// epicsPath is the API's path of an organization's epics, the open ones first, as many as a page holds.
+const epicsPath = (org) => issuesPath(org, { filter: { conditions: [{ property: "kind", operator: "is", values: ["epic"] }] }, sort: "status,title", limit: "100" });
+// epicChoices are the epics an issue may be in, by subject line, each saying whether it is open: a menu offers those that are.
+const epicChoices = (epics) => epics.map((e) => ({ ...e, open: !closedStatuses.includes(e.status) })).sort((a, b) => a.title.localeCompare(b.title));
+// issueChoices are whom an issue may be assigned to, what it may be about, what it may carry and what it may be in: the
+// organization's members and agents, the repositories the viewer reads, and the organization's labels and epics. A visitor reads
+// no member, agent or list of epics of the organization, and its labels only where the API lets them: without them, a visitor's list
 // filters by no label, and an issue still shows its own.
 export async function issueChoices(org) {
   const visitor = visiting(org);
   const labelsPromise = api("GET", "/orgs/" + org.slug + "/labels").then((d) => d.labels);
-  const [members, agents, repositories, labels] = await Promise.all([visitor ? [] : api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members),
+  const [members, agents, repositories, labels, epics] = await Promise.all([visitor ? [] : api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members),
     visitor ? [] : api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents),
-    api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories), visitor ? labelsPromise.catch(() => []) : labelsPromise]);
-  return { members, agents, repositories, labels, agentIDs: new Set(agents.map((a) => a.id)) };
+    api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories), visitor ? labelsPromise.catch(() => []) : labelsPromise,
+    visitor ? [] : api("GET", epicsPath(org)).then((d) => epicChoices(d.issues))]);
+  return { members, agents, repositories, labels, epics, agentIDs: new Set(agents.map((a) => a.id)) };
 }
 // A label's colour is one of the design system's tones, so it reads in both themes.
 export const labelTones = { gray: "neutral", blue: "info", green: "success", yellow: "warning", red: "danger" };
@@ -151,6 +174,12 @@ export const labelTag = (l) => h("span", { class: "tag tone-" + labelTones[l.col
 // may be a node, such as a label's Tag.
 export const item = (word, checked, pick, lead, role = "menuitemradio") => h("button", { class: "menu-item", type: "button", role, "aria-checked": String(checked), onclick: pick },
   lead || null, h("span", {}, word));
+// epicItems are the items of a menu that puts an issue in one of epics, those still open and the one of epicNumber, or in
+// none, the one at epicNumber checked: null for none, undefined for none of them.
+export const epicItems = (epics, epicNumber, choose) => [
+  item("No epic", epicNumber === null, () => choose([propertyIcon("epic"), "No epic"], { epicNumber: null }), propertyIcon("epic")),
+  epics.filter((e) => e.open || e.number === epicNumber).map((e) => item([e.identifier, " ", subjectLine(e.title)], e.number === epicNumber,
+    () => choose([propertyIcon("epic"), subjectLine(e.title)], { epicNumber: e.number }), propertyIcon("epic")))];
 // otherNumber is the number of the issue that value names by its key and number, such as ACME-12, or by its number
 // alone; it refuses anything else, giving example.
 export function otherNumber(value, example) {

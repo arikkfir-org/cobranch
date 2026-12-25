@@ -420,7 +420,7 @@ var issueTools = []Tool{
 	{Name: "list_issue_groups", Operation: "listIssueGroups",
 		Description: "How many issues a list holds, as list_issues lists them, in all and in each group of its grouping, such as groupBy status for how many are in each status. Each group of people, labels or repositories names what its ID is, and one of an epic what its number is."},
 	{Name: "list_issue_views", Operation: "listIssueViews",
-		Description: "The views of an organization's issues the caller reads: the built-in ones (all, board and mine), then the shared ones and the caller's own, each with its filter, grouping, sort, layout and shown properties, and whether the caller pinned it. list_issues takes a view's id as view."},
+		Description: "The views of an organization's issues the caller reads: the built-in ones (all, board, mine and epics), then the shared ones and the caller's own, each with its filter, grouping, sort, layout and shown properties, and whether the caller pinned it. list_issues takes a view's id as view."},
 	{Name: "get_issue_view", Operation: "getIssueView", Description: "One of the views of an organization's issues, by its id."},
 	{Name: "create_issue_view", Operation: "createIssueView",
 		Description: "Saves a view of an organization's issues, owned by the caller: its name, whether it is shared with the organization, and its definition, with a filter as list_issues takes it, a grouping, a sort, a layout (table or board), how a table draws its groups (groupLayout: grids, each group a grid of its own, or tree, one grid whose groups open and close; emptyGroupsShown keeps the groups that hold no issue) and the properties it shows. A shared view takes issues.write."},

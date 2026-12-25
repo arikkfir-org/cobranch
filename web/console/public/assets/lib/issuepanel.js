@@ -8,19 +8,19 @@
 import { worksIn } from "./agent.js";
 import { issueSubject } from "./chat.js";
 import { h } from "./dom.js";
+import { epicIssues, issueCardRow } from "./epic.js";
+import { plural } from "./format.js";
 import { banner, failure } from "./forms.js";
 import { icon } from "./icons.js";
 import { assigneeItems, assignToAgent, branchesCard, choiceItems, descriptionView, factMenu, factRow, issueActivity, issueContext, issueFacts, issuePanelHeader, labelChoices,
   noDescription, propertyChoices, propertyValue, readIssue, relationsCard } from "./issue.js";
 import { changeIssue, settled } from "./issuegroups.js";
-import { issuePath, issuesPath } from "./issues.js";
+import { epicItems, issuesPath } from "./issues.js";
 import { pause, readTagged, watchLists } from "./live.js";
 import { checkMenu, saving, showSaving } from "./menu.js";
 import { readOnly, visiting } from "./organization.js";
 import { converseOn } from "./pane.js";
-import { base, follows } from "./state.js";
-import { issueStatuses, statusIcon } from "./statusicons.js";
-import { subjectLine } from "./subjectline.js";
+import { follows } from "./state.js";
 
 // settleMillis is how long, in milliseconds, the panel waits before it reads another selection, so holding an arrow
 // key reads only the issue it stops at.
@@ -35,7 +35,7 @@ const changesAtOnce = 6;
 // they changed, hides the panel when none is, and answers once it shows. onName hears the identifier of the one issue
 // it shows, or its number while a read of it fails, null for none or several, and onClose drops the selection.
 export function issuePanel({ org, can, choices, selection, onName, onClose }) {
-  const p = { org, can, choices, selection, onName, onClose, key: "", conversationNumber: null, parts: new Map(), failures: null, error: failure(),
+  const p = { org, can, choices, selection, onName, onClose, key: "", conversationNumber: null, epicIssues: null, parts: new Map(), failures: null, error: failure(),
     el: h("aside", { class: "card issue-panel", "aria-label": "Selected issues", hidden: true }) };
   return { el: p.el, show: () => show(p) };
 }
@@ -58,6 +58,7 @@ async function show(p) {
   const { size } = p.selection.numbers;
   p.failures = null;
   if (size !== 1) {
+    dropEpicIssues(p);
     p.onName(null);
     converse(p, null);
   }
@@ -79,6 +80,7 @@ async function draw(p, signal, notice = null, delay = 1000) {
     if (!signal.aborted) follow(p, lists, signal);
   } catch (err) {
     if (signal.aborted) return;
+    dropEpicIssues(p);
     place(p, "failed", [["header", "", () => panelHeader(p, "Selected issues")], ["failed", err.message, () => note(banner("danger", "This can't be shown now", err.message))]]);
     if (numbers.length === 1) p.onName(numbers[0]);
     if (numbers[0] !== p.conversationNumber) converse(p, null);
@@ -133,6 +135,7 @@ async function drawIssue(p, number, signal, notice) {
   } catch (err) {
     if (err.status !== 404) throw err;
     if (signal.aborted) return [];
+    dropEpicIssues(p);
     p.onName(null);
     converse(p, null);
     place(p, key, [["header", "", () => panelHeader(p, "No such issue")],
@@ -142,6 +145,8 @@ async function drawIssue(p, number, signal, notice) {
   if (signal.aborted) return [];
   const { issue } = read;
   const page = issueContext(read, { org, can, choices, fail: p.error.fail, refresh: (message) => draw(p, followed(), message ? { key, message } : null), onDelete: p.onClose });
+  await showEpicIssues(p, page);
+  if (signal.aborted) return [];
   const { message = "" } = notice?.key === key ? notice : {};
   place(p, key, [
     ["header", issue, () => issuePanelHeader(page, closeButton(p))],
@@ -149,8 +154,9 @@ async function drawIssue(p, number, signal, notice) {
     ["error", "", () => note(p.error.el)],
     ["facts", issue, () => h("div", { class: "facts" }, issueFacts(page))],
     ["description", [issue.description, issue.descriptionHTML], () => h("div", { class: "issue-panel-description" }, descriptionView(org, issue, noDescription(can)))],
+    ["epic issues", [issue.kind], () => p.epicIssues?.el],
     ["relations", [issue.identifier, read.relations], () => relationsCard(page, read.relations)],
-    ["branches", [issue.identifier, read.branches], () => branchesCard(org, issue, read.branches)],
+    ["branches", [issue.identifier, read.branches], () => (issue.kind === "epic" ? null : branchesCard(org, issue, read.branches))],
     ["agent", issue, () => { const button = assignToAgent(page); return button && h("div", { class: "issue-panel-agent" }, button); }],
     ["activity", read.events, () => issueActivity(issue, read.events)],
   ]);
@@ -158,6 +164,19 @@ async function drawIssue(p, number, signal, notice) {
   const subject = issueSubject(org, issue.number, issue.identifier, can);
   converse(p, number, visiting(org) ? readOnly(subject, org) : subject, can("agents.assign"));
   return read.lists;
+}
+
+// showEpicIssues readies the Issues section of page's issue, an epic: the one the panel shows already, which follows its
+// issues by itself, or a new one. For an issue it drops the section of the epic before.
+async function showEpicIssues(p, page) {
+  const epicNumber = page.issue.kind === "epic" ? page.issue.number : null;
+  if (p.epicIssues?.number !== epicNumber) dropEpicIssues(p);
+  if (epicNumber) await (p.epicIssues ??= epicIssues(page, { compact: true, scroller: p.el })).show(page);
+}
+// dropEpicIssues stops following the issues of the epic the panel no longer shows.
+function dropEpicIssues(p) {
+  p.epicIssues?.stop();
+  p.epicIssues = null;
 }
 
 // drawIssues shows the issues of numbers together: how many they are, which of them the last change failed for, the
@@ -171,13 +190,12 @@ async function drawIssues(p, numbers, signal) {
   if (signal.aborted) return [];
   const issuesByNumber = new Map(answers.flatMap((a) => a.data.issues).map((i) => [String(i.number), i]));
   const issues = numbers.map((number) => issuesByNumber.get(number)).filter(Boolean);
-  const row = (i) => h("div", { class: "card-row" }, statusIcon(issueStatuses[i.status]), h("div", { class: "card-row-text" },
-    h("a", { class: "card-row-title", href: base + issuePath(p.org, i).slice(1), "data-nav": "" }, h("span", {}, i.identifier, " ", subjectLine(i.title)))));
+  const kind = issues.length && issues.every((i) => i.kind === "epic") ? "epic" : "issue";
   place(p, "issues", [
-    ["header", issues.length, () => panelHeader(p, issues.length === 1 ? "1 issue selected" : issues.length + " issues selected")],
+    ["header", [issues.length, kind], () => panelHeader(p, plural(issues.length, kind) + " selected")],
     ["failures", p.failures, () => (p.failures ? note(failuresBanner(p)) : null)],
     ["facts", issues, () => h("div", { class: "facts" }, sharedFacts(p, issues))],
-    ["issues", issues.map((i) => [i.identifier, i.title, i.status]), () => h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Issues")), issues.map(row))],
+    ["issues", issues.map((i) => [i.identifier, i.title, i.status]), () => h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, kind === "epic" ? "Epics" : "Issues")), issues.map((i) => issueCardRow(p.org, i)))],
   ]);
   return paths.map((path, n) => [path, answers[n].tag]);
 }
@@ -198,12 +216,13 @@ function failuresBanner(p) {
 const mixed = () => [icon("ellipsis"), h("span", { class: "fact-mixed" }, "Mixed")];
 
 // propertyOf is an issue's value of the field a patch names, as the patch would set it.
-const propertyOf = (issue, field) => (field === "assigneeID" ? issue.assignee?.id ?? null : issue[field]);
+const propertyOf = (issue, field) => (field === "assigneeID" ? issue.assignee?.id ?? null : field === "epicNumber" ? issue.epic?.number ?? null : issue[field]);
 
 // sharedFacts are the properties of issues that a change of several takes, as Fact rows: the value they share, or
 // Mixed. For a viewer with issues.write each opens the menu that an issue's own does, but Status offers no Duplicate,
 // since a duplicate names its original, and Assignee only the agents who work on what each of the issues is about,
-// whom the viewer assigns with agents.assign, beside the one they are all assigned to now.
+// whom the viewer assigns with agents.assign, beside the one they are all assigned to now. Epic shows for issues alone,
+// since an epic is in none.
 function sharedFacts(p, issues) {
   const { can, choices } = p;
   if (!issues.length) return [];
@@ -218,7 +237,8 @@ function sharedFacts(p, issues) {
   const agents = choices.agents.filter((a) => issues.every((i) => (can("agents.assign") && worksIn(a, i.repository?.id)) || a.id === i.assignee?.id));
   return [listRow("Status", "status", statusChoices), listRow("Priority", "priority"), listRow("Estimate", "estimate"),
     row("Assignee", "assignee", "assigneeID", (assigneeID, choose) => assigneeItems({ members: choices.members, agents }, assigneeID, choose)),
-    labelsRow(p, issues)];
+    labelsRow(p, issues),
+    issues.some((i) => i.kind === "epic") ? null : row("Epic", "epic", "epicNumber", (epicNumber, choose) => epicItems(choices.epics, epicNumber, choose))];
 }
 
 // labelsRow is the labels of issues as a Fact row: those they share when each carries the same, or Mixed. Its check

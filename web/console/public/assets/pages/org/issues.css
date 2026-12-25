@@ -74,7 +74,8 @@
 .issues-condition-head > * { flex: 1; min-width: 0; }
 .issues-condition-values { display: flex; flex-direction: column; gap: var(--space-2); max-height: 320px; margin: 0 calc(-1 * var(--space-8)); overflow-y: auto; }
 .issues-cell-menu { width: 220px; }
-.issue-more-menu { width: 220px; }
+.issues-cell-menu:has(.subject-line) { width: auto; min-width: 220px; }
+.issue-more-menu, .epic-add-menu { width: 220px; }
 .labels-table { table-layout: fixed; }
 .labels-table th:nth-child(1) { width: 220px; }
 .labels-table th:nth-child(3) { width: 120px; }
@@ -87,6 +88,10 @@
 .issue-header { display: flex; flex-direction: column; gap: var(--space-8); }
 .issue-key { display: flex; align-items: center; gap: var(--space-8); }
 .issue-marks { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); min-width: 0; }
+/* An epic's Issues card: its Meter under the header, then its issues, flush in the card. */
+.epic-meter { display: grid; padding: var(--space-12) var(--space-16) var(--space-16); }
+.epic-meter[hidden] { display: none; }
+.epic-issues > .table { border: 0; border-radius: 0; }
 .issue-activity { display: flex; flex-direction: column; gap: var(--space-24); }
 .issue-events { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
 @media (max-width: 1100px) {

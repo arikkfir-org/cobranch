@@ -118,11 +118,11 @@ func TestViewsRead(t *testing.T) {
 		ctx    context.Context
 		want   []string
 	}{
-		{"the owner reads both", f.max, ctx, []string{"All issues", "Board", "My issues", "max's", "Ours"}},
-		{"another member reads the shared one", lee, ctx, []string{"All issues", "Board", "My issues", "Ours"}},
-		{"someone who reads one repository's issues and no code reads the shared one", f.issueReader(), ctx, []string{"All issues", "Board", "My issues", "Ours"}},
-		{"an outsider reads the built-in views alone", f.nia, ctx, []string{"All issues", "Board", "My issues"}},
-		{"a visitor reads the built-in views alone", f.max, auth.AsVisitor(ctx), []string{"All issues", "Board", "My issues"}},
+		{"the owner reads both", f.max, ctx, []string{"All issues", "Board", "My issues", "Epics", "max's", "Ours"}},
+		{"another member reads the shared one", lee, ctx, []string{"All issues", "Board", "My issues", "Epics", "Ours"}},
+		{"someone who reads one repository's issues and no code reads the shared one", f.issueReader(), ctx, []string{"All issues", "Board", "My issues", "Epics", "Ours"}},
+		{"an outsider reads the built-in views alone", f.nia, ctx, []string{"All issues", "Board", "My issues", "Epics"}},
+		{"a visitor reads the built-in views alone", f.max, auth.AsVisitor(ctx), []string{"All issues", "Board", "My issues", "Epics"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			views, err := f.service.Views(tc.ctx, tc.viewer, f.acme.ID)

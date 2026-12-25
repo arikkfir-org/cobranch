@@ -77,7 +77,7 @@ flowchart LR
 | Estimate     | None, XS, S, M, L or XL                                                                        | Built in slice 1                                                 |
 | Labels       | Up to 20 of the organization's labels                                                          | The same                                                         |
 | Repository   | Optional: the repository the issue is about                                                    | The same                                                         |
-| Epic         | Optional: the [epic](./epics.mdx) that holds the issue                                         | Built after the slices, in the API                               |
+| Epic         | Optional: the [epic](./epics.mdx) that holds the issue                                         | Built after the slices                                           |
 | Related      | Other issues, and the branches that fix it ([below](#relations))                               | Other issues since slice 2. One list of branches                 |
 | Activity log | Every change, with who made it and when                                                        | The same, with the new events                                    |
 | Comments     | Threads of Markdown messages                                                                   | The same                                                         |
@@ -524,7 +524,7 @@ An issue with several labels shows in each of its label groups.
 
 ```mermaid
 flowchart LR
-  builtin["Built-in views:<br/>All issues · Board · My issues"] --> change["Someone changes the filter,<br/>the grouping, the sort or the columns"]
+  builtin["Built-in views:<br/>All issues · Board · My issues · Epics"] --> change["Someone changes the filter,<br/>the grouping, the sort or the columns"]
   saved["A saved view"] --> change
   change --> url["The change lives in the address.<br/>The link can be shared as it is"]
   url --> save{"Save?"}
@@ -536,7 +536,7 @@ flowchart LR
 - **A view is personal or shared.** A personal view is its owner's alone. A shared view is the organization's.
 - **Each view has an address,** `/<org>/issues/views/<view>`. The selected issue is part of the address, so a link opens with the side panel showing it.
 - **People pin views.** Pinned views show under Issues in the sidebar. A person pins any saved view they read, personal or shared. The built-in views always show there, so they have no pin.
-- **The built-in views can't change.** Nobody saves over them or deletes them. The API names them `all`, `board` and `mine`, and a saved view by its ID.
+- **The built-in views can't change.** Nobody saves over them or deletes them. The API names them `all`, `board`, `mine` and `epics`, and a saved view by its ID.
 - **A person saves at most 100 views in an organization.** A name has at most 100 characters.
 - **A personal view goes with its owner.** When the owner's account is deleted, their personal views go. Their shared views stay, with no owner, and nobody can make them personal.
 - **A repository's Issues tab shows the same views,** with the repository fixed in the filter.
@@ -561,7 +561,7 @@ flowchart LR
 - **The issue that changed last comes first** in each group. An issue changes when a person or its branches change its status or another of its fields, as its `updatedAt` says. A comment doesn't change it. When two changed at the same time, the one the viewer opened last comes first.
 - **The rows stay current.** The sidebar reads the issues the viewer opened by their identifiers, in one list, and follows it with the newest open issues. A row moves once its issue changes, without a reload. An issue that is gone, or that the viewer can no longer read, leaves the sidebar.
 - **Built in [ENG-671](https://linear.app/arikkfir/issue/ENG-671).**
-- **The views come before the issues** since slice 7 ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)): All issues, Board, My issues, then the views the viewer pinned, by name. A view is highlighted only on its own address.
+- **The views come before the issues** since slice 7 ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)): All issues, Board, My issues, [Epics](./epics.mdx#in-the-console), then the views the viewer pinned, by name. A view is highlighted only on its own address.
 
 ### Side panel
 
