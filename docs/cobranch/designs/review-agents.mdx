@@ -91,6 +91,7 @@ reviewers:
 
 - **`repositories`** (organization reviewers), **`branches`** and **`paths`** are pattern lists, read as jobs' `branches` are ([triggers](./jobs.mdx#triggers)): `*` matches within a segment, `**` across them, `?` one character, and a pattern that starts with `!` excludes what the rest of it matches. A name is taken when a pattern takes it in and none excludes it; a list of exclusions alone starts from every name. Left out, a list takes everything.
 - **`paths` picks the files the reviewer reads:** a push is reviewed when the branch's change against `main` touches at least one of them, and the reviewer's diff holds only those.
+- **Generated files are left out.** The reviewer doesn't read a file that Cobranch recognizes as [generated](./reviews.mdx#generated-files), and its lines don't count toward `maxDiffLines`. No pattern is needed for them.
 - **Every entry's other keys** are today's `/cobranch-review.yaml`'s: `instructions` (20,000 characters), `include` (20 files, 256 KiB), `maxDiffLines` (1 to 20,000), and at most 100 patterns in each list.
 
 | A push to                            | `security` (organization: every repository, every branch) | `staging-check` (repository: `staging-*`) | `security` again (repository: `release/**`, `terraform/**`) |

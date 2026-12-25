@@ -4848,8 +4848,11 @@ type FileDiff struct {
 	Additions int `json:"additions"`
 
 	// Binary Whether Git reads it as binary, which shows no lines.
-	Binary    bool   `json:"binary"`
-	Deletions int    `json:"deletions"`
+	Binary    bool `json:"binary"`
+	Deletions int  `json:"deletions"`
+
+	// Generated Whether Cobranch recognizes it as generated, which review agents don't review: .gitattributes marks it linguist-generated, or it is a package manager's lockfile, under vendor/ or node_modules/, or minified, or one of its first lines is a comment that says @generated, or says both generated and do not edit. A file that .gitattributes marks -linguist-generated is never generated.
+	Generated bool   `json:"generated"`
 	Hunks     []Hunk `json:"hunks"`
 
 	// Mode Its mode after; absent for a deleted file.

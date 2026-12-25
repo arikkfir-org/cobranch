@@ -269,7 +269,8 @@ func diff(d Diff) code.Diff {
 		Deletions: d.Deletions}
 	for _, f := range d.Files {
 		fd := code.FileDiff{Status: code.FileStatus(f.Status), Path: f.Path, OldPath: deref(f.OldPath, ""), OldMode: deref(f.OldMode, ""),
-			Mode: deref(f.Mode, ""), Binary: f.Binary, Additions: f.Additions, Deletions: f.Deletions, Truncated: f.Truncated}
+			Mode: deref(f.Mode, ""), Binary: f.Binary, Additions: f.Additions, Deletions: f.Deletions, Truncated: f.Truncated,
+			Generated: f.Generated}
 		for _, h := range f.Hunks {
 			hunk := code.Hunk{OldStart: h.OldStart, OldLines: h.OldLines, NewStart: h.NewStart, NewLines: h.NewLines, Section: h.Section}
 			for _, l := range h.Lines {

@@ -77,7 +77,8 @@ type Hunk struct {
 // FileDiff is one file's change: its path, and the one it had before when it was renamed; its modes and objects, ""
 // where it is absent; how many lines it adds and removes, 0 for a binary file; and its hunks, none for a binary file
 // and when Truncated, when it passes MaxFileDiffLines, MaxFileDiffBytes or MaxDiffLineBytes, or the diff passed
-// MaxDiffLines or MaxDiffBytes before it.
+// MaxDiffLines or MaxDiffBytes before it. Generated says whether Cobranch recognizes the file as generated
+// (Generated), which review agents leave out.
 type FileDiff struct {
 	Status  FileStatus
 	Path    string
@@ -91,6 +92,7 @@ type FileDiff struct {
 	Additions int
 	Deletions int
 	Truncated bool
+	Generated bool
 	Hunks     []Hunk
 }
 

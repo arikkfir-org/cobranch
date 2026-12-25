@@ -126,16 +126,17 @@ func (r *Reviewer) Prepare(ctx context.Context, w agents.Work) (harness.Kit, err
 }
 
 // review is the review task the harness works: its organization and task, and once read, the change it reviews, with
-// how many of its files the reviewers' paths leave out, and the threads its agent opened on the branch before, with
-// those the task settled.
+// how many of its files the reviewers' paths leave out and how many it leaves out as generated, and the threads its
+// agent opened on the branch before, with those the task settled.
 type review struct {
-	api              API
-	org              string
-	task             agents.Task
-	diff             code.Diff
-	ignoredFileCount int
-	threads          []chats.Thread
-	settled          map[uuid.UUID]bool
+	api                API
+	org                string
+	task               agents.Task
+	diff               code.Diff
+	ignoredFileCount   int
+	generatedFileCount int
+	threads            []chats.Thread
+	settled            map[uuid.UUID]bool
 }
 
 // submitted answers the review the task submitted, nil before it did: the reviewer's latest of the commit since the
