@@ -5082,13 +5082,13 @@ paths:
         How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups:
         each group of the grouping's first level, and within it each group of the second. Each issue counts once in a
         group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It
-        takes what listIssues takes, and counts only what listIssues lists. With If-None-Match and wait, it waits up to
-        wait seconds for the counts to change before it answers 304.
+        takes listIssues' filter, grouping and repository, and counts only what listIssues lists. It takes no sort,
+        which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before
+        it answers 304.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/issueListFilter"
         - $ref: "#/components/parameters/issueListGroupBy"
-        - $ref: "#/components/parameters/issueListSort"
         - $ref: "#/components/parameters/issueListRepository"
         - $ref: "#/components/parameters/ifNoneMatch"
         - $ref: "#/components/parameters/waitForChange"

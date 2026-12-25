@@ -421,7 +421,7 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 			wantOptional: []string{"cursor", "filter", "group", "groupBy", "ifNoneMatch", "limit", "repository", "sort", "waitSeconds"}, wantReadOnly: true,
 			wantAnswered: "issues"},
 		{tool: "list_issue_groups", wantRequired: []string{"org"},
-			wantOptional: []string{"filter", "groupBy", "ifNoneMatch", "repository", "sort", "waitSeconds"}, wantReadOnly: true, wantAnswered: "groups"},
+			wantOptional: []string{"filter", "groupBy", "ifNoneMatch", "repository", "waitSeconds"}, wantReadOnly: true, wantAnswered: "groups"},
 		{tool: "preview_issue_description", wantRequired: []string{"description", "org"}, wantReadOnly: true, wantAnswered: "descriptionFormat"},
 		{tool: "update_issue", wantRequired: []string{"ifMatch", "number", "org"}, wantOptional: []string{"assigneeID", "description", "estimate", "labelIDs", "priority", "repositoryID", "status", "statusOrigin", "title"}, wantAnswered: "version"},
 		{tool: "link_branch_issue", wantRequired: []string{"branch", "number", "org", "repo"}, wantOptional: []string{"verb"}, wantAnswered: "identifier"},

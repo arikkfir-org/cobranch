@@ -9047,9 +9047,6 @@ type ListIssueGroupsParams struct {
 	// GroupBy What the list groups by: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
 	GroupBy *IssueListGroupBy `form:"groupBy,omitempty" json:"groupBy,omitempty"`
 
-	// Sort What the list sorts by within its groups: up to three properties, comma-separated, each from the smallest, or from the largest with - before it, such as sort=priority,-updated. Issues without a property come last either way. Newest first breaks every tie. An empty value sorts by nothing but that.
-	Sort *IssueListSort `form:"sort,omitempty" json:"sort,omitempty"`
-
 	// Repository Only the issues about this repository, by ID, besides what the filter shows, as a repository's Issues tab lists them.
 	Repository *IssueListRepository `form:"repository,omitempty" json:"repository,omitempty"`
 
@@ -11054,7 +11051,7 @@ type ServerInterface interface {
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(w http.ResponseWriter, r *http.Request, org Org)
-	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes what listIssues takes, and counts only what listIssues lists. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
+	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(w http.ResponseWriter, r *http.Request, org Org, params ListIssueGroupsParams)
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
@@ -15802,19 +15799,6 @@ func (siw *ServerInterfaceWrapper) ListIssueGroups(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "groupBy"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "groupBy", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "sort" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
 		}
 		return
 	}
@@ -66547,7 +66531,7 @@ type StrictServerInterface interface {
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(ctx context.Context, request CreateIssueRequestObject) (CreateIssueResponseObject, error)
-	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes what listIssues takes, and counts only what listIssues lists. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
+	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(ctx context.Context, request ListIssueGroupsRequestObject) (ListIssueGroupsResponseObject, error)
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.

@@ -160,7 +160,7 @@ func (a api) ListIssueGroups(ctx context.Context, req ListIssueGroupsRequestObje
 		return nil, err
 	}
 	p := req.Params
-	list := listRequest(listParams{filter: p.Filter, groupBy: p.GroupBy, sort: p.Sort, repository: p.Repository}, nil, nil, nil)
+	list := listRequest(listParams{filter: p.Filter, groupBy: p.GroupBy, repository: p.Repository}, nil, nil, nil)
 	return readList(ctx, waits, func(ctx context.Context) (issues.Groups, error) {
 		groups, err := a.issues.Groups(ctx, v, org.ID, list)
 		return groups, failIssue(err)
