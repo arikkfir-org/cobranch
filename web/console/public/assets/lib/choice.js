@@ -1,22 +1,29 @@
-// A choice this browser keeps for its viewer on every page, such as Hide whitespace or Hide viewed in diffs.
+// A choice this browser keeps for its viewer on every page, such as Hide whitespace in diffs, or which files one shows.
 
 // keptChoice reads the choice kept at key in storage and answers what keeps it: on() is true once its viewer turned it
 // on, kept as onValue, and set(on) keeps their choice, as onValue or offValue. Storage that can't be read, or a value
 // it doesn't know, reads as off, and storage that can't be written keeps the choice only while the page is open.
 // Without storage, it keeps it in this browser's local storage.
-export function keptChoice(key, onValue, offValue, storage = localStorageOrNone()) {
-  let on = false;
+export function keptChoice(key, onValue, offValue, storage) {
+  const text = keptText(key, storage);
+  return { on: () => text.value() === onValue, set: (on) => text.set(on ? onValue : offValue) };
+}
+
+// keptText reads the text kept at key in storage and answers what keeps it, for a choice of more than two: value() is
+// that text, "" when none is kept, and set(value) keeps another. Storage behaves as keptChoice says.
+export function keptText(key, storage = localStorageOrNone()) {
+  let text = "";
   try {
-    on = storage.getItem(key) === onValue;
+    text = storage.getItem(key) ?? "";
   } catch {
-    // No storage, or none that can be read: the choice is off.
+    // No storage, or none that can be read: nothing was chosen.
   }
   return {
-    on: () => on,
+    value: () => text,
     set(value) {
-      on = Boolean(value);
+      text = value;
       try {
-        storage.setItem(key, on ? onValue : offValue);
+        storage.setItem(key, value);
       } catch {
         // The page still shows the choice; only the next visit won't.
       }

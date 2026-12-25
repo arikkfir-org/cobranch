@@ -1,22 +1,30 @@
-/* A diff (lib/diff.js): its counts, Hide viewed, Hide whitespace and layout switch, a branch's card of its files, and each file's Diff card, its
+/* A diff (lib/diff.js): its counts, which files show, Hide whitespace and layout switch, a branch's card of its files, and each file's Diff card, its
    lines unified or split, with more of the file around them on request, and threads and draft comments between them
    (lib/diffthreads.js). */
 .diff-parts { display: contents; }
 .diff-stats .checkbox { flex: none; }
-.diff-stats { display: flex; align-items: center; gap: var(--space-8); min-height: 30px; color: var(--color-fg-default); font: var(--text-body-medium); }
+.diff-stats { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-height: 30px; color: var(--color-fg-default); font: var(--text-body-medium); }
 .diff-stats .spacer, .diff-card-header .spacer, .diff-files-row .spacer { flex: 1; }
+/* The row's controls sit at its end. Where they don't fit beside the counts, they take a line of their own. */
+.diff-stats-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-8); margin-left: auto; }
 .diff-layout { flex: none; width: 240px; }
+/* All, Not viewed or With comments: each option as wide as its label. */
+.diff-shown { flex: none; }
+.diff-shown > button { flex: none; }
 .diff-added { color: var(--color-status-success-fg); font-variant-numeric: tabular-nums; }
 .diff-removed { color: var(--color-status-danger-fg); font-variant-numeric: tabular-nums; }
 .diff-cards { display: grid; gap: var(--space-24); }
 .diff-left-out { color: var(--color-fg-muted); font: var(--text-body-small); }
 /* Viewed X / Y: how many files a branch's viewer marked Viewed, in fg/muted, 8px past what the diff adds and removes.
-   Hide viewed hides the files they marked: their cards, and their rows in Files. */
+   Not viewed hides the files they marked: their cards, and their rows in Files. With comments hides the files without
+   unresolved comments in the same way, but not a card that holds the message the page's address names. */
 .diff-stats-viewed { margin-left: var(--space-8); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
-.diff-hide-viewed > .diff-card-viewed, .diff-hide-viewed .diff-files-row-viewed { display: none; }
+.diff-hide-viewed > .diff-card-viewed, .diff-hide-viewed .diff-files-row-viewed,
+.diff-only-commented > .diff-card:not(.diff-card-commented, .diff-card-linked), .diff-only-commented .diff-files-row:not(.diff-files-row-commented) { display: none; }
 /* With Viewed marks, the stats row stays pinned under the top bar as the page scrolls: it spans the content's width on
    the canvas, padded 8px, with Meter Share in Tone=Success along its bottom, the share of files viewed. Its margins
-   keep the page's layout as it was. The Files card and the file headers that stick below sit under it. */
+   keep the page's layout as it was. The Files card and the file headers that stick below sit under it. Its
+   height here is that of one line, until the page measures the row (lib/diff.js). */
 .app-content:has(.diff-stats-pinned) { --diff-pinned-height: calc(30px + 2 * var(--space-8) + var(--space-4)); }
 .diff-stats-pinned { position: sticky; top: calc(-1 * var(--app-content-padding)); z-index: 3;
   margin: calc(-1 * var(--space-8)) calc(-1 * var(--app-content-padding)) calc(-1 * (var(--space-8) + var(--space-4)));
@@ -40,16 +48,18 @@
 .diff-files-path:hover { text-decoration: underline; }
 .diff-files-row :is(.diff-added, .diff-removed) { flex: none; font: var(--text-code-small); }
 /* Beside the cards (Branch · Files changed · Files beside), where the diff is wide enough: the Files card is 280 px
-   wide, stays in view and scrolls on its own. Its header shows Collapse files, which narrows it to a 40 px strip with
+   wide, or as wide as its viewer drags the handle in the gap after it (Resize handle). It stays in view and scrolls on
+   its own. Its header shows Collapse files, which narrows it to a 40 px strip with
    Expand files. Rows drop Copy path and cut a long path at its start. Narrower, it stands above the cards. */
 .diff-body { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-24); }
 .diff-body > * { flex: 1 1 100%; min-width: 0; }
-.diff-files-title, .diff-files-side { display: none; }
+.diff-files-title, .diff-files-side, .diff-body > .resize-handle { display: none; }
 @container (min-width: 1000px) {
-  .diff-body > .diff-files { flex: 0 0 280px; position: sticky; top: 0; max-height: calc(100vh - var(--size-topbar) - 2 * var(--app-content-padding, 0px)); }
+  .diff-body > .diff-files { flex: 0 0 clamp(200px, var(--diff-files-width, 280px), 60%); position: sticky; top: 0; max-height: calc(100vh - var(--size-topbar) - 2 * var(--app-content-padding, 0px)); }
   .app-content:has(.diff-stats-pinned) .diff-body > .diff-files { top: calc(var(--diff-pinned-height) + var(--space-16) - var(--app-content-padding));
     max-height: calc(100vh - var(--size-topbar) - var(--diff-pinned-height) - var(--space-16) - var(--app-content-padding)); }
   .diff-body > .diff-files-folded { flex-basis: 40px; }
+  .diff-body > .diff-files:not(.diff-files-folded, [hidden]) + .resize-handle { display: block; flex: none; align-self: stretch; margin-inline: calc(-1 * var(--space-24)); }
   .diff-body > .diff-cards { flex: 1 1 0; }
   .diff-body > .diff-files > .diff-files-list { overflow-y: auto; }
   .diff-body .diff-files-header { padding: var(--space-8) var(--space-16); cursor: default; }
