@@ -53,12 +53,14 @@ export async function issuesView({ org, can, orgCan = can, repository = null, vi
   v.shown = shownDefinition(v.saved, params);
   v.q = params.get("q")?.trim() || "";
   v.count = h("span", { class: "issues-count" });
-  v.table = issueTable({ org, can, choices: v.choices, repository, viewID: v.view.id, fail: (err) => v.error.fail(err), empty: () => noIssues(v),
-    onCount: (n) => { v.count.textContent = n === null ? "" : plural(n, "issue"); }, onProperties: (properties) => change(v, { ...v.shown, properties }) });
+  // The numbers of the issues selected, as text, and the one a range starts at (lib/issuegroups.js).
+  v.selection = { numbers: new Set(), anchor: null };
+  v.body = issueTable({ org, can, choices: v.choices, repository, viewID: v.view.id, fail: (err) => v.error.fail(err), empty: () => noIssues(v),
+    onCount: (n) => { v.count.textContent = n === null ? "" : plural(n, "issue"); }, onProperties: (properties) => change(v, { ...v.shown, properties }), selection: v.selection, onSelect: () => null });
   v.bar = viewBar(v);
   v.filters = filterRow(v);
-  await v.table.show(v.shown, v.q);
-  return [v.error.el, v.bar.el, v.filters.el, v.table.el];
+  await v.body.show(v.shown, v.q);
+  return [v.error.el, v.bar.el, v.filters.el, v.body.el];
 }
 
 // change shows v with the definition shown, writing its changes to the address in place of the ones before.
@@ -69,7 +71,7 @@ function change(v, shown) {
   history.replaceState(null, "", base + v.path.slice(1) + (params.toString() ? "?" + params : ""));
   v.bar.refresh();
   v.filters.refresh();
-  return v.table.show(shown, v.q);
+  return v.body.show(shown, v.q);
 }
 
 // editsView is whether the viewer may change v's view and delete it: a personal view is its owner's alone, a shared
