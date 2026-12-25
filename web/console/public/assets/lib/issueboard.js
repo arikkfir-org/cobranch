@@ -197,9 +197,11 @@ function markDuplicate(t, issue, { status, ...patch }) {
 // moveCard shows a card in the cell to at once, first in it, and saves what the move changes. The board then puts it in
 // its order. When the API refuses the change, such as of an issue someone changed since the board read it, the card goes
 // back, and shows what changed once the board reads it. On a board of labels, the cell it goes to holds it already when
-// the issue has that label too: the card there stays in its place, and shows the change.
+// the issue has that label too: the card there stays in its place, and shows the change. The cell it leaves goes too when
+// that was its lane's last card: one that comes back then reads its cards again.
 async function moveCard(t, issue, from, to, { issue: moved, patch }) {
   const { number } = issue;
+  const { stop } = t;
   const index = [...from.items.keys()].indexOf(number);
   const item = from.items.get(number);
   const held = to.items.get(number);
@@ -230,7 +232,7 @@ async function moveCard(t, issue, from, to, { issue: moved, patch }) {
     markSelection(t);
   } catch (err) {
     t.fail(err);
-    if (from.stop.signal.aborted) return;
+    if (stop.signal.aborted) return;
     if (still()) {
       if (held) {
         shown.el.replaceWith(held.el);
@@ -240,8 +242,10 @@ async function moveCard(t, issue, from, to, { issue: moved, patch }) {
         to.items.delete(number);
       }
     }
-    if (!from.items.has(number)) from.items = new Map([...from.items].toSpliced(index, 0, [number, item]));
-    putChildren(from.box, [...from.items.values()].map(({ el }) => el));
+    if (!from.stop.signal.aborted) {
+      if (!from.items.has(number)) from.items = new Map([...from.items].toSpliced(index, 0, [number, item]));
+      putChildren(from.box, [...from.items.values()].map(({ el }) => el));
+    }
     counted(held ? null : to, from);
   } finally {
     t.busyCount--;
