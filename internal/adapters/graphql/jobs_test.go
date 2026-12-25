@@ -97,6 +97,39 @@ func TestRunStartProblemQuery(t *testing.T) {
 	})
 }
 
+// did is how a job or a target did: it succeeded this many times over 7, 30 and 90 days and failed twice over each,
+// its successes waiting 40 seconds and running 250.
+func did(successCounts ...int) []code.Performance {
+	spans := make([]code.Performance, len(successCounts))
+	for i, n := range successCounts {
+		spans[i] = code.Performance{Days: code.PerformanceDays[i], SuccessCount: n, FailureCount: 2, Wait: 40 * time.Second, Run: 250 * time.Second}
+	}
+	return spans
+}
+
+// TestRunPerformanceQuery reads what a queued run is estimated from and how its job did, and no estimate of a run
+// that ended.
+func TestRunPerformanceQuery(t *testing.T) {
+	repo := func(fields string) func(*orgFixture) string {
+		return fixed(`{ organization(slug: "acme") { repository(slug: "website") { ` + fields + ` } } }`)
+	}
+	deployDid := func(f *orgFixture) *auth.Authentication {
+		f.codeStore.Performance = map[uuid.UUID][]code.Performance{f.codeStore.RunList[f.website.ID][2].Job.ID: did(1, 6, 40)}
+		return maxHolding(auth.RoleReader)(f)
+	}
+	runOrgCases(t, []orgCase{
+		{name: "a queued one, and one that ended", viewer: withRuns(deployDid),
+			document: repo(`run(number: 3) { estimate { days successCount failureCount waitSeconds runSeconds } performance { days successCount } } ` +
+				`ended: run(number: 1) { estimate { days } performance { days successCount failureCount waitSeconds runSeconds } }`),
+			want: []string{`"run":{"estimate":{"days":30,"successCount":6,"failureCount":2,"waitSeconds":40,"runSeconds":250},` +
+				`"performance":[{"days":7,"successCount":1},{"days":30,"successCount":6},{"days":90,"successCount":40}]}`,
+				`"ended":{"estimate":null,"performance":[{"days":7,"successCount":0,"failureCount":0,"waitSeconds":null,"runSeconds":null},`}},
+		{name: "a list of them: the queued one's estimate, and not how their jobs did", viewer: withRuns(deployDid),
+			document: repo(`runs { runs { number estimate { days } performance { days } } }`),
+			want:     []string{`{"number":3,"estimate":{"days":30},"performance":null}`, `{"number":1,"estimate":null,"performance":null}`}},
+	})
+}
+
 func TestRunQueries(t *testing.T) {
 	repo := func(fields string) func(*orgFixture) string {
 		return fixed(`{ organization(slug: "acme") { repository(slug: "website") { ` + fields + ` } } }`)

@@ -44,8 +44,11 @@ type Run struct {
 	StartedAt        *time.Time    `json:"startedAt,omitempty"`
 	StepsStartedAt   *time.Time    `json:"stepsStartedAt,omitempty"`
 	EndedAt          *time.Time    `json:"endedAt,omitempty"`
-	Version          int           `json:"version"`
-	repoID           uuid.UUID
+	// Estimate is how its job did over the days Cobranch estimates it from, and Performance how it did over each.
+	Estimate    *Performance   `json:"estimate,omitempty"`
+	Performance []*Performance `json:"performance,omitempty"`
+	Version     int            `json:"version"`
+	repoID      uuid.UUID
 }
 
 // run is r as the API shows it.
@@ -64,6 +67,7 @@ func run(r code.Run) (*Run, error) {
 		out.CauseRun = &cause
 	}
 	out.Attempt = int(max(r.Attempt, 1))
+	out.Estimate, out.Performance = estimate(r.Estimate), performances(r.Performance)
 	if r.RerunOf != 0 {
 		first := int(r.RerunOf)
 		out.RerunOf = &first

@@ -84,6 +84,7 @@ func delivery(d code.Delivery) *Delivery {
 	if d.PushID != nil {
 		out.Push = idOf(*d.PushID)
 	}
+	out.Estimate, out.Performance = estimate(d.Estimate), performances(d.Performance)
 	return out
 }
 

@@ -71,6 +71,21 @@ func TestEnvironmentQueries(t *testing.T) {
 			document: repo(`delivery(number: 2) { state startProblem { reason since attemptCount retryAt stalled } } waits: delivery(number: 3) { startProblem { reason } }`),
 			want: []string{`"delivery":{"state":"QUEUED","startProblem":{"reason":"Cobranch couldn't prepare this organization's job namespace",` +
 				`"since":"2026-11-02T07:00:00Z","attemptCount":7,"retryAt":"2026-11-02T07:26:00Z","stalled":true}}`, `"waits":{"startProblem":null}`}},
+		{name: "a queued delivery is estimated from how its target did, and one that waits for a member isn't", viewer: reader,
+			before: func(f *orgFixture) {
+				f.codeStore.Performance = map[uuid.UUID][]code.Performance{productionID: did(0, 4, 9)}
+			},
+			document: repo(`delivery(number: 2) { estimate { days successCount failureCount waitSeconds runSeconds } performance { days successCount runSeconds } } ` +
+				`waits: delivery(number: 3) { estimate { days } performance { days successCount } }`),
+			want: []string{`"delivery":{"estimate":{"days":90,"successCount":9,"failureCount":2,"waitSeconds":40,"runSeconds":250},` +
+				`"performance":[{"days":7,"successCount":0,"runSeconds":null},{"days":30,"successCount":4,"runSeconds":250},{"days":90,"successCount":9,"runSeconds":250}]}`,
+				`"waits":{"estimate":null,"performance":[{"days":7,"successCount":0},{"days":30,"successCount":0},{"days":90,"successCount":0}]}`}},
+		{name: "an environment's newest delivery says what to estimate it from", viewer: reader,
+			before: func(f *orgFixture) {
+				f.codeStore.Performance = map[uuid.UUID][]code.Performance{productionID: did(5, 6, 7)}
+			},
+			document: repo(`environment(id: "` + productionID.String() + `") { latestDelivery { number estimate { days } performance { days } } }`),
+			want:     []string{`"latestDelivery":{"number":2,"estimate":{"days":7},"performance":null}`}},
 		{name: "a delivery that isn't there", viewer: reader, document: repo(`delivery(number: 9) { number }`), want: []string{`"delivery":null`}},
 		{name: "a cursor of nothing", viewer: reader, document: repo(`environment(id: "` + productionID.String() + `") { deliveries(after: "next") { nextCursor } }`),
 			wantCode: badUserInput, wantReason: "cursor.invalid"},

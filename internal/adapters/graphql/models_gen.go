@@ -806,6 +806,10 @@ type Delivery struct {
 	QueuedAt  time.Time     `json:"queuedAt"`
 	StartedAt *time.Time    `json:"startedAt,omitempty"`
 	EndedAt   *time.Time    `json:"endedAt,omitempty"`
+	// What to estimate its end from, while it is queued or runs: how its target did over the fewest of 7, 30 and 90 days in which 5 of its deliveries succeeded. Such a delivery usually waits waitSeconds and then runs runSeconds. Null otherwise, for a resync, a teardown and a dry delivery, and while fewer of its target's deliveries succeeded in 90 days.
+	Estimate *Performance `json:"estimate,omitempty"`
+	// How its target did over 7, 30 and 90 days, in that order; null for a resync, a teardown and a dry delivery, and in a list of deliveries.
+	Performance []*Performance `json:"performance,omitempty"`
 	// Counts its changes from 1.
 	Version int `json:"version"`
 }
@@ -2383,6 +2387,18 @@ type Paths struct {
 	Paths []string `json:"paths"`
 	// Whether the tree holds more paths than paths lists.
 	Truncated bool `json:"truncated"`
+}
+
+// How a job's runs, or a target's deliveries, that ended in their last days did, by days in UTC. One that was cancelled counts as neither a success nor a failure. A target's deliveries are those that render a commit and apply it: a resync, a teardown and a dry delivery aren't counted.
+type Performance struct {
+	// How many days before today it counts from, 7, 30 or 90; today counts too.
+	Days         int `json:"days"`
+	SuccessCount int `json:"successCount"`
+	FailureCount int `json:"failureCount"`
+	// How long those that succeeded waited before they began, on average; null when none succeeded.
+	WaitSeconds *float64 `json:"waitSeconds,omitempty"`
+	// How long those that succeeded ran once they began, on average; null when none succeeded.
+	RunSeconds *float64 `json:"runSeconds,omitempty"`
 }
 
 // A commit's author or committer as the commit writes them.

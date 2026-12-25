@@ -518,9 +518,11 @@ type ComplexityRoot struct {
 		DryRun        func(childComplexity int) int
 		EndedAt       func(childComplexity int) int
 		EnvironmentID func(childComplexity int) int
+		Estimate      func(childComplexity int) int
 		ID            func(childComplexity int) int
 		Kind          func(childComplexity int) int
 		Number        func(childComplexity int) int
+		Performance   func(childComplexity int) int
 		Push          func(childComplexity int) int
 		QueuedAt      func(childComplexity int) int
 		Reason        func(childComplexity int) int
@@ -1514,6 +1516,14 @@ type ComplexityRoot struct {
 		Truncated func(childComplexity int) int
 	}
 
+	Performance struct {
+		Days         func(childComplexity int) int
+		FailureCount func(childComplexity int) int
+		RunSeconds   func(childComplexity int) int
+		SuccessCount func(childComplexity int) int
+		WaitSeconds  func(childComplexity int) int
+	}
+
 	Person struct {
 		At        func(childComplexity int) int
 		Email     func(childComplexity int) int
@@ -1878,12 +1888,14 @@ type ComplexityRoot struct {
 		CausedBy         func(childComplexity int) int
 		Definition       func(childComplexity int) int
 		EndedAt          func(childComplexity int) int
+		Estimate         func(childComplexity int) int
 		ID               func(childComplexity int) int
 		IDTokenAudiences func(childComplexity int) int
 		IDTokensIssued   func(childComplexity int) int
 		Job              func(childComplexity int) int
 		Logs             func(childComplexity int, fromLine *int, lineCount *int) int
 		Number           func(childComplexity int) int
+		Performance      func(childComplexity int) int
 		QueuedAt         func(childComplexity int) int
 		Reason           func(childComplexity int) int
 		Ref              func(childComplexity int) int
@@ -4530,6 +4542,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Delivery.EnvironmentID(childComplexity), true
+	case "Delivery.estimate":
+		if e.ComplexityRoot.Delivery.Estimate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Delivery.Estimate(childComplexity), true
 	case "Delivery.id":
 		if e.ComplexityRoot.Delivery.ID == nil {
 			break
@@ -4548,6 +4566,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Delivery.Number(childComplexity), true
+	case "Delivery.performance":
+		if e.ComplexityRoot.Delivery.Performance == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Delivery.Performance(childComplexity), true
 	case "Delivery.push":
 		if e.ComplexityRoot.Delivery.Push == nil {
 			break
@@ -9730,6 +9754,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Paths.Truncated(childComplexity), true
 
+	case "Performance.days":
+		if e.ComplexityRoot.Performance.Days == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Performance.Days(childComplexity), true
+	case "Performance.failureCount":
+		if e.ComplexityRoot.Performance.FailureCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Performance.FailureCount(childComplexity), true
+	case "Performance.runSeconds":
+		if e.ComplexityRoot.Performance.RunSeconds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Performance.RunSeconds(childComplexity), true
+	case "Performance.successCount":
+		if e.ComplexityRoot.Performance.SuccessCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Performance.SuccessCount(childComplexity), true
+	case "Performance.waitSeconds":
+		if e.ComplexityRoot.Performance.WaitSeconds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Performance.WaitSeconds(childComplexity), true
+
 	case "Person.at":
 		if e.ComplexityRoot.Person.At == nil {
 			break
@@ -11570,6 +11625,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Run.EndedAt(childComplexity), true
+	case "Run.estimate":
+		if e.ComplexityRoot.Run.Estimate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Run.Estimate(childComplexity), true
 	case "Run.id":
 		if e.ComplexityRoot.Run.ID == nil {
 			break
@@ -11611,6 +11672,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Run.Number(childComplexity), true
+	case "Run.performance":
+		if e.ComplexityRoot.Run.Performance == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Run.Performance(childComplexity), true
 	case "Run.queuedAt":
 		if e.ComplexityRoot.Run.QueuedAt == nil {
 			break
@@ -15523,6 +15590,10 @@ type Delivery {
   queuedAt: Time!
   startedAt: Time
   endedAt: Time
+  "What to estimate its end from, while it is queued or runs: how its target did over the fewest of 7, 30 and 90 days in which 5 of its deliveries succeeded. Such a delivery usually waits waitSeconds and then runs runSeconds. Null otherwise, for a resync, a teardown and a dry delivery, and while fewer of its target's deliveries succeeded in 90 days."
+  estimate: Performance
+  "How its target did over 7, 30 and 90 days, in that order; null for a resync, a teardown and a dry delivery, and in a list of deliveries."
+  performance: [Performance!]
   "Counts its changes from 1."
   version: Int!
 }
@@ -16470,6 +16541,18 @@ type RunPage {
   total: Int
 }
 
+"How a job's runs, or a target's deliveries, that ended in their last days did, by days in UTC. One that was cancelled counts as neither a success nor a failure. A target's deliveries are those that render a commit and apply it: a resync, a teardown and a dry delivery aren't counted."
+type Performance {
+  "How many days before today it counts from, 7, 30 or 90; today counts too."
+  days: Int!
+  successCount: Int!
+  failureCount: Int!
+  "How long those that succeeded waited before they began, on average; null when none succeeded."
+  waitSeconds: Float
+  "How long those that succeeded ran once they began, on average; null when none succeeded."
+  runSeconds: Float
+}
+
 "One run of a repository's job: at a commit and a ref, for the event that queued it, of the job as it was declared then."
 type Run {
   id: ID!
@@ -16512,6 +16595,10 @@ type Run {
   "When its first step started. The run waits until then: in its queue, then for its pod. Null until then, and for a run of a webhook or an agent, which has no steps."
   stepsStartedAt: Time
   endedAt: Time
+  "What to estimate its end from, while it is queued or runs: how its job did over the fewest of 7, 30 and 90 days in which 5 of its runs succeeded. Such a run usually waits waitSeconds and then runs runSeconds. Null otherwise, and while fewer of its job's runs succeeded in 90 days."
+  estimate: Performance
+  "How its job did over 7, 30 and 90 days, in that order; null in a list of runs."
+  performance: [Performance!]
   "Counts its changes from 1."
   version: Int!
   """
@@ -19374,6 +19461,10 @@ func (ec *executionContext) childFields_Delivery(ctx context.Context, field grap
 		return ec.fieldContext_Delivery_startedAt(ctx, field)
 	case "endedAt":
 		return ec.fieldContext_Delivery_endedAt(ctx, field)
+	case "estimate":
+		return ec.fieldContext_Delivery_estimate(ctx, field)
+	case "performance":
+		return ec.fieldContext_Delivery_performance(ctx, field)
 	case "version":
 		return ec.fieldContext_Delivery_version(ctx, field)
 	}
@@ -21064,6 +21155,22 @@ func (ec *executionContext) childFields_Paths(ctx context.Context, field graphql
 	return nil, fmt.Errorf("no field named %q was found under type Paths", field.Name)
 }
 
+func (ec *executionContext) childFields_Performance(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "days":
+		return ec.fieldContext_Performance_days(ctx, field)
+	case "successCount":
+		return ec.fieldContext_Performance_successCount(ctx, field)
+	case "failureCount":
+		return ec.fieldContext_Performance_failureCount(ctx, field)
+	case "waitSeconds":
+		return ec.fieldContext_Performance_waitSeconds(ctx, field)
+	case "runSeconds":
+		return ec.fieldContext_Performance_runSeconds(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Performance", field.Name)
+}
+
 func (ec *executionContext) childFields_Person(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "name":
@@ -21798,6 +21905,10 @@ func (ec *executionContext) childFields_Run(ctx context.Context, field graphql.C
 		return ec.fieldContext_Run_stepsStartedAt(ctx, field)
 	case "endedAt":
 		return ec.fieldContext_Run_endedAt(ctx, field)
+	case "estimate":
+		return ec.fieldContext_Run_estimate(ctx, field)
+	case "performance":
+		return ec.fieldContext_Run_performance(ctx, field)
 	case "version":
 		return ec.fieldContext_Run_version(ctx, field)
 	case "logs":
@@ -36892,6 +37003,70 @@ func (ec *executionContext) _Delivery_endedAt(ctx context.Context, field graphql
 }
 func (ec *executionContext) fieldContext_Delivery_endedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Delivery", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Delivery_estimate(ctx context.Context, field graphql.CollectedField, obj *Delivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Delivery_estimate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Estimate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Performance) graphql.Marshaler {
+			return ec.marshalOPerformance2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPerformance(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Delivery_estimate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Delivery",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Performance(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Delivery_performance(ctx context.Context, field graphql.CollectedField, obj *Delivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Delivery_performance(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Performance, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*Performance) graphql.Marshaler {
+			return ec.marshalOPerformance2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPerformanceᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Delivery_performance(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Delivery",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Performance(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Delivery_version(ctx context.Context, field graphql.CollectedField, obj *Delivery) (ret graphql.Marshaler) {
@@ -57302,6 +57477,121 @@ func (ec *executionContext) fieldContext_Paths_truncated(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Paths", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _Performance_days(ctx context.Context, field graphql.CollectedField, obj *Performance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Performance_days(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Days, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Performance_days(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Performance", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Performance_successCount(ctx context.Context, field graphql.CollectedField, obj *Performance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Performance_successCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SuccessCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Performance_successCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Performance", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Performance_failureCount(ctx context.Context, field graphql.CollectedField, obj *Performance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Performance_failureCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FailureCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Performance_failureCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Performance", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Performance_waitSeconds(ctx context.Context, field graphql.CollectedField, obj *Performance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Performance_waitSeconds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.WaitSeconds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Performance_waitSeconds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Performance", field, false, false, "Float")
+}
+
+func (ec *executionContext) _Performance_runSeconds(ctx context.Context, field graphql.CollectedField, obj *Performance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Performance_runSeconds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RunSeconds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Performance_runSeconds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Performance", field, false, false, "Float")
+}
+
 func (ec *executionContext) _Person_name(ctx context.Context, field graphql.CollectedField, obj *Person) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -65124,6 +65414,70 @@ func (ec *executionContext) _Run_endedAt(ctx context.Context, field graphql.Coll
 }
 func (ec *executionContext) fieldContext_Run_endedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Run", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Run_estimate(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Run_estimate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Estimate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Performance) graphql.Marshaler {
+			return ec.marshalOPerformance2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPerformance(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Run_estimate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Run",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Performance(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Run_performance(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Run_performance(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Performance, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*Performance) graphql.Marshaler {
+			return ec.marshalOPerformance2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPerformanceᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Run_performance(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Run",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Performance(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Run_version(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
@@ -77678,6 +78032,16 @@ func (ec *executionContext) _Delivery(ctx context.Context, sel ast.SelectionSet,
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "estimate":
+			out.Values[i] = ec._Delivery_estimate(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "performance":
+			out.Values[i] = ec._Delivery_performance(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "version":
 			out.Values[i] = ec._Delivery_version(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -84079,6 +84443,59 @@ func (ec *executionContext) _Paths(ctx context.Context, sel ast.SelectionSet, ob
 	return out
 }
 
+var performanceImplementors = []string{"Performance"}
+
+func (ec *executionContext) _Performance(ctx context.Context, sel ast.SelectionSet, obj *Performance) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, performanceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Performance")
+		case "days":
+			out.Values[i] = ec._Performance_days(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "successCount":
+			out.Values[i] = ec._Performance_successCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "failureCount":
+			out.Values[i] = ec._Performance_failureCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "waitSeconds":
+			out.Values[i] = ec._Performance_waitSeconds(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "runSeconds":
+			out.Values[i] = ec._Performance_runSeconds(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var personImplementors = []string{"Person"}
 
 func (ec *executionContext) _Person(ctx context.Context, sel ast.SelectionSet, obj *Person) graphql.Marshaler {
@@ -86479,6 +86896,16 @@ func (ec *executionContext) _Run(ctx context.Context, sel ast.SelectionSet, obj 
 			}
 		case "endedAt":
 			out.Values[i] = ec._Run_endedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "estimate":
+			out.Values[i] = ec._Run_estimate(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "performance":
+			out.Values[i] = ec._Run_performance(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -91450,6 +91877,14 @@ func (ec *executionContext) marshalNOverviewRepository2ᚖcobranchᚗdevᚋinter
 	return ec._OverviewRepository(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNPerformance2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPerformance(ctx context.Context, sel ast.SelectionSet, v *Performance) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Performance!")
+		return graphql.Null
+	}
+	return ec._Performance(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNPerson2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPerson(ctx context.Context, sel ast.SelectionSet, v *Person) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "Person!")
@@ -93545,6 +93980,23 @@ func (ec *executionContext) marshalOFile2ᚖcobranchᚗdevᚋinternalᚋadapters
 	return ec._File(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalOFloat2ᚖfloat64(ctx context.Context, v any) (*float64, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := graphql.UnmarshalFloatContext(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOFloat2ᚖfloat64(ctx context.Context, sel ast.SelectionSet, v *float64) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	_ = sel
+	res := graphql.MarshalFloatContext(*v)
+	return graphql.WrapContextMarshaler(ctx, res)
+}
+
 func (ec *executionContext) unmarshalOHistoryParents2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHistoryParents(ctx context.Context, v any) (*HistoryParents, error) {
 	if v == nil {
 		return nil, nil
@@ -94228,6 +94680,32 @@ func (ec *executionContext) marshalOPaths2ᚖcobranchᚗdevᚋinternalᚋadapter
 		return graphql.Null
 	}
 	return ec._Paths(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOPerformance2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPerformanceᚄ(ctx context.Context, sel ast.SelectionSet, v []*Performance) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNPerformance2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPerformance(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalOPerformance2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPerformance(ctx context.Context, sel ast.SelectionSet, v *Performance) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._Performance(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOPrincipalRef2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPrincipalRef(ctx context.Context, sel ast.SelectionSet, v *PrincipalRef) graphql.Marshaler {

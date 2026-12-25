@@ -47,6 +47,7 @@ func delivery(d code.Delivery) Delivery {
 	if d.SHA != "" {
 		out.Sha = &d.SHA
 	}
+	out.Estimate, out.Performance = estimate(d.Estimate), performances(d.Performance)
 	return out
 }
 
