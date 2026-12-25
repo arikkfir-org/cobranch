@@ -13,7 +13,7 @@ import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
-import { changeIssue, clickedIssue, createGroups, isOpen, issueAPIPath, keyedIssue, leafOf, markSelection, placeLeaves, selectIssue, selectNone, showGroups,
+import { changeIssue, clickedIssue, createGroups, issueAPIPath, keyedIssue, leafOf, markSelection, placeLeaves, selectIssue, selectNone, showGroups,
   shownNumbers, stopGroups } from "./issuegroups.js";
 import { blockedMark, branchHref, issuePath, item, labelTag, statusItems } from "./issues.js";
 import { columnsOf, columnWidths, groupWord, issueEstimates, issuePriorities, movedProperty, movedSelection, propertyWords, shownGroups } from "./issueviews.js";
