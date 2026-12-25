@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -233,8 +234,8 @@ func validateValue(p Property, rule filterRule, value string) error {
 			return fmt.Errorf("%s is not a time in RFC 3339", strconv.Quote(value))
 		}
 	case valueText:
-		if value == "" || utf8.RuneCountInString(value) > MaxTitle {
-			return fmt.Errorf("text holds 1 to %d characters", MaxTitle)
+		if strings.TrimSpace(value) == "" || utf8.RuneCountInString(value) > MaxTitle {
+			return fmt.Errorf("text holds 1 to %d characters, and not only spaces", MaxTitle)
 		}
 	}
 	return nil

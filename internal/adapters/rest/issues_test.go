@@ -139,9 +139,18 @@ func TestListIssuesAPI(t *testing.T) {
 			wantStatus: 200, check: issuesListed("ACME-3")},
 		{name: "sorted by priority, from the highest", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?sort=-priority"),
 			wantStatus: 200, check: issuesListed("ACME-1", "ACME-3", "ACME-2")},
+	})
+}
+
+func TestListIssuesRefusesAPI(t *testing.T) {
+	t.Parallel()
+	runOrgCases(t, []orgCase{
 		{name: "a filter that isn't JSON", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?filter=status"), wantStatus: 400},
 		{name: "an assignee that isn't an ID", viewer: maxim, method: http.MethodGet,
 			path:       fixed("/v1/orgs/acme/issues?" + filtered(`{"conditions":[{"property":"assignee","operator":"is","values":["max"]}]}`)),
+			wantStatus: 400, wantCode: "filter.invalid"},
+		{name: "blank text", viewer: maxim, method: http.MethodGet,
+			path:       fixed("/v1/orgs/acme/issues?" + filtered(`{"conditions":[{"property":"text","operator":"contains","values":[" "]}]}`)),
 			wantStatus: 400, wantCode: "filter.invalid"},
 		{name: "a grouping by the subject line", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?groupBy=title"),
 			wantStatus: 400, wantCode: "group_by.invalid"},

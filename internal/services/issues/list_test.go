@@ -152,6 +152,7 @@ func TestListRefuses(t *testing.T) {
 		{"a status that isn't", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "doing")), &orgs.ValidationError{}},
 		{"me for a label", f.max, withFilter(condition(issues.PropertyLabels, issues.OperatorIs, issues.ValueMe)), &orgs.ValidationError{}},
 		{"two values for is", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "todo", "backlog")), &orgs.ValidationError{}},
+		{"blank text", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, " \t")), &orgs.ValidationError{}},
 		{"a time that isn't", f.max, withFilter(condition(issues.PropertyCreated, issues.OperatorBefore, "yesterday")), &orgs.ValidationError{}},
 		{"too many conditions", f.max, withFilter(slices.Repeat([]issues.Condition{condition(issues.PropertyClosed, issues.OperatorIsSet)}, 21)...),
 			&orgs.ValidationError{}},
