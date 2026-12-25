@@ -13,7 +13,7 @@ import { apiPage } from "./api.js";
 import { followChat, linkedMessage, threadBoard } from "./chat.js";
 import { h } from "./dom.js";
 import { draftCard } from "./drafts.js";
-import { shortSHA } from "./format.js";
+import { commitLink } from "./format.js";
 import { openThread } from "./pane.js";
 
 // pages bounds how many pages of a conversation's threads a diff reads: 1,000 threads.
@@ -29,13 +29,14 @@ const lineKey = (a) => a.sha + "\n" + a.path + "\n" + a.endLine;
 const fileOf = (t) => (t.position || t.anchor).path;
 
 // looseLabel says where the lines of thread t are, for one that shows away from them: where they are now, or, once
-// the branch shows them no longer, that it is outdated, with the lines and commit it names.
-export const looseLabel = (t) => t.position ? [linesOf(t.position)] : ["Outdated · " + linesOf(t.anchor) + " at ", h("code", {}, shortSHA(t.anchor.sha))];
+// the branch shows them no longer, that it is outdated, with the lines and commit it names, which links its page
+// through at.commit.
+export const looseLabel = (at, t) => t.position ? [linesOf(t.position)] : ["Outdated · " + linesOf(t.anchor) + " at ", h("code", {}, commitLink(at, t.anchor.sha))];
 
 // changedLabel says of thread t, which shows under the lines that took its own's place, that it is outdated, with
-// the lines and commit it was written on; null for any other thread.
-export const changedLabel = (t) => t.position?.changed
-  ? ["Outdated · written on " + linesOf(t.anchor).toLowerCase() + " at ", h("code", {}, shortSHA(t.anchor.sha))] : null;
+// the lines and commit it was written on, which links its page through at.commit; null for any other thread.
+export const changedLabel = (at, t) => t.position?.changed
+  ? ["Outdated · written on " + linesOf(t.anchor).toLowerCase() + " at ", h("code", {}, commitLink(at, t.anchor.sha))] : null;
 
 // lineThreads reads the threads on lines of conversation c (a branch's subject). It answers what a
 // diff draws them with:
@@ -79,7 +80,7 @@ export async function lineThreads(c, drafting) {
       const w = v && held.get(v.t.id);
       if (w) Object.assign(w.error, { textContent: err.message, hidden: false });
     },
-    folded: (t) => held.get(t.id)?.loose ? looseLabel(t) : changedLabel(t),
+    folded: (t) => held.get(t.id)?.loose ? looseLabel(c.at, t) : changedLabel(c.at, t),
     actions: (v) => h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => openThread(v.t.id) }, "Open in conversation"),
     // A thread that starts while the diff shows goes under its line, or to the top of its file.
     attach: (v) => {

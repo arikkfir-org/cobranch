@@ -18,12 +18,12 @@ const principalName = (p) => p.displayName;
 // stands for one since gone: who turned it off, who pushed what without the right to merge, why it could no longer merge
 // for its holder (the message alone once the holder is gone, which says so), the refusal that stopped it for good, or
 // what ended it with the branch, or why the merge queue ejected the branch; null for a reason it doesn't know. Without
-// who, each principal is its name.
-export function autoMergeOffParts(ended, who = principalName) {
+// who, each principal is its name. commit(sha) stands for the commit a push moved the branch to, its short SHA without it.
+export function autoMergeOffParts(ended, who = principalName, commit = shortSHA) {
   const by = ended.by ? who(ended.by) : "someone since gone";
   switch (ended.reason) {
     case "turned_off": return [by, " turned it off"];
-    case "pushed": return [by, " pushed " + (ended.head ? shortSHA(ended.head) : "to it") + " and may not merge the branch"];
+    case "pushed": return [by, " pushed ", ended.head ? commit(ended.head) : "to it", " and may not merge the branch"];
     case "holder_cannot_merge": return ended.by ? ["it can no longer merge for ", by, ended.message ? ": " + ended.message : ""]
       : [ended.message || "its holder is gone"];
     case "refused": return ["the merge was refused" + (ended.message ? ": " + ended.message : "")];

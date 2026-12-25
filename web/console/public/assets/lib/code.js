@@ -3,7 +3,7 @@ import { broughtByLink } from "./branches.js";
 import { linesAnchor } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
-import { fromNow, plural, shortSHA, size, subject, whenExactly } from "./format.js";
+import { commitLink, fromNow, plural, shortSHA, size, subject, whenExactly } from "./format.js";
 import { banner, failure, field, input, textarea } from "./forms.js";
 import { icon } from "./icons.js";
 import { followingBranch } from "./listchange.js";
@@ -610,7 +610,7 @@ async function threadsCard(path, at, branch, f, can, start, end) {
   const row = (t) => h("li", { class: "file-thread" },
     h("a", { class: "file-thread-lines", href: at.branchPage(branch) + "#thread-" + t.id, "data-nav": "" }, lines(t.anchor)),
     h("span", { class: "file-thread-title" }, firstWords(t)),
-    t.anchor.sha !== f.commitSHA ? h("span", { class: "badge-quiet tone-neutral" }, "at " + shortSHA(t.anchor.sha)) : null,
+    t.anchor.sha !== f.commitSHA ? h("span", { class: "badge-quiet tone-neutral" }, "at ", commitLink(at, t.anchor.sha)) : null,
     t.resolvedAt ? h("span", { class: "badge-quiet tone-success" }, "Resolved") : null,
     t.startedBy ? principal(t.startedBy) : null,
     h("span", { class: "file-thread-when", title: whenExactly(t.createdAt) }, fromNow(t.createdAt)));

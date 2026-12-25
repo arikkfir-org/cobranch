@@ -254,7 +254,7 @@ async function runTask(org, r) {
   const path = "/orgs/" + org.slug + "/tasks/" + r.taskNumber;
   const t = await api("GET", path).catch(() => null);
   if (!t) return null;
-  const transcript = transcriptCard(t);
+  const transcript = transcriptCard(t, org);
   await transcript.read(path).catch(() => false);
   return { t, path, transcript };
 }
