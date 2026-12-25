@@ -29,11 +29,11 @@ type Store interface {
 	Create(ctx context.Context, actor uuid.UUID, issue Issue) (Issue, error)
 	// Get finds one of the organization's issues by number, or ErrNotFound.
 	Get(ctx context.Context, orgID uuid.UUID, number int) (Issue, error)
-	// List lists a page of the organization's issues that q matches, newest first, and whether more follow.
+	// List lists a page of the organization's issues that q matches, in its groups and its order, and whether more
+	// follow.
 	List(ctx context.Context, orgID uuid.UUID, q Query) ([]Issue, bool, error)
-	// Counts counts the organization's issues that q matches in any status and on any page: those in OpenStatuses, then
-	// the rest.
-	Counts(ctx context.Context, orgID uuid.UUID, q Query) (openCount, closedCount int, err error)
+	// Groups counts the organization's issues that q matches, in all and in each of its groups.
+	Groups(ctx context.Context, orgID uuid.UUID, q Query) (Groups, error)
 	// Update writes issue's fields over the one at version, records event issue.changed with its changes when it has
 	// any, and answers it as kept, or ErrChanged when it is at another version now, or ErrNotFound when it is gone.
 	Update(ctx context.Context, actor uuid.UUID, issue Issue, version int64, changes []Change) (Issue, error)
@@ -224,86 +224,6 @@ func shown(issue Issue, readable []uuid.UUID) Issue {
 		issue.Branch = nil
 	}
 	return issue
-}
-
-// List lists a page of the organization's issues that f matches, newest first, with how many it matches open and
-// closed; it takes issues.read, and with it held on some of the organization's repositories alone, lists only the
-// issues attached to those. Filtering by a repository v doesn't read finds none.
-func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter) (Page, error) {
-	ctx, span := tracer.Start(ctx, "issues.Service.List")
-	defer span.End()
-	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
-	r, err := s.reaches(ctx, v, orgID)
-	if err != nil {
-		return Page{}, recordFailure(span, "listing the issues", err)
-	}
-	q, err := query(f)
-	if err != nil {
-		return Page{}, err
-	}
-	readable, err := s.readable(ctx, v, orgID)
-	if err != nil {
-		return Page{}, recordFailure(span, "listing the issues", err)
-	}
-	if q.RepositoryID != nil && *q.RepositoryID != uuid.Nil && !slices.Contains(readable, *q.RepositoryID) {
-		return Page{}, nil
-	}
-	if !r.everyIssue {
-		if q.RepositoryID != nil && !slices.Contains(r.repoIDs, *q.RepositoryID) {
-			return Page{}, nil
-		}
-		q.RepositoryIDs = r.repoIDs
-	}
-	list, more, err := s.store.List(ctx, orgID, q)
-	if err != nil {
-		return Page{}, recordFailure(span, "listing the issues", err)
-	}
-	page := Page{Issues: make([]Issue, 0, len(list))}
-	if page.OpenCount, page.ClosedCount, err = s.store.Counts(ctx, orgID, q); err != nil {
-		return Page{}, recordFailure(span, "counting the issues", err)
-	}
-	for _, i := range list {
-		page.Issues = append(page.Issues, shown(marked(i, r), readable))
-	}
-	if more && len(list) > 0 {
-		page.Next = cursor(list[len(list)-1].Number)
-	}
-	return page, nil
-}
-
-// query is f as the store runs it, or a *orgs.ValidationError.
-func query(f Filter) (Query, error) {
-	q := Query{Statuses: f.Statuses, AssigneeID: f.AssigneeID, RepositoryID: f.RepositoryID, LabelIDs: distinct(f.LabelIDs), Limit: f.Limit}
-	if len(q.LabelIDs) > MaxIssueLabels {
-		return Query{}, &orgs.ValidationError{Field: "label", Code: "label.invalid", Message: "at most 20 labels"}
-	}
-	if len(q.Statuses) == 0 {
-		q.Statuses = OpenStatuses
-	}
-	for _, st := range q.Statuses {
-		if err := ValidateStatus("status", st); err != nil {
-			return Query{}, err
-		}
-	}
-	switch {
-	case q.Limit == 0:
-		q.Limit = DefaultPageSize
-	case q.Limit < 0 || q.Limit > MaxPageSize:
-		return Query{}, &orgs.ValidationError{Field: "limit", Code: "limit.invalid", Message: "a page holds 1 to 100 issues"}
-	}
-	below, err := decodeCursor(f.Cursor)
-	if err != nil {
-		return Query{}, err
-	}
-	q.Below = below
-	if len(f.Text) > MaxTitle {
-		return Query{}, &orgs.ValidationError{Field: "text", Code: "text.invalid", Message: "at most 200 characters"}
-	}
-	q.Text = f.Text
-	if n, ok := ParseIdentifier(f.Text); ok {
-		q.Number = n
-	}
-	return q, nil
 }
 
 // Get finds one of the organization's issues by number, with its description rendered; it takes issues.read, at the

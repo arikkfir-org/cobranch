@@ -16,6 +16,9 @@ h2 { margin: 0; font: var(--text-heading-small); letter-spacing: var(--text-head
 h3 { margin: 0; font: var(--text-label-small); letter-spacing: var(--text-label-small-tracking); color: var(--color-fg-muted); text-transform: uppercase; }
 p { margin: 0; color: var(--color-fg-muted); }
 a { color: var(--color-fg-link); }
+/* A commit's short SHA in running text links its page (commitLink in lib/format.js), underlined on hover. */
+a.commit-link { text-decoration: none; }
+a.commit-link:hover { text-decoration: underline; }
 code { font: var(--text-code-medium); letter-spacing: var(--text-code-medium-tracking); color: var(--color-fg-default); }
 [hidden] { display: none !important; }
 main.card {

@@ -416,7 +416,9 @@ var reviewerTools = []Tool{
 // labels.
 var issueTools = []Tool{
 	{Name: "list_issues", Operation: "listIssues",
-		Description: "A page of an organization's issues, newest first: the open ones unless status names others, narrowed by assignee, repository, labels or text, with how many match open and closed. A page with one after it answers nextCursor: pass it as cursor for the next."},
+		Description: "A page of an organization's issues: those a filter of conditions matches, grouped by up to two properties and sorted by up to three, then newest first. Without a filter it lists every issue. A filter is an object, such as {\"conditions\":[{\"property\":\"assignee\",\"operator\":\"is\",\"values\":[\"me\"]},{\"property\":\"status\",\"operator\":\"none_of\",\"values\":[\"delivered\",\"canceled\",\"duplicate\"]}]} for the caller's open issues. In a grouped list each issue names its groups, and group lists one. A page with one after it answers nextCursor: pass it as cursor for the next."},
+	{Name: "list_issue_groups", Operation: "listIssueGroups",
+		Description: "How many issues a list holds, as list_issues lists them, in all and in each group of its grouping, such as groupBy status for how many are in each status. Each group of people, labels or repositories names what its ID is."},
 	{Name: "get_issue", Operation: "getIssue",
 		Description: "One of an organization's issues by its number, such as 42 for ACME-42, with its description, status and who set it (statusOrigin: hand or branches), priority, estimate, assignee, repository, labels, whether an open issue blocks it, and version."},
 	{Name: "create_issue", Operation: "createIssue",
@@ -445,7 +447,7 @@ var issueTools = []Tool{
 	{Name: "unlink_branch_issue", Operation: "unlinkBranch",
 		Description: "Unlinks a branch from one of the issues it works on, so its name and its description never link it again."},
 	{Name: "list_labels", Operation: "listLabels",
-		Description: "An organization's labels by name, each with its ID, which issues take as labelIDs and list_issues as label, and how many issues carry it."},
+		Description: "An organization's labels by name, each with its ID, which issues take as labelIDs and a filter's labels condition as its values, and how many issues carry it."},
 	{Name: "get_label", Operation: "getLabel", Description: "One of an organization's labels by its ID."},
 	{Name: "create_label", Operation: "createLabel", Description: "Creates a label in an organization, named unlike its others whatever their case."},
 	{Name: "update_label", Operation: "updateLabel",

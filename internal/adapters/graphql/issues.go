@@ -18,7 +18,8 @@ type Issues interface {
 	CreateLabel(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.LabelInput) (issues.Label, error)
 	UpdateLabel(ctx context.Context, v issues.Viewer, orgID, labelID uuid.UUID, p issues.LabelPatch) (issues.Label, error)
 	DeleteLabel(ctx context.Context, v issues.Viewer, orgID, labelID uuid.UUID, version int64) error
-	List(ctx context.Context, v issues.Viewer, orgID uuid.UUID, f issues.Filter) (issues.Page, error)
+	List(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (issues.Page, error)
+	Groups(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (issues.Groups, error)
 	Create(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.Input) (issues.Issue, error)
 	Preview(ctx context.Context, v issues.Viewer, orgID uuid.UUID, orgSlug, description string) (issues.Preview, error)
 	Get(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (issues.Issue, error)
@@ -93,6 +94,9 @@ func issueOf(i issues.Issue) *Issue {
 	if i.ClosedAt != nil {
 		at := i.ClosedAt.UTC()
 		out.ClosedAt = &at
+	}
+	if len(i.Group) > 0 {
+		out.Group = i.Group
 	}
 	return out
 }
@@ -218,50 +222,6 @@ func issueFail(ctx context.Context, err error, what string) error {
 		return refuse(ctx, conflict, rerr.Code, rerr.Message)
 	}
 	return fail(ctx, err, "organization", what)
-}
-
-// idOrNone is the ID a filter names, uuid.Nil for none, or nil without one.
-func idOrNone(ctx context.Context, field string, value *string) (*uuid.UUID, error) {
-	if value == nil {
-		return nil, nil
-	}
-	if *value == "none" {
-		return &uuid.Nil, nil
-	}
-	id, err := uuid.Parse(*value)
-	if err != nil {
-		return nil, refuse(ctx, badUserInput, field+".invalid", "name the "+field+" by ID, or none")
-	}
-	return &id, nil
-}
-
-// issueFilter is filter as the domain takes it.
-func issueFilter(ctx context.Context, filter *IssueFilter, first int, after *string) (issues.Filter, error) {
-	f := issues.Filter{Limit: first}
-	if first == 0 {
-		return f, refuse(ctx, badUserInput, "limit.invalid", "a page holds 1 to 100 issues")
-	}
-	if after != nil {
-		f.Cursor = *after
-	}
-	if filter == nil {
-		return f, nil
-	}
-	for _, s := range filter.Statuses {
-		f.Statuses = append(f.Statuses, statusOf(s))
-	}
-	if filter.Text != nil {
-		f.Text = *filter.Text
-	}
-	var err error
-	if f.AssigneeID, err = idOrNone(ctx, "assignee", filter.AssigneeID); err != nil {
-		return f, err
-	}
-	if f.LabelIDs, err = ids(ctx, "labelIDs", filter.LabelIDs); err != nil {
-		return f, err
-	}
-	f.RepositoryID, err = idOrNone(ctx, "repository", filter.RepositoryID)
-	return f, err
 }
 
 // ids are the IDs a list names, or BAD_USER_INPUT for one that isn't an ID.

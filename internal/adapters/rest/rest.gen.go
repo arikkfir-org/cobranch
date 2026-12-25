@@ -1208,6 +1208,96 @@ func (e IssueChangeField) Valid() bool {
 	}
 }
 
+// Defines values for IssueConditionOperator.
+const (
+	After    IssueConditionOperator = "after"
+	AnyOf    IssueConditionOperator = "any_of"
+	Before   IssueConditionOperator = "before"
+	Contains IssueConditionOperator = "contains"
+	Is       IssueConditionOperator = "is"
+	IsNot    IssueConditionOperator = "is_not"
+	IsNotSet IssueConditionOperator = "is_not_set"
+	IsSet    IssueConditionOperator = "is_set"
+	NoneOf   IssueConditionOperator = "none_of"
+)
+
+// Valid indicates whether the value is a known member of the IssueConditionOperator enum.
+func (e IssueConditionOperator) Valid() bool {
+	switch e {
+	case After:
+		return true
+	case AnyOf:
+		return true
+	case Before:
+		return true
+	case Contains:
+		return true
+	case Is:
+		return true
+	case IsNot:
+		return true
+	case IsNotSet:
+		return true
+	case IsSet:
+		return true
+	case NoneOf:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueConditionProperty.
+const (
+	IssueConditionPropertyAssignee   IssueConditionProperty = "assignee"
+	IssueConditionPropertyBranches   IssueConditionProperty = "branches"
+	IssueConditionPropertyClosed     IssueConditionProperty = "closed"
+	IssueConditionPropertyCreated    IssueConditionProperty = "created"
+	IssueConditionPropertyCreator    IssueConditionProperty = "creator"
+	IssueConditionPropertyEstimate   IssueConditionProperty = "estimate"
+	IssueConditionPropertyLabels     IssueConditionProperty = "labels"
+	IssueConditionPropertyPriority   IssueConditionProperty = "priority"
+	IssueConditionPropertyRelations  IssueConditionProperty = "relations"
+	IssueConditionPropertyRepository IssueConditionProperty = "repository"
+	IssueConditionPropertyStatus     IssueConditionProperty = "status"
+	IssueConditionPropertyText       IssueConditionProperty = "text"
+	IssueConditionPropertyUpdated    IssueConditionProperty = "updated"
+)
+
+// Valid indicates whether the value is a known member of the IssueConditionProperty enum.
+func (e IssueConditionProperty) Valid() bool {
+	switch e {
+	case IssueConditionPropertyAssignee:
+		return true
+	case IssueConditionPropertyBranches:
+		return true
+	case IssueConditionPropertyClosed:
+		return true
+	case IssueConditionPropertyCreated:
+		return true
+	case IssueConditionPropertyCreator:
+		return true
+	case IssueConditionPropertyEstimate:
+		return true
+	case IssueConditionPropertyLabels:
+		return true
+	case IssueConditionPropertyPriority:
+		return true
+	case IssueConditionPropertyRelations:
+		return true
+	case IssueConditionPropertyRepository:
+		return true
+	case IssueConditionPropertyStatus:
+		return true
+	case IssueConditionPropertyText:
+		return true
+	case IssueConditionPropertyUpdated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueDescriptionFormat.
 const (
 	Markdown IssueDescriptionFormat = "markdown"
@@ -1289,6 +1379,57 @@ func (e IssueEventCauseEvent) Valid() bool {
 	case IssueEventCauseEventUnlinked:
 		return true
 	case IssueEventCauseEventVerbChanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueFilterMatch.
+const (
+	IssueFilterMatchAll IssueFilterMatch = "all"
+	IssueFilterMatchAny IssueFilterMatch = "any"
+)
+
+// Valid indicates whether the value is a known member of the IssueFilterMatch enum.
+func (e IssueFilterMatch) Valid() bool {
+	switch e {
+	case IssueFilterMatchAll:
+		return true
+	case IssueFilterMatchAny:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueGroupProperty.
+const (
+	IssueGroupPropertyAssignee   IssueGroupProperty = "assignee"
+	IssueGroupPropertyCreator    IssueGroupProperty = "creator"
+	IssueGroupPropertyEstimate   IssueGroupProperty = "estimate"
+	IssueGroupPropertyLabels     IssueGroupProperty = "labels"
+	IssueGroupPropertyPriority   IssueGroupProperty = "priority"
+	IssueGroupPropertyRepository IssueGroupProperty = "repository"
+	IssueGroupPropertyStatus     IssueGroupProperty = "status"
+)
+
+// Valid indicates whether the value is a known member of the IssueGroupProperty enum.
+func (e IssueGroupProperty) Valid() bool {
+	switch e {
+	case IssueGroupPropertyAssignee:
+		return true
+	case IssueGroupPropertyCreator:
+		return true
+	case IssueGroupPropertyEstimate:
+		return true
+	case IssueGroupPropertyLabels:
+		return true
+	case IssueGroupPropertyPriority:
+		return true
+	case IssueGroupPropertyRepository:
+		return true
+	case IssueGroupPropertyStatus:
 		return true
 	default:
 		return false
@@ -2857,16 +2998,16 @@ func (e GetBranchDiffParamsWhitespace) Valid() bool {
 
 // Defines values for ListCommitsParamsParents.
 const (
-	All   ListCommitsParamsParents = "all"
-	First ListCommitsParamsParents = "first"
+	ListCommitsParamsParentsAll   ListCommitsParamsParents = "all"
+	ListCommitsParamsParentsFirst ListCommitsParamsParents = "first"
 )
 
 // Valid indicates whether the value is a known member of the ListCommitsParamsParents enum.
 func (e ListCommitsParamsParents) Valid() bool {
 	switch e {
-	case All:
+	case ListCommitsParamsParentsAll:
 		return true
-	case First:
+	case ListCommitsParamsParentsFirst:
 		return true
 	default:
 		return false
@@ -5033,8 +5174,11 @@ type Issue struct {
 	DescriptionHTML *string `json:"descriptionHTML,omitempty"`
 
 	// Estimate How big an issue is, as a size from xs to xl, or none.
-	Estimate IssueEstimate      `json:"estimate"`
-	Id       openapi_types.UUID `json:"id"`
+	Estimate IssueEstimate `json:"estimate"`
+
+	// Group In a grouped list, the value of each group the list lists it under, one for each level of the grouping, as listIssueGroups names the groups; absent elsewhere.
+	Group *[]string          `json:"group,omitempty"`
+	Id    openapi_types.UUID `json:"id"`
 
 	// Identifier Its organization's issue key and its number, such as ACME-42; a changed key renames it.
 	Identifier string `json:"identifier"`
@@ -5106,11 +5250,18 @@ type IssueChange struct {
 // IssueChangeField defines model for IssueChange.Field.
 type IssueChangeField string
 
-// IssueCounts How many of the organization's issues a list's filters match in any status, open and closed, whichever statuses it shows.
-type IssueCounts struct {
-	ClosedCount int `json:"closedCount"`
-	OpenCount   int `json:"openCount"`
+// IssueCondition One test of a filter. Status, priority and estimate take is, is_not, any_of and none_of, and priority and estimate also is_set and is_not_set, with the API's names, none for not set. Assignee, creator, labels, repository, branches and relations take those six, with IDs, or none; assignee and creator also take me, the viewer. Relations are the other issues, whichever way each relation points. Created and updated take before and after; closed also takes is_set and is_not_set. The times are in RFC 3339. Text takes contains, with the text to look for in the subject line or the description, or an identifier such as ACME-42. is, is_not, before, after and contains take one value, any_of and none_of one or more, is_set and is_not_set none. A filter holds at most 100 values in all.
+type IssueCondition struct {
+	Operator IssueConditionOperator `json:"operator"`
+	Property IssueConditionProperty `json:"property"`
+	Values   *[]string              `json:"values,omitempty"`
 }
+
+// IssueConditionOperator defines model for IssueCondition.Operator.
+type IssueConditionOperator string
+
+// IssueConditionProperty defines model for IssueCondition.Property.
+type IssueConditionProperty string
 
 // IssueDescriptionDraft A draft of an issue's description, to preview.
 type IssueDescriptionDraft struct {
@@ -5222,6 +5373,48 @@ type IssueEventTask struct {
 	Number int64 `json:"number"`
 }
 
+// IssueFilter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest.
+type IssueFilter struct {
+	Conditions *[]IssueCondition `json:"conditions,omitempty"`
+	Match      *IssueFilterMatch `json:"match,omitempty"`
+}
+
+// IssueFilterMatch defines model for IssueFilter.Match.
+type IssueFilterMatch string
+
+// IssueGroup One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is.
+type IssueGroup struct {
+	Count int `json:"count"`
+
+	// Groups In a grouping by two properties, the group's own groups by the second.
+	Groups *[]IssueSubgroup `json:"groups,omitempty"`
+
+	// Label A label as an issue shows it.
+	Label *IssueLabel `json:"label,omitempty"`
+
+	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	Principal *Principal `json:"principal,omitempty"`
+
+	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
+	Repository *IssueRepository `json:"repository,omitempty"`
+
+	// Value A status's, a priority's or an estimate's name, a principal's, a label's or a repository's ID, or none for the issues where the property isn't set.
+	Value string `json:"value"`
+}
+
+// IssueGroupProperty What a list groups by.
+type IssueGroupProperty string
+
+// IssueGroups How many issues a list holds, in all and in each of its groups.
+type IssueGroups struct {
+	// Count Every issue the list holds, each once.
+	Count int `json:"count"`
+
+	// GroupBy What the list groups by, as the request says.
+	GroupBy []IssueGroupProperty `json:"groupBy"`
+	Groups  []IssueGroup         `json:"groups"`
+}
+
 // IssueInput What creates an issue.
 type IssueInput struct {
 	// AssigneeID One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads.
@@ -5328,6 +5521,21 @@ type IssueStatus string
 
 // IssueStatusOrigin Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by hand holds for good.
 type IssueStatusOrigin string
+
+// IssueSubgroup One group of a group, by a grouping's second property, as IssueGroup says.
+type IssueSubgroup struct {
+	Count int `json:"count"`
+
+	// Label A label as an issue shows it.
+	Label *IssueLabel `json:"label,omitempty"`
+
+	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	Principal *Principal `json:"principal,omitempty"`
+
+	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
+	Repository *IssueRepository `json:"repository,omitempty"`
+	Value      string           `json:"value"`
+}
 
 // IssueTask The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, for a viewer who doesn't read the repository the task works in, and to a visitor, who reads no agent's work.
 type IssueTask struct {
@@ -8342,6 +8550,18 @@ type IfNoneMatchModel = string
 // IfNoneMatchModelProvider defines model for ifNoneMatchModelProvider.
 type IfNoneMatchModelProvider = string
 
+// IssueListFilter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest.
+type IssueListFilter = IssueFilter
+
+// IssueListGroupBy defines model for issueListGroupBy.
+type IssueListGroupBy = string
+
+// IssueListRepository defines model for issueListRepository.
+type IssueListRepository = openapi_types.UUID
+
+// IssueListSort defines model for issueListSort.
+type IssueListSort = string
+
 // IssuerOrgID defines model for issuerOrgID.
 type IssuerOrgID = openapi_types.UUID
 
@@ -8794,26 +9014,44 @@ type InviteJSONBody struct {
 
 // ListIssuesParams defines parameters for ListIssues.
 type ListIssuesParams struct {
-	// Status The statuses to show, one parameter each; none, the open ones (backlog, todo, in_progress, in_review, merged).
-	Status *[]IssueStatus `form:"status,omitempty" json:"status,omitempty"`
+	// Filter Which issues the list shows: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue.
+	Filter *IssueListFilter `form:"filter,omitempty" json:"filter,omitempty"`
 
-	// Assignee Those assigned to one principal, by ID, or to nobody, for none.
-	Assignee *string `form:"assignee,omitempty" json:"assignee,omitempty"`
+	// GroupBy What the list groups by: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
+	GroupBy *IssueListGroupBy `form:"groupBy,omitempty" json:"groupBy,omitempty"`
 
-	// Repository Those about one repository, by ID, or about none, for none.
-	Repository *string `form:"repository,omitempty" json:"repository,omitempty"`
+	// Sort What the list sorts by within its groups: up to three properties, comma-separated, each from the smallest, or from the largest with - before it, such as sort=-priority,-updated. Priority runs from low to urgent, so -priority lists the urgent issues first. Issues without a property come last either way. Newest first breaks every tie. An empty value sorts by nothing but that.
+	Sort *IssueListSort `form:"sort,omitempty" json:"sort,omitempty"`
 
-	// Label Those that carry every one of these labels, by ID, one parameter each, at most 20.
-	Label *[]openapi_types.UUID `form:"label,omitempty" json:"label,omitempty"`
+	// Group Only the issues of one group, by its value at each level of the grouping, comma-separated, as a listed issue's group says: such as group=todo, or group=todo,none for the issues in Todo assigned to nobody. A value for the first level alone lists the whole group. A value that a filter on the level's property would refuse is refused here too, with group.invalid.
+	Group *string `form:"group,omitempty" json:"group,omitempty"`
 
-	// Text Those whose title or description holds this text, in any case, or whose identifier it is, such as ACME-42.
-	Text *string `form:"q,omitempty" json:"q,omitempty"`
+	// Repository Only the issues about this repository, by ID, besides what the filter shows, as a repository's Issues tab lists them.
+	Repository *IssueListRepository `form:"repository,omitempty" json:"repository,omitempty"`
 
-	// Cursor Where the page starts, from the previous page's Link; absent for the first.
+	// Cursor Where the page starts, from the previous page's Link; absent for the first. It counts the issues before the page, so when the list changes between two pages, the next page can repeat an issue or skip one.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 
 	// Limit How many issues the page holds, 1 to 100.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// ListIssueGroupsParams defines parameters for ListIssueGroups.
+type ListIssueGroupsParams struct {
+	// Filter Which issues the list shows: a JSON object, such as {"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}. An empty filter, {}, shows every issue.
+	Filter *IssueListFilter `form:"filter,omitempty" json:"filter,omitempty"`
+
+	// GroupBy What the list groups by: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
+	GroupBy *IssueListGroupBy `form:"groupBy,omitempty" json:"groupBy,omitempty"`
+
+	// Repository Only the issues about this repository, by ID, besides what the filter shows, as a repository's Issues tab lists them.
+	Repository *IssueListRepository `form:"repository,omitempty" json:"repository,omitempty"`
 
 	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
 	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
@@ -10810,12 +11048,15 @@ type ServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(w http.ResponseWriter, r *http.Request, org Org, id Id)
-	// ListIssues A page of the organization's issues, newest first, open ones unless statuses are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues that a filter shows, grouped and sorted as the request says: grouped first, then sorted, then newest first. Without a filter it lists every issue. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(w http.ResponseWriter, r *http.Request, org Org, params ListIssuesParams)
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(w http.ResponseWriter, r *http.Request, org Org)
+	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
+	// (GET /orgs/{org}/issues/groups)
+	ListIssueGroups(w http.ResponseWriter, r *http.Request, org Org, params ListIssueGroupsParams)
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
 	// (POST /orgs/{org}/issues/preview)
 	PreviewIssueDescription(w http.ResponseWriter, r *http.Request, org Org)
@@ -15355,67 +15596,69 @@ func (siw *ServerInterfaceWrapper) ListIssues(w http.ResponseWriter, r *http.Req
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListIssuesParams
 
-	// ------------- Optional query parameter "status" -------------
+	// ------------- Optional query parameter "filter" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if paramValue := r.URL.Query().Get("filter"); paramValue != "" {
+
+		var value IssueListFilter
+		err = json.Unmarshal([]byte(paramValue), &value)
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &UnmarshalingParamError{ParamName: "filter", Err: err})
+			return
+		}
+
+		params.Filter = &value
+
+	}
+
+	// ------------- Optional query parameter "groupBy" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "groupBy", r.URL.Query(), &params.GroupBy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "groupBy"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "groupBy", Err: err})
 		}
 		return
 	}
 
-	// ------------- Optional query parameter "assignee" -------------
+	// ------------- Optional query parameter "sort" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "assignee", r.URL.Query(), &params.Assignee, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "assignee"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "assignee", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "group" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "group", r.URL.Query(), &params.Group, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "group"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
 		}
 		return
 	}
 
 	// ------------- Optional query parameter "repository" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "repository", r.URL.Query(), &params.Repository, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repository", r.URL.Query(), &params.Repository, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repository"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "label" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "label", r.URL.Query(), &params.Label, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "label"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "label", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "q" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Text, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
 		}
 		return
 	}
@@ -15508,6 +15751,110 @@ func (siw *ServerInterfaceWrapper) CreateIssue(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateIssue(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIssueGroups operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueGroups(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssueGroupsParams
+
+	// ------------- Optional query parameter "filter" -------------
+
+	if paramValue := r.URL.Query().Get("filter"); paramValue != "" {
+
+		var value IssueListFilter
+		err = json.Unmarshal([]byte(paramValue), &value)
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &UnmarshalingParamError{ParamName: "filter", Err: err})
+			return
+		}
+
+		params.Filter = &value
+
+	}
+
+	// ------------- Optional query parameter "groupBy" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "groupBy", r.URL.Query(), &params.GroupBy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "groupBy"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "groupBy", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "repository" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repository", r.URL.Query(), &params.Repository, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repository"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "waitSeconds" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueGroups(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30565,6 +30912,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/tasks/{number}/transcript-stream", wrapper.GetTranscriptStream)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues", wrapper.ListIssues)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues", wrapper.CreateIssue)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/groups", wrapper.ListIssueGroups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/preview", wrapper.PreviewIssueDescription)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issues/{number}", wrapper.DeleteIssue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}", wrapper.GetIssue)
@@ -39431,9 +39779,7 @@ type ListIssues200ResponseHeaders struct {
 
 type ListIssues200JSONResponse struct {
 	Body struct {
-		// Counts How many of the organization's issues a list's filters match in any status, open and closed, whichever statuses it shows.
-		Counts IssueCounts `json:"counts"`
-		Issues []Issue     `json:"issues"`
+		Issues []Issue `json:"issues"`
 	}
 	Headers ListIssues200ResponseHeaders
 }
@@ -39640,6 +39986,126 @@ type CreateIssuedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateIssuedefaultApplicationProblemPlusJSONResponse) VisitCreateIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueGroupsRequestObject struct {
+	Org    Org `json:"org"`
+	Params ListIssueGroupsParams
+}
+
+type ListIssueGroupsResponseObject interface {
+	VisitListIssueGroupsResponse(w http.ResponseWriter) error
+}
+
+type ListIssueGroups200ResponseHeaders struct {
+	ETag string
+}
+
+type ListIssueGroups200JSONResponse struct {
+	Body    IssueGroups
+	Headers ListIssueGroups200ResponseHeaders
+}
+
+func (response ListIssueGroups200JSONResponse) VisitListIssueGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueGroups304ResponseHeaders struct {
+	ETag string
+}
+
+type ListIssueGroups304Response struct {
+	Headers ListIssueGroups304ResponseHeaders
+}
+
+func (response ListIssueGroups304Response) VisitListIssueGroupsResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type ListIssueGroups400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListIssueGroups400ApplicationProblemPlusJSONResponse) VisitListIssueGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueGroups401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIssueGroups401ApplicationProblemPlusJSONResponse) VisitListIssueGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueGroups403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIssueGroups403ApplicationProblemPlusJSONResponse) VisitListIssueGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueGroups404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIssueGroups404ApplicationProblemPlusJSONResponse) VisitListIssueGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueGroupsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueGroupsdefaultApplicationProblemPlusJSONResponse) VisitListIssueGroupsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -66062,12 +66528,15 @@ type StrictServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(ctx context.Context, request CancelInvitationRequestObject) (CancelInvitationResponseObject, error)
-	// ListIssues A page of the organization's issues, newest first, open ones unless statuses are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues that a filter shows, grouped and sorted as the request says: grouped first, then sorted, then newest first. Without a filter it lists every issue. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(ctx context.Context, request ListIssuesRequestObject) (ListIssuesResponseObject, error)
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(ctx context.Context, request CreateIssueRequestObject) (CreateIssueResponseObject, error)
+	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
+	// (GET /orgs/{org}/issues/groups)
+	ListIssueGroups(ctx context.Context, request ListIssueGroupsRequestObject) (ListIssueGroupsResponseObject, error)
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
 	// (POST /orgs/{org}/issues/preview)
 	PreviewIssueDescription(ctx context.Context, request PreviewIssueDescriptionRequestObject) (PreviewIssueDescriptionResponseObject, error)
@@ -69383,6 +69852,33 @@ func (sh *strictHandler) CreateIssue(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateIssueResponseObject); ok {
 		if err := validResponse.VisitCreateIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssueGroups operation middleware
+func (sh *strictHandler) ListIssueGroups(w http.ResponseWriter, r *http.Request, org Org, params ListIssueGroupsParams) {
+	var request ListIssueGroupsRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListIssueGroups(ctx, request.(ListIssueGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueGroups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueGroupsResponseObject); ok {
+		if err := validResponse.VisitListIssueGroupsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

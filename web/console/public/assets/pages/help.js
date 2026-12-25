@@ -1,6 +1,6 @@
 import { annotationStatuses } from "../lib/annotations.js";
 import { logo, mark, markSmall } from "../lib/brand.js";
-import { branchStatuses } from "../lib/branches.js";
+import { branchStatuses } from "../lib/branchdata.js";
 import { h } from "../lib/dom.js";
 import { bars, day, stat } from "../lib/figures.js";
 import { markCode } from "../lib/codemarks.js";
@@ -249,6 +249,8 @@ function patterns() {
   const toned = (el, tone) => { el.classList.add("tone-" + tone); return el; };
   const text = (title, meta, cls = "row-title") => h("div", { class: "row-text" }, h("span", { class: cls }, title), h("span", { class: "row-meta" }, meta));
   const ghost = (glyph, label) => h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": label, title: label }, icon(glyph));
+  // commitSample is a short SHA in running text, which links its commit's page (commitLink in lib/format.js).
+  const commitSample = (sha) => h("a", { class: "commit-link", href: "#" }, sha);
   // named is a branch row's text: its name with Copy branch name, over its meta.
   const named = (name, meta) => h("div", { class: "row-text" }, h("span", { class: "row-name" }, h("span", { class: "row-title" }, name), ghost("copy", "Copy branch name " + name)),
     h("span", { class: "row-meta" }, meta));
@@ -263,7 +265,7 @@ function patterns() {
       ["Table/Row Muted, Selected", ".row-muted .row-selected"], ["Copy field", ".copy-field"], ["Fact row", ".facts .fact-row .fact-label .fact-value .fact-row-person .fact-person .fact-person-name .fact-person-email .fact-row-code .fact-row-who"], ["Activity/Event", ".event-row"],
       ["Swatch", ".swatches .swatch .is-chosen"], ["Pattern/Agent row", ".agent-row"], ["Pattern/Reviewer row", ".reviewer-row .principal .reviewer-row-detail"], ["Activity/Item", ".activity-list .activity-item"],
       ["Run/Step row", ".step-row .step-row-name .step-row-time .step-row-quiet"], ["Log/Line", ".log .log-line .log-time .log-text .log-note"],
-      ["Pattern/Inline code", ".inline-code .code-marks-box .code-marks .code-marks-span"], ["Subject line", ".subject-line"], ["Draft comment", ".draft-comment .draft-comment-header .draft-comment-text"]],
+      ["Pattern/Inline code", ".inline-code .code-marks-box .code-marks .code-marks-span"], ["Branch link", ".branch-link .tone-merged"], ["Subject line", ".subject-line"], ["Draft comment", ".draft-comment .draft-comment-header .draft-comment-text"]],
     h("ul", { class: "list" },
       h("li", { class: "commit-row" }, h("span", { class: "avatar avatar-24" }, icon("user")), text("Hand pushes to the push worker before returning", "Noa Levi committed 12 minutes ago"),
         h("a", { class: "row-branch", href: "#" }, icon("archive"), "feature/push-worker"), ghost("copy", "Copy branch name feature/push-worker"), h("span", { class: "row-icons" }, [annotationStatuses.successful, annotationStatuses.successful, annotationStatuses.in_progress].map((s) => h("span", { class: "tone-" + s.tone }, icon(s.icon, s.word)))),
@@ -282,6 +284,8 @@ function patterns() {
       h("div", { class: "log" }, h("p", { class: "log-note" }, "This installation keeps no logs: it has no object store for them."))),
     h("div", { class: "specimens-fields" }, h("p", {}, "Where does ", h("code", { class: "inline-code" }, "writeStatus"), " keep the branch status?"),
       (() => { const t = textarea({ rows: 2, "aria-label": "Inline code as it is typed" }); t.value = "Is `ask.busy` covered by a test?"; return markCode(t); })()),
+    h("div", { class: "specimens-row" }, [["merged", "#398"], ["success", "kfirs/website#87"], ["danger", "#412"], ["info", "#415"], ["neutral", "#416"]].map(([tone, reference]) =>
+      h("a", { class: "branch-link", href: "#" }, toned(icon("git-branch"), tone), reference))),
     h("p", {}, subjectLine("Show pushes before `git push` returns, **not** after")),
     h("div", { class: "draft-comment" }, h("div", { class: "draft-comment-header" }, h("span", { class: "tag tone-info" }, "Draft"), h("span", { class: "muted" }, "Sent with your review"),
       h("span", { class: "spacer" }), h("button", { class: "btn btn-sm btn-ghost", type: "button" }, "Edit"), h("button", { class: "btn btn-sm btn-ghost", type: "button" }, "Remove")),
@@ -350,12 +354,13 @@ function patterns() {
     h("ul", { class: "list" }, [["Builder", "Implementing KF-57 on agent/kf-57-annotation-api", "Working", "info"], ["Reviewer", "Reviews every push", "Watching", "ai"],
       ["Researcher", "Waiting for a task", "Idle", "neutral"]].map(([name, does, word, tone]) => h("li", { class: "agent-row" }, h("span", { class: "avatar avatar-agent avatar-24" }, icon("bot")),
       text(name, does), h("span", { class: "tag tone-" + tone }, word)))),
-    h("ul", { class: "list" }, [["circle-x", "danger", "dana", true, "Hasn’t reviewed 9f3c2e1", null],
-      ["circle-alert", "warning", "Security", true, "Changes requested on 9f3c2e1 · task #14", "Review again"], ["loader-circle", "info", "Migrations", false, "Reviewing 9f3c2e1 · task #16", null],
+    h("ul", { class: "list" }, [["circle-x", "danger", "dana", true, ["Hasn’t reviewed ", commitSample("9f3c2e1")], null],
+      ["circle-alert", "warning", "Security", true, ["Changes requested on ", commitSample("9f3c2e1"), " · task #14"], "Review again"],
+      ["loader-circle", "info", "Migrations", false, ["Reviewing ", commitSample("9f3c2e1"), " · task #16"], null],
       ["circle-pause", "neutral", "Reviewer", false, "Waiting for a member to start it · task #15", "Start review"]].map(([glyph, tone, name, required, detail, action]) =>
       h("li", { class: "reviewer-row" }, toned(icon(glyph), tone), principal({ id: name, displayName: name, username: name.toLowerCase() }, { agent: name !== "dana" }), required ? h("span", { class: "tag" }, "Required") : null,
         h("span", { class: "reviewer-row-detail" }, detail), action ? h("button", { class: "btn btn-ghost btn-sm", type: "button" }, action) : null))),
     h("section", { class: "card" }, h("ol", { class: "activity-list" },
-      h("li", { class: "activity-item" }, h("span", { class: "avatar" }, icon("user")), h("span", {}, "Noa Levi approved 3c9d0e2 on fix/sign-in-redirect"), h("time", {}, "4 min")),
-      h("li", { class: "activity-item" }, h("span", { class: "avatar avatar-machine" }, icon("cog")), h("span", {}, "Job deliver synced environment main to 9f3c2e1"), h("time", {}, "1 h")))));
+      h("li", { class: "activity-item" }, h("span", { class: "avatar" }, icon("user")), h("span", {}, "Noa Levi approved ", commitSample("3c9d0e2"), " on fix/sign-in-redirect"), h("time", {}, "4 min")),
+      h("li", { class: "activity-item" }, h("span", { class: "avatar avatar-machine" }, icon("cog")), h("span", {}, "Job deliver synced environment main to ", commitSample("9f3c2e1")), h("time", {}, "1 h")))));
 }

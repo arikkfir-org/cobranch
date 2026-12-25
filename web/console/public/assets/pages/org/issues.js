@@ -9,10 +9,10 @@ import { h } from "../../lib/dom.js";
 import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
-import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks } from "../../lib/issues.js";
+import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issuesPath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks, openFilter } from "../../lib/issues.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
-import { renderedFrame } from "../../lib/markdown.js";
+import { renderedFrame, writtenFrame } from "../../lib/markdown.js";
 import { renderDescription, sentence } from "../../lib/mdx.js";
 import { mentionMenu } from "../../lib/mentionmenu.js";
 import { checkButton, closeMenu, popover, saving, showSaving } from "../../lib/menu.js";
@@ -31,10 +31,11 @@ const descriptionHelp = "Markdown, or MDX when it uses Cobranch's components: As
 
 // nav puts Issues in the sidebar, counting the open ones, with the newest five open issues under it, after those the
 // viewer opened last, and follows them.
-const sidebarPath = (org) => "/orgs/" + org.slug + "/issues?limit=5";
+const sidebarPath = (org) => issuesPath(org, { filter: openFilter, limit: "5" });
+const sidebarCountPath = (org) => issuesPath(org, { filter: openFilter, groups: true });
 export const nav = { label: "Issues", order: 10, icon: "circle-dot",
-  items: ({ org }) => readTagged(sidebarPath(org)).then(({ data: d, tag }) => ({ count: d.counts.openCount, items: d.issues.map((i) => issueItem(org, i)),
-    follow: [[sidebarPath(org), tag]] })) };
+  items: ({ org }) => Promise.all([readTagged(sidebarPath(org)), readTagged(sidebarCountPath(org))]).then(([list, counted]) => ({ count: counted.data.count,
+    items: list.data.issues.map((i) => issueItem(org, i)), follow: [[sidebarPath(org), list.tag], [sidebarCountPath(org), counted.tag]] })) };
 // allowed opens the list and the labels to a viewer with issues.read at the organization, and an issue's page to anyone
 // else too: a visitor reads the issues of the repositories it makes public, one by one, and the API answers no other.
 export const allowed = (can, sub) => can("issues.read") || (!!sub && sub !== "new" && sub !== "labels");
@@ -222,7 +223,7 @@ async function showIssue(org, main, can, identifier, notice) {
 // descriptionView is an issue's description as its page shows it: MDX rendered in the browser, Markdown as the API
 // rendered it, or what nothing says when it has none.
 const descriptionView = (org, issue, nothing) => issue.descriptionFormat === "mdx" ? mdxDescription(org, issue)
-  : issue.descriptionHTML ? renderedFrame(issue.descriptionHTML) : h("p", { class: "page-header-description" }, nothing);
+  : issue.descriptionHTML ? writtenFrame(issue.descriptionHTML) : h("p", { class: "page-header-description" }, nothing);
 
 // descriptionField is the Description field of an issue's editor: its label beside Write and Preview, then the text
 // box, or under Preview the draft as the issue's page will show it once saved, then help. The issue is identifier,
@@ -258,7 +259,7 @@ function mdxDescription(org, issue) {
   renderDescription(issue.description, org.slug, issue.identifier)
     .then(async (page) => (page.error === undefined && page.html.includes("dg-fig") ? { ...page, style: page.style + await designStyle() } : page))
     .catch((err) => ({ error: String((err && err.message) || err) }))
-    .then((page) => el.replaceChildren(...(page.error === undefined ? [renderedFrame(page.html, mdxStyle() + page.style)]
+    .then((page) => el.replaceChildren(...(page.error === undefined ? [writtenFrame(page.html, mdxStyle() + page.style)]
       : [banner("danger", "This description can't be shown", sentence(page.error)), renderedFrame(h("pre", {}, h("code", {}, issue.description)).outerHTML)])));
   return el;
 }

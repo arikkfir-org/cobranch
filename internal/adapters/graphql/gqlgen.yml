@@ -51,6 +51,7 @@ models:
       repository: { resolver: true }
       usage: { resolver: true }
       issues: { resolver: true }
+      issueGroups: { resolver: true }
       issue: { resolver: true }
       issueDescriptionPreview: { resolver: true }
       agents: { resolver: true }

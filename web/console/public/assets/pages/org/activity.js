@@ -1,12 +1,13 @@
 import { branchBadge, reviewingCheck } from "../../lib/branches.js";
 import { copyBranchName } from "../../lib/code.js";
 import { h } from "../../lib/dom.js";
-import { ago, capitalized, plural, separated, shortSHA, since, whenExactly } from "../../lib/format.js";
+import { ago, capitalized, commitLink, plural, separated, since, whenExactly } from "../../lib/format.js";
 import { icon, machineAvatar } from "../../lib/icons.js";
 import { pageHeading } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { visibilities } from "../../lib/organization.js";
 import { author as principalAuthor, authorFace, principalParts } from "../../lib/principal.js";
+import { repoLinks } from "../../lib/repository.js";
 import { reviewerState, reviewingShort, reviewsWhat } from "../../lib/reviewerdata.js";
 import { base } from "../../lib/state.js";
 
@@ -36,7 +37,7 @@ export default async function show({ org, main, can }) {
     answers[3] ? answers[3].data.tasks : [], answers[4].data.activity, answers[5] ? answers[5].data.reviewers : []];
   main.replaceChildren(h("div", { class: "activity-columns" },
     h("div", { class: "activity-main" }, attentionCard(org, attention), repositoriesCard(org, repositories, can)),
-    h("div", { class: "activity-side" }, agentsCard(org, agents.filter((a) => !a.retiredAt), working, reviewers, can), activityCard(activity))));
+    h("div", { class: "activity-side" }, agentsCard(org, agents.filter((a) => !a.retiredAt), working, reviewers, can), activityCard(org, activity))));
   const drawn = main.firstElementChild;
   const still = () => drawn.isConnected;
   followLists(paths.map((p, i) => [p, answers[i]?.tag]), still, () => drawAgain(() => show({ org, main, can }), still));
@@ -58,7 +59,7 @@ function attentionCard(org, list) {
   const row = ({ repository, branch: b, need }) => h("li", { class: "branch-row" }, icon("git-branch"), h("div", { class: "row-text" },
     h("span", { class: "row-name" }, h("a", { class: "row-title", href: base + org.slug + "/" + repository + "/branches/" + b.name.split("/").map(encodeURIComponent).join("/"), "data-nav": "" }, b.name),
       copyBranchName(b.name)),
-    h("span", { class: "row-meta" }, separated([repository, "into " + (b.base || "main"), ...why(b, need)]))),
+    h("span", { class: "row-meta" }, separated([repository, "into " + (b.base || "main"), ...why(repoLinks(org, { slug: repository }), b, need)]))),
   b.status ? branchBadge(b.status) : null, author(b));
   return card("Needs your attention", list.length ? h("span", { class: "card-meta" }, branches(list.length)) : null,
     list.length ? h("ul", { class: "list" }, list.map(row)) : note("Nothing needs you right now."));
@@ -68,14 +69,14 @@ function attentionCard(org, list) {
 const author = (b) => b.commit ? authorFace(b.commit.author) : null;
 
 // why says why a branch needs the viewer, in the parts its row's meta joins: who opened it and what it waits for
-// from them, or what holds it back, or what it waits for.
-function why(b, need) {
+// from them, or what holds it back, or what it waits for. at links its repository's pages.
+function why(at, b, need) {
   const by = ["opened by ", b.commit ? principalAuthor(b.commit.author) : "someone"];
   switch (need) {
   case "review": return [by, "waiting for your review"];
   case "merge": return [by, "waiting for your merge"];
   case "fix": return [blocker(b.checks.find((c) => !c.met))];
-  default: return [waiting(b)];
+  default: return [waiting(at, b)];
   }
 }
 
@@ -92,12 +93,13 @@ function blocker(c) {
 }
 
 // waiting says what a Processing branch of the viewer's waits for: its jobs, an agent's review (a required reviewer's,
-// or one whose approval would count toward approvals that fall short), or Cobranch working out its last push.
-function waiting(b) {
+// or one whose approval would count toward approvals that fall short), or Cobranch working out its last push. Its
+// head links its commit's page through at.
+function waiting(at, b) {
   const running = b.checks.find((c) => c.kind === "annotation" && ["pending", "in_progress"].includes(c.status));
-  if (running) return running.name + (running.status === "pending" ? " pending on " : " running on ") + shortSHA(b.head);
+  if (running) return [running.name + (running.status === "pending" ? " pending on " : " running on "), commitLink(at, b.head)];
   const reviewing = reviewingCheck(b);
-  return reviewing ? reviewingShort(b, reviewing) : "jobs running on " + shortSHA(b.head);
+  return reviewing ? reviewingShort(b, reviewing) : ["jobs running on ", commitLink(at, b.head)];
 }
 
 // repositoriesCard is Repositories: those pushed to last as Repository rows, each linked to its page over its
@@ -146,9 +148,10 @@ function agentsCard(org, agents, working, reviewers, can) {
 
 // activityCard is Recent activity: what happened last, newest first, each an Activity/Item of whoever did it, through
 // which app if one acted as them, what they did and how long ago.
-const activityCard = (list) => card("Recent activity", null, list.length ? h("ol", { class: "activity-list" }, list.map((x) => {
+const activityCard = (org, list) => card("Recent activity", null, list.length ? h("ol", { class: "activity-list" }, list.map((x) => {
   const who = x.actor.kind ? principalParts(x.actor) : { avatar: machineAvatar("Someone since gone", 20, "server"), name: "Someone since gone" };
-  return h("li", { class: "activity-item" }, who.avatar, h("span", { title: "In " + x.repository }, who.name, (x.app ? " via " + x.app.name : "") + " " + happened(x)),
+  return h("li", { class: "activity-item" }, who.avatar, h("span", { title: "In " + x.repository }, who.name, (x.app ? " via " + x.app.name : "") + " ",
+    happened(repoLinks(org, { slug: x.repository }), x)),
     h("time", { datetime: x.at, title: whenExactly(x.at) }, capitalized(ago(x.at))));
 })) : note("Nothing has happened yet."));
 
@@ -158,8 +161,8 @@ const refName = (ref) => ref.replace(/^refs\/(heads|tags)\//, "");
 // zero is the object ID Git names a ref's absence with.
 const zero = /^0+$/;
 
-// happened says what x did, after whoever did it.
-function happened(x) {
+// happened says what x did, after whoever did it, in parts: a commit it names links its page through at.
+function happened(at, x) {
   switch (x.kind) {
   case "pushed": {
     const refs = x.refs || [];
@@ -171,10 +174,10 @@ function happened(x) {
     return x.commits ? "pushed " + plural(x.commits, "commit") + " to " + target : "pushed to " + target;
   }
   case "merged": return "merged " + ((x.mergedHeads || []).map((m) => m.branch).join(", ") || "a branch") + " into main";
-  case "reviewed": return { approved: "approved " + shortSHA(x.sha) + (x.branch ? " on " + x.branch : ""),
-    changes_requested: "requested changes on " + (x.branch || shortSHA(x.sha)), neutral: "commented on " + (x.branch || shortSHA(x.sha)) }[x.reviewState];
+  case "reviewed": return { approved: ["approved ", commitLink(at, x.sha), x.branch ? " on " + x.branch : ""],
+    changes_requested: ["requested changes on ", x.branch || commitLink(at, x.sha)], neutral: ["commented on ", x.branch || commitLink(at, x.sha)] }[x.reviewState];
   case "branch_deleted": return "deleted " + x.branch + " for good";
-  case "delivered": return deliveryPhrase(x.delivery, x.sha);
+  case "delivered": return deliveryPhrase(at, x.delivery, x.sha);
   case "mirror_drifted": {
     const them = x.mirror.driftedRefCount === 1 ? "it" : "them";
     return "found " + plural(x.mirror.driftedRefCount, "ref") + " someone else wrote and " + ({ synced: "put " + them + " back",
@@ -186,10 +189,11 @@ function happened(x) {
 }
 
 // deliveryPhrase says what a delivery that ended did to its environment, which it names by its branch, or by the tag
-// it delivered; a teardown of an environment no tag reached names neither.
-export function deliveryPhrase(d, sha) {
+// it delivered; a teardown of an environment no tag reached names neither. The commit it synced to links its page
+// through at.
+export function deliveryPhrase(at, d, sha) {
   const failed = d.state !== "succeeded";
   const environment = d.environmentBranch ? "environment " + d.environmentBranch : d.tag ? "the environment of tag " + d.tag : "an environment of tags";
   if (d.kind === "teardown") return (failed ? "failed to tear down " : "tore down ") + environment;
-  return (failed ? "failed to sync " : "synced ") + environment + (sha ? " to " + shortSHA(sha) : "");
+  return [(failed ? "failed to sync " : "synced ") + environment, sha ? [" to ", commitLink(at, sha)] : ""];
 }

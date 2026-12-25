@@ -1,10 +1,11 @@
 import { api, apiPage } from "./api.js";
 import { orgPages } from "./assets.js";
+import { branchLink } from "./branchlinks.js";
 import { markCode } from "./codemarks.js";
 import { ask } from "./dialog.js";
 import { diagramSource } from "./diagrams.js";
 import { h } from "./dom.js";
-import { ago, separated, shortSHA, whenExactly } from "./format.js";
+import { ago, commitLink, separated, shortSHA, whenExactly } from "./format.js";
 import { banner } from "./forms.js";
 import { avatar, icon, machineAvatar } from "./icons.js";
 import { renderedFrame } from "./markdown.js";
@@ -37,8 +38,8 @@ function diagramFrame(source) {
 }
 
 // messageBody is a chat message's rendered HTML as the page's elements: links to the Console's pages stay in the
-// Console, other links open in a new tab, each with its title, such as the name of a branch cited by its number, and
-// only web addresses are followed or shown. A mention draws as the person or agent it names, and a mermaid block as
+// Console, other links open in a new tab, each with its title, and a link that cites a branch by its number shows the
+// branch's status (lib/branchlinks.js). Only web addresses are followed or shown. A mention draws as the person or agent it names, and a mermaid block as
 // its diagram, in a frame of its own.
 export function messageBody(html) {
   const copy = (node) => {
@@ -63,7 +64,7 @@ export function messageBody(html) {
     else if ((tag === "TD" || tag === "TH") && /^(left|right|center)$/.test(node.getAttribute("align") || "")) el.style.textAlign = node.getAttribute("align");
     if (tag === "A" && u && node.hasAttribute("title")) el.title = node.getAttribute("title");
     el.append(...children.flat(Infinity).filter(Boolean));
-    return el;
+    return tag === "A" && u ? branchLink(el) : el;
   };
   return [...new DOMParser().parseFromString(html, "text/html").body.childNodes].map(copy).flat(Infinity).filter(Boolean);
 }
@@ -410,7 +411,7 @@ export function threadBoard(s, o) {
         a ? h("a", { class: "app-thread-lines", href: s.at.blob(a.sha, a.path) + linesAnchor(a.startLine, a.endLine), "data-nav": "", title: "At " + shortSHA(a.sha) },
           icon("file"), h("code", {}, lineLabel(a))) : h("span", { class: "app-thread-lines" }, icon("message-square"), h("span", {}, "Thread")),
         t.reviewID ? h("span", { class: "tag tone-neutral", title: "A comment of a review, which opened this thread." }, "review") : null, state),
-      outdated && a && !t.resolvedAt ? h("p", { class: "app-thread-note" }, "The lines changed after " + shortSHA(a.sha) + "; this thread is about that version.") : null);
+      outdated && a && !t.resolvedAt ? h("p", { class: "app-thread-note" }, "The lines changed after ", commitLink(s.at, a.sha), "; this thread is about that version.") : null);
   };
   // foldedRow stands for a folded thread's messages, which Show opens: who resolved it and when, or why else it is
   // folded (o.folded), and how many it has; a diff's also says who started it and how it starts.

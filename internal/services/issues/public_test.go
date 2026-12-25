@@ -41,10 +41,23 @@ func publicFixture(t *testing.T) (*fixture, issues.Viewer) {
 	return f, rae
 }
 
+// openIssuesOf asks for the open issues, kept to the repository repo names. A repo that names none asks for the issues
+// about no repository, and no repo asks for every open issue.
+func openIssuesOf(f *fixture, repo func(f *fixture) *uuid.UUID) issues.ListRequest {
+	req := openIssues()
+	if repo == nil {
+		return req
+	}
+	if req.RepositoryID = repo(f); req.RepositoryID == nil {
+		req.Filter.Conditions = append(req.Filter.Conditions, issues.Condition{Property: issues.PropertyRepository, Operator: issues.OperatorIsNotSet})
+	}
+	return req
+}
+
 func TestIssuesOfARepository(t *testing.T) {
 	website := func(f *fixture) *uuid.UUID { return &f.website.ID }
 	secret := func(f *fixture) *uuid.UUID { return &f.secret.ID }
-	none := func(*fixture) *uuid.UUID { return &uuid.Nil }
+	none := func(*fixture) *uuid.UUID { return nil }
 	for _, tc := range []struct {
 		name    string
 		viewer  func(f *fixture, rae issues.Viewer) issues.Viewer
@@ -73,20 +86,17 @@ func TestIssuesOfARepository(t *testing.T) {
 			f, rae := publicFixture(t)
 			ctx := t.Context()
 			f.orgs.AllowPublicAccess(tc.allowed)
-			filter := issues.Filter{}
-			if tc.repo != nil {
-				filter.RepositoryID = tc.repo(f)
-			}
-			page, err := f.service.List(ctx, tc.viewer(f, rae), f.acme.ID, filter)
+			req := openIssuesOf(f, tc.repo)
+			page, err := f.service.List(ctx, tc.viewer(f, rae), f.acme.ID, req)
 			if failed(t, "List", err, tc.want) {
 				return
 			}
-			var numbers []int
-			for _, i := range page.Issues {
-				numbers = append(numbers, i.Number)
+			if numbers := numbersOf(page.Issues); !slices.Equal(numbers, tc.numbers) {
+				t.Fatalf("List = %v, want %v", numbers, tc.numbers)
 			}
-			if !slices.Equal(numbers, tc.numbers) || page.OpenCount != len(tc.numbers) || page.ClosedCount != 0 {
-				t.Fatalf("List = %v (%d open, %d closed), want %v", numbers, page.OpenCount, page.ClosedCount, tc.numbers)
+			groups, err := f.service.Groups(ctx, tc.viewer(f, rae), f.acme.ID, req)
+			if err != nil || groups.Count != len(tc.numbers) {
+				t.Fatalf("Groups = %+v, %v; want a count of %d", groups, err, len(tc.numbers))
 			}
 		})
 	}

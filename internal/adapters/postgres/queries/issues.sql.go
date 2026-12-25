@@ -178,54 +178,6 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 	return i, err
 }
 
-const issueCounts = `-- name: IssueCounts :one
-SELECT count(*) FILTER (WHERE i.status = ANY ($1::text[]))::integer AS open_count,
-       count(*) FILTER (WHERE NOT i.status = ANY ($1::text[]))::integer AS closed_count
-FROM issues i
-WHERE i.org_id = $2
-  AND ($3::uuid IS NULL
-       OR i.assignee_id IS NOT DISTINCT FROM nullif($3::uuid, '00000000-0000-0000-0000-000000000000'))
-  AND ($4::uuid IS NULL
-       OR i.repo_id IS NOT DISTINCT FROM nullif($4::uuid, '00000000-0000-0000-0000-000000000000'))
-  AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]))
-  AND (SELECT count(*) FROM issue_labels il WHERE il.issue_id = i.id AND il.label_id = ANY ($6::uuid[])) = cardinality($6::uuid[])
-  AND ($7::text = '' OR i.title ILIKE $7 OR i.description ILIKE $7 OR i.number = $8::integer)
-`
-
-type IssueCountsParams struct {
-	OpenStatuses []string
-	OrgID        uuid.UUID
-	AssigneeID   *uuid.UUID
-	RepoID       *uuid.UUID
-	RepoIDs      []uuid.UUID
-	LabelIDs     []uuid.UUID
-	Pattern      string
-	Number       int32
-}
-
-type IssueCountsRow struct {
-	OpenCount   int32
-	ClosedCount int32
-}
-
-// IssueCounts counts an organization's issues that ListIssues' filters but its statuses and page match: those open and
-// those closed.
-func (q *Queries) IssueCounts(ctx context.Context, arg IssueCountsParams) (IssueCountsRow, error) {
-	row := q.db.QueryRow(ctx, issueCounts,
-		arg.OpenStatuses,
-		arg.OrgID,
-		arg.AssigneeID,
-		arg.RepoID,
-		arg.RepoIDs,
-		arg.LabelIDs,
-		arg.Pattern,
-		arg.Number,
-	)
-	var i IssueCountsRow
-	err := row.Scan(&i.OpenCount, &i.ClosedCount)
-	return i, err
-}
-
 const issueEvents = `-- name: IssueEvents :many
 SELECT e.id, e.kind, e.at, e.details, e.actor_id, p.display_name AS actor_name, p.username AS actor_username, e.client_id, e.client_name
 FROM events e LEFT JOIN principals p ON p.id = e.actor_id
@@ -266,6 +218,80 @@ func (q *Queries) IssueEvents(ctx context.Context, issueID *uuid.UUID) ([]IssueE
 			&i.ActorUsername,
 			&i.ClientID,
 			&i.ClientName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const issueGroups = `-- name: IssueGroups :many
+SELECT (CASE GROUPING(g1.value, g2.value) WHEN 3 THEN 0 WHEN 1 THEN 1 ELSE 2 END)::integer AS level,
+       coalesce(g1.value, '')::text AS value_1, coalesce(g2.value, '')::text AS value_2, count(DISTINCT i.id)::integer AS issue_count,
+       issue_group_info($1::text, g1.value) AS info_1, issue_group_info($2::text, g2.value) AS info_2
+FROM issues i
+    CROSS JOIN LATERAL issue_groups(i, $1::text, $3::uuid[]) AS g1 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, $2::text, $3::uuid[]) AS g2 (value, rank)
+WHERE i.org_id = $4
+  AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]))
+  AND ($6::uuid IS NULL OR i.repo_id = $6::uuid)
+  AND issue_matches(i, $7::jsonb, $3::uuid[], $5::uuid[])
+GROUP BY GROUPING SETS ((), (g1.value, g1.rank), (g1.value, g1.rank, g2.value, g2.rank))
+ORDER BY g1.rank NULLS LAST, g1.value NULLS FIRST, GROUPING(g2.value) DESC, g2.rank NULLS LAST, g2.value
+`
+
+type IssueGroupsParams struct {
+	GroupBy1        string
+	GroupBy2        string
+	ReadableRepoIDs []uuid.UUID
+	OrgID           uuid.UUID
+	RepoIDs         []uuid.UUID
+	RepoID          *uuid.UUID
+	Filter          []byte
+}
+
+type IssueGroupsRow struct {
+	Level      int32
+	Value1     string
+	Value2     string
+	IssueCount int32
+	Info1      []byte
+	Info2      []byte
+}
+
+// IssueGroups counts the issues that ListIssues' filters match, but its group values, in the groups ListIssues lists
+// them under: every issue (level 0), each group of the first grouping (level 1), and each group of the second within
+// it (level 2). A count counts each issue once, though it may fall in several label groups. Each group comes with its
+// rank and what it names, ordered as ListIssues orders them, each group of the first grouping before its own. Only
+// groups that hold issues come.
+func (q *Queries) IssueGroups(ctx context.Context, arg IssueGroupsParams) ([]IssueGroupsRow, error) {
+	rows, err := q.db.Query(ctx, issueGroups,
+		arg.GroupBy1,
+		arg.GroupBy2,
+		arg.ReadableRepoIDs,
+		arg.OrgID,
+		arg.RepoIDs,
+		arg.RepoID,
+		arg.Filter,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IssueGroupsRow
+	for rows.Next() {
+		var i IssueGroupsRow
+		if err := rows.Scan(
+			&i.Level,
+			&i.Value1,
+			&i.Value2,
+			&i.IssueCount,
+			&i.Info1,
+			&i.Info2,
 		); err != nil {
 			return nil, err
 		}
@@ -378,37 +404,50 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
         WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch,
        ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
-             WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids
+             WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids,
+       g1.value::text AS group_value_1, g2.value::text AS group_value_2
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
-WHERE i.org_id = $1
-  AND i.status = ANY ($2::text[])
-  AND ($3::uuid IS NULL
-       OR i.assignee_id IS NOT DISTINCT FROM nullif($3::uuid, '00000000-0000-0000-0000-000000000000'))
-  AND ($4::uuid IS NULL
-       OR i.repo_id IS NOT DISTINCT FROM nullif($4::uuid, '00000000-0000-0000-0000-000000000000'))
+    CROSS JOIN LATERAL issue_groups(i, $1::text, $2::uuid[]) AS g1 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, $3::text, $2::uuid[]) AS g2 (value, rank)
+WHERE i.org_id = $4
   AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]))
-  AND (SELECT count(*) FROM issue_labels il WHERE il.issue_id = i.id AND il.label_id = ANY ($6::uuid[])) = cardinality($6::uuid[])
-  AND ($7::text = '' OR i.title ILIKE $7 OR i.description ILIKE $7 OR i.number = $8::integer)
-  AND ($9::integer = 0 OR i.number < $9::integer)
-ORDER BY i.number DESC
-LIMIT $10::integer
+  AND ($6::uuid IS NULL OR i.repo_id = $6::uuid)
+  AND issue_matches(i, $7::jsonb, $2::uuid[], $5::uuid[])
+  AND ($8::text IS NULL OR g1.value = $8::text)
+  AND ($9::text IS NULL OR g2.value = $9::text)
+ORDER BY g1.rank NULLS LAST, g1.value, g2.rank NULLS LAST, g2.value,
+    CASE WHEN $10::boolean THEN issue_sort_key(i, $11::text, $2::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT $10::boolean THEN issue_sort_key(i, $11::text, $2::uuid[]) END ASC NULLS LAST,
+    CASE WHEN $12::boolean THEN issue_sort_key(i, $13::text, $2::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT $12::boolean THEN issue_sort_key(i, $13::text, $2::uuid[]) END ASC NULLS LAST,
+    CASE WHEN $14::boolean THEN issue_sort_key(i, $15::text, $2::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT $14::boolean THEN issue_sort_key(i, $15::text, $2::uuid[]) END ASC NULLS LAST,
+    i.number DESC
+LIMIT $17::integer OFFSET $16::integer
 `
 
 type ListIssuesParams struct {
-	OrgID      uuid.UUID
-	Statuses   []string
-	AssigneeID *uuid.UUID
-	RepoID     *uuid.UUID
-	RepoIDs    []uuid.UUID
-	LabelIDs   []uuid.UUID
-	Pattern    string
-	Number     int32
-	Below      int32
-	Lim        int32
+	GroupBy1        string
+	ReadableRepoIDs []uuid.UUID
+	GroupBy2        string
+	OrgID           uuid.UUID
+	RepoIDs         []uuid.UUID
+	RepoID          *uuid.UUID
+	Filter          []byte
+	Group1          *string
+	Group2          *string
+	Descending1     bool
+	Sort1           string
+	Descending2     bool
+	Sort2           string
+	Descending3     bool
+	Sort3           string
+	Skip            int32
+	Lim             int32
 }
 
 type ListIssuesRow struct {
@@ -425,24 +464,35 @@ type ListIssuesRow struct {
 	Labels           []byte
 	Branch           []byte
 	BlockerRepoIDs   []uuid.UUID
+	GroupValue1      string
+	GroupValue2      string
 }
 
-// ListIssues lists a page of an organization's issues, newest first, as IssueByNumber answers each: those in the
-// statuses, assigned to the assignee (nobody for the nil UUID, anyone for none), about the repository (none for the nil
-// UUID, any for none) and attached to one of the repositories (any, or none, for none), carrying every one of the
-// labels, whose title or description matches the pattern or whose number the text names (any for an empty pattern),
-// and numbered below below (any for 0).
+// ListIssues lists a page of an organization's issues that a filter matches, as IssueByNumber answers each. Each one
+// comes with the groups it is listed under, ordered by the groups' ranks, then by up to three sort keys, then newest
+// first. An issue with several labels comes once for each of its label groups. The filter is data for issue_matches.
+// The viewer reads the repositories in readable_repo_ids, which the filter, the groups and the sort keys go by. With
+// repo_ids, only the issues attached to those repositories come, and a condition on relations counts only the other
+// issues attached to them. With repo_id, only the issues about that one come. With a group value, only the issues
+// listed under that group come.
 func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListIssuesRow, error) {
 	rows, err := q.db.Query(ctx, listIssues,
+		arg.GroupBy1,
+		arg.ReadableRepoIDs,
+		arg.GroupBy2,
 		arg.OrgID,
-		arg.Statuses,
-		arg.AssigneeID,
-		arg.RepoID,
 		arg.RepoIDs,
-		arg.LabelIDs,
-		arg.Pattern,
-		arg.Number,
-		arg.Below,
+		arg.RepoID,
+		arg.Filter,
+		arg.Group1,
+		arg.Group2,
+		arg.Descending1,
+		arg.Sort1,
+		arg.Descending2,
+		arg.Sort2,
+		arg.Descending3,
+		arg.Sort3,
+		arg.Skip,
 		arg.Lim,
 	)
 	if err != nil {
@@ -481,6 +531,8 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 			&i.Labels,
 			&i.Branch,
 			&i.BlockerRepoIDs,
+			&i.GroupValue1,
+			&i.GroupValue2,
 		); err != nil {
 			return nil, err
 		}

@@ -359,7 +359,8 @@ A log tool answers the log as `text`, a field of data. The REST API and GraphQL 
 
 | Tool                                           | What it does                                                                                                                             | Needs           |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `list_issues`, `get_issue`                     | Issues by status, label, assignee, repository or text; one, with its description                                                         | `issues.read`   |
+| `list_issues`, `get_issue`                     | The issues a filter shows, grouped and sorted; one, with its description                                                                 | `issues.read`   |
+| `list_issue_groups`                            | A list's groups, two levels at most, with how many issues each holds                                                                     | `issues.read`   |
 | `list_issue_branches`, `list_issue_activity`   | The branches linked to an issue, each with its verb; what happened to it                                                                 | `issues.read`   |
 | `list_issue_relations`                         | An issue's relations to the organization's other issues, each named as the issue shows it                                                | `issues.read`   |
 | `add_issue_relation`, `remove_issue_relation`  | Relates an issue to another, or removes the relation; duplicates makes it a Duplicate                                                    | `issues.write`  |

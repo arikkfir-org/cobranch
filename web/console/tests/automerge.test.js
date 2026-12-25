@@ -42,10 +42,20 @@ test("autoMergeOffParts says why auto-merge went off", () => {
 
 test("autoMergeOffParts puts who's drawing of each principal in its place", () => {
   const who = (p) => ({ principal: p.displayName });
-  assert.deepEqual(autoMergeOffParts({ reason: "pushed", by: noa, head: "9f3c2e1aa0b1" }, who), [{ principal: "Noa" }, " pushed 9f3c2e1 and may not merge the branch"]);
+  assert.deepEqual(autoMergeOffParts({ reason: "pushed", by: noa, head: "9f3c2e1aa0b1" }, who), [{ principal: "Noa" }, " pushed ", "9f3c2e1", " and may not merge the branch"]);
   assert.deepEqual(autoMergeOffParts({ reason: "holder_cannot_merge", by: dana, message: "Dana is suspended" }, who),
     ["it can no longer merge for ", { principal: "Dana" }, ": Dana is suspended"]);
   assert.deepEqual(autoMergeOffParts({ reason: "turned_off" }, who), ["someone since gone", " turned it off"]);
+});
+
+test("autoMergeOffParts puts commit's drawing of the pushed head in its place", () => {
+  const commit = (sha) => ({ commit: sha });
+  const cases = [
+    { name: "a push with its head", ended: { reason: "pushed", by: noa, head: "9f3c2e1aa0b1" },
+      want: ["Noa", " pushed ", { commit: "9f3c2e1aa0b1" }, " and may not merge the branch"] },
+    { name: "a push without its head", ended: { reason: "pushed", by: noa }, want: ["Noa", " pushed ", "to it", " and may not merge the branch"] },
+  ];
+  for (const c of cases) assert.deepEqual(autoMergeOffParts(c.ended, undefined, commit), c.want, c.name);
 });
 
 test("autoMergedFor answers whom a merged branch, live or archived, merged for by itself", () => {

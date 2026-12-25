@@ -3,7 +3,7 @@ import { messageBody } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
 import { draftedNote, draftsOf } from "./drafts.js";
-import { fromNow, plural, shortSHA, whenExactly } from "./format.js";
+import { commitLink, fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { mentionMenu } from "./mentionmenu.js";
 import { principal } from "./principal.js";
@@ -31,8 +31,9 @@ export function reviewDrafting(path, b, can) {
 
 // commitReviews is the card of a commit's reviews (Review), their bodies rendered as Markdown: each reviewer's latest,
 // the one that counts, in the order they first reviewed it, with their earlier ones folded beneath; and, for a viewer
-// holding reviews.submit, a form to submit one, with the comments drafting holds.
-export function commitReviews(path, c, can, fail, drafting) {
+// holding reviews.submit, a form to submit one, with the comments drafting holds. Its SHA links the commit's page
+// through at.commit, away from that page.
+export function commitReviews(path, c, can, fail, drafting, at = null) {
   const latest = [];
   for (const r of c.reviews) {
     const i = r.reviewer ? latest.findIndex((l) => l.reviewer && l.reviewer.id === r.reviewer.id) : -1;
@@ -44,10 +45,10 @@ export function commitReviews(path, c, can, fail, drafting) {
     .map(([n, word]) => plural(n, word)).join(" · ");
   const card = h("section", { class: "card", id: "reviews" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Reviews"),
     tally ? h("span", { class: "card-meta" }, tally) : null));
-  if (!c.reviews.length) card.append(h("div", { class: "card-body" }, h("p", { class: "muted" }, "No reviews of " + shortSHA(c.sha) + " yet.")));
-  else card.append(h("ul", { class: "list" }, latest.map((r) => reviewItem(c, r))));
+  if (!c.reviews.length) card.append(h("div", { class: "card-body" }, h("p", { class: "muted" }, "No reviews of ", commitLink(at, c.sha), " yet.")));
+  else card.append(h("ul", { class: "list" }, latest.map((r) => reviewItem(at, c, r))));
   if (earlier.length) card.append(h("details", { class: "earlier-reviews" }, h("summary", {}, plural(earlier.length, "earlier review")),
-    h("ul", { class: "list" }, earlier.map((r) => reviewItem(c, r, true)))));
+    h("ul", { class: "list" }, earlier.map((r) => reviewItem(at, c, r, true)))));
   if (can("reviews.submit")) card.append(reviewForm(path, c, fail, drafting));
   return card;
 }
@@ -60,7 +61,7 @@ const notPersonTitles = {
 
 // reviewItem is a review (Review): its reviewer, Agent for an agent and Not a person for a key or a job, the commit and
 // when, its state, and its body beneath.
-function reviewItem(c, r, older) {
+function reviewItem(at, c, r, older) {
   const reviewer = r.reviewer;
   const agent = reviewer && agents.has(reviewer.id);
   const kind = agent ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent")
@@ -68,7 +69,7 @@ function reviewItem(c, r, older) {
   return h("li", { class: "review" + (older ? " earlier" : "") },
     h("div", { class: "review-header" }, reviewer ? principal(reviewer, { size: 24, agent, machine: !r.byPerson })
       : h("strong", { class: "review-who" }, "A principal since gone"), kind,
-      h("span", { class: "review-when", title: whenExactly(r.submittedAt) }, "on " + shortSHA(c.sha) + " · " + fromNow(r.submittedAt)), reviewBadge(r.state)),
+      h("span", { class: "review-when", title: whenExactly(r.submittedAt) }, "on ", commitLink(at, c.sha), " · " + fromNow(r.submittedAt)), reviewBadge(r.state)),
     r.html ? h("div", { class: "review-body chat-message-body" }, messageBody(r.html)) : r.body ? h("pre", { class: "review-body" }, r.body) : null);
 }
 

@@ -31,7 +31,7 @@ func sent[T any](t *testing.T, ch <-chan T) T {
 
 // followList follows Acme's open issues as v, and answers a function that names the titles of those it sends next.
 func followList(ctx context.Context, t *testing.T, f *fixture, v issues.Viewer) (func() string, error) {
-	pages, err := f.service.FollowList(ctx, v, f.acme.ID, issues.Filter{})
+	pages, err := f.service.FollowList(ctx, v, f.acme.ID, openIssues())
 	if err != nil {
 		return nil, fmt.Errorf("following the issues: %w", err)
 	}
@@ -39,6 +39,23 @@ func followList(ctx context.Context, t *testing.T, f *fixture, v issues.Viewer) 
 		out := []string{}
 		for _, i := range sent(t, pages).Issues {
 			out = append(out, i.Title)
+		}
+		return fmt.Sprint(out)
+	}, nil
+}
+
+// followGroups follows how many of Acme's issues are in each status as v, and answers a function that names the counts
+// it sends next.
+func followGroups(ctx context.Context, t *testing.T, f *fixture, v issues.Viewer) (func() string, error) {
+	groups, err := f.service.FollowGroups(ctx, v, f.acme.ID, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus}})
+	if err != nil {
+		return nil, fmt.Errorf("following the groups: %w", err)
+	}
+	return func() string {
+		got := sent(t, groups)
+		out := []string{fmt.Sprint("all:", got.Count)}
+		for _, g := range got.Groups {
+			out = append(out, fmt.Sprint(g.Value, ":", g.Count))
 		}
 		return fmt.Sprint(out)
 	}, nil
@@ -108,6 +125,7 @@ func TestFollow(t *testing.T) {
 			}
 		}, before: "[First]", after: "[Second First]"},
 		{name: "one closed elsewhere", follow: followList, change: closeFirst, before: "[First]", after: "[]"},
+		{name: "an issue counted in another group", follow: followGroups, change: closeFirst, before: "[all:1 todo:1]", after: "[all:1 delivered:1]"},
 		{name: "the issue closed elsewhere", follow: followIssue, change: closeFirst, before: "todo", after: "delivered"},
 		{name: "a change to its activity", follow: followActivity, change: closeFirst,
 			before: "[issue.created]", after: "[issue.created issue.changed]"},

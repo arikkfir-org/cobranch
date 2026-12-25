@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -101,20 +102,27 @@ func (s *IssueStore) Get(ctx context.Context, orgID uuid.UUID, number int) (issu
 // maxInt32 is the largest number an issue takes.
 const maxInt32 = 1<<31 - 1
 
-// List lists a page of the organization's issues that q matches, newest first, and whether more follow
-// (issues.Store).
+// List lists a page of the organization's issues that q matches, in its groups and its order, and whether more
+// follow (issues.Store).
 func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) ([]issues.Issue, bool, error) {
-	statuses := make([]string, 0, len(q.Statuses))
-	for _, st := range q.Statuses {
-		statuses = append(statuses, string(st))
+	filter, err := filterOf(q.Filter)
+	if err != nil {
+		return nil, false, err
 	}
-	labels := q.LabelIDs
-	if labels == nil {
-		labels = []uuid.UUID{}
+	p := queries.ListIssuesParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, RepoIDs: q.RepositoryIDs, RepoID: q.RepositoryID, Filter: filter,
+		Skip: int32(min(q.Offset, maxInt32)), Lim: int32(q.Limit + 1)}
+	p.GroupBy1, p.GroupBy2 = level(q.GroupBy, 0), level(q.GroupBy, 1)
+	if len(q.Group) > 0 {
+		p.Group1 = &q.Group[0]
 	}
+	if len(q.Group) > 1 {
+		p.Group2 = &q.Group[1]
+	}
+	p.Sort1, p.Descending1 = sortKey(q.Sort, 0)
+	p.Sort2, p.Descending2 = sortKey(q.Sort, 1)
+	p.Sort3, p.Descending3 = sortKey(q.Sort, 2)
 	scope := s.db.In(orgID)
-	rows, err := scope.ListIssues(ctx, queries.ListIssuesParams{OrgID: orgID, Statuses: statuses, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
-		Pattern: pattern(q.Text), Number: narrow(q.Number), Below: narrow(q.Below), Lim: int32(q.Limit + 1)})
+	rows, err := scope.ListIssues(ctx, p)
 	if err != nil {
 		return nil, false, fmt.Errorf("listing the issues: %w", err)
 	}
@@ -124,7 +132,7 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 	}
 	out := make([]issues.Issue, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, issueOf(queries.IssueByNumberRow(r)))
+		out = append(out, listedIssueOf(r, len(q.GroupBy)))
 	}
 	if err := withIssueTasks(ctx, scope, out); err != nil {
 		return nil, false, err
@@ -132,22 +140,128 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 	return out, more, nil
 }
 
-// Counts counts the organization's issues that q matches in any status and on any page: open, then closed.
-func (s *IssueStore) Counts(ctx context.Context, orgID uuid.UUID, q issues.Query) (int, int, error) {
-	open := make([]string, 0, len(issues.OpenStatuses))
-	for _, st := range issues.OpenStatuses {
-		open = append(open, string(st))
-	}
-	labels := q.LabelIDs
-	if labels == nil {
-		labels = []uuid.UUID{}
-	}
-	row, err := s.db.In(orgID).IssueCounts(ctx, queries.IssueCountsParams{OpenStatuses: open, OrgID: orgID, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
-		Pattern: pattern(q.Text), Number: narrow(q.Number)})
+// listedIssueOf is a listed row as the domain keeps it, with the values of its first levelCount groups.
+func listedIssueOf(r queries.ListIssuesRow, levelCount int) issues.Issue {
+	i := issueOf(queries.IssueByNumberRow{Issue: r.Issue, OrgSlug: r.OrgSlug, IssueKey: r.IssueKey, AssigneeName: r.AssigneeName,
+		AssigneeUsername: r.AssigneeUsername, AssigneeKind: r.AssigneeKind, CreatorName: r.CreatorName, CreatorUsername: r.CreatorUsername,
+		RepoSlug: r.RepoSlug, RepoName: r.RepoName, Labels: r.Labels, Branch: r.Branch, BlockerRepoIDs: r.BlockerRepoIDs})
+	i.Group = []string{r.GroupValue1, r.GroupValue2}[:levelCount]
+	return i
+}
+
+// Groups counts the organization's issues that q matches, in all and in each of its groups (issues.Store).
+func (s *IssueStore) Groups(ctx context.Context, orgID uuid.UUID, q issues.Query) (issues.Groups, error) {
+	filter, err := filterOf(q.Filter)
 	if err != nil {
-		return 0, 0, fmt.Errorf("counting the issues: %w", err)
+		return issues.Groups{}, err
 	}
-	return int(row.OpenCount), int(row.ClosedCount), nil
+	rows, err := s.db.In(orgID).IssueGroups(ctx, queries.IssueGroupsParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, RepoIDs: q.RepositoryIDs,
+		RepoID: q.RepositoryID, Filter: filter, GroupBy1: level(q.GroupBy, 0), GroupBy2: level(q.GroupBy, 1)})
+	if err != nil {
+		return issues.Groups{}, fmt.Errorf("counting the issues: %w", err)
+	}
+	out, parents := issues.Groups{Groups: []issues.Group{}}, map[string]int{}
+	for _, r := range rows {
+		switch {
+		case r.Level == 0:
+			out.Count = int(r.IssueCount)
+		case r.Level == 1 && len(q.GroupBy) > 0:
+			parents[r.Value1] = len(out.Groups)
+			out.Groups = append(out.Groups, groupOf(q.GroupBy[0], r.Value1, r.IssueCount, r.Info1))
+		case r.Level == 2 && len(q.GroupBy) > 1:
+			// A group of the first grouping comes before its own groups.
+			if n, ok := parents[r.Value1]; ok {
+				out.Groups[n].Groups = append(out.Groups[n].Groups, groupOf(q.GroupBy[1], r.Value2, r.IssueCount, r.Info2))
+			}
+		}
+	}
+	return out, nil
+}
+
+// groupOf is a group of a grouping by p, with what its info says it names.
+func groupOf(p issues.Property, value string, count int32, info []byte) issues.Group {
+	g := issues.Group{Value: value, Count: int(count)}
+	if len(info) == 0 {
+		return g
+	}
+	var named struct {
+		ID          uuid.UUID `json:"id"`
+		DisplayName string    `json:"display_name"`
+		Username    *string   `json:"username"`
+		Kind        string    `json:"kind"`
+		Name        string    `json:"name"`
+		Slug        string    `json:"slug"`
+		Color       string    `json:"color"`
+	}
+	if err := json.Unmarshal(info, &named); err != nil {
+		return g // the query builds the object, so it always decodes
+	}
+	switch p {
+	case issues.PropertyAssignee, issues.PropertyCreator:
+		g.Principal = &issues.Principal{ID: named.ID, DisplayName: named.DisplayName, Username: orEmpty(named.Username),
+			IsAgent: named.Kind == string(auth.KindAgent)}
+	case issues.PropertyLabels:
+		g.Label = &issues.IssueLabel{ID: named.ID, Name: named.Name, Color: issues.Color(named.Color)}
+	case issues.PropertyRepository:
+		g.Repository = &issues.Repository{ID: named.ID, Slug: named.Slug, Name: named.Name}
+	}
+	return g
+}
+
+// level is the property a grouping groups by at its nth level, or "" for none.
+func level(groupBy []issues.Property, n int) string {
+	if n >= len(groupBy) {
+		return ""
+	}
+	return string(groupBy[n])
+}
+
+// sortKey is the property a sort sorts by at its nth level and whether it sorts from the largest, or "" for none.
+func sortKey(sort []issues.SortKey, n int) (string, bool) {
+	if n >= len(sort) {
+		return "", false
+	}
+	return string(sort[n].Property), sort[n].Descending
+}
+
+// storedCondition and storedFilter are a filter as JSON: the shape the database's issue_matches reads, and the one a
+// saved view's definition keeps.
+type (
+	storedCondition struct {
+		Property string   `json:"property"`
+		Operator string   `json:"operator"`
+		Values   []string `json:"values"`
+	}
+	storedFilter struct {
+		Match      string            `json:"match"`
+		Conditions []storedCondition `json:"conditions"`
+	}
+)
+
+// storedFilterOf is f as JSON keeps it, its values as they are.
+func storedFilterOf(f issues.Filter) storedFilter {
+	out := storedFilter{Match: string(f.Match), Conditions: make([]storedCondition, 0, len(f.Conditions))}
+	for _, c := range f.Conditions {
+		out.Conditions = append(out.Conditions, storedCondition{Property: string(c.Property), Operator: string(c.Operator), Values: c.Values})
+	}
+	return out
+}
+
+// filterOf is a resolved filter as issue_matches reads it. A condition on text holds the ILIKE pattern of its text,
+// then the issue number it names, 0 for none.
+func filterOf(f issues.Filter) ([]byte, error) {
+	stored := storedFilterOf(f)
+	for n, c := range stored.Conditions {
+		if c.Operator == string(issues.OperatorContains) && len(c.Values) == 1 {
+			number, _ := issues.ParseIdentifier(c.Values[0])
+			stored.Conditions[n].Values = []string{pattern(c.Values[0]), strconv.Itoa(int(narrow(number)))}
+		}
+	}
+	filter, err := json.Marshal(stored)
+	if err != nil {
+		return nil, fmt.Errorf("encoding the filter: %w", err)
+	}
+	return filter, nil
 }
 
 // narrow is a number of the list's query as the query's integer, or 0 when it is no issue's number: a text's number

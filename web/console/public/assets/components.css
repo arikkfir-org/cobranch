@@ -6,7 +6,7 @@
    shell's own components (App/*, Nav item, Nav/Sub item, Chat message) are the shell's. The page /help/components draws
    every one of these, and each component in the Figma file names its class here and links this file. */
 
-/* Tones: the status language's six tones, and inverse for Merged. A badge, quiet badge, tag, icon or banner takes its
+/* Tones: the status language's six tones, inverse for Merged, and merged for a merged branch's icon alone. A badge, quiet badge, tag, icon or banner takes its
    colours from the tone class on it or around it. */
 .tone-neutral { --tone-fg: var(--color-status-neutral-fg); --tone-bg: var(--color-status-neutral-bg); --tone-border: var(--color-status-neutral-border); --tone-solid: var(--color-status-neutral-solid); }
 .tone-info, .banner-info { --tone-fg: var(--color-status-info-fg); --tone-bg: var(--color-status-info-bg); --tone-border: var(--color-status-info-border); --tone-solid: var(--color-status-info-solid); }
@@ -15,6 +15,7 @@
 .tone-danger, .banner-danger, .card-danger, .meter-danger { --tone-fg: var(--color-status-danger-fg); --tone-bg: var(--color-status-danger-bg); --tone-border: var(--color-status-danger-border); --tone-solid: var(--color-status-danger-solid); }
 .tone-ai { --tone-fg: var(--color-status-ai-fg); --tone-bg: var(--color-status-ai-bg); --tone-border: var(--color-status-ai-border); --tone-solid: var(--color-status-ai-solid); }
 .tone-inverse { --tone-fg: var(--color-fg-inverse); --tone-bg: var(--color-bg-inverse); --tone-border: var(--color-bg-inverse); --tone-solid: var(--color-bg-inverse); }
+.tone-merged { --tone-fg: var(--color-status-merged-fg); }
 
 /* icon/*: a Lucide icon, 16px with a 1.5px stroke at any size, in its tone's colour or its context's. */
 .icon { display: inline-flex; flex: none; color: var(--tone-fg, currentColor); vertical-align: -3px; }
@@ -209,6 +210,12 @@ a.tag:hover { text-decoration: underline; }
    outside a block takes it too. */
 .inline-code, .chat-message-body :not(pre) > code { padding: 0 var(--space-4); border-radius: var(--radius-sm); background: var(--color-bg-code); }
 .inline-code { font: var(--text-code-medium); }
+
+/* Branch link: a branch cited by its number in written text (lib/branchlinks.js), a link after icon/git-branch at 14px in
+   the tone of the branch's status, space/4 apart; the icon stays with the words when the line wraps. */
+.branch-link { display: inline-flex; align-items: baseline; gap: var(--space-4); max-width: 100%; }
+.branch-link > .icon { align-self: center; }
+.branch-link > .icon svg { width: calc(var(--space-12) + var(--space-2)); height: calc(var(--space-12) + var(--space-2)); }
 
 /* Subject line: an issue's subject line, one line of inline Markdown, at the size of wherever it shows (lib/subjectline.js).
    Its code is in the Code style of its Size, on bg/code, as Inline code is: Code/Medium, Code/Large in .subject-line-large

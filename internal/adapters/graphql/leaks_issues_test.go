@@ -29,7 +29,7 @@ func TestVisitorsReadIssues(t *testing.T) {
 	}
 	t.Run("a visitor reads a relation only to an issue they read", func(t *testing.T) { visitorsReadRelations(t, s) })
 	t.Run("a visitor lists website's issues alone", func(t *testing.T) {
-		document := acme(`issues(filter: {statuses: [BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, MERGED, DELIVERED, CANCELED]}) { issues { number } }`)
+		document := acme(`issues { issues { number } }`)
 		for caller, want := range map[string][]any{"anyone": numbers(8, 7, 3, 2, 1), "nia": numbers(8, 7, 3, 2, 1), "max": numbers(8, 7, 6, 5, 4, 3, 2, 1)} {
 			got := s.query(t, caller, document)
 			var listed []any
@@ -84,6 +84,8 @@ func issuesReads(s *leakStack) []read {
 	in := func(path ...string) []string { return append([]string{"organization"}, path...) }
 	cases := []read{
 		{document: acme(`issues { issues { number } }`), path: in("issues", "issues", "0")},
+		{document: acme(`issueGroups(groupBy: [REPOSITORY]) { groups { repository { slug } } }`), path: in("issueGroups", "groups", "0", "repository", "slug")},
+		{document: `{ organization(slug: "globex") { issueGroups { count } } }`, path: in("issueGroups"), hidden: true},
 		{document: website(`branch(name: "feature") { issues { issue { number } } }`), path: in("repository", "branch", "issues", "0", "issue", "number")},
 		{document: website(`archivedBranch(id: "` + s.archived.Old.String() + `") { issues { issue { number } } }`),
 			path: in("repository", "archivedBranch", "issues", "0", "issue", "number")},

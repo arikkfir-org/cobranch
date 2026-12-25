@@ -3,7 +3,7 @@ import { branchSubject } from "../../lib/chat.js";
 import { empty, refPicker } from "../../lib/code.js";
 import { h } from "../../lib/dom.js";
 import { banner } from "../../lib/forms.js";
-import { plural, shortSHA } from "../../lib/format.js";
+import { commitLink, plural, shortSHA } from "../../lib/format.js";
 import { commitListRow } from "../../lib/history.js";
 import { icon } from "../../lib/icons.js";
 import { go } from "../../lib/router.js";
@@ -33,7 +33,10 @@ async function repositoryHistory(path, at, ref, fail, follow) {
   const file = params.get("path") || "";
   let first = !file && params.get("parents") === "first";
   let query = params.get("q") || "";
-  const refLabel = /^[0-9a-f]{40,64}$/.test(ref) ? shortSHA(ref) : ref;
+  const isSHA = /^[0-9a-f]{40,64}$/.test(ref);
+  const refLabel = isSHA ? shortSHA(ref) : ref;
+  // refShown is the ref in running text: a commit's SHA links its page.
+  const refShown = () => isSHA ? commitLink(at, ref) : ref;
   // A row leaves out the branch that brought its commit when that is the live branch whose history this is.
   const rowOf = commitListRow(at, branches.some((b) => b.name === ref) ? ref : null);
   const link = (r, firstOnly) => {
@@ -48,7 +51,7 @@ async function repositoryHistory(path, at, ref, fail, follow) {
   const toolbar = h("div", { class: "commits-toolbar" }, refPicker(branches, tags, ref, (r) => link(r, first)), parents, h("span", { class: "spacer" }),
     h("label", { class: "input commits-filter" }, icon("search"), input), count);
   const heading = file ? h("div", { class: "commits-path" }, h("h2", { class: "commits-path-title" }, icon("folder"), "History of", h("code", {}, file)),
-    h("p", { class: "commits-path-description" }, "Commits on " + refLabel + " that changed it, newest first. Every parent is followed.")) : null;
+    h("p", { class: "commits-path-description" }, "Commits on ", refShown(), " that changed it, newest first. Every parent is followed.")) : null;
   const note = h("div", { hidden: true });
   const days = h("div", { class: "commits-days" });
   const older = h("button", { class: "btn", type: "button", hidden: true }, "Older");
@@ -89,7 +92,7 @@ async function repositoryHistory(path, at, ref, fail, follow) {
       add(page.data.commits);
       next = page.next;
       older.hidden = !next;
-      if (page.data.total !== undefined) count.textContent = plural(page.data.total, "commit") + " on " + refLabel + (query ? (page.data.total === 1 ? " matches" : " match") : "");
+      if (page.data.total !== undefined) count.replaceChildren(plural(page.data.total, "commit") + " on ", refShown(), query ? (page.data.total === 1 ? " matches" : " match") : "");
     } finally {
       older.disabled = false;
     }
@@ -128,9 +131,9 @@ async function repositoryHistory(path, at, ref, fail, follow) {
       return;
     }
     if (drawing !== generation || shown || next) return;
-    if (query) days.append(none("search", "No commit matches “" + query + "”", "Nothing on " + refLabel + " says that in its message. Try fewer words, or clear the filter.",
+    if (query) days.append(none("search", "No commit matches “" + query + "”", ["Nothing on ", refShown(), " says that in its message. Try fewer words, or clear the filter."],
       h("button", { class: "btn", type: "button", onclick: () => { input.value = ""; input.dispatchEvent(new Event("input")); } }, "Clear filter")));
-    else if (file) days.append(none("folder", "No commit changed " + file, "Nothing on " + refLabel + " touched this path. Pick another ref, or a directory above it."));
+    else if (file) days.append(none("folder", "No commit changed " + file, ["Nothing on ", refShown(), " touched this path. Pick another ref, or a directory above it."]));
     else days.append(none("git-commit-horizontal", "No commits yet", [h("code", {}, refLabel), " is at no commit a push recorded."]));
   };
 

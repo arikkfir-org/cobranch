@@ -52,7 +52,7 @@ func TestLabels(t *testing.T) {
 			document: fixed(`{ organization(slug: "acme") { issue(number: 1) { labels { name color } } } }`),
 			want:     []string{`"labels":[{"name":"Bug","color":"RED"}]`}},
 		{name: "those carrying a label", viewer: withLabels(maxim),
-			document: withLabelIDs(`{ organization(slug: "acme") { issues(filter: {labelIDs: ["$Bug"]}) { issues { identifier } } } }`),
+			document: withLabelIDs(`{ organization(slug: "acme") { issues(filter: {conditions: [{property: LABELS, operator: IS, values: ["$Bug"]}]}) { issues { identifier } } } }`),
 			want:     []string{`"issues":[{"identifier":"ACME-1"}]`}},
 		{name: "a member labels one", viewer: withLabels(maxim),
 			document: withLabelIDs(`mutation { updateIssue(organizationID: "$org", number: 3, input: {labelIDs: ["$UI", "$Bug"]}) { labels { name } } }`),

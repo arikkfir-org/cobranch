@@ -5,7 +5,7 @@ import { queuedNote } from "./deliverywaits.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { fact, healthBadge, notesLog, quiet, releaseBadge, section } from "./facts.js";
-import { age, cantStart, capitalized, doing, doingOrState, fromNow, plural, shortSHA, whenExactly } from "./format.js";
+import { age, cantStart, capitalized, commitLink, doing, doingOrState, fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { popover } from "./menu.js";
@@ -77,30 +77,30 @@ export const deliveryWaitedThenRan = (d) =>
 export const sha = (at, commit) => at.commit ? h("a", { class: "environment-sha", href: at.commit(commit), "data-nav": "" }, shortSHA(commit))
   : h("span", { class: "environment-sha environment-sha-plain" }, shortSHA(commit));
 
-// standing says how a delivery stands, as an environment's status line says it after its number, and whether it says
-// a failure.
-function standing(d) {
+// standing says how a delivery stands, as an environment's status line says it after its number, in parts: its
+// commit links its page through at.commit. It also says whether it says a failure.
+function standing(at, d) {
   const reason = d.reason ? ": " + plainText(d.reason) : "";
-  if (d.state === "failed") return ["failed " + fromNow(d.endedAt || d.queuedAt) + reason, true];
-  if (d.state === "cancelled") return ["cancelled " + fromNow(d.endedAt || d.queuedAt) + reason, false];
-  if (d.state === "waiting") return [plainText(d.reason) || "waits to start", false];
-  if (cantStart(d)) return ["queued " + fromNow(d.queuedAt) + " · " + plainText(d.reason), false];
-  if (d.state === "queued") return ["queued" + (d.sha ? " for " + shortSHA(d.sha) : "") + queuedNote(d, false), false];
-  if (running(d)) return [doingOrState(d) + (d.sha ? " " + shortSHA(d.sha) : "") + " · " + deliveryWaitedThenRan(d), false];
-  if (d.dryRun) return ["dry run " + fromNow(d.endedAt) + " · " + deliveryWaitedThenRan(d), false];
-  return [(d.kind === "resync" ? "resynced " : "delivered ") + fromNow(d.endedAt) + " · " + deliveryWaitedThenRan(d), false];
+  if (d.state === "failed") return [["failed " + fromNow(d.endedAt || d.queuedAt) + reason], true];
+  if (d.state === "cancelled") return [["cancelled " + fromNow(d.endedAt || d.queuedAt) + reason], false];
+  if (d.state === "waiting") return [[plainText(d.reason) || "waits to start"], false];
+  if (cantStart(d)) return [["queued " + fromNow(d.queuedAt) + " · " + plainText(d.reason)], false];
+  if (d.state === "queued") return [["queued", d.sha ? [" for ", commitLink(at, d.sha)] : "", queuedNote(d, false)], false];
+  if (running(d)) return [[doingOrState(d), d.sha ? [" ", commitLink(at, d.sha)] : "", " · " + deliveryWaitedThenRan(d)], false];
+  if (d.dryRun) return [["dry run " + fromNow(d.endedAt) + " · " + deliveryWaitedThenRan(d)], false];
+  return [[(d.kind === "resync" ? "resynced " : "delivered ") + fromNow(d.endedAt) + " · " + deliveryWaitedThenRan(d)], false];
 }
 
 // numbered is how a delivery stands, as an environment's status line says it: its number, then its standing.
-function numbered(d) {
-  const [text, danger] = standing(d);
-  return ["#" + d.number + " " + text, danger];
+function numbered(at, d) {
+  const [text, danger] = standing(at, d);
+  return [["#" + d.number + " ", text], danger];
 }
 
 // statusText is what e's status line says after its revision: its newest delivery, or what it waits for, then the
 // last that delivered it, with how long that took; and for a paused environment behind its branch, that the push
-// waits. head is its branch's head, when known.
-function statusText(e, list, head) {
+// waits. head is its branch's head, when known. It says it in parts, whose commits link their pages through at.commit.
+function statusText(at, e, list, head) {
   const newest = list[0];
   const pending = list.find((d) => !ended(d));
   const last = list.find((d) => d.state === "succeeded" && d.kind === "deliver");
@@ -110,20 +110,20 @@ function statusText(e, list, head) {
   const latest = e.latestDelivery;
   const failed = latest && latest.state === "failed" && (!newest || latest.number >= newest.number) ? latest : null;
   if (failed) {
-    [text, danger] = numbered(failed);
-    text += retrying(e);
-  } else if (newest && newest.state === "cancelled") [text, danger] = numbered(newest);
+    [text, danger] = numbered(at, failed);
+    text = [text, retrying(e)];
+  } else if (newest && newest.state === "cancelled") [text, danger] = numbered(at, newest);
   else if (pending) {
-    [text] = numbered(pending);
+    [text] = numbered(at, pending);
     const busy = pending.state === "queued" && list.find((d) => d !== pending && running(d));
-    if (busy) text += ", waiting for #" + busy.number + " to finish " + busy.state;
+    if (busy) text = [text, ", waiting for #" + busy.number + " to finish " + busy.state];
   } else if (last) {
     text = "#" + last.number + (last.dryRun ? " dry run " : " delivered ") + fromNow(last.endedAt) + " · " + deliveryWaitedThenRan(last) +
       (last.dryRun ? ": " + wouldChange(last) : "");
   }
   else text = "Nothing delivered yet";
   if (e.paused && e.sync === "out_of_sync" && !pending) {
-    text += " · " + (head && head !== e.revision ? shortSHA(head) + " was pushed since and waits" : "a push since waits") + " until the environment resumes";
+    text = [text, " · ", head && head !== e.revision ? [commitLink(at, head), " was pushed since and waits"] : "a push since waits", " until the environment resumes"];
   }
   return [text, danger];
 }
@@ -138,9 +138,9 @@ function statusLines(at, e, list, head) {
     return [h("p", { class: "environment-line" }, quiet("info", "Deleting"), h("span", { class: "environment-text" }, "Teardown #" + teardown.number +
       " deletes what the environment holds · " + (teardown.startedAt ? "started " + fromNow(teardown.startedAt) : "queued " + fromNow(teardown.queuedAt))))];
   }
-  const [text, danger] = statusText(e, list, head);
+  const [text, danger] = statusText(at, e, list, head);
   return [h("p", { class: "environment-line" }, healthBadge(e.health), stateBadge(e, list.find((d) => !ended(d))), e.revision ? ["at", sha(at, e.revision)] : null,
-    h("span", { class: "environment-text" + (danger ? " tone-danger" : "") }, (e.revision ? "· " : "") + text)), url];
+    h("span", { class: "environment-text" + (danger ? " tone-danger" : "") }, e.revision ? "· " : "", text)), url];
 }
 
 // clusterName says which cluster a target delivers to: its secret's name, for a viewer who may see it, else that a
@@ -332,8 +332,8 @@ export async function environmentCard(ctx, e, { page = false, head = "", live = 
 // to its page, then its standing.
 function shortStanding(at, e) {
   const d = e.latestDelivery;
-  let text = d ? " " + standing(d)[0] : "nothing delivered yet";
-  if (e.paused && e.sync === "out_of_sync" && (!d || ended(d))) text += " · a push since waits until resumed";
+  let text = d ? [" ", standing(at, d)[0]] : ["nothing delivered yet"];
+  if (e.paused && e.sync === "out_of_sync" && (!d || ended(d))) text = [text, " · a push since waits until resumed"];
   return [d ? h("a", { class: "environment-delivery", href: at.delivery(e.id, d.number), "data-nav": "", title: "Open #" + d.number + ": its roots and their logs" }, "#" + d.number) : null, text];
 }
 
