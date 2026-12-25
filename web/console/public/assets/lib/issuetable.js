@@ -2,61 +2,42 @@
 // properties name, after the Issue column, which holds each issue's identifier, subject line and Blocked mark. Its
 // groups show as separate grids, each under its Table/Group header, or as one grid whose groups are Table/Group rows
 // that open and close, the second grouping nested in the first; a second grouping in separate grids nests the same way
-// in each grid. The table reads how many issues each group holds first, then each group's issues as it scrolls into
-// sight, a page at a time. It follows those counts, and the pages of the groups in sight, and once one changes it
-// puts the rows of that group in their new order, drawing again only the rows whose issue changed, so the viewer's
-// selection, scroll and focus stay. A group that comes back into sight asks with the ETags it read, so it shows what
-// changed meanwhile. A change waits while a menu or a dialog is open. Status, priority, estimate, assignee and labels
-// edit in place, from a cell's menu, for a viewer with issues.write. A click selects a row, Shift a range and ⌘ or
-// Ctrl one more; the arrow keys move the selection, and Enter opens the selected issue. The viewer moves a column by
-// dragging its header and resizes it by dragging its edge; this browser keeps each view's widths.
+// in each grid. lib/issuegroups.js reads and follows the groups, and draws again only the rows whose issue changed.
+// Status, priority, estimate, assignee and labels edit in place, from a cell's menu, for a viewer with issues.write. A
+// click selects a row, Shift a range and ⌘ or Ctrl one more; the arrow keys move the selection, and Enter opens the
+// selected issue. The viewer moves a column by dragging its header and resizes it by dragging its edge; this browser
+// keeps each view's widths.
 
 import { worksIn } from "./agent.js";
-import { api, apiPage } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
+import { changeIssue, clickedIssue, createGroups, isOpen, issueAPIPath, keyedIssue, leafOf, markSelection, placeLeaves, selectIssue, selectNone, showGroups,
+  shownNumbers } from "./issuegroups.js";
 import { blockedMark, branchHref, issuePath, item, labelTag, nobodyAvatar, propertyIcon, statusItems } from "./issues.js";
-import { columnsOf, columnWidths, groupWord, groupsPath, issueEstimates, issuePriorities, leafPath, movedProperty, movedSelection, propertyWords,
-  selectedAfter, shownGroups } from "./issueviews.js";
-import { pause, readTagged, watchLists } from "./live.js";
-import { burstMillis } from "./listchange.js";
+import { columnsOf, columnWidths, groupWord, issueEstimates, issuePriorities, movedProperty, movedSelection, propertyWords, shownGroups } from "./issueviews.js";
 import { checkMenu, popover, saving, showSaving } from "./menu.js";
 import { principal } from "./principal.js";
 import { go } from "./router.js";
-import { base, config, follows, me } from "./state.js";
+import { base, me } from "./state.js";
 import { branchIcon, issueStatuses, statusIcon } from "./statusicons.js";
 import { subjectLine } from "./subjectline.js";
 
-// pageSize is how many issues the table reads of a group at a time.
-const pageSize = 50;
-// firstLeafCount is how many groups the table reads before it first shows, so it shows with rows rather than empty.
-const firstLeafCount = 4;
-
 // issueTable is a view's table for org's issues, or those about repository on its tab, with choices (issueChoices) for
 // its cells' menus: show(shown, q) draws it for a definition shown (lib/issueviews.js) and the search text q, and
-// answers once it shows. onCount hears how many issues it holds, or null when its read failed; empty() is what it shows when it holds none;
-// onProperties(properties) hears the columns' new order once the viewer moves one; fail shows what went wrong.
-export function issueTable({ org, can, choices, repository, viewID, fail, empty, onCount, onProperties }) {
-  const t = { org, can, choices, repository, fail, empty, onCount, onProperties, root: h("div", { class: "issues-groups" }),
-    leaves: new Map(), selected: new Set(), anchor: null, closed: new Set(), stop: null, shown: null, q: "", answer: null,
-    widthsKey: "cobranch.issue-columns." + org.id + "." + viewID, targets: new WeakMap() };
+// answers once it shows. onCount hears how many issues it holds, or null when its read failed; empty() is what it
+// shows when it holds none; onProperties(properties) hears the columns' new order once the viewer moves one; fail shows
+// what went wrong. selection and onSelect are the issues selected (createGroups), which mark() shows again once
+// something else changed them.
+export function issueTable({ org, viewID, ...options }) {
+  const t = createGroups({ org, ...options, root: h("div", { class: "issues-groups" }), sync, box: () => h("tbody", {}), itemOf: issueRow, selectedClass: "row-selected" });
+  t.widthsKey = "cobranch.issue-columns." + org.id + "." + viewID;
   t.widths = { ...columnWidths, ...storedWidths(t.widthsKey) };
   for (const [p, w] of Object.entries(t.widths)) t.root.style.setProperty("--issues-col-" + p, w + "px");
-  // The observer watches each group's rows, to read and follow the group while they are in sight, and its last row, to
-  // read its next page.
-  t.observer = new IntersectionObserver((entries) => entries.forEach((e) => {
-    const leaf = t.targets.get(e.target);
-    if (!leaf) return;
-    if (e.target === leaf.tbody) {
-      leaf.inSight = e.isIntersecting;
-      tend(t, leaf);
-    } else if (e.isIntersecting) loadMore(t, leaf);
-  }), { rootMargin: "600px 0px" });
-  t.root.addEventListener("click", (e) => clicked(t, e));
+  t.root.addEventListener("click", (e) => clickedIssue(t, e));
   t.root.addEventListener("keydown", (e) => keyed(t, e));
-  return { el: t.root, show: (shown, q) => show(t, shown, q) };
+  return { el: t.root, show: (shown, q) => show(t, shown, q), mark: () => markSelection(t) };
 }
 
 // storedWidths are the column widths this browser keeps for a view, in pixels, by property.
@@ -69,64 +50,11 @@ function storedWidths(key) {
   }
 }
 
-// options are the API's options of the table's reads: the search text, and the repository its tab is about.
-const options = (t) => ({ q: t.q, repository: t.repository?.id || "" });
-
-// show draws the table for a definition shown and the search text q from its counts, dropping what it showed before,
-// and follows its counts until it shows another or the Console another page. Groups the viewer closed stay closed
-// while the grouping and its layout stay, since another grouping's rows may have no row to open them with. A read the
-// API refuses, such as of a filter that isn't one, leaves the table empty and says why.
-async function show(t, shown, q) {
-  t.stop?.abort();
-  const stop = new AbortController();
-  t.stop = stop;
-  follows(stop);
+// show draws the table for a definition shown and the search text q (showGroups). Groups the viewer closed stay closed
+// while the grouping and its layout stay, since another grouping's rows may have no row to open them with.
+function show(t, shown, q) {
   if (t.shown?.groupLayout !== shown.groupLayout || t.shown.groupBy.join() !== shown.groupBy.join()) t.closed.clear();
-  t.shown = shown;
-  t.q = q;
-  t.leaves = new Map();
-  const path = groupsPath(t.org, shown, options(t));
-  let answer;
-  try {
-    answer = await readTagged(path);
-  } catch (err) {
-    if (stop.signal.aborted) return;
-    t.root.replaceChildren();
-    t.onCount(null);
-    t.fail(err);
-    return;
-  }
-  if (stop.signal.aborted) return;
-  t.answer = answer.data;
-  await sync(t, true);
-  followGroups(t, path, answer.tag, stop.signal);
-}
-
-// followGroups follows the table's counts, and draws its groups again once they change. It starts a task later, once
-// the page that awaits the table's first draw has put it in the page.
-async function followGroups(t, path, tag, signal) {
-  await new Promise((resolve) => setTimeout(resolve));
-  let delay = 1000;
-  while (!signal.aborted && await watchLists([[path, tag]], () => t.root.isConnected, signal)) {
-    await settled(t, signal);
-    try {
-      const answer = await readTagged(path);
-      if (signal.aborted) return;
-      tag = answer.tag;
-      t.answer = answer.data;
-      sync(t);
-      delay = 1000;
-    } catch {
-      delay = await pause(delay);
-    }
-  }
-}
-
-// settled waits for the burst of changes a change came in to end, then while the viewer has a menu or a dialog open,
-// since what it opened from may redraw.
-async function settled(t, signal) {
-  await new Promise((resolve) => setTimeout(resolve, burstMillis));
-  while (!signal.aborted && document.querySelector("dialog[open], .app-popover")) await new Promise((resolve) => setTimeout(resolve, 500));
+  return showGroups(t, shown, q);
 }
 
 // sync draws the table's groups as its counts say, keeping each group it already shows with its rows, and gives the
@@ -137,51 +65,18 @@ async function sync(t, first = false) {
   t.onCount(answer.count);
   const focused = t.root.contains(document.activeElement) ? document.activeElement : null;
   const wanted = new Map();
-  const blocks = !answer.count ? [t.empty()] : !t.shown.groupBy.length ? [grid(t, [leafOf(t, wanted, [], answer.count).tbody])]
+  const blocks = !answer.count ? [t.empty()] : !t.shown.groupBy.length ? [grid(t, [leafOf(t, wanted, [], answer.count).box])]
     : t.shown.groupLayout === "tree" ? treeBlocks(t, wanted) : gridBlocks(t, wanted);
-  for (const [key, leaf] of t.leaves) if (!wanted.has(key)) leaf.stop.abort();
-  t.leaves = wanted;
   t.root.replaceChildren(...blocks);
   const again = focused?.isConnected ? focused
     : [...t.root.querySelectorAll(".table-group-toggle")].find((b) => b.dataset.key === focused?.dataset.key);
   again?.focus({ preventScroll: true });
-  for (const leaf of wanted.values()) {
-    for (const { tr } of leaf.rows.values()) tr.hidden = !isOpen(t, leaf);
-    observe(t, leaf);
-    tend(t, leaf);
-  }
-  markSelection(t);
-  if (first) await Promise.all([...wanted.values()].filter((leaf) => leaf.count && isOpen(t, leaf)).slice(0, firstLeafCount).map((leaf) => loadMore(t, leaf)));
-}
-
-// isOpen is whether a group shows its rows: it holds some, and the viewer didn't close it, nor the group it is in.
-const isOpen = (t, leaf) => leaf.count > 0 && !t.closed.has(leaf.key) && !(leaf.values.length > 1 && t.closed.has(leaf.values[0]));
-
-// leafOf is the group of issues at values, one value for each level of the grouping, as the table shows it: the one
-// it shows already, or a new one, holding count issues.
-function leafOf(t, wanted, values, count) {
-  const key = values.join(",");
-  let leaf = t.leaves.get(key);
-  if (!leaf) {
-    leaf = { key, values, tbody: h("tbody", {}), head: null, rows: new Map(), pages: [], next: null, loaded: false, loading: null, paused: null, delay: 1000, follow: null,
-      inSight: false, more: null, stop: new AbortController() };
-    const { tbody, stop } = leaf;
-    t.stop.signal.addEventListener("abort", () => stop.abort(), { once: true });
-    stop.signal.addEventListener("abort", () => {
-      leaf.follow?.abort();
-      t.observer.unobserve(tbody);
-    }, { once: true });
-    t.targets.set(tbody, leaf);
-    t.observer.observe(tbody);
-  }
-  leaf.count = count;
-  wanted.set(key, leaf);
-  return leaf;
+  await placeLeaves(t, wanted, first);
 }
 
 // setHead puts a group's Table/Group row at the top of its rows, in place of the one before.
 function setHead(leaf, row) {
-  if (leaf.head) leaf.head.replaceWith(row); else leaf.tbody.prepend(row);
+  if (leaf.head) leaf.head.replaceWith(row); else leaf.box.prepend(row);
   leaf.head = row;
 }
 
@@ -196,8 +91,8 @@ function gridBlocks(t, wanted) {
     const bodies = second ? (g.groups || []).map((s) => {
       const leaf = leafOf(t, wanted, [g.value, s.value], s.count);
       setHead(leaf, groupRow(t, leaf.key, 1, second, s));
-      return leaf.tbody;
-    }) : [leafOf(t, wanted, [g.value], g.count).tbody];
+      return leaf.box;
+    }) : [leafOf(t, wanted, [g.value], g.count).box];
     return h("section", { class: "issues-group" }, header, grid(t, bodies));
   });
 }
@@ -210,14 +105,14 @@ function treeBlocks(t, wanted) {
     if (!second) {
       const leaf = leafOf(t, wanted, [g.value], g.count);
       setHead(leaf, groupRow(t, leaf.key, 1, first, g));
-      return [leaf.tbody];
+      return [leaf.box];
     }
     const head = h("tbody", {}, groupRow(t, g.value, 1, first, g));
     if (!g.count || t.closed.has(g.value)) return [head];
     return [head, ...(g.groups || []).map((s) => {
       const leaf = leafOf(t, wanted, [g.value, s.value], s.count);
       setHead(leaf, groupRow(t, leaf.key, 2, second, s));
-      return leaf.tbody;
+      return leaf.box;
     })];
   });
   return [grid(t, bodies)];
@@ -304,140 +199,18 @@ function groupRow(t, key, level, property, g) {
         h("span", { class: "table-group-count" }, String(g.count)))));
 }
 
-// observe watches for a group's last row to come into sight, to read its next page, while it has one to read.
-function observe(t, leaf) {
-  if (leaf.more) t.observer.unobserve(leaf.more);
-  leaf.more = isOpen(t, leaf) && leaf.loaded && leaf.next && !leaf.paused && !leaf.stop.signal.aborted ? leaf.tbody.lastElementChild : null;
-  if (!leaf.more) return;
-  t.targets.set(leaf.more, leaf);
-  t.observer.observe(leaf.more);
-}
-
-// tend reads a group's first page once its rows come into sight, and follows the pages it read while they stay there
-// and the group is open. Out of sight, or closed, it stops following them: a view of many groups then waits only on
-// those the viewer looks at.
-function tend(t, leaf) {
-  if (leaf.stop.signal.aborted) return;
-  if (!leaf.inSight || !isOpen(t, leaf)) {
-    leaf.follow?.abort();
-    leaf.follow = null;
-  } else if (!leaf.loaded) loadMore(t, leaf);
-  else if (!leaf.follow) followLeaf(t, leaf);
-}
-
-// apiPathOf is the API's path of a page's address, as the table follows it.
-const apiPathOf = (at) => (at.startsWith("/") ? at : at.slice(new URL(config.restURL + "/v1", location.href).href.length));
-
-// loadMore reads a group's next page, its first while it has none, adds its rows, and follows every page it read. A
-// read that fails says why, and the group reads again after a pause that grows, while it is open and in sight.
-function loadMore(t, leaf) {
-  if (leaf.loading || leaf.paused || (leaf.loaded && !leaf.next) || leaf.stop.signal.aborted) return leaf.loading;
-  const at = leaf.next || leafPath(t.org, t.shown, leaf.values, options(t), pageSize);
-  leaf.loading = apiPage(at).then((page) => {
-    if (leaf.stop.signal.aborted) return;
-    leaf.pages.push([apiPathOf(at), page.tag]);
-    leaf.next = page.next;
-    leaf.loaded = true;
-    leaf.delay = 1000;
-    placeRows(t, leaf, [...[...leaf.rows.values()].map((r) => r.issue), ...page.data.issues]);
-    followLeaf(t, leaf);
-  }).catch((err) => {
-    if (leaf.stop.signal.aborted) return;
-    t.fail(err);
-    leaf.paused = pause(leaf.delay).then((delay) => {
-      leaf.delay = delay;
-      leaf.paused = null;
-      observe(t, leaf);
-      tend(t, leaf);
-    });
-  }).finally(() => {
-    leaf.loading = null;
-    observe(t, leaf);
-  });
-  return leaf.loading;
-}
-
-// followLeaf follows the pages a group read, while it is in sight and open (tend), and reads them again once one
-// changes.
-async function followLeaf(t, leaf) {
-  leaf.follow?.abort();
-  leaf.follow = null;
-  if (!leaf.inSight || !isOpen(t, leaf) || leaf.stop.signal.aborted) return;
-  const stop = new AbortController();
-  leaf.follow = stop;
-  if (!await watchLists(leaf.pages, () => t.root.isConnected, stop.signal)) return;
-  await settled(t, stop.signal);
-  if (!stop.signal.aborted) refreshLeaf(t, leaf, 1000);
-}
-
-// refreshLeaf reads again the pages a group shows, as many as it read, puts its rows in their new order, and follows
-// the pages anew; a read that fails is tried again later, after delay.
-async function refreshLeaf(t, leaf, delay) {
-  const pages = [];
-  const issues = [];
-  let at = leafPath(t.org, t.shown, leaf.values, options(t), pageSize);
-  let next = null;
-  try {
-    for (let n = 0; n < Math.max(1, leaf.pages.length) && at; n++) {
-      const page = await apiPage(at);
-      pages.push([apiPathOf(at), page.tag]);
-      issues.push(...page.data.issues);
-      at = next = page.next;
-    }
-  } catch {
-    if (leaf.stop.signal.aborted) return;
-    return refreshLeaf(t, leaf, await pause(delay));
-  }
-  if (leaf.stop.signal.aborted) return;
-  leaf.pages = pages;
-  leaf.next = next;
-  placeRows(t, leaf, issues);
-  observe(t, leaf);
-  followLeaf(t, leaf);
-}
-
-// placeRows puts a group's rows in the order of issues, under its Table/Group row: the row of an issue whose version
-// it shows already stays as it is, an issue that changed gets a new row in place of its old one, and the rows of
-// issues gone go. An issue that a page repeats shows once. The row that held the focus keeps it.
-function placeRows(t, leaf, issues) {
-  const focusedID = leaf.tbody.contains(document.activeElement) ? document.activeElement.closest("tr.issues-row")?.dataset.id : null;
-  const rows = new Map();
-  for (const i of issues) {
-    if (rows.has(i.id)) continue;
-    const old = leaf.rows.get(i.id);
-    rows.set(i.id, old && old.issue.version === i.version ? old : { issue: i, tr: issueRow(t, leaf, i) });
-  }
-  let at = leaf.head ? leaf.head.nextSibling : leaf.tbody.firstChild;
-  for (const { tr } of rows.values()) {
-    if (tr === at) at = at.nextSibling; else leaf.tbody.insertBefore(tr, at);
-  }
-  while (at) {
-    const gone = at;
-    at = at.nextSibling;
-    gone.remove();
-  }
-  leaf.rows = rows;
-  for (const { tr } of rows.values()) tr.hidden = !isOpen(t, leaf);
-  if (focusedID && rows.has(focusedID)) rows.get(focusedID).tr.focus({ preventScroll: true });
-  markSelection(t);
-}
-
 // shownColumns are the columns the table draws after the Issue column: the view's, without the repository's on a
 // repository's tab, where every issue has the same one.
 const shownColumns = (t) => columnsOf(t.shown).filter((p) => !(t.repository && p === "repository"));
 
-// apiPath is an issue's path in the API.
-const apiPath = (t, i) => "/orgs/" + t.org.slug + "/issues/" + i.number;
-
 // save changes issue i as patch, from the version its row shows: the table follows its groups, so the row moves once
 // the change saved.
-const save = (t, i, patch) => api("PATCH", apiPath(t, i), patch, { "Content-Type": "application/merge-patch+json", "If-Match": '"' + i.version + '"' })
-  .catch((err) => t.fail(err));
+const save = (t, i, patch) => changeIssue(t, i, patch).catch((err) => t.fail(err));
 
 // issueRow is an issue's row: the Issue cell, then a cell for each column of the definition.
-function issueRow(t, leaf, i) {
+function issueRow(t, i) {
   const shown = t.shown.properties;
-  return h("tr", { class: "issues-row" + (t.selected.has(i.id) ? " row-selected" : ""), "data-id": i.id, tabindex: "-1" },
+  return h("tr", { class: "issues-row", "data-number": String(i.number), tabindex: "-1" },
     h("td", {}, h("span", { class: "cell-issue" }, shown.includes("status") ? null : statusIcon(issueStatuses[i.status]),
       shown.includes("identifier") ? h("code", {}, i.identifier) : null,
       h("a", { href: base + issuePath(t.org, i).slice(1), "data-nav": "" }, subjectLine(i.title)), shown.includes("blocked") && i.blocked ? blockedMark() : null)),
@@ -453,7 +226,7 @@ const timeCell = (at) => (at ? h("td", { class: "cell-muted", title: whenExactly
 function cellOf(t, i, p) {
   switch (p) {
     case "status": return menuCell(t, i, "Status", [propertyIcon("status", i.status), issueStatuses[i.status].word],
-      (choose) => statusItems({ issue: i, path: apiPath(t, i), refresh: () => null }, choose));
+      (choose) => statusItems({ issue: i, path: issueAPIPath(t, i), refresh: () => null }, choose));
     case "priority": return menuCell(t, i, "Priority", [propertyIcon("priority", i.priority), issuePriorities[i.priority].word],
       (choose) => Object.entries(issuePriorities).map(([v, pr]) => item(pr.word, v === i.priority, () => choose(pr.word, { priority: v }), propertyIcon("priority", v))));
     case "estimate": return menuCell(t, i, "Estimate", i.estimate === "none" ? "–" : issueEstimates[i.estimate].word,
@@ -517,45 +290,17 @@ function labelsCell(t, i) {
   return h("td", { class: "cell-menu" }, button);
 }
 
-// rowIDs are the issues of the rows the table shows, in their order, each once.
-const rowIDs = (t) => [...new Set([...t.root.querySelectorAll("tr.issues-row:not([hidden])")].map((tr) => tr.dataset.id))];
-
-// markSelection shows the rows of the issues selected as selected.
-function markSelection(t) {
-  for (const tr of t.root.querySelectorAll("tr.issues-row")) tr.classList.toggle("row-selected", t.selected.has(tr.dataset.id));
-}
-
-// select selects the row of issue id as a click with modifiers does (selectedAfter), and focuses it.
-function select(t, id, modifiers = {}) {
-  const next = selectedAfter(rowIDs(t), t.selected, t.anchor, id, modifiers);
-  t.selected = next.selected;
-  t.anchor = next.anchor;
-  markSelection(t);
-  t.root.querySelector('tr.issues-row[data-id="' + id + '"]:not([hidden])')?.focus({ preventScroll: false });
-}
-
-// clicked selects the row a click lands on, unless it lands on a link, a button or a field of the row.
-function clicked(t, e) {
-  const tr = e.target.closest("tr.issues-row");
-  if (!tr || e.target.closest("a, button, input, select")) return;
-  select(t, tr.dataset.id, { range: e.shiftKey, toggle: e.metaKey || e.ctrlKey });
-}
-
 // keyed moves the selection a row down or up with the arrow keys, a range with Shift, opens the issue of the focused
 // row with Enter, and drops the selection with Escape.
 function keyed(t, e) {
-  const tr = e.target.closest("tr.issues-row");
-  if (e.target !== tr && e.target.closest("a, button, input, select")) return;
+  const tr = keyedIssue(e);
+  if (tr === undefined) return;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
-    const to = movedSelection(rowIDs(t), tr?.dataset.id ?? null, e.key === "ArrowDown" ? 1 : -1);
-    if (to) select(t, to, { range: e.shiftKey });
+    const to = movedSelection(shownNumbers(t.root), tr?.dataset.number ?? null, e.key === "ArrowDown" ? 1 : -1);
+    if (to) selectIssue(t, to, { range: e.shiftKey });
   } else if (e.key === "Enter" && tr) {
     const link = tr.querySelector(".cell-issue > a");
     if (link) go(link.getAttribute("href").slice(base.length - 1));
-  } else if (e.key === "Escape" && t.selected.size) {
-    t.selected = new Set();
-    t.anchor = null;
-    markSelection(t);
-  }
+  } else if (e.key === "Escape" && t.selection.numbers.size) selectNone(t);
 }
