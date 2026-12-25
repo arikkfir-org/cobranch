@@ -76,6 +76,8 @@ type Run {
   causedBy: Actor
   queuedAt: Time!
   startedAt: Time
+  "When its first step started. The run waits until then: in its queue, then for its pod. Null until then, and for a run of a webhook or an agent, which has no steps."
+  stepsStartedAt: Time
   endedAt: Time
   "Counts its changes from 1."
   version: Int!

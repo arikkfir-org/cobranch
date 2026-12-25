@@ -305,6 +305,83 @@ jobs:
 
 A commit's runs also gate its deliveries: a [delivery](./delivery.mdx#a-deliverys-life) of the commit starts once the newest run of every job it ran succeeded, and fails once one failed or was cancelled.
 
+### Waited and ran
+
+Every page that says how long a run or a delivery ran also says how long it waited first ([ENG-669](https://linear.app/arikkfir/issue/ENG-669)). A run in a pod waits twice. First it waits in its queue, until a controller claims it. Then it waits for the cluster to start its pod. On cobranch.app the queue took 2 to 8 seconds, and the pod took 27 to 47 seconds more. So a run in a pod waits until its first step starts, not until it is claimed.
+
+<Flow
+  id="fig-waited"
+  title="A run in a pod waits until its first step starts; a delivery waits until it starts"
+  label="A run in a pod is queued, then claimed, which makes its pod, then its first step starts, then it ends; it waited from queued to its first step, and ran from there to its end. A delivery, and a run of a webhook or an agent, is queued, then started, then ends; it waited from queued to started, and ran from there to its end"
+  width={964}
+  groups={[
+      { wrap: ['q1', 'c1'], label: 'A run in a pod: waited', dashed: true, tone: 'plain' },
+      { wrap: ['f1', 'e1'], label: 'ran', tone: 'accent' },
+      { wrap: ['q2'], label: 'A delivery: waited', dashed: true, tone: 'plain' },
+      { wrap: ['s2', 'e2'], label: 'ran', tone: 'accent' },
+    ]}
+  nodes={[
+      { id: 'q1', x: 32, y: 50, w: 150, title: 'Queued', lines: ['`queuedAt`'] },
+      { id: 'c1', x: 272, y: 50, w: 170, title: 'Claimed, pod made', lines: ['`startedAt`'] },
+      { id: 'f1', x: 550, y: 50, w: 150, title: 'First step starts', lines: ['`stepsStartedAt`'], tone: 'accent' },
+      { id: 'e1', x: 800, y: 50, w: 130, title: 'Ended', lines: ['`endedAt`'] },
+      { id: 'q2', x: 32, y: 186, w: 150, title: 'Queued', lines: ['`queuedAt`'] },
+      { id: 's2', x: 550, y: 186, w: 150, title: 'Started', lines: ['`startedAt`'], tone: 'accent' },
+      { id: 'e2', x: 800, y: 186, w: 130, title: 'Ended', lines: ['`endedAt`'] },
+    ]}
+  edges={[
+      { from: 'q1', to: 'c1', label: 'in its queue' },
+      { from: 'c1', to: 'f1', label: 'for its pod' },
+      { from: 'f1', to: 'e1', label: 'its steps' },
+      { from: 'q2', to: 's2', label: 'in its queue' },
+      { from: 's2', to: 'e2', label: 'its roots' },
+    ]}
+>
+  A run of a webhook or an agent has no pod of its own, so it waits as a delivery does: in its queue alone.
+</Flow>
+
+| What                           | Waited                                                           | Ran                                |
+| ------------------------------ | ---------------------------------------------------------------- | ---------------------------------- |
+| A run in a pod                 | From `queuedAt` to `stepsStartedAt`, when its first step started | From `stepsStartedAt` to `endedAt` |
+| A run of a webhook or an agent | From `queuedAt` to `startedAt`                                   | From `startedAt` to `endedAt`      |
+| A delivery                     | From `queuedAt` to `startedAt`                                   | From `startedAt` to `endedAt`      |
+
+- **The first step's start is kept once.** Column `job_runs.steps_started_at` (migration `00168`) holds it. The controller's follow loop writes it the first time it sees a started container in the run's pod. When the run ends, the kept steps write it too, in case the loop missed it. Once written, it never changes. The migration fills it in for the runs that ended before, from their steps.
+- **The APIs say it.** A run's REST and GraphQL answers carry `stepsStartedAt`, beside the `queuedAt`, `startedAt` and `endedAt` they had already. A delivery's answers had all three already.
+- **Until it is kept, the steps say it.** A run's page reads its steps, so it knows when the first one started before the column does. A run that still waits shows how long it has waited so far. A run that never began, such as one cancelled in its queue, waited until it ended, and ran for nothing.
+- **A delivery's roots count as running.** Each root of a delivery has a pod of its own, and a root's pod can wait too. But a delivery starts when the controller starts it, so its roots' waits are part of how long it ran.
+- **What it leaves out.** A run in a pod that ended before Cobranch kept steps, before 2026-11-05, has no steps. Its first step's start is unknown, so all its time shows as waited.
+
+#### In the Console
+
+A run says "waited 41s · ran 4m 12s" in its page's line and in a branch's Jobs rows. The Jobs table has a Waited column before Duration. A delivery says "waited 1 min · ran 31 s" in its page's line, in its environment's status line and Deliveries rows, and on the Delivery tab. Each says the times the way its page already did. The Steps and Roots cards still say only how long they ran.
+
+Figma's screens are `Repository · Jobs · Waited and ran`, `Run · Waited and ran`, `Branch · Jobs · Waited and ran`, `Delivery · Waited and ran`, `Repository · Delivery · Waited and ran` and `Repository · Environment · Waited and ran`, each with its `· Dark`. They change only text, and add the Jobs table's column. Each pair below is Figma, then the Console at 1440 wide, on a demo repository. The data differs, and the words are the same.
+
+[![The Jobs table, light: Figma, then the Console](./jobs/waited/jobs-light.png)](./jobs/waited/jobs-light.png)
+
+[![The Jobs table, dark: Figma, then the Console](./jobs/waited/jobs-dark.png)](./jobs/waited/jobs-dark.png)
+
+[![A run's page, light: Figma, then the Console](./jobs/waited/run-light.png)](./jobs/waited/run-light.png)
+
+[![A run's page, dark: Figma, then the Console](./jobs/waited/run-dark.png)](./jobs/waited/run-dark.png)
+
+[![A branch's Jobs tab, light: Figma, then the Console](./jobs/waited/branch-light.png)](./jobs/waited/branch-light.png)
+
+[![A branch's Jobs tab, dark: Figma, then the Console](./jobs/waited/branch-dark.png)](./jobs/waited/branch-dark.png)
+
+[![A delivery's page, light: Figma, then the Console](./jobs/waited/delivery-light.png)](./jobs/waited/delivery-light.png)
+
+[![A delivery's page, dark: Figma, then the Console](./jobs/waited/delivery-dark.png)](./jobs/waited/delivery-dark.png)
+
+[![The Delivery tab, light: Figma, then the Console](./jobs/waited/environments-light.png)](./jobs/waited/environments-light.png)
+
+[![The Delivery tab, dark: Figma, then the Console](./jobs/waited/environments-dark.png)](./jobs/waited/environments-dark.png)
+
+[![An environment's page, light: Figma, then the Console](./jobs/waited/environment-light.png)](./jobs/waited/environment-light.png)
+
+[![An environment's page, dark: Figma, then the Console](./jobs/waited/environment-dark.png)](./jobs/waited/environment-dark.png)
+
 ## A start that fails
 
 A start the controller tries can fail on the way for reasons that are the installation's, not the run's: the cluster refuses the organization's job namespace, the API server doesn't answer, a secret can't be read. Such a failure used to be a line in the controller's log and nothing else: the run stayed Queued and said nothing, and so did a delivery and a delivery's root ([ENG-493](https://linear.app/arikkfir/issue/ENG-493)). Now it is kept on what was starting, shown to its members in Cobranch's words and to operators as it happened, and tried again on a schedule.

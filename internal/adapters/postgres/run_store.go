@@ -220,7 +220,7 @@ func runningOf(rows []queries.RunningRunsRow) ([]runner.Running, error) {
 			return nil, fmt.Errorf("decoding run %s's definition: %w", r.ID, err)
 		}
 		out = append(out, runner.Running{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, Number: r.Number, StartedAt: orZero(r.StartedAt),
-			Timeout: time.Duration(job.Timeout), PodWait: startProblem(r.Reason, r.StartFailedAt, 0, nil, r.StartStalledAt)})
+			Timeout: time.Duration(job.Timeout), PodWait: startProblem(r.Reason, r.StartFailedAt, 0, nil, r.StartStalledAt), StepsStartedAt: r.StepsStartedAt})
 	}
 	return out, nil
 }
@@ -317,8 +317,8 @@ func (s *RunStore) DropSlots(ctx context.Context, before time.Time) (int64, erro
 	return n, wrapIf(err, "deleting the schedules' old slots")
 }
 
-// KeepSteps keeps the run's steps as they stood when it ended, in place of any kept before, in one transaction that
-// names nobody (runner.Store).
+// KeepSteps keeps the run's steps as they stood when it ended, in place of any kept before, and when its first step
+// started, unless it kept that already, in one transaction that names nobody (runner.Store).
 func (s *RunStore) KeepSteps(ctx context.Context, runID uuid.UUID, steps []jobs.Step) error {
 	return s.db.Everywhere(controllerQueues).Transact(ctx, "keeping the run's steps", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		if err := q.DeleteRunSteps(ctx, runID); err != nil {
@@ -335,6 +335,18 @@ func (s *RunStore) KeepSteps(ctx context.Context, runID uuid.UUID, steps []jobs.
 				firstErr = fmt.Errorf("keeping run %s's step %s: %w", runID, steps[i].Name, err)
 			}
 		})
-		return firstErr
+		if firstErr != nil {
+			return firstErr
+		}
+		if at := jobs.StepsStarted(steps); at != nil {
+			return wrapIf(q.KeepRunStepsStart(ctx, runID, at), "keeping when run "+runID.String()+"'s first step started")
+		}
+		return nil
 	})
+}
+
+// KeepStepsStart keeps when the run's first step started, unless it kept that already (runner.Store).
+func (s *RunStore) KeepStepsStart(ctx context.Context, runID uuid.UUID, at time.Time) error {
+	err := s.db.Everywhere(controllerQueues).KeepRunStepsStart(ctx, runID, &at)
+	return wrapIf(err, "keeping when run "+runID.String()+"'s first step started")
 }

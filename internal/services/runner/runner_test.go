@@ -141,6 +141,11 @@ func (s *store) DropSlots(_ context.Context, before time.Time) (int64, error) {
 	return 1, nil
 }
 
+func (s *store) KeepStepsStart(_ context.Context, runID uuid.UUID, at time.Time) error {
+	s.events = append(s.events, "kept "+runID.String()[:4]+"'s steps started at "+at.Format("15:04:05"))
+	return nil
+}
+
 func (s *store) KeepSteps(_ context.Context, runID uuid.UUID, steps []jobs.Step) error {
 	kept := make([]string, 0, len(steps))
 	for _, step := range steps {
@@ -695,6 +700,39 @@ func TestFollow(t *testing.T) {
 				t.Fatalf("Follow() = %v, want %q", err, tt.wantErr)
 			}
 			checkSwept(t, s, c, a, tt.wantEvents, tt.wantCluster, tt.wantLogs)
+		})
+	}
+}
+
+// TestFollowStepsStart keeps when a running run's first step started, once: the run waited until then.
+func TestFollowStepsStart(t *testing.T) {
+	org := id("0001")
+	started := now.Add(-10 * time.Minute)
+	stepsStarted := started.Add(90 * time.Second)
+	tests := []struct {
+		name           string
+		stepsStartedAt *time.Time
+		steps          []jobs.Step
+		wantEvents     []string
+	}{
+		{name: "a pod whose first step started keeps when",
+			steps:      []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepRunning, StartedAt: &stepsStarted}, {Name: "main", State: jobs.StepWaiting}},
+			wantEvents: []string{"kept aaaa's steps started at 08:51:30"}},
+		{name: "a pod whose steps started keeps it once", stepsStartedAt: &stepsStarted,
+			steps: []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepSucceeded, StartedAt: &stepsStarted}, {Name: "main", State: jobs.StepRunning, StartedAt: &started}}},
+		{name: "a pod whose steps wait keeps nothing", steps: []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepWaiting}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{running: []runner.Running{{ID: id("aaaa"), OrgID: org, RepoID: id("0002"), StartedAt: started, StepsStartedAt: tt.stepsStartedAt}}}
+			c := &cluster{pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{org: {id("aaaa"): {Outcome: runner.Pending, Steps: tt.steps}}}}
+			a := archive{}
+			svc := runner.NewService(s, c, vault{}, a, &poster{}, authz{}, settings)
+			svc.SetClock(func() time.Time { return now })
+			if err := svc.Follow(context.Background()); err != nil {
+				t.Fatalf("Follow() = %v", err)
+			}
+			checkSwept(t, s, c, a, tt.wantEvents, nil, nil)
 		})
 	}
 }

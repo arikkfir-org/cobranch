@@ -483,7 +483,7 @@ func startProblem(reason string, since *time.Time, attemptCount int32, retryAt, 
 func runOf(ctx context.Context, q *queries.Queries, r queries.JobRun, job string, startedBy, startedByUsername *string) (code.Run, error) {
 	out := code.Run{ID: r.ID, RepoID: r.RepoID, OrgID: r.OrgID, Number: r.Number, Job: code.Principal{ID: r.JobID, DisplayName: job}, SHA: r.Sha, Ref: r.Ref,
 		State: jobs.State(r.State), Reason: r.Reason, StartedBy: principalOf(r.StartedBy, startedBy, startedByUsername), QueuedAt: r.QueuedAt,
-		StartedAt: r.StartedAt, EndedAt: r.EndedAt, IDTokensIssued: r.IDTokensIssued, Version: r.Version,
+		StartedAt: r.StartedAt, StepsStartedAt: r.StepsStartedAt, EndedAt: r.EndedAt, IDTokensIssued: r.IDTokensIssued, Version: r.Version,
 		StartProblem: startProblem(r.Reason, r.StartFailedAt, r.StartAttemptCount, r.LeaseUntil, r.StartStalledAt)}
 	if err := json.Unmarshal(r.Trigger, &out.Trigger); err != nil {
 		return code.Run{}, fmt.Errorf("decoding run #%d's trigger: %w", r.Number, err)

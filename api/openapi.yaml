@@ -15841,6 +15841,10 @@ components:
         startedAt:
           type: string
           format: date-time
+        stepsStartedAt:
+          type: string
+          format: date-time
+          description: When its first step started. The run waits until then, in its queue and then for its pod. Absent until then, and for a run of a webhook or an agent, which has no steps.
         endedAt:
           type: string
           format: date-time
