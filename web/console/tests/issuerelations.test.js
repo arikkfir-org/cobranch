@@ -47,7 +47,8 @@ globalThis.fetch = (url, { method = "GET" } = {}) => {
   calls.push([method, pathname]);
   return Promise.resolve({ status: 204, ok: true, headers: { get: () => null }, json: async () => ({}) });
 };
-const { eventWords, issueHeader, relationsCard, statusItems } = await import("../public/assets/pages/org/issues.js");
+const { eventWords, issueHeader, relationsCard } = await import("../public/assets/pages/org/issues.js");
+const { statusItems } = await import("../public/assets/lib/issues.js");
 
 const org = { id: "o1", slug: "acme", name: "Acme", viewerPermissions: ["org.read", "issues.read", "issues.write"] };
 const issue = { id: "i2", identifier: "ACME-2", number: 2, title: "Fix the footer", status: "todo", blocked: false, labels: [], version: 1 };

@@ -1,17 +1,13 @@
-import { api, apiPage } from "./api.js";
-import { copyBranchName } from "./code.js";
+import { api } from "./api.js";
+import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
-import { failure } from "./forms.js";
-import { since, whenExactly } from "./format.js";
-import { avatar, icon } from "./icons.js";
-import { followLists, readTagged } from "./live.js";
-import { popover } from "./menu.js";
-import { principal } from "./principal.js";
+import { field, input } from "./forms.js";
+import { icon } from "./icons.js";
+import { closeMenu } from "./menu.js";
 import { visiting } from "./organization.js";
-import { go } from "./router.js";
-import { base, me } from "./state.js";
-import { branchIcon, issueIcon, issueStatuses, statusIcon } from "./statusicons.js";
-import { plainSubject, subjectLine } from "./subjectline.js";
+import { base } from "./state.js";
+import { issueIcon, issueStatuses } from "./statusicons.js";
+import { plainSubject } from "./subjectline.js";
 
 // issueStatuses are the issue statuses, as lib/statusicons.js draws them.
 export { issueStatuses };
@@ -68,8 +64,7 @@ export function causeWords(c) {
 // blockedMark is the Blocked mark of an issue that an open issue blocks: a Danger Tag.
 export const blockedMark = () => h("span", { class: "tag tone-danger", title: "An open issue blocks it" }, icon("octagon-alert"), h("span", {}, "Blocked"));
 
-// The list's tabs, each the statuses it shows: Open, Closed (delivered, canceled and duplicate) and All.
-const listTabs = [["open", "Open"], ["closed", "Closed"], ["all", "All"]];
+// closedStatuses are the statuses that close an issue: Delivered, Canceled and Duplicate.
 const closedStatuses = ["delivered", "canceled", "duplicate"];
 // openFilter is the API's filter of the issues still open: those in no status that closes one.
 export const openFilter = { conditions: [{ property: "status", operator: "none_of", values: closedStatuses }] };
@@ -100,24 +95,6 @@ export function issuesPath(org, { filter, groups, ...query } = {}) {
   if (groups) params.set("groupBy", "status");
   return "/orgs/" + org.slug + "/issues" + (groups ? "/groups" : "") + (params.toString() ? "?" + params : "");
 }
-// countsOf is how many issues the groups of a list by status hold open and how many closed.
-export function countsOf(groups) {
-  const closedCount = groups.groups.filter((g) => closedStatuses.includes(g.value)).reduce((sum, g) => sum + g.count, 0);
-  return { openCount: groups.count - closedCount, closedCount };
-}
-const stateOf = (params) => (["closed", "all"].includes(params.get("state")) ? params.get("state") : "open");
-// listPath is the path of the list at where, an organization's issues or a repository's, with params, each of changes
-// set to its value, or dropped for none.
-function listPath(where, params, changes) {
-  const p = new URLSearchParams(params);
-  for (const [name, value] of Object.entries(changes)) if (value) p.set(name, value); else p.delete(name);
-  return where + (p.toString() ? "?" + p : "");
-}
-// listTabLinks are the list's tabs Open, Closed and All, for the list at where under the Console's root, as the
-// address's params name them; the list counts them once it reads its issues.
-export const listTabLinks = (where, params) => listTabs.map(([state, label]) => h("a", { class: "tab", href: base + listPath(where, params, { state: state === "open" ? "" : state }).slice(1),
-  "data-nav": "", "data-state": state, "aria-current": state === stateOf(params) ? "page" : null }, label, state === "all" ? null : h("span", { class: "tab-count", hidden: true })));
-
 // issuePath is an issue's page under the Console's root: by its identifier, though the page reads only its number.
 export const issuePath = (org, i) => "/" + org.slug + "/issues/" + i.identifier;
 // branchHref is a live branch's page.
@@ -138,194 +115,34 @@ export async function issueChoices(org) {
 export const labelTones = { gray: "neutral", blue: "info", green: "success", yellow: "warning", red: "danger" };
 // labelTag is a label as a Tag in its colour's tone.
 export const labelTag = (l) => h("span", { class: "tag tone-" + labelTones[l.color], title: l.description || l.name }, l.name);
-// person is a principal as a Person cell or fact shows them (Principal), an agent's linking to its page in org.
-const person = (p, agentIDs, org) => principal(p, { agent: agentIDs.has(p.id), org });
 // item is a Menu item that checks one choice of several (radio) or toggles one (checkbox), and runs pick; its word
 // may be a node, such as a label's Tag.
 export const item = (word, checked, pick, lead, role = "menuitemradio") => h("button", { class: "menu-item", type: "button", role, "aria-checked": String(checked), onclick: pick },
   lead || null, h("span", {}, word));
-// menuAlign aligns a Menu of width wide to its button's start, or to its end when it would leave the window that way.
-const menuAlign = (button, wide) => (button.getBoundingClientRect().left + wide > document.documentElement.clientWidth ? "end" : "start");
+// otherNumber is the number of the issue that value names by its key and number, such as ACME-12, or by its number
+// alone; it refuses anything else, giving example.
+export function otherNumber(value, example) {
+  const number = /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(value.trim());
+  if (!number) throw new Error("Name the other issue by its key and number, such as " + example + ".");
+  return number[1];
+}
+// exampleOf is an issue's key with another number, which the relation dialogs give as an example.
+export const exampleOf = (issue) => issue.identifier.replace(/\d+$/, String(issue.number > 1 ? issue.number - 1 : issue.number + 1));
 
-// issueList is an organization's issues, or those about one of its repositories, as a table under its filters,
-// newest first: those open, closed or all, as the tab the page's query names says, filtered by a text that finds
-// titles, descriptions and identifiers, and by the repository, the assignee and a label the query names. The text
-// filters as it is typed; the others reload the page. tabs holds the list's tabs (listTabLinks), which it counts and
-// keeps the filters in. A repository's list, at <repository>/issues, filters by it alone and leaves out its column.
-// The list follows its first page and its counts, and loads them again once they change, dropping the pages More
-// added.
-export async function issueList({ org, can, tabs, repository }) {
-  const list = { org, repository, where: "/" + org.slug + (repository ? "/" + repository.slug : "") + "/issues",
-    names: ["repository", "assignee", "label", "q"].filter((n) => !(repository && n === "repository")) };
-  const choices = await issueChoices(org);
-  const error = failure();
-  const tbody = h("tbody", {});
-  const columns = [["Issue", ""], ["Repository", "col-repository"], ["Assignee", "col-assignee"], ["Branch", "col-branch"], ["Updated", "col-updated"]]
-    .filter(([, c]) => !(repository && c === "col-repository"));
-  const table = h("table", { class: "table issues-table", hidden: true }, h("thead", {}, h("tr", {}, columns.map(([t, c]) => h("th", { class: c || null }, t)))), tbody);
-  const none = h("div", { class: "card issues-none", hidden: true });
-  const count = h("span", { class: "filters-count" });
-  const more = h("button", { class: "btn btn-sm", type: "button", hidden: true, onclick: () => load(next, true) }, "More issues");
-  let next = null;
-  let counts = null;
-  let totals = null;
-  let typing = 0;
-  const text = h("input", { type: "search", placeholder: "Filter issues", "aria-label": "Filter issues", value: paramsOf(list).get("q") || "",
-    oninput: () => {
-      clearTimeout(typing);
-      typing = setTimeout(() => {
-        history.replaceState(null, "", base + listPath(list.where, paramsOf(list), { q: text.value.trim() }).slice(1));
-        load(null, false);
-      }, 250);
-    } });
-  // load reads the list's first page for the query the address names now, or the page at from, which more adds
-  // under those shown, and redraws the counts and the tabs' links to keep the filters. The tabs count every issue
-  // of theirs, and the count beside the filters what the filters match of them. A first page it reads, it follows,
-  // with the tabs' counts.
-  async function load(from, adding) {
-    const params = paramsOf(list);
-    const filtered = list.names.some((n) => params.get(n));
-    const first = listQuery(list, params);
-    const counted = listQuery(list, params, { groups: true });
-    const everyIssue = listQuery(list, new URLSearchParams(), { groups: true });
-    more.disabled = true;
-    try {
-      const [page, matched, all] = await Promise.all([apiPage(from || first), adding ? null : readTagged(counted),
-        filtered && !adding ? readTagged(everyIssue) : null]);
-      const { issues } = page.data;
-      if (!adding) {
-        counts = countsOf(matched.data);
-        totals = all ? countsOf(all.data) : counts;
-      }
-      if (!adding) tbody.replaceChildren();
-      tbody.append(...issues.map((i) => issueRow(list, i, choices.agentIDs)));
-      next = page.next;
-      more.hidden = !next;
-      const state = stateOf(params);
-      const of = (c, s = state) => (s === "all" ? c.openCount + c.closedCount : s === "open" ? c.openCount : c.closedCount);
-      const word = state === "all" ? "issues" : state;
-      count.textContent = (filtered ? of(counts) + " of " + of(totals) : of(counts)) + " " + word;
-      table.hidden = !tbody.children.length;
-      none.hidden = !table.hidden;
-      none.replaceChildren(noIssues(list, can, params, totals, choices));
-      for (const tab of tabs?.querySelectorAll(".tab[data-state]") || []) {
-        const s = tab.dataset.state;
-        tab.href = base + listPath(list.where, params, { state: s === "open" ? "" : s }).slice(1);
-        const n = tab.querySelector(".tab-count");
-        if (n) { n.textContent = String(of(totals, s)); n.hidden = false; }
-      }
-      if (!adding) {
-        followLists([[first, page.tag], [counted, matched.tag], ...(all ? [[everyIssue, all.tag]] : [])], () => tbody.isConnected, () => load(null, false));
-      }
-    } catch (err) {
-      error.fail(err);
-    } finally {
-      more.disabled = false;
-    }
-  }
-  await load(null, false);
-  return [error.el, h("div", { class: "filters issues-filters" }, h("div", { class: "input" }, icon("search"), text), ...issueFilters(list, choices), count),
-    table, none, h("div", {}, more)];
+// duplicateDialog makes the issue a duplicate of another of the organization's issues, which it asks for by its key
+// and number: the Status menu's Duplicate opens it, since an issue is a Duplicate only of another. path is the issue's
+// API path, and refresh draws what shows the issue again.
+export function duplicateDialog({ issue, path, refresh }) {
+  const other = input({ name: "other", required: true, autocomplete: "off" });
+  openDialog({ title: "Mark " + issue.identifier + " a duplicate", action: "Mark duplicate",
+    body: [field("Duplicate of", other, issue.identifier + " closes as Duplicate. Removing the relation later moves it to Backlog.")],
+    submit: () => api("PUT", path + "/relations/duplicates/" + otherNumber(other.value, exampleOf(issue))).then(() => refresh()) });
+  other.focus();
 }
 
-// paramsOf is the address's query as a list reads it: its text trimmed, or left out when it is blank, and a repository's
-// list leaves out the repository it is about.
-export function paramsOf(list) {
-  const params = new URLSearchParams(location.search);
-  const text = params.get("q")?.trim();
-  if (text) params.set("q", text); else params.delete("q");
-  if (list.repository) params.delete("repository");
-  return params;
-}
-
-// listQuery is the API's path of list's first page that params name, a hundred at a time, or with groups of how many
-// issues its filters match by status, whatever the tab: its tab's statuses, its filters as a filter's conditions, and
-// the repository a repository's list is about.
-export function listQuery(list, params, { groups = false } = {}) {
-  const conditions = [];
-  const state = stateOf(params);
-  if (!groups && state !== "all") conditions.push({ property: "status", operator: state === "open" ? "none_of" : "any_of", values: closedStatuses });
-  for (const [name, property] of [["repository", "repository"], ["assignee", "assignee"], ["label", "labels"]]) {
-    const value = list.names.includes(name) && params.get(name);
-    if (value) conditions.push(value === "none" ? { property, operator: "is_not_set" } : { property, operator: "is", values: [value] });
-  }
-  if (params.get("q")) conditions.push({ property: "text", operator: "contains", values: [params.get("q")] });
-  return issuesPath(list.org, { filter: { conditions }, groups, ...(groups ? {} : { limit: "100" }), ...(list.repository ? { repository: list.repository.id } : {}) });
-}
-
-// issueFilters are list's Repository, Assignee and Label buttons, each opening a Menu of its choices, the one the
-// query names checked, and saying it once one is: Label by the label's name alone. Assignee's offers Me and Nobody,
-// then the members, then the agents; Label's ends with the way to the labels. A repository's list has no Repository.
-function issueFilters(list, { members, agents, repositories, labels }) {
-  const pick = (name, label, options, extra, says = (o) => label + ": " + o.text) => {
-    const current = paramsOf(list).get(name) || "";
-    const chosen = current && options.find((o) => o.value === current);
-    const button = h("button", { class: "btn btn-sm", type: "button", "aria-haspopup": "menu" }, icon("chevron-down"), chosen ? says(chosen) : label);
-    button.addEventListener("click", () => popover(button, menuAlign(button, 260), (close) => [
-      options.map((o) => (o.divider ? h("hr", { class: "menu-divider" })
-        : item(o.word, o.value === current, () => { close(); go(listPath(list.where, paramsOf(list), { [name]: o.value }), true); }, o.lead))),
-      extra || null], "issues-menu"));
-    return button;
-  };
-  const option = (value, text, word = text, lead = null) => ({ value, text, word, lead });
-  const divider = { divider: true };
-  const people = [option("", "Anyone"), me ? option(me.id, "Me", "Me", avatar(me.displayName)) : null, option("none", "Nobody"),
-    ...(members.length ? [divider] : []), ...members.map((m) => option(m.userID, m.displayName, m.displayName, avatar(m.displayName))),
-    ...(agents.length ? [divider] : []), ...agents.map((a) => option(a.id, a.name, a.name, avatar(a.name, true)))].filter(Boolean);
-  return [
-    list.repository ? null : pick("repository", "Repository", [option("", "Any repository", "Any repository", icon("folder")), option("none", "No repository", "No repository", icon("folder")),
-      ...repositories.map((r) => option(r.id, r.slug))]),
-    pick("assignee", "Assignee", people),
-    pick("label", "Label", [option("", "Any label"), ...labels.map((l) => option(l.id, l.name, labelTag(l)))],
-      visiting(list.org) ? null : [h("hr", { class: "menu-divider" }), h("a", { class: "menu-item", href: base + list.org.slug + "/issues/labels", "data-nav": "", role: "menuitem" }, icon("pencil"), h("span", {}, "Manage labels"))],
-      (o) => o.text),
-  ].filter(Boolean);
-}
-
-// noIssues is the card the list shows when it has none to show: none yet, none open or closed, or none the filters
-// match, which says what they ask for and clears them; New issue on those that invite one, about the repository a
-// repository's list is about.
-function noIssues(list, can, params, counts, choices) {
-  const state = stateOf(params);
-  const newIssue = can("issues.write") ? h("a", { class: "btn btn-primary", href: base + list.org.slug + "/issues/new" + (list.repository ? "?" + new URLSearchParams({ repository: list.repository.id }) : ""),
-    "data-nav": "" }, "New issue") : null;
-  const [glyph, title, text, action] = list.names.some((n) => params.get(n))
-    ? ["circle-dot", "No issue matches", "No " + (state === "all" ? "" : state + " ") + "issue matches" + filterPhrase(params, choices) + ". Clear the filters, or widen the search.",
-      h("a", { class: "btn", href: base + listPath(list.where, params, { repository: "", assignee: "", label: "", q: "" }).slice(1), "data-nav": "" }, "Clear filters")]
-    : state === "closed" ? ["circle-x", "No closed issues", "Closing an issue moves it here, with the branch that did it and what changed.", null]
-      : counts.openCount + counts.closedCount ? ["circle-check", "No open issues", "Every issue is closed. New issue opens the next one; Closed shows what was done.", newIssue]
-        : list.repository ? ["circle-dot", "No issues yet", "An issue says what should change in this repository and why. Assign one to an agent and it opens a branch here.", newIssue]
-          : ["circle-dot", "No issues yet", "An issue says what should change and why. Assign one to an agent and it opens a branch for it.", newIssue];
-  return h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon(glyph)), h("h2", { class: "empty-title" }, title),
-    h("p", { class: "empty-description" }, text), action);
-}
-
-// filterPhrase says what the filters params name ask for, as No issue matches puts it: the text, the label, the repository
-// and the assignee.
-function filterPhrase(params, { members, agents, repositories, labels }) {
-  const [q, repository, assignee, label] = ["q", "repository", "assignee", "label"].map((n) => params.get(n));
-  const fieldOf = (list, id, key) => list.find((x) => (x.userID || x.id) === id)?.[key];
-  const who = assignee === "none" ? "nobody" : me && assignee === me.id ? "you" : fieldOf(members, assignee, "displayName") || fieldOf(agents, assignee, "name");
-  return [q ? " “" + q + "”" : "", label ? " with label " + (fieldOf(labels, label, "name") || "that label") : "",
-    repository === "none" ? " in no repository" : repository ? " in " + (fieldOf(repositories, repository, "slug") || "that repository") : "",
-    assignee ? " assigned to " + (who || "them") : ""].join("");
-}
-
-// nothing is what an empty cell shows: a dash, as Table/Cell Kind=Unassigned draws it.
-const nothing = () => h("span", { class: "cell-unassigned" }, "–");
-
-// issueRow is an issue's row in list's table: its status's icon, key, subject line, Blocked mark and labels, its
-// repository unless the list is a repository's, its assignee, the live branch linked to it last, after its live status
-// icon, and when it last changed; each of them that has a page links to it. The list follows its issues, so the
-// issue's icon is as the list read it.
-// Copy branch name follows the branch.
-const issueRow = (list, i, agentIDs) => h("tr", {},
-  h("td", {}, h("span", { class: "cell-issue" }, statusIcon(issueStatuses[i.status]), h("code", {}, i.identifier),
-    h("a", { href: base + issuePath(list.org, i).slice(1), "data-nav": "" }, subjectLine(i.title)), i.blocked ? blockedMark() : null, i.labels.map(labelTag))),
-  list.repository ? null : i.repository ? h("td", { class: "cell-mono col-repository" }, h("a", { href: base + list.org.slug + "/" + i.repository.slug, "data-nav": "" }, i.repository.slug))
-    : h("td", { class: "col-repository" }, nothing()),
-  h("td", {}, i.assignee ? person(i.assignee, agentIDs, list.org) : h("span", { class: "cell-unassigned" }, "Unassigned")),
-  i.branch ? h("td", { class: "cell-mono col-branch" }, h("span", { class: "cell-branch" }, branchIcon(list.org.slug, i.branch.repository.slug, i.branch),
-    h("a", { href: branchHref(list.org, i.branch.repository.slug, i.branch.name), "data-nav": "" }, i.branch.name), copyBranchName(i.branch.name)))
-    : h("td", { class: "col-branch" }, nothing()),
-  h("td", { class: "cell-muted col-updated", title: whenExactly(i.updatedAt) }, since(i.updatedAt)));
+// statusItems are the Status menu's items, one for each status, as the issue's page and the issues table offer them:
+// choose(word, patch) saves the one picked, but Duplicate opens duplicateDialog, since an issue is a Duplicate only of
+// another.
+export const statusItems = (page, choose) => Object.entries(issueStatuses).map(([s, st]) =>
+  item(st.word, s === page.issue.status, s !== "duplicate" ? () => choose(st.word, { status: s })
+    : () => { closeMenu(); if (page.issue.status !== "duplicate") duplicateDialog(page); }, icon(st.icon)));

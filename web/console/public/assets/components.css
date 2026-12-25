@@ -314,6 +314,14 @@ a.tag:hover { text-decoration: underline; }
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .menu-divider { height: 1px; margin: var(--space-4) 0; border: 0; background: var(--color-border-subtle); }
+/* Menu heading: the title of a section of a menu's items, in Label/Small, fg/subtle. Menu note: a Caption under a
+   menu's items that says how they work, muted; it wraps. */
+.menu-heading { padding: var(--space-8) var(--space-8) var(--space-4); color: var(--color-fg-subtle); font: var(--text-label-small); }
+.menu-note { margin: 0; padding: var(--space-4) var(--space-8) var(--space-8); color: var(--color-fg-muted); font: var(--text-caption); white-space: normal; }
+/* Menu panel: a Menu that holds fields rather than items (selects, a segmented control, checkboxes), 12px inside and
+   12px apart. */
+.menu.menu-panel { gap: var(--space-12); padding: var(--space-12); }
+.menu-panel > .menu-note { padding: 0; }
 
 /* Segmented control: two to four exclusive options side by side (the theme in the user menu) on a sunken track; the
    chosen one is pressed, a raised surface segment. The borders are drawn inside, as Figma's strokes are. */
@@ -387,6 +395,34 @@ a.tag:hover { text-decoration: underline; }
 .cell-issue > code { flex: none; color: var(--color-fg-muted); font: var(--text-code-small); }
 .cell-issue > a { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-body-medium); text-overflow: ellipsis; white-space: nowrap; }
 .cell-unassigned { color: var(--color-fg-subtle); }
+/* Table/Cell Kind=Menu (.cell-menu): a property that changes in place, as a Ghost Small button that opens its menu,
+   4px from the row's divider and 8px in, so its label lines up with its column's header. A reader's button is
+   disabled, and reads as the plain value rather than faded. Kind=Tags (.cell-tags): labels as Tags, 4px apart. */
+.table td.cell-menu { padding: var(--space-4) var(--space-8); }
+.table td.cell-menu > .btn { max-width: 100%; color: var(--color-fg-default); }
+.table td.cell-menu > .btn:disabled { opacity: 1; }
+.table td.cell-menu > .btn > span:not(.icon, .tag, .avatar) { overflow: hidden; text-overflow: ellipsis; }
+.cell-tags { display: flex; align-items: center; gap: var(--space-4); min-width: 0; overflow: hidden; }
+/* Table/Group header: a group of a table drawn as separate grids, over its grid: what leads the group (a status's
+   icon, an avatar), its name in Body/Small Strong and its count, muted. Table/Group row: a group of a table drawn as one
+   tree, a row across its columns on bg/sunken, its chevron open or closed before the same; Level=2 sits 24px in. */
+.table-group-header { display: flex; align-items: center; gap: var(--space-8); height: var(--size-control-sm); }
+.table-group-label { color: var(--color-fg-default); font: var(--text-body-small-strong); }
+.table-group-count { color: var(--color-fg-muted); font: var(--text-body-small); }
+.table tr.table-group-row > td { padding: var(--space-8) var(--space-16); background: var(--color-bg-sunken); }
+.table tr.table-group-row-level-2 > td { padding-left: var(--space-40); }
+.table tbody tr.table-group-row:hover td { background: var(--color-bg-sunken); }
+/* A table of several bodies, one for each group: only the last row it shows drops its divider. */
+.table tbody:not(:last-child) tr:last-child td { height: calc(var(--size-row) + 1px); border-bottom: 1px solid var(--color-border-subtle); }
+.table tbody:last-child tr:nth-last-child(1 of :not([hidden])) td { height: var(--size-row); border-bottom: 0; }
+.table-group-toggle { display: flex; align-items: center; gap: var(--space-8); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.table-group-toggle:disabled { cursor: default; }
+.table-group-toggle:focus-visible { outline: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-focus-ring); }
+.table-group-toggle > .icon:first-child { color: var(--color-fg-muted); }
+/* A table whose columns a person moves and sizes: a header drags to move its column, and its right edge to resize it. */
+.table th[draggable="true"] { position: relative; cursor: grab; }
+.table-resize { position: absolute; top: 0; right: 0; bottom: 0; width: var(--space-6); cursor: col-resize; }
+
 /* Table/Cell Kind=Branch (.cell-branch): a branch's name, then Copy branch name. The button fits in the row's 36px. */
 .cell-branch { display: flex; align-items: center; gap: var(--space-4); }
 .cell-branch > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

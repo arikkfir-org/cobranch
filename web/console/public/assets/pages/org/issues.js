@@ -9,7 +9,8 @@ import { h } from "../../lib/dom.js";
 import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
-import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issuesPath, issueStatuses, issueStatusTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks, openFilter, sidebarIssueOrder, sidebarIssuePaths } from "../../lib/issues.js";
+import { blockedMark, branchHref, causeWords, exampleOf, issueChoices, issuePath, issuesPath, issueStatuses, issueStatusTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, openFilter, otherNumber, sidebarIssueOrder, sidebarIssuePaths, statusItems } from "../../lib/issues.js";
+import { issueEstimates, issuePriorities } from "../../lib/issueviews.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame, writtenFrame } from "../../lib/markdown.js";
@@ -22,6 +23,7 @@ import { go } from "../../lib/router.js";
 import { remember } from "../../lib/sidebar.js";
 import { base, me } from "../../lib/state.js";
 import { issueIcon } from "../../lib/statusicons.js";
+import { issuesView, shownViews, viewHref, viewIcons } from "../../lib/viewbar.js";
 import { plainSubject, subjectLine } from "../../lib/subjectline.js";
 
 // subjectHelp says, under a subject line's field, which of its Markdown renders.
@@ -30,23 +32,36 @@ const subjectHelp = "One line. Code, bold, italic and strikethrough render.";
 // descriptionHelp says, under a description's field, what it is written in.
 const descriptionHelp = "Markdown, or MDX when it uses Cobranch's components: Aside, Badge, Card, CardGrid, Steps, Tabs and TabItem, Flow and Sequence.";
 
-// nav puts Issues in the sidebar, counting the open ones. Under it are five issues at most, from those the viewer
-// opened last and the newest open ones, in the order of sidebarIssueOrder. It follows them all, and the count.
+// nav puts Issues in the sidebar, counting the open ones. Under it are the views first: All issues, My issues for a
+// member, and the views the viewer pinned. Then come five issues at most, from those the viewer opened last and the
+// newest open ones, in the order of sidebarIssueOrder. It follows the issues and the count; the views list has no ETag
+// to follow, so the pages that pin, rename or delete a view read the section again.
 const sidebarCountPath = (org) => issuesPath(org, { filter: openFilter, groups: true });
 export const nav = { label: "Issues", order: 10, icon: "circle-dot", itemOrder: sidebarIssueOrder,
   items: async ({ org, visited }) => {
     const paths = [sidebarCountPath(org), ...sidebarIssuePaths(org, visited)];
+    const views = visiting(org) ? Promise.resolve([]) : api("GET", "/orgs/" + org.slug + "/issue-views").then((d) => d.views).catch(() => []);
     const [counted, ...lists] = await Promise.all(paths.map((path) => readTagged(path)));
     const listed = new Map(lists.flatMap((l) => l.data.issues).map((i) => [i.number, issueItem(org, i)]));
-    return { count: counted.data.count, items: [...listed.values()], sought: visited, follow: paths.map((path, n) => [path, [counted, ...lists][n].tag]) };
+    return { count: counted.data.count, items: [...listed.values()], leading: viewItems(org, await views), sought: visited,
+      follow: paths.map((path, n) => [path, [counted, ...lists][n].tag]) };
   } };
+// viewItems are the views the sidebar shows under Issues: All issues and My issues, built in, then the views the viewer
+// pinned, by name. Each is current only on its own address, not on an issue's page under it.
+function viewItems(org, views) {
+  const shown = shownViews(views).filter((v) => (v.builtIn && viewIcons[v.id] && (v.id === "all" || me)) || (!v.builtIn && v.pinned));
+  const ordered = [...shown.filter((v) => v.builtIn).sort((a, b) => (a.id === "all" ? -1 : b.id === "all" ? 1 : 0)),
+    ...shown.filter((v) => !v.builtIn).sort((a, b) => a.name.localeCompare(b.name))];
+  return ordered.map((v) => ({ key: "view-" + v.id, label: v.builtIn && v.id === "all" ? "All issues" : v.builtIn && v.id === "mine" ? "My issues" : v.name,
+    href: base + viewHref(org, null, v.id).slice(1), icon: v.builtIn ? viewIcons[v.id] : "pin", exact: true }));
+}
 // allowed opens the list and the labels to a viewer with issues.read at the organization, and an issue's page to anyone
 // else too: a visitor reads the issues of the repositories it makes public, one by one, and the API answers no other.
-export const allowed = (can, sub) => can("issues.read") || (!!sub && sub !== "new" && sub !== "labels");
+export const allowed = (can, sub) => can("issues.read") || (!!sub && sub !== "new" && sub !== "labels" && sub !== "views");
 // crumbs names the list, its labels, its form or an issue; a visitor's issue alone, until its page names its repository's
 // issues before it (visitorCrumbs), since a visitor has no list of the organization's.
 export const crumbs = ({ org, sub }) => sub === "labels" ? [{ label: "Labels" }] : visiting(org) ? [{ label: sub }] : [{ label: "Issues", href: base + org.slug + "/issues" },
-  ...(sub === "new" ? [{ label: "New" }] : sub ? [{ label: sub }] : [])];
+  ...(sub === "new" ? [{ label: "New" }] : sub === "views" ? [] : sub ? [{ label: sub }] : [])];
 // visitorCrumbs is an issue's breadcrumbs as a visitor reads it: under its repository's issues, where they found it.
 const visitorCrumbs = (org, issue) => recrumb([{ label: org.name, href: base + org.slug },
   ...(issue.repository ? [{ label: issue.repository.slug, href: base + org.slug + "/" + issue.repository.slug },
@@ -58,33 +73,19 @@ export const subject = ({ org, can, sub }) => {
   return number ? issueSubject(org, Number(number[1]), sub, can) : null;
 };
 
-// heading is the list's Page header, with New issue for a viewer with issues.write and the tabs Open, Closed and
-// All; New issue's and Labels'; and none on an issue's page, which heads itself.
+// heading is the issues' Page header, with New issue for a viewer with issues.write, over the view the page shows;
+// New issue's and Labels'; and none on an issue's page, which heads itself.
 export const heading = ({ org, can, sub }) => {
   if (sub === "new") return pageHeading({ title: "New issue", description: "Say what should change and why. Assign it to an agent to have it start." });
   if (sub === "labels") return pageHeading({ title: "Labels", description: org.name + "'s labels, shared by every repository's issues. A label an issue names that doesn't exist yet is created here.", actions: [] });
-  if (sub) return null;
-  const params = new URLSearchParams(location.search);
+  if (sub && sub !== "views") return null;
   return pageHeading({ title: "Issues", description: "What " + org.name + " has decided to do, across its repositories. Assign an issue to an agent and it opens a branch and a task.",
-    actions: can("issues.write") ? [newIssueButton(org)] : [],
-    tabs: listTabLinks("/" + org.slug + "/issues", params) });
+    actions: can("issues.write") ? [newIssueButton(org)] : [] });
 };
-export default ({ org, main, can, sub, head }) => showIssues(org, main, can, sub, head);
+export default ({ org, main, can, sub, rest, head }) => showIssues(org, main, can, sub, rest, head);
 
 const newIssueButton = (org) => h("a", { class: "btn btn-primary", href: base + org.slug + "/issues/new", "data-nav": "" }, icon("plus"), "New issue");
 
-// The priorities, most urgent first.
-const issuePriorities = {
-  urgent: { word: "Urgent", icon: "triangle-alert" },
-  high: { word: "High", icon: "signal-high" },
-  medium: { word: "Medium", icon: "signal-medium" },
-  low: { word: "Low", icon: "signal-low" },
-  none: { word: "No priority", icon: "minus" },
-};
-// The estimates, smallest first: a size, not a number.
-const issueEstimates = {
-  none: { word: "No estimate" }, xs: { word: "XS" }, s: { word: "S" }, m: { word: "M" }, l: { word: "L" }, xl: { word: "XL" },
-};
 // issueItem is an issue as the sidebar's Issues lists it: its status's icon, its identifier and subject line, with its
 // status and the time it last changed, by which the sidebar orders it.
 const issueItem = (org, i) => ({ key: String(i.number), label: i.identifier + " " + i.title, subject: true, href: base + issuePath(org, i).slice(1),
@@ -99,18 +100,14 @@ function branchName(i) {
 // A label's colour, by the names the label dialog offers.
 const labelColors = { gray: "Gray", blue: "Blue", green: "Green", yellow: "Yellow", red: "Red" };
 
-// showIssues is the Issues page's: the list, the form that creates one, the labels, or an issue's page, by what
-// follows issues/.
-function showIssues(org, main, can, sub, head) {
+// showIssues is the Issues page's: a view of the issues, the form that creates one, the labels, or an issue's page,
+// by what follows issues/. Its address alone shows view All issues, and views/<id> another.
+async function showIssues(org, main, can, sub, rest, head) {
   if (sub === "new" && can("issues.write")) return showNewIssue(org, main, can);
   if (sub === "labels") return showLabels(org, main, can, head);
-  if (sub && sub !== "new") return showIssue(org, main, can, sub);
-  return showIssueList(org, main, can, head);
-}
-
-// showIssueList is the organization's issues (issueList), counted in the heading's tabs.
-async function showIssueList(org, main, can, head) {
-  main.replaceChildren(...await issueList({ org, can, tabs: head }));
+  if (sub === "views" && rest?.[0]) return main.replaceChildren(...await issuesView({ org, can, viewID: rest[0] }));
+  if (sub && sub !== "new" && sub !== "views") return showIssue(org, main, can, sub);
+  main.replaceChildren(...await issuesView({ org, can }));
 }
 
 
@@ -333,16 +330,6 @@ export function relationsCard(page, relations) {
       : h("p", { class: "card-body card-note" }, "No relation yet. A relation links another issue: one this one blocks, one that blocks it, one it duplicates, or one about the same thing."));
 }
 
-// otherNumber is the number of the issue that value names by its key and number, such as ACME-12, or by its number
-// alone; example is such a key and number, which the refusal of anything else shows.
-function otherNumber(value, example) {
-  const number = /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(value.trim());
-  if (!number) throw new Error("Name the other issue by its key and number, such as " + example + ".");
-  return number[1];
-}
-// exampleOf is an issue's key with another number, which the relation dialogs give as an example.
-const exampleOf = (issue) => issue.identifier.replace(/\d+$/, String(issue.number > 1 ? issue.number - 1 : issue.number + 1));
-
 // relateDialog relates the issue to another of the organization's issues, in a dialog: how it relates, then the other
 // issue by its key and number. Duplicates makes it a duplicate of the other.
 function relateDialog({ issue, path, refresh }) {
@@ -352,16 +339,6 @@ function relateDialog({ issue, path, refresh }) {
     body: [field("Relation", selectBox(kind), "How " + issue.identifier + " relates to the other issue."),
       field("Issue", other, "Its key and number, such as " + exampleOf(issue) + ". Two issues have one relation at most.")],
     submit: () => api("PUT", path + "/relations/" + kind.value + "/" + otherNumber(other.value, exampleOf(issue))).then(() => refresh()) });
-  other.focus();
-}
-
-// duplicateDialog makes the issue a duplicate of another of the organization's issues, which it asks for by its key
-// and number: the Status menu's Duplicate opens it, since an issue is a Duplicate only of another.
-function duplicateDialog({ issue, path, refresh }) {
-  const other = input({ name: "other", required: true, autocomplete: "off" });
-  openDialog({ title: "Mark " + issue.identifier + " a duplicate", action: "Mark duplicate",
-    body: [field("Duplicate of", other, issue.identifier + " closes as Duplicate. Removing the relation later moves it to Backlog.")],
-    submit: () => api("PUT", path + "/relations/duplicates/" + otherNumber(other.value, exampleOf(issue))).then(() => refresh()) });
   other.focus();
 }
 
@@ -466,12 +443,6 @@ function issueFacts(page) {
     issue.closedAt ? fact("Closed", h("span", { title: whenExactly(issue.closedAt) }, when(issue.closedAt))) : null,
   ];
 }
-
-// statusItems are the Status menu's items, one for each status: choose(word, patch) saves the one picked, but
-// Duplicate opens duplicateDialog, since an issue is a Duplicate only of another.
-export const statusItems = (page, choose) => Object.entries(issueStatuses).map(([s, st]) =>
-  item(st.word, s === page.issue.status, s !== "duplicate" ? () => choose(st.word, { status: s })
-    : () => { closeMenu(); if (page.issue.status !== "duplicate") duplicateDialog(page); }, icon(st.icon)));
 
 // createdLabel is when an issue was opened, as its properties say it: how long ago on its first day, its date after.
 const createdLabel = (at) => Date.now() - new Date(at).getTime() < 24 * 60 * 60 * 1000 ? capitalized(since(at)) : when(at);

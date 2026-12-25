@@ -5,7 +5,7 @@ description: Issues follow their branches from the first push to delivery, and t
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2, 3, 4, 5 and 6 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653), [ENG-654](https://linear.app/arikkfir/issue/ENG-654)), and so is the editor's preview ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
+<Badge text="Agreed 2026-12-24" variant="success" />. Slices 1, 2, 3, 4, 5, 6 and 7 are built ([ENG-650](https://linear.app/arikkfir/issue/ENG-650), [ENG-651](https://linear.app/arikkfir/issue/ENG-651), [ENG-652](https://linear.app/arikkfir/issue/ENG-652), [ENG-655](https://linear.app/arikkfir/issue/ENG-655), [ENG-653](https://linear.app/arikkfir/issue/ENG-653), [ENG-654](https://linear.app/arikkfir/issue/ENG-654), [ENG-656](https://linear.app/arikkfir/issue/ENG-656)), and so is the editor's preview ([ENG-663](https://linear.app/arikkfir/issue/ENG-663)) · Changes [issues](./issues.mdx) · Builds on [branch status](./branch-status.mdx), [reviews](./reviews.mdx), [archiving branches](./branch-archiving.mdx), [delivery](./delivery.mdx) and the [Console's live pages](./console.mdx#live-pages) · [ENG-634](https://linear.app/arikkfir/issue/ENG-634)
 
 Issues stay the organization's. They gain an estimate, relations to other issues and eight statuses. A branch says which issues it fixes or is part of, and its life moves them: pushed, reviewed, merged, delivered. The organization works on its issues in tables and boards that it filters, groups, sorts and saves, and that update as things change.
 
@@ -451,6 +451,20 @@ flowchart LR
 - **Group headers count their issues.** Empty groups can be shown or hidden.
 - **Long lists load as they scroll.**
 - **Rows are selected** by a click, with Shift for a range and ⌘ or Ctrl for one more. The arrow keys move. Enter opens the issue's page.
+- **Built in slice 7** ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)). The view bar, the filter row and the table replace the Issues list and its Open, Closed and All tabs.
+- **Every property is a column but two.** The identifier and the Blocked mark show in the Issue column. The status icon leads the Issue column only while the Status column is hidden.
+- **A column moves when its header is dragged,** and the order is part of the view. A column's width is not: each browser keeps the widths it set for a view.
+- **How the groups are drawn is part of the view.** Slice 7 added two fields to a view's definition in the API: `groupLayout`, which is `grids` or `tree`, and `emptyGroupsShown`. A view saved before reads as grids, without its empty groups.
+- **Empty groups show at the first level only.** A group within a group shows once it has an issue.
+- **A viewer who may not change issues** sees every cell as plain text.
+- **The Console shows table views only** until slice 8 builds the board. The built-in Board view and saved boards stay in the API.
+- **The selection stays in the page** until slice 9 builds the side panel. The address doesn't hold it yet.
+
+[![The Issues page as a view, its groups as separate grids: the Console beside the Figma screen, light and dark](./issue-management/table.webp)](./issue-management/table.webp)
+
+[![The view grouped by status and assignee as one tree: the Console beside the Figma screen, light and dark](./issue-management/table-tree.webp)](./issue-management/table-tree.webp)
+
+The Console is on the left and Figma on the right, light above dark. The issues differ because the local installation has other data.
 
 ### Board
 
@@ -479,6 +493,10 @@ An issue with several labels shows in each of its label groups.
 - **Priority runs from Low to Urgent.** A descending sort lists the urgent issues first. Priority groups always start at Urgent.
 - **Newest first breaks every tie.** Issues without the sorted property come last, from either end.
 - **A board's columns don't come from the creator.** A board without a grouping takes its columns from the status.
+- **The Console's filter row** came in slice 7 ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)). It holds a search box, a chip for each condition, and Filter, which adds a condition. A chip opens its condition: the property, the operator and the values. With two conditions or more, the row offers All of and Any of.
+- **The search is a condition too:** text in the subject or description contains what was typed. Under Any of it counts as one of the conditions.
+
+[![A filter condition open under its chip: the Console beside the Figma screen, light and dark](./issue-management/table-filter.webp)](./issue-management/table-filter.webp)
 
 ### Saved views
 
@@ -500,6 +518,10 @@ flowchart LR
 - **A person saves at most 100 views in an organization.** A name has at most 100 characters.
 - **A personal view goes with its owner.** When the owner's account is deleted, their personal views go. Their shared views stay, with no owner, and nobody can make them personal.
 - **A repository's Issues tab shows the same views,** with the repository fixed in the filter.
+- **Built in slice 7** ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)). All issues is at `/<org>/issues`, and any other view at `/<org>/issues/views/<view>`. A repository's tab has the same two under `/<org>/<repo>/issues`. It shows no Repository column.
+- **An unsaved change is the address's query:** `filter`, `groupBy`, `sort`, `properties`, `groupLayout` and `emptyGroups`, and `q` for the search. Reset drops them.
+- **Save shows to whoever may change the view:** the owner of a personal view, and for a shared one its owner with `issues.write` or anyone with `issues.manage`. Save as new view asks for a name, and whether the view is personal or shared.
+- **A saved view's menu** renames it, pins it, makes it personal or shares it, copies its link and deletes it.
 
 ### In the sidebar
 
@@ -517,6 +539,7 @@ flowchart LR
 - **The issue that changed last comes first** in each group. An issue changes when a person or its branches change its status or another of its fields, as its `updatedAt` says. A comment doesn't change it. When two changed at the same time, the one the viewer opened last comes first.
 - **The rows stay current.** The sidebar reads the issues the viewer opened by their identifiers, in one list, and follows it with the newest open issues. A row moves once its issue changes, without a reload. An issue that is gone, or that the viewer can no longer read, leaves the sidebar.
 - **Built in [ENG-671](https://linear.app/arikkfir/issue/ENG-671).**
+- **The views come before the issues** since slice 7 ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)): All issues, My issues, then the views the viewer pinned, by name. A view is highlighted only on its own address.
 
 ### Side panel
 
@@ -546,6 +569,8 @@ sequenceDiagram
 - **Only what changed is redrawn.** Other pages draw themselves again whole. A table or a board keeps its rows and cards, and changes the ones whose issue changed. The selection, the scroll, an open menu and a drag in progress survive.
 - **A row that leaves the filter goes. A card that changes status moves** to its new column.
 - **The viewer's own change shows at once.** If the save is refused because someone changed the issue first, the row goes back and shows the newer values.
+- **The table is live since slice 7** ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)). It follows the view's groups, and the pages of the groups in sight. A group that is closed or scrolled out of sight is no longer followed, and is read again when it comes back. So a view with many groups holds few reads open.
+- **A cell shows its new value at once,** with a spinner until the save ends. The row moves to its new group once the change saved.
 - **The server answers a view.** It filters, groups and sorts. The Console holds only what it shows, so a view of ten thousand issues opens as fast as one of ten.
 
 ## Status icons
@@ -587,7 +612,7 @@ flowchart LR
 
 [![A branch's page, whose meta line leads the issue it fixes with its status icon: the Console beside the Figma screen, light and dark](./issue-management/status-icons-branch.webp)](./issue-management/status-icons-branch.webp)
 
-The sidebars, the issues and the branches differ because the local installation has other data.
+The sidebars, the issues and the branches differ because the local installation has other data. The first picture shows the Issues list as it was before the [table](#table) replaced it in slice 7.
 
 ## Who may do what
 
@@ -673,7 +698,7 @@ erDiagram
     uuid owner_id
     bool shared
     text name
-    jsonb definition "layout, filter, groups, sort, properties"
+    jsonb definition "layout, filter, groups and how they are drawn, sort, properties"
     bigint version
   }
   issue_view_pins {

@@ -37,7 +37,8 @@ export function popover(anchor, align, build, kind = "", onClose = null) {
     if (e.key === "Escape") {
       close(true);
       anchor.focus();
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !document.activeElement?.closest("select, input, textarea")) {
+      // A panel's field keeps its arrows, which pick its option or move in its text.
       e.preventDefault();
       const all = items();
       const at = all.indexOf(document.activeElement);
@@ -56,7 +57,8 @@ export function popover(anchor, align, build, kind = "", onClose = null) {
   anchor.setAttribute("aria-expanded", "true");
   document.addEventListener("pointerdown", outside, true);
   document.addEventListener("keydown", keys, true);
-  items()[0]?.focus();
+  // A panel focuses its first field, a menu its first item.
+  (el.classList.contains("menu-panel") ? el.querySelector("select, input, button") : items()[0])?.focus();
   return el;
 }
 

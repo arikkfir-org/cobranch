@@ -18,7 +18,7 @@ const { sidebarIssueOrder, sidebarIssuePaths } = await import("../public/assets/
 const { subItemsOf } = await import("../public/assets/lib/sidebar.js");
 const { nav } = await import("../public/assets/pages/org/issues.js");
 
-const org = { slug: "acme" };
+const org = { slug: "acme", viewerPermissions: ["org.read", "issues.read"] };
 
 // conditions are the conditions of the filter a path asks for, with its limit.
 function conditions(path) {
@@ -85,13 +85,22 @@ test("subItemsOf", async (t) => {
   }
 });
 
+// views are the organization's views as the API lists them: the built-in ones, a pinned view and one that isn't, and a
+// pinned board, which the Console doesn't show yet.
+const views = [{ id: "all", name: "All issues", builtIn: true, definition: { layout: "table" } }, { id: "board", name: "Board", builtIn: true, definition: { layout: "board" } },
+  { id: "mine", name: "My issues", builtIn: true, definition: { layout: "table" } }, { id: "v2", name: "Triage", pinned: true, definition: { layout: "table" } },
+  { id: "v1", name: "Bugs", pinned: true, definition: { layout: "table" } }, { id: "v3", name: "Old", pinned: false, definition: { layout: "table" } },
+  { id: "v4", name: "Lanes", pinned: true, definition: { layout: "board" } }];
+
 // answering stands in for the API: it answers each list of issues it is asked for with the issues that answers maps
-// its filter's first property to, and the counts with 3 open issues, each with an ETag that names what it answered.
+// its filter's first property to, the counts with 3 open issues, each with an ETag that names what it answered, and the
+// views with views.
 function answering(answers) {
   const asked = [];
   globalThis.fetch = async (url) => {
     const u = new URL(url, "http://api.test");
     asked.push(u.pathname);
+    if (u.pathname.endsWith("/issue-views")) return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ views }) };
     const filter = JSON.parse(u.searchParams.get("filter"));
     const data = u.pathname.endsWith("/groups") ? { count: 3, groups: [] } : { issues: answers[filter.conditions[0].property] };
     return { status: 200, ok: true, headers: { get: () => '"' + filter.conditions[0].property + '"' }, json: async () => data };
@@ -104,17 +113,24 @@ test("nav.items of Issues", async (t) => {
   const listed = (number, status) => ({ number, identifier: "ACME-" + number, title: "Issue " + number, status, updatedAt: "2026-12-25T12:00:00Z" });
   const cases = [
     { name: "nothing opened: the count and the newest open issues", visited: [], answers: { status: [listed(5, "todo")] },
-      want: { asked: ["/v1/orgs/acme/issues/groups", "/v1/orgs/acme/issues"], items: [["5", "todo"]], sought: [], tags: ['"status"', '"status"'] } },
+      want: { asked: ["/v1/orgs/acme/issue-views", "/v1/orgs/acme/issues", "/v1/orgs/acme/issues/groups"], items: [["5", "todo"]], sought: [], tags: ['"status"', '"status"'] } },
     { name: "the issues opened too, once each", visited: ["2", "5"], answers: { status: [listed(5, "todo")], identifier: [listed(5, "todo"), listed(2, "merged")] },
-      want: { asked: ["/v1/orgs/acme/issues/groups", "/v1/orgs/acme/issues", "/v1/orgs/acme/issues"], items: [["5", "todo"], ["2", "merged"]], sought: ["2", "5"],
-        tags: ['"status"', '"status"', '"identifier"'] } },
+      want: { asked: ["/v1/orgs/acme/issue-views", "/v1/orgs/acme/issues", "/v1/orgs/acme/issues", "/v1/orgs/acme/issues/groups"], items: [["5", "todo"], ["2", "merged"]],
+        sought: ["2", "5"], tags: ['"status"', '"status"', '"identifier"'] } },
+    { name: "a visitor: no views", org: { slug: "acme", viewerPermissions: [] }, visited: [], answers: { status: [listed(5, "todo")] },
+      want: { asked: ["/v1/orgs/acme/issues", "/v1/orgs/acme/issues/groups"], items: [["5", "todo"]], sought: [], tags: ['"status"', '"status"'], leading: [] } },
   ];
+  // leading are the views over the issues for a signed-out member: All issues, then the tables they pinned by name; My
+  // issues needs a viewer, and boards come later.
+  const leading = [["view-all", "All issues", "layers", "https://cobranch.test/acme/issues"], ["view-v1", "Bugs", "pin", "https://cobranch.test/acme/issues/views/v1"],
+    ["view-v2", "Triage", "pin", "https://cobranch.test/acme/issues/views/v2"]];
   for (const c of cases) {
     await t.test(c.name, async () => {
       const asked = answering(c.answers);
-      const r = await nav.items({ org, visited: c.visited });
-      assert.deepEqual({ asked, count: r.count, items: r.items.map((i) => [i.key, i.status]), sought: r.sought, tags: r.follow.map(([, tag]) => tag) },
-        { ...c.want, count: 3 });
+      const r = await nav.items({ org: c.org || org, visited: c.visited });
+      assert.deepEqual({ asked: asked.toSorted(), count: r.count, items: r.items.map((i) => [i.key, i.status]), sought: r.sought, tags: r.follow.map(([, tag]) => tag),
+        leading: r.leading.map((i) => [i.key, i.label, i.icon, new URL(i.href, location.href).href]) }, { leading, ...c.want, count: 3 });
+      assert.ok(r.leading.every((i) => i.exact));
       assert.equal(nav.itemOrder, sidebarIssueOrder);
     });
   }
