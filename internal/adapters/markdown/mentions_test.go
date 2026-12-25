@@ -109,7 +109,7 @@ func TestMentions(t *testing.T) {
 }
 
 // TestMentionsNowhere checks that a text without an organization to mention in, such as a repository's file, and a
-// Renderer without mentions, mention nobody and ask nothing, and that a failed lookup fails the render.
+// Renderer without references, mention nobody and ask nothing, and that a failed lookup fails the render.
 func TestMentionsNowhere(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -121,7 +121,7 @@ func TestMentionsNowhere(t *testing.T) {
 		wantCalls int
 	}{
 		{name: "a repository's file", doc: code.Document{Org: "acme", Repo: "website", Ref: "main", Commit: "c1", Path: "README.md"}, withPort: true},
-		{name: "a renderer without mentions", doc: code.Document{Org: "acme", MentionOrgID: mentionOrg}},
+		{name: "a renderer without references", doc: code.Document{Org: "acme", MentionOrgID: mentionOrg}},
 		{name: "a lookup that fails", doc: code.Document{Org: "acme", MentionOrgID: mentionOrg}, withPort: true, failed: errors.New("down"),
 			wantErr: true, wantCalls: 1},
 	}

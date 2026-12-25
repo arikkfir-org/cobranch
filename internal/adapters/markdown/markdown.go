@@ -38,7 +38,7 @@ var dataImage = regexp.MustCompile(`^data:image/(png|jpeg|gif|webp);base64,`)
 
 // Renderer renders Markdown with goldmark and GitHub's extensions, keeps its raw HTML, points its relative links at
 // the Console's pages and its relative images at the REST API's raw bytes, keeps images from elsewhere at their URLs,
-// then sanitizes what is left with an allow-list in the spirit of GitHub's. With mentions, a text someone wrote in
+// then sanitizes what is left with an allow-list in the spirit of GitHub's. With references, a text someone wrote in
 // Cobranch then links the people and agents of its organization that its @usernames name, and the branches it cites by
 // their numbers.
 type Renderer struct {

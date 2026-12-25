@@ -84,7 +84,7 @@ type reference struct {
 // refer turns what the words of sanitized, the HTML of doc, name of doc's MentionOrgID into links: its people and
 // agents (mentioned) and its branches (cited). Only text outside links and code names anything, and only once
 // sanitized, so no HTML of a writer's own makes a mention, nor looks like one. A document with no MentionOrgID, or a
-// Renderer without mentions, names nothing.
+// Renderer without references, names nothing.
 func (r *Renderer) refer(ctx context.Context, sanitized string, doc code.Document) (string, error) {
 	if r.references == nil || doc.MentionOrgID == uuid.Nil || !strings.ContainsAny(sanitized, "@#") {
 		return sanitized, nil
