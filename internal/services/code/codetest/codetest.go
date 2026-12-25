@@ -48,6 +48,9 @@ type Store struct {
 	Outside  map[uuid.UUID]bool
 	// Steps are the steps the controller kept of each ended run, by its ID.
 	Steps map[uuid.UUID][]jobs.Step
+	// Performance is how each job did, by its ID, and each environment's target, by the environment's ID, over each of
+	// code.PerformanceDays; nothing of one it doesn't hold ended then.
+	Performance map[uuid.UUID][]code.Performance
 	// Artifacts are each run's artifacts, by its ID, and Kept the names of those kept.
 	Artifacts map[uuid.UUID][]code.RunArtifact
 	Kept      map[uuid.UUID][]string

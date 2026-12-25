@@ -103,6 +103,7 @@ type Store interface {
 	RunStore
 	RunArtifactStore
 	EnvironmentStore
+	PerformanceStore
 	TerraformStore
 	ImageStore
 	BucketStore

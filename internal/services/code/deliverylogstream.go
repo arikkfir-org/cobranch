@@ -92,6 +92,9 @@ func (s *Service) followedDelivery(ctx context.Context, v Viewer, repoID uuid.UU
 	if err != nil {
 		return readDelivery{}, fmt.Errorf("finding delivery #%d: %w", number, err)
 	}
+	if err := s.readDeliveryPerformance(ctx, repoID, &d); err != nil {
+		return readDelivery{}, err
+	}
 	if visiting {
 		err := s.visitorDeliveries(ctx, repoID, []*Delivery{&d})
 		return readDelivery{delivery: d, visiting: true}, err

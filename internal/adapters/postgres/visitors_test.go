@@ -298,6 +298,7 @@ var visitorReads = map[string]string{
 	"environments":        "repo_id = $2",
 	"environment_objects": "environment_id IN (SELECT id FROM environments WHERE repo_id = $2)",
 	"deliveries":          "repo_id = $2",
+	"performance_days":    "repo_id = $2",
 	"issues":              "repo_id = $2",
 	"issue_labels":        "issue_id IN (SELECT id FROM issues WHERE repo_id = $2)",
 	"labels":              "id IN (SELECT l.label_id FROM issue_labels l JOIN issues i ON i.id = l.issue_id WHERE i.repo_id = $2)",

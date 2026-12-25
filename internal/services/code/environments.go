@@ -263,6 +263,13 @@ type Delivery struct {
 	QueuedAt  time.Time
 	StartedAt *time.Time
 	EndedAt   *time.Time
+	// Estimate is what Cobranch estimates it from, while it is queued or runs: how its target did over the fewest of
+	// PerformanceDays that say enough (Estimate). It is nil otherwise, for one that doesn't render a commit and
+	// apply it, and while its target has too little history.
+	Estimate *Performance
+	// Performance is how its target did over each of PerformanceDays, in their order, where one delivery that
+	// renders a commit and applies it is read; nil for any other, and in a list.
+	Performance []Performance
 	// Version counts its changes from 1: with a digest of how it reads, its ETag.
 	Version int64
 }
@@ -460,17 +467,23 @@ func (s *Service) DeliveryTargets(ctx context.Context, v Viewer, repoID uuid.UUI
 // readEnvironments makes envs what v reads of them: for a member, each with its cluster's secret named where v may
 // manage it (nameEnvironmentClusters); for a visitor, each without the cluster its target names, which stays private
 // (the public access design, "What a visitor reads"), without why its last delivery failed, which a delivery's reason
-// says, and with its newest delivery as visitorDeliveries has it.
+// says, and with its newest delivery as visitorDeliveries has it. Either reads each one's newest delivery estimated
+// (estimateDeliveries).
 func (s *Service) readEnvironments(ctx context.Context, v Viewer, repoID uuid.UUID, visiting bool, envs []Environment) error {
-	if !visiting {
-		return s.nameEnvironmentClusters(ctx, v, repoID, envs)
-	}
 	var latest []*Delivery
 	for i := range envs {
-		envs[i].ClusterSecretID, envs[i].FailureReason = nil, ""
 		if envs[i].Latest != nil {
 			latest = append(latest, envs[i].Latest)
 		}
+	}
+	if err := s.estimateDeliveries(ctx, repoID, latest); err != nil {
+		return err
+	}
+	if !visiting {
+		return s.nameEnvironmentClusters(ctx, v, repoID, envs)
+	}
+	for i := range envs {
+		envs[i].ClusterSecretID, envs[i].FailureReason = nil, ""
 	}
 	return s.visitorDeliveries(ctx, repoID, latest)
 }
@@ -508,11 +521,16 @@ func (s *Service) visitorPage(ctx context.Context, repoID uuid.UUID, visiting bo
 	if !visiting {
 		return nil
 	}
-	list := make([]*Delivery, len(page.Deliveries))
-	for i := range page.Deliveries {
-		list[i] = &page.Deliveries[i]
+	return s.visitorDeliveries(ctx, repoID, deliveryRefs(page.Deliveries))
+}
+
+// deliveryRefs points at each of list, for what changes them where they are.
+func deliveryRefs(list []Delivery) []*Delivery {
+	refs := make([]*Delivery, len(list))
+	for i := range list {
+		refs[i] = &list[i]
 	}
-	return s.visitorDeliveries(ctx, repoID, list)
+	return refs
 }
 
 // nameEnvironmentCluster is e with its cluster's secret named for v, as nameEnvironmentClusters names a list's: the
@@ -596,6 +614,9 @@ func (s *Service) Deliveries(ctx context.Context, v Viewer, repoID, environmentI
 	if err := s.visitorPage(ctx, repoID, visiting, page); err != nil {
 		return DeliveryPage{}, recordFailure(span, "reading the deliveries", err)
 	}
+	if err := s.estimateDeliveries(ctx, repoID, deliveryRefs(page.Deliveries)); err != nil {
+		return DeliveryPage{}, recordFailure(span, "reading the deliveries", err)
+	}
 	return page, nil
 }
 
@@ -639,6 +660,9 @@ func (s *Service) Delivery(ctx context.Context, v Viewer, repoID uuid.UUID, numb
 	d, err := s.store.Delivery(ctx, repoID, number)
 	if err == nil && visiting {
 		err = s.visitorDeliveries(ctx, repoID, []*Delivery{&d})
+	}
+	if err == nil {
+		err = s.readDeliveryPerformance(ctx, repoID, &d)
 	}
 	if err != nil {
 		return Delivery{}, recordFailure(span, "reading the delivery", err)

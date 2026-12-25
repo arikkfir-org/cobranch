@@ -77,7 +77,13 @@ type Run struct {
 	// IDTokenAudiences are the audiences it was issued ID tokens for, in order, where one run is read by someone who
 	// reads more than a visitor does; nil in a list, and for a visitor.
 	IDTokenAudiences []string
-	// Version counts its changes from 1: its ETag.
+	// Estimate is what Cobranch estimates it from, while it is queued or runs: how its job did over the fewest of
+	// PerformanceDays that say enough (Estimate). It is nil otherwise, and while its job has too little history.
+	Estimate *Performance
+	// Performance is how its job did over each of PerformanceDays, in their order, where one run is read; nil in a
+	// list.
+	Performance []Performance
+	// Version counts its changes from 1: with a digest of how it reads, its ETag.
 	Version int64
 }
 
@@ -207,6 +213,9 @@ func (s *Service) Runs(ctx context.Context, v Viewer, repoID uuid.UUID, q RunsQu
 	for i := 0; visiting && i < len(page.Runs); i++ {
 		page.Runs[i] = visitorRun(page.Runs[i])
 	}
+	if err := s.estimateRuns(ctx, repoID, page.Runs); err != nil {
+		return RunPage{}, recordFailure(span, "reading the runs", err)
+	}
 	if q.Before == 0 {
 		n, err := s.store.CountRuns(ctx, repoID, q)
 		if err != nil {
@@ -268,6 +277,9 @@ func (s *Service) Run(ctx context.Context, v Viewer, repoID uuid.UUID, number in
 		return Run{}, recordFailure(span, "reading the run", err)
 	}
 	r, err := s.store.Run(ctx, repoID, number)
+	if err == nil {
+		err = s.readRunPerformance(ctx, &r)
+	}
 	if err != nil {
 		return Run{}, recordFailure(span, "reading the run", err)
 	}
