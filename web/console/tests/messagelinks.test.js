@@ -1,6 +1,6 @@
 // Tests of opening a message's link (#message-<id>), in the conversation pane (lib/chat.js conversation) and on the lines
 // of a branch's diff (lib/diff.js, lib/diffthreads.js): the thread that holds the message opens, resolved or outdated
-// too, the message comes into view, unfolded from a file Hide viewed hides, and is marked; a message the conversation
+// too, the message comes into view, unfolded from a file Not viewed hides, and is marked; a message the conversation
 // doesn't hold says so. A link the address names after the pane drew moves the mark, or clears it and the banner once it
 // names none, a Markdown file's thread shows its lines without changing the viewer's view, and a link to a branch only
 // archived opens it, on the tab and at the message the link names (pages/repo/branches.js noLiveBranch). And Copy link,
@@ -181,7 +181,7 @@ test("opening a message's link on a branch's changes", async (t) => {
     { name: "a reply in a resolved thread opens it", threads: [thread("t1", resolved)], id: "t1m2", want: { marked: 1, open: true, inView: "About t1m2.", folded: false } },
     { name: "a reply in an outdated thread opens it at the top of its file", threads: [thread("t1", outdated)], id: "t1m2",
       want: { marked: 1, open: true, inView: "About t1m2.", folded: false } },
-    { name: "a reply in a file Hide viewed hides unfolds the file", threads: [thread("t1")], viewed: { "a.go": { object: "a1" } }, id: "t1m2",
+    { name: "a reply in a file Not viewed hides unfolds the file", threads: [thread("t1")], viewed: { "a.go": { object: "a1" } }, id: "t1m2",
       want: { marked: 1, open: true, inView: "About t1m2.", folded: false } },
     { name: "a deleted message comes into view as deleted, marked", threads: [thread("t1", {}, deleted)], id: "t1m2",
       want: { marked: 1, open: true, inView: "Deleted", folded: false } },

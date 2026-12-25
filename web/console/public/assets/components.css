@@ -548,6 +548,14 @@ a.card-row-title:hover { text-decoration: underline; }
 .log-underline { text-decoration: underline; }
 .log-note { margin: 0; padding: var(--space-4) var(--space-16); color: var(--color-fg-muted); font: var(--text-body-small); }
 
+/* Resize handle: the 24px gap between two parts side by side, which its viewer drags to give one more room, as tall as
+   they are. Its grip stays in view as the page scrolls, in border/strong, and in border/focus while hovered or dragged. */
+.resize-handle { width: var(--space-24); cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.resize-handle:focus-visible { outline: none; box-shadow: none; }
+.resize-handle-grip { position: sticky; top: 50vh; display: block; width: var(--space-4); height: var(--space-32); margin: 0 auto; border-radius: var(--radius-full); background: var(--color-border-strong); }
+:is(.resize-handle:hover, .resize-handle-dragged) > .resize-handle-grip { background: var(--color-border-focus); }
+.resize-handle:focus-visible > .resize-handle-grip { box-shadow: var(--shadow-focus-ring); }
+
 /* Meter: a share of a quota or a cap. Kind=Full is its label and value over a 6px track; Kind=Share (.meter-share) the
    4px track alone, for a table cell that says the value. The bar's width is the share, set by the page; Tone=Warning
    from 80%, Tone=Danger at or over the cap, when the value turns the tone's colour too. Tone=Success is progress toward

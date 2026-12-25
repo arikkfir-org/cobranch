@@ -2,12 +2,12 @@
 // and Split switch, then a card of each file's change (Diff card), its hunks' lines in one column, or the old beside
 // the new, with more of the unchanged lines around them, or the whole file, on its viewer's request. A branch's lists
 // its files first, in a card its viewer can collapse, and draws its chat's threads under the lines they are on, and its viewer's Viewed marks, which
-// fold the files they hold, with how many files they marked and Hide viewed, which hides those files. A commit's lets its viewer collapse each file, and keeps which in this browser. A Markdown
+// fold the files they hold, with how many files they marked, and shows all of them, those not viewed or those with unresolved comments. A commit's lets its viewer collapse each file, and keeps which in this browser. A Markdown
 // file's card shows its lines (Source) or the document rendered, with what changed marked on it (Preview).
 
 import { api } from "./api.js";
 import { linkedMessage } from "./chat.js";
-import { keptChoice } from "./choice.js";
+import { keptChoice, keptText } from "./choice.js";
 import { copyIcon } from "./code.js";
 import { fileGaps, fileLines, gapControls, hiddenLines, rowShows, showLines, shownLines, sizeEnd, step } from "./context.js";
 import { lineThreads } from "./diffthreads.js";
@@ -21,6 +21,7 @@ import { renderedFrame } from "./markdown.js";
 import { chosenView, commentsNote, draftsOn, hasFolds, markStyle, previewable, previewURL, sidesOf, sideStyle, splitSides } from "./mdview.js";
 import { popover } from "./menu.js";
 import { foldReadingOn } from "./readon.js";
+import { resizeHandle } from "./resizehandle.js";
 import { chosenWhitespace, whitespaceURL } from "./whitespace.js";
 
 // layoutKey is where this browser keeps how its viewer last read a diff, split or unified, on every page.
@@ -33,13 +34,21 @@ const savedLayout = () => {
   }
 };
 
-// hideViewedKey is where this browser keeps whether its viewer hides the files they marked Viewed in a branch's diff,
-// on every branch: "hide" while they do.
-const hideViewedKey = "cobranch.diff.viewed";
+// shownFilesKey is where this browser keeps which files of a branch's diff its viewer shows, on every branch: "all",
+// "not-viewed" or "with-comments".
+const shownFilesKey = "cobranch.diff.shown";
 
 // filesFoldKey is where this browser keeps whether its viewer collapsed the Files card of a branch's diff, on every
 // branch: "collapsed" while they did.
 const filesFoldKey = "cobranch.diff.files";
+
+// filesWidthKey is where this browser keeps how wide its viewer made the Files card beside a branch's diff, on every
+// branch, in pixels: "" while they left it as it was.
+const filesWidthKey = "cobranch.diff.files-width";
+
+// The Files card beside a diff is at least filesMinWidth pixels wide, and takes at most filesMaxShare of the diff's
+// width (diff.css bounds it so too, for a window that changes).
+const filesMinWidth = 200, filesMaxShare = 0.6;
 
 // longFile is how many lines of a file's change show at once: a longer one waits for its viewer to ask.
 const longFile = 500;
@@ -48,8 +57,8 @@ const longFile = 500;
 // why it couldn't be read. With drafting, a reviewer drafts comments on its lines. With chat, a branch's conversation
 // ({ chat, post, moderate } as its subject has them), a card lists its files first, and the conversation's
 // threads show under the lines they are on, or at the top of their files. With viewed, the URL of a signed-in viewer's Viewed marks on the branch,
-// each file's card has Viewed, which marks it and folds it, and the counts show how many files are marked, beside Hide
-// viewed. With missing, a diff the API answers 404 for shows what
+// each file's card has Viewed, which marks it and folds it, and the counts show how many files are marked. With chat, a
+// switcher picks which files show. With missing, a diff the API answers 404 for shows what
 // missing answers in place of the failure. With folds, the files its viewer collapsed (lib/folds.js foldedFiles), each
 // file's card has Collapse, which folds it to its header, or expands it, and keeps which in folds. Hide whitespace,
 // beside the layout switch, reads the diff again without changes of whitespace alone, or with them, and keeps which.
@@ -107,30 +116,34 @@ async function diffParts(url, at, drafting, chat, viewed, missing, folds, whites
   };
   const draw = () => cards.replaceChildren(...d.files.map((f, i) => diffCard(f, i, at, d, drafting, threads, layout, marks, folds,
     f.hunks.length ? expansionOf(f, i) : null, previewFor(f, i))));
+  const drawAgain = () => { draw(); if (shown) shown.paint(); };
   const choose = (to) => () => {
     layout = to;
     try {
       localStorage.setItem(layoutKey, to);
     } catch {}
     for (const b of switcher.children) b.setAttribute("aria-pressed", String(b.value === to));
-    draw();
+    drawAgain();
   };
   const switcher = h("div", { class: "segmented diff-layout", role: "group", "aria-label": "Layout" },
     [["unified", "Unified"], ["split", "Split"]].map(([value, label]) => h("button", { type: "button", value, "aria-pressed": String(layout === value), onclick: choose(value) }, label)));
   const files = d.files.length + d.filesLeftOut;
   const list = chat && d.files.length ? filesCard(d, cards, marks, threads) : null;
-  const progress = marks && d.files.length ? viewedProgress(d.files, marks, cards, list) : null;
+  const progress = marks && d.files.length ? viewedProgress(d.files, marks) : null;
+  const shown = list && (marks || threads) ? shownFiles(d.files, marks, threads, cards, list) : null;
   // With Viewed marks, the stats row stays pinned under the top bar, its Viewed meter along its bottom (diff.css).
   const stats = h("div", { class: progress ? "diff-stats diff-stats-pinned" : "diff-stats" },
     h("span", { class: "diff-stats-files" }, files ? plural(files, "file") + " changed" : "No files changed"),
     files ? [h("span", { class: "diff-added" }, "+" + d.additions), h("span", { class: "diff-removed" }, "−" + d.deletions)] : null,
-    progress ? progress.count : null, h("span", { class: "spacer" }), progress ? progress.box : null,
-    d.files.length || whitespace.ignored ? whitespaceBox(whitespace) : null, d.files.length ? switcher : null, progress ? progress.meter : null);
-  draw();
+    progress ? progress.count : null,
+    h("div", { class: "diff-stats-controls" }, shown ? shown.switcher : null, d.files.length || whitespace.ignored ? whitespaceBox(whitespace) : null, d.files.length ? switcher : null),
+    progress ? progress.meter : null);
+  if (progress) keepPinnedHeight(stats);
+  drawAgain();
   if (threads) revealLinked(threads);
   // With room, the Files card sits left of the cards and scrolls on its own (diff.css); without, it stands above them.
-  const body = list ? h("div", { class: "diff-body" }, list, cards) : d.files.length ? cards : null;
-  return [stats, unread, unmarked, problem, progress ? progress.note : null, body,
+  const body = list ? besideFiles(list, cards) : d.files.length ? cards : null;
+  return [stats, unread, unmarked, problem, shown ? shown.note : null, body,
     d.filesLeftOut ? h("p", { class: "diff-left-out" }, plural(d.filesLeftOut, "more file") + " changed past the 3,000 a diff shows.") : null];
 }
 
@@ -139,7 +152,7 @@ async function diffParts(url, at, drafting, chat, viewed, missing, folds, whites
 let revealedAt = "";
 
 // revealLinked brings the message the page's address names into view, when threads (lib/diffthreads.js) hold it, once
-// the page shows the diff: it unfolds the file's card, which Viewed folds and Hide viewed hides, and shows a Markdown
+// the page shows the diff: it unfolds the file's card, which Viewed folds or the shown files leave out, and shows a Markdown
 // file's lines in place of its Preview. Until then each frame looks again, for up to two seconds.
 function revealLinked(threads, frames = 120) {
   if (!linkedMessage() || revealedAt === location.href || !threads.linked()) return;
@@ -152,6 +165,7 @@ function revealLinked(threads, frames = 120) {
     revealedAt = location.href;
     const card = el.closest(".diff-card");
     card.classList.remove("diff-card-viewed");
+    card.classList.add("diff-card-linked");
     if (card.querySelector(".diff-source")?.hidden) card.querySelector(".diff-view").show("source");
     el.scrollIntoView({ block: "center" });
   });
@@ -168,35 +182,88 @@ function whitespaceBox(whitespace) {
 }
 
 // viewedProgress shows how far a signed-in viewer has read a diff's files, as marks keeps their Viewed marks. It answers
-// four parts. count is "Viewed X / Y": the files they marked, out of the files the diff shows. meter is the same share
-// as a bar, which count already says to assistive technology. box is Hide viewed. It hides the marked files' cards in
-// cards and their rows in list, the Files card, and this browser keeps the choice. note says why no file shows once
-// every file is marked and hidden; list hides then. Each part redraws as a mark changes.
-function viewedProgress(files, marks, cards, list) {
-  const choice = keptChoice(hideViewedKey, "hide", "show");
+// two parts. count is "Viewed X / Y": the files they marked, out of the files the diff shows. meter is the same share
+// as a bar, which count already says to assistive technology. Each part redraws as a mark changes.
+function viewedProgress(files, marks) {
   const count = h("span", { class: "diff-stats-viewed" });
   const bar = h("span", { class: "meter-bar" });
   const meter = h("span", { class: "meter-share meter-success diff-stats-meter", "aria-hidden": "true" }, bar);
-  const note = h("p", { class: "diff-left-out", hidden: true }, "You viewed every file. Clear Hide viewed to show them.");
   const paint = () => {
     const viewed = files.filter((f) => marks.has(f)).length;
-    const hidden = choice.on(), allHidden = hidden && viewed === files.length;
     count.replaceChildren("Viewed " + viewed + " / " + files.length);
     bar.style.width = (viewed / files.length * 100).toFixed(1) + "%";
-    cards.classList.toggle("diff-hide-viewed", hidden);
-    if (list) {
-      list.classList.toggle("diff-hide-viewed", hidden);
-      list.hidden = allHidden;
-    }
-    note.hidden = !allHidden;
   };
-  const box = h("input", { type: "checkbox", checked: choice.on(), onchange: () => {
-    choice.set(box.checked);
-    paint();
-  } });
   marks.listen(paint);
   paint();
-  return { count, meter, box: checkbox(box, "Hide viewed"), note };
+  return { count, meter };
+}
+
+// keepPinnedHeight tells the parts of the diff that stick below its pinned stats row how tall the row is, as it wraps
+// in a narrow window.
+function keepPinnedHeight(stats) {
+  new ResizeObserver(() => {
+    if (stats.isConnected) stats.parentElement.style.setProperty("--diff-pinned-height", stats.getBoundingClientRect().height + "px");
+  }).observe(stats);
+}
+
+// shownFiles picks which of a diff's files show, each its card in cards and its row in list, the Files card: all of
+// them; with marks, those its viewer has not marked Viewed; with threads, those with unresolved comments. It answers
+// three parts. switcher picks one of these, and this browser keeps the choice. note says why no file shows once the
+// choice leaves out every file; list hides then. paint shows the choice again on cards drawn anew. A file comes and
+// goes as its mark or its threads change.
+function shownFiles(files, marks, threads, cards, list) {
+  const options = [["all", "All"], marks ? ["not-viewed", "Not viewed"] : null, threads ? ["with-comments", "With comments"] : null].filter(Boolean);
+  const kept = keptText(shownFilesKey);
+  const choice = () => options.some(([value]) => value === kept.value()) ? kept.value() : "all";
+  const note = h("p", { class: "diff-left-out", hidden: true });
+  const paint = () => {
+    const chosen = choice();
+    const commented = files.map((f) => !!threads && threads.tally(pathsOf(f)).open > 0);
+    const leftOut = chosen === "not-viewed" ? files.every((f) => marks.has(f)) : chosen === "with-comments" && !commented.includes(true);
+    options.forEach(([value], i) => switcher.children[i].setAttribute("aria-pressed", String(value === chosen)));
+    for (const el of [cards, list]) {
+      el.classList.toggle("diff-hide-viewed", chosen === "not-viewed");
+      el.classList.toggle("diff-only-commented", chosen === "with-comments");
+    }
+    commented.forEach((on, i) => {
+      list.rows[i].classList.toggle("diff-files-row-commented", on);
+      showCommented(cards.children[i], on, chosen === "with-comments");
+    });
+    list.hidden = leftOut;
+    note.hidden = !leftOut;
+    note.replaceChildren(chosen === "not-viewed" ? "You viewed every file. Choose All to see them again." : "No file has unresolved comments. Choose All to see every file.");
+  };
+  const switcher = h("div", { class: "segmented diff-shown", role: "group", "aria-label": "Files shown" },
+    options.map(([value, label]) => h("button", { type: "button", value, onclick: () => {
+      kept.set(value);
+      for (const card of cards.children) card.classList.remove("diff-card-linked");
+      paint();
+    } }, label)));
+  if (marks) marks.listen(paint);
+  if (threads) threads.listen("shown", paint);
+  return { switcher, note, paint };
+}
+
+// showCommented marks card as a file with unresolved comments, or no longer one. A card that this hides, while only
+// files with comments show, leaves its place to the next file, as one that Viewed hides does.
+function showCommented(card, on, only) {
+  const mark = (is) => card.classList.toggle("diff-card-commented", is);
+  if (only && !on && card.classList.contains("diff-card-commented")) foldReadingOn(card, card.children[0], () => mark(false), () => mark(true));
+  else mark(on);
+}
+
+// besideFiles is list, the Files card, and cards, the files' changes, which sit side by side where there is room
+// (diff.css), with a handle between them that sets how wide list is. This browser keeps the width.
+function besideFiles(list, cards) {
+  const width = keptText(filesWidthKey);
+  const show = (px) => body.style.setProperty("--diff-files-width", px ? px + "px" : "");
+  const handle = resizeHandle("Width of Files", {
+    range: () => ({ min: filesMinWidth, max: body.clientWidth * filesMaxShare, width: list.getBoundingClientRect().width }),
+    resize: show, kept: (px) => width.set(String(px)), reset: () => { width.set(""); show(0); },
+  });
+  const body = h("div", { class: "diff-body" }, list, handle, cards);
+  show(Number.parseInt(width.value(), 10));
+  return body;
 }
 
 // expansion is how far the gaps of file f of a diff show (lib/context.js), and its text at the diff's head, read from
@@ -245,8 +312,9 @@ async function viewedMarks(url) {
 
 // filesCard is the card that lists a diff's files (Files), each with Copy path, what it adds and removes, and a link down to its
 // change among cards, the n-th file's the n-th card; with marks, a file marked Viewed shows muted, with a check, and its
-// row hides while the card has Hide viewed on. With threads, a file that holds review threads counts them.
-// Clicking its header collapses the card to the header, or expands it again, and this browser keeps which.
+// row hides while the viewer shows the files not viewed. With threads, a file that holds review threads counts them.
+// Clicking its header collapses the card to the header, or expands it again, and this browser keeps which. The card's
+// rows hold the files' rows, in the diff's order.
 function filesCard(d, cards, marks, threads) {
   const down = (i) => (e) => {
     e.preventDefault();
@@ -272,6 +340,7 @@ function filesCard(d, cards, marks, threads) {
   const card = h("section", { class: "card diff-files", "aria-label": "Files" }, null,
     h("ul", { class: "diff-files-list", id: "diff-files-list" }, rows.map((r) => r.el)));
   card.prepend(filesHeader(card));
+  card.rows = rows.map((r) => r.el);
   return card;
 }
 
