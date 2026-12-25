@@ -490,19 +490,20 @@ func TestInternalDiffMarksGenerated(t *testing.T) {
 	write(t, b.dir, "header.go.tmpl", marker)
 	write(t, b.dir, "legacy.go", marker+"package x\n")
 	write(t, b.dir, "big.go", marker+numbered("var w%d = 0\n", 1, 2000))
+	write(t, b.dir, "large.go", marker+numbered("var x%d = 0\n", 1, 6000)) // past what the batch reads whole
 	write(t, b.dir, "package-lock.json", "{}\n")
 	write(t, b.dir, "hand.go", "package x\n")
 	write(t, b.dir, "kept.go", marker+numbered("var v%d = 0\n", 1, 19)+"var v20 = 1\n")
 	mustGit(t, b.dir, "rm", "-q", "gone.go")
-	head := commitPaths(t, b.dir, "Generated", ".gitattributes", "docs/api.md", "header.go.tmpl", "legacy.go", "big.go", "package-lock.json",
-		"hand.go", "kept.go")
+	head := commitPaths(t, b.dir, "Generated", ".gitattributes", "docs/api.md", "header.go.tmpl", "legacy.go", "big.go", "large.go",
+		"package-lock.json", "hand.go", "kept.go")
 	mustGit(t, b.dir, "push", "-q", "origin", head+":refs/heads/generated")
 	got, err := b.client.Diff(b.ctx(t), website, code.DiffRequest{Base: base, Head: head})
 	if err != nil {
 		t.Fatalf("Diff() error = %v", err)
 	}
 	want := map[string]bool{".gitattributes": false, "docs/api.md": true, "gone.go": true, "hand.go": false, "header.go.tmpl": false,
-		"kept.go": true, "big.go": true, "legacy.go": false, "package-lock.json": true}
+		"kept.go": true, "big.go": true, "large.go": true, "legacy.go": false, "package-lock.json": true}
 	generated := map[string]bool{}
 	for _, f := range got.Files {
 		generated[f.Path] = f.Generated

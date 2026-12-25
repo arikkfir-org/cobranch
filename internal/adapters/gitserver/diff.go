@@ -198,7 +198,7 @@ func (s *Server) diffFiles(ctx context.Context, dir string, between diffRange) (
 	var files []code.FileDiff
 	var limited bool
 	raw := append(append([]string{"diff", "--raw", "--no-abbrev", "-z"}, diffArgs...), between.args()...)
-	if err := s.stream(ctx, dir, nil, func(r *bufio.Reader) (bool, error) {
+	if err := s.stream(ctx, dir, func(r *bufio.Reader) (bool, error) {
 		var err error
 		files, limited, err = readRaw(&nulTokens{r: r}, code.MaxDiffFiles)
 		return limited, err
@@ -215,7 +215,7 @@ func (s *Server) diffFiles(ctx context.Context, dir string, between diffRange) (
 func (s *Server) diffCounts(ctx context.Context, dir string, files []code.FileDiff, limited bool, between diffRange) ([]code.FileDiff, diffTotals, error) {
 	var totals diffTotals
 	numstat := append(append([]string{"diff", "--numstat", "-z"}, between.compared()...), between.args()...)
-	if err := s.stream(ctx, dir, nil, func(r *bufio.Reader) (bool, error) {
+	if err := s.stream(ctx, dir, func(r *bufio.Reader) (bool, error) {
 		var err error
 		files, totals, err = addCounts(&nulTokens{r: r}, files, limited, between.whitespaceIgnored)
 		return false, err
@@ -225,15 +225,14 @@ func (s *Server) diffCounts(ctx context.Context, dir string, files []code.FileDi
 	return files, totals, nil
 }
 
-// stream runs git with args over the repository at dir, with stdin when it isn't nil, and hands consume its output as
-// git prints it. When consume stops before the end, or fails, git is stopped too, and how it exits is no longer an
-// error.
-func (s *Server) stream(ctx context.Context, dir string, stdin io.Reader, consume func(*bufio.Reader) (stopped bool, err error), args ...string) error {
+// stream runs git with args over the repository at dir and hands consume its output as git prints it. When consume
+// stops before the end, or fails, git is stopped too, and how it exits is no longer an error.
+func (s *Server) stream(ctx context.Context, dir string, consume func(*bufio.Reader) (stopped bool, err error), args ...string) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	var stderr bytes.Buffer
 	cmd := s.objectsGit(ctx, dir, args...)
-	cmd.Stdin, cmd.Stderr = stdin, &limited{buf: &stderr, n: 4096}
+	cmd.Stderr = &limited{buf: &stderr, n: 4096}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("running git %s: %w", args[0], err)
@@ -438,7 +437,7 @@ func numstatRecord(t *nulTokens, record string) (code.FileDiff, error) {
 // path whose kind changed as two patches, its deletion and its creation, whose hunks it joins.
 func (s *Server) diffHunks(ctx context.Context, dir string, between diffRange, files []code.FileDiff) ([]code.FileDiff, error) {
 	p := &patch{files: files}
-	if err := s.stream(ctx, dir, nil, func(r *bufio.Reader) (bool, error) {
+	if err := s.stream(ctx, dir, func(r *bufio.Reader) (bool, error) {
 		err := p.read(r)
 		return p.done, err
 	}, append(append([]string{"diff", "--patch", "--unified=3"}, between.compared()...), between.args()...)...); err != nil {

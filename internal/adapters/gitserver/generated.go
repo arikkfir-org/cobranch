@@ -2,6 +2,7 @@ package gitserver
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -76,20 +77,86 @@ func (s *Server) generatedAttributes(ctx context.Context, dir, to string, files 
 	return attributes, nil
 }
 
-// heads reads the first code.GeneratedHeadBytes of each of objects, by its name, with git cat-file --batch. It reads
-// the rest of an object only to pass over it, so a large file costs no memory.
+// The bounds on reading heads, so that marking a diff's files costs a bounded read however many and however large
+// they are.
+const (
+	// headWholeBytes is the most an object holds for the one batch to read it whole.
+	headWholeBytes = 64 << 10
+	// headBatchBytes is the most that batch reads in all, as much as a diff's patch holds.
+	headBatchBytes = code.MaxDiffBytes
+	// headLargeBytes is the most an object holds for its head to be read at all.
+	headLargeBytes = 16 << 20
+	// headLargeCount is the most objects whose heads are read one by one.
+	headLargeCount = 16
+)
+
+// heads reads the first code.GeneratedHeadBytes of objects, by their names, within the bounds above. One git cat-file
+// --batch reads the small objects whole, and git cat-file blob reads each other's head alone and stops there. An
+// object past the bounds has no head, so only its attributes and its path can mark it.
 func (s *Server) heads(ctx context.Context, dir string, objects []string) (map[string][]byte, error) {
 	if len(objects) == 0 {
 		return nil, nil
 	}
-	heads := make(map[string][]byte, len(objects))
-	stdin := strings.NewReader(strings.Join(objects, "\n") + "\n")
-	if err := s.stream(ctx, dir, stdin, func(r *bufio.Reader) (bool, error) {
-		return false, readHeads(r, len(objects), heads)
-	}, "cat-file", "--batch"); err != nil {
+	sizes, err := s.sizes(ctx, dir, objects)
+	if err != nil {
 		return nil, err
 	}
+	whole, large := headReads(objects, sizes)
+	heads := make(map[string][]byte, len(whole)+len(large))
+	if len(whole) > 0 {
+		out, err := s.read(ctx, dir, strings.NewReader(strings.Join(whole, "\n")+"\n"), "cat-file", "--batch")
+		if err != nil {
+			return nil, err
+		}
+		if err := readHeads(bufio.NewReader(bytes.NewReader(out)), len(whole), heads); err != nil {
+			return nil, err
+		}
+	}
+	for _, object := range large {
+		if heads[object], err = s.content(ctx, dir, code.Entry{SHA: object, Size: sizes[object]}, code.GeneratedHeadBytes); err != nil {
+			return nil, err
+		}
+	}
 	return heads, nil
+}
+
+// sizes reads the size of each of objects that git finds, by its name, with git cat-file --batch-check, which reads
+// no content.
+func (s *Server) sizes(ctx context.Context, dir string, objects []string) (map[string]int64, error) {
+	out, err := s.read(ctx, dir, strings.NewReader(strings.Join(objects, "\n")+"\n"), "cat-file", "--batch-check=%(objectname) %(objectsize)")
+	if err != nil {
+		return nil, err
+	}
+	sizes := make(map[string]int64, len(objects))
+	for line := range strings.Lines(string(out)) {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[1] == "missing" {
+			continue
+		}
+		size, err := strconv.ParseInt(fields[len(fields)-1], 10, 64)
+		if len(fields) != 2 || err != nil {
+			return nil, fmt.Errorf("git cat-file printed %q", strings.TrimSpace(line))
+		}
+		sizes[fields[0]] = size
+	}
+	return sizes, nil
+}
+
+// headReads splits objects, by their sizes, into those the one batch reads whole and those whose heads are read one by
+// one. It leaves out an object git didn't find, and those past the bounds.
+func headReads(objects []string, sizes map[string]int64) (whole, large []string) {
+	var batchBytes int64
+	for _, object := range objects {
+		size, found := sizes[object]
+		switch {
+		case !found || size > headLargeBytes:
+		case size <= headWholeBytes && batchBytes+size <= headBatchBytes:
+			whole, batchBytes = append(whole, object), batchBytes+size
+		case len(large) < headLargeCount:
+			large = append(large, object)
+		}
+	}
+	return whole, large
 }
 
 // readHeads reads count objects of git cat-file --batch's output into heads: each object's header line, then its
