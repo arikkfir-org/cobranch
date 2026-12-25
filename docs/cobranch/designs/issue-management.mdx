@@ -598,6 +598,22 @@ flowchart LR
 - **An icon changes in place.** A page may draw an icon, then put it on the page once its other reads are done. The icon is the same element all along, so it shows the latest status when it lands. An icon that leaves the page, or doesn't land within a minute, is no longer followed.
 - **In Figma:** the [Status icon](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=763-2505) component, Kind=Issue and Kind=Branch, and the screens Issues · Status icons, Issue · Status icons and Branch · Status icons, each with its Dark, in the [design system](./design-system.mdx#screens).
 
+#### Status icons beside Figma
+
+**The Issues list: the Console on the left, Figma on the right, light above dark**
+
+[![The Issues list, each issue and each branch led by its status icon: the Console beside the Figma screen, light and dark](./issue-management/status-icons-issues.webp)](./issue-management/status-icons-issues.webp)
+
+**An issue's page**
+
+[![An issue's page, its status Tag led by its icon, and the sidebar's issues each led by theirs: the Console beside the Figma screen, light and dark](./issue-management/status-icons-issue.webp)](./issue-management/status-icons-issue.webp)
+
+**A branch's page**
+
+[![A branch's page, whose meta line leads the issue it fixes with its status icon: the Console beside the Figma screen, light and dark](./issue-management/status-icons-branch.webp)](./issue-management/status-icons-branch.webp)
+
+The sidebars, the issues and the branches differ because the local installation has other data. The first picture shows the Issues list as it was before the [table](#table) replaced it in slice 7.
+
 ### Icons beside an issue's values
 
 An issue's properties each show their value after its icon, so a glance down the side column reads them without the words:
@@ -615,22 +631,6 @@ An issue's properties each show their value after its icon, so a glance down the
 - **One function draws the properties,** `issueFacts` in `lib/issue.js`, for whatever shows an issue in full: its page now, and the [side panel](#side-panel) once it is built. Part of [ENG-658](https://linear.app/arikkfir/issue/ENG-658).
 
 [![An issue's page, its status, priority, estimate, assignee and repository each led by its icon: the Console beside the Figma screen, light and dark](./issue-management/property-icons.webp)](./issue-management/property-icons.webp)
-
-#### Status icons beside Figma
-
-**The Issues list: the Console on the left, Figma on the right, light above dark**
-
-[![The Issues list, each issue and each branch led by its status icon: the Console beside the Figma screen, light and dark](./issue-management/status-icons-issues.webp)](./issue-management/status-icons-issues.webp)
-
-**An issue's page**
-
-[![An issue's page, its status Tag led by its icon, and the sidebar's issues each led by theirs: the Console beside the Figma screen, light and dark](./issue-management/status-icons-issue.webp)](./issue-management/status-icons-issue.webp)
-
-**A branch's page**
-
-[![A branch's page, whose meta line leads the issue it fixes with its status icon: the Console beside the Figma screen, light and dark](./issue-management/status-icons-branch.webp)](./issue-management/status-icons-branch.webp)
-
-The sidebars, the issues and the branches differ because the local installation has other data. The first picture shows the Issues list as it was before the [table](#table) replaced it in slice 7.
 
 ## Who may do what
 

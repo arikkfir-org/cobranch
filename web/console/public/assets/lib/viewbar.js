@@ -22,7 +22,7 @@ import { visiting } from "./organization.js";
 import { go } from "./router.js";
 import { readSectionAgain } from "./sidebar.js";
 import { base, me } from "./state.js";
-import { issueStatuses, statusIcon } from "./statusicons.js";
+import { issueStatuses } from "./statusicons.js";
 
 // viewIcons are the icons of the built-in views, in the views menu and the sidebar; a saved view shows a pin once the
 // viewer pinned it.
@@ -369,7 +369,7 @@ export function valueChoices(v, property) {
     ...members.filter((m) => m.userID !== me?.id).map((m) => ({ value: m.userID, word: m.displayName, lead: avatar(m.displayName) })),
     ...agents.map((a) => ({ value: a.id, word: a.name, lead: avatar(a.name, true) }))];
   switch (property) {
-    case "status": return Object.entries(issueStatuses).map(([value, s]) => ({ value, word: s.word, lead: statusIcon(s) }));
+    case "status": return Object.entries(issueStatuses).map(([value, s]) => ({ value, word: s.word, lead: propertyIcon("status", value) }));
     case "priority": return Object.entries(issuePriorities).map(([value, p]) => ({ value, word: p.word, lead: propertyIcon("priority", value) }));
     case "estimate": return Object.entries(issueEstimates).map(([value, e]) => ({ value, word: e.word, lead: propertyIcon("estimate", value) }));
     case "assignee": case "creator": return people();
