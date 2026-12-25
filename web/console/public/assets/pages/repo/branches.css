@@ -45,6 +45,7 @@ a.branch-task-title:hover { text-decoration: underline; }
 .branch-header .page-header-text { gap: var(--space-8); }
 .branch-meta code { color: var(--color-fg-default); font: var(--text-code-small); }
 .branch-meta a { text-decoration: none; }
+.branch-meta .status-icon svg { width: var(--space-12); height: var(--space-12); }
 .settings-error { margin: var(--space-4) 0 0; white-space: pre-wrap; font: var(--text-code-small); }
 
 .merge-status { border-color: var(--tone-border); }

@@ -340,22 +340,24 @@ function environmentName(e) {
   return e.target.displayName + (ref ? " of " + ref : "");
 }
 
-// refIcon is the icon of what an environment delivers, a branch or a tag; none before its first tag.
-const refIcon = (e) => (e.branch ? icon("git-branch") : e.tag ? icon("tag") : null);
+// refIcon is the icon of the tag an environment delivers; none before its first tag, and none for a branch, whose link
+// starts with its status icon (environmentBranch).
+const refIcon = (e) => (!e.branch && e.tag ? icon("tag") : null);
 
 // tagLink is the tag an environment or a delivery runs, linking to its history, then Copy tag name.
 export const tagLink = (at, tag) => [h("a", { class: "environment-branch", href: at.history(tag), "data-nav": "", title: "Tag " + tag }, tag), copyTagName(tag)];
 
-// environmentBranch is the branch an environment delivers, linking to its page on tab, then Copy branch name. A merge
-// queue candidate's environment shows the queued branch and the candidate instead. It has no Copy branch name, since
-// the candidate's own branch is hidden. A visitor's candidate names the merge queue in place of the queued branch, with
-// no link. An environment of tags shows the tag it was last given.
+// environmentBranch is the branch an environment delivers, after its live status icon, linking to its page on tab,
+// then Copy branch name. A merge queue candidate's environment shows the queued branch and the candidate instead. It
+// has no Copy branch name, since the candidate's own branch is hidden. A visitor's candidate names the merge queue in
+// place of the queued branch, after icon/git-branch, with no link. An environment of tags shows the tag it was last
+// given.
 function environmentBranch(at, e, tab) {
   if (!e.branch) return e.tag ? tagLink(at, e.tag) : null;
   const candidate = candidateFor(e.candidate, e.branch);
-  if (!candidate) return [h("a", { class: "environment-branch", href: at.branchPage(e.branch, tab), "data-nav": "" }, e.branch), copyBranchName(e.branch)];
-  if (!candidate.branch) return h("span", { class: "candidate-tag" }, "merge queue · " + candidateWords(candidate));
-  return [h("a", { class: "environment-branch", href: at.branchPage(candidate.branch, tab), "data-nav": "" }, candidate.branch),
+  if (!candidate) return [at.branchIcon({ name: e.branch }), h("a", { class: "environment-branch", href: at.branchPage(e.branch, tab), "data-nav": "" }, e.branch), copyBranchName(e.branch)];
+  if (!candidate.branch) return [icon("git-branch"), h("span", { class: "candidate-tag" }, "merge queue · " + candidateWords(candidate))];
+  return [at.branchIcon({ name: candidate.branch }), h("a", { class: "environment-branch", href: at.branchPage(candidate.branch, tab), "data-nav": "" }, candidate.branch),
     h("span", { class: "candidate-tag" }, "· " + candidateWords(candidate))];
 }
 

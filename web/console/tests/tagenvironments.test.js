@@ -5,10 +5,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-// Element is as much of a DOM element as lib/dom.js's h and lib/icons.js's icon use.
+// Element is as much of a DOM element as lib/dom.js's h, lib/icons.js's icon and lib/statusicons.js use.
 class Element {
   constructor(tagName) {
-    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", title: "", innerHTML: "", children: [], attributes: new Map(), style: { setProperty() {} } });
+    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", title: "", innerHTML: "", children: [], attributes: new Map(), dataset: {}, style: { setProperty() {} } });
+    this.classList = { add: (...names) => { this.className += " " + names.join(" "); } };
   }
   setAttribute(k, v) { this.attributes.set(k, String(v)); }
   getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
@@ -17,7 +18,7 @@ class Element {
   replaceChildren(...children) { this.children = children; }
 }
 
-globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {} };
+globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {}, querySelectorAll: () => [] };
 globalThis.window = globalThis;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
@@ -31,6 +32,7 @@ const { deliveryPhrase } = await import("../public/assets/pages/org/activity.js"
 const { environmentsCard: overviewCard } = await import("../public/assets/pages/repo/index.js");
 const { branchLives } = await import("../public/assets/pages/repo/environments.js");
 const { setConfig } = await import("../public/assets/lib/state.js");
+const { branchIcon } = await import("../public/assets/lib/statusicons.js");
 
 // textOf is what an element says: its text and its children's, in order.
 const textOf = (el) => (typeof el === "string" ? el : el.children.map(textOf).join(""));
@@ -38,17 +40,19 @@ const textOf = (el) => (typeof el === "string" ? el : el.children.map(textOf).jo
 const all = (el) => (typeof el === "string" ? [] : [el, ...el.children.flatMap(all)]);
 // at makes the links the cards draw.
 const at = { environment: (id) => "/environments/" + id, delivery: (id, n) => "/environments/" + id + "/" + n, commit: (sha) => "/commit/" + sha,
-  branchPage: (name, tab) => "/branches/" + name + (tab ? "?tab=" + tab : ""), history: (ref) => "/commits/" + ref, blob: (ref, path) => "/blob/" + ref + "/" + path };
+  branchPage: (name, tab) => "/branches/" + name + (tab ? "?tab=" + tab : ""), history: (ref) => "/commits/" + ref, blob: (ref, path) => "/blob/" + ref + "/" + path,
+  branchIcon: (b) => branchIcon("acme", "web", b) };
 
 // copyLabels are the Copy buttons' labels under an element.
 const copyLabels = (el) => all(el).map((x) => x.getAttribute("aria-label")).filter((label) => label && label.startsWith("Copy"));
-// glyphs are the globe, branch and tag icons under an element, by the icon each draws.
-const glyphs = (el) => all(el).filter((x) => x.className === "icon")
-  .map((x) => ["git-branch", "tag", "globe"].find((name) => icon(name).innerHTML === x.innerHTML)).filter(Boolean);
+// glyphs are the globe, branch and tag icons under an element, by the icon each draws, and "status" for a branch's
+// live status icon.
+const glyphs = (el) => all(el).map((x) => (x.className === "icon" ? ["git-branch", "tag", "globe"].find((name) => icon(name).innerHTML === x.innerHTML)
+  : x.dataset?.statusKey ? "status" : null)).filter(Boolean);
 
 test("an environment's row names its branch, or the tag it runs, or neither before its first tag", async (t) => {
   const cases = [
-    { name: "a branch's environment", env: { branch: "main" }, glyph: ["globe", "git-branch"], text: "main", href: "/branches/main?tab=environment", copy: ["Copy branch name main"] },
+    { name: "a branch's environment", env: { branch: "main" }, glyph: ["globe", "status"], text: "main", href: "/branches/main?tab=environment", copy: ["Copy branch name main"] },
     { name: "an environment of tags", env: { tag: "v1.2.0" }, glyph: ["globe", "tag"], text: "v1.2.0", href: "/commits/v1.2.0", copy: ["Copy tag name v1.2.0"] },
     { name: "an environment of tags before its first tag", env: {}, glyph: ["globe"], copy: [] },
   ];
@@ -69,7 +73,7 @@ test("an environment's row names its branch, or the tag it runs, or neither befo
 test("a delivery's page names its branch, or the tag it delivers, or neither", async (t) => {
   const delivery = { number: 3, kind: "deliver", trigger: "push", state: "succeeded", subject: "Release 1.2.0", queuedAt: "2026-12-22T10:00:00Z" };
   const cases = [
-    { name: "a branch's delivery", d: { branch: "main", sha: "a".repeat(40) }, glyph: ["git-branch"], text: /^main/, copy: ["Copy branch name main"] },
+    { name: "a branch's delivery", d: { branch: "main", sha: "a".repeat(40) }, glyph: ["status"], text: /^main/, copy: ["Copy branch name main"] },
     { name: "a tag's delivery", d: { tag: "v1.2.0", sha: "a".repeat(40) }, glyph: ["tag"], text: /^v1\.2\.0/, copy: ["Copy tag name v1.2.0"] },
     { name: "the teardown of an environment no tag reached", d: { kind: "teardown" }, glyph: [], text: /^· tears down/, copy: [] },
   ];

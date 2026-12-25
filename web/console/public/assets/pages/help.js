@@ -10,6 +10,7 @@ import { checkButton } from "../lib/menu.js";
 import { principal } from "../lib/principal.js";
 import { reviewStates } from "../lib/reviews.js";
 import { base } from "../lib/state.js";
+import { branchStatusIcon, branchStatusOf, issueStatuses, statusIcon } from "../lib/statusicons.js";
 import { subjectLine } from "../lib/subjectline.js";
 import { onThemeChange, setTheme, theme, themes } from "../lib/theme.js";
 
@@ -71,12 +72,16 @@ function iconButtons() {
 
 function statusBadges() {
   const set = (name, table) => [name, h("div", { class: "specimens-row" }, Object.values(table).map((s) => badge(s)))];
-  return section("Status badges", "Status is always icon + word + colour, never colour alone. Merged is solid ink: the branch is done and no longer asks for attention. Badge/Quiet is the same word with a dot instead of a pill, for lists and rows where a pill would shout. Badge/Threads counts a diff file's review threads, open / resolved: amber while any is open.",
-    [["Badge/Branch status, Badge/Annotation, Badge/Review", ".badge .tone-*"], ["Badge/Quiet", ".badge-quiet .tone-*"], ["Badge/Threads", ".badge-threads .tone-warning .tone-neutral"]],
+  return section("Status badges", "Status is always icon + word + colour, never colour alone. Merged is solid ink: the branch is done and no longer asks for attention. Badge/Quiet is the same word with a dot instead of a pill, for lists and rows where a pill would shout. Badge/Threads counts a diff file's review threads, open / resolved: amber while any is open. Status icon comes before each link to an issue or a branch: an issue's status as its icon alone, in its tone, or a branch's as the colour of its branch icon. Its word shows on hover.",
+    [["Badge/Branch status, Badge/Annotation, Badge/Review", ".badge .tone-*"], ["Badge/Quiet", ".badge-quiet .tone-*"], ["Badge/Threads", ".badge-threads .tone-warning .tone-neutral"],
+      ["Status icon", ".status-icon .tone-*, .icon .tone-*"]],
     grid(["Set", "Statuses"], [set("Badge/Branch status", branchStatuses), set("Badge/Annotation", annotationStatuses), set("Badge/Review", reviewStates),
       ["Badge/Quiet", h("div", { class: "specimens-row" }, tones.map((t) => badge({ tone: t, word: toneName(t) }, "badge-quiet")))],
       ["Badge/Threads", h("div", { class: "specimens-row" }, [["warning", "2 / 1", "2 open threads, 1 resolved thread"], ["neutral", "0 / 3", "0 open threads, 3 resolved threads"]]
-        .map(([tone, counts, words]) => h("span", { class: "badge-threads tone-" + tone, role: "img", "aria-label": words, title: words }, icon("message-square"), h("span", {}, counts))))]]));
+        .map(([tone, counts, words]) => h("span", { class: "badge-threads tone-" + tone, role: "img", "aria-label": words, title: words }, icon("message-square"), h("span", {}, counts))))],
+      ["Status icon, Kind=Issue", h("div", { class: "specimens-row" }, Object.values(issueStatuses).map(statusIcon))],
+      ["Status icon, Kind=Branch", h("div", { class: "specimens-row" }, ["merged", "ready", "blocked", "processing", "empty"]
+        .map((status) => branchStatusIcon(branchStatusOf({ name: "feature/push-worker", status }))))]]));
 }
 
 function tags() {

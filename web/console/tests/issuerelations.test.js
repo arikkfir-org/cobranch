@@ -60,11 +60,11 @@ const relation = (kind, number, status, title = "Write docs") => ({ kind, issue:
 
 test("the Relations card shows each relation in the issue's own words", async (t) => {
   const cases = [
-    { name: "blocked by", relation: relation("blocked_by", 5, "in_progress"), meta: "Blocked by · In progress" },
-    { name: "blocks", relation: relation("blocks", 3, "todo"), meta: "Blocks · Todo" },
-    { name: "related to", relation: relation("related", 1, "delivered"), meta: "Related to · Delivered" },
-    { name: "duplicates", relation: relation("duplicates", 7, "backlog"), meta: "Duplicates · Backlog" },
-    { name: "duplicated by", relation: relation("duplicated_by", 8, "duplicate"), meta: "Duplicated by · Duplicate" },
+    { name: "blocked by", relation: relation("blocked_by", 5, "in_progress"), meta: "Blocked by", status: "In progress" },
+    { name: "blocks", relation: relation("blocks", 3, "todo"), meta: "Blocks", status: "Todo" },
+    { name: "related to", relation: relation("related", 1, "delivered"), meta: "Related to", status: "Delivered" },
+    { name: "duplicates", relation: relation("duplicates", 7, "backlog"), meta: "Duplicates", status: "Backlog" },
+    { name: "duplicated by", relation: relation("duplicated_by", 8, "duplicate"), meta: "Duplicated by", status: "Duplicate" },
   ];
   for (const c of cases) {
     await t.test(c.name, () => {
@@ -73,6 +73,8 @@ test("the Relations card shows each relation in the issue's own words", async (t
       const [title] = byClass(row, "card-row-title");
       assert.equal(textOf(title), c.relation.issue.identifier + " Write docs");
       assert.equal(title.getAttribute("href"), "/acme/issues/" + c.relation.issue.identifier);
+      assert.equal(title.children[0].getAttribute("aria-label"), c.status, "the title starts with the issue's status icon");
+      assert.equal(title.children[0].dataset.statusKey, "issue acme " + c.relation.issue.number, "the icon follows the issue's status");
       assert.equal(textOf(byClass(row, "card-row-meta")[0]), c.meta);
       assert.equal(textOf(byClass(card, "card-meta")[0]), "1 issue");
     });

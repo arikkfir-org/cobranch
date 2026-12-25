@@ -131,8 +131,8 @@ export function metaLine(at, d, e) {
   if (d.state === "waiting") parts.push("waiting for a member to start it");
   else if (!d.startedAt) parts.push(h("span", { title: whenExactly(d.queuedAt) }, "queued " + fromNow(d.queuedAt)));
   else parts.push(h("span", { title: whenExactly(d.startedAt) }, "started " + fromNow(d.startedAt)), took(d.startedAt, d.endedAt));
-  const ref = d.tag ? [icon("tag"), tagLink(at, d.tag)] : candidate ? [icon("git-branch"), candidateParts(at, candidate)]
-    : d.branch ? [icon("git-branch"), h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch)] : null;
+  const ref = d.tag ? [icon("tag"), tagLink(at, d.tag)] : candidate ? [candidate.branch ? null : icon("git-branch"), candidateParts(at, candidate)]
+    : d.branch ? [at.branchIcon({ name: d.branch }), h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch)] : null;
   return h("p", { class: "run-meta" }, ref, d.sha ? sha(at, d.sha) : null,
     h("span", { class: "run-meta-text" }, parts.filter(Boolean).map((p) => ["· ", p, " "])));
 }

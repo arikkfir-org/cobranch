@@ -3,10 +3,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-// Element is as much of a DOM element as lib/dom.js's h uses.
+// Element is as much of a DOM element as lib/dom.js's h and lib/statusicons.js use.
 class Element {
   constructor(tagName) {
-    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", title: "", innerHTML: "", children: [], attributes: new Map(), style: { setProperty() {} } });
+    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", title: "", innerHTML: "", children: [], attributes: new Map(), dataset: {}, style: { setProperty() {} } });
+    this.classList = { add: (...names) => { this.className += " " + names.join(" "); } };
   }
   setAttribute(k, v) { this.attributes.set(k, String(v)); }
   getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
@@ -15,7 +16,7 @@ class Element {
   replaceChildren(...children) { this.children = children; }
 }
 
-globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {} };
+globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {}, querySelectorAll: () => [] };
 globalThis.window = globalThis;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
@@ -24,18 +25,20 @@ globalThis.addEventListener = () => {};
 globalThis.setInterval = () => 0;
 const { branchIssueLinks, causeWords, linkEventWords, linkHow } = await import("../public/assets/lib/issues.js");
 
-// shown is what parts read as text: each link as its text, then where it leads.
-const shown = (parts) => [parts].flat(Infinity).filter((p) => p != null).map((p) => (typeof p === "string" ? p : p.children.join("") + " <" + p.attributes.get("href") + ">")).join("");
+// shown is what parts read as text: each status icon as its word in brackets, each link as its text, then where it
+// leads.
+const shown = (parts) => [parts].flat(Infinity).filter((p) => p != null).map((p) => (typeof p === "string" ? p
+  : p.className.includes("status-icon") ? "[" + p.attributes.get("aria-label") + "]" : p.children.join("") + " <" + p.attributes.get("href") + ">")).join("");
 
 test("branchIssueLinks", () => {
   const org = { slug: "acme" };
-  const issue = (number, verb) => ({ number, identifier: "ACME-" + number, title: "Issue " + number, verb });
+  const issue = (number, verb, status = "todo") => ({ number, identifier: "ACME-" + number, title: "Issue " + number, verb, status });
   const tt = [
     { name: "no issue", issues: [], want: "" },
-    { name: "one it fixes", issues: [issue(42, "fixes")], want: " · fixes ACME-42 </acme/issues/ACME-42>" },
-    { name: "those it fixes, then those it is part of", issues: [issue(42, "fixes"), issue(43, "fixes"), issue(30, "part-of")],
-      want: " · fixes ACME-42 </acme/issues/ACME-42>, ACME-43 </acme/issues/ACME-43> · part of ACME-30 </acme/issues/ACME-30>" },
-    { name: "only one it is part of", issues: [issue(30, "part-of")], want: " · part of ACME-30 </acme/issues/ACME-30>" },
+    { name: "one it fixes", issues: [issue(42, "fixes", "in_progress")], want: " · fixes [In progress]\u00a0ACME-42 </acme/issues/ACME-42>" },
+    { name: "those it fixes, then those it is part of", issues: [issue(42, "fixes"), issue(43, "fixes", "in_review"), issue(30, "part-of", "merged")],
+      want: " · fixes [Todo]\u00a0ACME-42 </acme/issues/ACME-42>, [In review]\u00a0ACME-43 </acme/issues/ACME-43> · part of [Merged]\u00a0ACME-30 </acme/issues/ACME-30>" },
+    { name: "only one it is part of", issues: [issue(30, "part-of", "delivered")], want: " · part of [Delivered]\u00a0ACME-30 </acme/issues/ACME-30>" },
   ];
   for (const { name, issues, want } of tt) assert.equal(shown(branchIssueLinks(org, issues)), want, name);
 });

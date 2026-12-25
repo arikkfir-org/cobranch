@@ -151,9 +151,10 @@ function metaLine(at, r, commit, first) {
     parts.push(h("span", { title: "The ID tokens this run asked for, to prove who it is to other systems" },
       r.idTokensIssued + (r.idTokensIssued === 1 ? " ID token" : " ID tokens") + audiences));
   }
-  return h("p", { class: "run-meta" }, icon(tag ? "tag" : "git-branch"),
+  return h("p", { class: "run-meta" }, tag ? icon("tag") : candidate && !candidate.branch ? icon("git-branch") : null,
     candidate ? candidateParts(at, candidate)
-      : [h("a", { href: tag ? at.tree(ref) : at.branchPage(ref), "data-nav": "", title: (tag ? "Tag " : "Branch ") + ref }, ref), tag ? null : copyBranchName(ref)],
+      : [tag ? null : at.branchIcon({ name: ref }), h("a", { href: tag ? at.tree(ref) : at.branchPage(ref), "data-nav": "", title: (tag ? "Tag " : "Branch ") + ref }, ref),
+        tag ? null : copyBranchName(ref)],
     // A commit that can't be read, as one no live branch reaches is to a visitor, isn't linked.
     commit ? h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha)) : h("span", { class: "run-meta-sha", title: r.sha }, shortSHA(r.sha)),
     h("span", { class: "run-meta-text" }, parts.filter(Boolean).map((p) => ["· ", p, " "])));
