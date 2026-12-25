@@ -71,7 +71,7 @@ test("timeLeft", async (t) => {
     { name: "a delivery's units", estimate: usual, beganAt: before(60), units: delivery, want: "about 3 min left" },
     { name: "a delivery's seconds", estimate: lasting(60), beganAt: before(40), units: delivery, want: "about 20 s left" },
     { name: "over its usual run", estimate: usual, beganAt: before(300), units: run, want: "over its usual 4m" },
-    { name: "exactly its usual run", estimate: usual, beganAt: before(250), units: run, want: "over its usual 4m" },
+    { name: "exactly its usual run", estimate: usual, beganAt: before(250), units: run, want: "about 10s left" },
   ];
   for (const c of cases) await t.test(c.name, () => assert.equal(timeLeft(c.estimate, before(900), c.beganAt, c.units, now), c.want));
 });

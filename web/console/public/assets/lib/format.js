@@ -76,8 +76,8 @@ const roughly = (seconds, [second, minute, hour]) => (seconds < 55 ? Math.max(10
   : seconds < 5400 ? Math.round(seconds / 60) + minute : Math.round(seconds / 3600) + hour);
 
 // secondsLeft is how long what was queued at queuedAt, and began at beganAt if it did, has until it ends, if it goes
-// as estimate says its job or target usually does: what is left of the usual wait, then the usual run. It is zero or
-// less once it ran longer than usual, and null without an estimate.
+// as estimate says its job or target usually does: what is left of the usual wait, then the usual run. It is less
+// than zero once it ran longer than usual, and null without an estimate.
 export function secondsLeft(estimate, queuedAt, beganAt, now = Date.now()) {
   if (!estimate || estimate.runSeconds == null) return null;
   if (beganAt) return estimate.runSeconds - (now - Date.parse(beganAt)) / 1000;
@@ -89,7 +89,7 @@ export function secondsLeft(estimate, queuedAt, beganAt, now = Date.now()) {
 export function timeLeft(estimate, queuedAt, beganAt, units, now = Date.now()) {
   const seconds = secondsLeft(estimate, queuedAt, beganAt, now);
   if (seconds === null) return null;
-  return seconds > 0 ? "about " + roughly(seconds, units) + " left" : "over its usual " + roughly(estimate.runSeconds, units);
+  return seconds >= 0 ? "about " + roughly(seconds, units) + " left" : "over its usual " + roughly(estimate.runSeconds, units);
 }
 
 // successRates says how often a job's runs, or a target's deliveries, succeeded over each span of performance, of
