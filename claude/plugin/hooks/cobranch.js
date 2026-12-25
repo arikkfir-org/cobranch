@@ -667,7 +667,7 @@ async function readWork($) {
 const myOpenIssues = {
   conditions: [
     { property: 'assignee', operator: 'is', values: ['me'] },
-    { property: 'status', operator: 'none_of', values: ['delivered', 'canceled'] },
+    { property: 'status', operator: 'none_of', values: ['delivered', 'canceled', 'duplicate'] },
   ],
 }
 

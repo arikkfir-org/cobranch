@@ -416,7 +416,7 @@ var reviewerTools = []Tool{
 // labels.
 var issueTools = []Tool{
 	{Name: "list_issues", Operation: "listIssues",
-		Description: "A page of an organization's issues: those a filter of conditions matches, grouped by up to two properties and sorted by up to three, then newest first. Without a filter it lists every issue. A filter is an object, such as {\"conditions\":[{\"property\":\"assignee\",\"operator\":\"is\",\"values\":[\"me\"]},{\"property\":\"status\",\"operator\":\"none_of\",\"values\":[\"delivered\",\"canceled\"]}]} for the caller's open issues. In a grouped list each issue names its groups, and group lists one. A page with one after it answers nextCursor: pass it as cursor for the next."},
+		Description: "A page of an organization's issues: those a filter of conditions matches, grouped by up to two properties and sorted by up to three, then newest first. Without a filter it lists every issue. A filter is an object, such as {\"conditions\":[{\"property\":\"assignee\",\"operator\":\"is\",\"values\":[\"me\"]},{\"property\":\"status\",\"operator\":\"none_of\",\"values\":[\"delivered\",\"canceled\",\"duplicate\"]}]} for the caller's open issues. In a grouped list each issue names its groups, and group lists one. A page with one after it answers nextCursor: pass it as cursor for the next."},
 	{Name: "list_issue_groups", Operation: "listIssueGroups",
 		Description: "How many issues a list holds, as list_issues lists them, in all and in each group of its grouping, such as groupBy status for how many are in each status. Each group of people, labels or repositories names what its ID is."},
 	{Name: "get_issue", Operation: "getIssue",

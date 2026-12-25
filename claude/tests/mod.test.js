@@ -431,7 +431,7 @@ test("/cobranch opens the pane, which lists the branch, what waits for you and y
   pane = await s.pane();
   assert.match(textOf(pane), /acme\/website · fix-footer waiting for your review/);
   assert.deepEqual(s.calls.find((c) => c.tool === "list_issues").args, { org: "acme", limit: 100, filter: { conditions: [
-    { property: "assignee", operator: "is", values: ["me"] }, { property: "status", operator: "none_of", values: ["delivered", "canceled"] }] } });
+    { property: "assignee", operator: "is", values: ["me"] }, { property: "status", operator: "none_of", values: ["delivered", "canceled", "duplicate"] }] } });
 
   find(pane, (n) => n.props?.key === "tab-issues").props.onPress();
   pane = await s.pane();
