@@ -93,7 +93,7 @@ type Run {
   endedAt: Time
   "What to estimate its end from, while it is queued or runs: how its job did over the fewest of 7, 30 and 90 days in which 5 of its runs succeeded. Such a run usually waits waitSeconds and then runs runSeconds. Null otherwise, while fewer of its job's runs succeeded in 90 days, and in the answer of a mutation."
   estimate: Performance
-  "How its job did over 7, 30 and 90 days, in that order; null unless the run is read by its number."
+  "How its job did over 7, 30 and 90 days, in that order; null unless the run is read by its number or its log stream sends it."
   performance: [Performance!]
   "Counts its changes from 1."
   version: Int!

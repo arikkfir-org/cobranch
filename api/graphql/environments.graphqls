@@ -248,7 +248,7 @@ type Delivery {
   endedAt: Time
   "What to estimate its end from, while it is queued or runs: how its target did over the fewest of 7, 30 and 90 days in which 5 of its deliveries succeeded. Such a delivery usually waits waitSeconds and then runs runSeconds. Null otherwise, for a resync, a teardown and a dry delivery, while fewer of its target's deliveries succeeded in 90 days, and in the answer of a mutation."
   estimate: Performance
-  "How its target did over 7, 30 and 90 days, in that order; null unless the delivery is read by its number, and for a resync, a teardown and a dry delivery."
+  "How its target did over 7, 30 and 90 days, in that order; null unless the delivery is read by its number or its log stream sends it, and for a resync, a teardown and a dry delivery."
   performance: [Performance!]
   "Counts its changes from 1."
   version: Int!
