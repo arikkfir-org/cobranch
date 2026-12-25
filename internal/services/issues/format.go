@@ -29,8 +29,12 @@ var Components = []string{"Aside", "Badge", "Card", "CardGrid", "Steps", "Tabs",
 var componentTag = regexp.MustCompile(`<(?:` + strings.Join(Components, "|") + `)(?:[\s/>]|$)`)
 
 // FormatOf is what description is written in: MDX when a tag outside code names one of Components, Markdown
-// otherwise. A tag after a backslash is escaped, so it uses nothing.
+// otherwise. A tag after a backslash is escaped, so it uses nothing. Only a description that names a component
+// anywhere is parsed for its code, since lists ask this of every issue they hold.
 func FormatOf(description string) Format {
+	if !componentTag.MatchString(description) {
+		return FormatMarkdown
+	}
 	text := outsideCode([]byte(description))
 	for _, at := range componentTag.FindAllIndex(text, -1) {
 		if at[0] == 0 || text[at[0]-1] != '\\' {
