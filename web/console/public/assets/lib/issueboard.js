@@ -99,7 +99,7 @@ export function issueCard(t, i, saving = false) {
   properties.length ? h("div", { class: "issue-card-properties" }, properties) : null,
   shows("labels") && i.labels.length ? h("div", { class: "issue-card-labels" }, i.labels.map(labelTag)) : null,
   branches.slice(0, shownBranchCount).map((b) => cardBranch(t, b)),
-  branches.length > shownBranchCount ? h("div", { class: "issue-card-properties" }, h("span", {}, "+" + (branches.length - shownBranchCount) + " more branches")) : null);
+  branches.length > shownBranchCount ? h("div", { class: "issue-card-properties" }, h("span", {}, "+" + (branches.length - shownBranchCount) + (branches.length === shownBranchCount + 1 ? " more branch" : " more branches"))) : null);
 }
 
 // cardProperty is a property of an issue on its card, after its icon or its name; null for one the issue doesn't have,

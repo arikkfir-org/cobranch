@@ -1,7 +1,8 @@
 // Tests of an issue's properties as its page shows them (lib/issue.js issueFacts): each value beside its icon, for a
 // viewer who may change it and for a reader, and the icons of its menu's choices; of the same menus in the issues
 // table's cells (lib/issuetable.js cellOf); of the icons of the values a view's filter offers (lib/viewbar.js
-// valueChoices); and of where a table's row and a board's card link to. Run with `node --test web/console/tests/`.
+// valueChoices); and of where a table's row and a board's card link to, and the branches a card names. Run with
+// `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -38,6 +39,8 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds, and the timer would keep this test running.
 globalThis.setInterval = () => 0;
+// The status icons of a card's branches read their statuses (lib/statusicons.js). Those reads aren't found here.
+globalThis.fetch = async () => ({ ok: false, status: 404, headers: { get: () => null }, json: async () => ({}) });
 const { issueFacts } = await import("../public/assets/lib/issue.js");
 const { cellOf, issueRow } = await import("../public/assets/lib/issuetable.js");
 const { issueCard } = await import("../public/assets/lib/issueboard.js");
@@ -153,5 +156,16 @@ test("an issue's key opens its page, and nothing else of its row or card does", 
         assert.match(textOf(el), /Fix the footer/);
       });
     }
+  }
+});
+
+test("a board's card names three branches, then says how many more there are", async (t) => {
+  for (const c of [{ count: 3, want: "" }, { count: 4, want: "+1 more branch" }, { count: 5, want: "+2 more branches" }]) {
+    await t.test(String(c.count), () => {
+      const branches = Array.from({ length: c.count }, (_, n) => ({ name: "b" + n, repository: { slug: "website" }, stage: "active", deleted: false }));
+      const card = issueCard({ org, choices, shown: { properties: ["branches"] }, can: () => true }, { ...issue, branches });
+      assert.equal(all(card).filter((x) => x.className === "issue-card-branch").length, 3);
+      assert.equal(all(card).filter((x) => x.className === "issue-card-properties").map(textOf).join(), c.want);
+    });
   }
 });
