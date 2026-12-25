@@ -63,6 +63,9 @@ func (rv *review) page(from int) string {
 	if rv.ignoredFileCount > 0 {
 		fmt.Fprintf(&b, " Your reviewers' paths leave %d more out.", rv.ignoredFileCount)
 	}
+	if rv.generatedFileCount > 0 {
+		fmt.Fprintf(&b, " Cobranch recognizes %d more as generated, which you don't review.", rv.generatedFileCount)
+	}
 	if d.FilesLeftOut > 0 {
 		fmt.Fprintf(&b, " %d of them are past the most a diff lists: read them in your workspace.", d.FilesLeftOut)
 	}
@@ -182,13 +185,27 @@ func (t submitReview) Run(ctx context.Context, c harness.Call) (string, error) {
 		short(rv.task.SHA), in.State, len(in.Comments)), nil
 }
 
-// input reads submit_review's arguments into the review they say, anchoring each comment on its side of the diff.
+// withGeneratedNote is body, a review's, followed by a line that says how many generated files the review left out,
+// if any, so whoever reads it knows what it didn't look at.
+func (rv *review) withGeneratedNote(body string) string {
+	if rv.generatedFileCount == 0 {
+		return body
+	}
+	note := "_This review leaves out " + fileCount(rv.generatedFileCount, "file") + " that Cobranch recognizes as generated._"
+	if body == "" {
+		return note
+	}
+	return body + "\n\n" + note
+}
+
+// input reads submit_review's arguments into the review they say, anchoring each comment on its side of the diff, and
+// says in its body how many generated files it left out.
 func (rv *review) input(args json.RawMessage) (code.ReviewInput, error) {
 	var a submitArgs
 	if err := json.Unmarshal(args, &a); err != nil {
 		return code.ReviewInput{}, fmt.Errorf("submit_review takes an object of state, body and comments: %w", err)
 	}
-	in := code.ReviewInput{State: a.State, Body: a.Body}
+	in := code.ReviewInput{State: a.State, Body: rv.withGeneratedNote(a.Body)}
 	for i, c := range a.Comments {
 		sha := rv.task.SHA
 		switch c.Side {

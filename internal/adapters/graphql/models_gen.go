@@ -1129,7 +1129,9 @@ type FileDiff struct {
 	Additions int  `json:"additions"`
 	Deletions int  `json:"deletions"`
 	// Whether its hunks were left out: it passes 5000 lines or 1 MiB of text, or holds a line past 64 KiB, or the diff passed 20000 lines or 4 MiB before it. Its counts stay.
-	Truncated bool    `json:"truncated"`
+	Truncated bool `json:"truncated"`
+	// Whether Cobranch recognizes it as generated, which review agents don't review: .gitattributes marks it linguist-generated, or it is a package manager's lockfile, under vendor/ or node_modules/, or minified, or one of its first lines is a comment that says @generated, or says both generated and do not edit. A file that .gitattributes marks -linguist-generated is never generated.
+	Generated bool    `json:"generated"`
 	Hunks     []*Hunk `json:"hunks"`
 }
 

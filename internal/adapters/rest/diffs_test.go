@@ -34,6 +34,21 @@ func files(base, tip, head string, want []string, raw ...string) func(t *testing
 	}
 }
 
+// generatedFiles checks that a diff marks generated the files at want's paths, and no other.
+func generatedFiles(want ...string) func(t *testing.T, f *orgFixture, body []byte) {
+	return func(t *testing.T, _ *orgFixture, body []byte) {
+		var got []string
+		for _, f := range decode[Diff](t, body).Files {
+			if f.Generated {
+				got = append(got, f.Path)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("diff marks generated %v, want %v", got, want)
+		}
+	}
+}
+
 func TestDiffAPI(t *testing.T) {
 	t.Parallel()
 	runOrgCases(t, []orgCase{
@@ -41,6 +56,8 @@ func TestDiffAPI(t *testing.T) {
 			wantStatus: 200, check: files(shaOf("c"), shaOf("c"), shaOf("d"), []string{"modified:README.md:+1-1", "deleted:docs/deep/notes.txt:+0-1",
 				"deleted:docs/guide.md:+0-1", "added:feature.txt:+1-0", "deleted:latest.link:+0-1", "deleted:logo.png:+0-1", "deleted:vendor/lib.module:+0-1"},
 				`{"kind":"removed","oldLine":1,"text":"# Website"},{"kind":"added","newLine":1,"text":"# First"}`, `"mode":"100644","oldMode":"100644"`)},
+		{name: "a branch's, with its generated files marked", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/feature/diff"),
+			wantStatus: 200, check: generatedFiles("vendor/lib.module")},
 		{name: "a branch with nothing to merge lists no files", viewer: olivia, method: "GET",
 			path: fixed("/v1/orgs/acme/repos/website/branches/feature%2Flogin/diff"), wantStatus: 200,
 			check: files(shaOf("c"), shaOf("c"), shaOf("c"), nil, `"files":[]`, `"additions":0`)},

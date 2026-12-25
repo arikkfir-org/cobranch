@@ -723,6 +723,7 @@ type ComplexityRoot struct {
 		Additions func(childComplexity int) int
 		Binary    func(childComplexity int) int
 		Deletions func(childComplexity int) int
+		Generated func(childComplexity int) int
 		Hunks     func(childComplexity int) int
 		Mode      func(childComplexity int) int
 		Object    func(childComplexity int) int
@@ -5368,6 +5369,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.FileDiff.Deletions(childComplexity), true
+	case "FileDiff.generated":
+		if e.ComplexityRoot.FileDiff.Generated == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FileDiff.Generated(childComplexity), true
 	case "FileDiff.hunks":
 		if e.ComplexityRoot.FileDiff.Hunks == nil {
 			break
@@ -13966,6 +13973,8 @@ type FileDiff {
   deletions: Int!
   "Whether its hunks were left out: it passes 5000 lines or 1 MiB of text, or holds a line past 64 KiB, or the diff passed 20000 lines or 4 MiB before it. Its counts stay."
   truncated: Boolean!
+  "Whether Cobranch recognizes it as generated, which review agents don't review: .gitattributes marks it linguist-generated, or it is a package manager's lockfile, under vendor/ or node_modules/, or minified, or one of its first lines is a comment that says @generated, or says both generated and do not edit. A file that .gitattributes marks -linguist-generated is never generated."
+  generated: Boolean!
   hunks: [Hunk!]!
 }
 
@@ -19152,6 +19161,8 @@ func (ec *executionContext) childFields_FileDiff(ctx context.Context, field grap
 		return ec.fieldContext_FileDiff_deletions(ctx, field)
 	case "truncated":
 		return ec.fieldContext_FileDiff_truncated(ctx, field)
+	case "generated":
+		return ec.fieldContext_FileDiff_generated(ctx, field)
 	case "hunks":
 		return ec.fieldContext_FileDiff_hunks(ctx, field)
 	}
@@ -39312,6 +39323,29 @@ func (ec *executionContext) _FileDiff_truncated(ctx context.Context, field graph
 	)
 }
 func (ec *executionContext) fieldContext_FileDiff_truncated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FileDiff", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _FileDiff_generated(ctx context.Context, field graphql.CollectedField, obj *FileDiff) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FileDiff_generated(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Generated, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_FileDiff_generated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("FileDiff", field, false, false, "Boolean")
 }
 
@@ -76375,6 +76409,11 @@ func (ec *executionContext) _FileDiff(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "truncated":
 			out.Values[i] = ec._FileDiff_truncated(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "generated":
+			out.Values[i] = ec._FileDiff_generated(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

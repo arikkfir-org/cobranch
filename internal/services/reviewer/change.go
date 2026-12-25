@@ -120,19 +120,38 @@ func (rv *review) rules(list []reviewers.RepositoryReviewer, paths []string) (re
 	return reviewers.Join(rules), nil
 }
 
-// read keeps the files of change d that the joined reviewers read. It reviews a change it may not read as neutral,
-// saying why: one that changes nothing, and one larger than the reviewers' maxDiffLines.
+// read keeps the files of change d that the joined reviewers read, but for generated ones. It reviews a change it may
+// not read as neutral, saying why: one that changes nothing, one that changes only generated files, and one larger
+// than the reviewers' maxDiffLines.
 func (rv *review) read(ctx context.Context, d code.Diff, j reviewers.Joined) (*harness.Kit, error) {
-	rv.diff, rv.ignoredFileCount = kept(d, j.Reads)
+	rv.diff, rv.ignoredFileCount, rv.generatedFileCount = kept(d, j.Reads)
 	lines := rv.diff.Additions + rv.diff.Deletions
 	switch {
 	case len(d.Files) == 0 && d.FilesLeftOut == 0:
 		return rv.neutral(ctx, "This change changes nothing against "+git.DefaultBranch+", so there is nothing to review.")
+	case len(rv.diff.Files) == 0 && rv.diff.FilesLeftOut == 0:
+		return rv.neutral(ctx, "Every file of this change that my reviewers' paths pick is one that Cobranch recognizes as generated, which I don't review.")
 	case lines > j.MaxDiffLines:
-		return rv.neutral(ctx, "This change has "+strconv.Itoa(lines)+" changed lines in the files my reviewers' paths pick, more than the "+
-			strconv.Itoa(j.MaxDiffLines)+" they let me review (`maxDiffLines`), so I reviewed none of it.")
+		return rv.neutral(ctx, "This change has "+strconv.Itoa(lines)+" changed lines in the files my reviewers' paths pick"+rv.generatedNote()+
+			", more than the "+strconv.Itoa(j.MaxDiffLines)+" they let me review (`maxDiffLines`), so I reviewed none of it.")
 	}
 	return nil, nil
+}
+
+// generatedNote says how many generated files the review leaves out, after a count of lines; "" for none.
+func (rv *review) generatedNote() string {
+	if rv.generatedFileCount == 0 {
+		return ""
+	}
+	return ", not counting " + fileCount(rv.generatedFileCount, "generated file")
+}
+
+// fileCount is n of what, a kind of file, as a count says it: "1 generated file", "2 generated files".
+func fileCount(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return strconv.Itoa(n) + " " + what + "s"
 }
 
 // neutral submits a neutral review that says why, and ends the task with it.
@@ -144,17 +163,24 @@ func (rv *review) neutral(ctx context.Context, why string) (*harness.Kit, error)
 	return &endKit, nil
 }
 
-// kept is d with the files whose paths reads takes alone, a renamed file's by either path, and how many it left out:
-// its counts are those of the files it keeps, and of the files d itself left out, which reads wasn't asked of.
-func kept(d code.Diff, reads func(path string) bool) (code.Diff, int) {
+// kept is d with the files whose paths reads takes alone, a renamed file's by either path, but for those Cobranch
+// recognizes as generated, and how many of each it left out: its counts are those of the files it keeps, and of the
+// files d itself left out, which reads wasn't asked of.
+func kept(d code.Diff, reads func(path string) bool) (code.Diff, int, int) {
 	out := d
 	out.Files, out.Additions, out.Deletions = nil, d.Additions, d.Deletions
+	ignoredFileCount, generatedFileCount := 0, 0
 	for _, f := range d.Files {
-		if reads(f.Path) || (f.OldPath != "" && reads(f.OldPath)) {
+		switch {
+		case !reads(f.Path) && (f.OldPath == "" || !reads(f.OldPath)):
+			ignoredFileCount++
+		case f.Generated:
+			generatedFileCount++
+		default:
 			out.Files = append(out.Files, f)
 			continue
 		}
 		out.Additions, out.Deletions = out.Additions-f.Additions, out.Deletions-f.Deletions
 	}
-	return out, len(d.Files) - len(out.Files)
+	return out, ignoredFileCount, generatedFileCount
 }

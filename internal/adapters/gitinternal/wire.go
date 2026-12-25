@@ -235,6 +235,7 @@ type FileDiff struct {
 	Additions int    `json:"additions"`
 	Deletions int    `json:"deletions"`
 	Truncated bool   `json:"truncated,omitempty"`
+	Generated bool   `json:"generated,omitempty"`
 	Hunks     []Hunk `json:"hunks"`
 }
 
@@ -263,7 +264,7 @@ func DiffOf(d code.Diff) Diff {
 		}
 		files = append(files, FileDiff{Status: string(f.Status), Path: f.Path, OldPath: f.OldPath, OldMode: f.OldMode, Mode: f.Mode,
 			OldObject: f.OldObject, Object: f.Object, Binary: f.Binary, Additions: f.Additions, Deletions: f.Deletions, Truncated: f.Truncated,
-			Hunks: hunks})
+			Generated: f.Generated, Hunks: hunks})
 	}
 	return Diff{Base: d.Base, BaseTip: d.BaseTip, Head: d.Head, Files: files, FilesLeftOut: d.FilesLeftOut, Additions: d.Additions, Deletions: d.Deletions}
 }
@@ -282,7 +283,7 @@ func (d Diff) Domain() code.Diff {
 		}
 		files = append(files, code.FileDiff{Status: code.FileStatus(f.Status), Path: f.Path, OldPath: f.OldPath, OldMode: f.OldMode, Mode: f.Mode,
 			OldObject: f.OldObject, Object: f.Object, Binary: f.Binary, Additions: f.Additions, Deletions: f.Deletions, Truncated: f.Truncated,
-			Hunks: hunks})
+			Generated: f.Generated, Hunks: hunks})
 	}
 	return code.Diff{Base: d.Base, BaseTip: d.BaseTip, Head: d.Head, Files: files, FilesLeftOut: d.FilesLeftOut, Additions: d.Additions,
 		Deletions: d.Deletions}
