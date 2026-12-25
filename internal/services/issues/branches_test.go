@@ -3,6 +3,7 @@ package issues_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -266,6 +267,35 @@ func TestOfBranch(t *testing.T) {
 				t.Fatalf("OfBranch = %+v, want linked %v", links, tc.linked)
 			}
 		})
+	}
+}
+
+// TestOfBranchOrder checks that a branch lists the issues it fixes before those it is part of, each by number.
+func TestOfBranchOrder(t *testing.T) {
+	f, first := shipFixture(t)
+	ctx := context.Background()
+	second := f.create(t, f.olivia, issues.Input{Title: "Part of it"})
+	third := f.create(t, f.olivia, issues.Input{Title: "Fix it too"})
+	if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.website.ID, "ship", second.Number, issues.VerbPartOf); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.website.ID, "ship", first.Number, issues.VerbPartOf); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.website.ID, "ship", third.Number, issues.VerbFixes); err != nil {
+		t.Fatal(err)
+	}
+	links, err := f.service.OfBranch(ctx, f.olivia, f.acme.ID, f.website.ID, "ship")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range links {
+		got = append(got, fmt.Sprintf("%s %d", l.Verb, l.Issue.Number))
+	}
+	want := []string{fmt.Sprintf("fixes %d", third.Number), fmt.Sprintf("part-of %d", first.Number), fmt.Sprintf("part-of %d", second.Number)}
+	if !slices.Equal(got, want) {
+		t.Fatalf("OfBranch = %v, want %v", got, want)
 	}
 }
 

@@ -29,9 +29,12 @@ const (
 	VerbPartOf Verb = "part-of"
 )
 
+// verbs are the verbs of a link, in the order a branch lists its issues by.
+var verbs = []Verb{VerbFixes, VerbPartOf}
+
 // Valid is whether v is one of the verbs.
 func (v Verb) Valid() bool {
-	return v == VerbFixes || v == VerbPartOf
+	return slices.Contains(verbs, v)
 }
 
 // LinkOrigin says what made a branch's link to an issue: the branch's name, its description, or a person by hand. The
@@ -283,8 +286,8 @@ func (s *Service) linksOf(ctx context.Context, v Viewer, orgID uuid.UUID, r reac
 		}
 		links = append(links, Link{Issue: shown(marked(issue, r), readable), Verb: l.Verb, LinkOrigin: l.LinkOrigin, VerbOrigin: l.VerbOrigin})
 	}
-	slices.SortFunc(links, func(a, b Link) int { // "fixes" sorts before "part-of"
-		return cmp.Or(cmp.Compare(a.Verb, b.Verb), cmp.Compare(a.Issue.Number, b.Issue.Number))
+	slices.SortFunc(links, func(a, b Link) int {
+		return cmp.Or(cmp.Compare(slices.Index(verbs, a.Verb), slices.Index(verbs, b.Verb)), cmp.Compare(a.Issue.Number, b.Issue.Number))
 	})
 	return links, nil
 }
