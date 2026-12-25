@@ -102,7 +102,7 @@ flowchart LR
   md --> doc
 ```
 
-- **The server tells the two apart.** A description is MDX when a tag names one of the components, outside code blocks and inline code, and isn't escaped with a backslash. So `<Aside>` in backticks keeps a description Markdown.
+- **The server tells the two apart.** A description is MDX when a tag names one of the components, outside code blocks and inline code, and isn't escaped with a backslash. Code is what a Markdown reading shows as code, so a block indented by four spaces counts too. So `<Aside>` in backticks keeps a description Markdown.
 - **The API says which it is.** An issue answers `descriptionFormat`: `markdown` or `mdx` in REST, `MARKDOWN` or `MDX` in GraphQL. A Markdown description comes with `descriptionHTML`, rendered by the server, as before. An MDX description has none: the Console renders it.
 - **A fixed set of components.** `Aside`, `Badge`, `Card`, `CardGrid`, `Steps`, `Tabs` and `TabItem`, as Starlight has them, and Cobranch's own `Flow` and `Sequence` diagrams. A description pasted from a design page draws the same.
 

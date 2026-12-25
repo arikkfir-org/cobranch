@@ -39,6 +39,13 @@ func TestFormatOf(t *testing.T) {
 		{name: "a fence in a quote", description: "> ```\n> <Aside>Hi</Aside>\n> ```", want: issues.FormatMarkdown},
 		{name: "a fence that never closes", description: "```\n<Aside>Hi</Aside>", want: issues.FormatMarkdown},
 		{name: "a fence in a list", description: "- Step\n\n  ```\n  <Card />\n  ```", want: issues.FormatMarkdown},
+		{name: "a fence's info string", description: "```<Aside>\ncode\n```", want: issues.FormatMarkdown},
+		{name: "an indented block", description: "Example:\n\n    <Aside>Hi</Aside>", want: issues.FormatMarkdown},
+		{name: "a block indented by a tab", description: "Example:\n\n\t<Aside>Hi</Aside>", want: issues.FormatMarkdown},
+		{name: "an indented line goes on with its paragraph", description: "Example:\n    <Aside>Hi</Aside>", want: issues.FormatMDX},
+		{name: "a list item's indented paragraph", description: "- Step\n\n    <Aside>Hi</Aside>", want: issues.FormatMDX},
+		{name: "an indented block in a list item", description: "- Step\n\n      <Card />", want: issues.FormatMarkdown},
+		{name: "an indented component's children", description: "<Tabs>\n    <TabItem label=\"A\">a</TabItem>\n</Tabs>", want: issues.FormatMDX},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

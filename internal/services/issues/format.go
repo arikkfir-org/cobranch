@@ -1,8 +1,13 @@
 package issues
 
 import (
+	"bytes"
 	"regexp"
 	"strings"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	gmtext "github.com/yuin/goldmark/text"
 )
 
 // Format is what an issue's description is written in. Nobody picks it: a description is MDX when it uses one of
@@ -24,13 +29,12 @@ var Components = []string{"Aside", "Badge", "Card", "CardGrid", "Steps", "Tabs",
 var componentTag = regexp.MustCompile(`<(?:` + strings.Join(Components, "|") + `)(?:[\s/>]|$)`)
 
 // FormatOf is what description is written in: MDX when a tag outside code names one of Components, Markdown
-// otherwise. Code is a fenced block or an inline code span. A tag after a backslash is escaped, so it uses nothing.
+// otherwise. A tag after a backslash is escaped, so it uses nothing.
 func FormatOf(description string) Format {
-	for _, text := range outsideCode(description) {
-		for _, at := range componentTag.FindAllStringIndex(text, -1) {
-			if at[0] == 0 || text[at[0]-1] != '\\' {
-				return FormatMDX
-			}
+	text := outsideCode([]byte(description))
+	for _, at := range componentTag.FindAllIndex(text, -1) {
+		if at[0] == 0 || text[at[0]-1] != '\\' {
+			return FormatMDX
 		}
 	}
 	return FormatMarkdown
@@ -41,105 +45,52 @@ func (i Issue) DescriptionFormat() Format {
 	return FormatOf(i.Description)
 }
 
-// outsideCode is the text of description outside its fenced code blocks and its inline code spans, one string for
-// each paragraph: a run of lines between blank lines and fences. A code span closes in the paragraph it opens in.
-func outsideCode(description string) []string {
-	var paragraphs []string
-	var paragraph []string
-	end := func() {
-		if len(paragraph) > 0 {
-			paragraphs = append(paragraphs, withoutCodeSpans(strings.Join(paragraph, "\n")))
-			paragraph = nil
+// commonMark reads a description as CommonMark does, so that its code is what a Markdown reading shows as code.
+var commonMark = goldmark.DefaultParser()
+
+// outsideCode is source with its code in spaces: its code blocks, fenced or indented, a fence's info string, and its
+// inline code spans. Its line breaks stay, and so does every other byte, where it was.
+func outsideCode(source []byte) []byte {
+	out := bytes.Clone(source)
+	// The walk can fail only when its function does, and this one never does.
+	_ = ast.Walk(commonMark.Parse(gmtext.NewReader(source)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		code := codeOf(n)
+		if !entering || code == nil {
+			return ast.WalkContinue, nil
 		}
-	}
-	fence := ""
-	for _, line := range strings.Split(description, "\n") {
-		switch {
-		case fence != "":
-			if closesFence(line, fence) {
-				fence = ""
+		for _, segment := range code {
+			for i := segment.Start; i < segment.Stop; i++ {
+				if out[i] != '\n' {
+					out[i] = ' '
+				}
 			}
-		case opensFence(line) != "":
-			end()
-			fence = opensFence(line)
-		case strings.TrimSpace(line) == "":
-			end()
-		default:
-			paragraph = append(paragraph, line)
 		}
+		return ast.WalkSkipChildren, nil
+	})
+	return out
+}
+
+// codeOf is where n's code is in its source when n is code: a code block's lines with a fence's info string, or a
+// code span's text. It is nil for any other node.
+func codeOf(n ast.Node) []gmtext.Segment {
+	switch n := n.(type) {
+	case *ast.FencedCodeBlock:
+		// A copy, since the info string goes on the end, and the block's own lines stay as they are.
+		code := append([]gmtext.Segment{}, n.Lines().Sliced(0, n.Lines().Len())...)
+		if n.Info != nil {
+			code = append(code, n.Info.Segment)
+		}
+		return code
+	case *ast.CodeBlock:
+		return n.Lines().Sliced(0, n.Lines().Len())
+	case *ast.CodeSpan:
+		code := []gmtext.Segment{}
+		for child := n.FirstChild(); child != nil; child = child.NextSibling() {
+			if t, ok := child.(*ast.Text); ok {
+				code = append(code, t.Segment)
+			}
+		}
+		return code
 	}
-	end()
-	return paragraphs
-}
-
-// fenceText is line without the indent and the quote marks before a fence: spaces, tabs and >.
-func fenceText(line string) string {
-	return strings.TrimLeft(line, " \t>")
-}
-
-// opensFence is the fence line opens: its run of three or more backticks or tildes, or "" when it opens none. A
-// backtick fence's info string holds no backtick.
-func opensFence(line string) string {
-	text := fenceText(line)
-	for _, mark := range []byte{'`', '~'} {
-		run := len(text) - len(strings.TrimLeft(text, string(mark)))
-		if run >= 3 && (mark == '~' || !strings.Contains(text[run:], "`")) {
-			return text[:run]
-		}
-	}
-	return ""
-}
-
-// closesFence is whether line closes fence: a run of fence's mark at least as long, and nothing after it but spaces.
-func closesFence(line, fence string) bool {
-	text := strings.TrimRight(fenceText(line), " \t")
-	return len(text) >= len(fence) && strings.Trim(text, fence[:1]) == ""
-}
-
-// withoutCodeSpans is text without its inline code spans: a run of backticks, up to the next run as long. A run that
-// no run as long closes is only backticks.
-func withoutCodeSpans(text string) string {
-	var out strings.Builder
-	for i := 0; i < len(text); {
-		if text[i] != '`' {
-			out.WriteByte(text[i])
-			i++
-			continue
-		}
-		run := backticks(text, i)
-		end := closingRun(text, i+run, run)
-		if end < 0 {
-			out.WriteString(text[i : i+run])
-			i += run
-			continue
-		}
-		out.WriteByte(' ')
-		i = end
-	}
-	return out.String()
-}
-
-// backticks is the length of the run of backticks at i of text.
-func backticks(text string, i int) int {
-	n := 0
-	for i+n < len(text) && text[i+n] == '`' {
-		n++
-	}
-	return n
-}
-
-// closingRun is where the first run of exactly n backticks from i of text ends, or -1 for none.
-func closingRun(text string, i, n int) int {
-	for i < len(text) {
-		if text[i] != '`' {
-			i++
-			continue
-		}
-		run := backticks(text, i)
-		if run == n {
-			return i + run
-		}
-		i += run
-	}
-	return -1
+	return nil
 }
