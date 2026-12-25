@@ -234,7 +234,7 @@ function paramsOf(list) {
 // listQuery is the API's path of list's first page that params name, a hundred at a time, or with groups of how many
 // issues its filters match by status, whatever the tab: its tab's statuses, its filters as a filter's conditions, and
 // the repository a repository's list is about.
-function listQuery(list, params, { groups = false } = {}) {
+export function listQuery(list, params, { groups = false } = {}) {
   const conditions = [];
   const state = stateOf(params);
   if (!groups && state !== "all") conditions.push({ property: "status", operator: state === "open" ? "none_of" : "any_of", values: closedStatuses });
