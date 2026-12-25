@@ -99,6 +99,23 @@ func (r *mutationResolver) CreateIssue(ctx context.Context, organizationID strin
 	return issueOf(createdIssue), nil
 }
 
+// ImportIssue is the resolver for the importIssue field.
+func (r *mutationResolver) ImportIssue(ctx context.Context, organizationID string, input IssueImport) (*Issue, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	in, err := importedIssue(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	issue, err := r.IssueService.Import(ctx, v, orgID, in)
+	if err != nil {
+		return nil, issueFail(ctx, err, "importing the issue")
+	}
+	return issueOf(issue), nil
+}
+
 // UpdateIssue is the resolver for the updateIssue field.
 func (r *mutationResolver) UpdateIssue(ctx context.Context, organizationID string, number int, input IssuePatch, expectedVersion *int) (*Issue, error) {
 	v, orgID, err := issueOrg(ctx, organizationID)

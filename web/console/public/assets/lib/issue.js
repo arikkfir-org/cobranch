@@ -297,6 +297,7 @@ export const issueActivity = (issue, events) => h("section", { class: "issue-act
 // shows as it renders. A move that the branches made also names the branch behind it.
 export function eventWords(issue, e) {
   if (e.kind === "issue.created") return "opened " + issue.identifier;
+  if (e.kind === "issue.imported") return "imported " + issue.identifier;
   if (e.kind === "issue.task_started") return "started task #" + e.task.number + (e.task.branch ? " on " + e.task.branch : "");
   if (e.kind === "issue.branch_linked" || e.kind === "issue.branch_unlinked") return linkEventWords(e);
   if (e.kind === "issue.relation_added" || e.kind === "issue.relation_removed") {

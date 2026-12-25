@@ -7,6 +7,7 @@ package queries
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -672,8 +673,9 @@ func (q *Queries) HoldIssue(ctx context.Context, id uuid.UUID) (uuid.UUID, error
 }
 
 const insertChatMessage = `-- name: InsertChatMessage :one
-INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id, review_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, task_id, asked_task_id, artifact_id, review_id, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+        coalesce($10::timestamptz, now()))
 ON CONFLICT (id) DO NOTHING
 RETURNING id, thread_id, org_id, author_id, body, created_at, edited_at, deleted_at, deleted_by, version, task_id, artifact_id, asked_task_id, review_id
 `
@@ -688,10 +690,11 @@ type InsertChatMessageParams struct {
 	AskedTaskID *uuid.UUID
 	ArtifactID  *uuid.UUID
 	ReviewID    *uuid.UUID
+	CreatedAt   *time.Time
 }
 
 // InsertChatMessage posts a message, perhaps from an agent's task, perhaps asking an agent for a task, perhaps naming
-// an artifact, perhaps a reply a review sends: none when one of its ID is there already.
+// an artifact, perhaps a reply a review sends, now or at created_at: none when one of its ID is there already.
 func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessageParams) (ChatMessage, error) {
 	row := q.db.QueryRow(ctx, insertChatMessage,
 		arg.ID,
@@ -703,6 +706,7 @@ func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessagePa
 		arg.AskedTaskID,
 		arg.ArtifactID,
 		arg.ReviewID,
+		arg.CreatedAt,
 	)
 	var i ChatMessage
 	err := row.Scan(
@@ -725,9 +729,9 @@ func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessagePa
 }
 
 const insertChatThread = `-- name: InsertChatThread :one
-INSERT INTO chat_threads (id, org_id, repo_id, branch_id, issue_id, conversation_id, sha, path, start_line, end_line, created_by, review_id)
+INSERT INTO chat_threads (id, org_id, repo_id, branch_id, issue_id, conversation_id, sha, path, start_line, end_line, created_by, review_id, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, $11, $12)
+        $9, $10, $11, $12, coalesce($13::timestamptz, now()))
 ON CONFLICT (id) DO NOTHING
 RETURNING id, org_id, repo_id, branch_id, sha, path, start_line, end_line, created_by, created_at, resolved_at, resolved_by, version, review_id, issue_id, conversation_id
 `
@@ -745,10 +749,11 @@ type InsertChatThreadParams struct {
 	EndLine        *int32
 	CreatedBy      *uuid.UUID
 	ReviewID       *uuid.UUID
+	CreatedAt      *time.Time
 }
 
 // InsertChatThread starts a thread of a branch's chat, in its repository, of an issue's or of a conversation, perhaps a
-// comment of a review: none when one of its ID is there already.
+// comment of a review, now or at created_at: none when one of its ID is there already.
 func (q *Queries) InsertChatThread(ctx context.Context, arg InsertChatThreadParams) (ChatThread, error) {
 	row := q.db.QueryRow(ctx, insertChatThread,
 		arg.ID,
@@ -763,6 +768,7 @@ func (q *Queries) InsertChatThread(ctx context.Context, arg InsertChatThreadPara
 		arg.EndLine,
 		arg.CreatedBy,
 		arg.ReviewID,
+		arg.CreatedAt,
 	)
 	var i ChatThread
 	err := row.Scan(

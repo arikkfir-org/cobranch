@@ -32,7 +32,9 @@ type Store struct {
 	Repos  map[uuid.UUID]repos.Repository
 	Issues []issues.Issue
 	Events map[uuid.UUID][]issues.Event
-	Live   map[uuid.UUID]issues.Branch
+	// Comments holds the comments issues were imported with, by the issue's ID.
+	Comments map[uuid.UUID][]issues.ImportedComment
+	Live     map[uuid.UUID]issues.Branch
 	// Archived holds the repositories' archived branches, by ID.
 	Archived map[uuid.UUID]issues.Branch
 	Kept     map[uuid.UUID]issues.Label
@@ -60,7 +62,7 @@ type Pair struct {
 
 // NewStore returns an empty Store over o.
 func NewStore(o *orgstest.Store) *Store {
-	return &Store{Orgs: o, Repos: map[uuid.UUID]repos.Repository{}, Events: map[uuid.UUID][]issues.Event{},
+	return &Store{Orgs: o, Repos: map[uuid.UUID]repos.Repository{}, Events: map[uuid.UUID][]issues.Event{}, Comments: map[uuid.UUID][]issues.ImportedComment{},
 		Live: map[uuid.UUID]issues.Branch{}, Archived: map[uuid.UUID]issues.Branch{}, Kept: map[uuid.UUID]issues.Label{}, Agents: map[uuid.UUID]uuid.UUID{}, last: map[uuid.UUID]int{},
 		Stages: map[uuid.UUID]issues.Stage{}, linkOrder: map[[2]uuid.UUID]int{},
 		views: views{saved: map[uuid.UUID]issues.View{}, orgOf: map[uuid.UUID]uuid.UUID{}, pins: map[[2]uuid.UUID]bool{}}}
@@ -174,8 +176,26 @@ func (s *Store) Create(_ context.Context, actor uuid.UUID, issue issues.Issue) (
 	}
 	s.last[issue.OrgID]++
 	issue.Number = s.last[issue.OrgID]
+	return s.insert(actor, issue, "issue.created"), nil
+}
+
+// Import records the issue under its number with its comments, and links the branches that name it.
+func (s *Store) Import(_ context.Context, actor uuid.UUID, issue issues.Issue, comments []issues.ImportedComment) (issues.Issue, error) {
+	if s.Fail != nil {
+		return issues.Issue{}, s.Fail
+	}
+	if s.index(issue.OrgID, issue.Number) >= 0 {
+		return issues.Issue{}, issues.ErrNumberTaken
+	}
+	s.last[issue.OrgID] = max(s.last[issue.OrgID], issue.Number)
+	s.Comments[issue.ID] = comments
+	return s.insert(actor, issue, "issue.imported"), nil
+}
+
+// insert records the issue and event kind, and links the branches that name it.
+func (s *Store) insert(actor uuid.UUID, issue issues.Issue, kind string) issues.Issue {
 	s.Issues = append(s.Issues, issue)
-	s.event(actor, issue.ID, "issue.created", nil)
+	s.event(actor, issue.ID, kind, nil)
 	s.followIssue(actor, issue, issue.Epic, issues.IssueJoined)
 	// As the database does, the organization's live branches whose names name the issue link to it, unless it is an epic.
 	for _, b := range s.Live {
@@ -186,7 +206,7 @@ func (s *Store) Create(_ context.Context, actor uuid.UUID, issue issues.Issue) (
 		}
 	}
 	created, _ := s.byID(issue.ID)
-	return s.filled(created), nil
+	return s.filled(created)
 }
 
 func (s *Store) index(orgID uuid.UUID, number int) int {

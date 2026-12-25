@@ -1,0 +1,95 @@
+---
+title: Issue import
+description: "One call brings in an issue from elsewhere as it was there: its number, its creator, its dates and its comments, each with its author and time."
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import { Flow } from './components/index.js';
+
+<Badge text="Agreed 2026-12-25" variant="success" /> · Builds on [issues](./issues.mdx) and [conversations](./conversations.mdx)
+
+One call brings in an issue from elsewhere as it was there: its number, its creator, its dates and its comments, each with its author and time.
+
+## Context and goal
+
+An organization that moves to Cobranch brings its issues along. Created through [the usual call](./issues.mdx#apis), each would be written today, by whoever runs the move, under a new number. The people who know an issue by its number, and the comments' authors, would be lost.
+
+<Flow
+  id="fig-import"
+  title="One call, one transaction: the issue is its creator’s, the record of the import is the caller’s"
+  label="Olivia, an Owner, sends one issue with its number, creator, dates and comments. In one transaction Cobranch writes the issue as Max’s of January, its comments as their authors’, and event issue.imported and the audit log’s rows as Olivia’s, of today."
+  nodes={[
+      { id: 'c', x: 16, y: 96, w: 184, h: 84, title: 'Olivia, today', lines: ['holds `issues.import`', '`POST /issues/import`'], tone: 'accent' },
+      { id: 'i', x: 320, y: 16, w: 424, h: 64, title: 'The issue', lines: ['ACME-42, created by Max on 2 January'], tone: 'success' },
+      { id: 'm', x: 320, y: 106, w: 424, h: 64, title: 'Its comments', lines: ['by Gwen on 3 January, and Max’s reply'], tone: 'success' },
+      { id: 'a', x: 320, y: 196, w: 424, h: 64, title: 'The record', lines: ['`issue.imported` and the audit log: by Olivia, today'] },
+    ]}
+  edges={[
+      { from: 'c', to: 'i' },
+      { from: 'c', to: 'm' },
+      { from: 'c', to: 'a' },
+    ]}
+>
+  Anything that can’t be written refuses the whole import, and leaves nothing of it.
+</Flow>
+
+## The permission
+
+An import writes in other people's names, which no other call does. It takes a permission of its own, `issues.import`, at the organization.
+
+| Role         | `issues.import` | Why                                                                                                       |
+| ------------ | --------------- | --------------------------------------------------------------------------------------------------------- |
+| Owner        | yes             | Owner holds every permission of the organization                                                          |
+| Member       | no              | Tracking work never needs another's name                                                                  |
+| Guest        | no              | A Guest reads no issues                                                                                   |
+| A custom one | when ticked     | A move can run with a key whose role holds little more than this permission, and loses it when it is done |
+
+- **It names only the organization's own.** The creator and each author is a member or an agent of the organization. An import can't put words in the mouth of anyone else.
+- **It says who ran it.** The issue's activity starts with "imported ACME-42" by the caller, today, and the audit log names the caller on every row the import wrote. The issue itself shows its creator and its dates.
+- **It gives nothing else.** It doesn't change or delete an issue that is here, and naming a repository takes `repo.read` there, and naming an epic takes reading it, as [creating an issue](./issues.mdx#who-may-do-what) does.
+
+## The call
+
+`POST /v1/orgs/{org}/issues/import` answers 201 with the issue, its `Location` and its `ETag`. GraphQL's `importIssue` and the MCP server's `import_issue` do the same. There is no page for it in the Console.
+
+| Field       | What it holds                                                                                                     |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| `number`    | The issue's number, which no other issue of the organization has: 409 `issue.number_taken`                        |
+| `issue`     | What `POST /issues` takes: `title`, `description`, `status`, `priority`, `estimate`, assignee, repository, labels, `kind`, `epicNumber` |
+| `creatorID` | Who created it                                                                                                    |
+| `createdAt` | When it was created                                                                                               |
+| `updatedAt` | When it last changed. Left out, when it closed, or when it was created if it is open                              |
+| `closedAt`  | When it closed. A closed status needs it, and an open one refuses it                                              |
+| `comments`  | Each with `authorID`, `createdAt`, `body` and its `replies`, which hold the same. At most 1000 in all             |
+
+- **Numbers stop at a billion.** An import takes a number from 1 to 1,000,000,000, so that the issues created after it never run out of numbers.
+- **Times are in order.** None is before 1970 or after now. The issue doesn't change or close before it is created, and a reply isn't older than its comment. Comments of the same time keep the order they came in.
+- **A second try is safe.** The number is the import's key: a repeated import is refused and changes nothing.
+- **The next issue comes after.** The organization's next number is past every imported one. A number below the last can still be imported while no issue has it.
+- **It starts nothing.** An agent the issue is assigned to gets no task, and the comments ask no agent for one. Webhooks get one event for the issue, `issue.changed` with action `imported`, and none for its comments.
+- **Branches link as ever.** A live branch that names the issue links to it, as when an issue is created, and moves it as far as it is.
+- **Epics come first.** An [epic](./epics.mdx) is imported like any issue, and then the issues in it name its number. Each of them moves the epic as far as its issues are. An epic that they leave as it was keeps its dates.
+- **Duplicates come as Canceled.** An issue is a Duplicate only [through its relation](./issue-management.mdx#relations), so it is imported as Canceled and then related to its original.
+
+## Decisions
+
+| Decision                                                          | Why, and what was rejected                                                                                                                                                                                                               | Status   |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| A permission of its own, `issues.import`, which Owner alone holds | Writing in others' names is narrower and graver than managing issues. Rejected: `issues.manage`, whose holders delete issues and edit labels; held by nobody by default, since a role is defined only from permissions its definer holds | Agreed   |
+| The creator and the authors are members or agents                 | A name nobody holds here is a forged one. Rejected: free text names beside the comments                                                                                                                                                  | Agreed   |
+| One issue a call, in one transaction                              | A failure names its issue and leaves nothing half done. Rejected: a batch, which needs a status of its own                                                                                                                               | Agreed   |
+| An event of its own, `issue.imported`, at the time of the import  | The activity stays honest. Rejected: an `issue.created` written back in time                                                                                                                                                             | Agreed   |
+| A thread's ID is of the comment's time                            | A chat lists its threads by their IDs, so old comments show in their order                                                                                                                                                               | Agreed   |
+
+## Security and failure modes
+
+- **A stolen Owner's session could forge history** in an organization. The audit log and the activity still name it, and the import can't touch what is there.
+- **An import fails whole.** A name, a time or a text that is refused, or a database error, leaves no issue and no comment, and the next number where it was.
+
+## Rollout
+
+A migration adds `issues.import` to Owner. Nothing else changes until someone imports an issue. Rolling it back takes the permission from every role, and the imported issues stay.
+
+## Open questions
+
+None. The one there was, whether `issues.import`, which Owner alone holds of the built-in roles, is the right permission, was agreed on 2026-12-25.

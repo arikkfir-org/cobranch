@@ -27,6 +27,10 @@ var tracer = otel.Tracer("cobranch.dev/internal/services/issues")
 type Store interface {
 	// Create numbers the issue in its organization, records it and its event issue.created, and answers it as kept.
 	Create(ctx context.Context, actor uuid.UUID, issue Issue) (Issue, error)
+	// Import records the issue under its number, with its dates, its creator and comments, and event issue.imported, and
+	// answers it as kept; the organization's next issue takes a number after it. ErrNumberTaken when another issue has
+	// its number.
+	Import(ctx context.Context, actor uuid.UUID, issue Issue, comments []ImportedComment) (Issue, error)
 	// Get finds one of the organization's issues by number, or ErrNotFound.
 	Get(ctx context.Context, orgID uuid.UUID, number int) (Issue, error)
 	// List lists a page of the organization's issues that q matches, in its groups and its order, and whether more
@@ -99,6 +103,8 @@ const (
 	PermWrite = "issues.write"
 	// PermManage deletes issues, and manages the organization's labels.
 	PermManage = "issues.manage"
+	// PermImport brings in issues from elsewhere, whose creators and comments' authors it names.
+	PermImport = "issues.import"
 )
 
 // Service runs an organization's issues: every operation checks its viewer's permissions through the authorizer
@@ -334,30 +340,12 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 	if err != nil {
 		return Issue{}, err
 	}
-	id, err := uuid.NewV7()
-	if err != nil {
-		return Issue{}, fmt.Errorf("making an ID: %w", err)
-	}
-	now := s.now()
-	issue := Issue{ID: id, OrgID: orgID, Kind: in.Kind, Title: in.Title, Description: in.Description, Status: in.Status, StatusOrigin: StatusOriginHand, Priority: in.Priority,
-		Estimate: in.Estimate, CreatedBy: &Principal{ID: v.ID}, CreatedAt: now, UpdatedAt: now, Version: 1}
-	if in.Status.Closed() {
-		issue.ClosedAt = &now
-	}
-	if issue.Assignee, err = s.assignee(ctx, orgID, in.AssigneeID); err != nil {
-		return Issue{}, recordFailure(span, "creating the issue", err)
-	}
-	if issue.Repository, err = s.repository(ctx, v, orgID, in.RepositoryID); err != nil {
-		return Issue{}, recordFailure(span, "creating the issue", err)
-	}
-	if issue.Labels, err = s.issueLabels(ctx, orgID, in.LabelIDs); err != nil {
-		return Issue{}, recordFailure(span, "creating the issue", err)
-	}
 	r, err := s.reachOrNone(ctx, v, orgID)
 	if err != nil {
 		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
-	if issue.Epic, err = s.epicOf(ctx, orgID, in.Kind, in.EpicNumber, r); err != nil {
+	issue, err := s.issueFrom(ctx, v, orgID, in, r)
+	if err != nil {
 		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
 	storedIssue, err := s.save(ctx, v, Issue{}, issue, func(ctx context.Context) (Issue, error) { return s.store.Create(ctx, v.ID, issue) })
@@ -374,6 +362,34 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
 	return s.rendered(ctx, shown(marked(storedIssue, r), readable))
+}
+
+// issueFrom is the issue in makes in the organization, created now by v, who reaches r: with a new ID and no number, and with whom and
+// what in names, each checked.
+func (s *Service) issueFrom(ctx context.Context, v Viewer, orgID uuid.UUID, in Input, r reach) (Issue, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return Issue{}, fmt.Errorf("making an ID: %w", err)
+	}
+	now := s.now()
+	issue := Issue{ID: id, OrgID: orgID, Kind: in.Kind, Title: in.Title, Description: in.Description, Status: in.Status, StatusOrigin: StatusOriginHand, Priority: in.Priority,
+		Estimate: in.Estimate, CreatedBy: &Principal{ID: v.ID}, CreatedAt: now, UpdatedAt: now, Version: 1}
+	if in.Status.Closed() {
+		issue.ClosedAt = &now
+	}
+	if issue.Assignee, err = s.assignee(ctx, orgID, in.AssigneeID); err != nil {
+		return Issue{}, err
+	}
+	if issue.Repository, err = s.repository(ctx, v, orgID, in.RepositoryID); err != nil {
+		return Issue{}, err
+	}
+	if issue.Labels, err = s.issueLabels(ctx, orgID, in.LabelIDs); err != nil {
+		return Issue{}, err
+	}
+	if issue.Epic, err = s.epicOf(ctx, orgID, in.Kind, in.EpicNumber, r); err != nil {
+		return Issue{}, err
+	}
+	return issue, nil
 }
 
 // assignee is the member or the agent of the organization id names, or nil for uuid.Nil; anyone else is a
@@ -425,7 +441,7 @@ func recordFailure(span trace.Span, what string, err error) error {
 	case errors.Is(err, ErrNotFound), errors.Is(err, orgs.ErrNotFound), errors.Is(err, ErrChanged), errors.As(err, &verr),
 		errors.Is(err, auth.ErrForbidden), errors.Is(err, ErrBranchNotFound), errors.Is(err, ErrLabelNotFound), errors.Is(err, ErrLabelChanged),
 		errors.Is(err, ErrLabelTaken), errors.As(err, new(*RelationError)), errors.Is(err, ErrViewNotFound), errors.Is(err, ErrViewChanged),
-		errors.Is(err, ErrTooManyViews), errors.Is(err, ErrBuiltInView):
+		errors.Is(err, ErrTooManyViews), errors.Is(err, ErrBuiltInView), errors.Is(err, ErrNumberTaken):
 		return err
 	}
 	span.RecordError(err)

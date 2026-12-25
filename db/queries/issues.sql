@@ -5,10 +5,16 @@ INSERT INTO issue_numbers (org_id, last) VALUES ($1, 1)
 ON CONFLICT (org_id) DO UPDATE SET last = issue_numbers.last + 1
 RETURNING last;
 
+-- AdvanceIssueNumber counts the organization's issues on to number at least, so its next issue takes a number after it.
+-- Its row stays locked until the transaction ends, as NextIssueNumber's does.
+-- name: AdvanceIssueNumber :exec
+INSERT INTO issue_numbers (org_id, last) VALUES (@org_id, @number)
+ON CONFLICT (org_id) DO UPDATE SET last = greatest(issue_numbers.last, excluded.last);
+
 -- name: InsertIssue :exec
 INSERT INTO issues (id, org_id, number, kind, epic_id, title, description, status, priority, estimate, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
 VALUES (@id, @org_id, @number, @kind, sqlc.narg(epic_id), @title, @description, @status, @priority, sqlc.narg(estimate), sqlc.narg(assignee_id),
-        sqlc.narg(repo_id), sqlc.narg(created_by), @created_at, @created_at, sqlc.narg(closed_at));
+        sqlc.narg(repo_id), sqlc.narg(created_by), @created_at, @updated_at, sqlc.narg(closed_at));
 
 -- IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
 -- is assigned to, who created it and the repository it is about, and its labels by name and the branches linked to it,

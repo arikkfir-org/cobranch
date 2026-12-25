@@ -31,9 +31,8 @@ func NewIssueStore(pool *pgxpool.Pool) *IssueStore {
 
 var _ issues.Store = (*IssueStore)(nil)
 
-// Create numbers the issue after its organization's last, records it with its labels and appends event issue.created,
-// then links the live branches whose names or descriptions name it, beside the links they already have, which starts
-// it, in one transaction that acts for actor (issues.Store).
+// Create numbers the issue after its organization's last and inserts it with event issue.created (insertIssue), in one
+// transaction that acts for actor (issues.Store).
 func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.Issue) (issues.Issue, error) {
 	var out issues.Issue
 	err := s.db.In(issue.OrgID).Transact(ctx, "creating the issue", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -41,50 +40,98 @@ func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.I
 		if err != nil {
 			return fmt.Errorf("numbering the issue: %w", err)
 		}
-		if err := insertIssue(ctx, q, actor, number, issue); err != nil {
-			return err
-		}
-		if err := relabel(ctx, q, issue.ID, issue.Labels); err != nil {
-			return err
-		}
-		if err := issueEvent(ctx, q, issue.OrgID, actor, "issue.created", issue.ID, map[string]any{"number": number, "title": issue.Title}); err != nil {
-			return err
-		}
-		row, err := q.IssueByNumber(ctx, issue.OrgID, number)
-		if err != nil {
-			return fmt.Errorf("reading the issue back: %w", err)
-		}
-		out = issueOf(row)
-		started, err := linkNaming(ctx, q, actor, out)
-		if err != nil {
-			return err
-		}
-		if started {
-			if row, err = q.IssueByNumber(ctx, issue.OrgID, number); err != nil {
-				return fmt.Errorf("reading the started issue back: %w", err)
-			}
-			out = issueOf(row)
-		}
-		list := []issues.Issue{out}
-		if err := withIssueTasks(ctx, q, list); err != nil {
-			return err
-		}
-		out = list[0]
-		return nil
+		issue.Number = int(number)
+		out, err = insertIssue(ctx, q, actor, issue, "issue.created")
+		return err
 	})
 	return out, err
 }
 
-// insertIssue writes the issue's row under number. The epic it is in then follows it.
-func insertIssue(ctx context.Context, q *queries.Queries, actor uuid.UUID, number int32, issue issues.Issue) error {
+// insertIssue inserts the issue under its number with its labels and appends event kind about it, then links the live
+// branches whose names or descriptions name it, beside the links they already have, which starts it. It answers the
+// issue as it is then. The epic it is in follows it as the transaction commits.
+func insertIssue(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue issues.Issue, kind string) (issues.Issue, error) {
+	number := int32(issue.Number) //nolint:gosec // the database's own, or one the domain checked
 	if err := q.InsertIssue(ctx, queries.InsertIssueParams{ID: issue.ID, OrgID: issue.OrgID, Number: number, Kind: string(issue.Kind),
 		EpicID: epicID(issue), Title: issue.Title, Description: issue.Description, Status: string(issue.Status), Priority: int16(issue.Priority), Estimate: estimateOf(issue.Estimate),
 		AssigneeID: principalID(issue.Assignee), RepoID: repositoryID(issue.Repository), CreatedBy: principalID(issue.CreatedBy),
-		CreatedAt: issue.CreatedAt, ClosedAt: issue.ClosedAt,
+		CreatedAt: issue.CreatedAt, UpdatedAt: issue.UpdatedAt, ClosedAt: issue.ClosedAt,
 	}); err != nil {
-		return fmt.Errorf("inserting the issue: %w", invalidEpic(err))
+		return issues.Issue{}, fmt.Errorf("inserting the issue: %w", invalidEpic(err))
 	}
-	return noteEpic(ctx, epicID(issue), actor, issueCause(issue.ID, int(number), issues.IssueJoined))
+	if err := noteEpic(ctx, epicID(issue), actor, issueCause(issue.ID, issue.Number, issues.IssueJoined)); err != nil {
+		return issues.Issue{}, err
+	}
+	if err := relabel(ctx, q, issue.ID, issue.Labels); err != nil {
+		return issues.Issue{}, err
+	}
+	if err := issueEvent(ctx, q, issue.OrgID, actor, kind, issue.ID, map[string]any{"number": number, "title": issue.Title}); err != nil {
+		return issues.Issue{}, err
+	}
+	row, err := q.IssueByNumber(ctx, issue.OrgID, number)
+	if err != nil {
+		return issues.Issue{}, fmt.Errorf("reading the issue back: %w", err)
+	}
+	out := issueOf(row)
+	started, err := linkNaming(ctx, q, actor, out)
+	if err != nil {
+		return issues.Issue{}, err
+	}
+	if started {
+		if row, err = q.IssueByNumber(ctx, issue.OrgID, number); err != nil {
+			return issues.Issue{}, fmt.Errorf("reading the started issue back: %w", err)
+		}
+		out = issueOf(row)
+	}
+	list := []issues.Issue{out}
+	if err := withIssueTasks(ctx, q, list); err != nil {
+		return issues.Issue{}, err
+	}
+	return list[0], nil
+}
+
+// Import inserts the issue under its own number with event issue.imported (insertIssue), and its comments with the
+// authors and times they name, in one transaction that acts for actor (issues.Store). The comments append no events of
+// their own: nobody follows the chat of an issue that isn't there yet.
+func (s *IssueStore) Import(ctx context.Context, actor uuid.UUID, issue issues.Issue, comments []issues.ImportedComment) (issues.Issue, error) {
+	var out issues.Issue
+	err := s.db.In(issue.OrgID).Transact(ctx, "importing the issue", actor, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.AdvanceIssueNumber(ctx, issue.OrgID, int32(issue.Number)); err != nil { //nolint:gosec // the domain checked it
+			return fmt.Errorf("advancing the issues' numbers: %w", err)
+		}
+		var err error
+		if out, err = insertIssue(ctx, q, actor, issue, "issue.imported"); err != nil {
+			return err
+		}
+		for _, c := range comments {
+			if err := insertComment(ctx, q, issue, c); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if taken, ok := errors.AsType[*ConflictError](err); ok && taken.Constraint == "issues_org_id_number_key" {
+		return issues.Issue{}, issues.ErrNumberTaken
+	}
+	if err != nil {
+		return issues.Issue{}, err
+	}
+	return out, nil
+}
+
+// insertComment inserts an imported comment of the issue as a thread of its chat, with the comment and its replies.
+func insertComment(ctx context.Context, q *queries.Queries, issue issues.Issue, c issues.ImportedComment) error {
+	if _, err := q.InsertChatThread(ctx, queries.InsertChatThreadParams{ID: c.ThreadID, OrgID: issue.OrgID, IssueID: &issue.ID, CreatedBy: &c.AuthorID,
+		CreatedAt: &c.CreatedAt}); err != nil {
+		return fmt.Errorf("inserting thread %s: %w", c.ThreadID, err)
+	}
+	for _, m := range append([]issues.ImportedMessage{c.ImportedMessage}, c.Replies...) {
+		if _, err := q.InsertChatMessage(ctx, queries.InsertChatMessageParams{ID: m.ID, ThreadID: c.ThreadID, OrgID: issue.OrgID, AuthorID: &m.AuthorID,
+			Body: m.Body, CreatedAt: &m.CreatedAt}); err != nil {
+			return fmt.Errorf("inserting message %s: %w", m.ID, err)
+		}
+	}
+	return nil
 }
 
 // Get finds one of the organization's issues by number, or issues.ErrNotFound (issues.Store).

@@ -135,6 +135,7 @@ var RolePermissionLabels = []PermissionLabel{
 	{ID: "issues.read", Group: "Issues", Label: "Read issues"},
 	{ID: "issues.write", Group: "Issues", Label: "Create and edit issues"},
 	{ID: "issues.manage", Group: "Issues", Label: "Manage labels and delete issues"},
+	{ID: "issues.import", Group: "Issues", Label: "Import issues in others' names"},
 	{ID: "agents.assign", Group: "Agents", Label: "Ask agents"},
 	{ID: "agents.create", Group: "Agents", Label: "Create agents"},
 	{ID: "secrets.read", Group: "Secrets", Label: "Read secrets"},

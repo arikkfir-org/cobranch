@@ -12,6 +12,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const advanceIssueNumber = `-- name: AdvanceIssueNumber :exec
+INSERT INTO issue_numbers (org_id, last) VALUES ($1, $2)
+ON CONFLICT (org_id) DO UPDATE SET last = greatest(issue_numbers.last, excluded.last)
+`
+
+// AdvanceIssueNumber counts the organization's issues on to number at least, so its next issue takes a number after it.
+// Its row stays locked until the transaction ends, as NextIssueNumber's does.
+func (q *Queries) AdvanceIssueNumber(ctx context.Context, orgID uuid.UUID, number int32) error {
+	_, err := q.db.Exec(ctx, advanceIssueNumber, orgID, number)
+	return err
+}
+
 const deleteIssue = `-- name: DeleteIssue :execrows
 DELETE FROM issues WHERE id = $1 AND version = $2
 `
@@ -38,7 +50,7 @@ func (q *Queries) DeleteIssueEvents(ctx context.Context, issueID *uuid.UUID) err
 const insertIssue = `-- name: InsertIssue :exec
 INSERT INTO issues (id, org_id, number, kind, epic_id, title, description, status, priority, estimate, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-        $12, $13, $14, $14, $15)
+        $12, $13, $14, $15, $16)
 `
 
 type InsertIssueParams struct {
@@ -56,6 +68,7 @@ type InsertIssueParams struct {
 	RepoID      *uuid.UUID
 	CreatedBy   *uuid.UUID
 	CreatedAt   time.Time
+	UpdatedAt   time.Time
 	ClosedAt    *time.Time
 }
 
@@ -75,6 +88,7 @@ func (q *Queries) InsertIssue(ctx context.Context, arg InsertIssueParams) error 
 		arg.RepoID,
 		arg.CreatedBy,
 		arg.CreatedAt,
+		arg.UpdatedAt,
 		arg.ClosedAt,
 	)
 	return err

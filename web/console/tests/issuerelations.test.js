@@ -172,6 +172,10 @@ test("the activity says what was done to a relation", async (t) => {
   }
 });
 
+test("the activity says who imported an issue", () => {
+  assert.equal(eventWords(issue, { kind: "issue.imported" }), "imported ACME-2");
+});
+
 test("the activity names the branch behind a move its branches made", async (t) => {
   const moved = { field: "status", from: "in_progress", to: "in_review" };
   const cases = [

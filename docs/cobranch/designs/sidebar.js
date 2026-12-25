@@ -72,6 +72,7 @@ export default [
     ['Issues', 'issues'],
     ['Epics', 'epics'],
     ['Issue management', 'issue-management'],
+    ['Issue import', 'issue-import'],
     ['Conversations', 'conversations'],
     ['Artifacts', 'artifacts'],
   ] },

@@ -422,6 +422,8 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 			wantAnswered: "issues"},
 		{tool: "list_issue_groups", wantRequired: []string{"org"},
 			wantOptional: []string{"filter", "groupBy", "ifNoneMatch", "repository", "view", "waitSeconds"}, wantReadOnly: true, wantAnswered: "groups"},
+		{tool: "import_issue", wantRequired: []string{"createdAt", "creatorID", "issue", "number", "org"}, wantOptional: []string{"closedAt", "comments", "updatedAt"},
+			wantAnswered: "identifier"},
 		{tool: "preview_issue_description", wantRequired: []string{"description", "org"}, wantReadOnly: true, wantAnswered: "descriptionFormat"},
 		{tool: "create_issue_view", wantRequired: []string{"name", "org"}, wantOptional: []string{"definition", "shared"}, wantAnswered: "definition"},
 		{tool: "update_issue_view", wantRequired: []string{"ifMatch", "org", "view"}, wantOptional: []string{"definition", "name", "shared"}, wantAnswered: "version"},
@@ -693,6 +695,19 @@ func checkResult(t *testing.T, got *mcp.CallToolResult, wantResult, wantError st
 // pageCursor is the tools' cursor for the page that query, a next link's, asks for.
 func pageCursor(query string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(query))
+}
+
+func TestImportIssueCallsItsOperation(t *testing.T) {
+	t.Parallel()
+	checkCalls(t, []toolCall{
+		{name: "an issue imported with a comment", tool: "import_issue",
+			arguments: map[string]any{"org": "acme", "number": 42, "creatorID": "p1", "createdAt": "2026-01-02T03:04:05Z", "issue": map[string]any{"title": "Crash on start"},
+				"comments": []map[string]any{{"authorID": "p2", "createdAt": "2026-01-03T03:04:05Z", "body": "Here too"}}},
+			at: "POST /v1/orgs/acme/issues/import", answer: fakeAnswer{status: 201, body: `{"number":42,"identifier":"ACME-42"}`},
+			wantCall: &seen{method: "POST", target: "/v1/orgs/acme/issues/import",
+				body: `{"comments":[{"authorID":"p2","body":"Here too","createdAt":"2026-01-03T03:04:05Z"}],"createdAt":"2026-01-02T03:04:05Z","creatorID":"p1","issue":{"title":"Crash on start"},"number":42}`},
+			wantResult: `{"identifier":"ACME-42","number":42}`},
+	})
 }
 
 func TestIssueToolsCallTheirOperations(t *testing.T) {
