@@ -63,13 +63,15 @@ func StageOf(f BranchFacts) Stage {
 	return StageActive
 }
 
-// StatusOrigin says who set an issue's status last: a person by hand, or its branches.
+// StatusOrigin says who set an issue's status last: a person by hand, or its branches. An epic has issues in place of
+// branches.
 type StatusOrigin string
 
 // Who sets a status.
 const (
 	StatusOriginHand     StatusOrigin = "hand"
 	StatusOriginBranches StatusOrigin = "branches"
+	StatusOriginIssues   StatusOrigin = "issues"
 )
 
 // FollowedBranch is a branch linked to an issue as the issue follows it: its verb and its stage.
@@ -109,31 +111,39 @@ func Follow(status Status, origin StatusOrigin, branches []FollowedBranch) Statu
 	return StatusMerged
 }
 
-// BranchEvent is what happened to a branch that moved its issue: a link added, removed or given another verb, or a
-// change of the branch's stage.
-type BranchEvent string
+// CauseEvent is what happened to a branch that moved its issue: a link added, removed or given another verb, or a
+// change of the branch's stage. Or it is what happened to an issue that moved its epic.
+type CauseEvent string
 
 // What moves an issue.
 const (
-	BranchLinked      BranchEvent = "linked"
-	BranchUnlinked    BranchEvent = "unlinked"
-	BranchVerbChanged BranchEvent = "verb_changed"
+	BranchLinked      CauseEvent = "linked"
+	BranchUnlinked    CauseEvent = "unlinked"
+	BranchVerbChanged CauseEvent = "verb_changed"
 	// BranchPushed is a merged branch that got new commits.
-	BranchPushed    BranchEvent = "pushed"
-	BranchReviewed  BranchEvent = "reviewed"
-	BranchMerged    BranchEvent = "merged"
-	BranchDelivered BranchEvent = "delivered"
-	BranchArchived  BranchEvent = "archived"
-	BranchRestored  BranchEvent = "restored"
+	BranchPushed    CauseEvent = "pushed"
+	BranchReviewed  CauseEvent = "reviewed"
+	BranchMerged    CauseEvent = "merged"
+	BranchDelivered CauseEvent = "delivered"
+	BranchArchived  CauseEvent = "archived"
+	BranchRestored  CauseEvent = "restored"
+	// The rest move an epic: an issue that joined it or left it, was deleted, or changed status.
+	IssueJoined        CauseEvent = "joined"
+	IssueLeft          CauseEvent = "left"
+	IssueDeleted       CauseEvent = "deleted"
+	IssueStatusChanged CauseEvent = "status_changed"
 )
 
 // EventCause is the branch behind an issue.changed that the branches made, and what happened to it. Its repository's
-// slug and its name are blank for a viewer who doesn't read the repository.
+// slug and its name are blank for a viewer who doesn't read the repository. Behind one that an epic's issues made, it
+// is an issue instead.
 type EventCause struct {
 	RepositoryID   uuid.UUID
 	RepositorySlug string
 	Branch         string
-	Event          BranchEvent
+	// Issue is the issue behind an epic's move; nil for a branch, and for a viewer who doesn't read the issue.
+	Issue *RelatedIssue
+	Event CauseEvent
 }
 
 // DeliverMerges records the merges that every environment of main holds, where no delivery recorded them, and moves

@@ -95,6 +95,104 @@ func issuesListed(want ...string) func(t *testing.T, f *orgFixture, body []byte)
 	}
 }
 
+// withEpics is withIssues with ACME-4, an epic about website, which holds ACME-1 and ACME-5, Delivered, and ACME-6, an epic
+// that holds ACME-7.
+func withEpics(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
+		ctx := context.Background()
+		for _, in := range []issues.Input{{Kind: issues.KindEpic, Title: "Accounts", RepositoryID: f.website.ID},
+			{Title: "Log in", EpicNumber: 4, Status: issues.StatusDelivered}, {Kind: issues.KindEpic, Title: "Billing"}, {Title: "Invoices", EpicNumber: 6}} {
+			if _, err := f.issues.Create(ctx, f.olivia.User, f.acme.ID, in); err != nil {
+				panic(err)
+			}
+		}
+		if _, err := f.issues.Update(ctx, f.olivia.User, f.acme.ID, 1, issues.Patch{EpicNumber: new(4), Status: new(issues.StatusInProgress)}); err != nil {
+			panic(err)
+		}
+		return viewer(f)
+	})
+}
+
+// bodyHolds checks that the answer holds each of want.
+func bodyHolds(want ...string) func(t *testing.T, f *orgFixture, body []byte) {
+	return func(t *testing.T, _ *orgFixture, body []byte) {
+		t.Helper()
+		for _, w := range want {
+			if !strings.Contains(string(body), w) {
+				t.Errorf("body = %s, want it to hold %s", body, w)
+			}
+		}
+	}
+}
+
+func TestEpicsAPI(t *testing.T) {
+	t.Parallel()
+	list := func(property, value string) func(*orgFixture) string {
+		return fixed("/v1/orgs/acme/issues?" + filtered(`{"conditions":[{"property":"`+property+`","operator":"is","values":["`+value+`"]}]}`))
+	}
+	runOrgCases(t, []orgCase{
+		{name: "a member creates an epic", viewer: withIssues(maxim), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
+			body: `{"title":"Accounts","kind":"epic"}`, wantStatus: 201, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if i := decode[Issue](t, body); i.Kind != "epic" || i.Epic != nil || i.Progress != nil {
+					t.Errorf("issue = %s, want an epic without progress", body)
+				}
+			}},
+		{name: "a member creates an issue in one", viewer: withEpics(maxim), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
+			body: `{"title":"Sign up","epicNumber":4}`, wantStatus: 201, check: bodyHolds(`"kind":"issue"`, `"identifier":"ACME-4"`)},
+		{name: "in an epic that isn't", viewer: withEpics(maxim), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
+			body: `{"title":"Sign up","epicNumber":1}`, wantStatus: 400, wantCode: "epic.invalid"},
+		{name: "an epic with its progress", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/4"), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				i := decode[Issue](t, body)
+				if i.Status != "in_progress" || i.StatusOrigin != IssueStatusOriginIssues || i.Progress == nil || *i.Progress != (EpicProgress{IssueCount: 2, DeliveredCount: 1}) {
+					t.Errorf("issue = %s, want it in progress by its issues, 1 of 2 delivered", body)
+				}
+			}},
+		{name: "an issue with its epic", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1"), wantStatus: 200,
+			check: bodyHolds(`"identifier":"ACME-4","number":4,"status":"in_progress","title":"Accounts"`)},
+		{name: "the epic's moves", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/4/activity"), wantStatus: 200,
+			check: bodyHolds(`"cause":{"event":"joined","issue":"ACME-5"}`, `"statusOrigin":"issues"`)},
+		{name: "the issue's", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1/activity"), wantStatus: 200,
+			check: bodyHolds(`{"field":"epic","to":"ACME-4"}`)},
+		{name: "a merge patch into another epic", viewer: withEpics(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
+			body: `{"epicNumber":6}`, header: mergePatchAt("*"), wantStatus: 200, check: bodyHolds(`"identifier":"ACME-6"`)},
+		{name: "a merge patch out of its epic", viewer: withEpics(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
+			body: `{"epicNumber":null}`, header: mergePatchAt("*"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if i := decode[Issue](t, body); i.Epic != nil || i.Repository == nil {
+					t.Errorf("issue = %s, want it in no epic", body)
+				}
+			}},
+		{name: "a merge patch into no number", viewer: withEpics(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
+			body: `{"epicNumber":0}`, header: mergePatchAt("*"), wantStatus: 400, wantCode: "epic.invalid"},
+		{name: "an epic into an epic", viewer: withEpics(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/6"),
+			body: `{"epicNumber":4}`, header: mergePatchAt("*"), wantStatus: 400, wantCode: "epic.nested"},
+		{name: "a list holds no epic", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues"), wantStatus: 200,
+			check: issuesListed("ACME-7", "ACME-5", "ACME-3", "ACME-2", "ACME-1")},
+		{name: "the epics", viewer: withEpics(maxim), method: http.MethodGet, path: list("kind", "epic"), wantStatus: 200, check: issuesListed("ACME-6", "ACME-4")},
+		{name: "the issues of one", viewer: withEpics(maxim), method: http.MethodGet, path: list("epic", "ACME-4"), wantStatus: 200, check: issuesListed("ACME-5", "ACME-1")},
+		{name: "the groups by epic", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/groups?groupBy=epic"), wantStatus: 200,
+			check: bodyHolds(`"title":"Accounts"},"value":"4"}`, `{"count":2,"value":"none"}`)},
+	})
+}
+
+// TestIssueTagFollowsItsEpic checks that an issue's ETag changes with what it shows of its epic, and an epic's with its
+// progress, neither of which changes the issue's own version.
+func TestIssueTagFollowsItsEpic(t *testing.T) {
+	t.Parallel()
+	epic := issues.RelatedIssue{ID: uuid.New(), Title: "Accounts", Status: issues.StatusTodo}
+	retitled, moved := epic, epic
+	retitled.Title, moved.Status = "Users", issues.StatusInProgress
+	seen := map[string]issues.Issue{}
+	for _, i := range []issues.Issue{{}, {Epic: &epic}, {Epic: &retitled}, {Epic: &moved}, {Progress: &issues.Progress{IssueCount: 2}},
+		{Progress: &issues.Progress{IssueCount: 2, DeliveredCount: 1}}, {Progress: &issues.Progress{IssueCount: 21}}} {
+		tag := issueTag(i)
+		if other, taken := seen[tag]; taken {
+			t.Errorf("%+v and %+v have one ETag, %s", i, other, tag)
+		}
+		seen[tag] = i
+	}
+}
+
 func TestListIssuesAPI(t *testing.T) {
 	t.Parallel()
 	open := filtered(`{"conditions":[{"property":"status","operator":"none_of","values":["delivered","canceled"]}]}`)

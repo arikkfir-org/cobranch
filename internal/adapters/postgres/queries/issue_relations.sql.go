@@ -142,11 +142,15 @@ func (q *Queries) IssueRepositories(ctx context.Context, issueIds []uuid.UUID) (
 }
 
 const lockIssues = `-- name: LockIssues :exec
-SELECT id FROM issues WHERE id = ANY ($1::uuid[]) ORDER BY id FOR UPDATE
+SELECT i.id FROM issues i
+WHERE i.id = ANY ($1::uuid[]) OR i.id IN (SELECT o.epic_id FROM issues o WHERE o.id = ANY ($1::uuid[]))
+ORDER BY i.kind = 'epic', i.id
+FOR UPDATE
 `
 
-// LockIssues locks issues until the transaction ends. It locks them in the order of their IDs, so two transactions
-// that lock the same issues never wait for each other.
+// LockIssues locks issues, and the epics they are in, until the transaction ends. It locks the epics last, and each
+// kind in the order of their IDs, as a change of an issue locks its epic after it. So two transactions that lock the
+// same issues never wait for each other.
 func (q *Queries) LockIssues(ctx context.Context, issueIds []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockIssues, issueIds)
 	return err

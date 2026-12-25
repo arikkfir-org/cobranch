@@ -48,7 +48,7 @@ type Issues interface {
 
 // issueOf is i as the API shows it.
 func issueOf(i issues.Issue) Issue {
-	out := Issue{Id: i.ID, Number: i.Number, Identifier: i.Identifier(), Title: i.Title, Description: i.Description,
+	out := Issue{Id: i.ID, Kind: IssueKind(i.Kind), Epic: issueEpic(i.Epic), Number: i.Number, Identifier: i.Identifier(), Title: i.Title, Description: i.Description,
 		DescriptionFormat: IssueDescriptionFormat(i.DescriptionFormat()), Status: IssueStatus(i.Status), StatusOrigin: IssueStatusOrigin(i.StatusOrigin), Priority: IssuePriority(i.Priority.String()), Estimate: IssueEstimate(i.Estimate.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
 		Version: i.Version, BlockedBy: append([]string{}, i.BlockedBy...)}
 	if i.DescriptionHTML != "" {
@@ -66,6 +66,9 @@ func issueOf(i issues.Issue) Issue {
 	if r := i.Repository; r != nil {
 		out.Repository = &IssueRepository{Id: r.ID, Slug: r.Slug, Name: r.Name}
 	}
+	if p := i.Progress; p != nil {
+		out.Progress = &EpicProgress{IssueCount: p.IssueCount, DeliveredCount: p.DeliveredCount}
+	}
 	if b := i.LiveBranch(); b != nil {
 		out.Branch = &IssueLiveBranch{Name: b.Name}
 		out.Branch.Repository.Id, out.Branch.Repository.Slug = b.Repository.ID, b.Repository.Slug
@@ -82,10 +85,19 @@ func issueOf(i issues.Issue) Issue {
 	return out
 }
 
+// issueEpic is an issue's epic, or a group's, as the API shows it; nil for none.
+func issueEpic(e *issues.RelatedIssue) *IssueEpic {
+	if e == nil {
+		return nil
+	}
+	return &IssueEpic{Id: e.ID, Number: e.Number, Identifier: e.Identifier(), Title: e.Title, Status: IssueStatus(e.Status)}
+}
+
 // issueTag is an issue's ETag: its version, then its organization's issue key, then the number and state of the task
-// it shows, a digest of the branches it shows and one of the open issues that block it, quoted. The key is in it because a
+// it shows, a digest of the branches it shows, one of the open issues that block it, one of its epic and an epic's
+// progress, quoted. The key is in it because a
 // changed key renames the issue without changing its version, and a client holding the old name must read the new; the
-// task, the branches and the blockers, because they move on without changing the issue.
+// task, the branches, the blockers, the epic and the progress, because they move on without changing the issue.
 func issueTag(i issues.Issue) string {
 	tag := strconv.FormatInt(i.Version, 10) + "-" + i.Key
 	if i.Task != nil {
@@ -102,6 +114,14 @@ func issueTag(i issues.Issue) string {
 		h := fnv.New32a()
 		_, _ = fmt.Fprintln(h, i.BlockedBy) // a hash's Write never fails
 		tag += "-x" + strconv.FormatUint(uint64(h.Sum32()), 36)
+	}
+	if e := i.Epic; e != nil {
+		h := fnv.New32a()
+		_, _ = fmt.Fprintln(h, e.ID, e.Title, e.Status) // a hash's Write never fails
+		tag += "-e" + strconv.FormatUint(uint64(h.Sum32()), 36)
+	}
+	if p := i.Progress; p != nil {
+		tag += "-p" + strconv.Itoa(p.DeliveredCount) + "." + strconv.Itoa(p.IssueCount)
 	}
 	return `"` + tag + `"`
 }
@@ -153,6 +173,12 @@ func (a api) CreateIssue(ctx context.Context, req CreateIssueRequestObject) (Cre
 	}
 	b := req.Body
 	in := issues.Input{Title: b.Title}
+	if b.Kind != nil {
+		in.Kind = issues.Kind(*b.Kind)
+	}
+	if b.EpicNumber != nil {
+		in.EpicNumber = *b.EpicNumber
+	}
 	if b.Description != nil {
 		in.Description = *b.Description
 	}
@@ -256,7 +282,7 @@ func (a api) UpdateIssue(ctx context.Context, req UpdateIssueRequestObject) (Upd
 	return UpdateIssue200JSONResponse{Body: issueOf(updatedIssue), Headers: UpdateIssue200ResponseHeaders{ETag: issueTag(updatedIssue)}}, nil
 }
 
-// issuePatch is the domain's patch of a merge patch: null clears an assignee or a repository. It refuses statusOrigin,
+// issuePatch is the domain's patch of a merge patch: null clears an assignee, a repository or an epic. It refuses statusOrigin,
 // which only Cobranch sets.
 func issuePatch(b IssuePatch) (issues.Patch, error) {
 	p := issues.Patch{Title: b.Title, Description: b.Description}
@@ -282,7 +308,24 @@ func issuePatch(b IssuePatch) (issues.Patch, error) {
 		p.Estimate = &estimate
 	}
 	p.AssigneeID, p.RepositoryID, p.LabelIDs = idOrClear(b.AssigneeID), idOrClear(b.RepositoryID), b.LabelIDs
-	return p, nil
+	var err error
+	p.EpicNumber, err = epicOrClear(b.EpicNumber)
+	return p, err
+}
+
+// epicOrClear is the number of the epic a merge patch's field names, 0 for null, or nil when it is left out.
+func epicOrClear(field nullable.Nullable[int]) (*int, error) {
+	number := 0
+	switch {
+	case !field.IsSpecified():
+		return nil, nil
+	case field.IsNull():
+		return &number, nil
+	}
+	if number = field.MustGet(); number < 1 {
+		return nil, issues.ErrInvalidEpic
+	}
+	return &number, nil
 }
 
 // idOrClear is the ID a merge patch's field names, uuid.Nil for null, or nil when it is left out.
@@ -354,6 +397,10 @@ func issueEvent(e issues.Event) IssueEvent {
 		out.Cause = &IssueEventCause{Event: IssueEventCauseEvent(c.Event)}
 		if c.Branch != "" {
 			out.Cause.Repository, out.Cause.Branch = &c.RepositorySlug, &c.Branch
+		}
+		if c.Issue != nil {
+			identifier := c.Issue.Identifier()
+			out.Cause.Issue = &identifier
 		}
 	}
 	if b := e.Branch; b != nil {

@@ -106,13 +106,25 @@ type Review struct {
 	URL      string    `json:"url,omitempty"`
 }
 
-// Issue is an issue, by its number and its identifier, such as ACME-42.
+// Issue is an issue, by its number and its identifier, such as ACME-42, with where it stands and who set that last. Its
+// kind is issue or epic, and Epic is the epic it is in, nil when the issue's repository isn't the epic's.
 type Issue struct {
+	ID           uuid.UUID `json:"id"`
+	Kind         string    `json:"kind,omitempty"`
+	Number       int       `json:"number"`
+	Identifier   string    `json:"identifier,omitempty"`
+	Title        string    `json:"title"`
+	Status       string    `json:"status,omitempty"`
+	StatusOrigin string    `json:"statusOrigin,omitempty"`
+	Epic         *Epic     `json:"epic,omitempty"`
+	URL          string    `json:"url,omitempty"`
+}
+
+// Epic is the epic of an issue.
+type Epic struct {
 	ID         uuid.UUID `json:"id"`
 	Number     int       `json:"number"`
-	Identifier string    `json:"identifier,omitempty"`
-	Title      string    `json:"title"`
-	URL        string    `json:"url,omitempty"`
+	Identifier string    `json:"identifier"`
 }
 
 // Thread is a thread of a branch's chat or an issue's, which the event's Branch or Issue names.

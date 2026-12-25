@@ -33,7 +33,7 @@ func newLinkFixture(t *testing.T) *linkFixture {
 
 func (f *linkFixture) createIssue(t *testing.T, title string, status issues.Status) issues.Issue {
 	t.Helper()
-	issue, err := f.is.Create(context.Background(), f.olivia, issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Title: title, Status: status,
+	issue, err := f.is.Create(context.Background(), f.olivia, issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: title, Status: status,
 		CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
 	if err != nil {
 		t.Fatal(err)

@@ -425,7 +425,7 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 		{tool: "preview_issue_description", wantRequired: []string{"description", "org"}, wantReadOnly: true, wantAnswered: "descriptionFormat"},
 		{tool: "create_issue_view", wantRequired: []string{"name", "org"}, wantOptional: []string{"definition", "shared"}, wantAnswered: "definition"},
 		{tool: "update_issue_view", wantRequired: []string{"ifMatch", "org", "view"}, wantOptional: []string{"definition", "name", "shared"}, wantAnswered: "version"},
-		{tool: "update_issue", wantRequired: []string{"ifMatch", "number", "org"}, wantOptional: []string{"assigneeID", "description", "estimate", "labelIDs", "priority", "repositoryID", "status", "statusOrigin", "title"}, wantAnswered: "version"},
+		{tool: "update_issue", wantRequired: []string{"ifMatch", "number", "org"}, wantOptional: []string{"assigneeID", "description", "epicNumber", "estimate", "labelIDs", "priority", "repositoryID", "status", "statusOrigin", "title"}, wantAnswered: "version"},
 		{tool: "link_branch_issue", wantRequired: []string{"branch", "number", "org", "repo"}, wantOptional: []string{"verb"}, wantAnswered: "identifier"},
 		{tool: "list_branch_issues", wantRequired: []string{"branch", "org", "repo"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true,
 			wantAnswered: "issues"},

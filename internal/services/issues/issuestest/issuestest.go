@@ -120,6 +120,10 @@ func (s *Store) filled(issue issues.Issue) issues.Issue {
 		r := s.Repos[issue.Repository.ID]
 		issue.Repository = &issues.Repository{ID: r.ID, Slug: r.Slug, Name: r.Name}
 	}
+	if issue.Kind == "" {
+		issue.Kind = issues.KindIssue
+	}
+	issue.Epic, issue.Tallies = s.epicOf(issue), s.talliesOf(issue.ID)
 	issue.Branches = s.branchesOf(issue.ID)
 	var labels []issues.IssueLabel
 	for _, l := range issue.Labels {
@@ -172,14 +176,17 @@ func (s *Store) Create(_ context.Context, actor uuid.UUID, issue issues.Issue) (
 	issue.Number = s.last[issue.OrgID]
 	s.Issues = append(s.Issues, issue)
 	s.event(actor, issue.ID, "issue.created", nil)
-	// As the database does, the organization's live branches whose names name the issue link to it.
+	s.followIssue(actor, issue, issue.Epic, issues.IssueJoined)
+	// As the database does, the organization's live branches whose names name the issue link to it, unless it is an epic.
 	for _, b := range s.Live {
-		if n, ok := issues.IssueNumberIn(b.Name, s.Orgs.Orgs[issue.OrgID].IssueKey); ok && n == issue.Number && b.OrgID == issue.OrgID {
+		n, ok := issues.IssueNumberIn(b.Name, s.Orgs.Orgs[issue.OrgID].IssueKey, s.epicNumbers(issue.OrgID)...)
+		if ok && n == issue.Number && b.OrgID == issue.OrgID {
 			s.add(actor, b, issues.BranchLink{IssueID: issue.ID, Verb: issues.VerbFixes, LinkOrigin: issues.LinkOriginName,
 				VerbOrigin: issues.VerbOriginText})
 		}
 	}
-	return s.filled(s.Issues[len(s.Issues)-1]), nil
+	created, _ := s.byID(issue.ID)
+	return s.filled(created), nil
 }
 
 func (s *Store) index(orgID uuid.UUID, number int) int {
@@ -243,7 +250,7 @@ func (s *Store) compareRows(a, b listRow, q issues.Query) int {
 		return n
 	}
 	for _, k := range q.Sort {
-		if n := compareKeys(s.sortKey(a.issue, k.Property, q.ReadableIDs), s.sortKey(b.issue, k.Property, q.ReadableIDs), k.Descending); n != 0 {
+		if n := compareKeys(s.sortKey(a.issue, k.Property, q), s.sortKey(b.issue, k.Property, q), k.Descending); n != 0 {
 			return n
 		}
 	}
@@ -315,6 +322,8 @@ func named(i issues.Issue, p issues.Property, value string) issues.Group {
 		g.Principal = i.CreatedBy
 	case p == issues.PropertyRepository:
 		g.Repository = i.Repository
+	case p == issues.PropertyEpic:
+		g.Epic = i.Epic
 	case p == issues.PropertyLabels:
 		if n := slices.IndexFunc(i.Labels, func(l issues.IssueLabel) bool { return l.ID.String() == value }); n >= 0 {
 			g.Label = &i.Labels[n]
@@ -372,7 +381,7 @@ func (s *Store) groupsOf(i issues.Issue, q issues.Query) []grouping {
 			case issues.PropertyPriority:
 				ranks = append(ranks, strconv.Itoa(int(i.Priority)))
 			default:
-				ranks = append(ranks, s.sortKey(i, p, q.ReadableIDs))
+				ranks = append(ranks, s.sortKey(i, p, q))
 			}
 		}
 		if len(held) == 0 {
@@ -390,7 +399,7 @@ func (s *Store) groupsOf(i issues.Issue, q issues.Query) []grouping {
 }
 
 // sortKey is what orders issues by p, as the database's issue_sort_key gives it: "" for an issue without it.
-func (s *Store) sortKey(i issues.Issue, p issues.Property, readable []uuid.UUID) string {
+func (s *Store) sortKey(i issues.Issue, p issues.Property, q issues.Query) string {
 	at := func(t *time.Time) string {
 		if t == nil {
 			return ""
@@ -425,10 +434,15 @@ func (s *Store) sortKey(i issues.Issue, p issues.Property, readable []uuid.UUID)
 	case issues.PropertyCreator:
 		return name(i.CreatedBy)
 	case issues.PropertyRepository:
-		if i.Repository == nil || !slices.Contains(readable, i.Repository.ID) {
+		if i.Repository == nil || !slices.Contains(q.ReadableIDs, i.Repository.ID) {
 			return ""
 		}
 		return strings.ToLower(i.Repository.Name)
+	case issues.PropertyEpic:
+		if len(s.values(i, p, q)) == 0 {
+			return ""
+		}
+		return strings.ToLower(s.epicOf(i).Title)
 	case issues.PropertyCreated:
 		return at(&i.CreatedAt)
 	case issues.PropertyUpdated:
@@ -442,6 +456,8 @@ func (s *Store) sortKey(i issues.Issue, p issues.Property, readable []uuid.UUID)
 // matches reports whether the store lists the issue for q: one it reaches, about its repository, meeting its filter.
 func (s *Store) matches(i issues.Issue, q issues.Query) bool {
 	switch {
+	case i.Kind == issues.KindEpic && !q.EpicsListed:
+		return false
 	case q.RepositoryID != nil && *q.RepositoryID != repoOf(i.Repository):
 		return false
 	case q.RepositoryIDs != nil && (i.Repository == nil || !slices.Contains(q.RepositoryIDs, i.Repository.ID)):
@@ -505,6 +521,14 @@ func (s *Store) values(i issues.Issue, p issues.Property, q issues.Query) []stri
 	switch p {
 	case issues.PropertyIdentifier:
 		return []string{strconv.Itoa(i.Number)}
+	case issues.PropertyKind:
+		return []string{string(s.filled(i).Kind)}
+	case issues.PropertyEpic:
+		epic := s.epicOf(i)
+		if epic == nil || (q.RepositoryIDs != nil && !slices.Contains(q.RepositoryIDs, epic.RepositoryID)) {
+			return nil
+		}
+		return []string{strconv.Itoa(epic.Number)}
 	case issues.PropertyStatus:
 		return []string{string(i.Status)}
 	case issues.PropertyPriority:
@@ -597,11 +621,12 @@ func (s *Store) Update(_ context.Context, actor uuid.UUID, issue issues.Issue, v
 	if len(changes) > 0 {
 		s.event(actor, issue.ID, "issue.changed", changes)
 	}
+	s.followChanges(actor, issue, changes)
 	return s.filled(issue), nil
 }
 
 // Delete deletes the issue at version, with its events.
-func (s *Store) Delete(_ context.Context, _ uuid.UUID, issue issues.Issue, version int64) error {
+func (s *Store) Delete(_ context.Context, actor uuid.UUID, issue issues.Issue, version int64) error {
 	if s.Fail != nil {
 		return s.Fail
 	}
@@ -615,13 +640,16 @@ func (s *Store) Delete(_ context.Context, _ uuid.UUID, issue issues.Issue, versi
 	s.Issues = slices.Delete(s.Issues, i, i+1)
 	delete(s.Events, issue.ID)
 	s.Pairs = slices.DeleteFunc(s.Pairs, func(p Pair) bool { return p.From == issue.ID || p.To == issue.ID })
+	s.empty(actor, issue)
+	s.followIssue(actor, issue, issue.Epic, issues.IssueDeleted)
 	return nil
 }
 
-// Activity lists the issue's events, each relation's other issue as it is now.
+// Activity lists the issue's events, each relation's other issue, and each epic and cause, as it is now.
 func (s *Store) Activity(_ context.Context, issueID uuid.UUID) ([]issues.Event, error) {
 	events := slices.Clone(s.Events[issueID])
 	for i, e := range events {
+		events[i].IssueRepositoryIDs = s.namedRepositories(e)
 		if e.Relation == nil {
 			continue
 		}
@@ -895,7 +923,7 @@ func (s *Store) stage(id uuid.UUID) issues.Stage {
 
 // follow has the issue follow the live branches linked to it, as the database does after what happened to b, and
 // records issue.changed naming b when that moves it.
-func (s *Store) follow(actor, issueID uuid.UUID, b issues.Branch, event issues.BranchEvent) {
+func (s *Store) follow(actor, issueID uuid.UUID, b issues.Branch, event issues.CauseEvent) {
 	i := slices.IndexFunc(s.Issues, func(i issues.Issue) bool { return i.ID == issueID })
 	if i < 0 {
 		return
@@ -911,18 +939,12 @@ func (s *Store) follow(actor, issueID uuid.UUID, b issues.Branch, event issues.B
 	if to == from {
 		return
 	}
-	s.Issues[i].Status, s.Issues[i].StatusOrigin, s.Issues[i].Version = to, issues.StatusOriginBranches, s.Issues[i].Version+1
-	switch {
-	case !to.Closed():
-		s.Issues[i].ClosedAt = nil
-	case !from.Closed():
-		now := time.Now()
-		s.Issues[i].ClosedAt = &now
-	}
+	s.move(i, to, issues.StatusOriginBranches)
 	s.Events[issueID] = append(s.Events[issueID], issues.Event{ID: uuid.New(), Kind: "issue.changed",
 		Actor:   &issues.Principal{ID: actor, DisplayName: s.Orgs.Names[actor]},
 		Changes: []issues.Change{{Field: "status", From: string(from), To: string(to)}}, StatusOrigin: issues.StatusOriginBranches,
 		Cause: &issues.EventCause{RepositoryID: b.Repository.ID, RepositorySlug: b.Repository.Slug, Branch: b.Name, Event: event}})
+	s.followIssue(actor, s.Issues[i], s.Issues[i].Epic, issues.IssueStatusChanged)
 }
 
 // Labels lists the organization's labels by name, with how many issues carry each.

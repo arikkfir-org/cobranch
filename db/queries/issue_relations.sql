@@ -19,10 +19,14 @@ VALUES (@from_issue_id, @to_issue_id, @org_id, @kind, sqlc.narg(created_by));
 -- name: DeleteIssueRelation :execrows
 DELETE FROM issue_relations WHERE from_issue_id = @from_issue_id AND to_issue_id = @to_issue_id AND kind = @kind;
 
--- LockIssues locks issues until the transaction ends. It locks them in the order of their IDs, so two transactions
--- that lock the same issues never wait for each other.
+-- LockIssues locks issues, and the epics they are in, until the transaction ends. It locks the epics last, and each
+-- kind in the order of their IDs, as a change of an issue locks its epic after it. So two transactions that lock the
+-- same issues never wait for each other.
 -- name: LockIssues :exec
-SELECT id FROM issues WHERE id = ANY (@issue_ids::uuid[]) ORDER BY id FOR UPDATE;
+SELECT i.id FROM issues i
+WHERE i.id = ANY (@issue_ids::uuid[]) OR i.id IN (SELECT o.epic_id FROM issues o WHERE o.id = ANY (@issue_ids::uuid[]))
+ORDER BY i.kind = 'epic', i.id
+FOR UPDATE;
 
 -- IssueRepositories finds the repository of each of the issues that are still there: none for an issue about none.
 -- name: IssueRepositories :many

@@ -68,16 +68,16 @@ func (q *Queries) DeliverMerges(ctx context.Context, repoID uuid.UUID) ([]uuid.U
 }
 
 const followStatus = `-- name: FollowStatus :exec
-UPDATE issues SET status = $1::text, status_origin = 'branches', updated_at = now(),
+UPDATE issues SET status = $1::text, status_origin = $2, updated_at = now(),
     closed_at = CASE WHEN $1::text IN ('delivered', 'canceled', 'duplicate') THEN
         CASE WHEN status IN ('delivered', 'canceled', 'duplicate') THEN closed_at ELSE now() END END
-WHERE id = $2
+WHERE id = $3
 `
 
-// FollowStatus moves an issue to the status its branches give it, and says that the branches set it. It stamps when
-// the issue closed, keeps that time while it stays closed, and clears it when it opens.
-func (q *Queries) FollowStatus(ctx context.Context, status string, iD uuid.UUID) error {
-	_, err := q.db.Exec(ctx, followStatus, status, iD)
+// FollowStatus moves an issue to the status its branches give it, or an epic to the one its issues give it, and says
+// which of the two set it. It stamps when it closed, keeps that time while it stays closed, and clears it when it opens.
+func (q *Queries) FollowStatus(ctx context.Context, status string, statusOrigin string, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, followStatus, status, statusOrigin, iD)
 	return err
 }
 
@@ -179,20 +179,28 @@ func (q *Queries) LockBranchStage(ctx context.Context, id uuid.UUID) (LockBranch
 }
 
 const lockIssueStatus = `-- name: LockIssueStatus :one
-SELECT i.org_id, i.status, i.status_origin FROM issues i WHERE i.id = $1 FOR UPDATE
+SELECT i.org_id, i.number, i.status, i.status_origin, i.epic_id FROM issues i WHERE i.id = $1 FOR UPDATE
 `
 
 type LockIssueStatusRow struct {
 	OrgID        uuid.UUID
+	Number       int32
 	Status       string
 	StatusOrigin string
+	EpicID       *uuid.UUID
 }
 
-// LockIssueStatus locks an issue and reads its status and who set it.
+// LockIssueStatus locks an issue and reads its status, who set it and the epic it is in.
 func (q *Queries) LockIssueStatus(ctx context.Context, id uuid.UUID) (LockIssueStatusRow, error) {
 	row := q.db.QueryRow(ctx, lockIssueStatus, id)
 	var i LockIssueStatusRow
-	err := row.Scan(&i.OrgID, &i.Status, &i.StatusOrigin)
+	err := row.Scan(
+		&i.OrgID,
+		&i.Number,
+		&i.Status,
+		&i.StatusOrigin,
+		&i.EpicID,
+	)
 	return i, err
 }
 

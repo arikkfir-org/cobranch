@@ -234,7 +234,7 @@ type issueTextLink struct {
 }
 
 // textLinks lists the links that the branch's text makes, in the order its keys first appear: to the issues of the
-// numbers that its name and its description name, of those that exist.
+// numbers that its name and its description name, of those that exist. It skips the epics that the text names.
 func textLinks(ctx context.Context, q *queries.Queries, b queries.LockBranchTextRow) ([]issueTextLink, error) {
 	named := issues.TextLinks(b.Name, b.Description, b.IssueKey)
 	if len(named) == 0 {
@@ -244,13 +244,25 @@ func textLinks(ctx context.Context, q *queries.Queries, b queries.LockBranchText
 	for _, t := range named {
 		numbers = append(numbers, narrow(t.Number))
 	}
+	// The name links its first key that is no epic's, which may be any of them.
+	for _, n := range issues.IssueNumbersIn(b.Name, b.IssueKey) {
+		numbers = append(numbers, narrow(n))
+	}
 	rows, err := q.IssueIDs(ctx, b.OrgID, numbers)
 	if err != nil {
 		return nil, fmt.Errorf("finding the issues branch %s names: %w", b.Name, err)
 	}
 	ids := make(map[int]uuid.UUID, len(rows))
+	var epicNumbers []int
 	for _, r := range rows {
+		if issues.Kind(r.Kind) == issues.KindEpic {
+			epicNumbers = append(epicNumbers, int(r.Number))
+			continue
+		}
 		ids[int(r.Number)] = r.ID
+	}
+	if len(epicNumbers) > 0 {
+		named = issues.TextLinks(b.Name, b.Description, b.IssueKey, epicNumbers...)
 	}
 	out := make([]issueTextLink, 0, len(rows))
 	for _, t := range named {

@@ -2,6 +2,7 @@ package issues
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -29,7 +30,8 @@ var (
 	fixesWords  = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?)\s*:?\s*$`)
 )
 
-// TextLinks lists the issues that a branch's name and description link, under the organization's issue key.
+// TextLinks lists the issues that a branch's name and description link, under the organization's issue key. It skips the
+// keys of epics, whose numbers are epicNumbers: an epic has no branches.
 //
 // The name links its first key, as fixes. The description links every key it holds outside code, raw HTML and
 // addresses. The words before a key pick its verb: "Part of", "Contributes to" or "Refs" make it part-of, and any
@@ -38,17 +40,20 @@ var (
 // The description beats the name on the verb. The list keeps the order the keys first appear in, the name's first.
 //
 // The default branch and the branches only Cobranch writes link nothing.
-func TextLinks(name, description, key string) []TextLink {
+func TextLinks(name, description, key string, epicNumbers ...int) []TextLink {
 	if name == git.DefaultBranch || git.Hidden(name) || key == "" {
 		return nil
 	}
 	var out []TextLink
 	at := map[int]int{}
-	if n, ok := IssueNumberIn(name, key); ok {
+	if n, ok := IssueNumberIn(name, key, epicNumbers...); ok {
 		at[n] = len(out)
 		out = append(out, TextLink{Number: n, Verb: VerbFixes, Origin: LinkOriginName})
 	}
 	for _, k := range descriptionKeys(description, key) {
+		if slices.Contains(epicNumbers, k.number) {
+			continue
+		}
 		if i, ok := at[k.number]; ok {
 			out[i].Verb, out[i].Origin = k.verb, LinkOriginDescription
 			continue

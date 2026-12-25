@@ -707,6 +707,11 @@ type ComplexityRoot struct {
 		Status       func(childComplexity int) int
 	}
 
+	EpicProgress struct {
+		DeliveredCount func(childComplexity int) int
+		IssueCount     func(childComplexity int) int
+	}
+
 	File struct {
 		Binary    func(childComplexity int) int
 		CommitSha func(childComplexity int) int
@@ -810,14 +815,17 @@ type ComplexityRoot struct {
 		Description       func(childComplexity int) int
 		DescriptionFormat func(childComplexity int) int
 		DescriptionHTML   func(childComplexity int) int
+		Epic              func(childComplexity int) int
 		Estimate          func(childComplexity int) int
 		Group             func(childComplexity int) int
 		ID                func(childComplexity int) int
 		Identifier        func(childComplexity int) int
+		Kind              func(childComplexity int) int
 		Labels            func(childComplexity int) int
 		Number            func(childComplexity int) int
 		OrganizationID    func(childComplexity int) int
 		Priority          func(childComplexity int) int
+		Progress          func(childComplexity int) int
 		Relations         func(childComplexity int) int
 		Repository        func(childComplexity int) int
 		Status            func(childComplexity int) int
@@ -852,6 +860,14 @@ type ComplexityRoot struct {
 		DescriptionHTML   func(childComplexity int) int
 	}
 
+	IssueEpic struct {
+		ID         func(childComplexity int) int
+		Identifier func(childComplexity int) int
+		Number     func(childComplexity int) int
+		Status     func(childComplexity int) int
+		Title      func(childComplexity int) int
+	}
+
 	IssueEvent struct {
 		Actor        func(childComplexity int) int
 		App          func(childComplexity int) int
@@ -877,6 +893,7 @@ type ComplexityRoot struct {
 	IssueEventCause struct {
 		Branch     func(childComplexity int) int
 		Event      func(childComplexity int) int
+		Issue      func(childComplexity int) int
 		Repository func(childComplexity int) int
 	}
 
@@ -894,6 +911,7 @@ type ComplexityRoot struct {
 
 	IssueGroup struct {
 		Count      func(childComplexity int) int
+		Epic       func(childComplexity int) int
 		Groups     func(childComplexity int) int
 		Label      func(childComplexity int) int
 		Principal  func(childComplexity int) int
@@ -5382,6 +5400,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.EnvironmentRelease.Status(childComplexity), true
 
+	case "EpicProgress.deliveredCount":
+		if e.ComplexityRoot.EpicProgress.DeliveredCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EpicProgress.DeliveredCount(childComplexity), true
+	case "EpicProgress.issueCount":
+		if e.ComplexityRoot.EpicProgress.IssueCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EpicProgress.IssueCount(childComplexity), true
+
 	case "File.binary":
 		if e.ComplexityRoot.File.Binary == nil {
 			break
@@ -5812,6 +5843,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.DescriptionHTML(childComplexity), true
+	case "Issue.epic":
+		if e.ComplexityRoot.Issue.Epic == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Issue.Epic(childComplexity), true
 	case "Issue.estimate":
 		if e.ComplexityRoot.Issue.Estimate == nil {
 			break
@@ -5836,6 +5873,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.Identifier(childComplexity), true
+	case "Issue.kind":
+		if e.ComplexityRoot.Issue.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Issue.Kind(childComplexity), true
 	case "Issue.labels":
 		if e.ComplexityRoot.Issue.Labels == nil {
 			break
@@ -5860,6 +5903,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.Priority(childComplexity), true
+	case "Issue.progress":
+		if e.ComplexityRoot.Issue.Progress == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Issue.Progress(childComplexity), true
 	case "Issue.relations":
 		if e.ComplexityRoot.Issue.Relations == nil {
 			break
@@ -6002,6 +6051,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IssueDescriptionPreview.DescriptionHTML(childComplexity), true
 
+	case "IssueEpic.id":
+		if e.ComplexityRoot.IssueEpic.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEpic.ID(childComplexity), true
+	case "IssueEpic.identifier":
+		if e.ComplexityRoot.IssueEpic.Identifier == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEpic.Identifier(childComplexity), true
+	case "IssueEpic.number":
+		if e.ComplexityRoot.IssueEpic.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEpic.Number(childComplexity), true
+	case "IssueEpic.status":
+		if e.ComplexityRoot.IssueEpic.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEpic.Status(childComplexity), true
+	case "IssueEpic.title":
+		if e.ComplexityRoot.IssueEpic.Title == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEpic.Title(childComplexity), true
+
 	case "IssueEvent.actor":
 		if e.ComplexityRoot.IssueEvent.Actor == nil {
 			break
@@ -6112,6 +6192,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueEventCause.Event(childComplexity), true
+	case "IssueEventCause.issue":
+		if e.ComplexityRoot.IssueEventCause.Issue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEventCause.Issue(childComplexity), true
 	case "IssueEventCause.repository":
 		if e.ComplexityRoot.IssueEventCause.Repository == nil {
 			break
@@ -6163,6 +6249,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueGroup.Count(childComplexity), true
+	case "IssueGroup.epic":
+		if e.ComplexityRoot.IssueGroup.Epic == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueGroup.Epic(childComplexity), true
 	case "IssueGroup.groups":
 		if e.ComplexityRoot.IssueGroup.Groups == nil {
 			break
@@ -15806,7 +15898,7 @@ enum DeliveryState {
 extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
-  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100."
+  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100."
   issues(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], sort: [IssueSortKey!], group: [String!], repositoryID: ID, first: Int! = 50, after: String): IssuePage! @visitor
   "How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count."
   issueGroups(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], repositoryID: ID): IssueGroups! @visitor
@@ -15822,7 +15914,7 @@ extend type Organization {
   labels: [Label!]!
 }
 
-"Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest."
+"Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Epics show only when a condition is on KIND or on IDENTIFIER. Conditions don't nest."
 input IssueFilter {
   match: IssueFilterMatch = ALL
   "At most 20."
@@ -15835,7 +15927,7 @@ enum IssueFilterMatch {
   ANY
 }
 
-"One test of a filter. IDENTIFIER takes IS, IS_NOT, ANY_OF and NONE_OF, with issues' identifiers such as ACME-42, whatever their key, or their numbers alone. STATUS, PRIORITY and ESTIMATE take those four, and PRIORITY and ESTIMATE also IS_SET and IS_NOT_SET, with their enums' names, NONE for not set. ASSIGNEE, CREATOR, LABELS, REPOSITORY, BRANCHES and RELATIONS take those six, with IDs, or NONE; ASSIGNEE and CREATOR also take ME, the viewer. RELATIONS are the other issues, whichever way each relation points. CREATED and UPDATED take BEFORE and AFTER; CLOSED also takes IS_SET and IS_NOT_SET. The times are in RFC 3339. TEXT takes CONTAINS, with the text to look for in the subject line or the description, or an identifier such as ACME-42. IS, IS_NOT, BEFORE, AFTER and CONTAINS take one value, ANY_OF and NONE_OF one or more, IS_SET and IS_NOT_SET none. A filter holds at most 100 values in all."
+"One test of a filter. IDENTIFIER takes IS, IS_NOT, ANY_OF and NONE_OF, with issues' identifiers such as ACME-42, whatever their key, or their numbers alone. KIND, STATUS, PRIORITY and ESTIMATE take those four, and PRIORITY and ESTIMATE also IS_SET and IS_NOT_SET, with their enums' names, NONE for not set. EPIC takes those six, with epics' identifiers or numbers, or NONE, for the issues in an epic. ASSIGNEE, CREATOR, LABELS, REPOSITORY, BRANCHES and RELATIONS take those six, with IDs, or NONE; ASSIGNEE and CREATOR also take ME, the viewer. RELATIONS are the other issues, whichever way each relation points. CREATED and UPDATED take BEFORE and AFTER; CLOSED also takes IS_SET and IS_NOT_SET. The times are in RFC 3339. TEXT takes CONTAINS, with the text to look for in the subject line or the description, or an identifier such as ACME-42. IS, IS_NOT, BEFORE, AFTER and CONTAINS take one value, ANY_OF and NONE_OF one or more, IS_SET and IS_NOT_SET none. A filter holds at most 100 values in all."
 input IssueCondition {
   property: IssueFilterProperty!
   operator: IssueFilterOperator!
@@ -15845,6 +15937,7 @@ input IssueCondition {
 "What a filter's condition tests."
 enum IssueFilterProperty {
   IDENTIFIER
+  KIND
   STATUS
   PRIORITY
   ESTIMATE
@@ -15852,6 +15945,7 @@ enum IssueFilterProperty {
   CREATOR
   LABELS
   REPOSITORY
+  EPIC
   BRANCHES
   RELATIONS
   CREATED
@@ -15881,6 +15975,7 @@ enum IssueGroupProperty {
   ASSIGNEE
   LABELS
   REPOSITORY
+  EPIC
   CREATOR
 }
 
@@ -15894,6 +15989,7 @@ enum IssueSortProperty {
   ASSIGNEE
   CREATOR
   REPOSITORY
+  EPIC
   CREATED
   UPDATED
   CLOSED
@@ -15922,14 +16018,15 @@ type IssueGroups {
   groups: [IssueGroup!]!
 }
 
-"One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is."
+"One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is, and an epic's what its number is."
 type IssueGroup {
-  "A status's, a priority's or an estimate's name in lower case, as a listed issue's group says, a principal's, a label's or a repository's ID, or none for the issues where the property isn't set."
+  "A status's, a priority's or an estimate's name in lower case, as a listed issue's group says, a principal's, a label's or a repository's ID, an epic's number, or none for the issues where the property isn't set."
   value: String!
   count: Int!
   principal: IssuePrincipal
   label: IssueLabel
   repository: IssueRepository
+  epic: IssueEpic
   groups: [IssueGroup!]!
 }
 
@@ -15959,6 +16056,10 @@ enum IssueViewProperty {
   CREATOR
   LABELS
   REPOSITORY
+  "The epic an issue is in."
+  EPIC
+  "How far an epic is."
+  PROGRESS
   BRANCHES
   BLOCKED_BY
   CREATED
@@ -16078,12 +16179,41 @@ enum IssueStatus {
   DUPLICATE
 }
 
-"Who set an issue's status last. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. CANCELED set by hand holds for good."
+"Who set an issue's status last. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. An epic's holds until one of its issues changes status, joins it or leaves it. CANCELED set by hand holds for good."
 enum StatusOrigin {
   "A person set it, by hand."
   HAND
   "Its branches set it, as far as its least advanced branch got."
   BRANCHES
+  "An epic's issues set it."
+  ISSUES
+}
+
+"What an issue is. It is set when the issue is created, and never changes."
+enum IssueKind {
+  "One piece of work."
+  ISSUE
+  "It holds the issues of one large piece of work. It has what an issue has, but no branches and no epic of its own, and its status follows its issues."
+  EPIC
+}
+
+"The epic an issue is in."
+type IssueEpic {
+  id: ID!
+  number: Int!
+  "Its organization's issue key and its number, such as ACME-7."
+  identifier: String!
+  "Its subject line, one line of Markdown."
+  title: String!
+  status: IssueStatus!
+}
+
+"How far an epic is, over its issues that the viewer reads, without the CANCELED and the DUPLICATE."
+type EpicProgress {
+  "How many issues it holds."
+  issueCount: Int!
+  "How many of them are DELIVERED."
+  deliveredCount: Int!
 }
 
 "How far a branch linked to an issue got. The issue is as far as its least advanced branch."
@@ -16165,6 +16295,7 @@ enum IssuePriority {
 type Issue {
   id: ID!
   organizationID: ID!
+  kind: IssueKind!
   "Its number in its organization, from 1, never given to another."
   number: Int!
   "Its organization's issue key and its number, such as ACME-42; a changed key renames it."
@@ -16187,6 +16318,10 @@ type Issue {
   task: IssueTask
   "The repository it is about; null for none, and for a viewer who doesn't read it."
   repository: IssueRepository
+  "The epic it is in; null for none, for an epic itself, and for a viewer who doesn't read the epic."
+  epic: IssueEpic
+  "How far an epic is; null when it has no issue to count, and for an issue."
+  progress: EpicProgress
   "The live branch linked to it last, of those in repositories the viewer reads; null for none."
   branch: IssueLiveBranch
   "The organization's labels it carries, by name."
@@ -16370,7 +16505,7 @@ type IssueEvent {
   changes: [IssueChange!]!
   "Who set the status, for an issue.changed that changed it; null for other events."
   statusOrigin: StatusOrigin
-  "The branch behind an issue.changed that its branches made, and what happened to it; null for other events."
+  "What is behind an issue.changed that its branches made, or an epic's issues, and what happened to it; null for other events."
   cause: IssueEventCause
   "The branch an issue.branch_linked or issue.branch_unlinked names; null for the other kinds."
   branch: IssueEventBranch
@@ -16380,17 +16515,19 @@ type IssueEvent {
   relation: IssueEventRelation
 }
 
-"The branch behind an issue.changed that the branches made, and what happened to it."
+"What is behind an issue.changed that the branches made, or an epic's issues, and what happened to it."
 type IssueEventCause {
-  "Its repository's slug; null for a viewer who doesn't read the repository."
+  "The branch's repository's slug; null for an issue, and for a viewer who doesn't read the repository."
   repository: String
-  "Its name, without refs/heads/; null for a viewer who doesn't read the repository."
+  "The branch's name, without refs/heads/; null for an issue, and for a viewer who doesn't read the repository."
   branch: String
+  "The identifier of the issue that moved its epic, such as ACME-42; null for a branch, and for a viewer who doesn't read the issue."
+  issue: String
   "What happened to it."
   event: BranchEvent!
 }
 
-"What happened to a branch that moved its issues."
+"What happened to a branch that moved its issues, or to an issue that moved its epic."
 enum BranchEvent {
   "It was linked to the issue."
   LINKED
@@ -16410,6 +16547,14 @@ enum BranchEvent {
   ARCHIVED
   "It was restored from the archive."
   RESTORED
+  "The issue joined the epic."
+  JOINED
+  "The issue left the epic."
+  LEFT
+  "The issue was deleted."
+  DELETED
+  "The issue's status changed."
+  STATUS_CHANGED
 }
 
 "The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue."
@@ -16431,9 +16576,9 @@ type IssueEventTask {
   branch: String
 }
 
-"A field a change changed, with its values as people read them: a status's, a priority's and an estimate's names, an assignee's display name, a repository's slug, the labels' names by name, comma-separated. A description's change names no values, and a repository's only those the viewer reads."
+"A field a change changed, with its values as people read them: a status's, a priority's and an estimate's names, an assignee's display name, a repository's slug, an epic's identifier, the labels' names by name, comma-separated. A description's change names no values, and a repository's and an epic's only those the viewer reads."
 type IssueChange {
-  "title, description, status, priority, estimate, assignee, repository or labels."
+  "title, description, status, priority, estimate, assignee, repository, epic or labels."
   field: String!
   from: String
   to: String
@@ -16443,6 +16588,8 @@ type IssueChange {
 input IssueInput {
   "1 to 200 characters on one line, of Markdown."
   title: String!
+  "ISSUE when left out."
+  kind: IssueKind
   "Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters."
   description: String
   "BACKLOG when left out. Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate."
@@ -16455,11 +16602,13 @@ input IssueInput {
   assigneeID: ID
   "One of the organization's repositories, which the viewer reads."
   repositoryID: ID
+  "The number of the epic it is in, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid); refused for an EPIC (epic.nested)."
+  epicNumber: Int
   "The organization's labels it carries, at most 20."
   labelIDs: [ID!]
 }
 
-"What changes an issue: a field left out keeps its value, and null clears an assignee or a repository."
+"What changes an issue: a field left out keeps its value, and null clears an assignee, a repository or an epic."
 input IssuePatch {
   "1 to 200 characters on one line, of Markdown."
   title: String
@@ -16473,6 +16622,8 @@ input IssuePatch {
   assigneeID: ID
   "One of the organization's repositories, which the viewer reads, or null for none."
   repositoryID: ID
+  "The number of the epic it is in from now on, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid), or null for none; refused for an EPIC (epic.nested)."
+  epicNumber: Int
   "The organization's labels it carries from now on, at most 20, in place of those it did; empty for none."
   labelIDs: [ID!]
 }
@@ -16483,13 +16634,13 @@ extend input OrganizationSettings {
 }
 
 extend type Mutation {
-  "Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about."
+  "Creates an issue in the organization, or an epic, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about."
   createIssue(organizationID: ID!, input: IssueInput!): Issue!
   "Changes the fields input names of one of the organization's issues and answers it as it now is; takes issues.write, and repo.read on a repository it makes it about. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
   "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG."
   deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
-  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid)."
+  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid). An epic takes no branch (issue.epic)."
   linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!, verb: LinkVerb): BranchIssue!
   "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage."
   createLabel(organizationID: ID!, input: LabelInput!): Label!
@@ -19822,6 +19973,16 @@ func (ec *executionContext) childFields_EnvironmentRelease(ctx context.Context, 
 	return nil, fmt.Errorf("no field named %q was found under type EnvironmentRelease", field.Name)
 }
 
+func (ec *executionContext) childFields_EpicProgress(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "issueCount":
+		return ec.fieldContext_EpicProgress_issueCount(ctx, field)
+	case "deliveredCount":
+		return ec.fieldContext_EpicProgress_deliveredCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type EpicProgress", field.Name)
+}
+
 func (ec *executionContext) childFields_File(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "commitSHA":
@@ -20008,6 +20169,8 @@ func (ec *executionContext) childFields_Issue(ctx context.Context, field graphql
 		return ec.fieldContext_Issue_id(ctx, field)
 	case "organizationID":
 		return ec.fieldContext_Issue_organizationID(ctx, field)
+	case "kind":
+		return ec.fieldContext_Issue_kind(ctx, field)
 	case "number":
 		return ec.fieldContext_Issue_number(ctx, field)
 	case "identifier":
@@ -20034,6 +20197,10 @@ func (ec *executionContext) childFields_Issue(ctx context.Context, field graphql
 		return ec.fieldContext_Issue_task(ctx, field)
 	case "repository":
 		return ec.fieldContext_Issue_repository(ctx, field)
+	case "epic":
+		return ec.fieldContext_Issue_epic(ctx, field)
+	case "progress":
+		return ec.fieldContext_Issue_progress(ctx, field)
 	case "branch":
 		return ec.fieldContext_Issue_branch(ctx, field)
 	case "labels":
@@ -20112,6 +20279,22 @@ func (ec *executionContext) childFields_IssueDescriptionPreview(ctx context.Cont
 	return nil, fmt.Errorf("no field named %q was found under type IssueDescriptionPreview", field.Name)
 }
 
+func (ec *executionContext) childFields_IssueEpic(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_IssueEpic_id(ctx, field)
+	case "number":
+		return ec.fieldContext_IssueEpic_number(ctx, field)
+	case "identifier":
+		return ec.fieldContext_IssueEpic_identifier(ctx, field)
+	case "title":
+		return ec.fieldContext_IssueEpic_title(ctx, field)
+	case "status":
+		return ec.fieldContext_IssueEpic_status(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IssueEpic", field.Name)
+}
+
 func (ec *executionContext) childFields_IssueEvent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -20162,6 +20345,8 @@ func (ec *executionContext) childFields_IssueEventCause(ctx context.Context, fie
 		return ec.fieldContext_IssueEventCause_repository(ctx, field)
 	case "branch":
 		return ec.fieldContext_IssueEventCause_branch(ctx, field)
+	case "issue":
+		return ec.fieldContext_IssueEventCause_issue(ctx, field)
 	case "event":
 		return ec.fieldContext_IssueEventCause_event(ctx, field)
 	}
@@ -20204,6 +20389,8 @@ func (ec *executionContext) childFields_IssueGroup(ctx context.Context, field gr
 		return ec.fieldContext_IssueGroup_label(ctx, field)
 	case "repository":
 		return ec.fieldContext_IssueGroup_repository(ctx, field)
+	case "epic":
+		return ec.fieldContext_IssueGroup_epic(ctx, field)
 	case "groups":
 		return ec.fieldContext_IssueGroup_groups(ctx, field)
 	}
@@ -39977,6 +40164,52 @@ func (ec *executionContext) fieldContext_EnvironmentRelease_delivery(_ context.C
 	return graphql.NewScalarFieldContext("EnvironmentRelease", field, false, false, "Int")
 }
 
+func (ec *executionContext) _EpicProgress_issueCount(ctx context.Context, field graphql.CollectedField, obj *EpicProgress) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EpicProgress_issueCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IssueCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_EpicProgress_issueCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EpicProgress", field, false, false, "Int")
+}
+
+func (ec *executionContext) _EpicProgress_deliveredCount(ctx context.Context, field graphql.CollectedField, obj *EpicProgress) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EpicProgress_deliveredCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeliveredCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_EpicProgress_deliveredCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EpicProgress", field, false, false, "Int")
+}
+
 func (ec *executionContext) _File_commitSHA(ctx context.Context, field graphql.CollectedField, obj *File) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -41397,6 +41630,29 @@ func (ec *executionContext) fieldContext_Issue_organizationID(_ context.Context,
 	return graphql.NewScalarFieldContext("Issue", field, false, false, "ID")
 }
 
+func (ec *executionContext) _Issue_kind(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Issue_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueKind) graphql.Marshaler {
+			return ec.marshalNIssueKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Issue_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Issue", field, false, false, "IssueKind")
+}
+
 func (ec *executionContext) _Issue_number(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -41718,6 +41974,70 @@ func (ec *executionContext) fieldContext_Issue_repository(_ context.Context, fie
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueRepository(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Issue_epic(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Issue_epic(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Epic, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssueEpic) graphql.Marshaler {
+			return ec.marshalOIssueEpic2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEpic(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Issue_epic(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Issue",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueEpic(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Issue_progress(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Issue_progress(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Progress, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *EpicProgress) graphql.Marshaler {
+			return ec.marshalOEpicProgress2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEpicProgress(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Issue_progress(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Issue",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_EpicProgress(ctx, field)
 		},
 	}
 	return fc, nil
@@ -42451,6 +42771,121 @@ func (ec *executionContext) fieldContext_IssueDescriptionPreview_descriptionHTML
 	return graphql.NewScalarFieldContext("IssueDescriptionPreview", field, false, false, "String")
 }
 
+func (ec *executionContext) _IssueEpic_id(ctx context.Context, field graphql.CollectedField, obj *IssueEpic) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEpic_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEpic_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEpic", field, false, false, "ID")
+}
+
+func (ec *executionContext) _IssueEpic_number(ctx context.Context, field graphql.CollectedField, obj *IssueEpic) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEpic_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEpic_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEpic", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IssueEpic_identifier(ctx context.Context, field graphql.CollectedField, obj *IssueEpic) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEpic_identifier(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Identifier, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEpic_identifier(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEpic", field, false, false, "String")
+}
+
+func (ec *executionContext) _IssueEpic_title(ctx context.Context, field graphql.CollectedField, obj *IssueEpic) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEpic_title(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Title, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEpic_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEpic", field, false, false, "String")
+}
+
+func (ec *executionContext) _IssueEpic_status(ctx context.Context, field graphql.CollectedField, obj *IssueEpic) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEpic_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueStatus) graphql.Marshaler {
+			return ec.marshalNIssueStatus2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEpic_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEpic", field, false, false, "IssueStatus")
+}
+
 func (ec *executionContext) _IssueEvent_id(ctx context.Context, field graphql.CollectedField, obj *IssueEvent) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -42928,6 +43363,29 @@ func (ec *executionContext) fieldContext_IssueEventCause_branch(_ context.Contex
 	return graphql.NewScalarFieldContext("IssueEventCause", field, false, false, "String")
 }
 
+func (ec *executionContext) _IssueEventCause_issue(ctx context.Context, field graphql.CollectedField, obj *IssueEventCause) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEventCause_issue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Issue, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEventCause_issue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueEventCause", field, false, false, "String")
+}
+
 func (ec *executionContext) _IssueEventCause_event(ctx context.Context, field graphql.CollectedField, obj *IssueEventCause) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -43226,6 +43684,38 @@ func (ec *executionContext) fieldContext_IssueGroup_repository(_ context.Context
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueRepository(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssueGroup_epic(ctx context.Context, field graphql.CollectedField, obj *IssueGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueGroup_epic(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Epic, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IssueEpic) graphql.Marshaler {
+			return ec.marshalOIssueEpic2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEpic(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueGroup_epic(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueGroup",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueEpic(ctx, field)
 		},
 	}
 	return fc, nil
@@ -72584,7 +73074,7 @@ func (ec *executionContext) unmarshalInputIssueInput(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"title", "description", "status", "priority", "estimate", "assigneeID", "repositoryID", "labelIDs"}
+	fieldsInOrder := [...]string{"title", "kind", "description", "status", "priority", "estimate", "assigneeID", "repositoryID", "epicNumber", "labelIDs"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -72598,6 +73088,13 @@ func (ec *executionContext) unmarshalInputIssueInput(ctx context.Context, obj an
 				return it, err
 			}
 			it.Title = data
+		case "kind":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("kind"))
+			data, err := ec.unmarshalOIssueKind2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueKind(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Kind = data
 		case "description":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("description"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -72640,6 +73137,13 @@ func (ec *executionContext) unmarshalInputIssueInput(ctx context.Context, obj an
 				return it, err
 			}
 			it.RepositoryID = data
+		case "epicNumber":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("epicNumber"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EpicNumber = data
 		case "labelIDs":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labelIDs"))
 			data, err := ec.unmarshalOID2ᚕstringᚄ(ctx, v)
@@ -72675,7 +73179,7 @@ func (ec *executionContext) unmarshalInputIssuePatch(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"title", "description", "status", "priority", "estimate", "assigneeID", "repositoryID", "labelIDs"}
+	fieldsInOrder := [...]string{"title", "description", "status", "priority", "estimate", "assigneeID", "repositoryID", "epicNumber", "labelIDs"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -72731,6 +73235,13 @@ func (ec *executionContext) unmarshalInputIssuePatch(ctx context.Context, obj an
 				return it, err
 			}
 			it.RepositoryID = graphql.OmittableOf(data)
+		case "epicNumber":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("epicNumber"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EpicNumber = graphql.OmittableOf(data)
 		case "labelIDs":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labelIDs"))
 			data, err := ec.unmarshalOID2ᚕstringᚄ(ctx, v)
@@ -79171,6 +79682,44 @@ func (ec *executionContext) _EnvironmentRelease(ctx context.Context, sel ast.Sel
 	return out
 }
 
+var epicProgressImplementors = []string{"EpicProgress"}
+
+func (ec *executionContext) _EpicProgress(ctx context.Context, sel ast.SelectionSet, obj *EpicProgress) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, epicProgressImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("EpicProgress")
+		case "issueCount":
+			out.Values[i] = ec._EpicProgress_issueCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deliveredCount":
+			out.Values[i] = ec._EpicProgress_deliveredCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var fileImplementors = []string{"File"}
 
 func (ec *executionContext) _File(ctx context.Context, sel ast.SelectionSet, obj *File) graphql.Marshaler {
@@ -79785,6 +80334,11 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "kind":
+			out.Values[i] = ec._Issue_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "number":
 			out.Values[i] = ec._Issue_number(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -79847,6 +80401,16 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 			}
 		case "repository":
 			out.Values[i] = ec._Issue_repository(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "epic":
+			out.Values[i] = ec._Issue_epic(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "progress":
+			out.Values[i] = ec._Issue_progress(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -80095,6 +80659,59 @@ func (ec *executionContext) _IssueDescriptionPreview(ctx context.Context, sel as
 	return out
 }
 
+var issueEpicImplementors = []string{"IssueEpic"}
+
+func (ec *executionContext) _IssueEpic(ctx context.Context, sel ast.SelectionSet, obj *IssueEpic) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, issueEpicImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IssueEpic")
+		case "id":
+			out.Values[i] = ec._IssueEpic_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "number":
+			out.Values[i] = ec._IssueEpic_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "identifier":
+			out.Values[i] = ec._IssueEpic_identifier(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "title":
+			out.Values[i] = ec._IssueEpic_title(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._IssueEpic_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var issueEventImplementors = []string{"IssueEvent"}
 
 func (ec *executionContext) _IssueEvent(ctx context.Context, sel ast.SelectionSet, obj *IssueEvent) graphql.Marshaler {
@@ -80252,6 +80869,11 @@ func (ec *executionContext) _IssueEventCause(ctx context.Context, sel ast.Select
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "issue":
+			out.Values[i] = ec._IssueEventCause_issue(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "event":
 			out.Values[i] = ec._IssueEventCause_event(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -80393,6 +81015,11 @@ func (ec *executionContext) _IssueGroup(ctx context.Context, sel ast.SelectionSe
 			}
 		case "repository":
 			out.Values[i] = ec._IssueGroup_repository(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "epic":
+			out.Values[i] = ec._IssueGroup_epic(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -90932,6 +91559,16 @@ func (ec *executionContext) unmarshalNIssueInput2cobranchᚗdevᚋinternalᚋada
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNIssueKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueKind(ctx context.Context, v any) (IssueKind, error) {
+	var res IssueKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNIssueKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueKind(ctx context.Context, sel ast.SelectionSet, v IssueKind) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNIssueLabel2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueLabelᚄ(ctx context.Context, sel ast.SelectionSet, v []*IssueLabel) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -94016,6 +94653,13 @@ func (ec *executionContext) marshalOEnvironment2ᚖcobranchᚗdevᚋinternalᚋa
 	return ec._Environment(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalOEpicProgress2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEpicProgress(ctx context.Context, sel ast.SelectionSet, v *EpicProgress) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._EpicProgress(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalOFile2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐFile(ctx context.Context, sel ast.SelectionSet, v *File) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -94204,6 +94848,13 @@ func (ec *executionContext) unmarshalOIssueCondition2ᚕᚖcobranchᚗdevᚋinte
 	return res, nil
 }
 
+func (ec *executionContext) marshalOIssueEpic2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEpic(ctx context.Context, sel ast.SelectionSet, v *IssueEpic) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._IssueEpic(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalOIssueEstimate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueEstimate(ctx context.Context, v any) (*IssueEstimate, error) {
 	if v == nil {
 		return nil, nil
@@ -94306,6 +94957,22 @@ func (ec *executionContext) marshalOIssueGroupProperty2ᚕcobranchᚗdevᚋinter
 	}
 
 	return ret
+}
+
+func (ec *executionContext) unmarshalOIssueKind2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueKind(ctx context.Context, v any) (*IssueKind, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(IssueKind)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOIssueKind2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueKind(ctx context.Context, sel ast.SelectionSet, v *IssueKind) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) marshalOIssueLabel2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueLabel(ctx context.Context, sel ast.SelectionSet, v *IssueLabel) graphql.Marshaler {

@@ -174,7 +174,7 @@ type stageMove struct {
 	status issues.Status
 	origin issues.StatusOrigin
 	stage  issues.Stage
-	cause  issues.BranchEvent
+	cause  issues.CauseEvent
 	actor  uuid.UUID
 }
 

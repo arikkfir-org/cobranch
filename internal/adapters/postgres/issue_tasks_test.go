@@ -56,7 +56,7 @@ func TestIssueStoreAgentTask(t *testing.T) {
 	t.Parallel()
 	f := newIssueTaskFixture(t)
 	ctx := context.Background()
-	issue := issues.Issue{ID: v7(), OrgID: f.acme.ID, Title: "Fix", Status: issues.StatusTodo, Assignee: &issues.Principal{ID: f.scout.ID},
+	issue := issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: "Fix", Status: issues.StatusTodo, Assignee: &issues.Principal{ID: f.scout.ID},
 		CreatedBy: &issues.Principal{ID: f.max}, CreatedAt: now, UpdatedAt: now, Version: 1}
 	if _, err := f.handOver(ctx, func(ctx context.Context) (issues.Issue, error) { return f.is.Create(ctx, f.max, issue) }, issues.KindTask); err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestIssueTasksMigration(t *testing.T) {
 	t.Parallel()
 	f := newIssueTaskFixture(t)
 	ctx := context.Background()
-	issue := issues.Issue{ID: v7(), OrgID: f.acme.ID, Title: "Fix", Status: issues.StatusTodo, Assignee: &issues.Principal{ID: f.scout.ID},
+	issue := issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: "Fix", Status: issues.StatusTodo, Assignee: &issues.Principal{ID: f.scout.ID},
 		CreatedBy: &issues.Principal{ID: f.max}, CreatedAt: now, UpdatedAt: now, Version: 1}
 	if _, err := f.handOver(ctx, func(ctx context.Context) (issues.Issue, error) { return f.is.Create(ctx, f.max, issue) }, issues.KindTask); err != nil {
 		t.Fatal(err)

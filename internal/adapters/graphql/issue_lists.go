@@ -9,10 +9,10 @@ import (
 )
 
 // namedValues are the properties whose values a filter names in capitals in the schema, as the enums do, where the
-// domain names them in lower case: statuses, priorities and estimates, and none and me for people, labels,
-// repositories, branches and related issues, whose IDs are the same in either case.
-var namedValues = []issues.Property{issues.PropertyStatus, issues.PropertyPriority, issues.PropertyEstimate, issues.PropertyAssignee,
-	issues.PropertyCreator, issues.PropertyLabels, issues.PropertyRepository, issues.PropertyBranches, issues.PropertyRelations}
+// domain names them in lower case: kinds, statuses, priorities and estimates, and none and me for people, labels,
+// repositories, epics, branches and related issues, whose IDs are the same in either case.
+var namedValues = []issues.Property{issues.PropertyKind, issues.PropertyStatus, issues.PropertyPriority, issues.PropertyEstimate, issues.PropertyAssignee,
+	issues.PropertyCreator, issues.PropertyLabels, issues.PropertyRepository, issues.PropertyEpic, issues.PropertyBranches, issues.PropertyRelations}
 
 // filterOf is a filter the schema takes, for the domain.
 func filterOf(f *IssueFilter) issues.Filter {
@@ -95,7 +95,7 @@ func listRequest(ctx context.Context, view *string, filter *IssueFilter, groupBy
 
 // issueGroupOf is g as the schema shows it.
 func issueGroupOf(g issues.Group) *IssueGroup {
-	out := &IssueGroup{Value: g.Value, Count: g.Count, Principal: issuePrincipal(g.Principal), Groups: mapAll(g.Groups, issueGroupOf)}
+	out := &IssueGroup{Value: g.Value, Count: g.Count, Principal: issuePrincipal(g.Principal), Epic: issueEpic(g.Epic), Groups: mapAll(g.Groups, issueGroupOf)}
 	if l := g.Label; l != nil {
 		out.Label = &IssueLabel{ID: l.ID.String(), Name: l.Name, Color: labelColors[l.Color]}
 	}

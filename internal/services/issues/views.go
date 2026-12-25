@@ -34,7 +34,7 @@ const (
 // ShownProperties lists what a view may show of each issue, beside its subject line: a table's columns, a board's
 // cards.
 var ShownProperties = []Property{PropertyIdentifier, PropertyStatus, PropertyPriority, PropertyEstimate, PropertyAssignee, PropertyCreator,
-	PropertyLabels, PropertyRepository, PropertyBranches, PropertyBlockedBy, PropertyCreated, PropertyUpdated, PropertyClosed}
+	PropertyLabels, PropertyRepository, PropertyEpic, PropertyProgress, PropertyBranches, PropertyBlockedBy, PropertyCreated, PropertyUpdated, PropertyClosed}
 
 // Definition is what a view shows: its layout, which issues, how it groups and sorts them, and what of each it shows.
 // A board's columns are its first grouping, and its swim-lanes its second.
@@ -210,7 +210,7 @@ func ValidateDefinition(d Definition) (Definition, error) {
 	for n, p := range d.Properties {
 		if !slices.Contains(ShownProperties, p) || slices.Contains(d.Properties[:n], p) {
 			return Definition{}, &orgs.ValidationError{Field: "properties", Code: "properties.invalid",
-				Message: "show some of identifier, status, priority, estimate, assignee, creator, labels, repository, branches, blocked_by, created, updated and closed, each once"}
+				Message: "show some of identifier, status, priority, estimate, assignee, creator, labels, repository, epic, progress, branches, blocked_by, created, updated and closed, each once"}
 		}
 	}
 	if d.Filter.Match == "" {

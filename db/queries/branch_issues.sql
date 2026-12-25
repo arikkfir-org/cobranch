@@ -10,12 +10,17 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
         WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
         FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
-        WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers
+        WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers,
+       e.number AS epic_number, e.title AS epic_title, e.status AS epic_status, e.repo_id AS epic_repo_id,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('repo', t.repo_id, 'issues', t.issue_count, 'delivered', t.delivered_count)), '[]')
+        FROM (SELECT t.repo_id, count(*) AS issue_count, count(*) FILTER (WHERE t.status = 'delivered') AS delivered_count
+              FROM issues t WHERE t.epic_id = i.id AND t.status NOT IN ('canceled', 'duplicate') GROUP BY t.repo_id) t)::jsonb AS tallies
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
+    LEFT JOIN issues e ON e.id = i.epic_id
 WHERE i.id = $1;
 
 -- IssueBranches lists the branches linked to an issue, the live ones first, by repository and name, with their
@@ -59,9 +64,9 @@ FROM branches b
 WHERE b.id = $1 AND b.archived_at IS NULL
 FOR UPDATE OF b;
 
--- IssueIDs finds the IDs of an organization's issues by their numbers.
+-- IssueIDs finds the IDs and the kinds of an organization's issues by their numbers.
 -- name: IssueIDs :many
-SELECT id, number FROM issues WHERE org_id = @org_id AND number = ANY (@numbers::int[]);
+SELECT id, number, kind FROM issues WHERE org_id = @org_id AND number = ANY (@numbers::int[]);
 
 -- PutBranchLink links a branch to an issue, or records with unlinked that a person unlinked it, in place of the row it
 -- had for the issue. A link made again after an unlink is new.

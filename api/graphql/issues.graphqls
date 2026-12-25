@@ -5,7 +5,7 @@
 extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
-  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100."
+  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100."
   issues(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], sort: [IssueSortKey!], group: [String!], repositoryID: ID, first: Int! = 50, after: String): IssuePage! @visitor
   "How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count."
   issueGroups(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], repositoryID: ID): IssueGroups! @visitor
@@ -21,7 +21,7 @@ extend type Organization {
   labels: [Label!]!
 }
 
-"Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Conditions don't nest."
+"Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Epics show only when a condition is on KIND or on IDENTIFIER. Conditions don't nest."
 input IssueFilter {
   match: IssueFilterMatch = ALL
   "At most 20."
@@ -34,7 +34,7 @@ enum IssueFilterMatch {
   ANY
 }
 
-"One test of a filter. IDENTIFIER takes IS, IS_NOT, ANY_OF and NONE_OF, with issues' identifiers such as ACME-42, whatever their key, or their numbers alone. STATUS, PRIORITY and ESTIMATE take those four, and PRIORITY and ESTIMATE also IS_SET and IS_NOT_SET, with their enums' names, NONE for not set. ASSIGNEE, CREATOR, LABELS, REPOSITORY, BRANCHES and RELATIONS take those six, with IDs, or NONE; ASSIGNEE and CREATOR also take ME, the viewer. RELATIONS are the other issues, whichever way each relation points. CREATED and UPDATED take BEFORE and AFTER; CLOSED also takes IS_SET and IS_NOT_SET. The times are in RFC 3339. TEXT takes CONTAINS, with the text to look for in the subject line or the description, or an identifier such as ACME-42. IS, IS_NOT, BEFORE, AFTER and CONTAINS take one value, ANY_OF and NONE_OF one or more, IS_SET and IS_NOT_SET none. A filter holds at most 100 values in all."
+"One test of a filter. IDENTIFIER takes IS, IS_NOT, ANY_OF and NONE_OF, with issues' identifiers such as ACME-42, whatever their key, or their numbers alone. KIND, STATUS, PRIORITY and ESTIMATE take those four, and PRIORITY and ESTIMATE also IS_SET and IS_NOT_SET, with their enums' names, NONE for not set. EPIC takes those six, with epics' identifiers or numbers, or NONE, for the issues in an epic. ASSIGNEE, CREATOR, LABELS, REPOSITORY, BRANCHES and RELATIONS take those six, with IDs, or NONE; ASSIGNEE and CREATOR also take ME, the viewer. RELATIONS are the other issues, whichever way each relation points. CREATED and UPDATED take BEFORE and AFTER; CLOSED also takes IS_SET and IS_NOT_SET. The times are in RFC 3339. TEXT takes CONTAINS, with the text to look for in the subject line or the description, or an identifier such as ACME-42. IS, IS_NOT, BEFORE, AFTER and CONTAINS take one value, ANY_OF and NONE_OF one or more, IS_SET and IS_NOT_SET none. A filter holds at most 100 values in all."
 input IssueCondition {
   property: IssueFilterProperty!
   operator: IssueFilterOperator!
@@ -44,6 +44,7 @@ input IssueCondition {
 "What a filter's condition tests."
 enum IssueFilterProperty {
   IDENTIFIER
+  KIND
   STATUS
   PRIORITY
   ESTIMATE
@@ -51,6 +52,7 @@ enum IssueFilterProperty {
   CREATOR
   LABELS
   REPOSITORY
+  EPIC
   BRANCHES
   RELATIONS
   CREATED
@@ -80,6 +82,7 @@ enum IssueGroupProperty {
   ASSIGNEE
   LABELS
   REPOSITORY
+  EPIC
   CREATOR
 }
 
@@ -93,6 +96,7 @@ enum IssueSortProperty {
   ASSIGNEE
   CREATOR
   REPOSITORY
+  EPIC
   CREATED
   UPDATED
   CLOSED
@@ -121,14 +125,15 @@ type IssueGroups {
   groups: [IssueGroup!]!
 }
 
-"One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is."
+"One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is, and an epic's what its number is."
 type IssueGroup {
-  "A status's, a priority's or an estimate's name in lower case, as a listed issue's group says, a principal's, a label's or a repository's ID, or none for the issues where the property isn't set."
+  "A status's, a priority's or an estimate's name in lower case, as a listed issue's group says, a principal's, a label's or a repository's ID, an epic's number, or none for the issues where the property isn't set."
   value: String!
   count: Int!
   principal: IssuePrincipal
   label: IssueLabel
   repository: IssueRepository
+  epic: IssueEpic
   groups: [IssueGroup!]!
 }
 
@@ -158,6 +163,10 @@ enum IssueViewProperty {
   CREATOR
   LABELS
   REPOSITORY
+  "The epic an issue is in."
+  EPIC
+  "How far an epic is."
+  PROGRESS
   BRANCHES
   BLOCKED_BY
   CREATED
@@ -277,12 +286,41 @@ enum IssueStatus {
   DUPLICATE
 }
 
-"Who set an issue's status last. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. CANCELED set by hand holds for good."
+"Who set an issue's status last. A status set by hand holds until a branch linked to the issue changes stage, or a link changes. An epic's holds until one of its issues changes status, joins it or leaves it. CANCELED set by hand holds for good."
 enum StatusOrigin {
   "A person set it, by hand."
   HAND
   "Its branches set it, as far as its least advanced branch got."
   BRANCHES
+  "An epic's issues set it."
+  ISSUES
+}
+
+"What an issue is. It is set when the issue is created, and never changes."
+enum IssueKind {
+  "One piece of work."
+  ISSUE
+  "It holds the issues of one large piece of work. It has what an issue has, but no branches and no epic of its own, and its status follows its issues."
+  EPIC
+}
+
+"The epic an issue is in."
+type IssueEpic {
+  id: ID!
+  number: Int!
+  "Its organization's issue key and its number, such as ACME-7."
+  identifier: String!
+  "Its subject line, one line of Markdown."
+  title: String!
+  status: IssueStatus!
+}
+
+"How far an epic is, over its issues that the viewer reads, without the CANCELED and the DUPLICATE."
+type EpicProgress {
+  "How many issues it holds."
+  issueCount: Int!
+  "How many of them are DELIVERED."
+  deliveredCount: Int!
 }
 
 "How far a branch linked to an issue got. The issue is as far as its least advanced branch."
@@ -364,6 +402,7 @@ enum IssuePriority {
 type Issue {
   id: ID!
   organizationID: ID!
+  kind: IssueKind!
   "Its number in its organization, from 1, never given to another."
   number: Int!
   "Its organization's issue key and its number, such as ACME-42; a changed key renames it."
@@ -386,6 +425,10 @@ type Issue {
   task: IssueTask
   "The repository it is about; null for none, and for a viewer who doesn't read it."
   repository: IssueRepository
+  "The epic it is in; null for none, for an epic itself, and for a viewer who doesn't read the epic."
+  epic: IssueEpic
+  "How far an epic is; null when it has no issue to count, and for an issue."
+  progress: EpicProgress
   "The live branch linked to it last, of those in repositories the viewer reads; null for none."
   branch: IssueLiveBranch
   "The organization's labels it carries, by name."
@@ -569,7 +612,7 @@ type IssueEvent {
   changes: [IssueChange!]!
   "Who set the status, for an issue.changed that changed it; null for other events."
   statusOrigin: StatusOrigin
-  "The branch behind an issue.changed that its branches made, and what happened to it; null for other events."
+  "What is behind an issue.changed that its branches made, or an epic's issues, and what happened to it; null for other events."
   cause: IssueEventCause
   "The branch an issue.branch_linked or issue.branch_unlinked names; null for the other kinds."
   branch: IssueEventBranch
@@ -579,17 +622,19 @@ type IssueEvent {
   relation: IssueEventRelation
 }
 
-"The branch behind an issue.changed that the branches made, and what happened to it."
+"What is behind an issue.changed that the branches made, or an epic's issues, and what happened to it."
 type IssueEventCause {
-  "Its repository's slug; null for a viewer who doesn't read the repository."
+  "The branch's repository's slug; null for an issue, and for a viewer who doesn't read the repository."
   repository: String
-  "Its name, without refs/heads/; null for a viewer who doesn't read the repository."
+  "The branch's name, without refs/heads/; null for an issue, and for a viewer who doesn't read the repository."
   branch: String
+  "The identifier of the issue that moved its epic, such as ACME-42; null for a branch, and for a viewer who doesn't read the issue."
+  issue: String
   "What happened to it."
   event: BranchEvent!
 }
 
-"What happened to a branch that moved its issues."
+"What happened to a branch that moved its issues, or to an issue that moved its epic."
 enum BranchEvent {
   "It was linked to the issue."
   LINKED
@@ -609,6 +654,14 @@ enum BranchEvent {
   ARCHIVED
   "It was restored from the archive."
   RESTORED
+  "The issue joined the epic."
+  JOINED
+  "The issue left the epic."
+  LEFT
+  "The issue was deleted."
+  DELETED
+  "The issue's status changed."
+  STATUS_CHANGED
 }
 
 "The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue."
@@ -630,9 +683,9 @@ type IssueEventTask {
   branch: String
 }
 
-"A field a change changed, with its values as people read them: a status's, a priority's and an estimate's names, an assignee's display name, a repository's slug, the labels' names by name, comma-separated. A description's change names no values, and a repository's only those the viewer reads."
+"A field a change changed, with its values as people read them: a status's, a priority's and an estimate's names, an assignee's display name, a repository's slug, an epic's identifier, the labels' names by name, comma-separated. A description's change names no values, and a repository's and an epic's only those the viewer reads."
 type IssueChange {
-  "title, description, status, priority, estimate, assignee, repository or labels."
+  "title, description, status, priority, estimate, assignee, repository, epic or labels."
   field: String!
   from: String
   to: String
@@ -642,6 +695,8 @@ type IssueChange {
 input IssueInput {
   "1 to 200 characters on one line, of Markdown."
   title: String!
+  "ISSUE when left out."
+  kind: IssueKind
   "Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters."
   description: String
   "BACKLOG when left out. Never DUPLICATE (BAD_USER_INPUT, status.duplicate): addIssueRelation makes a duplicate."
@@ -654,11 +709,13 @@ input IssueInput {
   assigneeID: ID
   "One of the organization's repositories, which the viewer reads."
   repositoryID: ID
+  "The number of the epic it is in, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid); refused for an EPIC (epic.nested)."
+  epicNumber: Int
   "The organization's labels it carries, at most 20."
   labelIDs: [ID!]
 }
 
-"What changes an issue: a field left out keeps its value, and null clears an assignee or a repository."
+"What changes an issue: a field left out keeps its value, and null clears an assignee, a repository or an epic."
 input IssuePatch {
   "1 to 200 characters on one line, of Markdown."
   title: String
@@ -672,6 +729,8 @@ input IssuePatch {
   assigneeID: ID
   "One of the organization's repositories, which the viewer reads, or null for none."
   repositoryID: ID
+  "The number of the epic it is in from now on, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid), or null for none; refused for an EPIC (epic.nested)."
+  epicNumber: Int
   "The organization's labels it carries from now on, at most 20, in place of those it did; empty for none."
   labelIDs: [ID!]
 }
@@ -682,13 +741,13 @@ extend input OrganizationSettings {
 }
 
 extend type Mutation {
-  "Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about."
+  "Creates an issue in the organization, or an epic, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about."
   createIssue(organizationID: ID!, input: IssueInput!): Issue!
   "Changes the fields input names of one of the organization's issues and answers it as it now is; takes issues.write, and repo.read on a repository it makes it about. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
   "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG."
   deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
-  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid)."
+  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid). An epic takes no branch (issue.epic)."
   linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!, verb: LinkVerb): BranchIssue!
   "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage."
   createLabel(organizationID: ID!, input: LabelInput!): Label!

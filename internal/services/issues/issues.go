@@ -149,10 +149,11 @@ type BranchSummary struct {
 	Stage      Stage
 }
 
-// Issue is a piece of an organization's work.
+// Issue is a piece of an organization's work, or an epic, which holds the issues of a large one.
 type Issue struct {
 	ID    uuid.UUID
 	OrgID uuid.UUID
+	Kind  Kind
 	// OrgSlug and Key are its organization's slug and issue key as they are now: Key and Number make its identifier.
 	OrgSlug string
 	Key     string
@@ -164,7 +165,7 @@ type Issue struct {
 	Description     string
 	DescriptionHTML string
 	Status          Status
-	// StatusOrigin says who set its status last: a person, or its branches. Only Cobranch sets it.
+	// StatusOrigin says who set its status last: a person, its branches, or an epic's issues. Only Cobranch sets it.
 	StatusOrigin StatusOrigin
 	Priority     Priority
 	Estimate     Estimate
@@ -178,6 +179,13 @@ type Issue struct {
 	// Branches are the branches linked to it, in the repositories the viewer reads: the live ones first, and of each kind
 	// the one linked last first.
 	Branches []BranchSummary
+	// Epic is the epic it is in; nil for none, for an epic itself, and for a viewer who doesn't read the epic.
+	Epic *RelatedIssue
+	// Progress is how far an epic is, over the issues its viewer reads. It is nil when there is none to count, and for
+	// an issue. The service adds it up from Tallies.
+	Progress *Progress
+	// Tallies are an epic's progress by the repository its issues are about, as the store reads them.
+	Tallies []Tally
 	// Labels are the organization's labels it carries, by name.
 	Labels []IssueLabel
 	// BlockedBy are the identifiers of the open issues the viewer reads that block it. The service picks them from
@@ -218,8 +226,10 @@ func (i Issue) LiveBranch() *BranchSummary {
 	return &i.Branches[0]
 }
 
-// Input is what creates an issue. A zero Status is Backlog; a nil AssigneeID or RepositoryID is none.
+// Input is what creates an issue. A zero Kind is an issue, and a zero Status is Backlog; a nil AssigneeID or
+// RepositoryID, or an EpicNumber of 0, is none.
 type Input struct {
+	Kind         Kind
 	Title        string
 	Description  string
 	Status       Status
@@ -227,6 +237,8 @@ type Input struct {
 	Estimate     Estimate
 	AssigneeID   uuid.UUID
 	RepositoryID uuid.UUID
+	// EpicNumber is the number of the epic it is in.
+	EpicNumber int
 	// LabelIDs are the organization's labels it carries.
 	LabelIDs []uuid.UUID
 }
@@ -240,6 +252,8 @@ type Patch struct {
 	Estimate     *Estimate
 	AssigneeID   *uuid.UUID
 	RepositoryID *uuid.UUID
+	// EpicNumber is the number of the epic it is in from now on; 0 for none.
+	EpicNumber *int
 	// LabelIDs are the labels it carries from now on, in place of those it did; empty for none.
 	LabelIDs *[]uuid.UUID
 	// Version is the version of the issue the change was made from, which refuses one made meanwhile with
@@ -249,8 +263,8 @@ type Patch struct {
 
 // Change is a field an issue's change changed, with its value before and after as people read it: a status's, a
 // priority's and an estimate's names, an assignee's display name, a repository's slug, the labels' names by name,
-// comma-separated; "" for none. FromID and ToID are the assignee or
-// repository they name.
+// comma-separated, an epic's identifier; "" for none. FromID and ToID are the assignee, the
+// repository or the epic they name.
 type Change struct {
 	Field  string
 	From   string
@@ -271,11 +285,15 @@ type Event struct {
 	App     auth.OAuthClient
 	At      time.Time
 	Changes []Change
-	// StatusOrigin is who set the status, on an issue.changed that changed it: a person, or the branches. It is empty
-	// on the events recorded before Cobranch kept it.
+	// StatusOrigin is who set the status, on an issue.changed that changed it: a person, the branches, or an epic's
+	// issues. It is empty on the events recorded before Cobranch kept it.
 	StatusOrigin StatusOrigin
-	// Cause is the branch behind an issue.changed that the branches made, and what happened to it; nil otherwise.
+	// Cause is the branch behind an issue.changed that the branches made, or the issue behind one that an epic's issues
+	// made, and what happened to it; nil otherwise.
 	Cause *EventCause
+	// IssueRepositoryIDs are the repositories that the epics and the issue which Changes and Cause name are about now, by
+	// their IDs: uuid.Nil for none. An issue deleted since isn't there.
+	IssueRepositoryIDs map[uuid.UUID]uuid.UUID
 	// Branch is the branch a link or an unlink names; nil for the other kinds.
 	Branch *EventBranch
 	// Task is the task an issue.task_started names; nil for the other kinds.
@@ -372,15 +390,18 @@ func ValidatePriority(p Priority) error {
 	return nil
 }
 
-// Validate normalizes in, or refuses it: its title, description, status (Backlog when empty, never Duplicate),
-// priority and estimate.
+// Validate normalizes in, or refuses it: its kind (an issue when empty), title, description, status (Backlog when
+// empty, never Duplicate), priority and estimate.
 func Validate(in Input) (Input, error) {
+	if in.Kind == "" {
+		in.Kind = KindIssue
+	}
 	if in.Status == "" {
 		in.Status = StatusBacklog
 	}
 	title, err := ValidateTitle(in.Title)
 	in.Title = title
-	if err := errors.Join(err, ValidateDescription(in.Description), ValidateSetStatus(in.Status), ValidatePriority(in.Priority),
+	if err := errors.Join(ValidateKind(in.Kind), err, ValidateDescription(in.Description), ValidateSetStatus(in.Status), ValidatePriority(in.Priority),
 		ValidateEstimate(in.Estimate)); err != nil {
 		return in, err
 	}
