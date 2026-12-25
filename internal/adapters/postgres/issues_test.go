@@ -243,6 +243,8 @@ func TestIssueStoreFilters(t *testing.T) {
 		{"a literal percent", f.where(cond(issues.PropertyText, issues.OperatorContains, "100%")), []int{1}, nil},
 		{"a wildcard that isn't", f.where(cond(issues.PropertyText, issues.OperatorContains, "_")), []int{}, nil},
 		{"an identifier", f.where(cond(issues.PropertyText, issues.OperatorContains, "acme-3")), []int{3}, nil},
+		{"by number", f.where(cond(issues.PropertyIdentifier, issues.OperatorAnyOf, "1", "3")), []int{3, 1}, nil},
+		{"by none of the numbers", f.where(cond(issues.PropertyIdentifier, issues.OperatorNoneOf, "2")), []int{3, 1}, nil},
 		{"closed", f.where(cond(issues.PropertyClosed, issues.OperatorIsSet)), []int{3}, nil},
 		{"closed before later", f.where(cond(issues.PropertyClosed, issues.OperatorBefore, later)), []int{3}, nil},
 		{"closed after later", f.where(cond(issues.PropertyClosed, issues.OperatorAfter, later)), []int{}, nil},

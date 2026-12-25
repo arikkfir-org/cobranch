@@ -128,6 +128,9 @@ func TestListIssuesAPI(t *testing.T) {
 		{name: "either", viewer: withIssues(maxim), method: http.MethodGet,
 			path: fixed("/v1/orgs/acme/issues?" + filtered(`{"match":"any","conditions":[{"property":"priority","operator":"is","values":["high"]},`+
 				`{"property":"status","operator":"is","values":["delivered"]}]}`)), wantStatus: 200, check: issuesListed("ACME-2", "ACME-1")},
+		{name: "by identifiers", viewer: withIssues(maxim), method: http.MethodGet,
+			path:       fixed("/v1/orgs/acme/issues?" + filtered(`{"conditions":[{"property":"identifier","operator":"any_of","values":["ACME-1","2"]}]}`)),
+			wantStatus: 200, check: issuesListed("ACME-2", "ACME-1")},
 		{name: "grouped by status, each issue naming its group", viewer: withIssues(maxim), method: http.MethodGet,
 			path: fixed("/v1/orgs/acme/issues?groupBy=status"), wantStatus: 200, check: func(t *testing.T, f *orgFixture, body []byte) {
 				issuesListed("ACME-1", "ACME-3", "ACME-2")(t, f, body)

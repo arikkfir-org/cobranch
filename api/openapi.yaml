@@ -14790,8 +14790,9 @@ components:
     IssueCondition:
       type: object
       description: >-
-        One test of a filter. Status, priority and estimate take is, is_not, any_of and none_of, and priority and
-        estimate also is_set and is_not_set, with the API's names, none for not set. Assignee, creator, labels,
+        One test of a filter. Identifier takes is, is_not, any_of and none_of, with issues' identifiers such as
+        ACME-42, whatever their key, or their numbers alone. Status, priority and estimate take those four, and priority
+        and estimate also is_set and is_not_set, with the API's names, none for not set. Assignee, creator, labels,
         repository, branches and relations take those six, with IDs, or none; assignee and creator also take me, the
         viewer. Relations are the other issues, whichever way each relation points. Created and updated take before and after; closed also takes is_set and is_not_set. The times are in RFC 3339.
         Text takes contains, with the text to look for in the subject line or the description, or an identifier such as
@@ -14801,7 +14802,7 @@ components:
       properties:
         property:
           type: string
-          enum: [status, priority, estimate, assignee, creator, labels, repository, branches, relations, created, updated, closed, text]
+          enum: [identifier, status, priority, estimate, assignee, creator, labels, repository, branches, relations, created, updated, closed, text]
         operator:
           type: string
           enum: [is, is_not, any_of, none_of, is_set, is_not_set, before, after, contains]

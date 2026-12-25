@@ -501,6 +501,8 @@ func (s *Store) values(i issues.Issue, p issues.Property, q issues.Query) []stri
 		return []string{value}
 	}
 	switch p {
+	case issues.PropertyIdentifier:
+		return []string{strconv.Itoa(i.Number)}
 	case issues.PropertyStatus:
 		return []string{string(i.Status)}
 	case issues.PropertyPriority:

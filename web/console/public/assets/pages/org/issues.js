@@ -9,7 +9,7 @@ import { h } from "../../lib/dom.js";
 import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
-import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issuesPath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks, openFilter } from "../../lib/issues.js";
+import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issuesPath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks, openFilter, sidebarIssueOrder, sidebarIssuePaths } from "../../lib/issues.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame, writtenFrame } from "../../lib/markdown.js";
@@ -29,13 +29,16 @@ const subjectHelp = "One line. Code, bold, italic and strikethrough render.";
 // descriptionHelp says, under a description's field, what it is written in.
 const descriptionHelp = "Markdown, or MDX when it uses Cobranch's components: Aside, Badge, Card, CardGrid, Steps, Tabs and TabItem, Flow and Sequence.";
 
-// nav puts Issues in the sidebar, counting the open ones, with the newest five open issues under it, after those the
-// viewer opened last, and follows them.
-const sidebarPath = (org) => issuesPath(org, { filter: openFilter, limit: "5" });
+// nav puts Issues in the sidebar, counting the open ones. Under it are five issues at most, from those the viewer
+// opened last and the newest open ones, in the order of sidebarIssueOrder. It follows them all, and the count.
 const sidebarCountPath = (org) => issuesPath(org, { filter: openFilter, groups: true });
-export const nav = { label: "Issues", order: 10, icon: "circle-dot",
-  items: ({ org }) => Promise.all([readTagged(sidebarPath(org)), readTagged(sidebarCountPath(org))]).then(([list, counted]) => ({ count: counted.data.count,
-    items: list.data.issues.map((i) => issueItem(org, i)), follow: [[sidebarPath(org), list.tag], [sidebarCountPath(org), counted.tag]] })) };
+export const nav = { label: "Issues", order: 10, icon: "circle-dot", itemOrder: sidebarIssueOrder,
+  items: async ({ org, visited }) => {
+    const paths = [sidebarCountPath(org), ...sidebarIssuePaths(org, visited)];
+    const [counted, ...lists] = await Promise.all(paths.map((path) => readTagged(path)));
+    const listed = new Map(lists.flatMap((l) => l.data.issues).map((i) => [i.number, issueItem(org, i)]));
+    return { count: counted.data.count, items: [...listed.values()], sought: visited, follow: paths.map((path, n) => [path, [counted, ...lists][n].tag]) };
+  } };
 // allowed opens the list and the labels to a viewer with issues.read at the organization, and an issue's page to anyone
 // else too: a visitor reads the issues of the repositories it makes public, one by one, and the API answers no other.
 export const allowed = (can, sub) => can("issues.read") || (!!sub && sub !== "new" && sub !== "labels");
@@ -81,8 +84,10 @@ const issuePriorities = {
 const issueEstimates = {
   none: { word: "No estimate" }, xs: { word: "XS" }, s: { word: "S" }, m: { word: "M" }, l: { word: "L" }, xl: { word: "XL" },
 };
-// issueItem is an issue as the sidebar's Issues lists it: its identifier and subject line.
-const issueItem = (org, i) => ({ key: String(i.number), label: i.identifier + " " + i.title, subject: true, href: base + issuePath(org, i).slice(1), icon: "circle-dot" });
+// issueItem is an issue as the sidebar's Issues lists it: its identifier and subject line, with its status and the time
+// it last changed, by which the sidebar orders it.
+const issueItem = (org, i) => ({ key: String(i.number), label: i.identifier + " " + i.title, subject: true, href: base + issuePath(org, i).slice(1), icon: "circle-dot",
+  status: i.status, updatedAt: i.updatedAt });
 // branchName is the name to give a branch that works on an issue: its identifier and the words of its subject line in
 // lowercase, cut at a word within 60 characters, as Linear's "Copy git branch name" does.
 function branchName(i) {

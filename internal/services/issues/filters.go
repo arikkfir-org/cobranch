@@ -2,6 +2,7 @@ package issues
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -109,6 +110,7 @@ const (
 	valueIDs
 	valueTime
 	valueText
+	valueIdentifiers
 )
 
 // filterRule is what a condition on one property takes: its operators, the kind of its values, and for names, which.
@@ -124,8 +126,10 @@ var (
 )
 
 // filterRules says what a condition on each property takes. The names of a status, a priority and an estimate are the
-// API's. A priority or an estimate of "none" is one not set.
+// API's. A priority or an estimate of "none" is one not set. An identifier names an issue, such as ACME-42 whatever its
+// key, or by its number alone.
 var filterRules = map[Property]filterRule{
+	PropertyIdentifier: {operators: enumOperators, kind: valueIdentifiers},
 	PropertyStatus:     {operators: enumOperators, kind: valueNames, names: statusNames()},
 	PropertyPriority:   {operators: setOperators, kind: valueNames, names: priorityNames},
 	PropertyEstimate:   {operators: setOperators, kind: valueNames, names: []string{"none", "xs", "s", "m", "l", "xl"}},
@@ -238,12 +242,17 @@ func validateValue(p Property, rule filterRule, value string) error {
 		if strings.TrimSpace(value) == "" || utf8.RuneCountInString(value) > MaxTitle {
 			return fmt.Errorf("text holds 1 to %d characters, and not only spaces", MaxTitle)
 		}
+	case valueIdentifiers:
+		if n, ok := ParseIdentifier(value); !ok || n > math.MaxInt32 {
+			return fmt.Errorf("%s names no issue: give its identifier, such as ACME-42, or its number", strconv.Quote(value))
+		}
 	}
 	return nil
 }
 
 // resolved is f as the store runs it, for the viewer viewerID: "is" becomes "any of", "is not" becomes "none of", "me"
-// becomes the viewer's ID, each ID takes its canonical form and each time is in UTC. f must be valid.
+// becomes the viewer's ID, each ID takes its canonical form, each time is in UTC and each identifier is its number. f
+// must be valid.
 func resolved(f Filter, viewerID uuid.UUID) Filter {
 	out := Filter{Match: f.Match, Conditions: make([]Condition, 0, len(f.Conditions))}
 	if out.Match == "" {
@@ -279,6 +288,10 @@ func resolvedValue(kind valueKind, value string, viewerID uuid.UUID) string {
 	case valueTime:
 		if at, err := time.Parse(time.RFC3339Nano, value); err == nil {
 			return at.UTC().Format(time.RFC3339Nano)
+		}
+	case valueIdentifiers:
+		if n, ok := ParseIdentifier(value); ok {
+			return strconv.Itoa(n)
 		}
 	}
 	return value
