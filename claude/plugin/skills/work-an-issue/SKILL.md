@@ -9,11 +9,11 @@ An issue belongs to an organization and is named by its key and number, such as 
 
 ## Before you start
 
-This skill is written for Cobranch built from `main` at commit 188b325 or later; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
+This skill is written for Cobranch built from a `main` that has commit 5eceb94; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
 
 ## 1. Read it
 
-1. `get_issue`: its title, description, state, priority, assignee, repository and labels. The repository is where the work most likely goes.
+1. `get_issue`: its subject line, description, status, priority, estimate, assignee, repository and labels. The repository is where the work most likely goes.
 2. `list_issue_threads`: its comments, which often change what the description asks.
 3. `list_issue_branches`: branches already working on it. Continue one rather than start another.
 
@@ -21,13 +21,15 @@ If the issue is unclear, ask in its chat before writing code: `start_issue_threa
 
 ## 2. Link a branch to it
 
-Name the branch after the issue, its key and number lowercase and a few words, such as `acme-42-fix-login`, and Cobranch links it by its name. A branch named otherwise needs `link_branch_issue`. Linking moves an issue in Backlog or Todo to In progress.
+Name the branch after the issue, its key and number lowercase and a few words, such as `acme-42-fix-login`, and Cobranch links it by its name: the branch fixes the issue. A branch that does only part of the work says `Part of ACME-42` in its description, and Cobranch links it as part of the issue. Its description links every issue it names this way, and `Fixes ACME-43` links one it fixes. A branch whose text doesn't name the issue needs `link_branch_issue`, with the verb `fixes` or `part-of`. Linking moves the issue to In progress.
 
 Then take the branch to its merge with the `ship-a-branch` skill.
 
 ## 3. Keep it informed
 
 - Say on the issue what you are doing when the work takes long or changes course, with the branch's name.
-- Change its fields with `update_issue`, passing the `etag` of the issue you read as `ifMatch`: assign it, set its priority or labels, or move it.
-- Merging a linked branch moves the issue to Done by itself. When the issue ends without a merge, such as a question answered or a duplicate, close it with `update_issue`, state done or canceled, and say why in its chat.
+- Change its fields with `update_issue`, passing the `etag` of the issue you read as `ifMatch`: assign it, set its priority, estimate or labels, or move it to another status.
+- Relate it to the issues around it with `add_issue_relation`: it blocks another, another blocks it, or it is related. `list_issue_relations` reads what it has. An issue that another blocks shows `blocked` until that issue closes.
+- The branches move the issue by themselves: In review once every branch has a review by someone other than its author, Merged once they merge, and Delivered once their delivery succeeds. Only a branch that fixes the issue takes it to Merged. A branch that is only part of it leaves it In progress, since more work is to come. `list_issue_branches` says each branch's stage. A status you set holds until a branch changes stage or a link changes, and canceled holds for good. When the issue ends without a merge, such as a question answered, close it with `update_issue`, status delivered or canceled, and say why in its chat.
+- When another issue covers the same work, mark this one a duplicate of it: `add_issue_relation` with kind `duplicates`. That closes it as Duplicate. `update_issue` refuses status duplicate.
 - Work you find along the way that is out of scope becomes an issue of its own, with `create_issue`, rather than a bigger change.

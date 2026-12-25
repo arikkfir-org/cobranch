@@ -10,26 +10,74 @@ import { principal } from "./principal.js";
 import { visiting } from "./organization.js";
 import { go } from "./router.js";
 import { base, me } from "./state.js";
+import { plainSubject, subjectLine } from "./subjectline.js";
 
-// The issue states as the design system draws them, in the order the side column offers them: Done and Canceled
-// close an issue. A list groups the open ones nearest to done first.
-export const issueStates = {
+// The issue statuses as the design system draws them, in the order the side column offers them (Issue · Status menu):
+// Delivered, Canceled and Duplicate close an issue. Merged is still open: its work waits for its delivery. An issue
+// becomes a Duplicate only by duplicating another, which the menu asks for.
+export const issueStatuses = {
   backlog: { word: "Backlog", icon: "circle-dashed", tone: "neutral" },
   todo: { word: "Todo", icon: "circle", tone: "neutral" },
   in_progress: { word: "In progress", icon: "loader-circle", tone: "info" },
   in_review: { word: "In review", icon: "eye", tone: "warning" },
-  done: { word: "Done", icon: "circle-check", tone: "success" },
+  merged: { word: "Merged", icon: "git-merge", tone: "success" },
+  delivered: { word: "Delivered", icon: "circle-check", tone: "success" },
   canceled: { word: "Canceled", icon: "circle-slash", tone: "neutral" },
+  duplicate: { word: "Duplicate", icon: "copy", tone: "neutral" },
 };
-// issueBadge is an issue's state as a badge, as branchBadge draws a branch's.
-export function issueBadge(state) {
-  const s = issueStates[state];
-  return h("span", { class: "badge tone-" + s.tone }, icon(s.icon), s.word);
+// issueTag is an issue's status as a Tag in its tone, as the issue's page and a branch's link dialog show it.
+export const issueTag = (status) => h("span", { class: "tag tone-" + issueStatuses[status].tone }, issueStatuses[status].word);
+
+// linkVerbs are the words for what a branch does for an issue it links to, by the link's verb, in the order a branch
+// lists its issues: those it fixes, then those it is part of.
+export const linkVerbs = { fixes: "fixes", "part-of": "part of" };
+// linkOrigins say what made a branch's link to an issue: its name, its description or a person.
+export const linkOrigins = { name: "by its name", description: "by its description", hand: "by hand" };
+// branchIssueLinks are the issues a branch works on as its meta line names them, each linked to its page: those it
+// fixes, then those it is part of, such as " · fixes ACME-42, ACME-43 · part of ACME-30".
+export const branchIssueLinks = (org, issues) => Object.keys(linkVerbs).map((verb) => {
+  const linked = issues.filter((i) => i.verb === verb);
+  return linked.length ? [" · " + linkVerbs[verb] + " ", linked.flatMap((i, n) => [n ? ", " : null,
+    h("a", { href: base + org.slug + "/issues/" + i.identifier, "data-nav": "", title: plainSubject(i.title) }, i.identifier)])] : null;
+});
+
+// linkHow says what made a branch's link to issue i, and what set its verb where that was something else: a person, or
+// the description saying part of.
+export function linkHow(i) {
+  const made = "Linked " + linkOrigins[i.linkOrigin];
+  if (i.verbOrigin === "hand") return i.linkOrigin === "hand" ? made : made + ", its verb set by hand";
+  if (i.verb !== "part-of") return made;
+  return made + (i.linkOrigin === "description" ? ", which says part of" : ", and its description says part of");
 }
 
-// The list's tabs, each the states it shows: Open, Closed (done and canceled) and All.
+// linkEventWords says what a link event did with a branch, and what did it: linked it, with what it does for the issue
+// unless the event is older than verbs, changed its verb, or unlinked it, by hand or because its name or description
+// stopped naming the issue. A branch the viewer can't read goes unnamed.
+export function linkEventWords(e) {
+  const b = e.branch || {};
+  const what = b.name ? b.repository + "/" + b.name : "a branch of a repository you don't read";
+  if (e.kind === "issue.branch_unlinked") return "unlinked " + what + (b.origin === "name" || b.origin === "description" ? ", whose " + b.origin + " no longer names it" : "");
+  if (b.previousVerb) return "changed " + what + " from " + linkVerbs[b.previousVerb] + " to " + linkVerbs[b.verb] + ", " + linkOrigins[b.origin];
+  if (!b.verb) return "linked " + what + (b.origin === "name" ? " by its name" : "");
+  return "linked " + what + ", which " + (b.verb === "fixes" ? "fixes it" : "is part of it") + ", " + linkOrigins[b.origin];
+}
+
+// branchEvents say what happened to the branch that moved an issue, after the branch's name.
+const branchEvents = { linked: "was linked", unlinked: "was unlinked", verb_changed: "changed its verb", pushed: "got new commits",
+  reviewed: "got a review", merged: "was merged", delivered: "was delivered", archived: "was archived", restored: "was restored" };
+
+// causeWords say which branch moved an issue, and what happened to it.
+export function causeWords(c) {
+  const what = c.branch ? c.repository + "/" + c.branch : "a branch of a repository you don't read";
+  return what + " " + (branchEvents[c.event] || c.event);
+}
+
+// blockedMark is the Blocked mark of an issue that an open issue blocks: a Danger Tag.
+export const blockedMark = () => h("span", { class: "tag tone-danger", title: "An open issue blocks it" }, icon("octagon-alert"), h("span", {}, "Blocked"));
+
+// The list's tabs, each the statuses it shows: Open, Closed (delivered, canceled and duplicate) and All.
 const listTabs = [["open", "Open"], ["closed", "Closed"], ["all", "All"]];
-const closedStates = ["done", "canceled"];
+const closedStatuses = ["delivered", "canceled", "duplicate"];
 const stateOf = (params) => (["closed", "all"].includes(params.get("state")) ? params.get("state") : "open");
 // listPath is the path of the list at where, an organization's issues or a repository's, with params, each of changes
 // set to its value, or dropped for none.
@@ -43,12 +91,12 @@ function listPath(where, params, changes) {
 export const listTabLinks = (where, params) => listTabs.map(([state, label]) => h("a", { class: "tab", href: base + listPath(where, params, { state: state === "open" ? "" : state }).slice(1),
   "data-nav": "", "data-state": state, "aria-current": state === stateOf(params) ? "page" : null }, label, state === "all" ? null : h("span", { class: "tab-count", hidden: true })));
 
-// stateIcon is an issue's state as the Issues table leads its row with it: circle-dot while it is open, and its
-// state's own icon once done or canceled, named in its tooltip.
-function stateIcon(state) {
-  const s = issueStates[state];
-  const el = closedStates.includes(state) ? icon(s.icon, s.word) : icon("circle-dot", s.word);
-  el.classList.add(closedStates.includes(state) ? "tone-" + s.tone : "tone-success");
+// statusIcon is an issue's status as the Issues table leads its row with it: circle-dot while it is open, and its
+// status's own icon once it is closed, named in its tooltip.
+function statusIcon(status) {
+  const s = issueStatuses[status];
+  const el = closedStatuses.includes(status) ? icon(s.icon, s.word) : icon("circle-dot", s.word);
+  el.classList.add(closedStatuses.includes(status) ? "tone-" + s.tone : "tone-success");
   return el;
 }
 // issuePath is an issue's page under the Console's root: by its identifier, though the page reads only its number.
@@ -159,12 +207,12 @@ function paramsOf(list) {
   return params;
 }
 
-// listQuery is the API's query for list's first page that params name: its states and filters, limit (a hundred) at a
+// listQuery is the API's query for list's first page that params name: its statuses and filters, limit (a hundred) at a
 // time, and the repository a repository's list is about.
 function listQuery(list, params, limit = "100") {
   const query = new URLSearchParams({ limit });
   const state = stateOf(params);
-  if (state !== "open") (state === "closed" ? closedStates : Object.keys(issueStates)).forEach((s) => query.append("state", s));
+  if (state !== "open") (state === "closed" ? closedStatuses : Object.keys(issueStatuses)).forEach((s) => query.append("status", s));
   for (const name of list.names) if (params.get(name)) query.set(name, params.get(name));
   if (list.repository) query.set("repository", list.repository.id);
   return "/orgs/" + list.org.slug + "/issues?" + query;
@@ -231,13 +279,13 @@ function filterPhrase(params, { members, agents, repositories, labels }) {
 // nothing is what an empty cell shows: a dash, as Table/Cell Kind=Unassigned draws it.
 const nothing = () => h("span", { class: "cell-unassigned" }, "–");
 
-// issueRow is an issue's row in list's table: its state, key, title and labels, its repository unless the list is
-// a repository's, its assignee, the live branch linked to it last, and when it last changed; each of them that has a
-// page links to it.
+// issueRow is an issue's row in list's table: its status, key, subject line, Blocked mark and labels, its repository
+// unless the list is a repository's, its assignee, the live branch linked to it last, and when it last changed; each of
+// them that has a page links to it.
 // Copy branch name follows the branch.
 const issueRow = (list, i, agentIDs) => h("tr", {},
-  h("td", {}, h("span", { class: "cell-issue" }, stateIcon(i.state), h("code", {}, i.identifier),
-    h("a", { href: base + issuePath(list.org, i).slice(1), "data-nav": "" }, i.title), i.labels.map(labelTag))),
+  h("td", {}, h("span", { class: "cell-issue" }, statusIcon(i.status), h("code", {}, i.identifier),
+    h("a", { href: base + issuePath(list.org, i).slice(1), "data-nav": "" }, subjectLine(i.title)), i.blocked ? blockedMark() : null, i.labels.map(labelTag))),
   list.repository ? null : i.repository ? h("td", { class: "cell-mono col-repository" }, h("a", { href: base + list.org.slug + "/" + i.repository.slug, "data-nav": "" }, i.repository.slug))
     : h("td", { class: "col-repository" }, nothing()),
   h("td", {}, i.assignee ? person(i.assignee, agentIDs, list.org) : h("span", { class: "cell-unassigned" }, "Unassigned")),

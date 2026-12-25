@@ -63,7 +63,7 @@ flow("d1",[[["n","store","PostgreSQL\nNOTIFY cobranch_pushes","postgresql"],["t"
  [["n","w","wake"],["t","w"],["w","d"],["d","p","repeat"],["p","pg"]],{w:215,gap:75});
 seq("d2",[["push-worker","adp"],["pushes","store"],["commits · principals","store"],["issues · merges","store"],["the work queues","store"],["branches","store"]],[
  [0,1,"ClaimPush (SKIP LOCKED)"],[0,2,"attribute: authors and committers → principals"],[0,4,"lock the delivery queue, then the run queue (job_runs)"],
- [0,3,"link branches to their issues"],[0,3,"record merges; move their issues to Done"],[0,4,"queue the jobs' runs, the deliveries, the heads' reviews"],
+ [0,3,"link branches to their issues"],[0,3,"record merges; move their issues to Delivered"],[0,4,"queue the jobs' runs, the deliveries, the heads' reviews"],
  [0,5,"work out the status of the branches waiting on this push"],[0,1,"MarkPushProcessed; commit"],[4,null,"the controller claims these rows next"]]);
 </script>
 

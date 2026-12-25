@@ -40,7 +40,7 @@ function answers() {
     whoami: { id: "u-1", username: "alice", etag: '"m1"' },
     list_organizations: { organizations: [{ slug: "acme" }], etag: '"o1"' },
     list_branches_needing_attention: { etag: '"a1"', branches: [{ repository: "website", branch: { name: "fix-footer" }, need: "review" }] },
-    list_issues: { etag: '"i1"', issues: [{ identifier: "ACME-7", title: "Fix the footer", state: "todo" }] },
+    list_issues: { etag: '"i1"', issues: [{ identifier: "ACME-7", title: "Fix the footer", status: "todo" }] },
     list_repository_webhook_events: (args) => ({ cursor: (args.cursor || "cur-0") + "+", events: [], truncated: false }),
     get_branch_thread: (args) => ({
       id: args.thread,
@@ -504,7 +504,7 @@ test("the mod reads every page of the head's runs, the branch's threads and your
   const first = answers();
   replies.list_runs = (args) => (args.cursor === "runs-2" ? { runs: [{ number: 3, attempt: 1, state: "failed", sha: "abc", definition: { name: "test" } }] } : { ...first.list_runs, nextCursor: "runs-2" });
   replies.list_branch_threads = (args) => (args.cursor === "threads-2" ? { updatesCursor: "c2", threads: [{ id: "t4", startedBy: { displayName: "Cy" }, messages: [{ body: "And the header?" }] }] } : { ...first.list_branch_threads, nextCursor: "threads-2" });
-  replies.list_issues = (args) => (args.cursor === "issues-2" ? { issues: [{ identifier: "ACME-8", title: "Fix the header", state: "todo" }] } : { ...first.list_issues, nextCursor: "issues-2" });
+  replies.list_issues = (args) => (args.cursor === "issues-2" ? { issues: [{ identifier: "ACME-8", title: "Fix the header", status: "todo" }] } : { ...first.list_issues, nextCursor: "issues-2" });
   const s = await session({ replies, panes: [{ id: "cobranch", isShown: true }] });
   await s.start();
   await s.command();

@@ -185,6 +185,15 @@ func renamed(oldPath, path string) code.Diff {
 	return d
 }
 
+// generated is d with the files at paths marked generated.
+func generated(d code.Diff, paths ...string) code.Diff {
+	d.Files = slices.Clone(d.Files)
+	for i, f := range d.Files {
+		d.Files[i].Generated = slices.Contains(paths, f.Path)
+	}
+	return d
+}
+
 // leftOut is d, which leaves another file out.
 func leftOut(d code.Diff) code.Diff {
 	d.FilesLeftOut++
@@ -267,6 +276,24 @@ func TestPrepare(t *testing.T) {
 			check: reviews},
 		{name: "a failure to read the diff", api: &api{diffErr: errors.New("unavailable")}, wantErr: true},
 		{name: "a failure to submit a neutral review", api: &api{diff: code.Diff{Base: base, Head: head}, submitErr: errors.New("unavailable")}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, tt.run)
+	}
+}
+
+// A review agent leaves generated files out of what it reads and of the lines it counts.
+func TestPrepareLeavesGeneratedFilesOut(t *testing.T) {
+	big := change("a.go", "b.go", "c.go")
+	tests := []prepareCase{
+		{name: "generated files left out of the count", api: &api{diff: generated(big, "b.go", "c.go"), rules: reviewers.Rules{MaxDiffLines: 2}},
+			check: reviews},
+		{name: "a change larger than the reviewers let it review, but for generated files", api: &api{diff: generated(big, "c.go"), rules: reviewers.Rules{MaxDiffLines: 3}},
+			check: ended(agents.TaskSucceeded, "This change has 4 changed lines in the files my reviewers' paths pick, not counting 1 generated file, more than the 3",
+				code.ReviewNeutral)},
+		{name: "a change of only generated files", api: &api{diff: generated(change("go.sum", "api.gen.go"), "go.sum", "api.gen.go")},
+			check: ended(agents.TaskSucceeded, "Every file of this change that my reviewers' paths pick is one that Cobranch recognizes as generated", code.ReviewNeutral)},
+		{name: "generated files, and files past what the diff lists", api: &api{diff: leftOut(generated(change("api.gen.go"), "api.gen.go"))}, check: reviews},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, tt.run)
@@ -441,7 +468,7 @@ func says(t *testing.T, out string, want, unwanted []string) {
 }
 
 func TestReadDiff(t *testing.T) {
-	d := change("a.go", "b.go", "go.sum")
+	d := generated(change("a.go", "b.go", "go.sum", "api.gen.go"), "api.gen.go")
 	for i := range 2000 {
 		d.Files[1].Hunks[0].Lines = append(d.Files[1].Hunks[0].Lines, code.DiffLine{Kind: code.LineAdded, New: 5 + i, Text: strings.Repeat("z", 40)})
 	}
@@ -457,9 +484,10 @@ func TestReadDiff(t *testing.T) {
 		unwanted   []string
 		wantErr    string
 	}{
-		{name: "the first page", args: `{}`, want: []string{"Branch feature at aaaaaaaaaaaa against main: 3 files, +2 -2 lines. Your reviewers' paths leave 1 more out.",
+		{name: "the first page", args: `{}`, want: []string{"Branch feature at aaaaaaaaaaaa against main: 3 files, +2 -2 lines. Your reviewers' paths leave 1 more out. " +
+			"Cobranch recognizes 1 more as generated, which you don't review.",
 			"## a.go (modified, +1 -1)\n\n@@ -3,2 +3,2 @@ func main()\n     3      3   x := 1\n     4        - y := 2\n            4 + y := 3",
-			"Files 0 to 0 of 3. Call read_diff with from 1 for the rest."}, unwanted: []string{"go.sum", "b.go"}},
+			"Files 0 to 0 of 3. Call read_diff with from 1 for the rest."}, unwanted: []string{"go.sum", "b.go", "api.gen.go"}},
 		{name: "a file longer than a page", args: `{"from":1}`, want: []string{"## b.go (modified, +1 -1)", "  1000 + zzzz",
 			"[Cut: this file's change is longer than a page holds", "Files 1 to 1 of 3. Call read_diff with from 2 for the rest."},
 			unwanted: []string{"## a.go", "img/new.png"}},
@@ -482,6 +510,16 @@ func TestReadDiff(t *testing.T) {
 	}
 }
 
+func TestReadDiffOfNoListedFile(t *testing.T) {
+	kit, err := reviewer.New(&api{diff: leftOut(generated(change("api.gen.go"), "api.gen.go"))}).Prepare(context.Background(), work())
+	if err != nil {
+		t.Fatal(err)
+	}
+	says(t, run(t, kit, "read_diff", `{}`).out, []string{"Cobranch recognizes 1 more as generated, which you don't review. " +
+		"1 of the change's files are past the most a diff lists: read them in your workspace.\n\nThe diff lists no file for you to read here."}, []string{"api.gen.go"})
+	failedAs(t, run(t, kit, "read_diff", `{"from":1}`), "from is a file's number, from 0 to 0")
+}
+
 // submittedOnce checks that a was sent one review, want when it isn't nil, or none when !once.
 func submittedOnce(t *testing.T, a *api, once bool, want *code.ReviewInput) {
 	t.Helper()
@@ -496,6 +534,7 @@ func submittedOnce(t *testing.T, a *api, once bool, want *code.ReviewInput) {
 func TestSubmitReview(t *testing.T) {
 	comments := `{"state":"changes_requested","body":"Two things.","comments":[{"path":"a.go","line":4,"body":"Off by one."},` +
 		`{"path":"a.go","side":"old","line":3,"endLine":4,"body":"Keep this."}]}`
+	withGenerated := func(d *code.Diff) { *d = generated(change("a.go", "api.gen.go"), "api.gen.go") }
 	tests := []struct {
 		name, args string
 		diff       func(*code.Diff)
@@ -511,6 +550,14 @@ func TestSubmitReview(t *testing.T) {
 			wantInput: &code.ReviewInput{State: code.ReviewChangesRequested, Body: "Two things.", Branch: "feature", Comments: []code.ReviewComment{
 				{Anchor: code.Anchor{SHA: head, Path: "a.go", StartLine: 4, EndLine: 4}, Body: "Off by one."},
 				{Anchor: code.Anchor{SHA: base, Path: "a.go", StartLine: 3, EndLine: 4}, Body: "Keep this."}}}},
+		{name: "a review of a change with generated files", args: `{"state":"approved","body":"Fine."}`, diff: withGenerated, want: "Submitted your review of aaaaaaaaaaaa, approved, with 0 comments.",
+			wantInput: &code.ReviewInput{State: code.ReviewApproved, Body: "Fine.\n\n_This review leaves out 1 file that Cobranch recognizes as generated._"}},
+		{name: "a review without a body of a change with generated files", args: `{"state":"approved"}`, diff: withGenerated, want: "Submitted your review of aaaaaaaaaaaa, approved, with 0 comments.",
+			wantInput: &code.ReviewInput{State: code.ReviewApproved, Body: "_This review leaves out 1 file that Cobranch recognizes as generated._"}},
+		{name: "changes requested without saying what, on a change with generated files", args: `{"state":"changes_requested"}`, diff: withGenerated,
+			wantErr: "the review isn't one Cobranch takes\nbody: a review that requests changes or comments says what"},
+		{name: "a body too long once the note joins it", args: `{"state":"approved","body":"` + strings.Repeat("a", code.MaxReviewBody) + `"}`, diff: withGenerated,
+			wantErr: "the review isn't one Cobranch takes with its note on generated files\nbody: at most 65,536 characters"},
 		{name: "a second review", args: `{"state":"approved"}`, twice: true, want: "You submitted your review of aaaaaaaaaaaa already: approved. Call finish now."},
 		{name: "a side that isn't one", args: `{"state":"neutral","comments":[{"path":"a.go","side":"left","line":1,"body":"Hm."}]}`,
 			wantErr: "comment 0's side is new or old"},

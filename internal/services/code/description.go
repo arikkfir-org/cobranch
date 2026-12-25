@@ -48,7 +48,8 @@ type DescriptionStore interface {
 	ArchivedBranchDescription(ctx context.Context, repoID, id uuid.UUID) (BranchDescription, string, error)
 	// DescribeBranch replaces the description of the repository's live branch of name with markdown, while its version
 	// is version (AnyDescription for any), in a transaction that names actor, and answers it with the branch's head:
-	// repos.ErrNotFound for no such branch, ErrDescriptionChanged for one at another version.
+	// repos.ErrNotFound for no such branch, ErrDescriptionChanged for one at another version. The same transaction
+	// makes the branch's links to issues follow the new description, as the issues domain says (issues.TextLinks).
 	DescribeBranch(ctx context.Context, actor, repoID uuid.UUID, name string, version int64, markdown string) (BranchDescription, string, error)
 }
 

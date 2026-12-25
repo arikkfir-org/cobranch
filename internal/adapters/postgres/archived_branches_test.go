@@ -69,7 +69,7 @@ func newArchivedFixture(t *testing.T) *archivedFixture {
 	f := &archivedFixture{codeFixture: newCodeFixture(t)}
 	ctx := context.Background()
 	issue, err := NewIssueStore(f.pool).Create(ctx, f.olivia, issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Title: "Log in",
-		State: issues.StateTodo, CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
+		Status: issues.StatusTodo, CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,8 @@ func newArchivedFixture(t *testing.T) *archivedFixture {
 		{"UPDATE commits SET author_id = $1 WHERE repo_id = $2 AND sha = $3", []any{f.max, f.website.ID, shaA}},
 		{"UPDATE branches SET merged_head = head, merged_base = $1, merged_by = $2, merged_at = now() WHERE repo_id = $3 AND name = 'feature'",
 			[]any{f.shaD, f.max, f.website.ID}},
-		{"INSERT INTO branch_issues (branch_id, org_id, issue_id, link_method) SELECT id, $1, $2, 'hand' FROM branches WHERE repo_id = $3 AND name = 'feature'",
+		{"INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin, issue_key) SELECT b.id, $1, $2, 'hand', o.issue_key FROM branches b " +
+			"JOIN organizations o ON o.id = b.org_id WHERE b.repo_id = $3 AND b.name = 'feature'",
 			[]any{f.acme.ID, issue.ID, f.website.ID}},
 	} {
 		if _, err := f.pool.Exec(ctx, statement.sql, statement.args...); err != nil {
@@ -192,11 +193,11 @@ func TestIssueStoreArchivedBranch(t *testing.T) {
 	ctx := context.Background()
 	is := NewIssueStore(f.pool)
 	got, err := is.ArchivedBranch(ctx, f.acme.ID, f.website.ID, f.feature.ID)
-	if err != nil || got.ID != f.feature.ID || got.Name != "feature" || got.Repository.ID != f.website.ID || got.IssueID == uuid.Nil ||
-		got.LinkedBy != issues.LinkedByHand {
+	if err != nil || got.ID != f.feature.ID || got.Name != "feature" || got.Repository.ID != f.website.ID || len(got.Links) != 1 ||
+		got.Links[0].IssueID == uuid.Nil || got.Links[0].LinkOrigin != issues.LinkOriginHand {
 		t.Errorf("ArchivedBranch(feature) = %+v, %v, want it with the issue it was linked to by hand", got, err)
 	}
-	if got, err := is.ArchivedBranch(ctx, f.acme.ID, f.website.ID, f.stray.ID); err != nil || got.IssueID != uuid.Nil || got.LinkedBy != "" {
+	if got, err := is.ArchivedBranch(ctx, f.acme.ID, f.website.ID, f.stray.ID); err != nil || len(got.Links) != 0 {
 		t.Errorf("ArchivedBranch(stray) = %+v, %v, want it with no link", got, err)
 	}
 	live, err := f.c.Branch(ctx, f.website.ID, git.DefaultBranch)

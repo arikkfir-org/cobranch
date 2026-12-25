@@ -8,6 +8,11 @@
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+// The tones a part may take, each a class of components.css. toneOf is t when it is one, and '' for any other value,
+// so that a spec's tone only ever names a known class.
+const tones = ['accent', 'ai', 'danger', 'ink', 'muted', 'plain', 'success', 'surface', 'warning'];
+const toneOf = t => (tones.includes(t) ? t : '');
+
 // Approximate advance widths, in SVG units per character, for Inter and JetBrains Mono.
 function textWidth(s, size = 13, { bold = false, mono = false } = {}) {
   if (mono) return String(s).length * size * 0.6;
@@ -44,7 +49,7 @@ let uid = 0;
 function text(x, y, s, cls, anchor = 'middle') {
   const parts = String(s).split('`');
   const body = parts.map((p, i) => (i % 2 ? `<tspan class="mono">${esc(p)}</tspan>` : esc(p))).join('');
-  return `<text x="${r(x)}" y="${r(y)}" text-anchor="${anchor}" class="${cls}">${body}</text>`;
+  return `<text x="${r(x)}" y="${r(y)}" text-anchor="${esc(anchor)}" class="${esc(cls)}">${body}</text>`;
 }
 const r = n => Math.round(n * 10) / 10;
 const plain = s => String(s).replace(/`/g, '');
@@ -78,7 +83,7 @@ function measureNode(n) {
 function nodeSvg(n) {
   const { x, y, w, h } = n;
   const cx = x + w / 2;
-  const tone = n.tone ? ` tone-${n.tone}` : '';
+  const tone = toneOf(n.tone) && ` tone-${n.tone}`;
   const dashed = n.dashed ? ' dashed' : '';
   let shape = '', body = '';
   if (n.kind === 'start') return `<circle cx="${r(cx)}" cy="${r(y + h / 2)}" r="${w / 2 - 2}" class="dot"/>`;
@@ -184,8 +189,9 @@ function edgeSvg(e, nodes, mid) {
     if (pts[i][1] === null) pts[i][1] = pts[i - 1][1];
   }
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${r(p[0])} ${r(p[1])}`).join('');
-  const cls = `edge${e.dashed ? ' dashed' : ''}${e.tone ? ' tone-' + e.tone : ''}`;
-  const markers = `${e.both ? ` marker-start="url(#${mid}-a${e.tone ? '-' + e.tone : ''})"` : ''}${e.none ? '' : ` marker-end="url(#${mid}-a${e.tone ? '-' + e.tone : ''})"`}`;
+  const tone = toneOf(e.tone);
+  const cls = `edge${e.dashed ? ' dashed' : ''}${tone && ' tone-' + tone}`;
+  const markers = `${e.both ? ` marker-start="url(#${mid}-a${tone && '-' + tone})"` : ''}${e.none ? '' : ` marker-end="url(#${mid}-a${tone && '-' + tone})"`}`;
   let label = '';
   if (e.label) {
     const lines = Array.isArray(e.label) ? e.label : [e.label];
@@ -205,7 +211,7 @@ function edgeSvg(e, nodes, mid) {
 }
 
 function groupSvg(g) {
-  const tone = g.tone ? ` tone-${g.tone}` : '';
+  const tone = toneOf(g.tone) && ` tone-${g.tone}`;
   const shape = `<rect x="${r(g.x)}" y="${r(g.y)}" width="${r(g.w)}" height="${r(g.h)}" rx="10" class="group${tone}${g.dashed ? ' dashed' : ''}"/>`;
   const label = g.label ? text(g.x + 14, g.y + 20, g.label, 't-group', 'start') : '';
   const note = g.note ? text(g.x + g.w - 14, g.y + g.h - 10, g.note, 't-note', 'end') : '';
@@ -222,7 +228,7 @@ function svgOpen(width, height, label) {
 }
 
 function flow(spec) {
-  const width = spec.width || 760;
+  const width = Number(spec.width) || 760;
   const nodes = {};
   for (const n of spec.nodes) nodes[n.id] = measureNode({ ...n });
   // Nodes may place themselves relative to another: {right_of: 'id', gap}, {below: 'id', gap}, {align: 'id'}.
@@ -260,7 +266,7 @@ function flow(spec) {
 // Sequence diagrams
 
 function seq(spec) {
-  const width = spec.width || 760;
+  const width = Number(spec.width) || 760;
   const actors = spec.actors;
   const margin = 16;
   const headW = actors.map(a => Math.max(96, textWidth(a.name, 12.5, { bold: true }) + 24));
@@ -304,7 +310,7 @@ function seq(spec) {
       x0 = Math.max(margin, Math.min(width - margin - w, x0));
       const lines = s.note.split('\n').flatMap(l => wrap(l, w - 32, 11.5));
       const h = 12 + lines.length * 15;
-      body += `<rect x="${r(x0)}" y="${r(y - 12)}" width="${r(w)}" height="${r(h)}" rx="6" class="note${s.tone ? ' tone-' + s.tone : ''}"/>` +
+      body += `<rect x="${r(x0)}" y="${r(y - 12)}" width="${r(w)}" height="${r(h)}" rx="6" class="note${toneOf(s.tone) && ' tone-' + s.tone}"/>` +
         lines.map((l, i) => text(x0 + 12, y + 5 + i * 15, l, 't-body', 'start')).join('');
       y += h + 16;
       continue;
@@ -313,8 +319,8 @@ function seq(spec) {
     n++;
     const label = (spec.number ? `${n}. ` : '') + s.text;
     const x0 = X(s.from), x1 = X(s.to);
-    const cls = `edge${s.reply ? ' dashed' : ''}${s.tone ? ' tone-' + s.tone : ''}`;
-    const mk = `url(#${mid}-a${s.tone ? '-' + s.tone : ''})`;
+    const cls = `edge${s.reply ? ' dashed' : ''}${toneOf(s.tone) && ' tone-' + s.tone}`;
+    const mk = `url(#${mid}-a${toneOf(s.tone) && '-' + s.tone})`;
     if (s.from === s.to) {
       const maxw = s.wrap || Math.min(300, width - x0 - 40);
       const lines = wrap(label, maxw, 11.5);
@@ -337,7 +343,7 @@ function seq(spec) {
   let heads = '', lifelines = '';
   actors.forEach((a, i) => {
     const x = xs[i], w = headW[i];
-    heads += `<rect x="${r(x - w / 2)}" y="${top}" width="${r(w)}" height="${headH}" rx="8" class="box${a.tone ? ' tone-' + a.tone : ''}"/>` + text(x, top + headH / 2 + 4.5, a.name, 't-title');
+    heads += `<rect x="${r(x - w / 2)}" y="${top}" width="${r(w)}" height="${headH}" rx="8" class="box${toneOf(a.tone) && ' tone-' + a.tone}"/>` + text(x, top + headH / 2 + 4.5, a.name, 't-title');
     lifelines += `<path d="M${r(x)} ${top + headH} V${r(bottom)}" class="lifeline"/>`;
   });
   const barsSvg = bars.map(([id, y0, y1]) => `<rect x="${r(X(id) - 5)}" y="${r(y0)}" width="10" height="${r(Math.max(8, y1 - y0))}" rx="2" class="activation"/>`).join('');

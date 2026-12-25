@@ -55,7 +55,9 @@ func website() (*repository, map[uuid.UUID]*thread) {
 				Commit: harness.Commit{SHA: tidyHead, Subject: "Sweep the hall", Author: "Olivia", AuthorPrincipal: &olivia, AuthoredAt: at(5, 9)}},
 			{ID: footerID, Number: 3, Name: "footer", Archived: true, Head: footerHead, Commit: footer, CreatedAt: at(2, 9), ArchivedAt: at(3, 11),
 				ArchivedBy: &cobranchItself, Cause: "request", Merged: true, Merge: &harness.BranchMerge{Head: footerHead, By: &noah, At: at(3, 10)},
-				Issue: &harness.BranchIssue{Identifier: "ACME-42", Number: 42, Title: "The footer overflows", State: "done", LinkedBy: "name"}},
+				Issues: []harness.BranchIssue{{Identifier: "ACME-19", Number: 19, Title: "Phones", Status: "todo", Verb: "fixes", LinkOrigin: "hand"},
+					{Identifier: "ACME-42", Number: 42, Title: "The footer overflows", Status: "delivered", Verb: "fixes", LinkOrigin: "name"},
+					{Identifier: "ACME-17", Number: 17, Title: "Tidy the site", Status: "in_progress", Verb: "part-of", LinkOrigin: "description"}}},
 			{ID: oldTidyID, Number: 2, Name: "tidy", Archived: true, Head: oldTidyHead, CreatedAt: at(1, 9), ArchivedAt: at(2, 8), ArchivedBy: &olivia, Cause: "push",
 				Base: strings.Repeat("8", 40), Ahead: &aheadThen},
 		},
@@ -202,7 +204,9 @@ func readBranchCases() []chatCase {
 		"Head: " + footerHead + " \"Fix the footer\", written by Noah (ID " + noah.ID.String() + ") at 2026-11-03 09:00 UTC.\n" +
 		"Created 2026-11-02 09:00 UTC; archived 2026-11-03 11:00 UTC by Cobranch (ID " + cobranchItself.ID.String() + "), at someone's request.\n" +
 		"Merged into main at its head, by Noah (ID " + noah.ID.String() + ") at 2026-11-03 10:00 UTC.\n" +
-		"Issue: ACME-42 \"The footer overflows\", done, linked by its name.\n" +
+		"Fixes ACME-19 \"Phones\", todo, linked by hand.\n" +
+		"Fixes ACME-42 \"The footer overflows\", delivered, linked by its name.\n" +
+		"Part of ACME-17 \"Tidy the site\", in_progress, linked by its description.\n" +
 		"\nConversation, newest first:\n" +
 		"- Thread " + footerThread.String() + ": started by Olivia at 2026-11-02 10:00 UTC, resolved, on footer.html lines 3-4 at ffffffffffff; 2 messages, " +
 		"the first: \"Why a fixed width here?\"\n" +
@@ -221,7 +225,7 @@ func readBranchCases() []chatCase {
 			answered(false, "Branch #4 tidy, live, ID "+tidyID.String()+".\n", "Created 2026-11-04 09:00 UTC; last pushed 2026-11-05 09:00 UTC. "+
 				"Status: ready, 2 commits ahead of main and 0 behind.\nNever merged into main.\n",
 				"\nOther branches of this name, archived:\n- #2 tidy, ID "+oldTidyID.String()+": archived", "Conversation: no threads."),
-			missing("Issue:"))),
+			missing("Fixes"))),
 		branchesCall("a live branch by its ID", `{"action":"read","id":"`+tidyID.String()+`"}`, answered(false, "Branch #4 tidy, live, ID "+tidyID.String()+".\n")),
 		branchesCall("main", `{"action":"read","name":"main"}`, both(
 			answered(false, "Branch #1 main, live, ID "+mainID.String()+".\n", "It is main, which the other branches merge into.\n"), missing("merged"))),
@@ -296,7 +300,7 @@ func (c *cobranch) Branches(_ context.Context, org, repo string) ([]harness.Bran
 	var out []harness.Branch
 	for _, b := range r.branches {
 		if !b.Archived {
-			b.Issue = nil
+			b.Issues = nil
 			out = append(out, b)
 		}
 	}
@@ -322,12 +326,12 @@ func (c *cobranch) ArchivedBranches(_ context.Context, org, repo string, q harne
 	var out []harness.Branch
 	for _, b := range r.branches {
 		if !b.Archived || !strings.Contains(strings.ToLower(b.Name), strings.ToLower(q.Name)) || q.ExactName && b.Name != q.Name ||
-			q.Issue != 0 && (b.Issue == nil || b.Issue.Number != q.Issue) ||
+			q.Issue != 0 && !slices.ContainsFunc(b.Issues, func(i harness.BranchIssue) bool { return i.Number == q.Issue }) ||
 			q.Person != uuid.Nil && !slices.ContainsFunc([]*agents.Principal{b.Commit.AuthorPrincipal, b.ArchivedBy, mergedBy(b)},
 				func(p *agents.Principal) bool { return p != nil && p.ID == q.Person }) {
 			continue
 		}
-		b.Issue = nil
+		b.Issues = nil
 		out = append(out, b)
 	}
 	return out[:min(len(out), q.Limit)], len(out) > q.Limit, nil

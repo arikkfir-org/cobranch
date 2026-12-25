@@ -6,13 +6,14 @@ ON CONFLICT (org_id) DO UPDATE SET last = issue_numbers.last + 1
 RETURNING last;
 
 -- name: InsertIssue :exec
-INSERT INTO issues (id, org_id, number, title, description, state, priority, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
-VALUES (@id, @org_id, @number, @title, @description, @state, @priority, sqlc.narg(assignee_id), sqlc.narg(repo_id), sqlc.narg(created_by),
+INSERT INTO issues (id, org_id, number, title, description, status, priority, estimate, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
+VALUES (@id, @org_id, @number, @title, @description, @status, @priority, sqlc.narg(estimate), sqlc.narg(assignee_id), sqlc.narg(repo_id), sqlc.narg(created_by),
         @created_at, @created_at, sqlc.narg(closed_at));
 
 -- IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
 -- is assigned to, who created it and the repository it is about, and its labels by name and the live branch linked to
--- it last.
+-- it last. It lists the repositories of the open issues that block it, one for each, the nil UUID for an issue about
+-- none.
 -- name: IssueByNumber :one
 SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
@@ -20,7 +21,9 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
-        WHERE bl.issue_id = i.id AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
+        WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch,
+       ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
+             WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
@@ -29,7 +32,7 @@ FROM issues i
 WHERE i.org_id = $1 AND i.number = $2;
 
 -- ListIssues lists a page of an organization's issues, newest first, as IssueByNumber answers each: those in the
--- states, assigned to the assignee (nobody for the nil UUID, anyone for none), about the repository (none for the nil
+-- statuses, assigned to the assignee (nobody for the nil UUID, anyone for none), about the repository (none for the nil
 -- UUID, any for none) and attached to one of the repositories (any, or none, for none), carrying every one of the
 -- labels, whose title or description matches the pattern or whose number the text names (any for an empty pattern),
 -- and numbered below below (any for 0).
@@ -40,14 +43,16 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
-        WHERE bl.issue_id = i.id AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
+        WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch,
+       ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
+             WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
 WHERE i.org_id = @org_id
-  AND i.state = ANY (@states::text[])
+  AND i.status = ANY (@statuses::text[])
   AND (sqlc.narg(assignee_id)::uuid IS NULL
        OR i.assignee_id IS NOT DISTINCT FROM nullif(sqlc.narg(assignee_id)::uuid, '00000000-0000-0000-0000-000000000000'))
   AND (sqlc.narg(repo_id)::uuid IS NULL
@@ -59,11 +64,11 @@ WHERE i.org_id = @org_id
 ORDER BY i.number DESC
 LIMIT @lim::integer;
 
--- IssueCounts counts an organization's issues that ListIssues' filters but its states and page match: those open and
+-- IssueCounts counts an organization's issues that ListIssues' filters but its statuses and page match: those open and
 -- those closed.
 -- name: IssueCounts :one
-SELECT count(*) FILTER (WHERE i.state = ANY (@open_states::text[]))::integer AS open_count,
-       count(*) FILTER (WHERE NOT i.state = ANY (@open_states::text[]))::integer AS closed_count
+SELECT count(*) FILTER (WHERE i.status = ANY (@open_statuses::text[]))::integer AS open_count,
+       count(*) FILTER (WHERE NOT i.status = ANY (@open_statuses::text[]))::integer AS closed_count
 FROM issues i
 WHERE i.org_id = @org_id
   AND (sqlc.narg(assignee_id)::uuid IS NULL
@@ -76,7 +81,7 @@ WHERE i.org_id = @org_id
 
 -- UpdateIssue writes an issue's fields over the version it was read at: no row when it is at another now.
 -- name: UpdateIssue :one
-UPDATE issues SET title = @title, description = @description, state = @state, priority = @priority,
+UPDATE issues SET title = @title, description = @description, status = @status, status_origin = @status_origin, priority = @priority, estimate = sqlc.narg(estimate),
     assignee_id = sqlc.narg(assignee_id), repo_id = sqlc.narg(repo_id), closed_at = sqlc.narg(closed_at), updated_at = now()
 WHERE id = @id AND version = @version
 RETURNING version, updated_at;

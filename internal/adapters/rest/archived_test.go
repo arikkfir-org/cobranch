@@ -47,7 +47,8 @@ func withArchivedLink(viewer func(f *orgFixture) *auth.Authentication) func(f *o
 	return func(f *orgFixture) *auth.Authentication {
 		b := f.issueStore.AddBranch(f.website.ID, "feature/two")
 		delete(f.issueStore.Live, b.ID)
-		b.ID, b.IssueID, b.LinkedBy = archivedID(2), f.issueStore.Issues[0].ID, issues.LinkedByName
+		b.ID = archivedID(2)
+		b.Links = []issues.BranchLink{{IssueID: f.issueStore.Issues[0].ID, Verb: issues.VerbFixes, LinkOrigin: issues.LinkOriginName, VerbOrigin: issues.VerbOriginText}}
 		f.issueStore.Archived[b.ID] = b
 		return viewer(f)
 	}
@@ -134,8 +135,9 @@ func TestGetArchivedBranchAPI(t *testing.T) {
 		{name: "the issue it worked on", viewer: withArchived(withIssues(withArchivedLink(olivia))), method: "GET", path: fixed(two), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[ArchivedBranch](t, body)
-				if got.Issue == nil || got.Issue.Identifier != "ACME-1" || got.Issue.LinkedBy != "name" {
-					t.Errorf("feature/two's issue = %s", body)
+				if got.Issues == nil || len(*got.Issues) != 1 || (*got.Issues)[0].Identifier != "ACME-1" || (*got.Issues)[0].Verb != Fixes ||
+					(*got.Issues)[0].LinkOrigin != LinkOriginName {
+					t.Errorf("feature/two's issues = %s, want it fixing ACME-1, linked by its name", body)
 				}
 			}},
 		{name: "a wait that sees neither it nor its issue change", viewer: withArchived(withIssues(withArchivedLink(olivia))), method: "GET",
@@ -143,8 +145,8 @@ func TestGetArchivedBranchAPI(t *testing.T) {
 			headerFor: held(withArchived(withIssues(withArchivedLink(olivia))), fixed(two))},
 		{name: "no issue for a viewer who reads none", viewer: withArchived(withIssues(withArchivedLink(oliviaToken("repo.read")))), method: "GET",
 			path: fixed(two), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if got := decode[ArchivedBranch](t, body); got.Issue != nil {
-					t.Errorf("feature/two's issue = %s, want none", body)
+				if got := decode[ArchivedBranch](t, body); got.Issues == nil || len(*got.Issues) != 0 {
+					t.Errorf("feature/two's issues = %s, want none", body)
 				}
 			}},
 		{name: "unchanged since the tag", viewer: withArchived(olivia), method: "GET", path: fixed(one), wantStatus: 304,

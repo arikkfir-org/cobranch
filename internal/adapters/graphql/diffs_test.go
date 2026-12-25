@@ -19,6 +19,8 @@ func TestDiffQueries(t *testing.T) {
 			want: []string{`"base":"` + shaOf("c") + `","baseTip":"` + shaOf("c") + `","head":"` + shaOf("d") + `","additions":2,"deletions":6,"filesLeftOut":0`,
 				`{"status":"MODIFIED","path":"README.md","oldMode":"100644","mode":"100644"},{"status":"DELETED","path":"docs/deep/notes.txt","oldMode":"100644","mode":null}`,
 				`{"status":"ADDED","path":"feature.txt","oldMode":null,"mode":"100644"}`}},
+		{name: "its generated files marked", viewer: olivia, document: repo(`branchDiff(name: "feature") { files { path generated } }`),
+			want: []string{`{"path":"README.md","generated":false}`, `{"path":"vendor/lib.module","generated":true}`}},
 		{name: "its hunks and lines", viewer: olivia,
 			document: repo(`branchDiff(name: "feature") { files { path hunks { oldStart oldLines newStart newLines section lines { kind oldLine newLine text noNewline } } } }`),
 			want: []string{`{"path":"README.md","hunks":[{"oldStart":1,"oldLines":1,"newStart":1,"newLines":1,"section":"","lines":[` +

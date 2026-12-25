@@ -4967,17 +4967,17 @@ paths:
     get:
       operationId: listIssues
       x-visitor: true
-      summary: A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+      summary: A page of the organization's issues, newest first, open ones unless statuses are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
-        - name: state
+        - name: status
           in: query
-          description: The states to show, one parameter each; none, the open ones (backlog, todo, in_progress, in_review).
+          description: The statuses to show, one parameter each; none, the open ones (backlog, todo, in_progress, in_review, merged).
           explode: true
           schema:
             type: array
             items:
-              $ref: "#/components/schemas/IssueState"
+              $ref: "#/components/schemas/IssueStatus"
         - name: assignee
           in: query
           description: Those assigned to one principal, by ID, or to nobody, for none.
@@ -5089,11 +5089,44 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/preview:
+    post:
+      operationId: previewIssueDescription
+      summary: >-
+        Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written
+        in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX
+        draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an
+        address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueDescriptionDraft"
+      responses:
+        "200":
+          description: The draft as an issue shows it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueDescriptionPreview"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/issues/{number}:
     get:
       operationId: getIssue
       x-visitor: true
-      summary: One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+      summary: One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -5124,7 +5157,12 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: updateIssue
-      summary: Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+      summary: >-
+        Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or
+        making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change
+        names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400
+        status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no
+        longer duplicates its original.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -5161,7 +5199,10 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: deleteIssue
-      summary: Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
+      summary: >-
+        Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled
+        instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer
+        is 428. Its relations go with it, and the issues that duplicate it move to Backlog.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -5186,9 +5227,9 @@ paths:
       operationId: listIssueBranches
       x-visitor: true
       summary: >-
-        The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by
-        repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the
-        branches of repositories the viewer reads.
+        The branches linked to one of the organization's issues, the branches that fix it and those that are part of it,
+        each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on
+        the issue's repository, and lists only the branches of repositories the viewer reads.
         With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client
         follows them by asking again with the answer's ETag.
       parameters:
@@ -5217,6 +5258,109 @@ paths:
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/{number}/relations:
+    get:
+      operationId: listIssueRelations
+      x-visitor: true
+      summary: >-
+        The relations of one of the organization's issues to its other issues, each named as this issue shows it: by
+        name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes
+        issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer
+        reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a
+        client follows them by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The issue's relations.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [relations]
+                properties:
+                  relations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IssueRelation"
+        "304":
+          description: The relations are still those If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/{number}/relations/{kind}/{other}:
+    put:
+      operationId: addIssueRelation
+      summary: >-
+        Relates one of the organization's issues to another as kind says, in this issue's words, for the viewer. Takes
+        issues.write, and the viewer reads both issues. Two issues have one relation at most: the same relation again
+        changes nothing, and another one answers 409 relation.exists. duplicates makes this issue a Duplicate, which
+        closes it, and duplicated_by makes the other one. A duplicate points at the original: 409
+        relation.duplicate_of_duplicate when the original is itself a duplicate, relation.already_duplicate when the
+        duplicate duplicates another issue already, and relation.has_duplicates when other issues duplicate it. An issue
+        never relates to itself: 400 relation.self.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+        - $ref: "#/components/parameters/relationKind"
+        - $ref: "#/components/parameters/otherIssue"
+      responses:
+        "200":
+          description: The relation, as this issue shows it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueRelation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeIssueRelation
+      summary: >-
+        Removes the relation that one of the organization's issues has to another, named kind in this issue's words, for
+        the viewer. Takes issues.write, and the viewer reads both issues. Removing a duplicates relation moves the
+        duplicate to Backlog. Issues that don't relate so answer 204 too.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+        - $ref: "#/components/parameters/relationKind"
+        - $ref: "#/components/parameters/otherIssue"
+      responses:
+        "204":
+          description: The issues don't relate so.
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
@@ -8456,26 +8600,73 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/branches/{branch}/issue:
-    put:
-      operationId: linkBranch
+  /orgs/{org}/repos/{repo}/branches/{branch}/issues:
+    get:
+      operationId: listBranchIssues
+      x-visitor: true
       summary: >-
-        Links the branch to one of the organization's issues by hand, in place of any issue it works on, for the
-        viewer; takes issues.write, and repo.read. An issue in Backlog or Todo moves to In progress. main works on no
-        issue: 400 branch.default, as for an issue the organization doesn't have, issue.invalid.
+        The issues the branch works on: those it fixes first, then those it is part of, each by number. Takes repo.read
+        and lists only the issues the viewer reads. main works on none. A branch only Cobranch writes isn't found (404,
+        branch.not_found).
+        With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client
+        follows them by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The branch's issues.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [issues]
+                properties:
+                  issues:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BranchIssue"
+        "304":
+          description: The issues are still those If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number}:
+    put:
+      operationId: linkBranch
+      summary: >-
+        Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets
+        the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's
+        name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the
+        issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced
+        branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400
+        branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/branch"
+        - $ref: "#/components/parameters/number"
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/LinkBranchInput"
       responses:
         "200":
-          description: The branch's issue.
+          description: The branch's link to the issue.
           content:
             application/json:
               schema:
@@ -8493,15 +8684,19 @@ paths:
     delete:
       operationId: unlinkBranch
       summary: >-
-        Unlinks the branch from its issue by hand, for the viewer, so its name never links it again; takes issues.write,
-        and repo.read. A branch with no issue answers 204 too.
+        Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description
+        never link it again; takes issues.write, and repo.read. A branch that doesn't work on the issue answers 204 too,
+        and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
+        - $ref: "#/components/parameters/number"
       responses:
         "204":
-          description: The branch works on no issue.
+          description: The branch doesn't work on the issue.
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
@@ -11868,6 +12063,20 @@ components:
       description: The issue's number in its organization, such as 42 for ACME-42.
       schema:
         type: integer
+    relationKind:
+      name: kind
+      in: path
+      required: true
+      description: How the issue relates to the other, in the issue's words.
+      schema:
+        $ref: "#/components/schemas/IssueRelationKind"
+    otherIssue:
+      name: other
+      in: path
+      required: true
+      description: The other issue's number in the organization, such as 17 for ACME-17.
+      schema:
+        type: integer
     label:
       name: label
       in: path
@@ -13264,8 +13473,13 @@ components:
           $ref: "#/components/schemas/MergeRequirements"
         merge:
           $ref: "#/components/schemas/BranchMerge"
-        issue:
-          $ref: "#/components/schemas/BranchIssue"
+        issues:
+          type: array
+          description: >-
+            The issues it works on, for getBranch: those it fixes first, then those it is part of, each by number. It
+            leaves out the issues the viewer doesn't read. A list of branches leaves it out.
+          items:
+            $ref: "#/components/schemas/BranchIssue"
         settingsError:
           type: string
           description: >-
@@ -13541,10 +13755,8 @@ components:
           description: The agent's username, in any case; left out, the only agent reviewing the head.
     BranchIssue:
       type: object
-      description: >-
-        The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a
-        list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
-      required: [number, identifier, title, state, priority, linkedBy]
+      description: An issue a branch works on, with its link. The link says whether the branch fixes the issue or is part of it, and what set each.
+      required: [number, identifier, title, status, priority, verb, linkOrigin, verbOrigin]
       properties:
         number:
           type: integer
@@ -13553,30 +13765,45 @@ components:
           description: Its organization's issue key and its number, such as ACME-42.
         title:
           type: string
-        state:
-          $ref: "#/components/schemas/IssueState"
+          description: Its subject line, one line of Markdown.
+        status:
+          $ref: "#/components/schemas/IssueStatus"
         priority:
           $ref: "#/components/schemas/IssuePriority"
-        linkedBy:
-          $ref: "#/components/schemas/LinkedBy"
-    LinkedBy:
+        verb:
+          $ref: "#/components/schemas/LinkVerb"
+        linkOrigin:
+          $ref: "#/components/schemas/LinkOrigin"
+        verbOrigin:
+          $ref: "#/components/schemas/VerbOrigin"
+    LinkVerb:
       type: string
-      description: How a branch was linked to its issue, or unlinked from it, by its name, or by hand, which its name never undoes.
-      enum: [name, hand]
+      description: >-
+        What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more
+        branches finish. Only a branch that fixes an issue takes it to merged and delivered.
+      enum: [fixes, part-of]
+    LinkOrigin:
+      type: string
+      description: >-
+        What made a branch's link to an issue: its name, its description, or a person by hand. A link by the
+        description goes when the description stops naming the issue. A link by hand stands.
+      enum: [name, description, hand]
+    VerbOrigin:
+      type: string
+      description: Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
+      enum: [text, hand]
     LinkBranchInput:
       type: object
-      description: The issue to link a branch to.
-      required: [number]
+      description: The verb to set on a branch's link to an issue.
       properties:
-        number:
-          type: integer
-          description: One of the organization's issues, by its number.
+        verb:
+          $ref: "#/components/schemas/LinkVerb"
     IssueBranch:
       type: object
       description: >-
         A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to
-        merge while a push has worked it out, and how it was linked. A deleted branch stays linked.
-      required: [repository, name, head, deleted, linkedBy, linkedAt]
+        merge while a push has worked it out, its stage, and its link. A deleted branch stays linked.
+      required: [repository, name, head, deleted, stage, verb, linkOrigin, verbOrigin, linkedAt]
       properties:
         repository:
           $ref: "#/components/schemas/IssueRepository"
@@ -13590,11 +13817,27 @@ components:
           $ref: "#/components/schemas/BranchStatus"
         deleted:
           type: boolean
-        linkedBy:
-          $ref: "#/components/schemas/LinkedBy"
+        stage:
+          $ref: "#/components/schemas/BranchStage"
+        verb:
+          $ref: "#/components/schemas/LinkVerb"
+        linkOrigin:
+          $ref: "#/components/schemas/LinkOrigin"
+        verbOrigin:
+          $ref: "#/components/schemas/VerbOrigin"
         linkedAt:
           type: string
           format: date-time
+    BranchStage:
+      type: string
+      description: >-
+        How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch.
+        active is live and not merged. reviewed got a review since its last merge, from someone other than its head's
+        author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every
+        environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was
+        archived without a merge. A merged branch with new commits is active until they get a review, and archived it is
+        merged or delivered again.
+      enum: [active, reviewed, merged, delivered, abandoned]
     BranchMerge:
       type: object
       description: >-
@@ -13676,8 +13919,13 @@ components:
           description: Whether it merged at the head it was archived at.
         merge:
           $ref: "#/components/schemas/BranchMerge"
-        issue:
-          $ref: "#/components/schemas/BranchIssue"
+        issues:
+          type: array
+          description: >-
+            The issues it worked on, for getArchivedBranch, as getBranch lists a live branch's. A list of branches leaves
+            it out.
+          items:
+            $ref: "#/components/schemas/BranchIssue"
         description:
           $ref: "#/components/schemas/BranchDescription"
         autoMergeEnded:
@@ -14019,18 +14267,90 @@ components:
           description: The zone the commit wrote its time in, such as +0200.
         principal:
           $ref: "#/components/schemas/Principal"
-    IssueState:
+    IssueStatus:
       type: string
-      description: Where an issue stands; done and canceled close it.
-      enum: [backlog, todo, in_progress, in_review, done, canceled]
+      description: >-
+        Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and
+        duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to
+        duplicate is refused with 400 status.duplicate.
+      enum: [backlog, todo, in_progress, in_review, merged, delivered, canceled, duplicate]
+    IssueStatusOrigin:
+      type: string
+      description: >-
+        Who set an issue's status last: a person by hand, or its branches. Only Cobranch sets it: a change that sends
+        status sets it to hand, and a change that sends statusOrigin is refused with 400 statusOrigin.read_only. A
+        status set by hand holds until a branch linked to the issue changes stage, or a link changes. Canceled set by
+        hand holds for good.
+      enum: [hand, branches]
+    IssueRelationKind:
+      type: string
+      description: >-
+        How an issue relates to another, in its own words. related reads the same from both issues. The other issue
+        names blocks as blocked_by, and duplicates as duplicated_by.
+      enum: [related, blocks, blocked_by, duplicates, duplicated_by]
+    IssueRelation:
+      type: object
+      description: One of an issue's relations, as the issue shows it.
+      required: [kind, issue, createdAt]
+      properties:
+        kind:
+          $ref: "#/components/schemas/IssueRelationKind"
+        issue:
+          $ref: "#/components/schemas/RelatedIssue"
+        createdBy:
+          $ref: "#/components/schemas/Principal"
+        createdAt:
+          type: string
+          format: date-time
+    RelatedIssue:
+      type: object
+      description: The other issue of a relation.
+      required: [number, identifier, title, status]
+      properties:
+        number:
+          type: integer
+        identifier:
+          type: string
+          description: Its organization's issue key and its number, such as ACME-17.
+        title:
+          type: string
+          description: Its subject line, one line of Markdown.
+        status:
+          $ref: "#/components/schemas/IssueStatus"
     IssuePriority:
       type: string
       description: How urgent an issue is.
       enum: [none, urgent, high, medium, low]
+    IssueEstimate:
+      type: string
+      description: How big an issue is, as a size from xs to xl, or none.
+      enum: [none, xs, s, m, l, xl]
+    IssueDescriptionFormat:
+      type: string
+      description: What an issue's description is written in. Nobody picks it. It is mdx when a tag outside code names one of Cobranch's components (Aside, Badge, Card, CardGrid, Steps, Tabs, TabItem, Flow or Sequence), and markdown otherwise.
+      enum: [markdown, mdx]
+    IssueDescriptionDraft:
+      type: object
+      description: A draft of an issue's description, to preview.
+      required: [description]
+      properties:
+        description:
+          type: string
+          description: Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
+    IssueDescriptionPreview:
+      type: object
+      description: A draft of an issue's description as an issue shows it once saved.
+      required: [descriptionFormat]
+      properties:
+        descriptionFormat:
+          $ref: "#/components/schemas/IssueDescriptionFormat"
+        descriptionHTML:
+          type: string
+          description: A Markdown draft rendered, as the Console shows it; absent for an empty draft and for an MDX one, which the Console renders in the browser.
     Issue:
       type: object
       description: A piece of the organization's work, named by its organization's issue key and its number.
-      required: [id, number, identifier, title, description, state, priority, labels, createdAt, updatedAt, version]
+      required: [id, number, identifier, title, description, descriptionFormat, status, statusOrigin, priority, estimate, labels, blocked, createdAt, updatedAt, version]
       properties:
         id:
           type: string
@@ -14042,16 +14362,23 @@ components:
           description: Its organization's issue key and its number, such as ACME-42; a changed key renames it.
         title:
           type: string
+          description: Its subject line, one line of Markdown.
         description:
           type: string
-          description: Markdown.
+          description: Markdown, or MDX when it uses one of Cobranch's components, as descriptionFormat says.
+        descriptionFormat:
+          $ref: "#/components/schemas/IssueDescriptionFormat"
         descriptionHTML:
           type: string
-          description: The description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description.
-        state:
-          $ref: "#/components/schemas/IssueState"
+          description: A Markdown description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description. An MDX description has none, because the Console renders it in the browser.
+        status:
+          $ref: "#/components/schemas/IssueStatus"
+        statusOrigin:
+          $ref: "#/components/schemas/IssueStatusOrigin"
         priority:
           $ref: "#/components/schemas/IssuePriority"
+        estimate:
+          $ref: "#/components/schemas/IssueEstimate"
         assignee:
           $ref: "#/components/schemas/Principal"
         task:
@@ -14065,6 +14392,9 @@ components:
           description: The organization's labels it carries, by name.
           items:
             $ref: "#/components/schemas/IssueLabel"
+        blocked:
+          type: boolean
+          description: Whether an open issue that the viewer reads blocks it.
         createdBy:
           $ref: "#/components/schemas/Principal"
         createdAt:
@@ -14076,7 +14406,7 @@ components:
         closedAt:
           type: string
           format: date-time
-          description: When it was last done or canceled; absent while it is open.
+          description: When it was last closed; absent while it is open.
         version:
           type: integer
           format: int64
@@ -14121,7 +14451,7 @@ components:
           type: string
     IssueCounts:
       type: object
-      description: How many of the organization's issues a list's filters match in any state, open and closed, whichever states it shows.
+      description: How many of the organization's issues a list's filters match in any status, open and closed, whichever statuses it shows.
       required: [openCount, closedCount]
       properties:
         openCount:
@@ -14135,14 +14465,16 @@ components:
       properties:
         title:
           type: string
-          description: 1 to 200 characters on one line.
+          description: 1 to 200 characters on one line, of Markdown.
         description:
           type: string
-          description: Markdown, at most 65536 characters.
-        state:
-          $ref: "#/components/schemas/IssueState"
+          description: Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
+        status:
+          $ref: "#/components/schemas/IssueStatus"
         priority:
           $ref: "#/components/schemas/IssuePriority"
+        estimate:
+          $ref: "#/components/schemas/IssueEstimate"
         assigneeID:
           type: string
           format: uuid
@@ -14163,14 +14495,19 @@ components:
       properties:
         title:
           type: string
-          description: 1 to 200 characters on one line.
+          description: 1 to 200 characters on one line, of Markdown.
         description:
           type: string
-          description: Markdown, at most 65536 characters.
-        state:
-          $ref: "#/components/schemas/IssueState"
+          description: Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
+        status:
+          $ref: "#/components/schemas/IssueStatus"
+        statusOrigin:
+          type: string
+          description: Refused with 400 statusOrigin.read_only, since only Cobranch sets it. Sending status sets it to hand.
         priority:
           $ref: "#/components/schemas/IssuePriority"
+        estimate:
+          $ref: "#/components/schemas/IssueEstimate"
         assigneeID:
           type: [string, "null"]
           format: uuid
@@ -14265,7 +14602,9 @@ components:
           format: uuid
         kind:
           type: string
-          description: issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked or issue.task_started.
+          description: >-
+            issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added,
+            issue.relation_removed or issue.task_started.
         actor:
           $ref: "#/components/schemas/Principal"
         app:
@@ -14278,10 +14617,54 @@ components:
           description: The fields an issue.changed changed.
           items:
             $ref: "#/components/schemas/IssueChange"
+        statusOrigin:
+          $ref: "#/components/schemas/IssueStatusOrigin"
+        cause:
+          $ref: "#/components/schemas/IssueEventCause"
         branch:
           $ref: "#/components/schemas/IssueEventBranch"
         task:
           $ref: "#/components/schemas/IssueEventTask"
+        relation:
+          $ref: "#/components/schemas/IssueEventRelation"
+    IssueEventCause:
+      type: object
+      description: >-
+        The branch behind an issue.changed that the branches made, and what happened to it; absent on other events. Its
+        repository and branch are left out for a viewer who doesn't read the repository.
+      required: [event]
+      properties:
+        repository:
+          type: string
+          description: Its repository's slug.
+        branch:
+          type: string
+          description: Its name, without refs/heads/.
+        event:
+          type: string
+          description: >-
+            What happened to it: linked, unlinked or verb_changed for its link, or a change of its stage. pushed is a
+            merged branch that got new commits. reviewed, merged, delivered, archived and restored say what they name.
+          enum: [linked, unlinked, verb_changed, pushed, reviewed, merged, delivered, archived, restored]
+    IssueEventRelation:
+      type: object
+      description: >-
+        The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the
+        other issue. The event is left out for a viewer who doesn't read the other issue. An issue deleted since shows
+        only to viewers who read every issue of the organization.
+      required: [kind, number, identifier, deleted]
+      properties:
+        kind:
+          $ref: "#/components/schemas/IssueRelationKind"
+        number:
+          type: integer
+          description: The other issue's number.
+        identifier:
+          type: string
+          description: The other issue's identifier, such as ACME-17.
+        deleted:
+          type: boolean
+          description: Whether the other issue was deleted since.
     IssueEventTask:
       type: object
       description: >-
@@ -14299,9 +14682,10 @@ components:
     IssueEventBranch:
       type: object
       description: >-
-        The branch an issue.branch_linked or issue.branch_unlinked names, and how; its repository and name are left out
-        for a viewer who doesn't read the repository.
-      required: [linkedBy]
+        The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new
+        link, or a change of a link's verb, which previousVerb then names. Its repository and name are left out for a
+        viewer who doesn't read the repository.
+      required: [origin]
       properties:
         repository:
           type: string
@@ -14309,8 +14693,12 @@ components:
         name:
           type: string
           description: Its name, without refs/heads/.
-        linkedBy:
-          $ref: "#/components/schemas/LinkedBy"
+        origin:
+          $ref: "#/components/schemas/LinkOrigin"
+        verb:
+          $ref: "#/components/schemas/LinkVerb"
+        previousVerb:
+          $ref: "#/components/schemas/LinkVerb"
     IssueChange:
       type: object
       description: A field a change changed, with its values as people read them, a labels' change their names by name, comma-separated; a description's change names no values, and a repository's only those the viewer reads.
@@ -14318,7 +14706,7 @@ components:
       properties:
         field:
           type: string
-          enum: [title, description, state, priority, assignee, repository, labels]
+          enum: [title, description, status, priority, estimate, assignee, repository, labels]
         from:
           type: string
         to:
@@ -17619,7 +18007,8 @@ components:
         by, its kind and time, who did it, and the IDs, names and REST URLs of what it happened to, which the receiver
         reads through the API with its own credential. Each kind names its own: push a push; branch.merged and
         branch.status_changed a branch; review.submitted a review, with the live branches at its commit; message.posted a
-        thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue and the action;
+        thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue, with its status
+        and who set it, and the action;
         run.ended a run; delivery.ended a delivery; auto_merge.changed a branch, its auto-merge and the action; run.stalled
         a run and the action; delivery.stalled a delivery and the action; task.stalled a task, the action, and the branch
         it works on, if any. URLs are absent when the installation's REST API has no public URL.
@@ -17657,7 +18046,7 @@ components:
             with auto-merge still on, or off; or to the run, the delivery or the task of a run.stalled, delivery.stalled
             or task.stalled event: stalled once the controller has failed to start it, or the cluster its pod, for ten
             minutes, and resumed once it got on after that, or a task's pod that stalled stopped or another replaced it.
-          enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, queued, unqueued, "off", stalled, resumed]
+          enum: [created, changed, deleted, branch_linked, branch_unlinked, relation_added, relation_removed, "on", taken_over, queued, unqueued, "off", stalled, resumed]
         push:
           type: object
           required: [id, commitCount, refCount, refs]
@@ -17745,6 +18134,10 @@ components:
               type: string
             title:
               type: string
+            status:
+              $ref: "#/components/schemas/IssueStatus"
+            statusOrigin:
+              $ref: "#/components/schemas/IssueStatusOrigin"
             url:
               type: string
         thread:
@@ -18534,7 +18927,7 @@ components:
     FileDiff:
       type: object
       description: One file's change.
-      required: [status, path, binary, additions, deletions, truncated, hunks]
+      required: [status, path, binary, additions, deletions, truncated, generated, hunks]
       properties:
         status:
           type: string
@@ -18570,6 +18963,13 @@ components:
           description: >-
             Whether its hunks were left out: it passes 5000 lines or 1 MiB of text, or holds a line past 64 KiB, or the
             diff passed 20000 lines or 4 MiB before it. Its counts stay.
+        generated:
+          type: boolean
+          description: >-
+            Whether Cobranch recognizes it as generated, which review agents don't review: .gitattributes marks it
+            linguist-generated, or it is a package manager's lockfile, under vendor/ or node_modules/, or minified, or
+            one of its first lines is a comment that says @generated, or says both generated and do not edit. A file
+            that .gitattributes marks -linguist-generated is never generated.
         hunks:
           type: array
           items:

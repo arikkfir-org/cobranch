@@ -31,8 +31,8 @@ func NewIssueStore(pool *pgxpool.Pool) *IssueStore {
 var _ issues.Store = (*IssueStore)(nil)
 
 // Create numbers the issue after its organization's last, records it with its labels and appends event issue.created,
-// then links the live branches whose names name it and have no link, which starts it, in one transaction that acts for
-// actor (issues.Store).
+// then links the live branches whose names or descriptions name it, beside the links they already have, which starts
+// it, in one transaction that acts for actor (issues.Store).
 func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.Issue) (issues.Issue, error) {
 	var out issues.Issue
 	err := s.db.In(issue.OrgID).Transact(ctx, "creating the issue", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -41,8 +41,9 @@ func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.I
 			return fmt.Errorf("numbering the issue: %w", err)
 		}
 		if err := q.InsertIssue(ctx, queries.InsertIssueParams{ID: issue.ID, OrgID: issue.OrgID, Number: number, Title: issue.Title,
-			Description: issue.Description, State: string(issue.State), Priority: int16(issue.Priority), AssigneeID: principalID(issue.Assignee),
-			RepoID: repositoryID(issue.Repository), CreatedBy: principalID(issue.CreatedBy), CreatedAt: issue.CreatedAt, ClosedAt: issue.ClosedAt,
+			Description: issue.Description, Status: string(issue.Status), Priority: int16(issue.Priority), Estimate: estimateOf(issue.Estimate),
+			AssigneeID: principalID(issue.Assignee), RepoID: repositoryID(issue.Repository), CreatedBy: principalID(issue.CreatedBy),
+			CreatedAt: issue.CreatedAt, ClosedAt: issue.ClosedAt,
 		}); err != nil {
 			return fmt.Errorf("inserting the issue: %w", err)
 		}
@@ -103,16 +104,16 @@ const maxInt32 = 1<<31 - 1
 // List lists a page of the organization's issues that q matches, newest first, and whether more follow
 // (issues.Store).
 func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) ([]issues.Issue, bool, error) {
-	states := make([]string, 0, len(q.States))
-	for _, st := range q.States {
-		states = append(states, string(st))
+	statuses := make([]string, 0, len(q.Statuses))
+	for _, st := range q.Statuses {
+		statuses = append(statuses, string(st))
 	}
 	labels := q.LabelIDs
 	if labels == nil {
 		labels = []uuid.UUID{}
 	}
 	scope := s.db.In(orgID)
-	rows, err := scope.ListIssues(ctx, queries.ListIssuesParams{OrgID: orgID, States: states, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
+	rows, err := scope.ListIssues(ctx, queries.ListIssuesParams{OrgID: orgID, Statuses: statuses, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
 		Pattern: pattern(q.Text), Number: narrow(q.Number), Below: narrow(q.Below), Lim: int32(q.Limit + 1)})
 	if err != nil {
 		return nil, false, fmt.Errorf("listing the issues: %w", err)
@@ -131,17 +132,17 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 	return out, more, nil
 }
 
-// Counts counts the organization's issues that q matches in any state and on any page: open, then closed.
+// Counts counts the organization's issues that q matches in any status and on any page: open, then closed.
 func (s *IssueStore) Counts(ctx context.Context, orgID uuid.UUID, q issues.Query) (int, int, error) {
-	open := make([]string, 0, len(issues.OpenStates))
-	for _, st := range issues.OpenStates {
+	open := make([]string, 0, len(issues.OpenStatuses))
+	for _, st := range issues.OpenStatuses {
 		open = append(open, string(st))
 	}
 	labels := q.LabelIDs
 	if labels == nil {
 		labels = []uuid.UUID{}
 	}
-	row, err := s.db.In(orgID).IssueCounts(ctx, queries.IssueCountsParams{OpenStates: open, OrgID: orgID, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
+	row, err := s.db.In(orgID).IssueCounts(ctx, queries.IssueCountsParams{OpenStatuses: open, OrgID: orgID, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
 		Pattern: pattern(q.Text), Number: narrow(q.Number)})
 	if err != nil {
 		return 0, 0, fmt.Errorf("counting the issues: %w", err)
@@ -172,8 +173,8 @@ func (s *IssueStore) Update(ctx context.Context, actor uuid.UUID, issue issues.I
 	out := issue
 	err := s.db.In(issue.OrgID).Transact(ctx, "changing the issue", actor, func(ctx context.Context, q *queries.Queries) error {
 		row, err := q.UpdateIssue(ctx, queries.UpdateIssueParams{ID: issue.ID, Version: version, Title: issue.Title, Description: issue.Description,
-			State: string(issue.State), Priority: int16(issue.Priority), AssigneeID: principalID(issue.Assignee), RepoID: repositoryID(issue.Repository),
-			ClosedAt: issue.ClosedAt})
+			Status: string(issue.Status), StatusOrigin: string(issue.StatusOrigin), Priority: int16(issue.Priority), Estimate: estimateOf(issue.Estimate), AssigneeID: principalID(issue.Assignee),
+			RepoID: repositoryID(issue.Repository), ClosedAt: issue.ClosedAt})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return gone(ctx, q, issue)
 		}
@@ -186,7 +187,14 @@ func (s *IssueStore) Update(ctx context.Context, actor uuid.UUID, issue issues.I
 				return err
 			}
 		}
-		return issueEvent(ctx, q, issue.OrgID, actor, "issue.changed", issue.ID, map[string]any{"changes": changesOf(changes)})
+		if len(changes) == 0 {
+			return nil
+		}
+		details := map[string]any{"changes": changesOf(changes)}
+		if slices.ContainsFunc(changes, func(c issues.Change) bool { return c.Field == "status" }) {
+			details["statusOrigin"] = issue.StatusOrigin
+		}
+		return issueEvent(ctx, q, issue.OrgID, actor, "issue.changed", issue.ID, details)
 	})
 	if err != nil {
 		return issues.Issue{}, err
@@ -242,28 +250,14 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 	}
 	out := make([]issues.Event, 0, len(rows))
 	for _, r := range rows {
-		e := issues.Event{ID: r.ID, Kind: r.Kind, At: r.At, App: auth.OAuthClient{ID: orEmpty(r.ClientID), Name: orEmpty(r.ClientName)}}
-		if r.ActorName != nil {
-			e.Actor = &issues.Principal{ID: r.ActorID, DisplayName: *r.ActorName, Username: orEmpty(r.ActorUsername)}
-		}
-		var details struct {
-			Changes []change  `json:"changes"`
-			Branch  string    `json:"branch"`
-			RepoID  uuid.UUID `json:"repoId"`
-			Repo    string    `json:"repo"`
-			By      string    `json:"by"`
-		}
-		if err := json.Unmarshal(r.Details, &details); err != nil {
-			return nil, fmt.Errorf("reading event %s: %w", r.ID, err)
-		}
-		for _, c := range details.Changes {
-			e.Changes = append(e.Changes, issues.Change{Field: c.Field, From: c.From, To: c.To, FromID: c.FromID, ToID: c.ToID})
-		}
-		if details.Branch != "" {
-			e.Branch = &issues.EventBranch{RepositoryID: details.RepoID, RepositorySlug: details.Repo, Name: details.Branch,
-				LinkedBy: issues.LinkedBy(details.By)}
+		e, err := issueEventOf(r)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, e)
+	}
+	if err := s.withRelatedIssues(ctx, issueID, out); err != nil {
+		return nil, err
 	}
 	tasks, err := s.taskStarts(ctx, issueID)
 	if err != nil {
@@ -283,6 +277,49 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 	// Both lists are oldest first; a stable sort keeps an event before a task's start at the same instant.
 	slices.SortStableFunc(out, func(a, b issues.Event) int { return a.At.Compare(b.At) })
 	return out, nil
+}
+
+// issueEventOf is an issue's event as the domain shows it, from its row: who did it, through which app, and what its
+// details name.
+func issueEventOf(r queries.IssueEventsRow) (issues.Event, error) {
+	e := issues.Event{ID: r.ID, Kind: r.Kind, At: r.At, App: auth.OAuthClient{ID: orEmpty(r.ClientID), Name: orEmpty(r.ClientName)}}
+	if r.ActorName != nil {
+		e.Actor = &issues.Principal{ID: r.ActorID, DisplayName: *r.ActorName, Username: orEmpty(r.ActorUsername)}
+	}
+	var details struct {
+		Changes []change  `json:"changes"`
+		Branch  string    `json:"branch"`
+		RepoID  uuid.UUID `json:"repoId"`
+		Repo    string    `json:"repo"`
+		By      string    `json:"by"`
+		// Verb and PreviousVerb are a link's verb, and the one a change of it replaced; the events recorded before
+		// links had verbs carry neither.
+		Verb         string `json:"verb"`
+		PreviousVerb string `json:"previousVerb"`
+		// StatusOrigin is who set the status of a change of it, and Cause the branch behind a change the branches
+		// made; the events recorded before Cobranch kept them carry neither.
+		StatusOrigin string     `json:"statusOrigin"`
+		Cause        *causeJSON `json:"cause"`
+		eventRelation
+	}
+	if err := json.Unmarshal(r.Details, &details); err != nil {
+		return issues.Event{}, fmt.Errorf("reading event %s: %w", r.ID, err)
+	}
+	if details.Relation != "" {
+		e.Relation = &issues.EventRelation{Kind: details.Relation, Issue: issues.RelatedIssue{ID: details.OtherIssueID, Number: details.OtherNumber}}
+	}
+	for _, c := range details.Changes {
+		e.Changes = append(e.Changes, issues.Change{Field: c.Field, From: c.From, To: c.To, FromID: c.FromID, ToID: c.ToID})
+	}
+	if details.Branch != "" {
+		e.Branch = &issues.EventBranch{RepositoryID: details.RepoID, RepositorySlug: details.Repo, Name: details.Branch,
+			Origin: issues.LinkOrigin(details.By), Verb: issues.Verb(details.Verb), PreviousVerb: issues.Verb(details.PreviousVerb)}
+	}
+	e.StatusOrigin = issues.StatusOrigin(details.StatusOrigin)
+	if c := details.Cause; c != nil {
+		e.Cause = &issues.EventCause{RepositoryID: c.RepoID, RepositorySlug: c.Repo, Branch: c.Branch, Event: c.Event}
+	}
+	return e, nil
 }
 
 // taskStarts lists the starts of the tasks the issue's assignments gave agents, oldest first, for a member: a visitor
@@ -345,6 +382,14 @@ func changesOf(changes []issues.Change) []change {
 	return out
 }
 
+// estimateOf is an estimate as its column holds it: nil for none.
+func estimateOf(e issues.Estimate) *string {
+	if e == issues.EstimateNone {
+		return nil
+	}
+	return new(string(e))
+}
+
 // issueEvent appends an event about the issue at its organization, as actor.
 func issueEvent(ctx context.Context, q *queries.Queries, orgID, actor uuid.UUID, kind string, issueID uuid.UUID, details map[string]any) error {
 	return orgEvent(ctx, q, &orgID, actor, kind, issueID, details)
@@ -354,8 +399,9 @@ func issueEvent(ctx context.Context, q *queries.Queries, orgID, actor uuid.UUID,
 func issueOf(r queries.IssueByNumberRow) issues.Issue {
 	i := r.Issue
 	out := issues.Issue{ID: i.ID, OrgID: i.OrgID, OrgSlug: r.OrgSlug, Key: r.IssueKey, Number: int(i.Number), Title: i.Title,
-		Description: i.Description, State: issues.State(i.State), Priority: issues.Priority(i.Priority), CreatedAt: i.CreatedAt,
-		UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels)}
+		Description: i.Description, Status: issues.Status(i.Status), StatusOrigin: issues.StatusOrigin(i.StatusOrigin), Priority: issues.Priority(i.Priority),
+		Estimate: issues.Estimate(orEmpty(i.Estimate)), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels),
+		BlockerRepositoryIDs: r.BlockerRepoIDs}
 	if i.AssigneeID != nil && r.AssigneeName != nil {
 		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, Username: orEmpty(r.AssigneeUsername),
 			IsAgent: r.AssigneeKind != nil && *r.AssigneeKind == string(auth.KindAgent)}

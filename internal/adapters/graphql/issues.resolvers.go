@@ -8,12 +8,13 @@ package graphql
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"cobranch.dev/internal/services/issues"
 )
 
-// Issue is the resolver for the issue field.
-func (r *archivedBranchResolver) Issue(ctx context.Context, obj *ArchivedBranch) (*BranchIssue, error) {
+// Issues is the resolver for the issues field.
+func (r *archivedBranchResolver) Issues(ctx context.Context, obj *ArchivedBranch) ([]*BranchIssue, error) {
 	v, err := viewer(ctx)
 	if err != nil {
 		return nil, err
@@ -22,24 +23,24 @@ func (r *archivedBranchResolver) Issue(ctx context.Context, obj *ArchivedBranch)
 	if err != nil {
 		return nil, err
 	}
-	link, err := r.IssueService.OfArchivedBranch(ctx, v.User, obj.orgID, obj.repoID, branchID)
-	if err != nil || link == nil {
-		return nil, issueFail(ctx, err, "reading the archived branch's issue")
+	links, err := r.IssueService.OfArchivedBranch(ctx, v.User, obj.orgID, obj.repoID, branchID)
+	if err != nil {
+		return nil, issueFail(ctx, err, "reading the archived branch's issues")
 	}
-	return branchIssue(*link), nil
+	return mapAll(links, branchIssue), nil
 }
 
-// Issue is the resolver for the issue field.
-func (r *branchResolver) Issue(ctx context.Context, obj *Branch) (*BranchIssue, error) {
+// Issues is the resolver for the issues field.
+func (r *branchResolver) Issues(ctx context.Context, obj *Branch) ([]*BranchIssue, error) {
 	v, err := viewer(ctx)
 	if err != nil {
 		return nil, err
 	}
-	link, err := r.IssueService.OfBranch(ctx, v.User, obj.orgID, obj.repoID, obj.Name)
-	if err != nil || link == nil {
-		return nil, issueFail(ctx, err, "reading the branch's issue")
+	links, err := r.IssueService.OfBranch(ctx, v.User, obj.orgID, obj.repoID, obj.Name)
+	if err != nil {
+		return nil, issueFail(ctx, err, "reading the branch's issues")
 	}
-	return branchIssue(*link), nil
+	return mapAll(links, branchIssue), nil
 }
 
 // Activity is the resolver for the activity field.
@@ -66,6 +67,19 @@ func (r *issueResolver) Branches(ctx context.Context, obj *Issue) ([]*IssueBranc
 		return nil, issueFail(ctx, err, "listing the issue's branches")
 	}
 	return mapAll(branches, issueBranch), nil
+}
+
+// Relations is the resolver for the relations field.
+func (r *issueResolver) Relations(ctx context.Context, obj *Issue) ([]*IssueRelation, error) {
+	v, orgID, err := issueOrg(ctx, obj.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	relations, err := r.IssueService.Relations(ctx, v, orgID, obj.Number)
+	if err != nil {
+		return nil, issueFail(ctx, err, "listing the issue's relations")
+	}
+	return mapAll(relations, issueRelation), nil
 }
 
 // CreateIssue is the resolver for the createIssue field.
@@ -122,7 +136,7 @@ func (r *mutationResolver) DeleteIssue(ctx context.Context, organizationID strin
 }
 
 // LinkBranch is the resolver for the linkBranch field.
-func (r *mutationResolver) LinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int) (*BranchIssue, error) {
+func (r *mutationResolver) LinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int, verb *LinkVerb) (*BranchIssue, error) {
 	v, orgID, err := issueOrg(ctx, organizationID)
 	if err != nil {
 		return nil, err
@@ -131,7 +145,11 @@ func (r *mutationResolver) LinkBranch(ctx context.Context, organizationID string
 	if err != nil {
 		return nil, err
 	}
-	link, err := r.IssueService.Link(ctx, v, orgID, repoID, branch, number)
+	var linkVerb issues.Verb
+	if verb != nil {
+		linkVerb = verbs.domain[*verb]
+	}
+	link, err := r.IssueService.Link(ctx, v, orgID, repoID, branch, number, linkVerb)
 	if err != nil {
 		return nil, issueFail(ctx, err, "linking the branch")
 	}
@@ -189,7 +207,7 @@ func (r *mutationResolver) DeleteLabel(ctx context.Context, organizationID strin
 }
 
 // UnlinkBranch is the resolver for the unlinkBranch field.
-func (r *mutationResolver) UnlinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string) (bool, error) {
+func (r *mutationResolver) UnlinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int) (bool, error) {
 	v, orgID, err := issueOrg(ctx, organizationID)
 	if err != nil {
 		return false, err
@@ -198,8 +216,33 @@ func (r *mutationResolver) UnlinkBranch(ctx context.Context, organizationID stri
 	if err != nil {
 		return false, err
 	}
-	if err := r.IssueService.Unlink(ctx, v, orgID, repoID, branch); err != nil {
+	if err := r.IssueService.Unlink(ctx, v, orgID, repoID, branch, number); err != nil {
 		return false, issueFail(ctx, err, "unlinking the branch")
+	}
+	return true, nil
+}
+
+// AddIssueRelation is the resolver for the addIssueRelation field.
+func (r *mutationResolver) AddIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (*IssueRelation, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	relation, err := r.IssueService.Relate(ctx, v, orgID, number, relationKindOf(kind), other)
+	if err != nil {
+		return nil, issueFail(ctx, err, "relating the issues")
+	}
+	return issueRelation(relation), nil
+}
+
+// RemoveIssueRelation is the resolver for the removeIssueRelation field.
+func (r *mutationResolver) RemoveIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (bool, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return false, err
+	}
+	if err := r.IssueService.Unrelate(ctx, v, orgID, number, relationKindOf(kind), other); err != nil {
+		return false, issueFail(ctx, err, "removing the relation")
 	}
 	return true, nil
 }
@@ -239,6 +282,23 @@ func (r *organizationResolver) Issue(ctx context.Context, obj *Organization, num
 		return nil, issueFail(ctx, err, "reading the issue")
 	}
 	return issueOf(issue), nil
+}
+
+// IssueDescriptionPreview is the resolver for the issueDescriptionPreview field.
+func (r *organizationResolver) IssueDescriptionPreview(ctx context.Context, obj *Organization, description string) (*IssueDescriptionPreview, error) {
+	v, orgID, err := issueOrg(ctx, obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := r.IssueService.Preview(ctx, v, orgID, obj.Slug, description)
+	if err != nil {
+		return nil, issueFail(ctx, err, "previewing the description")
+	}
+	out := &IssueDescriptionPreview{DescriptionFormat: IssueDescriptionFormat(strings.ToUpper(string(preview.Format)))}
+	if preview.HTML != "" {
+		out.DescriptionHTML = &preview.HTML
+	}
+	return out, nil
 }
 
 // Labels is the resolver for the labels field.

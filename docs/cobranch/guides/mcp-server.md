@@ -93,7 +93,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `blame_file` | Which commit last changed each line of a file |
 | `list_commits`, `get_commit`, `get_commit_diff` | History of a branch or a path; one commit; its change |
 | `list_tags` | A repository's tags |
-| `list_branches`, `get_branch` | A repository's live branches; one of them, Cobranch's pull request: its head, status, checks, what a merge still needs, description and issue |
+| `list_branches`, `get_branch` | A repository's live branches; one of them, Cobranch's pull request: its head, status, checks, what a merge still needs, description and issues |
 | `get_branch_diff`, `count_branch_changes` | A branch's change against `main`, file by file; how many files and lines it changes |
 | `get_markdown_diff` | A Markdown file's change between two commits, rendered with what changed marked |
 | `set_branch_description` | Writes a branch's description, as a pull request's |
@@ -118,10 +118,12 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_delivery_roots`, `list_delivery_terraform_roots`, `list_delivery_image_roots`, `list_delivery_bucket_roots` | A delivery's roots, with how each ended; what its Terraform roots change, how their applies ended and their outputs; what its image roots copied; what its bucket roots wrote and deleted |
 | `read_delivery_log`, `read_delivery_logs` | One container's log of a delivery's root, or every one's |
 | `redeliver_environment`, `pause_environment`, `resume_environment`, `start_delivery` | Delivers the head of an environment's branch, or the tag it was last given, again; pauses it; resumes it; starts a delivery that waits for a member |
-| `list_issues`, `get_issue` | An organization's issues, by state, assignee, repository, labels or text; one of them |
+| `list_issues`, `get_issue` | An organization's issues, by status, assignee, repository, labels or text; one of them |
 | `create_issue`, `update_issue`, `delete_issue` | Files an issue; changes, moves or closes it; deletes one filed by mistake |
-| `list_issue_branches`, `list_issue_activity` | The branches linked to an issue; what happened to it |
-| `link_branch_issue`, `unlink_branch_issue` | Links a branch to an issue by hand; unlinks it |
+| `preview_issue_description` | Shows a draft of an issue's description as the issue will show it, and saves nothing |
+| `list_issue_branches`, `list_issue_activity` | The branches linked to an issue, each with its verb, fixes or part-of; what happened to it |
+| `list_branch_issues`, `link_branch_issue`, `unlink_branch_issue` | The issues a branch fixes or is part of; links it to one by hand, or sets the link's verb; unlinks it from one |
+| `list_issue_relations`, `add_issue_relation`, `remove_issue_relation` | An issue's relations to other issues; relates it to another; removes a relation |
 | `list_labels`, `get_label`, `create_label`, `update_label`, `delete_label` | An organization's labels |
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.

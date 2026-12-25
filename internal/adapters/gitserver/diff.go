@@ -106,7 +106,8 @@ func (between diffRange) compared() []string {
 	return append(slices.Clone(diffArgs), "--ignore-all-space")
 }
 
-// diffOf is d, which runs over between, with its counts and, unless countsOnly, its files and their hunks.
+// diffOf is d, which runs over between, with its counts and, unless countsOnly, its files, their hunks and which of
+// them are generated.
 func (s *Server) diffOf(ctx context.Context, dir string, d code.Diff, between diffRange, countsOnly bool) (code.Diff, error) {
 	if countsOnly {
 		_, totals, err := s.diffCounts(ctx, dir, nil, true, between)
@@ -122,6 +123,9 @@ func (s *Server) diffOf(ctx context.Context, dir string, d code.Diff, between di
 	}
 	d.Additions, d.Deletions, d.FilesLeftOut = totals.additions, totals.deletions, totals.files-len(files)
 	if d.Files, err = s.diffHunks(ctx, dir, between, files); err != nil {
+		return code.Diff{}, err
+	}
+	if err = s.markGenerated(ctx, dir, between.from, d.Files); err != nil {
 		return code.Diff{}, err
 	}
 	return d, nil

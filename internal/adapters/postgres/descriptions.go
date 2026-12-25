@@ -33,7 +33,8 @@ func (s *CodeStore) ArchivedBranchDescription(ctx context.Context, repoID, id uu
 
 // DescribeBranch replaces the description of the repository's live branch of name while its version is version
 // (code.AnyDescription for any), as actor, whom the audit log names: repos.ErrNotFound for no such branch,
-// code.ErrDescriptionChanged for one at another version (code.DescriptionStore).
+// code.ErrDescriptionChanged for one at another version (code.DescriptionStore). The branch's links to issues then
+// follow the new description, in the same transaction.
 func (s *CodeStore) DescribeBranch(ctx context.Context, actor, repoID uuid.UUID, name string, version int64, markdown string) (code.BranchDescription, string, error) {
 	var (
 		d    code.BranchDescription
@@ -53,7 +54,7 @@ func (s *CodeStore) DescribeBranch(ctx context.Context, actor, repoID uuid.UUID,
 			return wrapRepo("writing the description", err)
 		}
 		d, head = code.BranchDescription{Markdown: r.Description, Version: r.DescriptionVersion}, r.Head
-		return nil
+		return linkText(ctx, q, actor, r.ID)
 	})
 	if err != nil {
 		return code.BranchDescription{}, "", err

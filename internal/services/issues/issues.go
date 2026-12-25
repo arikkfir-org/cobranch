@@ -1,5 +1,5 @@
-// Package issues is the domain of an organization's issues: the work its members create, assign and move through six
-// states, each named by the organization's issue key and a number, such as ACME-42. It knows nothing of HTTP or
+// Package issues is the domain of an organization's issues: the work its members create, assign, relate to each other
+// and move through eight statuses, each named by the organization's issue key and a number, such as ACME-42. It knows nothing of HTTP or
 // PostgreSQL: adapters bring those through its port, Store, and every permission check goes through sign-in's
 // authorizer (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx).
 package issues
@@ -21,28 +21,32 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// State is where an issue stands. Six are fixed, in Linear's order; Done and Canceled close an issue.
-type State string
+// Status is where an issue stands. Eight are fixed, in the order work goes through them. Merged means the work is in
+// main and waits for its delivery, so the issue is still open. Delivered, Canceled and Duplicate close an issue. An issue
+// is a Duplicate while it duplicates another issue, and only then.
+type Status string
 
-// The six states.
+// The eight statuses.
 const (
-	StateBacklog    State = "backlog"
-	StateTodo       State = "todo"
-	StateInProgress State = "in_progress"
-	StateInReview   State = "in_review"
-	StateDone       State = "done"
-	StateCanceled   State = "canceled"
+	StatusBacklog    Status = "backlog"
+	StatusTodo       Status = "todo"
+	StatusInProgress Status = "in_progress"
+	StatusInReview   Status = "in_review"
+	StatusMerged     Status = "merged"
+	StatusDelivered  Status = "delivered"
+	StatusCanceled   Status = "canceled"
+	StatusDuplicate  Status = "duplicate"
 )
 
-// States lists the states in their order.
-var States = []State{StateBacklog, StateTodo, StateInProgress, StateInReview, StateDone, StateCanceled}
+// Statuses lists the statuses in their order.
+var Statuses = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged, StatusDelivered, StatusCanceled, StatusDuplicate}
 
-// OpenStates lists the states of an open issue, which a list shows when it names none.
-var OpenStates = []State{StateBacklog, StateTodo, StateInProgress, StateInReview}
+// OpenStatuses lists the statuses of an open issue, which a list shows when it names none.
+var OpenStatuses = []Status{StatusBacklog, StatusTodo, StatusInProgress, StatusInReview, StatusMerged}
 
-// Closed reports whether the state closes an issue: Done or Canceled.
-func (s State) Closed() bool {
-	return s == StateDone || s == StateCanceled
+// Closed reports whether the status closes an issue: Delivered, Canceled or Duplicate.
+func (s Status) Closed() bool {
+	return s == StatusDelivered || s == StatusCanceled || s == StatusDuplicate
 }
 
 // Priority is how urgent an issue is: none, or urgent (1) to low (4), as Linear numbers them.
@@ -75,6 +79,42 @@ func ParsePriority(name string) (Priority, error) {
 		return PriorityNone, &orgs.ValidationError{Field: "priority", Code: "priority.invalid", Message: "none, urgent, high, medium or low"}
 	}
 	return Priority(i), nil
+}
+
+// Estimate is how big an issue is: a size from XS to XL, or none. It is a size, not a number: nothing adds them up.
+type Estimate string
+
+// The sizes. EstimateNone is an issue nobody sized.
+const (
+	EstimateNone Estimate = ""
+	EstimateXS   Estimate = "xs"
+	EstimateS    Estimate = "s"
+	EstimateM    Estimate = "m"
+	EstimateL    Estimate = "l"
+	EstimateXL   Estimate = "xl"
+)
+
+// Estimates lists the sizes, smallest first, after none.
+var Estimates = []Estimate{EstimateNone, EstimateXS, EstimateS, EstimateM, EstimateL, EstimateXL}
+
+// String is the size's name: none for EstimateNone.
+func (e Estimate) String() string {
+	if e == EstimateNone {
+		return "none"
+	}
+	return string(e)
+}
+
+// ParseEstimate is the size name names, or a *orgs.ValidationError: none, xs, s, m, l or xl.
+func ParseEstimate(name string) (Estimate, error) {
+	e := Estimate(name)
+	if name == "none" {
+		e = EstimateNone
+	}
+	if name == "" || !slices.Contains(Estimates, e) {
+		return EstimateNone, &orgs.ValidationError{Field: "estimate", Code: "estimate.invalid", Message: "none, xs, s, m, l or xl"}
+	}
+	return e, nil
 }
 
 // Principal is who an issue is assigned to, who created it, or who changed it.
@@ -117,12 +157,17 @@ type Issue struct {
 	OrgSlug string
 	Key     string
 	Number  int
-	Title   string
-	// Description is Markdown; DescriptionHTML is it rendered, which only reading one issue answers.
+	// Title is its subject line: one line of Markdown.
+	Title string
+	// Description is Markdown, or MDX when it uses one of Components (DescriptionFormat). DescriptionHTML is a
+	// Markdown one rendered, which only reading one issue answers. The Console renders an MDX one in the browser.
 	Description     string
 	DescriptionHTML string
-	State           State
-	Priority        Priority
+	Status          Status
+	// StatusOrigin says who set its status last: a person, or its branches. Only Cobranch sets it.
+	StatusOrigin StatusOrigin
+	Priority     Priority
+	Estimate     Estimate
 	// Assignee is who works on it; nil for nobody, or once they are gone.
 	Assignee *Principal
 	// Task is the task its assignee works on it in, when its assignee is an agent; nil otherwise, and for a viewer who
@@ -134,11 +179,16 @@ type Issue struct {
 	Branch *LiveBranch
 	// Labels are the organization's labels it carries, by name.
 	Labels []IssueLabel
+	// Blocked is whether an open issue the viewer reads blocks it. The service sets it from BlockerRepositoryIDs.
+	Blocked bool
+	// BlockerRepositoryIDs are the repositories of the open issues that block it, one for each, uuid.Nil for an issue
+	// about none, as the store reads them.
+	BlockerRepositoryIDs []uuid.UUID
 	// CreatedBy is who created it; nil once they are gone.
 	CreatedBy *Principal
 	CreatedAt time.Time
 	UpdatedAt time.Time
-	// ClosedAt is when it was last Done or Canceled; nil while it is open.
+	// ClosedAt is when it was last closed; nil while it is open.
 	ClosedAt *time.Time
 	// Version counts its changes from 1: it is its ETag, which a change names to refuse one made meanwhile.
 	Version int64
@@ -149,12 +199,13 @@ func (i Issue) Identifier() string {
 	return fmt.Sprintf("%s-%d", i.Key, i.Number)
 }
 
-// Input is what creates an issue. A zero State is Backlog; a nil AssigneeID or RepositoryID is none.
+// Input is what creates an issue. A zero Status is Backlog; a nil AssigneeID or RepositoryID is none.
 type Input struct {
 	Title        string
 	Description  string
-	State        State
+	Status       Status
 	Priority     Priority
+	Estimate     Estimate
 	AssigneeID   uuid.UUID
 	RepositoryID uuid.UUID
 	// LabelIDs are the organization's labels it carries.
@@ -165,8 +216,9 @@ type Input struct {
 type Patch struct {
 	Title        *string
 	Description  *string
-	State        *State
+	Status       *Status
 	Priority     *Priority
+	Estimate     *Estimate
 	AssigneeID   *uuid.UUID
 	RepositoryID *uuid.UUID
 	// LabelIDs are the labels it carries from now on, in place of those it did; empty for none.
@@ -178,8 +230,8 @@ type Patch struct {
 
 // Filter is which of an organization's issues a list shows.
 type Filter struct {
-	// States are the states it shows; empty, the open ones.
-	States []State
+	// Statuses are the statuses it shows; empty, the open ones.
+	Statuses []Status
 	// AssigneeID shows those assigned to one principal, or to nobody for uuid.Nil; nil, anyone's.
 	AssigneeID *uuid.UUID
 	// RepositoryID shows those about one repository; nil, any.
@@ -204,15 +256,16 @@ const (
 type Page struct {
 	Issues []Issue
 	Next   string
-	// OpenCount and ClosedCount count the issues the filter matches in every state, open and closed: those its tabs offer.
+	// OpenCount and ClosedCount count the issues the filter matches in every status, open and closed: those its tabs
+	// offer.
 	OpenCount, ClosedCount int
 }
 
-// Query is a Filter as the store runs it: its states and text resolved, and its cursor decoded into the number the
+// Query is a Filter as the store runs it: its statuses and text resolved, and its cursor decoded into the number the
 // page's issues are below; 0 from the newest. RepositoryIDs, unless nil, keeps only the issues attached to one of
 // them: the repositories whose issues the viewer reads, when it reads no others.
 type Query struct {
-	States        []State
+	Statuses      []Status
 	AssigneeID    *uuid.UUID
 	RepositoryID  *uuid.UUID
 	RepositoryIDs []uuid.UUID
@@ -223,9 +276,9 @@ type Query struct {
 	Limit         int
 }
 
-// Change is a field an issue's change changed, with its value before and after as people read it: a state's and a
-// priority's names, an assignee's display name, a repository's slug, the labels' names by name, comma-separated; ""
-// for none. FromID and ToID are the assignee or
+// Change is a field an issue's change changed, with its value before and after as people read it: a status's, a
+// priority's and an estimate's names, an assignee's display name, a repository's slug, the labels' names by name,
+// comma-separated; "" for none. FromID and ToID are the assignee or
 // repository they name.
 type Change struct {
 	Field  string
@@ -236,7 +289,8 @@ type Change struct {
 }
 
 // Event is something that happened to an issue, by whom and when: issue.created, issue.changed with its changes,
-// issue.branch_linked and issue.branch_unlinked with the branch, or issue.task_started, by an agent, with its task.
+// issue.branch_linked and issue.branch_unlinked with the branch, issue.relation_added and issue.relation_removed with
+// the relation, or issue.task_started, by an agent, with its task.
 type Event struct {
 	ID   uuid.UUID
 	Kind string
@@ -246,10 +300,17 @@ type Event struct {
 	App     auth.OAuthClient
 	At      time.Time
 	Changes []Change
+	// StatusOrigin is who set the status, on an issue.changed that changed it: a person, or the branches. It is empty
+	// on the events recorded before Cobranch kept it.
+	StatusOrigin StatusOrigin
+	// Cause is the branch behind an issue.changed that the branches made, and what happened to it; nil otherwise.
+	Cause *EventCause
 	// Branch is the branch a link or an unlink names; nil for the other kinds.
 	Branch *EventBranch
 	// Task is the task an issue.task_started names; nil for the other kinds.
 	Task *EventTask
+	// Relation is the relation an issue.relation_added or issue.relation_removed names; nil for the other kinds.
+	Relation *EventRelation
 }
 
 // EventTask is the task an agent assignee started on an issue: its number, the repository it works in (uuid.Nil for
@@ -297,10 +358,37 @@ func ValidateDescription(description string) error {
 	return nil
 }
 
-// ValidateState refuses a state that isn't one of the six.
-func ValidateState(field string, s State) error {
-	if !slices.Contains(States, s) {
-		return &orgs.ValidationError{Field: field, Code: "state.invalid", Message: "backlog, todo, in_progress, in_review, done or canceled"}
+// ValidateStatus refuses a status that isn't one of the eight.
+func ValidateStatus(field string, s Status) error {
+	if !slices.Contains(Statuses, s) {
+		return &orgs.ValidationError{Field: field, Code: "status.invalid", Message: "backlog, todo, in_progress, in_review, merged, delivered, canceled or duplicate"}
+	}
+	return nil
+}
+
+// ErrSetDuplicate refuses status Duplicate where it is set by hand: an issue becomes a duplicate only by duplicating
+// another, which the relation does.
+var ErrSetDuplicate = &orgs.ValidationError{Field: "status", Code: "status.duplicate",
+	Message: "an issue becomes a duplicate by duplicating another: add the relation, PUT /v1/orgs/{org}/issues/{number}/relations/duplicates/{other}"}
+
+// ErrSetStatusOrigin refuses a change that names who set the status. Only Cobranch sets it: a change that sets the
+// status sets it to hand.
+var ErrSetStatusOrigin = &orgs.ValidationError{Field: "statusOrigin", Code: "statusOrigin.read_only",
+	Message: "only Cobranch sets it: a change of the status sets it to hand"}
+
+// ValidateSetStatus refuses a status that a new issue or a change may not set: one that isn't a status, or Duplicate,
+// which only a relation sets (ErrSetDuplicate).
+func ValidateSetStatus(s Status) error {
+	if s == StatusDuplicate {
+		return ErrSetDuplicate
+	}
+	return ValidateStatus("status", s)
+}
+
+// ValidateEstimate refuses an estimate that isn't none or one of the five sizes.
+func ValidateEstimate(e Estimate) error {
+	if !slices.Contains(Estimates, e) {
+		return &orgs.ValidationError{Field: "estimate", Code: "estimate.invalid", Message: "none, xs, s, m, l or xl"}
 	}
 	return nil
 }
@@ -313,14 +401,16 @@ func ValidatePriority(p Priority) error {
 	return nil
 }
 
-// Validate normalizes in, or refuses it: its title, description, state (Backlog when empty) and priority.
+// Validate normalizes in, or refuses it: its title, description, status (Backlog when empty, never Duplicate),
+// priority and estimate.
 func Validate(in Input) (Input, error) {
-	if in.State == "" {
-		in.State = StateBacklog
+	if in.Status == "" {
+		in.Status = StatusBacklog
 	}
 	title, err := ValidateTitle(in.Title)
 	in.Title = title
-	if err := errors.Join(err, ValidateDescription(in.Description), ValidateState("state", in.State), ValidatePriority(in.Priority)); err != nil {
+	if err := errors.Join(err, ValidateDescription(in.Description), ValidateSetStatus(in.Status), ValidatePriority(in.Priority),
+		ValidateEstimate(in.Estimate)); err != nil {
 		return in, err
 	}
 	return in, nil

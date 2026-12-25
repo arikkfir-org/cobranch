@@ -12,12 +12,94 @@ import (
 	"github.com/google/uuid"
 )
 
+const branchLinks = `-- name: BranchLinks :many
+SELECT issue_id, verb, link_origin, verb_origin, unlinked, issue_key FROM branch_issues WHERE branch_id = $1 ORDER BY linked_at, issue_id
+`
+
+type BranchLinksRow struct {
+	IssueID    uuid.UUID
+	Verb       string
+	LinkOrigin string
+	VerbOrigin string
+	Unlinked   bool
+	IssueKey   string
+}
+
+// BranchLinks lists a branch's links to issues, with the issues a person unlinked it from, oldest first.
+func (q *Queries) BranchLinks(ctx context.Context, branchID uuid.UUID) ([]BranchLinksRow, error) {
+	rows, err := q.db.Query(ctx, branchLinks, branchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BranchLinksRow
+	for rows.Next() {
+		var i BranchLinksRow
+		if err := rows.Scan(
+			&i.IssueID,
+			&i.Verb,
+			&i.LinkOrigin,
+			&i.VerbOrigin,
+			&i.Unlinked,
+			&i.IssueKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const branchesHolding = `-- name: BranchesHolding :many
+SELECT b.id
+FROM branches b
+WHERE b.org_id = $1 AND b.archived_at IS NULL
+  AND (strpos(lower(b.name), lower($2::text)) > 0 OR strpos(lower(b.description), lower($2::text)) > 0)
+ORDER BY b.id
+`
+
+// BranchesHolding lists an organization's live branches whose name or description holds the text, in any case, by ID,
+// as PushedBranches lists them.
+func (q *Queries) BranchesHolding(ctx context.Context, orgID uuid.UUID, text string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, branchesHolding, orgID, text)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteBranchLink = `-- name: DeleteBranchLink :exec
+DELETE FROM branch_issues WHERE branch_id = $1 AND issue_id = $2
+`
+
+// DeleteBranchLink deletes a branch's link to an issue.
+func (q *Queries) DeleteBranchLink(ctx context.Context, branchID uuid.UUID, issueID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteBranchLink, branchID, issueID)
+	return err
+}
+
 const issueBranches = `-- name: IssueBranches :many
-SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.archived_at, l.link_method, l.linked_at
+SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.archived_at, b.stage, l.verb, l.link_origin,
+       l.verb_origin, l.linked_at
 FROM branch_issues l
     JOIN branches b ON b.id = l.branch_id
     JOIN repositories r ON r.id = b.repo_id
-WHERE l.issue_id = $1
+WHERE l.issue_id = $1 AND NOT l.unlinked
 ORDER BY b.archived_at IS NOT NULL, r.slug, b.name, b.created_at DESC
 `
 
@@ -29,13 +111,16 @@ type IssueBranchesRow struct {
 	Head       string
 	Status     *string
 	ArchivedAt *time.Time
-	LinkMethod string
+	Stage      string
+	Verb       string
+	LinkOrigin string
+	VerbOrigin string
 	LinkedAt   time.Time
 }
 
 // IssueBranches lists the branches linked to an issue, the live ones first, by repository and name, with their
-// repositories, their status as requests to merge and how they were linked.
-func (q *Queries) IssueBranches(ctx context.Context, issueID *uuid.UUID) ([]IssueBranchesRow, error) {
+// repositories, their status as requests to merge, their stages and their links.
+func (q *Queries) IssueBranches(ctx context.Context, issueID uuid.UUID) ([]IssueBranchesRow, error) {
 	rows, err := q.db.Query(ctx, issueBranches, issueID)
 	if err != nil {
 		return nil, err
@@ -52,7 +137,10 @@ func (q *Queries) IssueBranches(ctx context.Context, issueID *uuid.UUID) ([]Issu
 			&i.Head,
 			&i.Status,
 			&i.ArchivedAt,
-			&i.LinkMethod,
+			&i.Stage,
+			&i.Verb,
+			&i.LinkOrigin,
+			&i.VerbOrigin,
 			&i.LinkedAt,
 		); err != nil {
 			return nil, err
@@ -66,13 +154,15 @@ func (q *Queries) IssueBranches(ctx context.Context, issueID *uuid.UUID) ([]Issu
 }
 
 const issueByID = `-- name: IssueByID :one
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, i.status_origin, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
-        WHERE bl.issue_id = i.id AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
+        WHERE bl.issue_id = i.id AND NOT bl.unlinked AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch,
+       ARRAY(SELECT coalesce(b.repo_id, '00000000-0000-0000-0000-000000000000') FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
+             WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL ORDER BY b.id)::uuid[] AS blocker_repo_ids
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
@@ -94,6 +184,7 @@ type IssueByIDRow struct {
 	RepoName         *string
 	Labels           []byte
 	Branch           []byte
+	BlockerRepoIDs   []uuid.UUID
 }
 
 // IssueByID finds an issue by its ID, as IssueByNumber answers it.
@@ -106,7 +197,7 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (IssueByIDRow, er
 		&i.Issue.Number,
 		&i.Issue.Title,
 		&i.Issue.Description,
-		&i.Issue.State,
+		&i.Issue.Status,
 		&i.Issue.Priority,
 		&i.Issue.AssigneeID,
 		&i.Issue.RepoID,
@@ -115,6 +206,8 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (IssueByIDRow, er
 		&i.Issue.UpdatedAt,
 		&i.Issue.ClosedAt,
 		&i.Issue.Version,
+		&i.Issue.Estimate,
+		&i.Issue.StatusOrigin,
 		&i.OrgSlug,
 		&i.IssueKey,
 		&i.AssigneeName,
@@ -126,44 +219,59 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (IssueByIDRow, er
 		&i.RepoName,
 		&i.Labels,
 		&i.Branch,
+		&i.BlockerRepoIDs,
 	)
 	return i, err
 }
 
-const linkBranchByName = `-- name: LinkBranchByName :execrows
-INSERT INTO branch_issues (branch_id, org_id, issue_id, link_method) VALUES ($1, $2, $3, 'name') ON CONFLICT (branch_id) DO NOTHING
+const issueIDs = `-- name: IssueIDs :many
+SELECT id, number FROM issues WHERE org_id = $1 AND number = ANY ($2::int[])
 `
 
-// LinkBranchByName links a branch that has no link to an issue its name names: no row when it has one meanwhile.
-func (q *Queries) LinkBranchByName(ctx context.Context, branchID uuid.UUID, orgID uuid.UUID, issueID *uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, linkBranchByName, branchID, orgID, issueID)
+type IssueIDsRow struct {
+	ID     uuid.UUID
+	Number int32
+}
+
+// IssueIDs finds the IDs of an organization's issues by their numbers.
+func (q *Queries) IssueIDs(ctx context.Context, orgID uuid.UUID, numbers []int32) ([]IssueIDsRow, error) {
+	rows, err := q.db.Query(ctx, issueIDs, orgID, numbers)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []IssueIDsRow
+	for rows.Next() {
+		var i IssueIDsRow
+		if err := rows.Scan(&i.ID, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const linkedArchivedBranch = `-- name: LinkedArchivedBranch :one
-SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, l.issue_id, l.link_method
+SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name
 FROM branches b
     JOIN repositories r ON r.id = b.repo_id
-    LEFT JOIN branch_issues l ON l.branch_id = b.id
 WHERE b.org_id = $1 AND b.repo_id = $2 AND b.id = $3 AND b.archived_at IS NOT NULL
 `
 
 type LinkedArchivedBranchRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	Name       string
-	RepoID     uuid.UUID
-	RepoSlug   string
-	RepoName   string
-	IssueID    *uuid.UUID
-	LinkMethod *string
+	ID       uuid.UUID
+	OrgID    uuid.UUID
+	Name     string
+	RepoID   uuid.UUID
+	RepoSlug string
+	RepoName string
 }
 
-// LinkedArchivedBranch finds an archived branch of an organization's repository by its ID, with its repository and its
-// link, if any, as LinkedLiveBranch finds a live one.
+// LinkedArchivedBranch finds an archived branch of an organization's repository by its ID, with its repository, as
+// LinkedLiveBranch finds a live one.
 func (q *Queries) LinkedArchivedBranch(ctx context.Context, orgID uuid.UUID, repoID uuid.UUID, iD uuid.UUID) (LinkedArchivedBranchRow, error) {
 	row := q.db.QueryRow(ctx, linkedArchivedBranch, orgID, repoID, iD)
 	var i LinkedArchivedBranchRow
@@ -174,33 +282,27 @@ func (q *Queries) LinkedArchivedBranch(ctx context.Context, orgID uuid.UUID, rep
 		&i.RepoID,
 		&i.RepoSlug,
 		&i.RepoName,
-		&i.IssueID,
-		&i.LinkMethod,
 	)
 	return i, err
 }
 
 const linkedLiveBranch = `-- name: LinkedLiveBranch :one
-SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, l.issue_id, l.link_method
+SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name
 FROM branches b
     JOIN repositories r ON r.id = b.repo_id
-    LEFT JOIN branch_issues l ON l.branch_id = b.id
 WHERE b.org_id = $1 AND b.repo_id = $2 AND b.name = $3 AND b.archived_at IS NULL
 `
 
 type LinkedLiveBranchRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	Name       string
-	RepoID     uuid.UUID
-	RepoSlug   string
-	RepoName   string
-	IssueID    *uuid.UUID
-	LinkMethod *string
+	ID       uuid.UUID
+	OrgID    uuid.UUID
+	Name     string
+	RepoID   uuid.UUID
+	RepoSlug string
+	RepoName string
 }
 
-// LinkedLiveBranch finds a live branch of an organization's repository by name, with its repository and its link, if
-// any.
+// LinkedLiveBranch finds a live branch of an organization's repository by name, with its repository.
 func (q *Queries) LinkedLiveBranch(ctx context.Context, orgID uuid.UUID, repoID uuid.UUID, name string) (LinkedLiveBranchRow, error) {
 	row := q.db.QueryRow(ctx, linkedLiveBranch, orgID, repoID, name)
 	var i LinkedLiveBranchRow
@@ -211,152 +313,48 @@ func (q *Queries) LinkedLiveBranch(ctx context.Context, orgID uuid.UUID, repoID 
 		&i.RepoID,
 		&i.RepoSlug,
 		&i.RepoName,
-		&i.IssueID,
-		&i.LinkMethod,
 	)
 	return i, err
 }
 
-const lockBranchLink = `-- name: LockBranchLink :one
-SELECT l.issue_id FROM branches b LEFT JOIN branch_issues l ON l.branch_id = b.id
+const lockBranchText = `-- name: LockBranchText :one
+SELECT b.id, b.org_id, b.name, b.description, r.id AS repo_id, r.slug AS repo_slug, o.issue_key
+FROM branches b
+    JOIN repositories r ON r.id = b.repo_id
+    JOIN organizations o ON o.id = b.org_id
 WHERE b.id = $1 AND b.archived_at IS NULL
 FOR UPDATE OF b
 `
 
-// LockBranchLink locks a live branch, so its link changes one change at a time, and reads the issue it works on, if
-// any: no row once it was deleted. A link's insert waits for the lock, since its key refers to the branch.
-func (q *Queries) LockBranchLink(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, lockBranchLink, id)
-	var issue_id *uuid.UUID
-	err := row.Scan(&issue_id)
-	return issue_id, err
+type LockBranchTextRow struct {
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	Name        string
+	Description string
+	RepoID      uuid.UUID
+	RepoSlug    string
+	IssueKey    string
 }
 
-const mergedIssues = `-- name: MergedIssues :many
-SELECT l.issue_id::uuid AS issue_id, i.org_id, b.name
-FROM branches b
-    JOIN branch_issues l ON l.branch_id = b.id
-    JOIN issues i ON i.id = l.issue_id
-WHERE b.repo_id = $1 AND (b.id = ANY ($2::uuid[]) OR (b.name = ANY ($3::text[]) AND b.archived_at IS NULL))
-ORDER BY b.name
-`
-
-type MergedIssuesRow struct {
-	IssueID uuid.UUID
-	OrgID   uuid.UUID
-	Name    string
-}
-
-// MergedIssues lists the issues linked to the branches of a repository a push merged, with those branches' names:
-// the merges the push worker recorded. It finds a branch by the ID the push kept, deleted since or not, and one the
-// push kept no ID of by its name, while it is live.
-func (q *Queries) MergedIssues(ctx context.Context, repoID uuid.UUID, ids []uuid.UUID, names []string) ([]MergedIssuesRow, error) {
-	rows, err := q.db.Query(ctx, mergedIssues, repoID, ids, names)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []MergedIssuesRow
-	for rows.Next() {
-		var i MergedIssuesRow
-		if err := rows.Scan(&i.IssueID, &i.OrgID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const moveIssue = `-- name: MoveIssue :one
-WITH old AS (SELECT o.id, o.state FROM issues o WHERE o.id = $2 AND o.state = ANY ($3::text[]) FOR UPDATE)
-UPDATE issues i SET state = $1::text, updated_at = now(),
-    closed_at = CASE WHEN $1::text IN ('done', 'canceled') THEN now() END
-FROM old WHERE i.id = old.id
-RETURNING old.state AS old_state
-`
-
-// MoveIssue moves an issue to a state from one of the states it may leave, as its branches do, and stamps when it
-// closed: no row when it is in none of them now.
-func (q *Queries) MoveIssue(ctx context.Context, state string, iD uuid.UUID, fromStates []string) (string, error) {
-	row := q.db.QueryRow(ctx, moveIssue, state, iD, fromStates)
-	var old_state string
-	err := row.Scan(&old_state)
-	return old_state, err
-}
-
-const setBranchIssue = `-- name: SetBranchIssue :exec
-INSERT INTO branch_issues (branch_id, org_id, issue_id, link_method) VALUES ($1, $2, $3, $4)
-ON CONFLICT (branch_id) DO UPDATE SET issue_id = excluded.issue_id, link_method = excluded.link_method, linked_at = now()
-`
-
-type SetBranchIssueParams struct {
-	BranchID   uuid.UUID
-	OrgID      uuid.UUID
-	IssueID    *uuid.UUID
-	LinkMethod string
-}
-
-// SetBranchIssue links a branch to an issue, or unlinks it for none, in place of any link it had.
-func (q *Queries) SetBranchIssue(ctx context.Context, arg SetBranchIssueParams) error {
-	_, err := q.db.Exec(ctx, setBranchIssue,
-		arg.BranchID,
-		arg.OrgID,
-		arg.IssueID,
-		arg.LinkMethod,
+// LockBranchText locks a live branch, so its links change one change at a time, and reads its text: its name, its
+// description and its organization's issue key. No row once it was deleted. A link's insert waits for the lock, since
+// its key refers to the branch.
+func (q *Queries) LockBranchText(ctx context.Context, id uuid.UUID) (LockBranchTextRow, error) {
+	row := q.db.QueryRow(ctx, lockBranchText, id)
+	var i LockBranchTextRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.Description,
+		&i.RepoID,
+		&i.RepoSlug,
+		&i.IssueKey,
 	)
-	return err
+	return i, err
 }
 
-const unlinkedBranchesNaming = `-- name: UnlinkedBranchesNaming :many
-SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name
-FROM branches b JOIN repositories r ON r.id = b.repo_id
-WHERE b.org_id = $1 AND b.archived_at IS NULL AND strpos(lower(b.name), lower($2::text)) > 0
-  AND NOT EXISTS (SELECT 1 FROM branch_issues l WHERE l.branch_id = b.id)
-ORDER BY b.created_at, b.id
-`
-
-type UnlinkedBranchesNamingRow struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	Name     string
-	RepoID   uuid.UUID
-	RepoSlug string
-	RepoName string
-}
-
-// UnlinkedBranchesNaming lists an organization's live branches that have no link and whose name holds the text, in
-// any case, with their repositories, oldest first.
-func (q *Queries) UnlinkedBranchesNaming(ctx context.Context, orgID uuid.UUID, text string) ([]UnlinkedBranchesNamingRow, error) {
-	rows, err := q.db.Query(ctx, unlinkedBranchesNaming, orgID, text)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []UnlinkedBranchesNamingRow
-	for rows.Next() {
-		var i UnlinkedBranchesNamingRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrgID,
-			&i.Name,
-			&i.RepoID,
-			&i.RepoSlug,
-			&i.RepoName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const unlinkedPushBranches = `-- name: UnlinkedPushBranches :many
+const pushedBranches = `-- name: PushedBranches :many
 WITH pushed AS (
     SELECT substr(u ->> 'name', length('refs/heads/') + 1) AS name
     FROM pushes p, jsonb_array_elements(p.ref_updates) u
@@ -364,52 +362,67 @@ WITH pushed AS (
     UNION
     SELECT m ->> 'branch' FROM pushes p, jsonb_array_elements(p.merged_heads) m WHERE p.id = $2
 )
-SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, o.issue_key
+SELECT b.id
 FROM branches b
     JOIN pushed ON pushed.name = b.name
-    JOIN repositories r ON r.id = b.repo_id
-    JOIN organizations o ON o.id = b.org_id
 WHERE b.repo_id = $1 AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
-  AND NOT EXISTS (SELECT 1 FROM branch_issues l WHERE l.branch_id = b.id)
-ORDER BY b.name
+ORDER BY b.id
 `
 
-type UnlinkedPushBranchesRow struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	Name     string
-	RepoID   uuid.UUID
-	RepoSlug string
-	RepoName string
-	IssueKey string
-}
-
-// UnlinkedPushBranches lists the live branches of a push's repository that have no link and that the push created,
-// moved or merged, with their repositories and their organization's issue key.
-func (q *Queries) UnlinkedPushBranches(ctx context.Context, repoID uuid.UUID, pushID uuid.UUID) ([]UnlinkedPushBranchesRow, error) {
-	rows, err := q.db.Query(ctx, unlinkedPushBranches, repoID, pushID)
+// PushedBranches lists the live branches of a push's repository that the push created, moved or merged, leaving out
+// the branches only Cobranch writes. They come by ID, the order in which every link change locks branches, so two
+// transactions never deadlock on the branches. They still can on the issues they start (ENG-665).
+func (q *Queries) PushedBranches(ctx context.Context, repoID uuid.UUID, pushID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, pushedBranches, repoID, pushID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []UnlinkedPushBranchesRow
+	var items []uuid.UUID
 	for rows.Next() {
-		var i UnlinkedPushBranchesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrgID,
-			&i.Name,
-			&i.RepoID,
-			&i.RepoSlug,
-			&i.RepoName,
-			&i.IssueKey,
-		); err != nil {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return items, nil
+}
+
+const putBranchLink = `-- name: PutBranchLink :exec
+INSERT INTO branch_issues (branch_id, org_id, issue_id, verb, link_origin, verb_origin, unlinked, issue_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (branch_id, issue_id) DO UPDATE SET verb = excluded.verb, link_origin = excluded.link_origin, verb_origin = excluded.verb_origin,
+    unlinked = excluded.unlinked, issue_key = excluded.issue_key,
+    linked_at = CASE WHEN branch_issues.unlinked AND NOT excluded.unlinked THEN now() ELSE branch_issues.linked_at END
+`
+
+type PutBranchLinkParams struct {
+	BranchID   uuid.UUID
+	OrgID      uuid.UUID
+	IssueID    uuid.UUID
+	Verb       string
+	LinkOrigin string
+	VerbOrigin string
+	Unlinked   bool
+	IssueKey   string
+}
+
+// PutBranchLink links a branch to an issue, or records with unlinked that a person unlinked it, in place of the row it
+// had for the issue. A link made again after an unlink is new.
+func (q *Queries) PutBranchLink(ctx context.Context, arg PutBranchLinkParams) error {
+	_, err := q.db.Exec(ctx, putBranchLink,
+		arg.BranchID,
+		arg.OrgID,
+		arg.IssueID,
+		arg.Verb,
+		arg.LinkOrigin,
+		arg.VerbOrigin,
+		arg.Unlinked,
+		arg.IssueKey,
+	)
+	return err
 }

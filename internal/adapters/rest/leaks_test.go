@@ -137,15 +137,16 @@ func (s *leakStack) checkArchivedCommits(t *testing.T) {
 }
 
 // checkBranchIssues checks that a visitor, someone signed in who belongs to neither organization and a member read
-// feature and old, archived, with the issue they work on, ACME-2, website's.
+// feature and old, archived, with the one issue they work on, ACME-2, website's.
 func (s *leakStack) checkBranchIssues(t *testing.T) {
-	for caller, wantIssue := range map[string]bool{"anyone": true, "nia": true, "max": true} {
+	for _, caller := range []string{"anyone", "nia", "max"} {
 		var b Branch
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/branches/feature"), &b)
 		var a ArchivedBranch
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/archived-branches/"+s.archived.Old.String()), &a)
-		if (b.Issue != nil) != wantIssue || (a.Issue != nil) != wantIssue {
-			t.Errorf("%s: feature's issue %+v, old's %+v; want them: %t", caller, b.Issue, a.Issue, wantIssue)
+		if b.Issues == nil || a.Issues == nil || len(*b.Issues) != 1 || len(*a.Issues) != 1 || (*b.Issues)[0].Identifier != "ACME-2" ||
+			(*a.Issues)[0].Identifier != "ACME-2" {
+			t.Errorf("%s: feature's issues %+v, old's %+v; want ACME-2 for both", caller, b.Issues, a.Issues)
 		}
 	}
 }

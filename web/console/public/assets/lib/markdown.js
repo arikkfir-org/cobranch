@@ -1,5 +1,6 @@
 import { drawDiagrams, drawingWidth, markShrunkDiagrams, shrunkDiagram } from "./diagrams.js";
 import { h } from "./dom.js";
+import { selectTab } from "./mdx.js";
 import { mentionsIn } from "./principal.js";
 import { go } from "./router.js";
 import { base } from "./state.js";
@@ -14,7 +15,7 @@ const frameStyle = "html,body{margin:0;background:transparent}body{color:var(--c
   "h3,h4,h5,h6{font:var(--text-body-medium-strong);letter-spacing:var(--text-body-medium-strong-tracking)}" +
   "h1,h2,h3,h4,h5,h6,p,ul,ol,table,pre,blockquote,details,figure{margin:0 0 var(--space-12)}ul,ol{padding-left:var(--space-20)}li+li{margin-top:var(--space-4)}" +
   "code{font:var(--text-code-medium);padding:0 var(--space-4);border-radius:var(--radius-sm);background:var(--color-bg-code)}" +
-  "pre{padding:var(--space-12);overflow:auto;border-radius:var(--radius-md);background:var(--color-bg-sunken)}" +
+  "pre{padding:var(--space-12);overflow:auto;border-radius:var(--radius-md);background:var(--color-bg-sunken);font:var(--text-code-small)}" +
   "pre code{padding:0;font:var(--text-code-small);background:none}" +
   "table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}th,td{padding:var(--space-6) var(--space-12);border:1px solid var(--color-border-default)}" +
   "blockquote{margin-left:0;padding:0 var(--space-16);color:var(--color-fg-muted);border-left:4px solid var(--color-border-default)}" +
@@ -23,13 +24,17 @@ const frameStyle = "html,body{margin:0;background:transparent}body{color:var(--c
   "figure.diagram{overflow:auto;text-align:center}figure.diagram svg{max-width:100%;height:auto;vertical-align:top}p.diagram-error{color:var(--color-status-danger-fg)}" +
   "figure.diagram-shrunk{cursor:zoom-in;border-radius:var(--radius-sm)}figure.diagram-shrunk:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}";
 
-// principalStyle is the component stylesheet's rules that draw a Principal, its avatar and their glyph, as the page
-// has them, which a document with mentions draws them with (lib/principal.js mentionsIn): read from the page once.
-let principalRules = null;
-const principalStyle = () => principalRules ??= [...document.styleSheets]
+// pageRules are the rules of the page's stylesheets whose selectors match pattern, as the page has them, which a
+// document draws the Console's components with.
+export const pageRules = (pattern) => [...document.styleSheets]
   .flatMap((sheet) => { try { return [...sheet.cssRules]; } catch { return []; } }) // another origin's sheet keeps its rules
-  .filter((rule) => rule.selectorText && /\.(principal(-name)?|avatar(-[a-z0-9]+)?|icon)(?![\w-])/.test(rule.selectorText))
+  .filter((rule) => rule.selectorText && pattern.test(rule.selectorText))
   .map((rule) => rule.cssText).join("");
+
+// principalStyle is the component stylesheet's rules that draw a Principal, its avatar and their glyph, which a
+// document with mentions draws them with (lib/principal.js mentionsIn): read from the page once.
+let principalRules = null;
+const principalStyle = () => principalRules ??= pageRules(/\.(principal(-name)?|avatar(-[a-z0-9]+)?|icon)(?![\w-])/);
 
 // tokensOf are the tokens a style draws with.
 const tokensOf = (style) => [...new Set(style.match(/--[a-z0-9-]+/g))];
@@ -46,6 +51,7 @@ onThemeChange(() => frames.forEach(({ fit, names }, frame) => {
   const style = frame.isConnected && frame.contentDocument && frame.contentDocument.getElementById("tokens");
   if (style) {
     style.textContent = tokens(names);
+    frame.contentDocument.documentElement.dataset.theme = drawnTheme();
     drawDiagrams(frame, fit);
   } else if (!frame.isConnected) frames.delete(frame);
 }));
@@ -56,11 +62,20 @@ function tokens(names) {
   return ":root{" + names.map((t) => t + ":" + style.getPropertyValue(t)).join(";") + ";color-scheme:" + style.colorScheme + "}";
 }
 
+// drawnTheme is the theme the Console draws, light or dark: the person's choice, which data-theme on its <html> holds,
+// or the system's while they follow it. A frame's <html> carries it as its data-theme, as the docs site's always does,
+// so that a document's own rules for a theme, such as an MDX page's stylesheet's, apply in its frame too.
+function drawnTheme() {
+  const theme = document.documentElement.dataset.theme;
+  if (theme === "light" || theme === "dark") return theme;
+  return getComputedStyle(document.documentElement).colorScheme === "dark" ? "dark" : "light";
+}
+
 // renderedFrame shows a document's HTML, which the API rendered and sanitized, in a frame that runs nothing and loads
 // only images, the REST API's and other hosts', and the Console's typefaces: sandboxed without scripts and under its
 // own Content Security Policy, as a second guard behind the sanitizer. The Console sizes the frame to its content,
-// draws its mermaid blocks as their diagrams (lib/diagrams.js) and follows its links: its own pages within the
-// Console, anchors by scrolling to them, anything else in a new tab. Its mentions draw as the page draws a person or an
+// draws its mermaid blocks as their diagrams (lib/diagrams.js), switches its tabs (lib/mdx.js selectTab) and follows
+// its links: its own pages within the Console, anchors by scrolling to them, anything else in a new tab. Its mentions draw as the page draws a person or an
 // agent, with their cards (lib/principal.js). With extraStyle, the frame draws with it after a document's own style,
 // as a diff's Preview draws a change's marks.
 export function renderedFrame(html, extraStyle = "") {
@@ -68,7 +83,8 @@ export function renderedFrame(html, extraStyle = "") {
   const style = frameStyle + (mentions ? principalStyle() : "") + extraStyle, names = tokensOf(style);
   const policy = "default-src 'none'; img-src * data:; style-src 'unsafe-inline' " + fonts.origin + "; font-src " + fonts.origin;
   const frame = h("iframe", { class: "markdown", sandbox: "allow-same-origin", title: "Rendered document",
-    srcdoc: '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
+    srcdoc: '<!doctype html><html data-theme="' + drawnTheme() + '">' +
+      '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
       '<link rel="stylesheet" href="' + fonts.href + '"><style id="tokens">' + tokens(names) + "</style><style>" + style + "</style><body>" + html });
   let width = 0;
   const fit = () => {
@@ -86,8 +102,8 @@ export function renderedFrame(html, extraStyle = "") {
     doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", fit));
     // A details element that opens or closes changes the document's height; its toggle doesn't bubble.
     doc.addEventListener("toggle", fit, true);
-    doc.addEventListener("click", (e) => (enlarge(e) ? undefined : follow(e, frame)));
-    doc.addEventListener("keydown", enlarge);
+    doc.addEventListener("click", (e) => (selectTab(e) ? fit() : enlarge(e) ? undefined : follow(e, frame)));
+    doc.addEventListener("keydown", (e) => (selectTab(e) ? fit() : enlarge(e)));
     drawDiagrams(frame, fit);
     if (location.hash) reveal(frame, location.hash.slice(1), "auto");
   });

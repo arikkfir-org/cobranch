@@ -31,7 +31,7 @@ func newIssueFixture(t *testing.T) *issueFixture {
 
 // newIssue is an issue of Acme's titled title, created by Olivia.
 func (f *issueFixture) newIssue(title string) issues.Issue {
-	return issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Title: title, State: issues.StateBacklog,
+	return issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Title: title, Status: issues.StatusBacklog,
 		CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now, Version: 1}
 }
 
@@ -77,11 +77,11 @@ func TestIssueStoreCreate(t *testing.T) {
 	f := newIssueFixture(t)
 	ctx := context.Background()
 	first := f.newIssue("Show pushes")
-	first.Assignee, first.Repository = &issues.Principal{ID: f.max}, &issues.Repository{ID: f.website.ID}
+	first.Assignee, first.Repository, first.Estimate = &issues.Principal{ID: f.max}, &issues.Repository{ID: f.website.ID}, issues.EstimateM
 	got := f.create(t, first)
-	if got.Number != 1 || got.Key != "ACME" || got.OrgSlug != "acme" || got.Identifier() != "ACME-1" || got.Assignee == nil ||
+	if got.Number != 1 || got.Key != "ACME" || got.OrgSlug != "acme" || got.Identifier() != "ACME-1" || got.Estimate != issues.EstimateM || got.Assignee == nil ||
 		got.Assignee.DisplayName == "" || got.Repository == nil || got.Repository.Slug != "website" || got.CreatedBy == nil ||
-		got.CreatedBy.ID != f.olivia || got.Version != 1 || got.State != issues.StateBacklog ||
+		got.CreatedBy.ID != f.olivia || got.Version != 1 || got.Status != issues.StatusBacklog ||
 		wrongUsername(t, f.pool, got.Assignee.ID, got.Assignee.Username) || wrongUsername(t, f.pool, f.olivia, got.CreatedBy.Username) {
 		t.Fatalf("Create() = %+v", got)
 	}
@@ -101,7 +101,7 @@ func TestIssueStoreCreate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	page, more, err := f.is.List(ctx, f.acme.ID, issues.Query{States: issues.States, Limit: 10})
+	page, more, err := f.is.List(ctx, f.acme.ID, issues.Query{Statuses: issues.Statuses, Limit: 10})
 	if err != nil || more || len(page) != 6 {
 		t.Fatalf("List() = %d issues, %v, %v", len(page), more, err)
 	}
@@ -137,7 +137,7 @@ func TestIssueStoreList(t *testing.T) {
 	docs.Repository, docs.Description = &issues.Repository{ID: f.website.ID}, "About the login page"
 	f.create(t, docs)
 	done := f.newIssue("Done already")
-	done.State, done.ClosedAt = issues.StateDone, &now
+	done.Status, done.ClosedAt = issues.StatusDelivered, &now
 	f.create(t, done)
 
 	nobody, maxID, website := uuid.Nil, f.max, f.website.ID
@@ -145,24 +145,24 @@ func TestIssueStoreList(t *testing.T) {
 		name string
 		q    issues.Query
 		want []int
-		// counts are Counts' open and closed: the issues q matches in any state and on any page.
+		// counts are Counts' open and closed: the issues q matches in any status and on any page.
 		counts [2]int
 	}{
-		{"open", issues.Query{States: issues.OpenStates}, []int{2, 1}, [2]int{2, 1}},
-		{"closed", issues.Query{States: []issues.State{issues.StateDone, issues.StateCanceled}}, []int{3}, [2]int{2, 1}},
-		{"Max's", issues.Query{States: issues.States, AssigneeID: &maxID}, []int{1}, [2]int{1, 0}},
-		{"nobody's", issues.Query{States: issues.States, AssigneeID: &nobody}, []int{3, 2}, [2]int{1, 1}},
-		{"website's", issues.Query{States: issues.States, RepositoryID: &website}, []int{2}, [2]int{1, 0}},
-		{"no repository's", issues.Query{States: issues.States, RepositoryID: &nobody}, []int{3, 1}, [2]int{1, 1}},
-		{"of the repositories read", issues.Query{States: issues.States, RepositoryIDs: []uuid.UUID{website}}, []int{2}, [2]int{1, 0}},
-		{"of no repositories read", issues.Query{States: issues.States, RepositoryIDs: []uuid.UUID{}}, nil, [2]int{0, 0}},
-		{"no repository's of those read", issues.Query{States: issues.States, RepositoryID: &nobody, RepositoryIDs: []uuid.UUID{website}}, nil,
+		{"open", issues.Query{Statuses: issues.OpenStatuses}, []int{2, 1}, [2]int{2, 1}},
+		{"closed", issues.Query{Statuses: []issues.Status{issues.StatusDelivered, issues.StatusCanceled}}, []int{3}, [2]int{2, 1}},
+		{"Max's", issues.Query{Statuses: issues.Statuses, AssigneeID: &maxID}, []int{1}, [2]int{1, 0}},
+		{"nobody's", issues.Query{Statuses: issues.Statuses, AssigneeID: &nobody}, []int{3, 2}, [2]int{1, 1}},
+		{"website's", issues.Query{Statuses: issues.Statuses, RepositoryID: &website}, []int{2}, [2]int{1, 0}},
+		{"no repository's", issues.Query{Statuses: issues.Statuses, RepositoryID: &nobody}, []int{3, 1}, [2]int{1, 1}},
+		{"of the repositories read", issues.Query{Statuses: issues.Statuses, RepositoryIDs: []uuid.UUID{website}}, []int{2}, [2]int{1, 0}},
+		{"of no repositories read", issues.Query{Statuses: issues.Statuses, RepositoryIDs: []uuid.UUID{}}, nil, [2]int{0, 0}},
+		{"no repository's of those read", issues.Query{Statuses: issues.Statuses, RepositoryID: &nobody, RepositoryIDs: []uuid.UUID{website}}, nil,
 			[2]int{0, 0}},
-		{"text in title or description", issues.Query{States: issues.States, Text: "LOGIN"}, []int{2, 1}, [2]int{2, 0}},
-		{"a literal percent", issues.Query{States: issues.States, Text: "100%"}, []int{1}, [2]int{1, 0}},
-		{"a wildcard that isn't", issues.Query{States: issues.States, Text: "_"}, nil, [2]int{0, 0}},
-		{"by number", issues.Query{States: issues.States, Text: "ACME-3", Number: 3}, []int{3}, [2]int{0, 1}},
-		{"below 3", issues.Query{States: issues.States, Below: 3}, []int{2, 1}, [2]int{2, 1}},
+		{"text in title or description", issues.Query{Statuses: issues.Statuses, Text: "LOGIN"}, []int{2, 1}, [2]int{2, 0}},
+		{"a literal percent", issues.Query{Statuses: issues.Statuses, Text: "100%"}, []int{1}, [2]int{1, 0}},
+		{"a wildcard that isn't", issues.Query{Statuses: issues.Statuses, Text: "_"}, nil, [2]int{0, 0}},
+		{"by number", issues.Query{Statuses: issues.Statuses, Text: "ACME-3", Number: 3}, []int{3}, [2]int{0, 1}},
+		{"below 3", issues.Query{Statuses: issues.Statuses, Below: 3}, []int{2, 1}, [2]int{2, 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.q.Limit = 10
@@ -183,7 +183,7 @@ func TestIssueStoreList(t *testing.T) {
 			}
 		})
 	}
-	page, more, err := f.is.List(ctx, f.acme.ID, issues.Query{States: issues.States, Limit: 2})
+	page, more, err := f.is.List(ctx, f.acme.ID, issues.Query{Statuses: issues.Statuses, Limit: 2})
 	if err != nil || !more || len(page) != 2 {
 		t.Errorf("List(limit 2) = %d, %v, %v; want 2 and more", len(page), more, err)
 	}
@@ -195,7 +195,7 @@ func TestIssueStoreUpdate(t *testing.T) {
 	ctx := context.Background()
 	issue := f.create(t, f.newIssue("Show pushes"))
 	next := issue
-	next.Title, next.State, next.ClosedAt = "Show every push", issues.StateDone, &now
+	next.Title, next.Status, next.ClosedAt, next.Estimate = "Show every push", issues.StatusDelivered, &now, issues.EstimateXL
 	next.Assignee = &issues.Principal{ID: f.max, DisplayName: "Max"}
 	changes := []issues.Change{{Field: "title", From: issue.Title, To: next.Title}, {Field: "assignee", To: "Max", ToID: f.max}}
 	updated, err := f.is.Update(ctx, f.max, next, issue.Version, changes)
@@ -203,8 +203,8 @@ func TestIssueStoreUpdate(t *testing.T) {
 		t.Fatalf("Update() = %+v, %v", updated, err)
 	}
 	got, err := f.is.Get(ctx, f.acme.ID, 1)
-	if err != nil || got.Title != "Show every push" || got.State != issues.StateDone || got.ClosedAt == nil || got.Assignee == nil ||
-		got.Assignee.ID != f.max || got.Version != 2 {
+	if err != nil || got.Title != "Show every push" || got.Status != issues.StatusDelivered || got.ClosedAt == nil || got.Estimate != issues.EstimateXL ||
+		got.Assignee == nil || got.Assignee.ID != f.max || got.Version != 2 {
 		t.Errorf("Get() after Update() = %+v, %v", got, err)
 	}
 	if _, err := f.is.Update(ctx, f.max, next, issue.Version, changes); !errors.Is(err, issues.ErrChanged) {
@@ -221,7 +221,7 @@ func TestIssueStoreUpdate(t *testing.T) {
 	}
 	// A closed issue keeps when it closed.
 	if _, err := f.pool.Exec(ctx, "UPDATE issues SET closed_at = NULL WHERE id = $1", issue.ID); err == nil {
-		t.Error("a Done issue without closed_at was kept")
+		t.Error("a Delivered issue without closed_at was kept")
 	}
 }
 

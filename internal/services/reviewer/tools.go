@@ -47,7 +47,8 @@ func (t readDiff) Run(_ context.Context, c harness.Call) (string, error) {
 	if err := json.Unmarshal(c.Arguments, &args); err != nil {
 		return "", fmt.Errorf("read_diff takes an object of from, a number: %w", err)
 	}
-	if n := len(t.rv.diff.Files); args.From < 0 || args.From >= n {
+	// A diff that lists no file for the agent still has its first page, which says what it left out.
+	if n := max(len(t.rv.diff.Files), 1); args.From < 0 || args.From >= n {
 		return "", fmt.Errorf("from is a file's number, from 0 to %d", n-1)
 	}
 	return t.rv.page(args.From), nil
@@ -63,8 +64,14 @@ func (rv *review) page(from int) string {
 	if rv.ignoredFileCount > 0 {
 		fmt.Fprintf(&b, " Your reviewers' paths leave %d more out.", rv.ignoredFileCount)
 	}
+	if rv.generatedFileCount > 0 {
+		fmt.Fprintf(&b, " Cobranch recognizes %d more as generated, which you don't review.", rv.generatedFileCount)
+	}
 	if d.FilesLeftOut > 0 {
-		fmt.Fprintf(&b, " %d of them are past the most a diff lists: read them in your workspace.", d.FilesLeftOut)
+		fmt.Fprintf(&b, " %d of the change's files are past the most a diff lists: read them in your workspace.", d.FilesLeftOut)
+	}
+	if len(d.Files) == 0 {
+		return b.String() + "\n\nThe diff lists no file for you to read here."
 	}
 	to := from
 	for ; to < len(d.Files); to++ {
@@ -182,7 +189,21 @@ func (t submitReview) Run(ctx context.Context, c harness.Call) (string, error) {
 		short(rv.task.SHA), in.State, len(in.Comments)), nil
 }
 
-// input reads submit_review's arguments into the review they say, anchoring each comment on its side of the diff.
+// withGeneratedNote is body, a review's, followed by a line that says how many generated files the review left out,
+// if any, so whoever reads it knows what it didn't look at.
+func (rv *review) withGeneratedNote(body string) string {
+	if rv.generatedFileCount == 0 {
+		return body
+	}
+	note := "_This review leaves out " + fileCount(rv.generatedFileCount, "file") + " that Cobranch recognizes as generated._"
+	if body == "" {
+		return note
+	}
+	return body + "\n\n" + note
+}
+
+// input reads submit_review's arguments into the review they say, anchoring each comment on its side of the diff, and
+// says in its body how many generated files it left out.
 func (rv *review) input(args json.RawMessage) (code.ReviewInput, error) {
 	var a submitArgs
 	if err := json.Unmarshal(args, &a); err != nil {
@@ -208,6 +229,11 @@ func (rv *review) input(args json.RawMessage) (code.ReviewInput, error) {
 	}
 	if err := code.ValidateReview(in); err != nil {
 		return code.ReviewInput{}, errors.Join(errors.New("the review isn't one Cobranch takes"), err)
+	}
+	// The note joins the body only after the check, so it never stands in for what the review says itself.
+	in.Body = rv.withGeneratedNote(in.Body)
+	if err := code.ValidateReview(in); err != nil {
+		return code.ReviewInput{}, errors.Join(errors.New("the review isn't one Cobranch takes with its note on generated files"), err)
 	}
 	return in, nil
 }

@@ -52,7 +52,7 @@ var eventDescriptions = map[string]string{
 	"branch.status_changed": "A branch whose status Cobranch worked out anew: blocked, empty, merged or ready, and the one before.",
 	"review.submitted":      "A review submitted on a commit, with its state and the live branches whose head the commit is.",
 	"message.posted":        "A message posted in a branch's chat or an issue's, a thread's first among them; never a private conversation's.",
-	"issue.changed":         "An issue created, changed, deleted, or linked to a branch or unlinked from one, by its action.",
+	"issue.changed":         "An issue created, changed, deleted, linked to a branch or unlinked from one, or related to another issue or unrelated from it, by its action.",
 	"run.ended":             "A run of a job that ended, however it ended: its state, commit and ref.",
 	"delivery.ended":        "A delivery into an environment that ended, and its state.",
 	"run.stalled":           "A queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long (stalled), with the step that failed or what the pod waits for, or that got on after that (resumed). The controller keeps trying: nothing of the branch needs fixing.",

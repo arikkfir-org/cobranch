@@ -26,7 +26,7 @@ func newIssueChatFixture(t *testing.T) *issueChatFixture {
 	f.is = NewIssueStore(f.pool)
 	ctx := context.Background()
 	var err error
-	f.issue, err = f.is.Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Title: "Safari", State: issues.StateTodo,
+	f.issue, err = f.is.Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Title: "Safari", Status: issues.StatusTodo,
 		CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now, Version: 1})
 	if err != nil {
 		t.Fatal(err)

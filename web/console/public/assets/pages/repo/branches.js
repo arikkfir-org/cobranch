@@ -13,7 +13,7 @@ import { environmentsOf } from "../../lib/environments.js";
 import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { commitListRow } from "../../lib/history.js";
 import { icon } from "../../lib/icons.js";
-import { issueBadge } from "../../lib/issues.js";
+import { branchIssueLinks, issueTag, linkHow } from "../../lib/issues.js";
 import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
 import { candidateAnnotations, candidateWords, ejectedWhy, newestRuns, ordinal, queueNext, queueStanding, shownStatus } from "../../lib/mergequeue.js";
@@ -24,6 +24,7 @@ import { commitReviews, reviewDrafting } from "../../lib/reviews.js";
 import { go, render } from "../../lib/router.js";
 import { branchJobs } from "../../lib/runs.js";
 import { base, me, setCarried } from "../../lib/state.js";
+import { subjectLine } from "../../lib/subjectline.js";
 import { countTabs } from "../../lib/tabs.js";
 import { mergeCard, repositoryBranches } from "./index.js";
 import { author as authorPrincipal, principal } from "../../lib/principal.js";
@@ -166,7 +167,7 @@ function branchTabBar({ path, at }, b, shownTab) {
 }
 
 // branchHeader is b's heading: its name and status, who wants to merge what into its base, when it was created and the
-// issue it works on; and Environment, which opens the address of its one environment that has one, then Queue when
+// issues it works on; and Environment, which opens the address of its one environment that has one, then Queue when
 // ready, until b is in the queue, and the branch's menu, for a viewer who may use them: a member, since a visitor
 // reaches its history from its commits.
 // Copy branch name follows the name.
@@ -200,7 +201,7 @@ function addToQueue({ path, fail }, b) {
 }
 
 // branchMeta is the line under b's name: whose head it is and what it would merge, or what it is, when it was created,
-// and the issue it works on, for a viewer who may read issues: the organization's, or the repository's, as a visitor.
+// and the issues it works on, for a viewer who may read issues: the organization's, or the repository's, as a visitor.
 function branchMeta({ org, at, can, orgCan }, b) {
   const author = b.commit && b.commit.author;
   const who = author ? [authorPrincipal(author)] : [];
@@ -214,9 +215,8 @@ function branchMeta({ org, at, can, orgCan }, b) {
   else if (b.ahead === undefined) what = [...who, " pushed ", head, "; Cobranch is working out what it would merge", ...into];
   else if (!b.ahead) what = ["Nothing to merge: every commit of it is in ", h("code", {}, b.base), " already"];
   else what = [...who, " wants to merge ", plural(b.ahead, "commit"), ...into];
-  const issue = b.issue && (orgCan("issues.read") || can("issues.read")) ? [" · linked to ", h("a", { href: base + org.slug + "/issues/" + b.issue.identifier, "data-nav": "",
-    title: b.issue.title }, b.issue.identifier)] : null;
-  return [...what, b.status ? [" · created ", h("span", { title: whenExactly(b.createdAt) }, fromNow(b.createdAt))] : null, issue];
+  const issues = b.issues && (orgCan("issues.read") || can("issues.read")) ? branchIssueLinks(org, b.issues) : null;
+  return [...what, b.status ? [" · created ", h("span", { title: whenExactly(b.createdAt) }, fromNow(b.createdAt))] : null, issues];
 }
 
 // settingsError says why the /cobranch.yaml at b's head doesn't parse, and that its jobs run nothing until it does;
@@ -465,7 +465,7 @@ export async function noLiveBranch({ path, at, root }, name) {
 // mayMerge reports whether the viewer may merge b, Ready, into its base: with repo.merge, while it has commits to merge.
 const mayMerge = ({ can }, b) => b.base && b.status !== "merged" && can("repo.merge");
 
-// branchMenu opens b's menu (Branch more-menu) under anchor: a link to an issue, for a viewer who may link one; its
+// branchMenu opens b's menu (Branch more-menu) under anchor: its links to issues, for a viewer who may link one; its
 // history; Merge now, skipping the queue, for one who may bypass its requirements, whatever b's status; and Archive
 // branch.
 function branchMenu(anchor, ctx, b) {
@@ -476,7 +476,7 @@ function branchMenu(anchor, ctx, b) {
   const skip = live && b.ahead && can("repo.merge") && can("repo.bypass");
   popover(anchor, "end", (close) => {
     const then = (act) => () => { close(); act(); };
-    return [b.base && orgCan("issues.write") ? item("circle-dot", b.issue ? "Link to another issue" : "Link to an issue", then(() => linkDialog(ctx, b))) : null,
+    return [b.base && orgCan("issues.write") ? item("circle-dot", "Link to an issue", then(() => linkDialog(ctx, b))) : null,
       h("a", { class: "menu-item", href: at.history(b.name), "data-nav": "", role: "menuitem", onclick: close }, icon("history"), h("span", {}, "History")),
       skip ? [h("hr", { class: "menu-divider" }), item("git-merge", "Merge now, skipping the queue", then(() => mergeDialog(ctx, b)))] : null,
       mayArchive(b, can) ? [h("hr", { class: "menu-divider" }), item("archive", "Archive branch", then(() => archiveDialog(ctx, b, () => go(at.branchPage(b.name).slice(base.length - 1)))))] : null];
@@ -523,21 +523,39 @@ function methodChoice(methods) {
   return [choice, () => (radios.find((r) => r.checked) || { value: null }).value];
 }
 
-// linkDialog links b to an issue of the organization, by its identifier or number, in place of the one it works on,
-// or unlinks that one.
+// linkDialog (Branch · Link to an issue) lists the issues b works on, each with its verb, which picking the other one
+// changes, and Unlink; and links b to another issue of the organization, by its key or number, as fixing it or as part
+// of it. A link or a verb set here stands: b's name and description no longer change it.
 function linkDialog({ org, path, fail }, b) {
+  const issuesPath = path + "/branches/" + encodeURIComponent(b.name) + "/issues/";
+  const settle = (call) => call.then(() => { el.close(); render(); }, (err) => { el.close(); fail(err); });
+  const unlink = (i) => (e) => { e.currentTarget.disabled = true; settle(api("DELETE", issuesPath + i.number)); };
+  const row = (i) => h("li", { class: "linked-issue" }, h("div", { class: "linked-issue-line" }, h("code", { class: "inline-code" }, i.identifier), subjectLine(i.title, "small"),
+    issueTag(i.status), verbChoice(i.verb, (verb) => settle(api("PUT", issuesPath + i.number, { verb }))),
+    h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: unlink(i) }, "Unlink")), h("span", { class: "field-help" }, linkHow(i)));
+  const now = b.issues && b.issues.length ? h("div", { class: "linked-issues" }, h("span", { class: "field-label" }, "It works on"), h("ul", {}, b.issues.map(row))) : null;
   const issue = input({ name: "issue", required: true, placeholder: org.issueKey + "-42", pattern: "\\s*(?:[A-Za-z][A-Za-z0-9]*-)?\\d+\\s*" });
-  const unlink = (e) => {
-    e.currentTarget.disabled = true;
-    api("DELETE", path + "/branches/" + encodeURIComponent(b.name) + "/issue").then(() => { el.close(); render(); }, (err) => { el.close(); fail(err); });
-  };
-  const now = b.issue ? h("div", { class: "linked-issue" }, h("span", {}, "It works on ", h("code", {}, b.issue.identifier), " ", b.issue.title), issueBadge(b.issue.state),
-    h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: unlink }, "Unlink")) : null;
+  let verb = "fixes";
+  const verbField = h("div", { class: "field" }, h("span", { class: "field-label" }, "Verb"), verbChoice(verb, (picked) => { verb = picked; }));
   const link = () => {
     const number = issue.validity.valid && /(\d+)\s*$/.exec(issue.value);
-    if (!number) return Promise.reject(new Error("Name an issue by its identifier or number, such as " + org.issueKey + "-42."));
-    return api("PUT", path + "/branches/" + encodeURIComponent(b.name) + "/issue", { number: Number(number[1]) }).then(render);
+    if (!number) return Promise.reject(new Error("Name an issue by its key or number, such as " + org.issueKey + "-42."));
+    return api("PUT", issuesPath + number[1], { verb }).then(render);
   };
-  const el = dialog("Link " + b.name + " to an issue", [now, field("Issue", issue, "A branch named after an issue, such as " + org.issueKey.toLowerCase() +
-    "-42-what-it-does, links itself.")], "Link", "btn-primary", link);
+  const another = h("div", { class: "link-another" }, field("Issue", issue, "Its key or number. A branch links itself to each issue its name or description names."), verbField);
+  const el = dialog("Link " + b.name + " to an issue", [now, another], "Link", "btn-primary", link);
+  el.classList.add("link-dialog");
+}
+
+// verbChoice is a link's verb as a segmented control, Fixes or Part of, with current pressed; pressing the other one
+// hands it to pick.
+function verbChoice(current, pick) {
+  const words = { fixes: "Fixes", "part-of": "Part of" };
+  const buttons = Object.entries(words).map(([verb, word]) => h("button", { type: "button", "aria-pressed": String(verb === current), onclick: () => {
+    if (verb === current) return;
+    current = verb;
+    buttons.forEach((button, n) => button.setAttribute("aria-pressed", String(Object.keys(words)[n] === verb)));
+    pick(verb);
+  } }, word));
+  return h("div", { class: "segmented", role: "group", "aria-label": "Verb" }, buttons);
 }

@@ -27,6 +27,7 @@ export default [
     ['Code browsing', 'code-browsing'],
     ['Markdown diffs', 'markdown-diffs'],
     ['Mermaid diagrams', 'mermaid-diagrams'],
+    ['MDX pages', 'mdx-pages'],
     ['Push scanning', 'push-scanning'],
     ['Remote mirrors', 'remote-mirrors'],
     ['Repository icons', 'repository-icons'],
@@ -68,6 +69,7 @@ export default [
   ] },
   { label: 'Working together', designs: [
     ['Issues', 'issues'],
+    ['Issue management', 'issue-management'],
     ['Conversations', 'conversations'],
     ['Artifacts', 'artifacts'],
   ] },

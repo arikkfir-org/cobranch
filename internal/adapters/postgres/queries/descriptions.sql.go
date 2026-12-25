@@ -52,7 +52,7 @@ func (q *Queries) BranchDescription(ctx context.Context, repoID uuid.UUID, name 
 const describeBranch = `-- name: DescribeBranch :one
 UPDATE branches SET description = $1, description_version = description_version + 1
 WHERE repo_id = $2 AND name = $3 AND archived_at IS NULL AND ($4::boolean OR description_version = $5)
-RETURNING description, description_version, head
+RETURNING id, description, description_version, head
 `
 
 type DescribeBranchParams struct {
@@ -64,6 +64,7 @@ type DescribeBranchParams struct {
 }
 
 type DescribeBranchRow struct {
+	ID                 uuid.UUID
 	Description        string
 	DescriptionVersion int64
 	Head               string
@@ -81,6 +82,11 @@ func (q *Queries) DescribeBranch(ctx context.Context, arg DescribeBranchParams) 
 		arg.DescriptionVersion,
 	)
 	var i DescribeBranchRow
-	err := row.Scan(&i.Description, &i.DescriptionVersion, &i.Head)
+	err := row.Scan(
+		&i.ID,
+		&i.Description,
+		&i.DescriptionVersion,
+		&i.Head,
+	)
 	return i, err
 }

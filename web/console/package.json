@@ -1,9 +1,23 @@
 {
   "name": "cobranch-console",
-  "description": "What the Console's image takes from npm: Mermaid, which draws the diagrams of rendered Markdown (Dockerfile).",
+  "description": "What the Console's image takes from npm (Dockerfile): Mermaid, which draws the diagrams of rendered Markdown, and MDX, React and DOMPurify, which render MDX pages and issues' MDX descriptions in the browser, bundled with esbuild.",
   "private": true,
   "license": "MIT",
+  "type": "module",
   "dependencies": {
-    "mermaid": "12.4.1"
+    "@mdx-js/mdx": "3.1.1",
+    "acorn": "8.19.2",
+    "dompurify": "3.5.2",
+    "hast-util-to-jsx-runtime": "2.3.7",
+    "mdast-util-to-hast": "13.2.2",
+    "mermaid": "12.4.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "rehype-slug": "6.0.0",
+    "remark-frontmatter": "5.0.0",
+    "remark-gfm": "4.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

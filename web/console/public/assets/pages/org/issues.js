@@ -2,17 +2,18 @@ import { taskPage, worksIn } from "../../lib/agent.js";
 import { api } from "../../lib/api.js";
 import { branchBadge } from "../../lib/branches.js";
 import { issueSubject } from "../../lib/chat.js";
-import { copyBranchName } from "../../lib/code.js";
+import { copyBranchName, designStyle, mdxStyle } from "../../lib/code.js";
 import { markCode } from "../../lib/codemarks.js";
 import { ask, openDialog } from "../../lib/dialog.js";
 import { h } from "../../lib/dom.js";
 import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
-import { branchHref, issueChoices, issueList, issuePath, issueStates, item, labelTag, labelTones, listTabLinks } from "../../lib/issues.js";
+import { blockedMark, branchHref, causeWords, issueChoices, issueList, issuePath, issueStatuses, issueTag, item, labelTag, labelTones, linkEventWords, linkOrigins, linkVerbs, listTabLinks } from "../../lib/issues.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame } from "../../lib/markdown.js";
+import { renderDescription, sentence } from "../../lib/mdx.js";
 import { mentionMenu } from "../../lib/mentionmenu.js";
 import { checkButton, closeMenu, popover, saving, showSaving } from "../../lib/menu.js";
 import { visiting } from "../../lib/organization.js";
@@ -20,6 +21,13 @@ import { principal } from "../../lib/principal.js";
 import { go } from "../../lib/router.js";
 import { remember } from "../../lib/sidebar.js";
 import { base, me } from "../../lib/state.js";
+import { plainSubject, subjectLine } from "../../lib/subjectline.js";
+
+// subjectHelp says, under a subject line's field, which of its Markdown renders.
+const subjectHelp = "One line. Code, bold, italic and strikethrough render.";
+
+// descriptionHelp says, under a description's field, what it is written in.
+const descriptionHelp = "Markdown, or MDX when it uses Cobranch's components: Aside, Badge, Card, CardGrid, Steps, Tabs and TabItem, Flow and Sequence.";
 
 // nav puts Issues in the sidebar, counting the open ones, with the newest five open issues under it, after those the
 // viewer opened last, and follows them.
@@ -68,14 +76,16 @@ const issuePriorities = {
   low: { word: "Low", icon: "signal-low" },
   none: { word: "No priority", icon: "minus" },
 };
-// stateTag is an issue's state as a Tag in its tone.
-const stateTag = (state) => h("span", { class: "tag tone-" + issueStates[state].tone }, issueStates[state].word);
-// issueItem is an issue as the sidebar's Issues lists it: its identifier and title.
-const issueItem = (org, i) => ({ key: String(i.number), label: i.identifier + " " + i.title, href: base + issuePath(org, i).slice(1), icon: "circle-dot" });
-// branchName is the name to give a branch that works on an issue: its identifier and title in lowercase words,
-// cut at a word within 60 characters, as Linear's "Copy git branch name" does.
+// The estimates, smallest first: a size, not a number.
+const issueEstimates = {
+  none: { word: "No estimate" }, xs: { word: "XS" }, s: { word: "S" }, m: { word: "M" }, l: { word: "L" }, xl: { word: "XL" },
+};
+// issueItem is an issue as the sidebar's Issues lists it: its identifier and subject line.
+const issueItem = (org, i) => ({ key: String(i.number), label: i.identifier + " " + i.title, subject: true, href: base + issuePath(org, i).slice(1), icon: "circle-dot" });
+// branchName is the name to give a branch that works on an issue: its identifier and the words of its subject line in
+// lowercase, cut at a word within 60 characters, as Linear's "Copy git branch name" does.
 function branchName(i) {
-  const words = i.title.toLowerCase().normalize("NFKD").replace(/[̀-ͯ'’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const words = plainSubject(i.title).toLowerCase().normalize("NFKD").replace(/[̀-ͯ'’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const name = (i.identifier.toLowerCase() + "-" + words).replace(/-$/, "");
   return name.length <= 60 ? name : name.slice(0, 61).replace(/-[^-]*$/, "");
 }
@@ -138,8 +148,8 @@ async function showNewIssue(org, main, can) {
   } },
   h("div", { class: "card-body" },
     field("Repository", selectBox(repository), "Optional. With a repository, its branch opens there; without one, the issue is the organization's."),
-    field("Title", title),
-    field("Description", markCode(mentionMenu(description)), "Markdown. Evidence and \"Done when\" help an agent act on it."),
+    field("Subject line", title, subjectHelp),
+    descriptionField(org, description, "new", descriptionHelp + " Evidence and \"Done when\" help an agent act on it."),
     field("Assignee", selectBox(assignee), assign ? "Nobody yet, a member, or an agent, which starts on it." : "Nobody yet, or a member."),
     field("Labels", labelsInput, can("issues.manage") ? "Comma-separated; new ones are created." : "Comma-separated, of the organization's labels.")),
   h("footer", { class: "card-footer" }, h("a", { class: "btn", href: base + org.slug + "/issues", "data-nav": "" }, "Cancel"), create)));
@@ -162,12 +172,13 @@ async function labelsNamed(org, labels, text, manage) {
   return ids;
 }
 
-// showIssue is an issue's page: its key, state and title over its rendered description, the branches linked to it
-// and its activity, oldest first, without its comments, which the conversation pane holds; beside them, its
-// properties, each changed from its menu for a viewer with issues.write, from the version the page shows, and Assign
-// to an agent. It opens the issue by the number its identifier ends in, so a link made before the organization
-// changed its key still opens it. It follows the issue, its activity and its branches, and draws itself again once one
-// changes, or once the issue is deleted. A visitor finds it under its repository's issues in the breadcrumbs.
+// showIssue is an issue's page: its key, status and title over its rendered description, its relations to other
+// issues, the branches linked to it and its activity, oldest first, without its comments, which the conversation pane
+// holds; beside them, its properties, each changed from its menu for a viewer with issues.write, from the version the
+// page shows, and Assign to an agent. It opens the issue by the number its identifier ends in, so a link made before
+// the organization changed its key still opens it. It follows the issue, its activity, its relations and its branches,
+// and draws itself again once one changes, or once the issue is deleted. A visitor finds it under its repository's
+// issues in the breadcrumbs.
 async function showIssue(org, main, can, identifier, notice) {
   const number = /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(identifier);
   if (!number) return go("/" + org.slug + "/issues", true);
@@ -187,8 +198,9 @@ async function showIssue(org, main, can, identifier, notice) {
   const write = can("issues.write");
   if (visiting(org)) visitorCrumbs(org, issue);
   else remember(org, "issues", issueItem(org, issue));
-  const [activity, linkedBranches, choices] = await Promise.all([readTagged(path + "/activity"), readTagged(path + "/branches"), issueChoices(org)]);
-  const [events, branches] = [activity.data.events, linkedBranches.data.branches];
+  const [activity, related, linkedBranches, choices] = await Promise.all([readTagged(path + "/activity"), readTagged(path + "/relations"),
+    readTagged(path + "/branches"), issueChoices(org)]);
+  const [events, relations, branches] = [activity.data.events, related.data.relations, linkedBranches.data.branches];
   const error = failure();
   const refresh = (message) => showIssue(org, main, can, issue.identifier, message);
   const tag = '"' + issue.version + '"';
@@ -196,22 +208,65 @@ async function showIssue(org, main, can, identifier, notice) {
   // changed it meanwhile, as they left it, saying so.
   const save = (patch) => api("PATCH", path, patch, { "Content-Type": "application/merge-patch+json", "If-Match": tag })
     .then(() => refresh()).catch((err) => (err.status === 412 ? refresh("Someone changed it meanwhile: here it is as they left it. Make your change again.") : error.fail(err)));
-  const page = { org, issue, can, choices, save, fail: error.fail, path, tag };
+  const page = { org, issue, can, choices, save, fail: error.fail, path, tag, refresh };
   main.replaceChildren(notice ? banner("warning", null, notice) : "", error.el, h("div", { class: "issue-columns" },
-    h("div", { class: "issue-main" }, issueHeader(page), issue.descriptionHTML ? renderedFrame(issue.descriptionHTML)
-      : h("p", { class: "page-header-description" }, write ? "No description yet. Edit adds one." : "No description."),
-    branchesCard(org, issue, branches), issueActivity(issue, events)),
+    h("div", { class: "issue-main" }, issueHeader(page), descriptionView(org, issue, write ? "No description yet. Edit adds one." : "No description."),
+    relationsCard(page, relations), branchesCard(org, issue, branches), issueActivity(issue, events)),
     h("aside", { class: "issue-side" }, h("section", { class: "card" }, h("div", { class: "facts" }, issueFacts(page))),
       write && can("agents.assign") && choices.agents.some((a) => worksIn(a, issue.repository?.id)) ? assignToAgent(page) : null)));
   const still = () => error.el.isConnected;
-  followLists([[path, answer.tag], [path + "/activity", activity.tag], [path + "/branches", linkedBranches.tag]], still,
+  followLists([[path, answer.tag], [path + "/activity", activity.tag], [path + "/relations", related.tag], [path + "/branches", linkedBranches.tag]], still,
     () => drawAgain(() => showIssue(org, main, can, issue.identifier), still), { gone: true });
 }
 
-// issueHeader is the top of an issue's page: its key line, its key and state, then, for a viewer with issues.write,
+// descriptionView is an issue's description as its page shows it: MDX rendered in the browser, Markdown as the API
+// rendered it, or what nothing says when it has none.
+const descriptionView = (org, issue, nothing) => issue.descriptionFormat === "mdx" ? mdxDescription(org, issue)
+  : issue.descriptionHTML ? renderedFrame(issue.descriptionHTML) : h("p", { class: "page-header-description" }, nothing);
+
+// descriptionField is the Description field of an issue's editor: its label beside Write and Preview, then the text
+// box, or under Preview the draft as the issue's page will show it once saved, then help. The issue is identifier,
+// "new" for one not yet filed. Each Preview asks the API to render the draft, and shows the latest answer only.
+function descriptionField(org, description, identifier, help) {
+  const box = markCode(mentionMenu(description));
+  const preview = h("div", { class: "issue-description", hidden: true });
+  let asked = 0;
+  const view = (word, previewing) => h("button", { type: "button", "aria-pressed": String(!previewing), onclick: (e) => {
+    e.currentTarget.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
+    box.hidden = previewing;
+    preview.hidden = !previewing;
+    if (!previewing) return description.focus();
+    const draft = description.value, mine = ++asked;
+    preview.replaceChildren(h("p", { class: "muted" }, "Rendering…"));
+    // An answer to an earlier Preview draws nothing, so the browser doesn't render an MDX draft nobody will see.
+    const latest = (draw) => (answer) => { if (mine === asked) preview.replaceChildren(draw(answer)); };
+    api("POST", "/orgs/" + org.slug + "/issues/preview", { description: draft }).then(
+      latest((rendered) => descriptionView(org, { ...rendered, description: draft, identifier }, "Nothing to preview yet.")),
+      latest((err) => banner("danger", "This draft can't be previewed", err.message)));
+  } }, word);
+  description.setAttribute("aria-label", "Description");
+  return h("div", { class: "field" }, h("div", { class: "issue-description-label" }, h("span", { class: "field-label" }, "Description"),
+    h("div", { class: "segmented issue-description-views", role: "group", "aria-label": "View" }, view("Write", false), view("Preview", true))),
+  box, preview, h("span", { class: "field-help" }, help));
+}
+
+// mdxDescription is an issue's MDX description, which the browser renders (lib/mdx.js renderDescription): Rendering…
+// until it shows, with the design pages' stylesheet when it draws a diagram. When it can't be shown, it says why, over
+// its source, which shows as a document's code block does.
+function mdxDescription(org, issue) {
+  const el = h("div", { class: "issue-description" }, h("p", { class: "muted" }, "Rendering…"));
+  renderDescription(issue.description, org.slug, issue.identifier)
+    .then(async (page) => (page.error === undefined && page.html.includes("dg-fig") ? { ...page, style: page.style + await designStyle() } : page))
+    .catch((err) => ({ error: String((err && err.message) || err) }))
+    .then((page) => el.replaceChildren(...(page.error === undefined ? [renderedFrame(page.html, mdxStyle() + page.style)]
+      : [banner("danger", "This description can't be shown", sentence(page.error)), renderedFrame(h("pre", {}, h("code", {}, issue.description)).outerHTML)])));
+  return el;
+}
+
+// issueHeader is the top of an issue's page: its key line, its key, status and Blocked mark, then, for a viewer with issues.write,
 // Edit, which edits its title and description, and, for a member, More: its branch name and its link to copy, and
 // Delete for issues.manage; then its title.
-function issueHeader({ org, issue, can, save, fail, path, tag }) {
+export function issueHeader({ org, issue, can, save, fail, path, tag }) {
   const name = branchName(issue);
   const copy = (word, glyph, text) => h("button", { class: "menu-item", type: "button", role: "menuitem", title: text,
     onclick: () => { closeMenu(); navigator.clipboard.writeText(text).catch(fail); } }, icon(glyph), h("span", {}, word));
@@ -227,27 +282,96 @@ function issueHeader({ org, issue, can, save, fail, path, tag }) {
     const title = input({ name: "title", required: true, maxlength: 200, value: issue.title });
     const description = textarea({ name: "description", rows: 10, maxlength: 65536 });
     description.value = issue.description;
-    openDialog({ title: "Edit " + issue.identifier, action: "Save", body: [field("Title", title), field("Description", markCode(mentionMenu(description)), "Markdown.")],
+    openDialog({ title: "Edit " + issue.identifier, action: "Save", body: [field("Subject line", title, subjectHelp), descriptionField(org, description, issue.identifier, descriptionHelp)],
       submit: () => save({ title: title.value, description: description.value }) });
   };
   return h("header", { class: "issue-header" },
-    h("div", { class: "issue-key" }, h("code", { class: "row-mono" }, issue.identifier), stateTag(issue.state), h("span", { class: "issue-spacer" }),
+    h("div", { class: "issue-key" }, h("code", { class: "row-mono" }, issue.identifier), issueTag(issue.status), issue.blocked ? blockedMark() : null,
+      h("span", { class: "issue-spacer" }),
       can("issues.write") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: edit }, icon("pencil"), "Edit") : null, more),
-    h("h1", { class: "page-header-title" }, issue.title));
+    h("h1", { class: "page-header-title" }, subjectLine(issue.title, "large")));
 }
 
-// branchesCard is the card of the branches linked to an issue: each as a Branch row, its name, linked to its page,
-// which opens the archived branch's once it is archived, over its repository and how it was linked, and its status, or
-// that it is archived; with none, how a member links one.
+// relationKinds are the ways an issue relates to another, as the issue names each: the word and the icon of its row in
+// the Relations card, and what its activity says was done (added) and undone (removed) to relate them, given the other
+// issue's identifier.
+const relationKinds = {
+  blocked_by: { word: "Blocked by", icon: "octagon-alert", added: (o) => "marked it blocked by " + o, removed: (o) => "unmarked it blocked by " + o },
+  blocks: { word: "Blocks", icon: "arrow-right", added: (o) => "marked it blocking " + o, removed: (o) => "unmarked it blocking " + o },
+  duplicates: { word: "Duplicates", icon: "copy", added: (o) => "marked it a duplicate of " + o, removed: (o) => "unmarked it a duplicate of " + o },
+  duplicated_by: { word: "Duplicated by", icon: "copy", added: (o) => "marked " + o + " a duplicate of it", removed: (o) => "unmarked " + o + " a duplicate of it" },
+  related: { word: "Related to", icon: "link", added: (o) => "related it to " + o, removed: (o) => "unrelated it from " + o },
+};
+// relationChoices are the relations Add relation offers, in the words of the issue it relates.
+const relationChoices = ["related", "blocks", "blocked_by", "duplicates", "duplicated_by"];
+
+// relationsCard is the card of an issue's relations to the organization's other issues that the viewer reads: each a
+// Card/Row of the other issue, linked to its page, over the relation's name and that issue's status. For a viewer with
+// issues.write, Add relation opens relateDialog and each row's Remove takes its relation off; with none, the card says
+// what a relation is. A reader sees no card while the issue has no relation.
+export function relationsCard(page, relations) {
+  const { org, can, fail, path, refresh } = page;
+  const write = can("issues.write");
+  if (!write && !relations.length) return null;
+  const remove = (r) => api("DELETE", path + "/relations/" + r.kind + "/" + r.issue.number).then(() => refresh(), fail);
+  const row = (r) => h("div", { class: "card-row" }, icon(relationKinds[r.kind].icon), h("div", { class: "card-row-text" },
+    h("a", { class: "card-row-title", href: base + issuePath(org, r.issue).slice(1), "data-nav": "" }, h("span", {}, r.issue.identifier, " ", subjectLine(r.issue.title))),
+    h("span", { class: "card-row-meta" }, relationKinds[r.kind].word + " · " + issueStatuses[r.issue.status].word)),
+  write ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => remove(r) }, "Remove") : null);
+  return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Relations"),
+    h("span", { class: "card-meta" }, relations.length === 1 ? "1 issue" : relations.length + " issues"),
+    write ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => relateDialog(page) }, icon("plus"), "Add relation") : null),
+    relations.length ? relations.map(row)
+      : h("p", { class: "card-body card-note" }, "No relation yet. A relation links another issue: one this one blocks, one that blocks it, one it duplicates, or one about the same thing."));
+}
+
+// otherNumber is the number of the issue that value names by its key and number, such as ACME-12, or by its number
+// alone; example is such a key and number, which the refusal of anything else shows.
+function otherNumber(value, example) {
+  const number = /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(value.trim());
+  if (!number) throw new Error("Name the other issue by its key and number, such as " + example + ".");
+  return number[1];
+}
+// exampleOf is an issue's key with another number, which the relation dialogs give as an example.
+const exampleOf = (issue) => issue.identifier.replace(/\d+$/, String(issue.number > 1 ? issue.number - 1 : issue.number + 1));
+
+// relateDialog relates the issue to another of the organization's issues, in a dialog: how it relates, then the other
+// issue by its key and number. Duplicates makes it a duplicate of the other.
+function relateDialog({ issue, path, refresh }) {
+  const kind = h("select", { name: "kind" }, relationChoices.map((k) => h("option", { value: k }, relationKinds[k].word)));
+  const other = input({ name: "other", required: true, autocomplete: "off" });
+  openDialog({ title: "Relate " + issue.identifier, action: "Relate",
+    body: [field("Relation", selectBox(kind), "How " + issue.identifier + " relates to the other issue."),
+      field("Issue", other, "Its key and number, such as " + exampleOf(issue) + ". Two issues have one relation at most.")],
+    submit: () => api("PUT", path + "/relations/" + kind.value + "/" + otherNumber(other.value, exampleOf(issue))).then(() => refresh()) });
+  other.focus();
+}
+
+// duplicateDialog makes the issue a duplicate of another of the organization's issues, which it asks for by its key
+// and number: the Status menu's Duplicate opens it, since an issue is a Duplicate only of another.
+function duplicateDialog({ issue, path, refresh }) {
+  const other = input({ name: "other", required: true, autocomplete: "off" });
+  openDialog({ title: "Mark " + issue.identifier + " a duplicate", action: "Mark duplicate",
+    body: [field("Duplicate of", other, issue.identifier + " closes as Duplicate. Removing the relation later moves it to Backlog.")],
+    submit: () => api("PUT", path + "/relations/duplicates/" + otherNumber(other.value, exampleOf(issue))).then(() => refresh()) });
+  other.focus();
+}
+
+// branchesCard is an issue's Fixed by card: the branches linked to it, each as a Branch row, its name, linked to its
+// page, which opens the archived branch's once it is archived, over its repository, its verb and what made the link,
+// and its status, or that it is archived; with none, how a member links one.
 // Copy branch name follows each name.
 function branchesCard(org, issue, branches) {
   const row = (b) => h("li", { class: "branch-row" }, icon("git-branch"), h("div", { class: "row-text" },
     h("span", { class: "row-name" }, h("a", { class: "row-title", href: branchHref(org, b.repository.slug, b.name), "data-nav": "" }, b.name), copyBranchName(b.name)),
-    h("span", { class: "row-meta", title: "Linked " + whenExactly(b.linkedAt) }, b.repository.slug + " · linked " + (b.linkedBy === "name" ? "by name" : "by hand"))),
+    h("span", { class: "row-meta", title: "Linked " + whenExactly(b.linkedAt) }, b.repository.slug + " · " + linkVerbs[b.verb] + " · linked " + linkOrigins[b.linkOrigin])),
   b.deleted ? h("span", { class: "tag" }, "Archived") : b.status ? branchBadge(b.status) : null);
-  return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Branches"), h("span", { class: "card-meta" }, branches.length + " linked")),
-    branches.length ? h("ul", { class: "list" }, branches.map(row))
-      : h("p", { class: "card-body card-note" }, "No branch works on it yet" + (visiting(org) ? "." : ": push one whose name holds " + issue.identifier.toLowerCase() + ", or link one from its page.")));
+  const key = issue.identifier;
+  return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Fixed by"),
+    h("span", { class: "card-meta" }, branches.length === 1 ? "1 branch" : branches.length + " branches")),
+  branches.length ? h("ul", { class: "list" }, branches.map(row))
+    : h("p", { class: "card-body card-note" }, "No branch works on it yet" + (visiting(org) ? "." : ": push one whose name holds " + key.toLowerCase() +
+      ", write “Part of " + key + "” in a branch’s description, or link one from its page.")));
 }
 
 // issueActivity is an issue's activity, newest first: each event a line of who did what, through which app if one
@@ -255,43 +379,49 @@ function branchesCard(org, issue, branches) {
 const issueActivity = (issue, events) => h("section", { class: "issue-activity" },
   h("div", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "Activity"))),
   h("ol", { class: "issue-events" }, [...events].reverse().map((e) => h("li", { class: "event-row" },
-    h("span", {}, e.actor ? principal(e.actor) : "Someone since gone", (e.app ? " via " + e.app.name : "") + " " + eventWords(issue, e)),
+    h("span", {}, e.actor ? principal(e.actor) : "Someone since gone", (e.app ? " via " + e.app.name : "") + " ", eventWords(issue, e)),
     h("time", { datetime: e.at, title: whenExactly(e.at) }, capitalized(ago(e.at)))))));
 
-// eventWords says what an event did to issue, a change each field it changed, joined by dots.
-function eventWords(issue, e) {
+// eventWords says what an event did to issue, a change each field it changed, joined by dots: a new subject line
+// shows as it renders. A move that the branches made also names the branch behind it.
+export function eventWords(issue, e) {
   if (e.kind === "issue.created") return "opened " + issue.identifier;
   if (e.kind === "issue.task_started") return "started task #" + e.task.number + (e.task.branch ? " on " + e.task.branch : "");
-  if (e.kind === "issue.branch_linked" || e.kind === "issue.branch_unlinked") {
-    const b = e.branch;
-    const what = b && b.name ? b.repository + "/" + b.name : "a branch of a repository you don't read";
-    return (e.kind === "issue.branch_linked" ? "linked " : "unlinked ") + what + (b && b.linkedBy === "name" ? " by its name" : "");
+  if (e.kind === "issue.branch_linked" || e.kind === "issue.branch_unlinked") return linkEventWords(e);
+  if (e.kind === "issue.relation_added" || e.kind === "issue.relation_removed") {
+    const r = e.relation;
+    if (!r) return "changed its relations";
+    const other = r.identifier + (r.deleted ? ", since deleted," : "");
+    return e.kind === "issue.relation_added" ? relationKinds[r.kind].added(other) : relationKinds[r.kind].removed(other);
   }
   if (e.kind !== "issue.changed") return e.kind;
   const word = (names, v) => (names[v] ? names[v].word : v);
-  return e.changes.map((c) => {
+  const changeWords = e.changes.map((c) => {
     switch (c.field) {
-      case "title": return "renamed it to “" + c.to + "”";
+      case "title": return ["renamed it to “", subjectLine(c.to, "small"), "”"];
       case "description": return "edited its description";
-      case "state": return "moved it to " + word(issueStates, c.to);
+      case "status": return "moved it to " + word(issueStatuses, c.to);
       case "priority": return "set its priority to " + word(issuePriorities, c.to);
+      case "estimate": return c.to === "none" ? "took off its estimate" : "estimated it " + word(issueEstimates, c.to);
       case "assignee": return c.to ? "assigned " + c.to : "unassigned " + (c.from || "it");
       case "repository": return c.to ? "made it about " + c.to : "made it about no repository";
       case "labels": return c.to ? "labeled it " + c.to : "took off its labels";
     }
     return "changed its " + c.field;
-  }).join(" · ");
+  }).flatMap((words, n) => (n ? [" · ", words] : [words]));
+  return e.cause ? [...changeWords, ", because " + causeWords(e.cause)] : changeWords;
 }
 
 // taskAtWork are the states of a task still at work on its issue, which the issue's Task row shows as a Quiet badge.
 const taskAtWork = { queued: { word: "Queued", tone: "neutral" }, running: { word: "Running", tone: "ai" }, waiting: { word: "Waiting", tone: "neutral" } };
 
-// issueFacts are an issue's properties as Fact rows: its state, priority, assignee, the task its agent works on it
-// in, labels, repository, and when and by whom it was created and closed. For a viewer with issues.write each of the
-// first is a Small Ghost button that opens a Menu of its choices, checked as the issue stands, and saves a pick at
-// once, showing it saving (showSaving); its labels open a check menu (checkButton), which saves them all once it
-// closes.
-function issueFacts({ org, issue, can, choices, save }) {
+// issueFacts are an issue's properties as Fact rows: its status, priority, estimate, assignee, the task its agent
+// works on it in, labels, repository, and when and by whom it was created and closed. For a viewer with issues.write
+// each of the first is a Small Ghost button that opens a Menu of its choices, checked as the issue stands, and saves a
+// pick at once, showing it saving (showSaving); its labels open a check menu (checkButton), which saves them all once
+// it closes. The Status menu's Duplicate asks first which issue it duplicates (duplicateDialog).
+function issueFacts(page) {
+  const { org, issue, can, choices, save } = page;
   const write = can("issues.write");
   const fact = (label, ...value) => h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, label), h("div", { class: "fact-value" }, value));
   // menu is a fact's value as a ghost button opening the items build(choose) returns, or the value alone for a reader;
@@ -306,10 +436,11 @@ function issueFacts({ org, issue, can, choices, save }) {
   const labelIDs = issue.labels.map((l) => l.id);
   const offered = agents.filter((a) => (can("agents.assign") && worksIn(a, issue.repository?.id)) || a.id === issue.assignee?.id);
   return [
-    menu("Status", issueStates[issue.state].word, (choose) => Object.entries(issueStates).map(([s, st]) =>
-      item(st.word, s === issue.state, () => choose(st.word, { state: s }), icon(st.icon)))),
+    menu("Status", issueStatuses[issue.status].word, (choose) => statusItems(page, choose)),
     menu("Priority", issuePriorities[issue.priority].word, (choose) => Object.entries(issuePriorities).map(([p, pr]) =>
       item(pr.word, p === issue.priority, () => choose(pr.word, { priority: p }), icon(pr.icon)))),
+    menu("Estimate", issueEstimates[issue.estimate].word, (choose) => Object.entries(issueEstimates).map(([e, es]) =>
+      item(es.word, e === issue.estimate, () => choose(es.word, { estimate: e })))),
     menu("Assignee", issue.assignee ? issue.assignee.displayName : "Nobody yet", (choose) => [item("Nobody", !issue.assignee, () => choose("Nobody yet", { assigneeID: null })),
       members.map((m) => item(m.displayName + (m.userID === me.id ? " (you)" : ""), m.userID === issue.assignee?.id, () => choose(m.displayName, { assigneeID: m.userID }), avatar(m.displayName))),
       offered.map((a) => item(a.name, a.id === issue.assignee?.id, () => choose(a.name, { assigneeID: a.id }), avatar(a.name, true)))]),
@@ -327,6 +458,12 @@ function issueFacts({ org, issue, can, choices, save }) {
     issue.closedAt ? fact("Closed", h("span", { title: whenExactly(issue.closedAt) }, when(issue.closedAt))) : null,
   ];
 }
+
+// statusItems are the Status menu's items, one for each status: choose(word, patch) saves the one picked, but
+// Duplicate opens duplicateDialog, since an issue is a Duplicate only of another.
+export const statusItems = (page, choose) => Object.entries(issueStatuses).map(([s, st]) =>
+  item(st.word, s === page.issue.status, s !== "duplicate" ? () => choose(st.word, { status: s })
+    : () => { closeMenu(); if (page.issue.status !== "duplicate") duplicateDialog(page); }, icon(st.icon)));
 
 // createdLabel is when an issue was opened, as its properties say it: how long ago on its first day, its date after.
 const createdLabel = (at) => Date.now() - new Date(at).getTime() < 24 * 60 * 60 * 1000 ? capitalized(since(at)) : when(at);

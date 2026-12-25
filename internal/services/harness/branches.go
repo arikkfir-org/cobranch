@@ -468,13 +468,25 @@ func writeBranch(w *strings.Builder, b Branch) {
 	if b.Archived || b.Status != "" {
 		w.WriteString(merge(b) + "\n")
 	}
-	if i := b.Issue; i != nil {
-		w.WriteString("Issue: " + i.Identifier + " " + quote(i.Title) + ", " + i.State + ", linked by " +
-			map[bool]string{true: "its name", false: "hand"}[i.LinkedBy == "name"] + ".\n")
+	for _, i := range b.Issues {
+		w.WriteString(linkLine(i) + "\n")
 	}
 	if b.Description != "" {
 		w.WriteString("Description, in Markdown:\n" + b.Description + "\n")
 	}
+}
+
+// linkLine says what a branch does for one of its issues, and what made the link, such as `Fixes ACME-42 "Log in",
+// in_progress, linked by its name.`
+func linkLine(i BranchIssue) string {
+	verb, origin := "Fixes", "by hand"
+	if i.Verb == "part-of" {
+		verb = "Part of"
+	}
+	if i.LinkOrigin == "name" || i.LinkOrigin == "description" {
+		origin = "by its " + i.LinkOrigin
+	}
+	return verb + " " + i.Identifier + " " + quote(i.Title) + ", " + i.Status + ", linked " + origin + "."
 }
 
 // status is a live branch's status as a request to merge into main, with its commits ahead and behind once known;

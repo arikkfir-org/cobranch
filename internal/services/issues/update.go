@@ -13,7 +13,9 @@ import (
 
 // Update changes the fields p names of one of the organization's issues, for v, and answers it as it now is; it takes
 // issues.write, and repo.read on a repository it makes the issue about. Its labels are the organization's. A change that names a version the issue no
-// longer is gets ErrChanged; one that changes nothing changes nothing.
+// longer is gets ErrChanged; one that changes nothing changes nothing. A change to status Duplicate is refused: the
+// duplicates relation sets it. A change from Duplicate to another status removes that relation. A status set here is
+// set by hand, even when it is the one the branches set.
 func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, number int, p Patch) (Issue, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Update")
 	defer span.End()
@@ -35,23 +37,39 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	if err != nil {
 		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
+	r, err := s.reachOrNone(ctx, v, orgID)
+	if err != nil {
+		return Issue{}, recordFailure(span, "changing the issue", err)
+	}
 	readable, err := s.readable(ctx, v, orgID)
 	if err != nil {
 		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
-	if len(changes) == 0 {
-		return s.rendered(ctx, shown(cur, readable))
+	if len(changes) == 0 && next.StatusOrigin == cur.StatusOrigin {
+		return s.rendered(ctx, shown(marked(cur, r), readable))
 	}
 	issue, err := s.save(ctx, v, cur, next, func(ctx context.Context) (Issue, error) {
-		return s.store.Update(ctx, v.ID, next, cur.Version, changes)
+		if cur.Status != StatusDuplicate || next.Status == StatusDuplicate {
+			return s.store.Update(ctx, v.ID, next, cur.Version, changes)
+		}
+		var out Issue
+		err := s.store.Transact(ctx, v.ID, func(ctx context.Context) error {
+			if err := s.unduplicate(ctx, v, cur); err != nil {
+				return err
+			}
+			var err error
+			out, err = s.store.Update(ctx, v.ID, next, cur.Version, changes)
+			return wrap("saving the issue", err)
+		})
+		return out, wrap("moving the issue out of Duplicate", err)
 	})
 	if err != nil {
 		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
-	return s.rendered(ctx, shown(issue, readable))
+	return s.rendered(ctx, shown(marked(issue, r), readable))
 }
 
-// apply is cur with p's fields, validated, and the changes they make: the time it closed when its state closes it,
+// apply is cur with p's fields, validated, and the changes they make: the time it closed when its status closes it,
 // none when it opens again.
 func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch) (Issue, []Change, error) {
 	next, changes := cur, []Change(nil)
@@ -71,18 +89,24 @@ func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch) (Issu
 			next.Description, changes = *p.Description, append(changes, Change{Field: "description"})
 		}
 	}
-	if p.State != nil {
-		if err := ValidateState("state", *p.State); err != nil {
+	if p.Status != nil {
+		if err := ValidateSetStatus(*p.Status); err != nil {
 			return Issue{}, nil, err
 		}
-		next.State, changes = *p.State, changed(changes, "state", string(cur.State), string(*p.State))
-		next.ClosedAt = closedAt(cur, *p.State, s.now())
+		next.Status, changes = *p.Status, changed(changes, "status", string(cur.Status), string(*p.Status))
+		next.StatusOrigin, next.ClosedAt = StatusOriginHand, closedAt(cur, *p.Status, s.now())
 	}
 	if p.Priority != nil {
 		if err := ValidatePriority(*p.Priority); err != nil {
 			return Issue{}, nil, err
 		}
 		next.Priority, changes = *p.Priority, changed(changes, "priority", cur.Priority.String(), p.Priority.String())
+	}
+	if p.Estimate != nil {
+		if err := ValidateEstimate(*p.Estimate); err != nil {
+			return Issue{}, nil, err
+		}
+		next.Estimate, changes = *p.Estimate, changed(changes, "estimate", cur.Estimate.String(), p.Estimate.String())
 	}
 	var err error
 	if next, changes, err = s.reassign(ctx, cur, next, changes, p.AssigneeID); err != nil {
@@ -147,13 +171,13 @@ func changed(changes []Change, field, from, to string) []Change {
 	return append(changes, Change{Field: field, From: from, To: to})
 }
 
-// closedAt is when an issue that was cur, now in state, closed: now when state closes it and cur was open, when cur
+// closedAt is when an issue that was cur, now in status, closed: now when status closes it and cur was open, when cur
 // closed while it stays closed, and nil while it is open.
-func closedAt(cur Issue, state State, now time.Time) *time.Time {
+func closedAt(cur Issue, status Status, now time.Time) *time.Time {
 	switch {
-	case !state.Closed():
+	case !status.Closed():
 		return nil
-	case cur.State.Closed():
+	case cur.Status.Closed():
 		return cur.ClosedAt
 	}
 	return &now
@@ -167,7 +191,8 @@ func idOf(p *Principal) uuid.UUID {
 }
 
 // Delete deletes one of the organization's issues, with its activity; it takes issues.manage. A deletion that names a
-// version the issue no longer is gets ErrChanged.
+// version the issue no longer is gets ErrChanged. Its relations go with it, each with its event on the other issue,
+// and the issues that duplicate it move to Backlog.
 func (s *Service) Delete(ctx context.Context, v Viewer, orgID uuid.UUID, number int, version int64) error {
 	ctx, span := tracer.Start(ctx, "issues.Service.Delete")
 	defer span.End()
@@ -186,13 +211,18 @@ func (s *Service) Delete(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 		return ErrChanged
 	}
 	_, err = s.save(ctx, v, issue, Issue{}, func(ctx context.Context) (Issue, error) {
-		return Issue{}, s.store.Delete(ctx, v.ID, issue, issue.Version)
+		return Issue{}, s.store.Transact(ctx, v.ID, func(ctx context.Context) error {
+			if err := s.unrelateAll(ctx, v, issue); err != nil {
+				return err
+			}
+			return s.store.Delete(ctx, v.ID, issue, issue.Version)
+		})
 	})
 	return recordFailure(span, "deleting the issue", err)
 }
 
 // Activity lists what happened to one of the organization's issues, oldest first; it takes issues.read. A change of
-// its repository names only the repositories v reads.
+// its repository names only the repositories v reads, and a relation shows only when v reads the other issue.
 func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, number int) ([]Event, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Activity")
 	defer span.End()
@@ -209,19 +239,50 @@ func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, numbe
 	if err != nil {
 		return nil, recordFailure(span, "reading the issue's activity", err)
 	}
-	return hideRepositories(events, readable), nil
+	r, err := s.reaches(ctx, v, orgID)
+	if err != nil {
+		return nil, recordFailure(span, "reading the issue's activity", err)
+	}
+	return hideRelations(hideRepositories(events, readable), issue.Key, r), nil
+}
+
+// hideRelations leaves out the events of relations to issues that r doesn't reach, and to deleted issues unless r
+// reaches every issue. It names the other issues of the rest by key, the key of the events' issue.
+func hideRelations(events []Event, key string, r reach) []Event {
+	events = slices.DeleteFunc(events, func(e Event) bool {
+		rel := e.Relation
+		return rel != nil && !r.everyIssue && (rel.IssueDeleted || !r.coversRepository(rel.Issue.RepositoryID))
+	})
+	for i, e := range events {
+		if e.Relation != nil {
+			rel := *e.Relation
+			rel.Issue.Key = key
+			events[i].Relation = &rel
+		}
+	}
+	return events
+}
+
+// hiddenCause is the cause of a move by the branches, as a viewer who reads only the repositories readable sees it.
+// The slug and the branch's name are blank when the branch's repository isn't one of them.
+func hiddenCause(c *EventCause, readable []uuid.UUID) *EventCause {
+	if c == nil || slices.Contains(readable, c.RepositoryID) {
+		return c
+	}
+	return &EventCause{RepositoryID: c.RepositoryID, Event: c.Event}
 }
 
 // hideRepositories blanks the slugs of the repositories outside readable in events' changes, and the branches of
-// theirs that links name, and leaves out the starts of their tasks, which only their readers see.
+// theirs that links and moves name, and leaves out the starts of their tasks, which only their readers see.
 func hideRepositories(events []Event, readable []uuid.UUID) []Event {
 	events = slices.DeleteFunc(events, func(e Event) bool {
 		return e.Task != nil && e.Task.RepoID != uuid.Nil && !slices.Contains(readable, e.Task.RepoID)
 	})
 	for i, e := range events {
 		if b := e.Branch; b != nil && !slices.Contains(readable, b.RepositoryID) {
-			events[i].Branch = &EventBranch{RepositoryID: b.RepositoryID, LinkedBy: b.LinkedBy}
+			events[i].Branch = &EventBranch{RepositoryID: b.RepositoryID, Origin: b.Origin, Verb: b.Verb, PreviousVerb: b.PreviousVerb}
 		}
+		events[i].Cause = hiddenCause(e.Cause, readable)
 		for j, c := range e.Changes {
 			if c.Field != "repository" {
 				continue

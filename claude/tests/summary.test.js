@@ -14,6 +14,7 @@ import {
   repositoryOf,
   reviewPart,
   runsPart,
+  subjectText,
   withETag,
 } from "../plugin/hooks/summary.js";
 
@@ -177,4 +178,18 @@ test("pageURLs link the Console's pages, or nothing without its address", () => 
   for (const c of cases) {
     assert.equal(c.got, c.want, c.name);
   }
+});
+
+test("subjectText shows a subject line's words without its Markdown's marks", () => {
+  const cases = [
+    { name: "plain words", title: "Fix the footer", want: "Fix the footer" },
+    { name: "code", title: "Show pushes to `main`", want: "Show pushes to main" },
+    { name: "code keeps its marks inside", title: "Rename `**x**`", want: "Rename **x**" },
+    { name: "bold and italic", title: "Write the **onboarding** _guide_", want: "Write the onboarding guide" },
+    { name: "nested", title: "A **big _and_ bold** ~~small~~ change", want: "A big and bold small change" },
+    { name: "a link as its text", title: "Read [the design](https://example.com)", want: "Read the design" },
+    { name: "an escape", title: "Count \\*stars\\*", want: "Count *stars*" },
+    { name: "a lone mark", title: "2 * 3 and snake_case", want: "2 * 3 and snake_case" },
+  ];
+  for (const { name, title, want } of cases) assert.equal(subjectText(title), want, name);
 });

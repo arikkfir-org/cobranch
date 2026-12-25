@@ -210,6 +210,15 @@ a.tag:hover { text-decoration: underline; }
 .inline-code, .chat-message-body :not(pre) > code { padding: 0 var(--space-4); border-radius: var(--radius-sm); background: var(--color-bg-code); }
 .inline-code { font: var(--text-code-medium); }
 
+/* Subject line: an issue's subject line, one line of inline Markdown, at the size of wherever it shows (lib/subjectline.js).
+   Its code is in the Code style of its Size, on bg/code, as Inline code is: Code/Medium, Code/Large in .subject-line-large
+   (an issue's header) and Code/Small in .subject-line-small (the sidebar, the activity, a branch's issue). Bold is a
+   weight heavier. */
+.subject-line code { padding: 0 var(--space-4); border-radius: var(--radius-sm); background: var(--color-bg-code); font: var(--text-code-medium); }
+.subject-line-large code { font: var(--text-code-large); }
+.subject-line-small code { font: var(--text-code-small); }
+.subject-line strong { font-weight: bolder; }
+
 /* The same background under inline code as it is typed in a Markdown text box (lib/codemarks.js): a backdrop beneath
    the textarea with its text, transparent but for each span, backticks included, which keep its text in place. */
 .code-marks-box { position: relative; display: flex; min-width: 0; }
@@ -252,6 +261,23 @@ a.tag:hover { text-decoration: underline; }
 .tab:hover { color: var(--color-fg-default); }
 .tab:is([aria-selected="true"], [aria-current="page"]) { border-bottom-color: var(--color-fg-default); color: var(--color-fg-default); }
 .tab-count { padding: 0 var(--space-6); border-radius: var(--radius-full); background: var(--color-status-neutral-bg); color: var(--color-status-neutral-fg); font: var(--text-label-small); }
+
+/* Steps and Steps/Item: the numbered steps of an MDX page or description, an ordered list in .steps. Each step's
+   number sits in a 20px circle, with a line down to the next step. The last step has no line and no space after it. */
+.steps > ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps > ol > li { position: relative; margin: 0; padding: 0 0 var(--space-16) calc(var(--size-icon-md) + var(--space-12)); counter-increment: step; }
+.steps > ol > li::before {
+  content: counter(step); position: absolute; top: 0; left: 0; display: grid; place-items: center; box-sizing: border-box;
+  width: var(--size-icon-md); height: var(--size-icon-md); border: 1px solid var(--color-border-strong); border-radius: var(--radius-full);
+  background: var(--color-bg-surface); color: var(--color-fg-default); font: var(--text-label-small);
+}
+.steps > ol > li::after {
+  content: ""; position: absolute; top: calc(var(--size-icon-md) + var(--space-4)); bottom: var(--space-4);
+  left: calc(var(--size-icon-md) / 2 - 0.5px); width: 1px; background: var(--color-border-default);
+}
+.steps > ol > li:last-child { padding-bottom: 0; }
+.steps > ol > li:last-child::after { content: none; }
+.steps > ol > li > :last-child { margin-bottom: 0; }
 
 /* Menu and Menu item: secondary actions floating on Elevation/2, each an icon, a label and an optional shortcut or
    check; destructive items come last, after a divider, in the danger tone. */
@@ -340,7 +366,7 @@ a.tag:hover { text-decoration: underline; }
 .cell-two-lines:has(> .icon) > :not(.icon) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Table/Cell Kind=Issue: an issue as the Issues table leads its row with it: its 16px state icon in its tone's solid
    colour, its key in Code/Small muted, its title in Body/Medium, which fills the width the other columns leave and
-   truncates, then its tags; the cells after it keep to one line. Kind=Person (.cell-person) is an avatar beside a
+   truncates, then its Blocked mark and its tags; the cells after it keep to one line. Kind=Person (.cell-person) is an avatar beside a
    name, and Kind=Unassigned what stands for nobody, or nothing (a dash), in fg/subtle. */
 .table td:has(> .cell-issue) { width: 100%; max-width: 0; padding-block: var(--space-8); }
 .table td:has(> .cell-issue) ~ td { white-space: nowrap; }
@@ -387,6 +413,8 @@ a.tag:hover { text-decoration: underline; }
 .card-row > .icon { color: var(--color-fg-muted); }
 .card-row-text { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; min-width: 0; }
 .card-row-title { display: flex; align-items: center; gap: var(--space-8); min-width: 0; color: var(--color-fg-default); font: var(--text-body-medium-strong); }
+a.card-row-title { text-decoration: none; }
+a.card-row-title:hover { text-decoration: underline; }
 .card-row-meta { overflow: hidden; color: var(--color-fg-muted); font: var(--text-body-small); text-overflow: ellipsis; white-space: nowrap; }
 .card-row-actions { display: flex; align-items: center; gap: var(--space-8); flex: none; }
 .card-row-label { flex: none; align-self: flex-start; width: 200px; color: var(--color-fg-muted); font: var(--text-label-small); }

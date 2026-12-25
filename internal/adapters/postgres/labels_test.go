@@ -52,7 +52,7 @@ func TestLabelStore(t *testing.T) {
 	}
 	list := func(ids ...uuid.UUID) []issues.Issue {
 		t.Helper()
-		page, _, err := f.is.List(ctx, f.acme.ID, issues.Query{States: issues.States, LabelIDs: ids, Limit: 10})
+		page, _, err := f.is.List(ctx, f.acme.ID, issues.Query{Statuses: issues.Statuses, LabelIDs: ids, Limit: 10})
 		if err != nil {
 			t.Fatal(err)
 		}

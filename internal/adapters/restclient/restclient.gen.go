@@ -342,6 +342,33 @@ func (e BranchCheckReviewerKind) Valid() bool {
 	}
 }
 
+// Defines values for BranchStage.
+const (
+	BranchStageAbandoned BranchStage = "abandoned"
+	BranchStageActive    BranchStage = "active"
+	BranchStageDelivered BranchStage = "delivered"
+	BranchStageMerged    BranchStage = "merged"
+	BranchStageReviewed  BranchStage = "reviewed"
+)
+
+// Valid indicates whether the value is a known member of the BranchStage enum.
+func (e BranchStage) Valid() bool {
+	switch e {
+	case BranchStageAbandoned:
+		return true
+	case BranchStageActive:
+		return true
+	case BranchStageDelivered:
+		return true
+	case BranchStageMerged:
+		return true
+	case BranchStageReviewed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BranchStatus.
 const (
 	BranchStatusBlocked    BranchStatus = "blocked"
@@ -510,48 +537,75 @@ func (e IssuePriority) Valid() bool {
 	}
 }
 
-// Defines values for IssueState.
+// Defines values for IssueStatus.
 const (
-	IssueStateBacklog    IssueState = "backlog"
-	IssueStateCanceled   IssueState = "canceled"
-	IssueStateDone       IssueState = "done"
-	IssueStateInProgress IssueState = "in_progress"
-	IssueStateInReview   IssueState = "in_review"
-	IssueStateTodo       IssueState = "todo"
+	IssueStatusBacklog    IssueStatus = "backlog"
+	IssueStatusCanceled   IssueStatus = "canceled"
+	IssueStatusDelivered  IssueStatus = "delivered"
+	IssueStatusDuplicate  IssueStatus = "duplicate"
+	IssueStatusInProgress IssueStatus = "in_progress"
+	IssueStatusInReview   IssueStatus = "in_review"
+	IssueStatusMerged     IssueStatus = "merged"
+	IssueStatusTodo       IssueStatus = "todo"
 )
 
-// Valid indicates whether the value is a known member of the IssueState enum.
-func (e IssueState) Valid() bool {
+// Valid indicates whether the value is a known member of the IssueStatus enum.
+func (e IssueStatus) Valid() bool {
 	switch e {
-	case IssueStateBacklog:
+	case IssueStatusBacklog:
 		return true
-	case IssueStateCanceled:
+	case IssueStatusCanceled:
 		return true
-	case IssueStateDone:
+	case IssueStatusDelivered:
 		return true
-	case IssueStateInProgress:
+	case IssueStatusDuplicate:
 		return true
-	case IssueStateInReview:
+	case IssueStatusInProgress:
 		return true
-	case IssueStateTodo:
+	case IssueStatusInReview:
+		return true
+	case IssueStatusMerged:
+		return true
+	case IssueStatusTodo:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for LinkedBy.
+// Defines values for LinkOrigin.
 const (
-	Hand LinkedBy = "hand"
-	Name LinkedBy = "name"
+	LinkOriginDescription LinkOrigin = "description"
+	LinkOriginHand        LinkOrigin = "hand"
+	LinkOriginName        LinkOrigin = "name"
 )
 
-// Valid indicates whether the value is a known member of the LinkedBy enum.
-func (e LinkedBy) Valid() bool {
+// Valid indicates whether the value is a known member of the LinkOrigin enum.
+func (e LinkOrigin) Valid() bool {
 	switch e {
-	case Hand:
+	case LinkOriginDescription:
 		return true
-	case Name:
+	case LinkOriginHand:
+		return true
+	case LinkOriginName:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkVerb.
+const (
+	Fixes  LinkVerb = "fixes"
+	PartOf LinkVerb = "part-of"
+)
+
+// Valid indicates whether the value is a known member of the LinkVerb enum.
+func (e LinkVerb) Valid() bool {
+	switch e {
+	case Fixes:
+		return true
+	case PartOf:
 		return true
 	default:
 		return false
@@ -855,6 +909,24 @@ func (e TreeEntryKind) Valid() bool {
 	}
 }
 
+// Defines values for VerbOrigin.
+const (
+	VerbOriginHand VerbOrigin = "hand"
+	VerbOriginText VerbOrigin = "text"
+)
+
+// Valid indicates whether the value is a known member of the VerbOrigin enum.
+func (e VerbOrigin) Valid() bool {
+	switch e {
+	case VerbOriginHand:
+		return true
+	case VerbOriginText:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DiffWhitespace.
 const (
 	DiffWhitespaceIgnore DiffWhitespace = "ignore"
@@ -985,8 +1057,8 @@ type ArchivedBranch struct {
 	Head string             `json:"head"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
-	Issue *BranchIssue `json:"issue,omitempty"`
+	// Issues The issues it worked on, for getArchivedBranch, as getBranch lists a live branch's. A list of branches leaves it out.
+	Issues *[]BranchIssue `json:"issues,omitempty"`
 
 	// Merge The last merge recorded of a branch into its base, which a push made; left out when none was. The branch is merged while its head is the merge's.
 	Merge *BranchMerge `json:"merge,omitempty"`
@@ -1190,8 +1262,8 @@ type Branch struct {
 	// Id Names the branch for good, archived too; a branch pushed again under its name is another.
 	Id openapi_types.UUID `json:"id"`
 
-	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
-	Issue *BranchIssue `json:"issue,omitempty"`
+	// Issues The issues it works on, for getBranch: those it fixes first, then those it is part of, each by number. It leaves out the issues the viewer doesn't read. A list of branches leaves it out.
+	Issues *[]BranchIssue `json:"issues,omitempty"`
 
 	// ManualJobs The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it, by name.
 	ManualJobs *[]string `json:"manualJobs,omitempty"`
@@ -1283,21 +1355,29 @@ type BranchDescriptionInput struct {
 	Description string `json:"description"`
 }
 
-// BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
+// BranchIssue An issue a branch works on, with its link. The link says whether the branch fixes the issue or is part of it, and what set each.
 type BranchIssue struct {
 	// Identifier Its organization's issue key and its number, such as ACME-42.
 	Identifier string `json:"identifier"`
 
-	// LinkedBy How a branch was linked to its issue, or unlinked from it, by its name, or by hand, which its name never undoes.
-	LinkedBy LinkedBy `json:"linkedBy"`
-	Number   int      `json:"number"`
+	// LinkOrigin What made a branch's link to an issue: its name, its description, or a person by hand. A link by the description goes when the description stops naming the issue. A link by hand stands.
+	LinkOrigin LinkOrigin `json:"linkOrigin"`
+	Number     int        `json:"number"`
 
 	// Priority How urgent an issue is.
 	Priority IssuePriority `json:"priority"`
 
-	// State Where an issue stands; done and canceled close it.
-	State IssueState `json:"state"`
-	Title string     `json:"title"`
+	// Status Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
+	Status IssueStatus `json:"status"`
+
+	// Title Its subject line, one line of Markdown.
+	Title string `json:"title"`
+
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
+	Verb LinkVerb `json:"verb"`
+
+	// VerbOrigin Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
+	VerbOrigin VerbOrigin `json:"verbOrigin"`
 }
 
 // BranchMerge The last merge recorded of a branch into its base, which a push made; left out when none was. The branch is merged while its head is the merge's.
@@ -1311,6 +1391,9 @@ type BranchMerge struct {
 	// Head The head it brought into the base.
 	Head string `json:"head"`
 }
+
+// BranchStage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
+type BranchStage string
 
 // BranchStatus Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 type BranchStatus string
@@ -1628,8 +1711,11 @@ type FileDiff struct {
 	Additions int `json:"additions"`
 
 	// Binary Whether Git reads it as binary, which shows no lines.
-	Binary    bool   `json:"binary"`
-	Deletions int    `json:"deletions"`
+	Binary    bool `json:"binary"`
+	Deletions int  `json:"deletions"`
+
+	// Generated Whether Cobranch recognizes it as generated, which review agents don't review: .gitattributes marks it linguist-generated, or it is a package manager's lockfile, under vendor/ or node_modules/, or minified, or one of its first lines is a comment that says @generated, or says both generated and do not edit. A file that .gitattributes marks -linguist-generated is never generated.
+	Generated bool   `json:"generated"`
 	Hunks     []Hunk `json:"hunks"`
 
 	// Mode Its mode after; absent for a deleted file.
@@ -1676,16 +1762,16 @@ type Hunk struct {
 	Section string `json:"section"`
 }
 
-// IssueBranch A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to merge while a push has worked it out, and how it was linked. A deleted branch stays linked.
+// IssueBranch A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to merge while a push has worked it out, its stage, and its link. A deleted branch stays linked.
 type IssueBranch struct {
 	Deleted bool `json:"deleted"`
 
 	// Head The object it is at, or was at when it was deleted.
-	Head     string    `json:"head"`
-	LinkedAt time.Time `json:"linkedAt"`
+	Head string `json:"head"`
 
-	// LinkedBy How a branch was linked to its issue, or unlinked from it, by its name, or by hand, which its name never undoes.
-	LinkedBy LinkedBy `json:"linkedBy"`
+	// LinkOrigin What made a branch's link to an issue: its name, its description, or a person by hand. A link by the description goes when the description stops naming the issue. A link by hand stands.
+	LinkOrigin LinkOrigin `json:"linkOrigin"`
+	LinkedAt   time.Time  `json:"linkedAt"`
 
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
@@ -1693,8 +1779,17 @@ type IssueBranch struct {
 	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
 	Repository IssueRepository `json:"repository"`
 
+	// Stage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
+	Stage BranchStage `json:"stage"`
+
 	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 	Status *BranchStatus `json:"status,omitempty"`
+
+	// Verb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
+	Verb LinkVerb `json:"verb"`
+
+	// VerbOrigin Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
+	VerbOrigin VerbOrigin `json:"verbOrigin"`
 }
 
 // IssuePriority How urgent an issue is.
@@ -1707,11 +1802,14 @@ type IssueRepository struct {
 	Slug string             `json:"slug"`
 }
 
-// IssueState Where an issue stands; done and canceled close it.
-type IssueState string
+// IssueStatus Where an issue stands. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
+type IssueStatus string
 
-// LinkedBy How a branch was linked to its issue, or unlinked from it, by its name, or by hand, which its name never undoes.
-type LinkedBy string
+// LinkOrigin What made a branch's link to an issue: its name, its description, or a person by hand. A link by the description goes when the description stops naming the issue. A link by hand stands.
+type LinkOrigin string
+
+// LinkVerb What a branch does for an issue it works on: it fixes the issue, or it is part of the work on it, which more branches finish. Only a branch that fixes an issue takes it to merged and delivered.
+type LinkVerb string
 
 // Member A user who belongs to the organization, with the roles they hold there.
 type Member struct {
@@ -2360,6 +2458,9 @@ type TreeEntry struct {
 
 // TreeEntryKind A directory, a file, a symlink, or a submodule, which pins a commit of another repository.
 type TreeEntryKind string
+
+// VerbOrigin Who set a link's verb, the branch's text or a person by hand. The text never changes a verb set by hand.
+type VerbOrigin string
 
 // AgentID defines model for agent.
 type AgentID = openapi_types.UUID
@@ -3061,7 +3162,7 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/conversation/updates (the `ListOrganizationConversationUpdates` operationId).
 	ListOrganizationConversationUpdates(ctx context.Context, org Org, params *ListOrganizationConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranches The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	//
 	// Corresponds with GET /orgs/{org}/issues/{number}/branches (the `ListIssueBranches` operationId).
 	ListIssueBranches(ctx context.Context, org Org, number Number, params *ListIssueBranchesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3757,7 +3858,7 @@ func (c *Client) ListOrganizationConversationUpdates(ctx context.Context, org Or
 	return c.Client.Do(req)
 }
 
-// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+// ListIssueBranches The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 //
 // Corresponds with GET /orgs/{org}/issues/{number}/branches (the `ListIssueBranches` operationId).
 func (c *Client) ListIssueBranches(ctx context.Context, org Org, number Number, params *ListIssueBranchesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8986,7 +9087,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/conversation/updates (the `ListOrganizationConversationUpdates` operationId).
 	ListOrganizationConversationUpdatesWithResponse(ctx context.Context, org Org, params *ListOrganizationConversationUpdatesParams, reqEditors ...RequestEditorFn) (*ListOrganizationConversationUpdatesResponse, error)
 
-	// ListIssueBranchesWithResponse The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranchesWithResponse The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -14660,7 +14761,7 @@ func (c *ClientWithResponses) ListOrganizationConversationUpdatesWithResponse(ct
 	return ParseListOrganizationConversationUpdatesResponse(rsp)
 }
 
-// ListIssueBranchesWithResponse The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+// ListIssueBranchesWithResponse The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 //
 // Returns a wrapper object for the known response body format(s).
 //

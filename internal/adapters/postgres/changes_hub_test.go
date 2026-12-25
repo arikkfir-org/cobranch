@@ -174,7 +174,7 @@ func pageChanges() []settingsChange {
 			return []uuid.UUID{f.acme.ID, f.website.ID}
 		}},
 		{name: "an issue created", change: func(ctx context.Context, t *testing.T, f *settingsFixture) []uuid.UUID {
-			_, err := NewIssueStore(f.pool).Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Title: "Safari", State: issues.StateTodo,
+			_, err := NewIssueStore(f.pool).Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Title: "Safari", Status: issues.StatusTodo,
 				CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now, Version: 1})
 			must(t, err)
 			return []uuid.UUID{f.acme.ID}
@@ -224,20 +224,24 @@ func TestOrganizationPagesNotify(t *testing.T) {
 func TestBranchIssuesNotify(t *testing.T) {
 	t.Parallel()
 	f := newRepoFixture(t)
-	branch := uuid.New()
+	branch, issue := uuid.New(), uuid.New()
 	_, err := f.pool.Exec(context.Background(), `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at)
 		VALUES ($1, $2, $3, 'fix', $4, now(), now())`, branch, f.acme.ID, f.website.ID, strings.Repeat("a", 40))
+	must(t, err)
+	_, err = f.pool.Exec(context.Background(), "INSERT INTO issues (id, org_id, number, title) VALUES ($1, $2, 1, 'Fix it')", issue, f.acme.ID)
 	must(t, err)
 	// The steps share the branch: the link the first makes, the second removes.
 	for _, step := range []struct {
 		name string
 		sql  string
 	}{
-		{"a branch linked", "INSERT INTO branch_issues (branch_id, org_id, link_method) VALUES ($1, $2, 'hand')"},
-		{"a branch unlinked", "DELETE FROM branch_issues WHERE branch_id = $1 AND org_id = $2"},
+		{"a branch linked", "INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin, issue_key) " +
+			"VALUES ($1, $2, $3, 'hand', (SELECT issue_key FROM organizations WHERE id = $2))"},
+		{"a link's verb changed", "UPDATE branch_issues SET verb = 'part-of' WHERE branch_id = $1 AND org_id = $2 AND issue_id = $3"},
+		{"a branch unlinked", "DELETE FROM branch_issues WHERE branch_id = $1 AND org_id = $2 AND issue_id = $3"},
 	} {
 		t.Run(step.name, func(t *testing.T) {
-			hearNotified(t, f, step.sql, []any{branch, f.acme.ID}, f.acme.ID, f.website.ID)
+			hearNotified(t, f, step.sql, []any{branch, f.acme.ID, issue}, f.acme.ID, f.website.ID)
 		})
 	}
 }

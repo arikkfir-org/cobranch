@@ -34,7 +34,7 @@ func publicFixture(t *testing.T) (*fixture, issues.Viewer) {
 	}
 	for branch, number := range map[string]int{"fix": 1, "leak": 2} {
 		f.store.AddBranch(f.website.ID, branch)
-		if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.website.ID, branch, number); err != nil {
+		if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.website.ID, branch, number, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -140,17 +140,17 @@ func TestPublicRepositorysBranchLinks(t *testing.T) {
 		{"a member sees it", ctx, f.max, "leak", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			link, err := f.service.OfBranch(tc.ctx, tc.viewer, f.acme.ID, f.website.ID, tc.branch)
+			links, err := f.service.OfBranch(tc.ctx, tc.viewer, f.acme.ID, f.website.ID, tc.branch)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := 0; link != nil {
-				got = link.Issue.Number
+			if got := 0; len(links) == 1 {
+				got = links[0].Issue.Number
 				if got != tc.linked {
 					t.Fatalf("OfBranch = %d, want %d", got, tc.linked)
 				}
-			} else if tc.linked != 0 {
-				t.Fatalf("OfBranch = nil, want %d", tc.linked)
+			} else if tc.linked != 0 || len(links) > 1 {
+				t.Fatalf("OfBranch = %+v, want %d", links, tc.linked)
 			}
 		})
 	}

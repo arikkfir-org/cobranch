@@ -185,7 +185,7 @@ WHERE b.repo_id = $1 AND b.archived_at IS NOT NULL
     AND ($3::uuid IS NULL OR b.archived_by = $3::uuid OR b.merged_by = $3::uuid
         OR EXISTS (SELECT 1 FROM commits c WHERE c.repo_id = b.repo_id AND c.sha = b.head AND c.author_id = $3::uuid))
     AND ($4::bigint IS NULL OR EXISTS (SELECT 1 FROM branch_issues l JOIN issues i ON i.id = l.issue_id
-        WHERE l.branch_id = b.id AND i.number = $4::bigint))
+        WHERE l.branch_id = b.id AND NOT l.unlinked AND i.number = $4::bigint))
     AND ($5::boolean IS NULL OR (b.merged_head IS NOT DISTINCT FROM b.head) = $5::boolean)
     AND ($6::timestamptz IS NULL OR b.archived_at >= $6::timestamptz)
     AND ($7::timestamptz IS NULL OR b.archived_at < $7::timestamptz)

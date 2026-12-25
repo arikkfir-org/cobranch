@@ -31,11 +31,11 @@ type Store interface {
 	Get(ctx context.Context, orgID uuid.UUID, number int) (Issue, error)
 	// List lists a page of the organization's issues that q matches, newest first, and whether more follow.
 	List(ctx context.Context, orgID uuid.UUID, q Query) ([]Issue, bool, error)
-	// Counts counts the organization's issues that q matches in any state and on any page: those in OpenStates, then
+	// Counts counts the organization's issues that q matches in any status and on any page: those in OpenStatuses, then
 	// the rest.
 	Counts(ctx context.Context, orgID uuid.UUID, q Query) (openCount, closedCount int, err error)
-	// Update writes issue's fields over the one at version, records event issue.changed with its changes, and answers
-	// it as kept, or ErrChanged when it is at another version now, or ErrNotFound when it is gone.
+	// Update writes issue's fields over the one at version, records event issue.changed with its changes when it has
+	// any, and answers it as kept, or ErrChanged when it is at another version now, or ErrNotFound when it is gone.
 	Update(ctx context.Context, actor uuid.UUID, issue Issue, version int64, changes []Change) (Issue, error)
 	// Delete deletes the issue at version with its events and records event issue.deleted at the organization, or
 	// ErrChanged when it is at another version now, or ErrNotFound when it is gone.
@@ -54,17 +54,35 @@ type Store interface {
 	ByID(ctx context.Context, issueID uuid.UUID) (Issue, error)
 	// Branches lists the branches linked to the issue, the live ones first, by repository and name.
 	Branches(ctx context.Context, issueID uuid.UUID) ([]LinkedBranch, error)
-	// Branch finds a live branch of the organization's repository by name, with its link, or ErrBranchNotFound.
+	// Branch finds a live branch of the organization's repository by name, with its links, or ErrBranchNotFound.
 	Branch(ctx context.Context, orgID, repoID uuid.UUID, name string) (Branch, error)
-	// ArchivedBranch finds an archived branch of the organization's repository by its ID, with its link, or
+	// ArchivedBranch finds an archived branch of the organization's repository by its ID, with its links, or
 	// ErrBranchNotFound.
 	ArchivedBranch(ctx context.Context, orgID, repoID, branchID uuid.UUID) (Branch, error)
 	LabelStore
-	// Link links a live branch to an issue by hand, or unlinks it by hand for nil, in place of the issue it works on
-	// when the change applies, which may differ from branch's: it records event issue.branch_unlinked on that one and
-	// issue.branch_linked on this one, and moves this one from a state of StartsFrom to In progress, recording
-	// issue.changed, all for actor. ErrBranchNotFound when the branch was deleted.
-	Link(ctx context.Context, actor uuid.UUID, branch Branch, issueID *uuid.UUID) error
+	// Link links a live branch to an issue by hand, beside the issues it works on, or sets the verb of its link to the
+	// issue by hand for a verb that isn't empty, and answers the link as it left it. A new link without a verb takes
+	// the one the branch's text gives the issue, or fixes. It records event issue.branch_linked, and the issue follows
+	// its branches (Follow), recording issue.changed when that moves it, all for actor. ErrBranchNotFound when the
+	// branch was deleted.
+	Link(ctx context.Context, actor uuid.UUID, branch Branch, issueID uuid.UUID, verb Verb) (BranchLink, error)
+	// Unlink unlinks a live branch from an issue by hand, so its text never links it again, and records event
+	// issue.branch_unlinked when it was linked, for actor. The issue then follows the branches it has left (Follow).
+	// ErrBranchNotFound when the branch was deleted.
+	Unlink(ctx context.Context, actor uuid.UUID, branch Branch, issueID uuid.UUID) error
+	// Relations lists the relations of the issue, each named as the issue shows it.
+	Relations(ctx context.Context, issueID uuid.UUID) ([]Relation, error)
+	// Relate records p for actor, with event issue.relation_added on each of its issues.
+	Relate(ctx context.Context, actor uuid.UUID, p Pair) error
+	// Unrelate removes p for actor, with event issue.relation_removed on each of its issues. It reports whether the
+	// issues related as p says.
+	Unrelate(ctx context.Context, actor uuid.UUID, p Pair) (bool, error)
+	// Lock locks the issues until the transaction of ctx ends, so another change of their relations waits for it.
+	Lock(ctx context.Context, issueIDs ...uuid.UUID) error
+	// DeliverMerges records the merges that every environment of main holds but that no delivery recorded, in every
+	// organization, one repository at a time, and moves their issues, for Cobranch. It answers how many branches it
+	// delivered.
+	DeliverMerges(ctx context.Context) (int, error)
 }
 
 // Renderer renders an issue's description, as the code browsing design renders a repository's Markdown.
@@ -133,7 +151,32 @@ type reach struct {
 
 // covers reports whether r reaches issue, as the store keeps it.
 func (r reach) covers(issue Issue) bool {
-	return r.everyIssue || (issue.Repository != nil && slices.Contains(r.repoIDs, issue.Repository.ID))
+	if issue.Repository == nil {
+		return r.everyIssue
+	}
+	return r.coversRepository(issue.Repository.ID)
+}
+
+// coversRepository reports whether r reaches the issues about the repository of repoID; uuid.Nil is the issues about
+// none.
+func (r reach) coversRepository(repoID uuid.UUID) bool {
+	return r.everyIssue || (repoID != uuid.Nil && slices.Contains(r.repoIDs, repoID))
+}
+
+// marked is issue with its Blocked mark as a viewer who reaches r sees it: set while an open issue in r blocks it.
+func marked(issue Issue, r reach) Issue {
+	issue.Blocked = slices.ContainsFunc(issue.BlockerRepositoryIDs, r.coversRepository)
+	return issue
+}
+
+// reachOrNone is reaches for a viewer who changed an issue: it answers no issues, instead of auth.ErrForbidden, for one
+// who reads none.
+func (s *Service) reachOrNone(ctx context.Context, v Viewer, orgID uuid.UUID) (reach, error) {
+	r, err := s.reaches(ctx, v, orgID)
+	if errors.Is(err, auth.ErrForbidden) {
+		return reach{}, nil
+	}
+	return r, err
 }
 
 // reaches is which of the organization's issues v reads: orgs.ErrNotFound without org.view, as require answers, and
@@ -220,7 +263,7 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter)
 		return Page{}, recordFailure(span, "counting the issues", err)
 	}
 	for _, i := range list {
-		page.Issues = append(page.Issues, shown(i, readable))
+		page.Issues = append(page.Issues, shown(marked(i, r), readable))
 	}
 	if more && len(list) > 0 {
 		page.Next = cursor(list[len(list)-1].Number)
@@ -230,15 +273,15 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter)
 
 // query is f as the store runs it, or a *orgs.ValidationError.
 func query(f Filter) (Query, error) {
-	q := Query{States: f.States, AssigneeID: f.AssigneeID, RepositoryID: f.RepositoryID, LabelIDs: distinct(f.LabelIDs), Limit: f.Limit}
+	q := Query{Statuses: f.Statuses, AssigneeID: f.AssigneeID, RepositoryID: f.RepositoryID, LabelIDs: distinct(f.LabelIDs), Limit: f.Limit}
 	if len(q.LabelIDs) > MaxIssueLabels {
 		return Query{}, &orgs.ValidationError{Field: "label", Code: "label.invalid", Message: "at most 20 labels"}
 	}
-	if len(q.States) == 0 {
-		q.States = OpenStates
+	if len(q.Statuses) == 0 {
+		q.Statuses = OpenStatuses
 	}
-	for _, st := range q.States {
-		if err := ValidateState("state", st); err != nil {
+	for _, st := range q.Statuses {
+		if err := ValidateStatus("status", st); err != nil {
 			return Query{}, err
 		}
 	}
@@ -294,7 +337,7 @@ func (s *Service) get(ctx context.Context, v Viewer, orgID uuid.UUID, number int
 	if err != nil {
 		return Issue{}, err
 	}
-	return shown(issue, readable), nil
+	return shown(marked(issue, r), readable), nil
 }
 
 // find finds one of the organization's issues by number, its repository hidden unless v reads it, whatever v holds of
@@ -304,26 +347,40 @@ func (s *Service) find(ctx context.Context, v Viewer, orgID uuid.UUID, number in
 	if err != nil {
 		return Issue{}, wrap("finding the issue", err)
 	}
+	r, err := s.reachOrNone(ctx, v, orgID)
+	if err != nil {
+		return Issue{}, err
+	}
 	readable, err := s.readable(ctx, v, orgID)
 	if err != nil {
 		return Issue{}, err
 	}
-	return shown(issue, readable), nil
+	return shown(marked(issue, r), readable), nil
 }
 
-// rendered is issue with its description rendered, its relative links pointing at the organization's Console pages
-// beside the issue's; as text alone without a renderer.
+// rendered is issue with its description rendered as descriptionHTML renders it.
 func (s *Service) rendered(ctx context.Context, issue Issue) (Issue, error) {
-	if s.markdown == nil || issue.Description == "" {
-		return issue, nil
-	}
-	html, err := s.markdown.Render(ctx, []byte(issue.Description), code.Document{Org: issue.OrgSlug, Path: "issues/" + issue.Identifier(),
-		MentionOrgID: issue.OrgID})
+	html, err := s.descriptionHTML(ctx, issue.OrgID, issue.OrgSlug, "issues/"+issue.Identifier(), issue.Description)
 	if err != nil {
 		return Issue{}, fmt.Errorf("rendering the description of %s: %w", issue.Identifier(), err)
 	}
 	issue.DescriptionHTML = html
 	return issue, nil
+}
+
+// descriptionHTML is description, the description of an issue of the organization of orgID, rendered for the issue's
+// Console page at pagePath under the organization's, whose slug is orgSlug: its relative links point at the
+// organization's pages beside that one, and its @usernames mention the organization's people and agents. It is empty
+// without a renderer, for an empty description, and for an MDX one, which the Console renders.
+func (s *Service) descriptionHTML(ctx context.Context, orgID uuid.UUID, orgSlug, pagePath, description string) (string, error) {
+	if s.markdown == nil || description == "" || FormatOf(description) == FormatMDX {
+		return "", nil
+	}
+	html, err := s.markdown.Render(ctx, []byte(description), code.Document{Org: orgSlug, Path: pagePath, MentionOrgID: orgID})
+	if err != nil {
+		return "", fmt.Errorf("rendering Markdown for page %s: %w", pagePath, err)
+	}
+	return html, nil
 }
 
 // Create creates an issue in the organization, numbered after its last, created by v; it takes issues.write, and
@@ -344,9 +401,9 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 		return Issue{}, fmt.Errorf("making an ID: %w", err)
 	}
 	now := s.now()
-	issue := Issue{ID: id, OrgID: orgID, Title: in.Title, Description: in.Description, State: in.State, Priority: in.Priority,
-		CreatedBy: &Principal{ID: v.ID}, CreatedAt: now, UpdatedAt: now, Version: 1}
-	if in.State.Closed() {
+	issue := Issue{ID: id, OrgID: orgID, Title: in.Title, Description: in.Description, Status: in.Status, StatusOrigin: StatusOriginHand, Priority: in.Priority,
+		Estimate: in.Estimate, CreatedBy: &Principal{ID: v.ID}, CreatedAt: now, UpdatedAt: now, Version: 1}
+	if in.Status.Closed() {
 		issue.ClosedAt = &now
 	}
 	if issue.Assignee, err = s.assignee(ctx, orgID, in.AssigneeID); err != nil {
@@ -419,7 +476,7 @@ func recordFailure(span trace.Span, what string, err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, orgs.ErrNotFound), errors.Is(err, ErrChanged), errors.As(err, &verr),
 		errors.Is(err, auth.ErrForbidden), errors.Is(err, ErrBranchNotFound), errors.Is(err, ErrLabelNotFound), errors.Is(err, ErrLabelChanged),
-		errors.Is(err, ErrLabelTaken):
+		errors.Is(err, ErrLabelTaken), errors.As(err, new(*RelationError)):
 		return err
 	}
 	span.RecordError(err)
@@ -433,7 +490,7 @@ func wrap(what string, err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrChanged), errors.Is(err, ErrBranchNotFound), errors.Is(err, ErrLabelNotFound),
-		errors.Is(err, ErrLabelChanged), errors.Is(err, ErrLabelTaken):
+		errors.Is(err, ErrLabelChanged), errors.Is(err, ErrLabelTaken), errors.As(err, new(*RelationError)):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)

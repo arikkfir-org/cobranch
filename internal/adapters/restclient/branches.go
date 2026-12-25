@@ -224,7 +224,7 @@ func harnessNotFound(err error, status int) error {
 // liveBranch is b as the harness reads it.
 func liveBranch(b Branch) harness.Branch {
 	out := harness.Branch{ID: b.Id, Number: int(b.Number), Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, Ahead: b.Ahead, Behind: b.Behind,
-		Merge: branchMerge(b.Merge), Issue: branchIssue(b.Issue)}
+		Merge: branchMerge(b.Merge), Issues: branchIssues(b.Issues)}
 	if b.Commit != nil {
 		out.Commit = commit(*b.Commit)
 	}
@@ -242,7 +242,7 @@ func liveBranch(b Branch) harness.Branch {
 func archivedBranch(b ArchivedBranch) harness.Branch {
 	out := harness.Branch{ID: b.Id, Number: int(b.Number), Name: b.Name, Archived: true, Head: b.Head, CreatedAt: b.CreatedAt, ArchivedAt: b.ArchivedAt,
 		ArchivedBy: principal(b.ArchivedBy), Cause: string(b.Cause), Base: deref(b.Base, ""), Ahead: b.AheadCount, Merged: b.Merged,
-		Merge: branchMerge(b.Merge), Issue: branchIssue(b.Issue)}
+		Merge: branchMerge(b.Merge), Issues: branchIssues(b.Issues)}
 	if b.Commit != nil {
 		out.Commit = commit(*b.Commit)
 	}
@@ -266,12 +266,17 @@ func branchMerge(m *BranchMerge) *harness.BranchMerge {
 	return &harness.BranchMerge{Head: m.Head, By: principal(m.By), At: m.At}
 }
 
-// branchIssue is i as the harness reads it; nil for none.
-func branchIssue(i *BranchIssue) *harness.BranchIssue {
-	if i == nil {
+// branchIssues are list as the harness reads them; none for nil.
+func branchIssues(list *[]BranchIssue) []harness.BranchIssue {
+	if list == nil {
 		return nil
 	}
-	return &harness.BranchIssue{Identifier: i.Identifier, Title: i.Title, State: string(i.State), LinkedBy: string(i.LinkedBy), Number: int64(i.Number)}
+	out := make([]harness.BranchIssue, 0, len(*list))
+	for _, i := range *list {
+		out = append(out, harness.BranchIssue{Identifier: i.Identifier, Title: i.Title, Status: string(i.Status), Verb: string(i.Verb),
+			LinkOrigin: string(i.LinkOrigin), Number: int64(i.Number)})
+	}
+	return out
 }
 
 // principal is p as the agents service names it; nil for none.

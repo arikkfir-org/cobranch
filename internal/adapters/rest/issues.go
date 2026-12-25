@@ -22,6 +22,7 @@ type Issues interface {
 	List(ctx context.Context, v issues.Viewer, orgID uuid.UUID, f issues.Filter) (issues.Page, error)
 	FollowList(ctx context.Context, v issues.Viewer, orgID uuid.UUID, f issues.Filter) (<-chan issues.Page, error)
 	Create(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.Input) (issues.Issue, error)
+	Preview(ctx context.Context, v issues.Viewer, orgID uuid.UUID, orgSlug, description string) (issues.Preview, error)
 	Get(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (issues.Issue, error)
 	FollowIssue(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan issues.Issue, error)
 	Update(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, p issues.Patch) (issues.Issue, error)
@@ -30,19 +31,23 @@ type Issues interface {
 	FollowActivity(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.Event, error)
 	Branches(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.LinkedBranch, error)
 	FollowBranches(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.LinkedBranch, error)
-	OfBranch(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) (*issues.Link, error)
-	OfArchivedBranch(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) (*issues.Link, error)
-	FollowBranchLink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) (<-chan *issues.Link, error)
-	FollowArchivedBranchLink(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) (<-chan *issues.Link, error)
-	Link(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int) (issues.Link, error)
-	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) error
+	OfBranch(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) ([]issues.Link, error)
+	OfArchivedBranch(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) ([]issues.Link, error)
+	FollowBranchLinks(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) (<-chan []issues.Link, error)
+	FollowArchivedBranchLinks(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) (<-chan []issues.Link, error)
+	Link(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int, verb issues.Verb) (issues.Link, error)
+	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int) error
+	Relations(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.Relation, error)
+	FollowRelations(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.Relation, error)
+	Relate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) (issues.Relation, error)
+	Unrelate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) error
 }
 
 // issueOf is i as the API shows it.
 func issueOf(i issues.Issue) Issue {
 	out := Issue{Id: i.ID, Number: i.Number, Identifier: i.Identifier(), Title: i.Title, Description: i.Description,
-		State: IssueState(i.State), Priority: IssuePriority(i.Priority.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
-		Version: i.Version}
+		DescriptionFormat: IssueDescriptionFormat(i.DescriptionFormat()), Status: IssueStatus(i.Status), StatusOrigin: IssueStatusOrigin(i.StatusOrigin), Priority: IssuePriority(i.Priority.String()), Estimate: IssueEstimate(i.Estimate.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
+		Version: i.Version, Blocked: i.Blocked}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML
 	}
@@ -71,9 +76,9 @@ func issueOf(i issues.Issue) Issue {
 }
 
 // issueTag is an issue's ETag: its version, then its organization's issue key, then the number and state of the task
-// it shows and a digest of the branch it shows, quoted. The key is in it because a changed key renames the issue
-// without changing its version, and a client holding the old name must read the new; the task and the branch, because
-// they move on without changing the issue.
+// it shows and a digest of the branch it shows, then x while it is blocked, quoted. The key is in it because a changed key renames the issue
+// without changing its version, and a client holding the old name must read the new; the task, the branch and the
+// Blocked mark, because they move on without changing the issue.
 func issueTag(i issues.Issue) string {
 	tag := strconv.FormatInt(i.Version, 10) + "-" + i.Key
 	if i.Task != nil {
@@ -83,6 +88,9 @@ func issueTag(i issues.Issue) string {
 		h := fnv.New32a()
 		_, _ = h.Write([]byte(b.Repository.ID.String() + "/" + b.Name)) // a hash's Write never fails
 		tag += "-b" + strconv.FormatUint(uint64(h.Sum32()), 36)
+	}
+	if i.Blocked {
+		tag += "-x"
 	}
 	return `"` + tag + `"`
 }
@@ -115,6 +123,9 @@ func failIssue(err error) error {
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The issue changed since you read it: read it again.")
 	case errors.Is(err, issues.ErrBranchNotFound):
 		return refuse(http.StatusNotFound, "branch.not_found", "There is no such branch, or you may not see it.")
+	}
+	if rerr, ok := errors.AsType[*issues.RelationError](err); ok {
+		return refuse(http.StatusConflict, rerr.Code, rerr.Message)
 	}
 	return fail(err, "organization")
 }
@@ -159,9 +170,9 @@ func (a api) ListIssues(ctx context.Context, req ListIssuesRequestObject) (ListI
 // issueFilter is the filter a list's parameters name, or 400.
 func issueFilter(p ListIssuesParams) (issues.Filter, error) {
 	var f issues.Filter
-	if p.State != nil {
-		for _, s := range *p.State {
-			f.States = append(f.States, issues.State(s))
+	if p.Status != nil {
+		for _, s := range *p.Status {
+			f.Statuses = append(f.Statuses, issues.Status(s))
 		}
 	}
 	var err error
@@ -207,9 +218,9 @@ func idOrNone(name string, value *string) (*uuid.UUID, error) {
 // nextIssues is the query of the page after the one p asked for, which starts at cursor.
 func nextIssues(p ListIssuesParams, cursor string) url.Values {
 	next := url.Values{"cursor": {cursor}}
-	if p.State != nil {
-		for _, s := range *p.State {
-			next.Add("state", string(s))
+	if p.Status != nil {
+		for _, s := range *p.Status {
+			next.Add("status", string(s))
 		}
 	}
 	if p.Label != nil {
@@ -243,11 +254,16 @@ func (a api) CreateIssue(ctx context.Context, req CreateIssueRequestObject) (Cre
 	if b.Description != nil {
 		in.Description = *b.Description
 	}
-	if b.State != nil {
-		in.State = issues.State(*b.State)
+	if b.Status != nil {
+		in.Status = issues.Status(*b.Status)
 	}
 	if b.Priority != nil {
 		if in.Priority, err = issues.ParsePriority(string(*b.Priority)); err != nil {
+			return nil, fail(err, "issue")
+		}
+	}
+	if b.Estimate != nil {
+		if in.Estimate, err = issues.ParseEstimate(string(*b.Estimate)); err != nil {
 			return nil, fail(err, "issue")
 		}
 	}
@@ -266,6 +282,28 @@ func (a api) CreateIssue(ctx context.Context, req CreateIssueRequestObject) (Cre
 	}
 	location := BaseURL + "/orgs/" + url.PathEscape(org.Slug) + "/issues/" + strconv.Itoa(createdIssue.Number)
 	return CreateIssue201JSONResponse{Body: issueOf(createdIssue), Headers: CreateIssue201ResponseHeaders{ETag: issueTag(createdIssue), Location: location}}, nil
+}
+
+// PreviewIssueDescription answers a draft of an issue's description as an issue shows it once saved, and keeps
+// nothing.
+func (a api) PreviewIssueDescription(ctx context.Context, req PreviewIssueDescriptionRequestObject) (PreviewIssueDescriptionResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	org, err := a.org(ctx, v, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := a.issues.Preview(ctx, v, org.ID, org.Slug, req.Body.Description)
+	if err != nil {
+		return nil, failIssue(err)
+	}
+	out := IssueDescriptionPreview{DescriptionFormat: IssueDescriptionFormat(preview.Format)}
+	if preview.HTML != "" {
+		out.DescriptionHTML = &preview.HTML
+	}
+	return PreviewIssueDescription200JSONResponse(out), nil
 }
 
 // GetIssue answers one of the organization's issues, or 304 while the caller holds it, after waiting for it to change
@@ -316,12 +354,16 @@ func (a api) UpdateIssue(ctx context.Context, req UpdateIssueRequestObject) (Upd
 	return UpdateIssue200JSONResponse{Body: issueOf(updatedIssue), Headers: UpdateIssue200ResponseHeaders{ETag: issueTag(updatedIssue)}}, nil
 }
 
-// issuePatch is the domain's patch of a merge patch: null clears an assignee or a repository.
+// issuePatch is the domain's patch of a merge patch: null clears an assignee or a repository. It refuses statusOrigin,
+// which only Cobranch sets.
 func issuePatch(b IssuePatch) (issues.Patch, error) {
 	p := issues.Patch{Title: b.Title, Description: b.Description}
-	if b.State != nil {
-		s := issues.State(*b.State)
-		p.State = &s
+	if b.StatusOrigin != nil {
+		return p, issues.ErrSetStatusOrigin
+	}
+	if b.Status != nil {
+		s := issues.Status(*b.Status)
+		p.Status = &s
 	}
 	if b.Priority != nil {
 		priority, err := issues.ParsePriority(string(*b.Priority))
@@ -329,6 +371,13 @@ func issuePatch(b IssuePatch) (issues.Patch, error) {
 			return p, fmt.Errorf("reading the priority: %w", err)
 		}
 		p.Priority = &priority
+	}
+	if b.Estimate != nil {
+		estimate, err := issues.ParseEstimate(string(*b.Estimate))
+		if err != nil {
+			return p, fmt.Errorf("reading the estimate: %w", err)
+		}
+		p.Estimate = &estimate
 	}
 	p.AssigneeID, p.RepositoryID, p.LabelIDs = idOrClear(b.AssigneeID), idOrClear(b.RepositoryID), b.LabelIDs
 	return p, nil
@@ -395,8 +444,18 @@ func issueEvent(e issues.Event) IssueEvent {
 	if e.Actor != nil {
 		out.Actor = &Principal{Id: e.Actor.ID, DisplayName: e.Actor.DisplayName, Username: optional(e.Actor.Username)}
 	}
+	if e.StatusOrigin != "" {
+		origin := IssueStatusOrigin(e.StatusOrigin)
+		out.StatusOrigin = &origin
+	}
+	if c := e.Cause; c != nil {
+		out.Cause = &IssueEventCause{Event: IssueEventCauseEvent(c.Event)}
+		if c.Branch != "" {
+			out.Cause.Repository, out.Cause.Branch = &c.RepositorySlug, &c.Branch
+		}
+	}
 	if b := e.Branch; b != nil {
-		out.Branch = &IssueEventBranch{LinkedBy: LinkedBy(b.LinkedBy)}
+		out.Branch = &IssueEventBranch{Origin: LinkOrigin(b.Origin), Verb: optionalVerb(b.Verb), PreviousVerb: optionalVerb(b.PreviousVerb)}
 		if b.Name != "" {
 			out.Branch.Repository, out.Branch.Name = &b.RepositorySlug, &b.Name
 		}
@@ -406,6 +465,9 @@ func issueEvent(e issues.Event) IssueEvent {
 		if t.Branch != "" {
 			out.Task.Branch = &t.Branch
 		}
+	}
+	if r := e.Relation; r != nil {
+		out.Relation = &IssueEventRelation{Kind: IssueRelationKind(r.Kind), Number: r.Issue.Number, Identifier: r.Issue.Identifier(), Deleted: r.IssueDeleted}
 	}
 	return out
 }
@@ -447,7 +509,8 @@ func (a api) ListIssueBranches(ctx context.Context, req ListIssueBranchesRequest
 
 func issueBranch(b issues.LinkedBranch) IssueBranch {
 	out := IssueBranch{Repository: IssueRepository{Id: b.Repository.ID, Slug: b.Repository.Slug, Name: b.Repository.Name}, Name: b.Name,
-		Head: b.Head, Deleted: b.Deleted, LinkedBy: LinkedBy(b.LinkedBy), LinkedAt: b.LinkedAt.UTC()}
+		Head: b.Head, Deleted: b.Deleted, Stage: BranchStage(b.Stage), Verb: LinkVerb(b.Verb), LinkOrigin: LinkOrigin(b.LinkOrigin), VerbOrigin: VerbOrigin(b.VerbOrigin),
+		LinkedAt: b.LinkedAt.UTC()}
 	if b.Status != "" {
 		status := BranchStatus(b.Status)
 		out.Status = &status
@@ -455,33 +518,72 @@ func issueBranch(b issues.LinkedBranch) IssueBranch {
 	return out
 }
 
-// branchIssue is a branch's link as the API shows it.
-func branchIssue(l issues.Link) BranchIssue {
-	return BranchIssue{Number: l.Issue.Number, Identifier: l.Issue.Identifier(), Title: l.Issue.Title, State: IssueState(l.Issue.State),
-		Priority: IssuePriority(l.Issue.Priority.String()), LinkedBy: LinkedBy(l.LinkedBy)}
+// optionalVerb is a verb as the API shows it: nil for none.
+func optionalVerb(v issues.Verb) *LinkVerb {
+	if v == "" {
+		return nil
+	}
+	verb := LinkVerb(v)
+	return &verb
 }
 
-// LinkBranch links one of the repository's live branches to one of the organization's issues by hand.
+// branchIssue is a branch's link as the API shows it.
+func branchIssue(l issues.Link) BranchIssue {
+	return BranchIssue{Number: l.Issue.Number, Identifier: l.Issue.Identifier(), Title: l.Issue.Title, Status: IssueStatus(l.Issue.Status),
+		Priority: IssuePriority(l.Issue.Priority.String()), Verb: LinkVerb(l.Verb), LinkOrigin: LinkOrigin(l.LinkOrigin),
+		VerbOrigin: VerbOrigin(l.VerbOrigin)}
+}
+
+// ListBranchIssues lists the issues one of the repository's live branches works on, or 304 while the caller holds
+// that list, after waiting for it to change as wait asks.
+func (a api) ListBranchIssues(ctx context.Context, req ListBranchIssuesRequestObject) (ListBranchIssuesResponseObject, error) {
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := a.code.Branch(ctx, v, repo.ID, req.BranchName); err != nil {
+		return nil, fail(err, "branch")
+	}
+	return readList(ctx, waits, func(ctx context.Context) ([]issues.Link, error) {
+		links, err := a.issues.OfBranch(ctx, v, repo.OrgID, repo.ID, req.BranchName)
+		return links, failIssue(err)
+	}, func(ctx context.Context) (<-chan []issues.Link, error) {
+		links, err := a.issues.FollowBranchLinks(ctx, v, repo.OrgID, repo.ID, req.BranchName)
+		return links, failIssue(err)
+	}, func(links []issues.Link) (ListBranchIssuesResponseObject, bool, error) {
+		out := ListBranchIssues200JSONResponse{}
+		out.Body.Issues = mapAll(links, branchIssue)
+		return listAnswer("branch issues", out.Body, req.Params.IfNoneMatch,
+			func(etag string) ListBranchIssuesResponseObject { out.Headers.ETag = etag; return out },
+			func(etag string) ListBranchIssuesResponseObject {
+				return ListBranchIssues304Response{Headers: ListBranchIssues304ResponseHeaders{ETag: etag}}
+			})
+	})
+}
+
+// LinkBranch links one of the repository's live branches to one of the organization's issues by hand, or sets the
+// verb of its link.
 func (a api) LinkBranch(ctx context.Context, req LinkBranchRequestObject) (LinkBranchResponseObject, error) {
 	v, err := viewer(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if req.Body == nil {
-		return nil, refuse(http.StatusBadRequest, "issue.invalid", "Name the issue's number.")
+	var verb issues.Verb
+	if req.Body != nil && req.Body.Verb != nil {
+		verb = issues.Verb(*req.Body.Verb)
 	}
 	repo, err := a.codeRepo(ctx, v, req.Org, req.Repo)
 	if err != nil {
 		return nil, err
 	}
-	link, err := a.issues.Link(ctx, v, repo.OrgID, repo.ID, req.BranchName, req.Body.Number)
+	link, err := a.issues.Link(ctx, v, repo.OrgID, repo.ID, req.BranchName, req.Number, verb)
 	if err != nil {
 		return nil, failIssue(err)
 	}
 	return LinkBranch200JSONResponse(branchIssue(link)), nil
 }
 
-// UnlinkBranch unlinks one of the repository's live branches from its issue by hand.
+// UnlinkBranch unlinks one of the repository's live branches from one of the organization's issues by hand.
 func (a api) UnlinkBranch(ctx context.Context, req UnlinkBranchRequestObject) (UnlinkBranchResponseObject, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -491,8 +593,75 @@ func (a api) UnlinkBranch(ctx context.Context, req UnlinkBranchRequestObject) (U
 	if err != nil {
 		return nil, err
 	}
-	if err := a.issues.Unlink(ctx, v, repo.OrgID, repo.ID, req.BranchName); err != nil {
+	if err := a.issues.Unlink(ctx, v, repo.OrgID, repo.ID, req.BranchName, req.Number); err != nil {
 		return nil, failIssue(err)
 	}
 	return UnlinkBranch204Response{}, nil
+}
+
+// ListIssueRelations lists the relations of one of the organization's issues, or 304 while the caller holds that list,
+// after waiting for it to change as wait asks.
+func (a api) ListIssueRelations(ctx context.Context, req ListIssueRelationsRequestObject) (ListIssueRelationsResponseObject, error) {
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
+	if err != nil {
+		return nil, err
+	}
+	return readList(ctx, waits, func(ctx context.Context) ([]issues.Relation, error) {
+		relations, err := a.issues.Relations(ctx, v, org.ID, req.Number)
+		return relations, failIssue(err)
+	}, func(ctx context.Context) (<-chan []issues.Relation, error) {
+		relations, err := a.issues.FollowRelations(ctx, v, org.ID, req.Number)
+		return relations, failIssue(err)
+	}, func(relations []issues.Relation) (ListIssueRelationsResponseObject, bool, error) {
+		out := ListIssueRelations200JSONResponse{}
+		out.Body.Relations = mapAll(relations, issueRelation)
+		return listAnswer("issue relations", out.Body, req.Params.IfNoneMatch,
+			func(etag string) ListIssueRelationsResponseObject { out.Headers.ETag = etag; return out },
+			func(etag string) ListIssueRelationsResponseObject {
+				return ListIssueRelations304Response{Headers: ListIssueRelations304ResponseHeaders{ETag: etag}}
+			})
+	})
+}
+
+// issueRelation is one of an issue's relations as the API shows it.
+func issueRelation(r issues.Relation) IssueRelation {
+	out := IssueRelation{Kind: IssueRelationKind(r.Kind), CreatedAt: r.CreatedAt.UTC(), Issue: RelatedIssue{Number: r.Issue.Number,
+		Identifier: r.Issue.Identifier(), Title: r.Issue.Title, Status: IssueStatus(r.Issue.Status)}}
+	if r.CreatedBy != nil {
+		out.CreatedBy = &Principal{Id: r.CreatedBy.ID, DisplayName: r.CreatedBy.DisplayName, Username: optional(r.CreatedBy.Username)}
+	}
+	return out
+}
+
+// AddIssueRelation relates one of the organization's issues to another.
+func (a api) AddIssueRelation(ctx context.Context, req AddIssueRelationRequestObject) (AddIssueRelationResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	org, err := a.org(ctx, v, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	rel, err := a.issues.Relate(ctx, v, org.ID, req.Number, issues.RelationKind(req.Kind), req.Other)
+	if err != nil {
+		return nil, failIssue(err)
+	}
+	return AddIssueRelation200JSONResponse(issueRelation(rel)), nil
+}
+
+// RemoveIssueRelation removes the relation one of the organization's issues has to another.
+func (a api) RemoveIssueRelation(ctx context.Context, req RemoveIssueRelationRequestObject) (RemoveIssueRelationResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	org, err := a.org(ctx, v, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.issues.Unrelate(ctx, v, org.ID, req.Number, issues.RelationKind(req.Kind), req.Other); err != nil {
+		return nil, failIssue(err)
+	}
+	return RemoveIssueRelation204Response{}, nil
 }

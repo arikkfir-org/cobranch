@@ -9,11 +9,11 @@ A branch in Cobranch is its own request to merge into `main`: there is no pull r
 
 ## Before you start
 
-This skill is written for Cobranch built from `main` at commit 188b325 or later; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
+This skill is written for Cobranch built from a `main` that has commit 5eceb94; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
 
 ## 1. Name it and push it
 
-- **Name the branch after its issue** when it has one: the issue's key and number, lowercase, then a few words, such as `acme-42-fix-login` for ACME-42. Cobranch links it to the issue by its name. Otherwise `link_branch_issue` links it by hand.
+- **Name the branch after its issue** when it has one: the issue's key and number, lowercase, then a few words, such as `acme-42-fix-login` for ACME-42. Cobranch links it to the issue by its name, as fixing it. The description links the issues it names too: `Part of ACME-30` links one the branch is part of, and `Fixes ACME-43` one it fixes. Otherwise `link_branch_issue` links it by hand, with the verb `fixes` or `part-of`.
 - **Never push to `main`.** It moves only by merges.
 - Push with a credential `create_git_credential` made with `access` `write`.
 
@@ -59,4 +59,4 @@ Every merge into `main` goes through the repository's merge queue: `enable_auto_
 - **When it leaves the queue.** Any job or delivery that fails or is cancelled on the candidate, whether `main` requires it or not, a conflict with `main` or the queue's timeout turns auto-merge off: `get_branch`'s `autoMergeEnded` says why. Fix it, push, and add the branch again. A push by someone who may not merge it turns it off too.
 - **`merge_branch` doesn't merge.** It answers 409 `merge.queue_required`. Only someone holding `repo.bypass` merges past the queue, with `skipQueue`, and only when the person asks for that in so many words.
 
-Merging moves its issue to Done. Follow what the merge delivers with the `follow-a-delivery` skill.
+Merging moves each issue the branch fixes to Merged, and its delivery to Delivered. A repository where nothing delivers `main` delivers at the merge. An issue the branch is only part of stays In progress, since more work is to come. Follow what the merge delivers with the `follow-a-delivery` skill.

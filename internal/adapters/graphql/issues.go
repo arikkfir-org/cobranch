@@ -20,34 +20,35 @@ type Issues interface {
 	DeleteLabel(ctx context.Context, v issues.Viewer, orgID, labelID uuid.UUID, version int64) error
 	List(ctx context.Context, v issues.Viewer, orgID uuid.UUID, f issues.Filter) (issues.Page, error)
 	Create(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.Input) (issues.Issue, error)
+	Preview(ctx context.Context, v issues.Viewer, orgID uuid.UUID, orgSlug, description string) (issues.Preview, error)
 	Get(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (issues.Issue, error)
 	Update(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, p issues.Patch) (issues.Issue, error)
 	Delete(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, version int64) error
 	Activity(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.Event, error)
 	Branches(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.LinkedBranch, error)
-	OfBranch(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) (*issues.Link, error)
-	OfArchivedBranch(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) (*issues.Link, error)
-	Link(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int) (issues.Link, error)
-	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) error
-}
-
-// issueStates maps the domain's states to the schema's.
-var issueStates = map[issues.State]IssueState{
-	issues.StateBacklog: IssueStateBacklog, issues.StateTodo: IssueStateTodo, issues.StateInProgress: IssueStateInProgress,
-	issues.StateInReview: IssueStateInReview, issues.StateDone: IssueStateDone, issues.StateCanceled: IssueStateCanceled,
+	OfBranch(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) ([]issues.Link, error)
+	OfArchivedBranch(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) ([]issues.Link, error)
+	Link(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int, verb issues.Verb) (issues.Link, error)
+	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int) error
+	Relations(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.Relation, error)
+	Relate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) (issues.Relation, error)
+	Unrelate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) error
 }
 
 // issuePriorities maps the domain's priorities to the schema's, by number.
 var issuePriorities = []IssuePriority{IssuePriorityNone, IssuePriorityUrgent, IssuePriorityHigh, IssuePriorityMedium, IssuePriorityLow}
 
-// stateOf is the domain's state of the schema's.
-func stateOf(s IssueState) issues.State {
-	for domain, schema := range issueStates {
-		if schema == s {
-			return domain
-		}
+// statusOf is the domain's status of the schema's, which names it in capitals.
+func statusOf(s IssueStatus) issues.Status {
+	return issues.Status(strings.ToLower(string(s)))
+}
+
+// estimateOf is the domain's estimate of the schema's, which names it in capitals.
+func estimateOf(e IssueEstimate) issues.Estimate {
+	if e == IssueEstimateNone {
+		return issues.EstimateNone
 	}
-	return issues.State(s)
+	return issues.Estimate(strings.ToLower(string(e)))
 }
 
 // priorityOf is the domain's priority of the schema's.
@@ -70,8 +71,10 @@ func issuePrincipal(p *issues.Principal) *IssuePrincipal {
 // issueOf is i as the API shows it.
 func issueOf(i issues.Issue) *Issue {
 	out := &Issue{ID: i.ID.String(), OrganizationID: i.OrgID.String(), Number: i.Number, Identifier: i.Identifier(), Title: i.Title,
-		Description: i.Description, State: issueStates[i.State], Priority: issuePriorities[i.Priority], Assignee: issuePrincipal(i.Assignee),
-		CreatedBy: issuePrincipal(i.CreatedBy), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(), Version: int(i.Version)}
+		Description: i.Description, DescriptionFormat: IssueDescriptionFormat(strings.ToUpper(string(i.DescriptionFormat()))), Status: IssueStatus(strings.ToUpper(string(i.Status))),
+		StatusOrigin: StatusOrigin(strings.ToUpper(string(i.StatusOrigin))), Priority: issuePriorities[i.Priority],
+		Estimate: IssueEstimate(strings.ToUpper(i.Estimate.String())), Assignee: issuePrincipal(i.Assignee),
+		CreatedBy: issuePrincipal(i.CreatedBy), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(), Version: int(i.Version), Blocked: i.Blocked}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML
 	}
@@ -107,8 +110,18 @@ func issueEvent(e issues.Event) *IssueEvent {
 		}
 		out.Changes = append(out.Changes, change)
 	}
+	if e.StatusOrigin != "" {
+		origin := StatusOrigin(strings.ToUpper(string(e.StatusOrigin)))
+		out.StatusOrigin = &origin
+	}
+	if c := e.Cause; c != nil {
+		out.Cause = &IssueEventCause{Event: BranchEvent(strings.ToUpper(string(c.Event)))}
+		if c.Branch != "" {
+			out.Cause.Repository, out.Cause.Branch = &c.RepositorySlug, &c.Branch
+		}
+	}
 	if b := e.Branch; b != nil {
-		out.Branch = &IssueEventBranch{LinkedBy: linkedBy[b.LinkedBy]}
+		out.Branch = &IssueEventBranch{Origin: linkOrigins[b.Origin], Verb: verbs.schemaOf(b.Verb), PreviousVerb: verbs.schemaOf(b.PreviousVerb)}
 		if b.Name != "" {
 			out.Branch.Repository, out.Branch.Name = &b.RepositorySlug, &b.Name
 		}
@@ -119,20 +132,62 @@ func issueEvent(e issues.Event) *IssueEvent {
 			out.Task.Branch = &t.Branch
 		}
 	}
+	if r := e.Relation; r != nil {
+		out.Relation = &IssueEventRelation{Kind: IssueRelationKind(strings.ToUpper(string(r.Kind))), Number: r.Issue.Number,
+			Identifier: r.Issue.Identifier(), Deleted: r.IssueDeleted}
+	}
 	return out
 }
 
-// linkedBy maps the domain's ways of linking a branch to the schema's.
-var linkedBy = map[issues.LinkedBy]LinkedBy{issues.LinkedByName: LinkedByName, issues.LinkedByHand: LinkedByHand}
+// linkVerbs maps a link's verbs between the domain and the schema, both ways.
+type linkVerbs struct {
+	schema map[issues.Verb]LinkVerb
+	domain map[LinkVerb]issues.Verb
+}
+
+// verbs maps the domain's verbs of a link to the schema's, and back.
+var verbs = linkVerbs{
+	schema: map[issues.Verb]LinkVerb{issues.VerbFixes: LinkVerbFixes, issues.VerbPartOf: LinkVerbPartOf},
+	domain: map[LinkVerb]issues.Verb{LinkVerbFixes: issues.VerbFixes, LinkVerbPartOf: issues.VerbPartOf},
+}
+
+// schemaOf is the schema's verb for v, nil for none.
+func (m linkVerbs) schemaOf(v issues.Verb) *LinkVerb {
+	verb, ok := m.schema[v]
+	if !ok {
+		return nil
+	}
+	return &verb
+}
+
+// linkOrigins and verbOrigins map what made a link and who set its verb, from the domain to the schema.
+var (
+	linkOrigins = map[issues.LinkOrigin]LinkOrigin{issues.LinkOriginName: LinkOriginName, issues.LinkOriginDescription: LinkOriginDescription,
+		issues.LinkOriginHand: LinkOriginHand}
+	verbOrigins = map[issues.VerbOrigin]VerbOrigin{issues.VerbOriginText: VerbOriginText, issues.VerbOriginHand: VerbOriginHand}
+)
+
+// relationKindOf is the domain's name of a relation of the schema's, which names it in capitals.
+func relationKindOf(k IssueRelationKind) issues.RelationKind {
+	return issues.RelationKind(strings.ToLower(string(k)))
+}
+
+// issueRelation is one of an issue's relations as the API shows it.
+func issueRelation(r issues.Relation) *IssueRelation {
+	return &IssueRelation{Kind: IssueRelationKind(strings.ToUpper(string(r.Kind))), CreatedBy: issuePrincipal(r.CreatedBy), CreatedAt: r.CreatedAt.UTC(),
+		Issue: &RelatedIssue{Number: r.Issue.Number, Identifier: r.Issue.Identifier(), Title: r.Issue.Title,
+			Status: IssueStatus(strings.ToUpper(string(r.Issue.Status)))}}
+}
 
 // branchIssue is a branch's link as the API shows it.
 func branchIssue(l issues.Link) *BranchIssue {
-	return &BranchIssue{Issue: issueOf(l.Issue), LinkedBy: linkedBy[l.LinkedBy]}
+	return &BranchIssue{Issue: issueOf(l.Issue), Verb: verbs.schema[l.Verb], LinkOrigin: linkOrigins[l.LinkOrigin], VerbOrigin: verbOrigins[l.VerbOrigin]}
 }
 
 func issueBranch(b issues.LinkedBranch) *IssueBranch {
 	out := &IssueBranch{Repository: &IssueRepository{ID: b.Repository.ID.String(), Slug: b.Repository.Slug, Name: b.Repository.Name}, Name: b.Name,
-		Head: b.Head, Deleted: b.Deleted, LinkedBy: linkedBy[b.LinkedBy], LinkedAt: b.LinkedAt.UTC()}
+		Head: b.Head, Deleted: b.Deleted, Stage: BranchStage(strings.ToUpper(string(b.Stage))), Verb: verbs.schema[b.Verb], LinkOrigin: linkOrigins[b.LinkOrigin], VerbOrigin: verbOrigins[b.VerbOrigin],
+		LinkedAt: b.LinkedAt.UTC()}
 	if b.Status != "" {
 		status := branchStatuses[code.BranchStatus(b.Status)]
 		out.Status = &status
@@ -141,7 +196,7 @@ func issueBranch(b issues.LinkedBranch) *IssueBranch {
 }
 
 // issueFail is fail for issues: NOT_FOUND for an issue, a branch or a label that isn't there, CONFLICT for an issue or
-// a label that changed and for a label's name that another has.
+// a label that changed, for a label's name that another has, and for a relation that the issues' others rule out.
 func issueFail(ctx context.Context, err error, what string) error {
 	switch {
 	case err == nil:
@@ -158,6 +213,9 @@ func issueFail(ctx context.Context, err error, what string) error {
 		return refuse(ctx, conflict, "precondition.failed", "the label changed since you read it: read it again")
 	case errors.Is(err, issues.ErrLabelTaken):
 		return refuse(ctx, conflict, "label.taken", "the organization has a label of that name")
+	}
+	if rerr, ok := errors.AsType[*issues.RelationError](err); ok {
+		return refuse(ctx, conflict, rerr.Code, rerr.Message)
 	}
 	return fail(ctx, err, "organization", what)
 }
@@ -189,8 +247,8 @@ func issueFilter(ctx context.Context, filter *IssueFilter, first int, after *str
 	if filter == nil {
 		return f, nil
 	}
-	for _, s := range filter.States {
-		f.States = append(f.States, stateOf(s))
+	for _, s := range filter.Statuses {
+		f.Statuses = append(f.Statuses, statusOf(s))
 	}
 	if filter.Text != nil {
 		f.Text = *filter.Text
@@ -225,11 +283,14 @@ func issueInput(ctx context.Context, input IssueInput) (issues.Input, error) {
 	if input.Description != nil {
 		in.Description = *input.Description
 	}
-	if input.State != nil {
-		in.State = stateOf(*input.State)
+	if input.Status != nil {
+		in.Status = statusOf(*input.Status)
 	}
 	if input.Priority != nil {
 		in.Priority = priorityOf(*input.Priority)
+	}
+	if input.Estimate != nil {
+		in.Estimate = estimateOf(*input.Estimate)
 	}
 	for _, id := range []struct {
 		field string
@@ -253,13 +314,17 @@ func issueInput(ctx context.Context, input IssueInput) (issues.Input, error) {
 // issuePatch is input as the domain takes it: null clears an assignee or a repository.
 func issuePatch(ctx context.Context, input IssuePatch) (issues.Patch, error) {
 	p := issues.Patch{Title: input.Title, Description: input.Description}
-	if input.State != nil {
-		s := stateOf(*input.State)
-		p.State = &s
+	if input.Status != nil {
+		s := statusOf(*input.Status)
+		p.Status = &s
 	}
 	if input.Priority != nil {
 		priority := priorityOf(*input.Priority)
 		p.Priority = &priority
+	}
+	if input.Estimate != nil {
+		estimate := estimateOf(*input.Estimate)
+		p.Estimate = &estimate
 	}
 	var err error
 	if p.AssigneeID, err = idOrClear(ctx, "assigneeID", input.AssigneeID); err != nil {
