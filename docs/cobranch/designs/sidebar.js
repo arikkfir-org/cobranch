@@ -70,6 +70,7 @@ export default [
   { label: 'Working together', designs: [
     ['Issues', 'issues'],
     ['Issue management', 'issue-management'],
+    ['An agent drives an issue', 'agent-drives'],
     ['Conversations', 'conversations'],
     ['Artifacts', 'artifacts'],
   ] },

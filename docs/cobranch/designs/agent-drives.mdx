@@ -1,0 +1,216 @@
+---
+title: An agent drives an issue
+description: An issue assigned to an agent goes from a plan a person approves to a delivered change, with the agent coming back whenever its branches need it.
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Proposed 2026-12-25" variant="caution" />. Nothing here is built · The last slice of [issue management](./issue-management.mdx#slices) · Replaces [today's hand-over to an agent](./issues.mdx#agents) · Builds on [agents](./agents.mdx), [reviews](./reviews.mdx), [auto-merge](./auto-merge.mdx) and [branches driving the status](./issue-management.mdx) · [ENG-659](https://linear.app/arikkfir/issue/ENG-659)
+
+Today an agent gets one task from an issue. It pushes a branch and its work ends. When a job then fails or a review asks for changes, nobody brings the agent back.
+
+This design keeps the agent on the issue until the issue is delivered. It plans first, and a person approves the plan. Then it works, sleeps while Cobranch tests and reviews, and wakes when something needs it.
+
+```mermaid
+flowchart LR
+  assign["A person assigns<br/>the issue to an agent"] --> plan["The agent writes<br/>a plan"]
+  plan --> yes{"A person<br/>approves it?"}
+  yes -- "changes wanted" --> plan
+  yes -- yes --> work["The agent works<br/>and pushes"]
+  work --> sleep["It sleeps.<br/>No pod, no cost"]
+  sleep -- "a job failed, a review came,<br/>a person wrote" --> work
+  sleep -- "every branch<br/>delivered" --> done["Delivered.<br/>The drive ends"]
+```
+
+## Five choices for the owner
+
+Each has a recommendation, and the rest of the page is written as if it were agreed.
+
+| #   | Question                                 | Recommended                                                                                          | The other way                                                                           |
+| --- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 1   | When is the agent done?                  | When the issue is Delivered. A failed delivery is still its problem                                  | At the merge. Cheaper, but a person is left with the failed delivery                    |
+| 2   | Does every plan wait for a yes?          | Yes, always. It is the one moment a person steers cheaply                                            | Skip it for issues of size XS and S                                                     |
+| 3   | Who merges?                              | The agent turns on auto-merge, and `main`'s requirements decide. The plan can hold a branch back     | A person merges every branch                                                            |
+| 4   | What may one issue cost?                 | A budget on the issue, filled in from the agent's own setting. At the limit the agent stops and asks | Only today's cap on each task, which doesn't bound an issue                             |
+| 5   | Does the approval apply to agents alone? | Yes. A person assigned an issue writes no plan                                                       | Offer plans to people too, since agents and people are otherwise the same kind of actor |
+
+Choice 5 is there because it departs from a standing rule: whatever one kind of actor has, the other has too.
+
+## A drive
+
+A **drive** is one agent's work on one issue, from the assignment until the issue closes. It is a new record. Its work is done by tasks, the ones agents have today, one at a time.
+
+```mermaid
+flowchart TB
+  issue["Issue ACME-42"] --> drive["Drive<br/>agent, assigner, plan,<br/>budget, notes"]
+  drive --> t1["Task 1<br/>writes the plan"]
+  drive --> t2["Task 2<br/>branch in repository api"]
+  drive --> t3["Task 3<br/>fixes a failed job"]
+  drive --> t4["Task 4<br/>branch in repository web"]
+```
+
+```mermaid
+stateDiagram-v2
+  state "Needs you" as NeedsYou
+  [*] --> Planning: assigned
+  Planning --> NeedsYou: plan ready
+  NeedsYou --> Working: approved, answered or budget raised
+  Working --> Asleep: pushed, nothing left to do now
+  Asleep --> Working: an event wakes it
+  Working --> NeedsYou: a question, or the budget is spent
+  Asleep --> Ended: issue Delivered
+  NeedsYou --> Ended: taken over or stopped
+  Working --> Ended: taken over or stopped
+  Asleep --> Ended: taken over or stopped
+```
+
+A person can also [pause](#watch-steer-take-over) it in any state but the last.
+
+**Why not one long task?** A task ends 24 hours after it starts, and the time it waits counts. It also has at most 200 turns, and each turn sends the whole conversation again. Reviews, merges and deliveries can take days.
+
+**Each task starts fresh.** It reads the issue, the approved plan, the drive's notes, its branch and what woke it. The notes are a short page that the agent rewrites before each task ends: what it did, what it learned, what is next. The alternative is to replay every earlier transcript, which costs more at every wake.
+
+## The plan
+
+The first task only reads. Its token can't push. It posts the plan in the issue's comments:
+
+| A plan says        | Example                                                                |
+| ------------------ | ---------------------------------------------------------------------- |
+| What it understood | "Pushes should show before the client returns"                         |
+| The branches       | 1. `api`: record the push first. 2. `web`: show it. Second needs first |
+| How each merges    | 1 merges by itself. 2 waits for a person                               |
+| How it will test   | A failing test of the push's answer                                    |
+| What it can't do   | "I have no role on `web`"                                              |
+| Questions          | "Should old pushes show too?"                                          |
+
+- **Who approves.** Anyone who holds `agents.assign` and writes the issue. A button on the plan approves that version of it. A comment asks for changes, and the agent writes the next version.
+- **A plan binds the agent.** To add a repository or a branch it posts a new version and waits for a new yes. Anything smaller it does, and says so in its notes.
+
+## Several repositories and branches
+
+```mermaid
+flowchart LR
+  subgraph api["Repository api"]
+    b1["acme-42-record-push<br/>Part of ACME-42"]
+  end
+  subgraph web["Repository web"]
+    b2["acme-42-show-push<br/>Fixes ACME-42"]
+  end
+  b1 -- "delivered first" --> b2
+  b2 --> d["ACME-42<br/>Delivered"]
+```
+
+- **One task works in one repository,** as today, so it gets that repository's image, checkout and roles. The next task may work in another.
+- **The last branch says Fixes.** The others say Part of. Then the issue can't finish before the last branch does.
+- **One task at a time.** While branch 1 is in review the agent may start branch 2, if the plan says that 2 doesn't need 1.
+- **Its grants decide where it works.** The agent needs a role on each repository, and so does the person who assigned it. The plan names what is missing.
+
+## What wakes it
+
+Cobranch already records all of these as events. The drive follows the events of its own issue and branches.
+
+| Event                                      | What the agent does                                       |
+| ------------------------------------------ | --------------------------------------------------------- |
+| The plan is approved or answered           | Starts the first branch, or rewrites the plan             |
+| A job fails                                | Reads the log, fixes, pushes                              |
+| A review comes with comments               | Fixes what blocks, answers the rest, resolves the threads |
+| The merge queue puts the branch out        | Reads why, fixes, adds it again                           |
+| A branch is delivered                      | Starts the next branch that waited for it                 |
+| A delivery fails                           | Reads its log, and fixes it with a new branch             |
+| A person comments on the issue or a branch | Answers, or changes course                                |
+| A person pushes to its branch              | Builds on that work. It never overwrites it               |
+
+- **What doesn't wake it:** its own actions, a job that succeeds, an approval with no comments, a delivery that succeeds with nothing left to do.
+- **Events that come while it works** wait, and the next task gets them all together.
+- **An example of how often.** On 2026-12-25, 17 branches of Cobranch's own repository merged. Each had 1 to 9 reviews, 3 in the middle, and the queue put 4 of them out at least once.
+
+## When it stops and asks
+
+It asks in the issue's comments, names the person who assigned it, and sleeps until someone answers. The issue shows **Needs you**.
+
+- The plan is ready, or has to change.
+- Something is unclear, and guessing wrong would waste work.
+- It lacks a role or a secret.
+- It tried three times to fix the same failing job, review comment or delivery.
+- The budget is spent.
+- A branch waits for a person's review or merge.
+
+Cobranch has no notifications yet. Until it does, a person learns of **Needs you** from the issue, a saved view that filters on it, or a webhook.
+
+## What it may spend
+
+```mermaid
+flowchart LR
+  s["Every turn adds<br/>to the drive's spend"] --> w{"80% of the<br/>budget?"}
+  w -- yes --> save["The agent is told to push<br/>and write its notes"]
+  save --> f{"100%?"}
+  f -- yes --> stop["The task ends.<br/>The issue shows Needs you"]
+  stop --> more["A person raises the budget"]
+  stop --> take["Or takes over"]
+```
+
+- **The budget covers the issue:** planning, every branch and every wake. Reviews are the review agent's own spend.
+- **The assignment sets it.** The agent's setting fills it in, and the person who assigns may change it. An agent with no setting has no budget, as with today's cap. Agents never change a budget.
+- **It can go over by one turn,** as today's cap can, because a turn's price is known only once it is answered.
+- **Nothing pushed is lost.** The branches stay as they are.
+
+## Watch, steer, take over
+
+| A person wants to | They                                                                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| Watch             | Open the issue. Its drive shows the state, the plan, each branch, the spend and the live transcript of the task |
+| Steer             | Write in the comments. A running task reads it at its next turn, and a sleeping one wakes                       |
+| Pause             | Press Pause. The running task ends, and nothing wakes the drive until Resume                                    |
+| Take over         | Assign the issue to themselves. The drive ends, its branches and notes stay                                     |
+
+Pausing, taking over or stopping also turns off any auto-merge that the agent holds, so nothing merges behind the person's back.
+
+## Safety
+
+- **The person's rights cap the agent,** at every call, as today. If that person leaves, the drive stops and asks for someone to assign it again.
+- **One gap to close first.** The cap isn't checked when the merge queue lands a branch. There the queue acts as the agent alone. A test showed it: a task assigned by a Reader can't turn auto-merge on, but once a Developer's task did, the landing checks only the agent's own role. An auto-merge that a task turns on will name the task's assigner too, and the queue will check both.
+- **It can't approve its own work.** An approval by a branch's author or pusher never counts. In a repository that requires no approval, its work merges without one, as a person's does. Such a plan should say that the branch waits for a person.
+- **Text can mislead it.** Issues, comments and files are written by many people. The agent is told that only people who hold `agents.assign` give it instructions. A model can still be fooled, so the real limits are its roles, the plan, `main`'s requirements and the budget.
+- **A wake is never lost or doubled.** Starting a task and marking its events as taken happen in one transaction.
+
+## What happens to today's hand-over
+
+Assigning an issue to an agent starts a drive. There is no second way. A task that is open on the day this ships finishes as it does today. Asking an agent in a chat stays as it is: one question, one task.
+
+## What is new to build
+
+| Part              | Exists                                                   | New                                                                                               |
+| ----------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Tasks             | Pod, token, cap, transcript, spend                       | A task belongs to a drive, and Cobranch starts the next one                                       |
+| The agent's tools | Files, shell, Git, comments, asking, describing a branch | Post a plan, write notes, read job and delivery logs, read and answer reviews, turn on auto-merge |
+| Events            | All of those above, but the plan's approval              | The controller matches them to drives                                                             |
+| Console           | Assignee, task link, live transcript                     | The drive on the issue page, the plan's approval, a Needs you filter. Figma first                 |
+
+```mermaid
+flowchart LR
+  a["A. Drive and plan<br/>plan, approve, pause,<br/>one branch"] --> b["B. Budget"]
+  b --> c["C. Wakes<br/>jobs, reviews, queue,<br/>comments, auto-merge"]
+  c --> d["D. To Delivered<br/>deliveries, several<br/>repositories"]
+```
+
+Each part ships on its own. The budget comes before the wakes, so an agent never comes back by itself without a limit.
+
+## What was tested, and what wasn't
+
+| Claim                                                                            | How it was checked                                                            |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| An agent's task can turn on auto-merge, within its assigner's rights             | Ran a test against the service                                                |
+| The landing doesn't check the assigner                                           | Read the queue's code, and ran the permission check as the queue does it      |
+| Reviews, merges, the queue and deliveries reach the event feed with their branch | Read a day of cobranch.app's own events                                       |
+| How often a branch would wake its agent                                          | Counted in the same events                                                    |
+| The 24 hours include waiting, and the 200 turns                                  | Read in the code, not run                                                     |
+| An agent may resolve review threads on a branch it pushed                        | Read in the code, not run                                                     |
+| **What an issue costs**                                                          | **Not known.** Only reviews have run: 890 this month, 3 cents each on average |
+| **Whether a model finishes a real issue this way**                               | **Not known.** Part A tries it on small issues before the rest is built       |
+
+## Rejected
+
+- **One task that lives as long as the issue.** It needs a pod or a replayed conversation for days, and one failure loses everything.
+- **An agent that asks Cobranch every few minutes whether something changed.** It pays for turns in which nothing happened.
+- **A lead agent that hands work to other agents.** An agent assigns no tasks today, and one agent working in order is enough to learn from.
+- **One task with every repository checked out.** Each repository has its own image and roles, and the task would need all of them at once.
