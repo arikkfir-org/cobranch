@@ -188,6 +188,7 @@ test("link", async (t) => {
     { name: "a web address", href: " https://example.com/x ", want: "https://example.com/x" },
     { name: "a mail address", href: "mailto:a@example.com", want: "mailto:a@example.com" },
     { name: "a host alone", href: "//example.com/x", want: "https://example.com/x" },
+    { name: "a third slash starts a path, not a host", href: "///README.md", want: "/acme/site/blob/main/README.md" },
     { name: "script", href: "javascript:alert(1)", want: null },
     { name: "data", href: "data:text/html,x", want: null },
     { name: "above the root", href: "../../x.md", want: null },
@@ -197,18 +198,22 @@ test("link", async (t) => {
 });
 
 test("link, of an issue's description", async (t) => {
+  const consoleURL = "https://console.example";
   const cases = [
-    { name: "an issue beside", href: "ACME-4", want: "/acme/issues/ACME-4" },
-    { name: "the issues, with a query", href: "../issues?status=todo#list", want: "/acme/issues?status=todo#user-content-list" },
-    { name: "a question mark in the fragment is no query", href: "ACME-4#plan?x", want: "/acme/issues/ACME-4#user-content-plan%3Fx" },
-    { name: "a repository of the organization", href: "../site/tree/main/docs/", want: "/acme/site/tree/main/docs" },
-    { name: "from the root, as it is written", href: "/beta/issues/", want: "/beta/issues/" },
+    { name: "an issue beside", href: "ACME-4", want: consoleURL + "/acme/issues/ACME-4" },
+    { name: "the issues, with a query", href: "../issues?status=todo#list", want: consoleURL + "/acme/issues?status=todo#user-content-list" },
+    { name: "a question mark in the fragment is no query", href: "ACME-4#plan?x", want: consoleURL + "/acme/issues/ACME-4#user-content-plan%3Fx" },
+    { name: "a repository of the organization", href: "../site/tree/main/docs/", want: consoleURL + "/acme/site/tree/main/docs" },
+    { name: "from the root, as it is written", href: "/beta/issues/", want: consoleURL + "/beta/issues/" },
+    { name: "an escaped slash stays in its segment", href: "/%2F%2Fexample.com", want: consoleURL + "/%2F%2Fexample.com" },
+    { name: "a third slash starts a path, not a host", href: "///example.com", want: consoleURL + "///example.com" },
     { name: "an anchor of the description", href: "#plan", want: "#user-content-plan" },
     { name: "a web address", href: "https://example.com/x", want: "https://example.com/x" },
+    { name: "a host alone", href: "//example.com/x", want: "https://example.com/x" },
     { name: "above the organization", href: "../../x", want: null },
     { name: "script", href: "javascript:alert(1)", want: null },
   ];
-  for (const c of cases) await t.test(c.name, () => assert.equal(link(c.href, "issues/ACME-1", organizationLinks("acme")), c.want));
+  for (const c of cases) await t.test(c.name, () => assert.equal(link(c.href, "issues/ACME-1", organizationLinks("acme", consoleURL)), c.want));
 });
 
 test("image", async (t) => {
@@ -220,14 +225,15 @@ test("image", async (t) => {
     { name: "an inline SVG", src: "data:image/svg+xml;base64,PHN2Zz4=", want: null },
     { name: "a web address", src: "https://example.com/a.png", want: "https://example.com/a.png" },
     { name: "a host alone", src: "//example.com/a.png", want: "https://example.com/a.png" },
+    { name: "a third slash starts a path, not a host", src: "///img/a.svg", want: "https://api.test/raw?path=img/a.svg" },
     { name: "another scheme", src: "file:///etc/passwd", want: null },
     { name: "the root", src: "..", want: null },
     { name: "nothing", src: " ", want: null },
   ];
   for (const c of cases) await t.test(c.name, () => assert.equal(image(c.src, "docs/page.mdx", links), c.want));
-  await t.test("a file, in an issue's description, which has none", () => assert.equal(image("./logo.png", "issues/ACME-1", organizationLinks("acme")), null));
+  await t.test("a file, in an issue's description, which has none", () => assert.equal(image("./logo.png", "issues/ACME-1", organizationLinks("acme", "https://console.example")), null));
   await t.test("a web address, in an issue's description", () =>
-    assert.equal(image("https://example.com/a.png", "issues/ACME-1", organizationLinks("acme")), "https://example.com/a.png"));
+    assert.equal(image("https://example.com/a.png", "issues/ACME-1", organizationLinks("acme", "https://console.example")), "https://example.com/a.png"));
 });
 
 // element is an element of a page's HTML, as rewrite reads and changes it: its name and its attributes, and whether

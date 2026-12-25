@@ -132,6 +132,10 @@ const anchor = (fragment) => {
 // scheme is the scheme an address starts with, in lower case, or "" for a relative one.
 const scheme = (address) => (/^([a-z][a-z0-9+.-]*):/i.exec(address)?.[1] ?? "").toLowerCase();
 
+// namesHost is whether address names a host alone, after two slashes, as Go's url.Parse reads it: a third slash starts
+// a path instead.
+const namesHost = (address) => /^\/\/[^/?#]/.test(address);
+
 // link is where href, a link of the page at path, points, as the API points a Markdown file's (internal/adapters/
 // markdown link): a web or mail address as it is, at https when it names a host alone; an anchor of the page with
 // idPrefix; a path in the repository, relative to the page or from the root, at the Console's page of it (links.blob,
@@ -140,14 +144,14 @@ const scheme = (address) => (/^([a-z][a-z0-9+.-]*):/i.exec(address)?.[1] ?? "").
 // root as it is written, or else relative to the document. It is null for anything else.
 export function link(href, path, links) {
   const address = href.trim();
-  if (address.startsWith("//")) return "https:" + address;
+  if (namesHost(address)) return "https:" + address;
   if (scheme(address)) return ["http", "https", "mailto"].includes(scheme(address)) ? address : null;
   const hash = address.indexOf("#"), fragment = hash < 0 ? "" : address.slice(hash + 1), anchored = fragment ? "#" + anchor(fragment) : "";
   const pathAndQuery = hash < 0 ? address : address.slice(0, hash), query = /\?.*$/.exec(pathAndQuery)?.[0] ?? "", filePath = pathAndQuery.replace(/\?.*$/, "");
   if (filePath === "") return anchored || null;
   const p = resolve(path, decoded(filePath));
   if (p === null) return null;
-  if (links.page) return links.page(filePath.startsWith("/") ? decoded(filePath).slice(1) : p, filePath.startsWith("/")) + query + anchored;
+  if (links.page) return links.page(filePath.startsWith("/") ? filePath.slice(1).split("/").map(decoded) : p.split("/"), filePath.startsWith("/")) + query + anchored;
   return (p === "" || filePath.endsWith("/") ? links.tree(p) : links.blob(p)) + anchored;
 }
 
@@ -159,7 +163,7 @@ export function image(src, path, links) {
   const address = src.trim();
   if (!address) return null;
   if (scheme(address) === "data") return /^data:image\/(png|jpeg|gif|webp);base64,/i.test(address) ? address : null;
-  if (address.startsWith("//")) return "https:" + address;
+  if (namesHost(address)) return "https:" + address;
   if (scheme(address)) return ["http", "https"].includes(scheme(address)) ? address : null;
   const p = resolve(path, decoded(address.replace(/[?#].*$/, "")));
   return p && links.raw ? links.raw(p) : null;
@@ -241,13 +245,14 @@ export async function renderMDX(source, path, read, links) {
 // pages as the API points a Markdown description's: a relative one beside the organization's issues.
 export async function renderDescription(source, org, identifier) {
   const answer = await renderer(startFrame, { id: "description", description: source }, () => ({ error: "a description reads no file" }));
-  return answer.error === undefined ? documentOf(answer, "issues/" + identifier, organizationLinks(org)) : answer;
+  return answer.error === undefined ? documentOf(answer, "issues/" + identifier, organizationLinks(org, location.origin)) : answer;
 }
 
-// organizationLinks point the links of a document of the organization org at the Console's pages (link): a path from
-// the root as it is, and any other under the organization's pages.
-export const organizationLinks = (org) => ({
-  page: (p, fromRoot) => base + (fromRoot ? "" : encodeURIComponent(org) + "/") + p.split("/").map(encodeURIComponent).join("/"),
+// organizationLinks point the links of a document of the organization org at the Console's pages, at origin, as the
+// API's do (link): a path from the root as it is, and any other under the organization's pages. A path's segments
+// come decoded, each on its own, so an escaped slash stays in its segment.
+export const organizationLinks = (org, origin) => ({
+  page: (segments, fromRoot) => origin + base + (fromRoot ? segments : [org, ...segments]).map(encodeURIComponent).join("/"),
 });
 
 // selectTab selects the tab that e, a click or a key press (Enter or Space) in a rendered document, asks for, of the
