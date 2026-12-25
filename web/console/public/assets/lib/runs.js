@@ -67,27 +67,59 @@ export function ran(r, steps = []) {
 export const waitedThenRan = (r, steps = []) =>
   ["waited " + waited(r, steps), began(r, steps) ? "ran " + ran(r, steps) : null].filter(Boolean).join(" · ");
 
-// timesKept says how long each of runs waited and ran, as waitedThenRan does, in a span each, in their order. The words
-// of a run that hasn't ended stay current: they are said again every five seconds, as a run's page says its own
-// (lib/run.js followRun). That stops when the Console draws the page again or another page, or once those words were on
-// the page and none of them is any longer. A page may take more than five seconds to draw, so words not yet on it keep
-// going, for a minute at most: a draw that another overtook never shows them.
-export function timesKept(runs) {
-  const spans = runs.map((r) => h("span", {}, waitedThenRan(r)));
-  const live = runs.map((r, i) => [spans[i], r]).filter(([, r]) => !r.endedAt);
-  if (!live.length) return spans;
-  const stop = new AbortController();
-  follows(stop, "own");
-  let shown = false, waited = 0;
-  const ticks = setInterval(() => {
-    const showing = live.some(([span]) => span.isConnected);
-    shown ||= showing;
-    if (shown ? !showing : ++waited >= 12) return stop.abort();
-    if (!document.hidden) for (const [span, r] of live) span.textContent = waitedThenRan(r);
-  }, 5000);
-  stop.signal.addEventListener("abort", () => clearInterval(ticks), { once: true });
-  return spans;
+// current are the words that the page shown keeps current, each with what says it, and what stops them all.
+let current = null;
+
+// keptCurrent is a span that says what say answers. While live, it says it again every five seconds, as a run's page
+// says its own times (lib/run.js followRun). That stops when the Console draws the page again or another page, or once
+// the span was on the page and no longer is. A page may take more than five seconds to draw, so a span not yet on it
+// keeps going, for a minute at most: a draw that another overtook never shows it.
+function keptCurrent(say, live, attrs = {}) {
+  const span = h("span", attrs, say());
+  if (!live) return span;
+  if (!current || current.stop.signal.aborted) {
+    const kept = current = { words: [], stop: new AbortController() };
+    follows(kept.stop, "own");
+    const ticks = setInterval(() => {
+      kept.words = kept.words.filter((w) => {
+        w.shown ||= w.span.isConnected;
+        const going = w.shown ? w.span.isConnected : ++w.waitCount < 12;
+        if (going && !document.hidden) w.span.textContent = w.say();
+        return going;
+      });
+      if (!kept.words.length) kept.stop.abort();
+    }, 5000);
+    kept.stop.signal.addEventListener("abort", () => clearInterval(ticks), { once: true });
+  }
+  current.words.push({ span, say, shown: false, waitCount: 0 });
+  return span;
 }
+
+// timesKept says how long each of runs waited and ran, as waitedThenRan does, in a span each, in their order. The words
+// of a run that hasn't ended stay current (keptCurrent).
+export const timesKept = (runs) => runs.map((r) => keptCurrent(() => waitedThenRan(r), !r.endedAt));
+
+// tookInAll says how long runs took in all, from when the first of them was queued until the last ended: "took 4m 49s".
+// While one of them hasn't ended, it says how long they have taken: "12m 04s so far". It is null without runs.
+export function tookInAll(runs) {
+  if (!runs.length) return null;
+  const queuedAt = Math.min(...runs.map((r) => Date.parse(r.queuedAt)));
+  if (runs.some((r) => !r.endedAt)) return clock(queuedAt) + " so far";
+  return "took " + clock(queuedAt, Math.max(...runs.map((r) => Date.parse(r.endedAt))));
+}
+
+// pushRunCount is how many of a push's runs a page reads at most, the newest of them.
+const pushRunCount = 100;
+
+// pushRuns is the path of the runs at sha on b, under the repository's path: b's alone, so that those of another
+// branch at that commit, or of the merge queue's candidate, stay out.
+export const pushRuns = (path, b, sha) => path + "/runs?" + new URLSearchParams({ sha, ...runsOf(b), limit: String(pushRunCount) });
+
+// tookInAllKept says tookInAll of runs, a push's as pushRuns reads them, in a span, kept current while one of them
+// hasn't ended (keptCurrent). It is null without runs. It is null for as many as a page holds too: the push may have
+// older runs, queued before these, so the time would come out too short.
+export const tookInAllKept = (runs) =>
+  (runs.length && runs.length < pushRunCount ? keptCurrent(() => tookInAll(runs), runs.some((r) => !r.endedAt)) : null);
 
 // runsTable is a repository's runs as the Jobs screen's table draws them, newest first, a page at a time, Older runs
 // adding the next under those shown. load shows the page at from, in place of those shown unless adding, and answers
@@ -195,12 +227,13 @@ function earlierLine(label, load, fail) {
 }
 
 // pushCard is one push's card on a branch's Jobs tab: when it was pushed (b's last move for its head, else when its
-// first run was queued), the latest run of each job at sha on b, by their jobs' names, each with its job's annotation
-// there, and, at b's head, the jobs it starts by hand that haven't run there, and Re-run all.
+// first run was queued), how long its runs took in all (tookInAll), the latest run of each job at sha on b, by their
+// jobs' names, each with its job's annotation there, and, at b's head, the jobs it starts by hand that haven't run
+// there, and Re-run all.
 async function pushCard(path, at, b, sha, can, fail) {
   const head = sha === b.head;
   // A commit that can't be read leaves its rows without what their annotations found.
-  const [list, found] = await Promise.all([api("GET", path + "/runs?" + new URLSearchParams({ sha, ...runsOf(b), limit: "100" })),
+  const [list, found] = await Promise.all([api("GET", pushRuns(path, b, sha)),
     api("GET", path + "/commits/" + sha).then((c) => new Map(c.annotations.map((a) => [a.name, plainText(a.summary)])), () => new Map())]);
   const runs = [];
   for (const r of list.runs) if (!runs.some((o) => o.job.id === r.job.id)) runs.push(r);
@@ -223,16 +256,17 @@ async function pushCard(path, at, b, sha, can, fail) {
   // An archived branch keeps no time of its last move: its head's card says when its first run was queued, as the others.
   const when = (head && b.updatedAt) || queuedAt || b.archivedAt;
   const countLabel = [runs.length ? plural(runs.length, "job") : "no jobs", manual.length ? manual.length + " manual" : null].filter(Boolean).join(" · ");
+  const meta = [since(when), tookInAllKept(list.runs), countLabel].filter(Boolean);
   return h("section", { class: "card push-card" },
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "On ", commitLink(at, sha)),
-      h("span", { class: "card-meta", title: whenExactly(when) }, since(when) + " · " + countLabel), rerun),
+      h("span", { class: "card-meta", title: whenExactly(when) }, meta.flatMap((part, i) => (i ? [" · ", part] : [part]))), rerun),
     rows.length ? h("ul", { class: "list" }, rows)
       : h("p", { class: "card-body card-note" }, h("span", {}, "No jobs ran on this push: nothing in ", h("code", {}, "/cobranch.yaml"), " names it.")));
 }
 
 // jobRow is a run in a push's card (Annotation row, Details off): its status, as its job's annotation says it; its job,
 // linking to its page; what the annotation found, or that it waits for a member; its job's avatar; and how long it
-// waited, then ran.
+// waited, then ran, kept current while it hasn't ended.
 function jobRow(at, r, found) {
   const status = Object.entries(runStatuses).find(([, v]) => v.states.includes(r.state))[0];
   const s = annotationStatuses[status];
@@ -242,7 +276,7 @@ function jobRow(at, r, found) {
     h("span", { class: "tone-" + s.tone }, icon(s.icon, runStates[r.state].word + (r.reason ? ": " + capitalized(r.reason) : ""))),
     h("a", { class: "row-title", href: at.run(r.number), "data-nav": "", title: r.job.displayName + " #" + r.number }, r.job.displayName),
     h("span", { class: "row-description", title: why || null }, why),
-    machineAvatar(r.job.displayName), h("span", { class: "row-aside", title: r.startedAt ? "Started " + whenExactly(r.startedAt) : null }, waitedThenRan(r)));
+    machineAvatar(r.job.displayName), keptCurrent(() => waitedThenRan(r), !r.endedAt, { class: "row-aside", title: r.startedAt ? "Started " + whenExactly(r.startedAt) : null }));
 }
 
 // manualRow is a job b's head starts by hand, in its card: its name, and, for a viewer holding jobs.run, Run, which
