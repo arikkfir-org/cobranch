@@ -151,7 +151,9 @@ sequenceDiagram
   end
   Cobranch-->>Script: a review was submitted
   Script-->>Claude: one line for the event, and where to wait from: a turn
-  Claude->>Cobranch: read the review, answer it
+  Claude->>Cobranch: read the review
+  Note over Claude: tells you: 2 comments, fixing both
+  Claude->>Cobranch: push the fixes, answer the comments
   Claude->>Script: start again, from there
 ```
 
@@ -170,7 +172,7 @@ sequenceDiagram
   | `ready` | The branch met everything `main` requires. Only when named |
 
   Everything else passes in silence: a run that passes, an agent's messages, a delivery that was cancelled, and a dry run or a teardown that succeeded.
-- **Nothing is posted anywhere.** No webhook, no scheduled task, no line in a project's chat. The script's lines go to the session that started it.
+- **Nothing is posted outside the session.** No webhook, no scheduled task, no line in a project's chat. The script's lines go to the session that started it, and what Claude tells you of them stays in that session, or in its thread.
 - **Claude holds its place.** The script keeps nothing, and prints where to wait from each time it ends. A wait that vanished, such as when a cloud session's machine was replaced, starts again from the same place and misses nothing.
 - **Claude tells you what happened** each time an event ends a wait, in a line: that a review came with two comments and it is fixing them, that the branch merged, that the change is live.
 - **An hourly reminder is the safety net,** which Claude sets for itself where the session has a tool for one. It checks that the wait still runs.
