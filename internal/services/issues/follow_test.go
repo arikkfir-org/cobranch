@@ -44,6 +44,23 @@ func followList(ctx context.Context, t *testing.T, f *fixture, v issues.Viewer) 
 	}, nil
 }
 
+// followGroups follows how many of Acme's issues are in each status as v, and answers a function that names the counts
+// it sends next.
+func followGroups(ctx context.Context, t *testing.T, f *fixture, v issues.Viewer) (func() string, error) {
+	groups, err := f.service.FollowGroups(ctx, v, f.acme.ID, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus}})
+	if err != nil {
+		return nil, fmt.Errorf("following the groups: %w", err)
+	}
+	return func() string {
+		got := sent(t, groups)
+		out := []string{fmt.Sprint("all:", got.Count)}
+		for _, g := range got.Groups {
+			out = append(out, fmt.Sprint(g.Value, ":", g.Count))
+		}
+		return fmt.Sprint(out)
+	}, nil
+}
+
 // followIssue follows ACME-1 as v, and answers a function that tells the state of what it sends next.
 func followIssue(ctx context.Context, t *testing.T, f *fixture, v issues.Viewer) (func() string, error) {
 	issue, err := f.service.FollowIssue(ctx, v, f.acme.ID, 1)
@@ -108,6 +125,7 @@ func TestFollow(t *testing.T) {
 			}
 		}, before: "[First]", after: "[Second First]"},
 		{name: "one closed elsewhere", follow: followList, change: closeFirst, before: "[First]", after: "[]"},
+		{name: "an issue counted in another group", follow: followGroups, change: closeFirst, before: "[all:1 todo:1]", after: "[all:1 delivered:1]"},
 		{name: "the issue closed elsewhere", follow: followIssue, change: closeFirst, before: "todo", after: "delivered"},
 		{name: "a change to its activity", follow: followActivity, change: closeFirst,
 			before: "[issue.created]", after: "[issue.created issue.changed]"},
