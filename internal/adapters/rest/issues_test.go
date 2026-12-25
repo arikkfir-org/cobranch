@@ -154,6 +154,8 @@ func TestListIssuesRefusesAPI(t *testing.T) {
 			wantStatus: 400, wantCode: "filter.invalid"},
 		{name: "a grouping by the subject line", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?groupBy=title"),
 			wantStatus: 400, wantCode: "group_by.invalid"},
+		{name: "a group in capitals", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?groupBy=status&group=TODO"),
+			wantStatus: 400, wantCode: "group.invalid"},
 		{name: "a sort by four properties", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?sort=status,priority,estimate,created"),
 			wantStatus: 400, wantCode: "sort.invalid"},
 		{name: "a page of none", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?limit=0"), wantStatus: 400, wantCode: "limit.invalid"},

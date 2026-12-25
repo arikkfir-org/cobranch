@@ -561,7 +561,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 - **Two grouping levels are two values.** `groupBy=status,assignee` groups by status, and by assignee within it. `list_issues` and `list_issue_groups` take the same list.
 - **A filter is data:** a JSON object of conditions. The Console, an agent and a script write the same filter. For example, `{"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}` shows the viewer's own issues.
 - **A request with no filter lists every issue.** With no grouping and no sort, it lists them newest first. `repository` narrows the list to one repository, as its Issues tab does.
-- **`group` lists one group.** It takes the group's value at each level, comma-separated, as each listed issue's `group` says. So a table loads one group at a time, page by page.
+- **`group` lists one group.** It takes the group's value at each level, comma-separated, as each listed issue's `group` says. A value that can't be a group of that property is refused. So a table loads one group at a time, page by page.
 - **GraphQL offers the same lists.** `Organization.issues` takes `filter`, `groupBy`, `sort` and `group`. `Organization.issueGroups` counts the groups.
 - **Slice 6 removed the old list filters.** REST's `status`, `assignee`, `label` and `q` parameters went, and so did GraphQL's old `IssueFilter` fields and its `counts`. The groups answer the counts now.
 - **Events and webhooks.** `issue.changed` carries the status and what set it. `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.

@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"slices"
 	"strconv"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
@@ -136,7 +135,7 @@ func (s *Service) query(ctx context.Context, v Viewer, orgID uuid.UUID, req List
 		return Query{}, reach{}, false, err
 	}
 	q.Filter, q.RepositoryID = resolved(q.Filter, v.ID), req.RepositoryID
-	if q.Group, err = groupValues(req.Group, len(q.GroupBy)); err != nil {
+	if q.Group, err = groupValues(req.Group, q.GroupBy, v.ID); err != nil {
 		return Query{}, reach{}, false, err
 	}
 	if q.Offset, q.Limit, err = window(req.Cursor, req.Limit); err != nil {
@@ -178,17 +177,21 @@ func checked(req ListRequest) (Query, error) {
 	return q, ValidateSort(q.Sort)
 }
 
-// groupValues checks the values of the group a list keeps to: one for each level of its grouping at most.
-func groupValues(values []string, levelCount int) ([]string, error) {
-	if len(values) > levelCount {
+// groupValues is the values of the group a list keeps to, as the store compares them, for the viewer viewerID: one for
+// each level of groupBy at most, each a value that a filter's condition on that level's property takes.
+func groupValues(values []string, groupBy []Property, viewerID uuid.UUID) ([]string, error) {
+	if len(values) > len(groupBy) {
 		return nil, &orgs.ValidationError{Field: "group", Code: "group.invalid", Message: "a value for each level of the grouping, at most"}
 	}
-	for _, value := range values {
-		if value == "" || utf8.RuneCountInString(value) > MaxTitle {
-			return nil, &orgs.ValidationError{Field: "group", Code: "group.invalid", Message: "a group's value holds 1 to 200 characters"}
+	var out []string
+	for n, value := range values {
+		rule := filterRules[groupBy[n]]
+		if err := validateValue(groupBy[n], rule, value); err != nil {
+			return nil, &orgs.ValidationError{Field: "group", Code: "group.invalid", Message: err.Error()}
 		}
+		out = append(out, resolvedValue(rule.kind, value, viewerID))
 	}
-	return values, nil
+	return out, nil
 }
 
 // window is the offset a cursor starts at and the page's size, or a *orgs.ValidationError.

@@ -68,17 +68,17 @@ func (f *fixture) create(t *testing.T, v issues.Viewer, in issues.Input) issues.
 	return issue
 }
 
-// failed reports whether call failed as want says it should, a validation error of any field for an
-// *orgs.ValidationError, and fails t when it failed otherwise, or when it didn't fail but should have.
+// failed reports whether call failed as want says it should, and fails t when it failed otherwise, or when it didn't
+// fail but should have. A *orgs.ValidationError with a code wants that code, and one without wants any.
 func failed(t *testing.T, call string, err, want error) bool {
 	t.Helper()
-	var verr *orgs.ValidationError
+	var verr, wantErr *orgs.ValidationError
 	switch {
 	case want == nil && err != nil:
 		t.Fatalf("%s = %v", call, err)
-	case errors.As(want, &verr):
-		if !errors.As(err, &verr) {
-			t.Fatalf("%s = %v, want a validation error", call, err)
+	case errors.As(want, &wantErr):
+		if !errors.As(err, &verr) || (wantErr.Code != "" && verr.Code != wantErr.Code) {
+			t.Fatalf("%s = %v, want a validation error %s", call, err, wantErr.Code)
 		}
 	case want != nil && !errors.Is(err, want):
 		t.Fatalf("%s = %v, want %v", call, err, want)
