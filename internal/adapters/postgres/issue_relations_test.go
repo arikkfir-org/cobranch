@@ -77,6 +77,29 @@ func TestIssueStoreRelations(t *testing.T) {
 	}
 }
 
+// TestIssueStoreRelationFilters lists the issues of relatedIssues by their relations, which count only the other
+// issues the viewer reaches.
+func TestIssueStoreRelationFilters(t *testing.T) {
+	t.Parallel()
+	f, blocker, blocked, _, _ := relatedIssues(t)
+	website := []uuid.UUID{f.website.ID}
+	ofWebsite := func(q issues.Query) issues.Query { return with(q, func(q *issues.Query) { q.RepositoryIDs = website }) }
+	runListCases(t, f, []listCase{
+		{"related to anything", f.where(cond(issues.PropertyRelations, issues.OperatorIsSet)), []int{3, 2, 1}, nil},
+		{"related to one", f.where(cond(issues.PropertyRelations, issues.OperatorAnyOf, blocker.ID.String())), []int{2}, nil},
+		{"whichever way each points", f.where(cond(issues.PropertyRelations, issues.OperatorAnyOf, blocked.ID.String())), []int{3, 1}, nil},
+		{"not related to one", f.where(cond(issues.PropertyRelations, issues.OperatorNoneOf, blocked.ID.String())), []int{2}, nil},
+		{"related to nothing", f.where(cond(issues.PropertyRelations, issues.OperatorAnyOf, issues.ValueNone)), []int{}, nil},
+		{"an issue the viewer doesn't reach counts as none", ofWebsite(f.where(cond(issues.PropertyRelations, issues.OperatorIsNotSet))),
+			[]int{1}, nil},
+		{"naming it matches nothing", ofWebsite(f.where(cond(issues.PropertyRelations, issues.OperatorAnyOf, blocked.ID.String()))), []int{}, nil},
+	})
+	groups, err := f.is.Groups(context.Background(), f.acme.ID, ofWebsite(f.where(cond(issues.PropertyRelations, issues.OperatorIsSet))))
+	if err != nil || groups.Count != 0 {
+		t.Errorf("Groups() = %+v, %v; want a count of 0: website's issue relates to none the viewer reaches", groups, err)
+	}
+}
+
 func TestIssueStoreBlockers(t *testing.T) {
 	t.Parallel()
 	f, blocker, blocked, _, _ := relatedIssues(t)

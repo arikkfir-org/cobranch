@@ -9,7 +9,9 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/issues"
+	"cobranch.dev/internal/services/issues/issuestest"
 	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/repos"
 )
 
 // openIssues asks for every open issue.
@@ -89,6 +91,45 @@ func TestList(t *testing.T) {
 			page, err := f.service.List(ctx, tc.viewer, f.acme.ID, tc.req)
 			if failed(t, "List", err, tc.err) {
 				return
+			}
+			if got := numbersOf(page.Issues); !slices.Equal(got, tc.want) {
+				t.Errorf("List = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestListByRelations filters by relations, which count only the other issues the viewer reads: ACME-1 blocks ACME-2,
+// and ACME-3, about website, relates to ACME-4, about secret. Tess reads only website's issues.
+func TestListByRelations(t *testing.T) {
+	f, _, _ := listFixture(t)
+	ctx := context.Background()
+	tess := user("Tess")
+	f.orgs.AddUser(tess.ID, tess.DisplayName)
+	f.orgs.AddMember(f.acme.ID, tess.ID, auth.RoleGuest)
+	triager := orgs.Role{ID: uuid.New(), Name: "Triager", OrgID: f.acme.ID, Permissions: []string{repos.PermRead, issues.PermRead}}
+	f.orgs.RepositoryRoles = append(f.orgs.RepositoryRoles, triager)
+	f.orgs.Grant(tess.ID, triager.ID, auth.ScopeRepository, f.website.ID)
+	idOf := func(number int) uuid.UUID { return f.store.Issues[number-1].ID }
+	f.store.Pairs = []issuestest.Pair{{From: idOf(1), To: idOf(2), Kind: issues.RelationBlocks}, {From: idOf(3), To: idOf(4), Kind: issues.RelationRelated}}
+	for _, tc := range []struct {
+		name   string
+		viewer issues.Viewer
+		req    issues.ListRequest
+		want   []int
+	}{
+		{"related to anything", f.max, withFilter(condition(issues.PropertyRelations, issues.OperatorIsSet)), []int{4, 3, 2, 1}},
+		{"related to one, whichever way", f.max, withFilter(condition(issues.PropertyRelations, issues.OperatorIs, idOf(1).String())), []int{2}},
+		{"the other way", f.max, withFilter(condition(issues.PropertyRelations, issues.OperatorIs, idOf(2).String())), []int{1}},
+		{"not related to one", f.max, withFilter(condition(issues.PropertyRelations, issues.OperatorNoneOf, idOf(4).String())), []int{4, 2, 1}},
+		{"related to nothing", f.max, withFilter(condition(issues.PropertyRelations, issues.OperatorIs, issues.ValueNone)), []int{}},
+		{"an issue I don't read counts as none", tess, withFilter(condition(issues.PropertyRelations, issues.OperatorIsNotSet)), []int{3}},
+		{"naming it matches nothing", tess, withFilter(condition(issues.PropertyRelations, issues.OperatorIs, idOf(4).String())), []int{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page, err := f.service.List(ctx, tc.viewer, f.acme.ID, tc.req)
+			if err != nil {
+				t.Fatal(err)
 			}
 			if got := numbersOf(page.Issues); !slices.Equal(got, tc.want) {
 				t.Errorf("List = %v, want %v", got, tc.want)

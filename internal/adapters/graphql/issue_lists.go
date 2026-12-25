@@ -10,9 +10,9 @@ import (
 
 // namedValues are the properties whose values a filter names in capitals in the schema, as the enums do, where the
 // domain names them in lower case: statuses, priorities and estimates, and none and me for people, labels,
-// repositories and branches, whose IDs are the same in either case.
+// repositories, branches and related issues, whose IDs are the same in either case.
 var namedValues = []issues.Property{issues.PropertyStatus, issues.PropertyPriority, issues.PropertyEstimate, issues.PropertyAssignee,
-	issues.PropertyCreator, issues.PropertyLabels, issues.PropertyRepository, issues.PropertyBranches}
+	issues.PropertyCreator, issues.PropertyLabels, issues.PropertyRepository, issues.PropertyBranches, issues.PropertyRelations}
 
 // filterOf is a filter the schema takes, for the domain.
 func filterOf(f *IssueFilter) issues.Filter {

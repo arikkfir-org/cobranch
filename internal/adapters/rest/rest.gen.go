@@ -1257,6 +1257,7 @@ const (
 	IssueConditionPropertyEstimate   IssueConditionProperty = "estimate"
 	IssueConditionPropertyLabels     IssueConditionProperty = "labels"
 	IssueConditionPropertyPriority   IssueConditionProperty = "priority"
+	IssueConditionPropertyRelations  IssueConditionProperty = "relations"
 	IssueConditionPropertyRepository IssueConditionProperty = "repository"
 	IssueConditionPropertyStatus     IssueConditionProperty = "status"
 	IssueConditionPropertyText       IssueConditionProperty = "text"
@@ -1281,6 +1282,8 @@ func (e IssueConditionProperty) Valid() bool {
 	case IssueConditionPropertyLabels:
 		return true
 	case IssueConditionPropertyPriority:
+		return true
+	case IssueConditionPropertyRelations:
 		return true
 	case IssueConditionPropertyRepository:
 		return true
@@ -5247,7 +5250,7 @@ type IssueChange struct {
 // IssueChangeField defines model for IssueChange.Field.
 type IssueChangeField string
 
-// IssueCondition One test of a filter. Status, priority and estimate take is, is_not, any_of and none_of, and priority and estimate also is_set and is_not_set, with the API's names, none for not set. Assignee, creator, labels, repository and branches take those six, with IDs, or none; assignee and creator also take me, the viewer. Created and updated take before and after; closed also takes is_set and is_not_set. The times are in RFC 3339. Text takes contains, with the text to look for in the subject line or the description, or an identifier such as ACME-42. is, is_not, before, after and contains take one value, any_of and none_of one or more, is_set and is_not_set none. A filter holds at most 100 values in all.
+// IssueCondition One test of a filter. Status, priority and estimate take is, is_not, any_of and none_of, and priority and estimate also is_set and is_not_set, with the API's names, none for not set. Assignee, creator, labels, repository, branches and relations take those six, with IDs, or none; assignee and creator also take me, the viewer. Relations are the other issues, whichever way each relation points. Created and updated take before and after; closed also takes is_set and is_not_set. The times are in RFC 3339. Text takes contains, with the text to look for in the subject line or the description, or an identifier such as ACME-42. is, is_not, before, after and contains take one value, any_of and none_of one or more, is_set and is_not_set none. A filter holds at most 100 values in all.
 type IssueCondition struct {
 	Operator IssueConditionOperator `json:"operator"`
 	Property IssueConditionProperty `json:"property"`

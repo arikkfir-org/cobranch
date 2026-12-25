@@ -15465,7 +15465,7 @@ enum IssueFilterMatch {
   ANY
 }
 
-"One test of a filter. STATUS, PRIORITY and ESTIMATE take IS, IS_NOT, ANY_OF and NONE_OF, and PRIORITY and ESTIMATE also IS_SET and IS_NOT_SET, with their enums' names, NONE for not set. ASSIGNEE, CREATOR, LABELS, REPOSITORY and BRANCHES take those six, with IDs, or NONE; ASSIGNEE and CREATOR also take ME, the viewer. CREATED and UPDATED take BEFORE and AFTER; CLOSED also takes IS_SET and IS_NOT_SET. The times are in RFC 3339. TEXT takes CONTAINS, with the text to look for in the subject line or the description, or an identifier such as ACME-42. IS, IS_NOT, BEFORE, AFTER and CONTAINS take one value, ANY_OF and NONE_OF one or more, IS_SET and IS_NOT_SET none. A filter holds at most 100 values in all."
+"One test of a filter. STATUS, PRIORITY and ESTIMATE take IS, IS_NOT, ANY_OF and NONE_OF, and PRIORITY and ESTIMATE also IS_SET and IS_NOT_SET, with their enums' names, NONE for not set. ASSIGNEE, CREATOR, LABELS, REPOSITORY, BRANCHES and RELATIONS take those six, with IDs, or NONE; ASSIGNEE and CREATOR also take ME, the viewer. RELATIONS are the other issues, whichever way each relation points. CREATED and UPDATED take BEFORE and AFTER; CLOSED also takes IS_SET and IS_NOT_SET. The times are in RFC 3339. TEXT takes CONTAINS, with the text to look for in the subject line or the description, or an identifier such as ACME-42. IS, IS_NOT, BEFORE, AFTER and CONTAINS take one value, ANY_OF and NONE_OF one or more, IS_SET and IS_NOT_SET none. A filter holds at most 100 values in all."
 input IssueCondition {
   property: IssueFilterProperty!
   operator: IssueFilterOperator!
@@ -15482,6 +15482,7 @@ enum IssueFilterProperty {
   LABELS
   REPOSITORY
   BRANCHES
+  RELATIONS
   CREATED
   UPDATED
   CLOSED

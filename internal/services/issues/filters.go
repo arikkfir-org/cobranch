@@ -15,8 +15,7 @@ import (
 // Property is something of an issue that a filter's condition, a grouping, a sort or a view's shown properties name.
 type Property string
 
-// The properties. Each part of a view takes some of them: FilterProperties, GroupProperties, SortProperties and
-// ShownProperties list which.
+// The properties. Each part of a view takes some of them: filterRules, GroupProperties and SortProperties say which.
 const (
 	PropertyIdentifier Property = "identifier"
 	PropertyTitle      Property = "title"
@@ -28,6 +27,7 @@ const (
 	PropertyLabels     Property = "labels"
 	PropertyRepository Property = "repository"
 	PropertyBranches   Property = "branches"
+	PropertyRelations  Property = "relations"
 	PropertyBlocked    Property = "blocked"
 	PropertyCreated    Property = "created"
 	PropertyUpdated    Property = "updated"
@@ -133,6 +133,7 @@ var filterRules = map[Property]filterRule{
 	PropertyLabels:     {operators: setOperators, kind: valueIDs},
 	PropertyRepository: {operators: setOperators, kind: valueIDs},
 	PropertyBranches:   {operators: setOperators, kind: valueIDs},
+	PropertyRelations:  {operators: setOperators, kind: valueIDs},
 	PropertyCreated:    {operators: []Operator{OperatorBefore, OperatorAfter}, kind: valueTime},
 	PropertyUpdated:    {operators: []Operator{OperatorBefore, OperatorAfter}, kind: valueTime},
 	PropertyClosed:     {operators: []Operator{OperatorBefore, OperatorAfter, OperatorIsSet, OperatorIsNotSet}, kind: valueTime},

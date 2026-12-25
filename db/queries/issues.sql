@@ -35,8 +35,9 @@ WHERE i.org_id = $1 AND i.number = $2;
 -- comes with the groups it is listed under, ordered by the groups' ranks, then by up to three sort keys, then newest
 -- first. An issue with several labels comes once for each of its label groups. The filter is data for issue_matches.
 -- The viewer reads the repositories in readable_repo_ids, which the filter, the groups and the sort keys go by. With
--- repo_ids, only the issues attached to those repositories come, and with repo_id, only those about that one. With a
--- group value, only the issues listed under that group come.
+-- repo_ids, only the issues attached to those repositories come, and a condition on relations counts only the other
+-- issues attached to them. With repo_id, only the issues about that one come. With a group value, only the issues
+-- listed under that group come.
 -- name: ListIssues :many
 SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
@@ -58,7 +59,7 @@ FROM issues i
 WHERE i.org_id = @org_id
   AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
   AND (sqlc.narg(repo_id)::uuid IS NULL OR i.repo_id = sqlc.narg(repo_id)::uuid)
-  AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[])
+  AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[])
   AND (sqlc.narg(group_1)::text IS NULL OR g1.value = sqlc.narg(group_1)::text)
   AND (sqlc.narg(group_2)::text IS NULL OR g2.value = sqlc.narg(group_2)::text)
 ORDER BY g1.rank NULLS LAST, g1.value, g2.rank NULLS LAST, g2.value,
@@ -86,7 +87,7 @@ FROM issues i
 WHERE i.org_id = @org_id
   AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
   AND (sqlc.narg(repo_id)::uuid IS NULL OR i.repo_id = sqlc.narg(repo_id)::uuid)
-  AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[])
+  AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[])
 GROUP BY GROUPING SETS ((), (g1.value, g1.rank), (g1.value, g1.rank, g2.value, g2.rank))
 ORDER BY g1.rank NULLS LAST, g1.value NULLS FIRST, GROUPING(g2.value) DESC, g2.rank NULLS LAST, g2.value;
 

@@ -239,7 +239,7 @@ FROM issues i
 WHERE i.org_id = $4
   AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]))
   AND ($6::uuid IS NULL OR i.repo_id = $6::uuid)
-  AND issue_matches(i, $7::jsonb, $3::uuid[])
+  AND issue_matches(i, $7::jsonb, $3::uuid[], $5::uuid[])
 GROUP BY GROUPING SETS ((), (g1.value, g1.rank), (g1.value, g1.rank, g2.value, g2.rank))
 ORDER BY g1.rank NULLS LAST, g1.value NULLS FIRST, GROUPING(g2.value) DESC, g2.rank NULLS LAST, g2.value
 `
@@ -416,7 +416,7 @@ FROM issues i
 WHERE i.org_id = $4
   AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]))
   AND ($6::uuid IS NULL OR i.repo_id = $6::uuid)
-  AND issue_matches(i, $7::jsonb, $2::uuid[])
+  AND issue_matches(i, $7::jsonb, $2::uuid[], $5::uuid[])
   AND ($8::text IS NULL OR g1.value = $8::text)
   AND ($9::text IS NULL OR g2.value = $9::text)
 ORDER BY g1.rank NULLS LAST, g1.value, g2.rank NULLS LAST, g2.value,
@@ -472,8 +472,9 @@ type ListIssuesRow struct {
 // comes with the groups it is listed under, ordered by the groups' ranks, then by up to three sort keys, then newest
 // first. An issue with several labels comes once for each of its label groups. The filter is data for issue_matches.
 // The viewer reads the repositories in readable_repo_ids, which the filter, the groups and the sort keys go by. With
-// repo_ids, only the issues attached to those repositories come, and with repo_id, only those about that one. With a
-// group value, only the issues listed under that group come.
+// repo_ids, only the issues attached to those repositories come, and a condition on relations counts only the other
+// issues attached to them. With repo_id, only the issues about that one come. With a group value, only the issues
+// listed under that group come.
 func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListIssuesRow, error) {
 	rows, err := q.db.Query(ctx, listIssues,
 		arg.GroupBy1,

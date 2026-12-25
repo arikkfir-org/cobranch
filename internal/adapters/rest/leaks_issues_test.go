@@ -33,6 +33,7 @@ func TestVisitorsReadIssues(t *testing.T) {
 	t.Run("a visitor reads a relation only to an issue they read", func(t *testing.T) { visitorsReadRelations(t, s) })
 	t.Run("a visitor lists website's issues alone", func(t *testing.T) { checkVisitorsList(t, s, acme) })
 	t.Run("a filter by a repository a visitor doesn't read matches nothing", func(t *testing.T) { checkHiddenRepositoryFilter(t, s, acme) })
+	t.Run("a filter by relations counts the issues a visitor reads alone", func(t *testing.T) { checkHiddenRelationFilter(t, s, acme) })
 	t.Run("a visitor's groups count website's issues alone", func(t *testing.T) { checkVisitorsGroups(t, s, acme) })
 	t.Run("a visitor reads an issue's branches", func(t *testing.T) {
 		var issue Issue
@@ -95,6 +96,34 @@ func checkHiddenRepositoryFilter(t *testing.T, s *leakStack, acme string) {
 		decodeInto(t, s.call(caller, http.MethodGet, acme+"/issues?filter="+filter), &page)
 		if len(page.Issues) != want {
 			t.Errorf("%s: %d issues about handbook, want %d", caller, len(page.Issues), want)
+		}
+	}
+}
+
+// checkHiddenRelationFilter checks that a filter by relations counts only the issues a visitor reads: after
+// visitorsReadRelations, ACME-1 relates to ACME-2, website's, and to ACME-4, handbook's, which a visitor doesn't read.
+func checkHiddenRelationFilter(t *testing.T, s *leakStack, acme string) {
+	t.Helper()
+	var hidden Issue
+	decodeInto(t, s.call("max", http.MethodGet, acme+"/issues/4"), &hidden)
+	for _, tc := range []struct {
+		filter string
+		want   map[string][]int
+	}{
+		{`{"conditions":[{"property":"relations","operator":"is","values":["` + hidden.Id.String() + `"]}]}`,
+			map[string][]int{"anyone": nil, "nia": nil, "max": {1}}},
+		{`{"conditions":[{"property":"relations","operator":"is_set"}]}`, map[string][]int{"anyone": {2, 1}, "nia": {2, 1}, "max": {4, 2, 1}}},
+	} {
+		for caller, want := range tc.want {
+			var page struct{ Issues []Issue }
+			decodeInto(t, s.call(caller, http.MethodGet, acme+"/issues?filter="+url.QueryEscape(tc.filter)), &page)
+			var numbers []int
+			for _, i := range page.Issues {
+				numbers = append(numbers, i.Number)
+			}
+			if !slices.Equal(numbers, want) {
+				t.Errorf("%s: %s lists %v, want %v", caller, tc.filter, numbers, want)
+			}
 		}
 	}
 }

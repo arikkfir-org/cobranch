@@ -357,7 +357,7 @@ func compareKeys(a, b string, descending bool) int {
 func (s *Store) groupsOf(i issues.Issue, q issues.Query) []grouping {
 	out := []grouping{{}}
 	for _, p := range q.GroupBy {
-		held := s.values(i, p, q.ReadableIDs)
+		held := s.values(i, p, q)
 		ranks := []string{}
 		for _, value := range held {
 			if p == issues.PropertyLabels {
@@ -441,7 +441,7 @@ func (s *Store) matches(i issues.Issue, q issues.Query) bool {
 	}
 	met := 0
 	for _, c := range q.Filter.Conditions {
-		if s.meets(i, c, q.ReadableIDs) {
+		if s.meets(i, c, q) {
 			met++
 		}
 	}
@@ -452,8 +452,8 @@ func (s *Store) matches(i issues.Issue, q issues.Query) bool {
 }
 
 // meets reports whether the issue meets one resolved condition, as the database's issue_meets does.
-func (s *Store) meets(i issues.Issue, c issues.Condition, readable []uuid.UUID) bool {
-	held := s.values(i, c.Property, readable)
+func (s *Store) meets(i issues.Issue, c issues.Condition, q issues.Query) bool {
+	held := s.values(i, c.Property, q)
 	anyOf := slices.ContainsFunc(held, func(v string) bool { return slices.Contains(c.Values, v) }) ||
 		(len(held) == 0 && slices.Contains(c.Values, issues.ValueNone))
 	switch c.Operator {
@@ -486,8 +486,8 @@ func (s *Store) meetsTime(i issues.Issue, c issues.Condition) bool {
 	return at.After(when)
 }
 
-// values is what the issue holds of a property, as the database's issue_values answers it.
-func (s *Store) values(i issues.Issue, p issues.Property, readable []uuid.UUID) []string {
+// values is what the issue holds of a property, as the database's issue_values answers it for q.
+func (s *Store) values(i issues.Issue, p issues.Property, q issues.Query) []string {
 	one := func(value string, set bool) []string {
 		if !set {
 			return nil
@@ -506,17 +506,39 @@ func (s *Store) values(i issues.Issue, p issues.Property, readable []uuid.UUID) 
 	case issues.PropertyCreator:
 		return one(idOf(i.CreatedBy).String(), i.CreatedBy != nil)
 	case issues.PropertyRepository:
-		return one(repoOf(i.Repository).String(), i.Repository != nil && slices.Contains(readable, i.Repository.ID))
+		return one(repoOf(i.Repository).String(), i.Repository != nil && slices.Contains(q.ReadableIDs, i.Repository.ID))
 	case issues.PropertyLabels:
 		var out []string
 		for _, l := range i.Labels {
 			out = append(out, l.ID.String())
 		}
 		return out
+	case issues.PropertyRelations:
+		return s.relatives(i.ID, q.RepositoryIDs)
 	case issues.PropertyClosed:
 		return one("closed", i.ClosedAt != nil)
 	}
 	return nil
+}
+
+// relatives lists the IDs of the issues that relate to the issue of id, of the repositories in repoIDs, or of any when
+// it is nil.
+func (s *Store) relatives(id uuid.UUID, repoIDs []uuid.UUID) []string {
+	var out []string
+	for _, p := range s.Pairs {
+		otherID := p.To
+		switch id {
+		case p.From:
+		case p.To:
+			otherID = p.From
+		default:
+			continue
+		}
+		if other, ok := s.byID(otherID); ok && (repoIDs == nil || (other.Repository != nil && slices.Contains(repoIDs, other.Repository.ID))) {
+			out = append(out, otherID.String())
+		}
+	}
+	return out
 }
 
 func idOf(p *issues.Principal) uuid.UUID {
