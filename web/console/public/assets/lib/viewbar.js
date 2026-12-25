@@ -11,6 +11,7 @@ import { h } from "./dom.js";
 import { plural } from "./format.js";
 import { checkbox, failure, field, input, selectBox } from "./forms.js";
 import { avatar, icon } from "./icons.js";
+import { issuePanel } from "./issuepanel.js";
 import { issueChoices, item, labelTag, propertyIcon } from "./issues.js";
 import { issueTable } from "./issuetable.js";
 import { changedParts, changesOf, conditionOf, conditionWords, editedCondition, filterProperties, groupProperties, groupWords, issueEstimates, issuePriorities,
@@ -52,23 +53,39 @@ export async function issuesView({ org, can, orgCan = can, repository = null, vi
   const params = new URLSearchParams(location.search);
   v.shown = shownDefinition(v.saved, params);
   v.q = params.get("q")?.trim() || "";
+  // The identifier of the one issue the side panel shows, which the address names, so a link to it opens the panel too.
+  v.issueKey = params.get("issue");
+  const number = /(?:^|-)(\d+)$/.exec(v.issueKey || "")?.[1];
   v.count = h("span", { class: "issues-count" });
   // The numbers of the issues selected, as text, and the one a range starts at (lib/issuegroups.js).
-  v.selection = { numbers: new Set(), anchor: null };
+  v.selection = { numbers: new Set(number ? [number] : []), anchor: number || null };
   v.body = issueTable({ org, can, choices: v.choices, repository, viewID: v.view.id, fail: (err) => v.error.fail(err), empty: () => noIssues(v),
-    onCount: (n) => { v.count.textContent = n === null ? "" : plural(n, "issue"); }, onProperties: (properties) => change(v, { ...v.shown, properties }), selection: v.selection, onSelect: () => null });
+    onCount: (n) => { v.count.textContent = n === null ? "" : plural(n, "issue"); }, onProperties: (properties) => change(v, { ...v.shown, properties }), selection: v.selection, onSelect: () => v.panel.show() });
+  v.panel = issuePanel({ org, can, choices: v.choices, selection: v.selection, onName: (identifier) => { v.issueKey = identifier; keepAddress(v, location.hash); }, onClose: () => {
+    Object.assign(v.selection, { numbers: new Set(), anchor: null });
+    v.body.mark();
+    v.panel.show();
+  } });
   v.bar = viewBar(v);
   v.filters = filterRow(v);
-  await v.body.show(v.shown, v.q);
-  return [v.error.el, v.bar.el, v.filters.el, v.body.el];
+  await Promise.all([v.body.show(v.shown, v.q), v.panel.show()]);
+  return [v.error.el, v.bar.el, v.filters.el, h("div", { class: "issues-body" }, v.body.el, v.panel.el)];
 }
+
+// addressOf is the path of v with params, and with the issue its side panel shows.
+function addressOf(v, params = new URLSearchParams()) {
+  if (v.issueKey) params.set("issue", v.issueKey);
+  return v.path + (params.toString() ? "?" + params : "");
+}
+
+// keepAddress writes v to the address: what the viewer changed of the view, and the issue its side panel shows.
+const keepAddress = (v, hash = "") => history.replaceState(null, "", base + addressOf(v, changesOf(v.saved, v.shown, v.q)).slice(1) + hash);
 
 // change shows v with the definition shown, writing its changes to the address in place of the ones before.
 function change(v, shown) {
   v.error.el.hidden = true;
   v.shown = shown;
-  const params = changesOf(v.saved, shown, v.q);
-  history.replaceState(null, "", base + v.path.slice(1) + (params.toString() ? "?" + params : ""));
+  keepAddress(v);
   v.bar.refresh();
   v.filters.refresh();
   return v.body.show(shown, v.q);
@@ -202,7 +219,7 @@ function propertyItems(v) {
 // editActions are the view bar's buttons while the address changes the view: Reset, which shows it as saved, Save as
 // new view, and Save for a viewer who may change it. A visitor saves nothing.
 function editActions(v) {
-  const reset = h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => go(v.path) }, "Reset");
+  const reset = h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => go(addressOf(v)) }, "Reset");
   if (!me || visiting(v.org)) return [reset];
   const saveNew = h("button", { class: "btn btn-sm", type: "button", onclick: () => saveDialog(v) }, "Save as new view");
   const save = h("button", { class: "btn btn-primary btn-sm", type: "button", onclick: async () => {
@@ -210,7 +227,7 @@ function editActions(v) {
     try {
       await api("PATCH", "/orgs/" + v.org.slug + "/issue-views/" + encodeURIComponent(v.view.id), { definition: patchOf(v.saved, v.shown) },
         { "Content-Type": "application/merge-patch+json", "If-Match": v.viewTag });
-      go(v.path + (v.q ? "?" + new URLSearchParams({ q: v.q }) : ""), true);
+      go(addressOf(v, new URLSearchParams(v.q ? { q: v.q } : {})), true);
     } catch (err) {
       v.error.fail(err);
       save.disabled = false;

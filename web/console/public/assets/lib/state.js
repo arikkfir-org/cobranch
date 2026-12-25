@@ -12,11 +12,12 @@ export let roles = []; // the roles the organization shown grants
 export let permissions = []; // what a role at an organization may hold
 export let agents = new Map(); // the agents of the organization shown, by ID, read before its page draws
 export let agentsOrg = null; // the organization those agents are of
-const pageStops = { lists: null, own: null }; // stop what the page follows live, by its kind, once the Console draws another
+const pageStops = { lists: null, own: null, panel: null }; // stop what the page follows live, by its kind, once the Console draws another
 // follows makes stop the one way to stop what the page follows live of a kind, stopping the one before of that kind: null
-// when it follows none. A page follows two kinds at once: its lists (lib/live.js), and what it reads of its own
-// every few seconds (a run's progress, a delivery's), which goes on while the page follows its lists anew. The
-// conversation pane follows its own, across pages (lib/pane.js).
+// when it follows none. A page follows three kinds at once: its lists (lib/live.js), what it reads of its own
+// every few seconds (a run's progress, a delivery's), which goes on while the page follows its lists anew, and what the
+// side panel beside its list shows (lib/issuepanel.js). The conversation
+// pane follows its own, across pages (lib/pane.js).
 export const follows = (stop, kind = "lists") => { if (pageStops[kind]) pageStops[kind].abort(); pageStops[kind] = stop; };
 // unfollow stops everything the page follows live: the Console draws another.
 export const unfollow = () => Object.keys(pageStops).forEach((kind) => follows(null, kind));

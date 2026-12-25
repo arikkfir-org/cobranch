@@ -1,0 +1,280 @@
+// Tests of the side panel beside a view of issues (lib/issuepanel.js): one issue in full, several with what they share,
+// a change of several and those it fails for, and its check menu of labels (lib/menu.js checkMenu). Run with
+// `node --test web/console/tests/`.
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+
+// Element is as much of a DOM element as the panel and its menus use.
+class Element {
+  constructor(tagName) {
+    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", innerHTML: "", text: "", children: [], attributes: new Map(), listeners: {}, parent: null,
+      dataset: {}, style: { setProperty() {}, removeProperty() {} } });
+    this.classList = { add: (...names) => { this.className += " " + names.join(" "); }, remove() {}, toggle() {}, contains: (name) => this.className.split(" ").includes(name) };
+  }
+  get childNodes() { return this.children; }
+  get textContent() { return this.text + this.children.map((c) => (c instanceof Element ? c.textContent : String(c))).join(""); }
+  set textContent(text) { this.children = []; this.text = text; }
+  setAttribute(k, v) { this.attributes.set(k, String(v)); }
+  getAttribute(k) { return this.attributes.get(k) ?? null; }
+  removeAttribute(k) { this.attributes.delete(k); }
+  addEventListener(type, fn) { this.listeners[type] = fn; }
+  append(...children) { for (const c of children) this.insertBefore(c, null); }
+  insertBefore(child, next) {
+    if (child instanceof Element) { child.remove(); child.parent = this; }
+    this.children.splice(next ? this.children.indexOf(next) : this.children.length, 0, child);
+  }
+  replaceChildren(...children) { this.children = []; this.append(...children); }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
+  contains(el) { return all(this).includes(el); }
+  closest(selector) { return this.classList.contains(selector.slice(1)) ? this : this.parent?.closest(selector) ?? null; }
+  querySelector() { return null; }
+  querySelectorAll() { return []; }
+  getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0 }; }
+  focus() {}
+  click() { return this.listeners.click?.({ currentTarget: this, target: this, preventDefault() {}, stopPropagation() {} }); }
+}
+// all are an element and every element under it.
+const all = (el) => (el instanceof Element ? [el, ...el.children.flatMap(all)] : []);
+
+const body = new Element("body");
+const elementsByID = new Map();
+const documentListeners = {};
+globalThis.document = { createElement: (tag) => new Element(tag), createElementNS: (_, tag) => new Element(tag),
+  getElementById: (id) => elementsByID.get(id) || elementsByID.set(id, new Element("div")).get(id),
+  addEventListener: (type, fn) => { documentListeners[type] = fn; }, removeEventListener: (type) => { delete documentListeners[type]; },
+  querySelector: () => null, querySelectorAll: () => [], documentElement: new Element("html"), body, activeElement: null, visibilityState: "visible", hidden: false };
+globalThis.window = globalThis;
+globalThis.innerHeight = 900;
+globalThis.location = new URL("http://console.test/acme/issues");
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+globalThis.CSS = { escape: (s) => s };
+globalThis.addEventListener = () => {};
+// lib/router.js reports page views every 30 seconds, and the timer would keep this test running.
+globalThis.setInterval = () => 0;
+
+let issues = []; // the organization's issues, as the API lists them
+let patches = []; // the changes the API got: their issue's number, version and patch
+let refusals = {}; // the API's answer to a change of an issue, by its number, where it refuses
+const problem = (status, detail) => ({ status, ok: false, headers: { get: () => null }, json: async () => ({ title: detail, detail, code: "x" }) });
+const found = (data) => ({ status: 200, ok: true, headers: { get: () => '"1"' }, json: async () => data });
+globalThis.fetch = async (url, { method = "GET", headers = {}, body: sent } = {}) => {
+  const { pathname, searchParams } = new URL(url, "http://console.test");
+  if (searchParams.get("waitSeconds")) return new Promise(() => {});
+  const [, number, part] = /^\/v1\/orgs\/acme\/issues\/(\d+)(\/\w+)?$/.exec(pathname) || [];
+  if (method === "PATCH") {
+    patches.push([Number(number), headers["If-Match"], JSON.parse(sent)]);
+    return refusals[number] || found(issues.find((i) => i.number === Number(number)));
+  }
+  if (part) return found({ events: [], relations: [], branches: [] });
+  if (number) {
+    const one = issues.find((i) => i.number === Number(number));
+    return one ? found(one) : problem(404, "No such issue");
+  }
+  const filter = JSON.parse(searchParams.get("filter") || "{}");
+  return found({ issues: issues.filter((i) => filter.conditions?.[0].values.includes(String(i.number))) });
+};
+const { changeIssues, issuePanel, labelsPatch } = await import("../public/assets/lib/issuepanel.js");
+const { checkMenu } = await import("../public/assets/lib/menu.js");
+const { setMe, unfollow } = await import("../public/assets/lib/state.js");
+setMe({ id: "u1" });
+
+const bug = { id: "l1", name: "Bug", tone: "red" };
+const docs = { id: "l2", name: "Docs", tone: "green" };
+const alice = { id: "u1", displayName: "Alice", kind: "user" };
+const org = { id: "o1", slug: "acme", name: "Acme", viewerPermissions: ["org.read", "issues.read", "issues.write"] };
+const choices = { members: [{ userID: "u1", displayName: "Alice" }], agents: [], labels: [bug, docs], repositories: [] };
+const issueOf = (number, changes) => ({ id: "i" + number, identifier: "ACME-" + number, number, title: "Issue " + number, status: "todo", priority: "high", estimate: "m",
+  assignee: null, repository: null, labels: [], blocked: false, description: "", descriptionHTML: "", creator: alice, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z",
+  version: number, ...changes });
+
+beforeEach(() => {
+  unfollow();
+  issues = [];
+  patches = [];
+  refusals = {};
+});
+
+// wait lets what was started, such as a read and what it draws, end.
+const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
+// shown is the panel with the issues of numbers selected, for a viewer who holds permissions, and the names onName heard.
+async function shown(numbers, permissions = ["issues.read", "issues.write"]) {
+  const names = [];
+  const selection = { numbers: new Set(numbers.map(String)), anchor: null };
+  const panel = issuePanel({ org, can: (p) => permissions.includes(p), choices, selection, onName: (name) => names.push(name), onClose() { selection.numbers = new Set(); } });
+  await panel.show();
+  return { panel, selection, names, el: panel.el };
+}
+// factsOf are what the panel's Fact rows say, by their label, and rowOf the row of one.
+const rowOf = (el, label) => all(el).find((x) => x.className === "fact-row" && x.children[0].textContent === label);
+const factsOf = (el) => Object.fromEntries(all(el).filter((x) => x.className === "fact-row").map((row) => [row.children[0].textContent, row.children[1].textContent]));
+const menuItems = () => all(body).filter((x) => x.className === "menu-item");
+const pick = (word) => menuItems().find((x) => x.textContent === word).click();
+const buttonIn = (el) => all(el).find((x) => x.tagName === "BUTTON");
+// closeMenus closes the open menu as a click outside does, and escape as Escape does.
+const closeMenus = () => documentListeners.pointerdown?.({ target: new Element("div") });
+const escape = () => documentListeners.keydown?.({ key: "Escape", preventDefault() {} });
+
+test("the panel with one issue shows it in full", async () => {
+  issues = [issueOf(2, { labels: [bug], assignee: alice })];
+  const { el, names } = await shown([2]);
+  assert.equal(el.hidden, false);
+  assert.deepEqual(names, ["ACME-2"]);
+  const { Status, Priority, Estimate, Assignee, Labels, Repository } = factsOf(el);
+  assert.deepEqual({ Status, Priority, Estimate, Assignee, Labels, Repository },
+    { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Alice", Labels: "Bug", Repository: "No repository" });
+  for (const word of ["ACME-2", "Issue 2", "Relations", "Activity"]) assert.ok(el.textContent.includes(word), word);
+});
+
+test("the panel follows the selection", async (t) => {
+  const cases = [
+    { name: "none hides it", numbers: [], hidden: true, names: [null, null] },
+    { name: "an issue that isn't there says so", numbers: [9], says: "No such issue", names: [null, null] },
+    { name: "several says how many", numbers: [2, 3], says: "2 issues selected", names: [null, null] },
+    { name: "several, one of them gone, counts those there are", numbers: [2, 9], says: "1 issue selected", names: [null, null] },
+    { name: "another issue replaces the first", numbers: [3], says: "Issue 3", names: [null, "ACME-3"] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      issues = [issueOf(2), issueOf(3)];
+      const { panel, selection, names, el } = await shown([]);
+      assert.equal(el.hidden, true);
+      selection.numbers = new Set(c.numbers.map(String));
+      await panel.show();
+      assert.equal(el.hidden, !!c.hidden);
+      if (c.says) assert.ok(el.textContent.includes(c.says), el.textContent);
+      assert.deepEqual(names, c.names);
+    });
+  }
+});
+
+test("a part of the panel whose issue changed elsewhere stays in place", async () => {
+  issues = [issueOf(2)];
+  const { panel, el } = await shown([2]);
+  const description = all(el).find((x) => x.className === "issue-panel-description");
+  issues = [issueOf(2, { status: "in_progress", version: 3 })];
+  await panel.show();
+  assert.equal(factsOf(el).Status, "In progress");
+  assert.ok(el.children.includes(description));
+});
+
+test("several issues show what they share", async (t) => {
+  const cases = [
+    { name: "all the same", second: {}, want: { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Nobody yet", Labels: "None" } },
+    { name: "nothing the same", second: { status: "backlog", priority: "low", estimate: "none", assignee: alice, labels: [bug] },
+      want: { Status: "Mixed", Priority: "Mixed", Estimate: "Mixed", Assignee: "Mixed", Labels: "Mixed" } },
+    { name: "one label of two shared", first: { labels: [bug] }, second: { labels: [bug, docs] }, want: { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Nobody yet", Labels: "Mixed" } },
+    { name: "the same labels in another order", first: { labels: [docs, bug] }, second: { labels: [bug, docs] },
+      want: { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Nobody yet", Labels: "Docs, Bug" } },
+  ];
+  for (const c of cases) {
+    for (const [viewer, permissions] of [["a writer", ["issues.read", "issues.write"]], ["a reader", ["issues.read"]]]) {
+      await t.test(c.name + ", for " + viewer, async () => {
+        issues = [issueOf(2, c.first), issueOf(3, c.second)];
+        const { el } = await shown([2, 3], permissions);
+        assert.deepEqual(factsOf(el), c.want);
+        assert.equal(!!buttonIn(rowOf(el, "Status")), viewer === "a writer");
+      });
+    }
+  }
+});
+
+test("a change of several issues", async (t) => {
+  const cases = [
+    { name: "changes each from the version it was read at", label: "Priority", pick: "Urgent", want: [[2, '"2"', { priority: "urgent" }], [3, '"3"', { priority: "urgent" }]] },
+    { name: "leaves an issue that has the value already", label: "Status", pick: "Backlog", second: { status: "backlog" }, want: [[2, '"2"', { status: "backlog" }]] },
+    { name: "unassigns", label: "Assignee", pick: "Nobody", second: { assignee: alice }, want: [[3, '"3"', { assigneeID: null }]] },
+    { name: "says which issue someone else changed", label: "Estimate", pick: "XS", refusals: { 3: problem(412, "Changed") }, count: 2,
+      says: ["1 of 2 issues wasn’t changed", "ACME-3: someone else changed it meanwhile. Try again."] },
+    { name: "says why each issue failed", label: "Estimate", pick: "XS", refusals: { 2: problem(403, "You may not"), 3: problem(404, "Gone") }, count: 2,
+      says: ["2 of 2 issues weren’t changed", "ACME-2: You may not", "ACME-3: Gone"] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      issues = [issueOf(2), issueOf(3, c.second)];
+      refusals = c.refusals || {};
+      const { el } = await shown([2, 3]);
+      buttonIn(rowOf(el, c.label)).click();
+      pick(c.pick);
+      await wait();
+      if (c.want) assert.deepEqual(patches, c.want);
+      else assert.equal(patches.length, c.count);
+      for (const words of c.says || []) assert.ok(el.textContent.includes(words), el.textContent);
+      assert.equal(el.textContent.includes("changed"), !!c.says);
+    });
+  }
+});
+
+test("Status offers several issues no Duplicate", async () => {
+  issues = [issueOf(2), issueOf(3)];
+  const { el } = await shown([2, 3]);
+  buttonIn(rowOf(el, "Status")).click();
+  assert.deepEqual(menuItems().map((x) => x.textContent), ["Backlog", "Todo", "In progress", "In review", "Merged", "Delivered", "Canceled"]);
+  closeMenus();
+});
+
+test("the labels of several issues", async (t) => {
+  const cases = [
+    { name: "a mixed label left alone stays as each issue has it", picks: ["Docs"], want: [[2, '"2"', { labelIDs: ["l1", "l2"] }], [3, '"3"', { labelIDs: ["l2"] }]] },
+    { name: "a mixed label checked goes to every issue", picks: ["Bug"], want: [[3, '"3"', { labelIDs: ["l1"] }]] },
+    { name: "a mixed label checked and unchecked goes from every issue", picks: ["Bug", "Bug"], want: [[2, '"2"', { labelIDs: [] }]] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      issues = [issueOf(2, { labels: [bug] }), issueOf(3)];
+      const { el } = await shown([2, 3]);
+      buttonIn(rowOf(el, "Labels")).click();
+      // An item leads with the label's own tag, so it says the name twice.
+      for (const word of c.picks) pick(word + word);
+      closeMenus();
+      await wait();
+      assert.deepEqual(patches, c.want);
+    });
+  }
+});
+
+test("checkMenu saves the choices whose check changed", async (t) => {
+  const menu = [{ id: "a", name: "a", checked: true }, { id: "b", name: "b" }, { id: "c", name: "c", mixed: true }];
+  const cases = [
+    { name: "nothing picked", picks: [], marks: ["true", "false", "mixed"], want: null },
+    { name: "an unchecked one", picks: ["b"], marks: ["true", "true", "mixed"], want: [["b"], []] },
+    { name: "a checked one", picks: ["a"], marks: ["false", "false", "mixed"], want: [[], ["a"]] },
+    { name: "a mixed one, checked", picks: ["c"], marks: ["true", "false", "true"], want: [["c"], []] },
+    { name: "a mixed one, checked and unchecked", picks: ["c", "c"], marks: ["true", "false", "false"], want: [[], ["c"]] },
+    { name: "Escape saves nothing", picks: ["b", "c"], marks: ["true", "true", "true"], escapes: true, want: null },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      let saved = null;
+      checkMenu(new Element("button"), "start", menu, (added, removed) => { saved = [added.map((x) => x.id), removed.map((x) => x.id)]; });
+      c.picks.forEach(pick);
+      assert.deepEqual(menuItems().map((x) => x.getAttribute("aria-checked")), c.marks);
+      (c.escapes ? escape : closeMenus)();
+      assert.deepEqual(saved, c.want);
+    });
+  }
+});
+
+test("labelsPatch", async (t) => {
+  const cases = [
+    { name: "adds after those the issue has", labelIDs: ["a"], added: ["b"], removed: [], want: { labelIDs: ["a", "b"] } },
+    { name: "removes", labelIDs: ["a", "b"], added: [], removed: ["a"], want: { labelIDs: ["b"] } },
+    { name: "one for another", labelIDs: ["a"], added: ["b"], removed: ["a"], want: { labelIDs: ["b"] } },
+    { name: "changes nothing where the issue has it already", labelIDs: ["a"], added: ["a"], removed: ["b"], want: null },
+  ];
+  for (const c of cases) await t.test(c.name, () => assert.deepEqual(labelsPatch(c.labelIDs, c.added, c.removed), c.want));
+});
+
+test("changeIssues sends a few changes at a time, and answers the failures in the issues' order", async () => {
+  const many = Array.from({ length: 20 }, (_, n) => issueOf(n + 1));
+  let atOnce = 0;
+  let most = 0;
+  const failures = await changeIssues(many, () => ({ status: "todo" }), async ({ number }) => {
+    most = Math.max(most, ++atOnce);
+    await new Promise((resolve) => setTimeout(resolve, 21 - number));
+    atOnce--;
+    if (number % 9 === 0) throw new Error("no " + number);
+  });
+  assert.deepEqual(failures, [["ACME-9", "no 9"], ["ACME-18", "no 18"]]);
+  assert.equal(most, 6);
+});

@@ -94,7 +94,7 @@ async function followGroups(t, path, tag, signal) {
 
 // settled waits for the burst of changes a change came in to end, then while the viewer has a menu or a dialog open,
 // since what it opened from may redraw, or while the layout is busy.
-async function settled(t, signal) {
+export async function settled(t, signal) {
   await new Promise((resolve) => setTimeout(resolve, burstMillis));
   while (!signal.aborted && (t.busyCount || document.querySelector("dialog[open], .app-popover"))) await new Promise((resolve) => setTimeout(resolve, 200));
 }

@@ -13,9 +13,10 @@ import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
+import { assigneeItems, choiceItems, labelChoices } from "./issue.js";
 import { changeIssue, clickedIssue, createGroups, isOpen, issueAPIPath, keyedIssue, leafOf, markSelection, placeLeaves, selectIssue, selectNone, showGroups,
   shownNumbers } from "./issuegroups.js";
-import { blockedMark, branchHref, issuePath, item, labelTag, nobodyAvatar, propertyIcon, statusItems } from "./issues.js";
+import { blockedMark, branchHref, issuePath, labelTag, propertyIcon, statusItems } from "./issues.js";
 import { columnsOf, columnWidths, groupWord, issueEstimates, issuePriorities, movedProperty, movedSelection, propertyWords, shownGroups } from "./issueviews.js";
 import { checkMenu, popover, saving, showSaving } from "./menu.js";
 import { principal } from "./principal.js";
@@ -223,16 +224,16 @@ const nothing = () => h("span", { class: "cell-unassigned" }, "–");
 const timeCell = (at) => (at ? h("td", { class: "cell-muted", title: whenExactly(at) }, since(at)) : h("td", {}, nothing()));
 
 // cellOf is an issue's cell of column p: a Menu cell for what edits in place, a Person, Mono or Muted cell for the rest.
-function cellOf(t, i, p) {
+export function cellOf(t, i, p) {
   switch (p) {
     case "status": return menuCell(t, i, "Status", [propertyIcon("status", i.status), issueStatuses[i.status].word],
       (choose) => statusItems({ issue: i, path: issueAPIPath(t, i), refresh: () => null }, choose));
     case "priority": return menuCell(t, i, "Priority", [propertyIcon("priority", i.priority), issuePriorities[i.priority].word],
-      (choose) => Object.entries(issuePriorities).map(([v, pr]) => item(pr.word, v === i.priority, () => choose(pr.word, { priority: v }), propertyIcon("priority", v))));
+      (choose) => choiceItems("priority", issuePriorities, i.priority, choose));
     case "estimate": return menuCell(t, i, "Estimate", i.estimate === "none" ? "–" : issueEstimates[i.estimate].word,
-      (choose) => Object.entries(issueEstimates).map(([v, es]) => item(es.word, v === i.estimate, () => choose(es.word, { estimate: v }), propertyIcon("estimate", v))));
+      (choose) => choiceItems("estimate", issueEstimates, i.estimate, ([, word], patch) => choose(word, patch)));
     case "assignee": return menuCell(t, i, "Assignee", i.assignee ? [principalAvatar(i.assignee), i.assignee.displayName] : h("span", { class: "cell-unassigned" }, "Unassigned"),
-      (choose) => assigneeItems(t, i, choose));
+      (choose) => assigneeItems({ members: t.choices.members, agents: agentsFor(t, i) }, i.assignee?.id ?? null, (value, patch) => choose(patch.assigneeID ? value : "Unassigned", patch)));
     case "labels": return labelsCell(t, i);
     case "creator": return h("td", {}, i.createdBy ? principal(i.createdBy, { org: t.org }) : h("span", { class: "cell-unassigned" }, "Someone since gone"));
     case "repository": return i.repository ? h("td", { class: "cell-mono" }, h("a", { href: base + t.org.slug + "/" + i.repository.slug, "data-nav": "" }, i.repository.slug))
@@ -262,16 +263,9 @@ function menuCell(t, i, label, value, build) {
   return h("td", { class: "cell-menu" }, button);
 }
 
-// assigneeItems are the Assignee menu's items: nobody, the organization's members, and the agents that may take the
-// issue, which the viewer assigns with agents.assign, beside whoever it is assigned to now.
-function assigneeItems(t, i, choose) {
-  const { members, agents } = t.choices;
-  const offered = agents.filter((a) => (t.can("agents.assign") && worksIn(a, i.repository?.id)) || a.id === i.assignee?.id);
-  return [item("Nobody", !i.assignee, () => choose("Unassigned", { assigneeID: null }), nobodyAvatar()),
-    members.map((m) => item(m.displayName + (m.userID === me?.id ? " (you)" : ""), m.userID === i.assignee?.id, () => choose(m.displayName, { assigneeID: m.userID }),
-      avatar(m.displayName))),
-    offered.map((a) => item(a.name, a.id === i.assignee?.id, () => choose(a.name, { assigneeID: a.id }), avatar(a.name, true)))];
-}
+// agentsFor are the agents the Assignee menu of an issue offers: those that may take it, which the viewer assigns with
+// agents.assign, beside the one it is assigned to now.
+const agentsFor = (t, i) => t.choices.agents.filter((a) => (t.can("agents.assign") && worksIn(a, i.repository?.id)) || a.id === i.assignee?.id);
 
 // labelsCell is an issue's labels as a Table/Cell Kind=Tags, which a viewer with issues.write changes from a check
 // menu of the organization's labels; it saves them all once the menu closes.
@@ -283,7 +277,7 @@ function labelsCell(t, i) {
   if (write) {
     const labelIDs = i.labels.map((l) => l.id);
     button.addEventListener("click", () => saving(button) || checkMenu(button, "start",
-      t.choices.labels.map((l) => ({ id: l.id, name: l.name, title: l.description, lead: labelTag(l), checked: labelIDs.includes(l.id) })),
+      labelChoices(t.choices.labels, (l) => ({ checked: labelIDs.includes(l.id) })),
       (added, removed, picked) => showSaving(button, tags(picked.map((c) => t.choices.labels.find((l) => l.id === c.id))),
         save(t, i, { labelIDs: picked.map((c) => c.id) }))));
   }

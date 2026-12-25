@@ -293,7 +293,8 @@ a.tag:hover { text-decoration: underline; }
 .steps > ol > li > :last-child { margin-bottom: 0; }
 
 /* Menu and Menu item: secondary actions floating on Elevation/2, each an icon, a label and an optional shortcut or
-   check; destructive items come last, after a divider, in the danger tone. */
+   check, or a minus while it holds for only some of what the menu is about (Mixed); destructive items come last, after
+   a divider, in the danger tone. */
 .menu {
   display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); margin: 0;
   border: 1px solid var(--color-border-default); border-radius: var(--radius-lg);
@@ -313,6 +314,10 @@ a.tag:hover { text-decoration: underline; }
 .menu-item[aria-checked="true"]::after {
   content: ""; width: var(--size-icon-sm); height: var(--size-icon-sm); margin-left: auto; background: currentColor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.menu-item[aria-checked="mixed"]::after {
+  content: ""; width: var(--size-icon-sm); height: var(--size-icon-sm); margin-left: auto; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .menu-divider { height: 1px; margin: var(--space-4) 0; border: 0; background: var(--color-border-subtle); }
 /* Menu heading: the title of a section of a menu's items, in Label/Small, fg/subtle. Menu note: a Caption under a
@@ -500,6 +505,8 @@ a.card-row-title:hover { text-decoration: underline; }
 .fact-value > a:not(.principal) { color: var(--color-fg-link); text-decoration: none; }
 .fact-value > a:not(.principal):hover { text-decoration: underline; }
 .fact-value > .btn-ghost { flex-wrap: wrap; justify-content: flex-start; height: auto; min-height: var(--size-control-sm); text-align: left; }
+/* The value of a property on which several objects differ, Mixed, is muted. */
+.fact-mixed { color: var(--color-fg-muted); }
 /* Kind=Person (.fact-row-person) is a person as the value: their 32px avatar, then their name in Body/Medium Strong
    over their email in Body/Small muted (Account's Name). */
 .fact-row-person .fact-value { gap: var(--space-4) var(--space-8); }
