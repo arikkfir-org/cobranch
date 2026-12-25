@@ -263,6 +263,9 @@ func TestIssueStoreOrder(t *testing.T) {
 		{"one group", with(f.where(), func(q *issues.Query) {
 			q.GroupBy, q.Group = []issues.Property{issues.PropertyLabels}, []string{ui.ID.String()}
 		}), []int{2}, [][]string{{ui.ID.String()}}},
+		{"a whole group of the first level", with(f.where(), func(q *issues.Query) {
+			q.GroupBy, q.Group = []issues.Property{issues.PropertyStatus, issues.PropertyAssignee}, []string{"backlog"}
+		}), []int{1, 2}, [][]string{{"backlog", maxID}, {"backlog", issues.ValueNone}}},
 		{"from the second", with(f.where(), func(q *issues.Query) { q.Offset = 1 }), []int{2, 1}, nil},
 	})
 	page, more, err := f.is.List(context.Background(), f.acme.ID, with(f.where(), func(q *issues.Query) { q.Limit = 2 }))

@@ -220,7 +220,7 @@ func (s *Store) listRows(orgID uuid.UUID, q issues.Query) []listRow {
 			continue
 		}
 		for _, in := range s.groupsOf(i, q) {
-			if len(q.Group) > 0 && !slices.Equal(in.values, q.Group[:min(len(q.Group), len(in.values))]) {
+			if !slices.Equal(in.values[:len(q.Group)], q.Group) {
 				continue
 			}
 			listed := s.filled(i)

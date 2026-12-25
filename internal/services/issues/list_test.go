@@ -212,6 +212,10 @@ func TestGroups(t *testing.T) {
 			req.GroupBy, req.Group = &[]issues.Property{issues.PropertyStatus}, []string{"backlog"}
 			return req
 		}(), 1, []groupCount{{"backlog", 1}}, 1, [][]string{{"backlog"}}},
+		{"a whole group of the first level", f.max,
+			issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyLabels, issues.PropertyAssignee}, Group: []string{ui.ID.String()}}, 4,
+			[]groupCount{{ui.ID.String(), 2}, {bug.ID.String(), 1}, {issues.ValueNone, 2}}, 2,
+			[][]string{{ui.ID.String(), f.max.ID.String()}, {ui.ID.String(), f.olivia.ID.String()}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			groups, err := f.service.Groups(ctx, tc.viewer, f.acme.ID, tc.req)
