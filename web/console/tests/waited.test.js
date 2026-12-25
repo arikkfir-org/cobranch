@@ -23,7 +23,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.
 globalThis.setInterval = () => 0;
-const { began, ran, timesKept, tookInAll, tookInAllKept, waited, waitedThenRan } = await import("../public/assets/lib/runs.js");
+const { began, pushRuns, ran, timesKept, tookInAll, tookInAllKept, waited, waitedThenRan } = await import("../public/assets/lib/runs.js");
 const { unfollow } = await import("../public/assets/lib/state.js");
 const { deliveryWaitedThenRan, environmentsCard } = await import("../public/assets/lib/environments.js");
 const { metaLine } = await import("../public/assets/lib/delivery.js");
@@ -168,6 +168,29 @@ test("tookInAll", async (t) => {
       assert.equal(span && textOf(span), c.want);
     });
   }
+});
+
+// A page reads a push's newest hundred runs, so a full page may lack the run queued first: it says no total.
+test("tookInAllKept says nothing for a page that may lack a push's first runs", async (t) => {
+  const ended = (count) => Array.from({ length: count }, () => ({ queuedAt: "2026-12-25T12:00:00Z", endedAt: "2026-12-25T12:04:49Z" }));
+  const cases = [
+    { name: "fewer runs than a page holds", runs: ended(99), want: "took 4m 49s" },
+    { name: "as many runs as a page holds", runs: ended(100), want: null },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const span = tookInAllKept(c.runs);
+      assert.equal(span && textOf(span), c.want);
+    });
+  }
+});
+
+test("pushRuns keeps a push's runs to its commit and its branch", async (t) => {
+  const cases = [
+    { name: "a live branch, by its name", b: { id: "b-1", name: "feature/login" }, want: "/repos/website/runs?sha=abc&branch=feature%2Flogin&limit=100" },
+    { name: "an archived branch, by its ID", b: { id: "b-1", name: "feature/login", archivedAt: "2026-12-25T12:00:00Z" }, want: "/repos/website/runs?sha=abc&branchID=b-1&limit=100" },
+  ];
+  for (const c of cases) await t.test(c.name, () => assert.equal(pushRuns("/repos/website", c.b, "abc"), c.want));
 });
 
 const delivery = { queuedAt: "2026-12-25T12:06:33Z", startedAt: "2026-12-25T12:07:36Z", endedAt: "2026-12-25T12:08:07Z" };

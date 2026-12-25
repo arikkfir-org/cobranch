@@ -108,9 +108,18 @@ export function tookInAll(runs) {
   return "took " + clock(queuedAt, Math.max(...runs.map((r) => Date.parse(r.endedAt))));
 }
 
-// tookInAllKept says tookInAll of runs in a span, kept current while one of them hasn't ended (keptCurrent). It is
-// null without runs.
-export const tookInAllKept = (runs) => (runs.length ? keptCurrent(() => tookInAll(runs), runs.some((r) => !r.endedAt)) : null);
+// pushRunCount is how many of a push's runs a page reads at most, the newest of them.
+const pushRunCount = 100;
+
+// pushRuns is the path of the runs at sha on b, under the repository's path: b's alone, so that those of another
+// branch at that commit, or of the merge queue's candidate, stay out.
+export const pushRuns = (path, b, sha) => path + "/runs?" + new URLSearchParams({ sha, ...runsOf(b), limit: String(pushRunCount) });
+
+// tookInAllKept says tookInAll of runs, a push's as pushRuns reads them, in a span, kept current while one of them
+// hasn't ended (keptCurrent). It is null without runs. It is null for as many as a page holds too: the push may have
+// older runs, queued before these, so the time would come out too short.
+export const tookInAllKept = (runs) =>
+  (runs.length && runs.length < pushRunCount ? keptCurrent(() => tookInAll(runs), runs.some((r) => !r.endedAt)) : null);
 
 // runsTable is a repository's runs as the Jobs screen's table draws them, newest first, a page at a time, Older runs
 // adding the next under those shown. load shows the page at from, in place of those shown unless adding, and answers
@@ -224,7 +233,7 @@ function earlierLine(label, load, fail) {
 async function pushCard(path, at, b, sha, can, fail) {
   const head = sha === b.head;
   // A commit that can't be read leaves its rows without what their annotations found.
-  const [list, found] = await Promise.all([api("GET", path + "/runs?" + new URLSearchParams({ sha, ...runsOf(b), limit: "100" })),
+  const [list, found] = await Promise.all([api("GET", pushRuns(path, b, sha)),
     api("GET", path + "/commits/" + sha).then((c) => new Map(c.annotations.map((a) => [a.name, plainText(a.summary)])), () => new Map())]);
   const runs = [];
   for (const r of list.runs) if (!runs.some((o) => o.job.id === r.job.id)) runs.push(r);

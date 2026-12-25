@@ -23,7 +23,7 @@ import { busyUntil } from "../../lib/reads.js";
 import { adviceFrom, openTask, pendingWhy, requiredReviewers, reviewerStanding, reviewerState, reviewerStates, reviewersOf } from "../../lib/reviewerdata.js";
 import { commitReviews, reviewDrafting } from "../../lib/reviews.js";
 import { go, render } from "../../lib/router.js";
-import { branchJobs, timesKept, tookInAllKept } from "../../lib/runs.js";
+import { branchJobs, pushRuns, timesKept, tookInAllKept } from "../../lib/runs.js";
 import { base, me, setCarried } from "../../lib/state.js";
 import { subjectLine } from "../../lib/subjectline.js";
 import { countTabs } from "../../lib/tabs.js";
@@ -324,11 +324,12 @@ function checkRows({ org, at }, b, headRuns) {
 }
 const met = (c) => c.met ? ["circle-check", "success"] : ["circle-x", "danger"];
 
-// runsAtHead reads the runs at b's head on b, for a branch whose merge card lists its requirements, and the page follows
-// them, so that how long they took in all stays current. It answers none for any other branch, and when the read fails.
+// runsAtHead reads the runs at b's head on b, for a branch whose merge card has a row for its required annotations,
+// and the page follows them, so that how long they took in all stays current. It answers none for any other branch,
+// and when the read fails.
 async function runsAtHead({ path, follow }, b) {
-  if (!checking.includes(b.status)) return [];
-  const runsPath = path + "/runs?" + new URLSearchParams({ sha: b.head, branch: b.name, limit: "100" });
+  if (!checking.includes(b.status) || !b.checks.some((c) => c.kind === "annotation")) return [];
+  const runsPath = pushRuns(path, b, b.head);
   const answer = await readTagged(runsPath).catch(() => null);
   if (!answer) return [];
   // Under a key of its own: the Jobs tab follows the branch's runs, another query of the same list.
