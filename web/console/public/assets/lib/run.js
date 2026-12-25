@@ -51,22 +51,22 @@ export async function repositoryRun({ org, repo, path, at, rest, can, root, fail
   }
   recrumb([{ label: org.name, href: base + org.slug }, { label: repo.slug, href: root }, { label: r.job.displayName + " #" + r.number }]);
   const pod = r.definition.kind !== "webhook" && r.definition.kind !== "agent";
-  const ran = pod && Boolean(r.startedAt);
+  const podStarted = pod && Boolean(r.startedAt);
   // A commit or a first attempt that can't be read leaves the line without its subject or its pusher's name; steps
   // that can't be read, as from a rest-server of the release before while a rollout replaces it, leave those its logs
   // name; logs that can't be read leave the log card saying why.
   // Findings that can't be read leave the banner out.
-  const searched = ran && !active.includes(r.state) && repo.visibility === "public" && can("repo.manage");
+  const searched = podStarted && !active.includes(r.state) && repo.visibility === "public" && can("repo.manage");
   // A run that hasn't ended, but an agent's, has its steps and logs from its stream.
   const streamed = r.definition.kind !== "agent" && active.includes(r.state);
   const [commit, first, steps, logs, found, artifacts] = await Promise.all([
     api("GET", path + "/commits/" + r.sha).catch(() => null),
     r.rerunOf ? api("GET", path + "/runs/" + r.rerunOf).catch(() => null) : r,
-    ran && !streamed ? api("GET", runPath + "/steps").then((d) => d.steps, () => []) : [],
-    ran && !streamed ? api("GET", runPath + "/logs").then((d) => d.logs, (err) => err) : [],
+    podStarted && !streamed ? api("GET", runPath + "/steps").then((d) => d.steps, () => []) : [],
+    podStarted && !streamed ? api("GET", runPath + "/logs").then((d) => d.logs, (err) => err) : [],
     searched ? api("GET", logFindingsPath(org, repo) + "?run=" + r.number).then((d) => d.findings.filter((f) => !f.decision), () => []) : [],
     // Artifacts that can't be read leave their card out.
-    ran && !streamed ? api("GET", runPath + "/artifacts").then((d) => d.artifacts, () => []) : [],
+    podStarted && !streamed ? api("GET", runPath + "/artifacts").then((d) => d.artifacts, () => []) : [],
   ]);
   const view = { r, commit, first, steps, logs, artifacts, task: await runTask(org, r), live: streamed ? new Map() : null };
   const meta = h("div", { class: "run-meta-slot" });
@@ -107,7 +107,7 @@ export async function repositoryRun({ org, repo, path, at, rest, can, root, fail
   };
   draw();
   // An installation that keeps no logs has none to download once the run ended.
-  const downloadable = ran && (r.state === "running" || (Array.isArray(logs) && logs.length > 0));
+  const downloadable = podStarted && (r.state === "running" || (Array.isArray(logs) && logs.length > 0));
   const header = h("header", { class: "run-header" },
     h("div", { class: "run-title-line" }, icon("bot"), h("h1", { class: "run-title" }, h("span", {}, r.job.displayName), h("span", { class: "run-number" }, "#" + r.number)),
       statusBadge(r), h("div", { class: "run-actions" }, runActions(path, at, r, can, fail), downloadable ? downloadButton(runPath, r, fail) : null)),

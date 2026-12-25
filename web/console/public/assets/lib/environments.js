@@ -333,7 +333,6 @@ export async function environmentCard(ctx, e, { page = false, head = "", live = 
 function shortStanding(at, e) {
   const d = e.latestDelivery;
   let text = d ? " " + standing(d)[0] : "nothing delivered yet";
-  if (d && d.state === "succeeded") text = text.replace(/ in .*$/, "");
   if (e.paused && e.sync === "out_of_sync" && (!d || ended(d))) text += " · a push since waits until resumed";
   return [d ? h("a", { class: "environment-delivery", href: at.delivery(e.id, d.number), "data-nav": "", title: "Open #" + d.number + ": its roots and their logs" }, "#" + d.number) : null, text];
 }
