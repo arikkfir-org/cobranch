@@ -51,12 +51,31 @@ func TestPreview(t *testing.T) {
 	}
 }
 
-// TestPreviewFailsWithItsRenderer checks that a draft the renderer fails on fails its preview.
-func TestPreviewFailsWithItsRenderer(t *testing.T) {
-	f := newFixture(t)
+// TestDescriptionRendererFailure checks that a description the renderer fails on fails what shows it, a saved issue or
+// a draft's preview, and that the error names which.
+func TestDescriptionRendererFailure(t *testing.T) {
 	broken := errors.New("broken")
-	service := issues.NewService(f.store, &codetest.Renderer{Fail: broken}, auth.NewAuthorizer(f.orgs))
-	if _, err := service.Preview(context.Background(), f.max, f.acme.ID, f.acme.Slug, "**Now**"); !errors.Is(err, broken) {
-		t.Errorf("Preview() = %v, want %v", err, broken)
+	for _, tc := range []struct {
+		name  string
+		saved bool
+		want  string
+	}{
+		{name: "a saved issue", saved: true, want: "rendering the description of ACME-1: rendering Markdown for page issues/ACME-1: broken"},
+		{name: "a draft's preview", want: "previewing a description: rendering Markdown for page issues/new: broken"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			service := issues.NewService(f.store, &codetest.Renderer{Fail: broken}, auth.NewAuthorizer(f.orgs))
+			var err error
+			if tc.saved {
+				issue := f.create(t, f.max, issues.Input{Title: "Fix it", Description: "**Now**"})
+				_, err = service.Get(context.Background(), f.max, f.acme.ID, issue.Number)
+			} else {
+				_, err = service.Preview(context.Background(), f.max, f.acme.ID, f.acme.Slug, "**Now**")
+			}
+			if !errors.Is(err, broken) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %v and %q", err, broken, tc.want)
+			}
+		})
 	}
 }

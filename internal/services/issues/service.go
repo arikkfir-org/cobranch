@@ -362,7 +362,7 @@ func (s *Service) find(ctx context.Context, v Viewer, orgID uuid.UUID, number in
 func (s *Service) rendered(ctx context.Context, issue Issue) (Issue, error) {
 	html, err := s.descriptionHTML(ctx, issue.OrgID, issue.OrgSlug, "issues/"+issue.Identifier(), issue.Description)
 	if err != nil {
-		return Issue{}, err
+		return Issue{}, fmt.Errorf("rendering the description of %s: %w", issue.Identifier(), err)
 	}
 	issue.DescriptionHTML = html
 	return issue, nil
@@ -378,7 +378,7 @@ func (s *Service) descriptionHTML(ctx context.Context, orgID uuid.UUID, orgSlug,
 	}
 	html, err := s.markdown.Render(ctx, []byte(description), code.Document{Org: orgSlug, Path: pagePath, MentionOrgID: orgID})
 	if err != nil {
-		return "", fmt.Errorf("rendering the description of %s: %w", pagePath, err)
+		return "", fmt.Errorf("rendering Markdown for page %s: %w", pagePath, err)
 	}
 	return html, nil
 }
