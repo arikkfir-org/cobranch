@@ -98,20 +98,22 @@ test("the dialog says how many issues go with the repository", async (t) => {
     { name: "several", answer: [200, { count: 12 }], want: "webhooks. Its 12 issues and epics go too, finished ones included: to keep one, move it to another repository first. Its environments" },
     { name: "one", answer: [200, { count: 1 }], want: "webhooks. Its one issue goes too: to keep it, move it to another repository first. Its environments" },
     { name: "none", answer: [200, { count: 0 }], want: "webhooks. Its environments" },
-    { name: "a viewer who may not read them", answer: [403, { code: "forbidden", detail: "You may not read them." }],
+    { name: "a count the API fails to answer", answer: [500, { code: "internal", detail: "Something broke." }],
+      want: "webhooks. Its issues and epics go too, finished ones included: to keep one, move it to another repository first. Its environments" },
+    { name: "a viewer who doesn't read them", permissions: ["repo.manage"], answer: [200, { count: 0 }], wantFilters: [],
       want: "webhooks. Its issues and epics go too, finished ones included: to keep one, move it to another repository first. Its environments" },
   ];
   for (const c of cases) {
     await t.test(c.name, async () => {
       [countedFilters, countAnswer] = [[], c.answer];
       document.body.replaceChildren();
-      const button = find(await shown(["repo.manage"]), hasClass("btn-danger"));
+      const button = find(await shown(c.permissions ?? ["repo.manage", "issues.read"]), hasClass("btn-danger"));
       const opened = button.listeners.click();
       assert.equal(button.disabled, true, "a second click opens no second dialog");
       await opened;
       assert.equal(button.disabled, false);
       assert.ok(textOf(find(document.body, hasClass("dialog"))).includes(c.want));
-      assert.deepEqual(countedFilters, [["r1", [{ property: "kind", operator: "any_of", values: ["issue", "epic"] }]]]);
+      assert.deepEqual(countedFilters, c.wantFilters ?? [["r1", [{ property: "kind", operator: "any_of", values: ["issue", "epic"] }]]]);
     });
   }
 });

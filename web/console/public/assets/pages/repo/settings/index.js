@@ -22,7 +22,7 @@ export default async ({ org, path, can, follow }) => {
   follow(path, tag);
   return [...showGeneral(org, repo, path, can("repo.manage"), paused, publishable),
     ...(publishable ? publicAccess(org, repo, path, tag, can("repo.manage"), allowed) : []),
-    ...(can("repo.manage") ? dangerZone(org, repo, path, tag) : [])];
+    ...(can("repo.manage") ? dangerZone(org, repo, path, tag, can("issues.read")) : [])];
 };
 
 // sectionHeader is a section's title over the line on what it holds.
@@ -102,12 +102,12 @@ function publicAccess(org, repo, path, tag, manage, allowed) {
   return [header, row];
 }
 
-// issuesText says that the repository's issues go with it and how many they are, its epics counted, or not how many for a
-// viewer the API doesn't tell.
-async function issuesText(org, repo) {
+// issuesText says that the repository's issues go with it and, to a viewer who reads them, how many they are, its epics
+// counted: to anyone else the API counts none.
+async function issuesText(org, repo, readable) {
   const every = { filter: { match: "all", conditions: [{ property: "kind", operator: "any_of", values: ["issue", "epic"] }] }, groupBy: [] };
   // A count that can't be read keeps nobody from deleting the repository.
-  const count = await api("GET", groupsPath(org, every, { repository: repo.id })).then((groups) => groups.count, () => null);
+  const count = readable ? await api("GET", groupsPath(org, every, { repository: repo.id })).then((groups) => groups.count, () => null) : null;
   if (count === 0) return "";
   if (count === 1) return "Its one issue goes too: to keep it, move it to another repository first. ";
   return "Its " + (count ? count + " " : "") + "issues and epics go too, finished ones included: to keep one, move it to another repository first. ";
@@ -116,11 +116,11 @@ async function issuesText(org, repo) {
 // dangerZone is the card that deletes the repository, for a viewer with repo.manage, once they typed its URL name, at
 // the version they read, and then opens the organization's page in its place. A repository that changed meanwhile, or
 // whose environments hold Terraform roots, shows why in the dialog's banner and keeps it open.
-function dangerZone(org, repo, path, tag) {
+function dangerZone(org, repo, path, tag, issuesReadable) {
   const open = async () => {
     const button = card.querySelector(".btn-danger");
     button.disabled = true;
-    const issues = await issuesText(org, repo);
+    const issues = await issuesText(org, repo, issuesReadable);
     button.disabled = false;
     confirmByName({ title: "Delete " + repo.slug + "?", action: "Delete repository", name: repo.slug, placeholder: repo.slug,
       text: repo.slug + " goes for everyone at once, with its code and history, branches and their chats, jobs, deliveries, artifacts, agents, secrets and webhooks. " + issues +
