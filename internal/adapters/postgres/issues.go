@@ -190,7 +190,7 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 	if err != nil {
 		return nil, false, err
 	}
-	p := queries.ListIssuesParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, RepoIDs: q.RepositoryIDs, RepoID: q.RepositoryID, EpicID: q.EpicID,
+	p := queries.ListIssuesParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, IssueScopeIDs: q.ScopeIDs, RepoID: q.RepositoryID, EpicID: q.EpicID,
 		OrderedByHand: q.OrderedByHand, EpicsListed: q.EpicsListed, Filter: filter, Skip: int32(min(q.Offset, maxInt32)), Lim: int32(q.Limit + 1)}
 	p.GroupBy1, p.GroupBy2 = level(q.GroupBy, 0), level(q.GroupBy, 1)
 	if len(q.Group) > 0 {
@@ -237,7 +237,7 @@ func (s *IssueStore) Groups(ctx context.Context, orgID uuid.UUID, q issues.Query
 	if err != nil {
 		return issues.Groups{}, err
 	}
-	rows, err := s.db.In(orgID).IssueGroups(ctx, queries.IssueGroupsParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, RepoIDs: q.RepositoryIDs,
+	rows, err := s.db.In(orgID).IssueGroups(ctx, queries.IssueGroupsParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, IssueScopeIDs: q.ScopeIDs,
 		RepoID: q.RepositoryID, EpicID: q.EpicID, EpicsListed: q.EpicsListed, Filter: filter, GroupBy1: level(q.GroupBy, 0), GroupBy2: level(q.GroupBy, 1)})
 	if err != nil {
 		return issues.Groups{}, fmt.Errorf("counting the issues: %w", err)
@@ -677,6 +677,7 @@ func issueBranchesOf(raw []byte) []issues.BranchSummary {
 // issueBlockersOf are the open issues that block an issue, in the order of the JSON IssueByNumber reads.
 func issueBlockersOf(raw []byte) []issues.Blocker {
 	var rows []struct {
+		ID     uuid.UUID `json:"id"`
 		Number int       `json:"number"`
 		Repo   uuid.UUID `json:"repo"`
 	}
@@ -686,7 +687,7 @@ func issueBlockersOf(raw []byte) []issues.Blocker {
 	}
 	blockers := make([]issues.Blocker, 0, len(rows))
 	for _, b := range rows {
-		blockers = append(blockers, issues.Blocker{Number: b.Number, RepositoryID: b.Repo})
+		blockers = append(blockers, issues.Blocker{ID: b.ID, Number: b.Number, RepositoryID: b.Repo})
 	}
 	return blockers
 }

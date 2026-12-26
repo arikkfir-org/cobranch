@@ -38,6 +38,9 @@ var (
 	ArtifactOwner  = orgs.Role{ID: auth.RoleArtifactOwner, Name: "Artifact owner", BuiltIn: true, Permissions: []string{"artifacts.manage", "artifacts.read", "artifacts.write"}}
 	// ArtifactLister is the built-in role migration 55 writes.
 	ArtifactLister = orgs.Role{ID: auth.RoleArtifactLister, Name: "Artifact lister", BuiltIn: true, Permissions: []string{"artifacts.list"}}
+	// The built-in issue roles migration 185 writes.
+	IssueReader = orgs.Role{ID: auth.RoleIssueReader, Name: "Issue reader", BuiltIn: true, Permissions: []string{"issues.read"}}
+	IssueEditor = orgs.Role{ID: auth.RoleIssueEditor, Name: "Issue editor", BuiltIn: true, Permissions: []string{"issues.read", "issues.write"}}
 	// The roles Anonymous holds, which migration 94 writes: at a public organization and on a public repository.
 	Visitor      = orgs.Role{ID: auth.RoleVisitor, Name: "Visitor", BuiltIn: true, Permissions: []string{"org.view"}}
 	PublicReader = orgs.Role{ID: auth.RolePublicReader, Name: "Public reader", BuiltIn: true, Permissions: []string{"issues.read", "repo.read"}}
@@ -68,10 +71,11 @@ type Store struct {
 	Reqs        map[uuid.UUID]orgs.JoinRequest
 	// StartProblems are what the controller can't start, oldest first: AllStartProblems' answer.
 	StartProblems []admin.StartProblem
-	// RoleList holds the organization roles, Roles' answer; installation holds the installation's, and anonymous the
-	// roles Anonymous holds, which no list names.
+	// RoleList holds the organization roles, Roles' answer; installation holds the installation's, issue the roles held
+	// on one issue, and anonymous the roles Anonymous holds, which no list names.
 	RoleList     []orgs.Role
 	installation []orgs.Role
+	issue        []orgs.Role
 	anonymous    []orgs.Role
 	// RepositoryRoles holds the built-in repository roles; Repos maps each repository to its organization, so the
 	// authorizer's reads at a repository see the roles at its organization too.
@@ -84,9 +88,11 @@ type Store struct {
 	// artifact see the grants on it, on its owner, on its repository and at its organization, and what its audiences
 	// give.
 	Artifacts map[uuid.UUID]ArtifactScope
-	// OpenOn, when set, lists the repositories of the issues an artifact is open on, uuid.Nil for an issue about none:
-	// whoever reads such an issue reads the artifact.
+	// OpenOn, when set, lists the issues an artifact is open on: whoever reads such an issue reads the artifact.
 	OpenOn func(artifactID uuid.UUID) []uuid.UUID
+	// IssueAt, when set, finds where an issue is, so the authorizer's reads at an issue see the grants on it, on its
+	// repository and at its organization; false for one that isn't there.
+	IssueAt func(issueID uuid.UUID) (IssueScope, bool)
 	// Keys are the API keys by ID; Hashes the hash of each secret, by secret ID, so a test can tell what was kept.
 	Keys   map[uuid.UUID]orgs.APIKey
 	Hashes map[uuid.UUID][]byte
@@ -126,6 +132,11 @@ type ArtifactScope struct {
 	RepositoryAccess, OrganizationAccess, PublicAccess string
 }
 
+// IssueScope is where an issue is: its organization and its repository, uuid.Nil for none.
+type IssueScope struct {
+	OrgID, RepoID uuid.UUID
+}
+
 // Entry is an administrator's entry into an organization, with its reason.
 type Entry struct {
 	Org, User uuid.UUID
@@ -138,7 +149,7 @@ func NewStore() *Store {
 		Orgs: map[uuid.UUID]orgs.Organization{}, Slugs: map[string]uuid.UUID{}, Memberships: map[uuid.UUID][]uuid.UUID{},
 		Names: map[uuid.UUID]string{}, Usernames: map[uuid.UUID]string{}, AgentOrgs: map[uuid.UUID]uuid.UUID{}, Emails: map[uuid.UUID][]string{}, Invites: map[uuid.UUID]orgs.Invitation{},
 		Reqs: map[uuid.UUID]orgs.JoinRequest{}, RoleList: []orgs.Role{Owner, Member, Guest, Manager},
-		installation: []orgs.Role{installationAdmin, installationUser}, anonymous: []orgs.Role{Visitor, PublicReader}, RepositoryRoles: []orgs.Role{Reader, Developer, Maintainer, Automation, SecretReader,
+		installation: []orgs.Role{installationAdmin, installationUser}, issue: []orgs.Role{IssueReader, IssueEditor}, anonymous: []orgs.Role{Visitor, PublicReader}, RepositoryRoles: []orgs.Role{Reader, Developer, Maintainer, Automation, SecretReader,
 			ArtifactViewer, ArtifactEditor, ArtifactOwner, ArtifactLister},
 		Repos: map[uuid.UUID]uuid.UUID{}, Secrets: map[uuid.UUID][2]uuid.UUID{}, Artifacts: map[uuid.UUID]ArtifactScope{},
 		Keys: map[uuid.UUID]orgs.APIKey{}, Hashes: map[uuid.UUID][]byte{},
@@ -196,7 +207,7 @@ func (s *Store) AddMember(org, user, role uuid.UUID) {
 }
 
 func (s *Store) role(id uuid.UUID) (orgs.Role, bool) {
-	for _, r := range slices.Concat(s.RoleList, s.installation, s.anonymous, s.RepositoryRoles) {
+	for _, r := range slices.Concat(s.RoleList, s.installation, s.issue, s.anonymous, s.RepositoryRoles) {
 		if r.ID == id {
 			return r, true
 		}
@@ -206,7 +217,7 @@ func (s *Store) role(id uuid.UUID) (orgs.Role, bool) {
 
 // Permissions lists what principal's roles hold at the scope: at a repository, those of its grants there and of its
 // roles at the repository's organization, kept to the repository's own.
-func (s *Store) Permissions(_ context.Context, principal uuid.UUID, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
+func (s *Store) Permissions(ctx context.Context, principal uuid.UUID, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
 	out := s.heldPermissions(principal, scope, scopeID)
 	switch scope {
 	case auth.ScopeRepository:
@@ -221,9 +232,19 @@ func (s *Store) Permissions(_ context.Context, principal uuid.UUID, scope auth.S
 		}
 		out = slices.DeleteFunc(out, func(p string) bool { return !slices.Contains(auth.SecretPermissions, p) })
 	case auth.ScopeArtifact:
-		out = slices.DeleteFunc(append(append(out, s.artifactHeld(principal, s.Artifacts[scopeID])...), s.openHeld(principal, scopeID)...), func(p string) bool {
+		out = slices.DeleteFunc(append(append(out, s.artifactHeld(principal, s.Artifacts[scopeID])...), s.openHeld(ctx, principal, scopeID)...), func(p string) bool {
 			return !slices.Contains(auth.ArtifactPermissions, p)
 		})
+	case auth.ScopeIssue:
+		at, ok := s.issueAt(scopeID)
+		if !ok {
+			return nil, nil
+		}
+		out = append(out, s.heldPermissions(principal, auth.ScopeOrganization, at.OrgID)...)
+		if at.RepoID != uuid.Nil {
+			out = append(out, s.heldPermissions(principal, auth.ScopeRepository, at.RepoID)...)
+		}
+		out = slices.DeleteFunc(out, func(p string) bool { return !slices.Contains(auth.IssuePermissions, p) })
 	}
 	slices.Sort(out)
 	return slices.Compact(out), nil
@@ -256,18 +277,42 @@ func (s *Store) artifactHeld(principal uuid.UUID, at ArtifactScope) []string {
 	return append(out, slices.DeleteFunc(own, func(p string) bool { return !slices.Contains(auth.PersonPermissions, p) })...)
 }
 
-// openHeld is artifacts.read when the artifact is open on an issue principal reads, by its grants on the issue's
-// repository or at the organization.
-func (s *Store) openHeld(principal, artifactID uuid.UUID) []string {
+// issueAt finds where the issue is, through IssueAt.
+func (s *Store) issueAt(issueID uuid.UUID) (IssueScope, bool) {
+	if s.IssueAt == nil {
+		return IssueScope{}, false
+	}
+	return s.IssueAt(issueID)
+}
+
+// Issues lists the organization's issues where one of the principals holds permission by a grant on the issue itself,
+// and every one of them holds it, in the order of the grants.
+func (s *Store) Issues(ctx context.Context, principalIDs []uuid.UUID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for _, g := range s.Grants {
+		at, ok := s.issueAt(g.ScopeID)
+		if g.Scope != auth.ScopeIssue || !ok || at.OrgID != orgID || !slices.Contains(principalIDs, g.Principal) || slices.Contains(out, g.ScopeID) ||
+			!slices.Contains(s.heldPermissions(g.Principal, auth.ScopeIssue, g.ScopeID), permission) {
+			continue
+		}
+		lacking := slices.ContainsFunc(principalIDs, func(id uuid.UUID) bool {
+			permissions, _ := s.Permissions(ctx, id, auth.ScopeIssue, g.ScopeID) // the fake's Permissions never fails
+			return !slices.Contains(permissions, permission)
+		})
+		if !lacking {
+			out = append(out, g.ScopeID)
+		}
+	}
+	return out, nil
+}
+
+// openHeld is artifacts.read when the artifact is open on an issue principal reads, by any of its grants.
+func (s *Store) openHeld(ctx context.Context, principal, artifactID uuid.UUID) []string {
 	if s.OpenOn == nil {
 		return nil
 	}
-	for _, repoID := range s.OpenOn(artifactID) {
-		atIssue := s.heldPermissions(principal, auth.ScopeOrganization, s.Artifacts[artifactID].OrgID)
-		if repoID != uuid.Nil {
-			atIssue = append(atIssue, s.heldPermissions(principal, auth.ScopeRepository, repoID)...)
-		}
-		if slices.Contains(atIssue, "issues.read") {
+	for _, issueID := range s.OpenOn(artifactID) {
+		if permissions, _ := s.Permissions(ctx, principal, auth.ScopeIssue, issueID); slices.Contains(permissions, "issues.read") { // the fake's Permissions never fails
 			return []string{"artifacts.read"}
 		}
 	}
@@ -363,14 +408,15 @@ func (s *Store) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID)
 
 // openToEveryone reports whether the artifact is open on an issue everyone reads.
 func (s *Store) openToEveryone(ctx context.Context, artifactID uuid.UUID) bool {
-	return s.OpenOn != nil && slices.ContainsFunc(s.OpenOn(artifactID), func(repoID uuid.UUID) bool {
-		permissions, _ := s.Public(ctx, auth.ScopeRepository, repoID) // the fake's Public never fails
+	return s.OpenOn != nil && slices.ContainsFunc(s.OpenOn(artifactID), func(issueID uuid.UUID) bool {
+		at, _ := s.issueAt(issueID)                                      // an issue that isn't there is in no repository
+		permissions, _ := s.Public(ctx, auth.ScopeRepository, at.RepoID) // the fake's Public never fails
 		return slices.Contains(permissions, "issues.read")
 	})
 }
 
-// OrganizationOf names the organization a repository, a secret or an artifact is in, as Repos, Secrets and Artifacts
-// hold them.
+// OrganizationOf names the organization a repository, a secret, an artifact or an issue is in, as Repos, Secrets,
+// Artifacts and IssueAt hold them.
 func (s *Store) OrganizationOf(_ context.Context, scope auth.Scope, scopeID uuid.UUID) (uuid.UUID, error) {
 	switch scope {
 	case auth.ScopeRepository:
@@ -383,6 +429,10 @@ func (s *Store) OrganizationOf(_ context.Context, scope auth.Scope, scopeID uuid
 		}
 	case auth.ScopeArtifact:
 		if at, ok := s.Artifacts[scopeID]; ok {
+			return at.OrgID, nil
+		}
+	case auth.ScopeIssue:
+		if at, ok := s.issueAt(scopeID); ok {
 			return at.OrgID, nil
 		}
 	}
@@ -601,8 +651,8 @@ func (s *Store) MemberByEmail(_ context.Context, org uuid.UUID, email string) (u
 	return uuid.Nil, orgs.ErrNotFound
 }
 
-// Leave drops the member and their roles at the organization, on its repositories and on its artifacts, and what
-// waited for them there; the last Owner can't go.
+// Leave drops the member and their roles at the organization, on its repositories, on its artifacts and on its issues,
+// and what waited for them there; the last Owner can't go.
 func (s *Store) Leave(_ context.Context, actor, org, user uuid.UUID, _ time.Time) error {
 	if s.Fail != nil {
 		return s.Fail
@@ -613,6 +663,10 @@ func (s *Store) Leave(_ context.Context, actor, org, user uuid.UUID, _ time.Time
 	s.dropPending(org, user)
 	s.Memberships[org] = slices.DeleteFunc(s.Memberships[org], func(u uuid.UUID) bool { return u == user })
 	s.Grants = slices.DeleteFunc(s.Grants, func(g Grant) bool {
+		if g.Principal == user && g.Scope == auth.ScopeIssue {
+			at, _ := s.issueAt(g.ScopeID) // a grant on an issue that is gone is in no organization
+			return at.OrgID == org
+		}
 		return g.Principal == user && ((g.Scope == auth.ScopeOrganization && g.ScopeID == org) || (g.Scope == auth.ScopeRepository && s.Repos[g.ScopeID] == org) ||
 			(g.Scope == auth.ScopeArtifact && s.Artifacts[g.ScopeID].OrgID == org))
 	})

@@ -342,7 +342,7 @@ type Organization {
   version: Int!
   "The permissions the viewer holds here."
   viewerPermissions: [String!]! @visitor
-  "Which of issues.read, issues.write and issues.manage the viewer holds here or on at least one of the repositories."
+  "Which of issues.read, issues.write and issues.manage the viewer holds here or on at least one of the repositories, and issues.read also for one who reads single issues alone."
   viewerIssuePermissions: [String!]! @visitor
   "The members and the roles they hold; takes org.read."
   members: [Member!]!

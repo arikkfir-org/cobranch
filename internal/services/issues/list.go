@@ -73,8 +73,9 @@ type Group struct {
 }
 
 // Query is a ListRequest as the store runs it, for one viewer. Its filter is resolved for the viewer. ReadableIDs
-// are the repositories the viewer reads, which the filter, the groups and the sort go by. RepositoryIDs, unless nil,
-// keeps only the issues attached to one of them: those whose issues the viewer reads, when it reads no others.
+// are the repositories the viewer reads, which the filter, the groups and the sort go by. ScopeIDs, unless nil,
+// keeps only the issues in one of them: the repositories whose issues the viewer reads, and the single issues shared
+// with it, when it reads no others.
 // EpicsListed is whether epics come beside the issues. EpicID keeps only the issues in one epic, and OrderedByHand
 // lists them in the order people gave them, in place of a sort.
 // Offset is where the page starts.
@@ -84,7 +85,7 @@ type Query struct {
 	Group         []string
 	Sort          []SortKey
 	RepositoryID  *uuid.UUID
-	RepositoryIDs []uuid.UUID
+	ScopeIDs      []uuid.UUID
 	EpicsListed   bool
 	EpicID        *uuid.UUID
 	OrderedByHand bool
@@ -94,13 +95,14 @@ type Query struct {
 }
 
 // List lists a page of the organization's issues that req asks for, grouped and sorted as it says, newest first
-// within that. An epic's issues without a sort come in the order Place gave them. It takes issues.read. With it held on some of the organization's repositories alone, it lists only the
-// issues attached to those. A filter on what v doesn't read matches nothing.
+// within that. An epic's issues without a sort come in the order Place gave them. It takes issues.read. With it held on
+// some of the organization's repositories or issues alone, it lists only the issues in those. A filter on what v doesn't
+// read matches nothing.
 func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (Page, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.List")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.String("cobranch.issue_view.key", req.View))
-	q, r, empty, err := s.query(ctx, v, orgID, req)
+	q, g, empty, err := s.query(ctx, v, orgID, req)
 	if err != nil || empty {
 		return Page{}, recordFailure(span, "listing the issues", err)
 	}
@@ -110,7 +112,7 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, req ListR
 	}
 	page := Page{Issues: make([]Issue, 0, len(list))}
 	for _, i := range list {
-		page.Issues = append(page.Issues, shown(marked(i, r), q.ReadableIDs))
+		page.Issues = append(page.Issues, g.of(i))
 	}
 	if more {
 		page.Next = cursor(q.Offset + len(list))
@@ -140,45 +142,39 @@ func (s *Service) Groups(ctx context.Context, v Viewer, orgID uuid.UUID, req Lis
 	return groups, nil
 }
 
-// query is req as the store runs it for v, with what v reaches, or a *orgs.ValidationError, ErrViewNotFound, or what
-// reaches answers. It is empty when the list holds nothing whatever the store keeps: a repository or an epic v doesn't read.
-func (s *Service) query(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (q Query, r reach, empty bool, err error) {
-	if r, err = s.reaches(ctx, v, orgID); err != nil {
-		return Query{}, reach{}, false, err
+// query is req as the store runs it for v, with v's sight, or a *orgs.ValidationError, ErrViewNotFound, or what
+// reads answers. It is empty when the list holds nothing whatever the store keeps: a repository or an epic v doesn't read.
+func (s *Service) query(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (q Query, g sight, empty bool, err error) {
+	if g, err = s.reads(ctx, v, orgID); err != nil {
+		return Query{}, sight{}, false, err
 	}
 	d, err := s.definition(ctx, v, orgID, req)
 	if err != nil {
-		return Query{}, reach{}, false, err
+		return Query{}, sight{}, false, err
 	}
 	q = Query{Filter: resolved(d.Filter, v.ID), EpicsListed: listsEpics(d.Filter), GroupBy: d.GroupBy, Sort: d.Sort, RepositoryID: req.RepositoryID}
 	if q.Group, err = groupValues(req.Group, q.GroupBy, v.ID); err != nil {
-		return Query{}, reach{}, false, err
+		return Query{}, sight{}, false, err
 	}
 	if q.Offset, q.Limit, err = window(req.Cursor, req.Limit); err != nil {
-		return Query{}, reach{}, false, err
+		return Query{}, sight{}, false, err
 	}
-	if q.ReadableIDs, err = s.readable(ctx, v, orgID); err != nil {
-		return Query{}, reach{}, false, err
-	}
-	if q.ReadableIDs == nil {
-		q.ReadableIDs = []uuid.UUID{}
-	}
-	q.RepositoryIDs = r.repositories()
-	if id := q.RepositoryID; id != nil && (!slices.Contains(q.ReadableIDs, *id) || (!r.everyIssue && !slices.Contains(r.repoIDs, *id))) {
-		return q, r, true, nil
+	q.ReadableIDs, q.ScopeIDs = append([]uuid.UUID{}, g.repoIDs...), g.readable.scopeIDs()
+	if q.RepositoryID != nil && !slices.Contains(g.repoIDs, *q.RepositoryID) {
+		return q, g, true, nil
 	}
 	if req.EpicNumber == nil {
-		return q, r, false, nil
+		return q, g, false, nil
 	}
-	epic, err := s.epicOf(ctx, orgID, KindIssue, *req.EpicNumber, r)
+	epic, err := s.epicOf(ctx, orgID, KindIssue, *req.EpicNumber, g.readable)
 	if errors.Is(err, ErrInvalidEpic) || (err == nil && epic == nil) {
-		return q, r, true, nil
+		return q, g, true, nil
 	}
 	if err != nil {
-		return Query{}, reach{}, false, err
+		return Query{}, sight{}, false, err
 	}
 	q.EpicID, q.OrderedByHand = &epic.ID, len(q.Sort) == 0
-	return q, r, false, nil
+	return q, g, false, nil
 }
 
 // definition is the view req names, with req's own filter, grouping and sort in place of the view's, all checked.

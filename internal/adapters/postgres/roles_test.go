@@ -31,19 +31,22 @@ func TestBuiltInRoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(roles) != 17 {
-		t.Fatalf("got %d built-in roles, want 17", len(roles))
+	if len(roles) != 19 {
+		t.Fatalf("got %d built-in roles, want 19", len(roles))
 	}
 	allowed := map[string][]string{
 		"installation": auth.InstallationPermissions,
 		"organization": slices.Concat(auth.OrganizationPermissions, auth.RepositoryPermissions),
 		"repository":   auth.RepositoryPermissions,
+		"issue":        auth.IssuePermissions,
 	}
 	everything := map[string][]string{
 		"Owner":         allowed["organization"],
 		"Maintainer":    auth.RepositoryPermissions,
 		"Visitor":       {"org.view"},
 		"Public reader": {"issues.read", "repo.read"},
+		"Issue reader":  {"issues.read"},
+		"Issue editor":  {"issues.read", "issues.write"},
 	}
 	for _, r := range roles {
 		for _, p := range r.Permissions {

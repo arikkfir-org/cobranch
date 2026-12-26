@@ -91,9 +91,9 @@ func (s *Service) asking(ctx context.Context, v Viewer, subj Subject, agentID uu
 // doesn't read the chat, and ask.readonly when it reads but doesn't post.
 func (s *Service) agentTalks(ctx context.Context, agentID uuid.UUID, subj Subject) error {
 	r, scopeID := rulesOf(subj)
-	permissions, err := s.authz.Holds(ctx, agentID, r.scope, scopeID)
+	permissions, err := s.permissions(ctx, agentID, r, scopeID, subj)
 	if err != nil {
-		return fmt.Errorf("reading the agent's permissions: %w", err)
+		return fmt.Errorf("reading what the agent may do in the chat: %w", err)
 	}
 	if !slices.Contains(permissions, r.view) || !slices.Contains(permissions, r.read) {
 		return &orgs.ValidationError{Field: "ask", Code: "ask.unreadable", Message: "the agent can't read this chat, where its task would talk: " + needs(r, r.read)}
@@ -104,10 +104,13 @@ func (s *Service) agentTalks(ctx context.Context, agentID uuid.UUID, subj Subjec
 	return nil
 }
 
-// needs says what an agent lacking permission in a chat of r's rules needs, and how it gets it: a role on a repository
-// is added in Settings · Agents, while its roles at the organization are those it was made with.
+// needs says what an agent lacking permission in a chat of r's rules needs, and how it gets it: an issue is
+// shared with it, and a role on a repository is added in Settings · Agents, while its roles at the organization are those it was made with.
 func needs(r rules, permission string) string {
-	if r.scope == auth.ScopeRepository {
+	switch {
+	case r.read == permIssueRead && r.scope == auth.ScopeRepository:
+		return "share the issue with it, or give it a role with " + permission + " on the issue's repository in Settings · Agents"
+	case r.scope == auth.ScopeRepository:
 		return "give it a role with " + permission + " " + r.where + " in Settings · Agents"
 	}
 	return "it needs a role with " + permission + " " + r.where + ", which an agent gets when it is made"

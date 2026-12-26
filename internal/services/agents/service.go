@@ -137,20 +137,20 @@ func NewService(store Store, authz *auth.Authorizer) *Service {
 }
 
 // Guard has the service show a task of kind, which is about an issue, only to viewers who read that issue, beside
-// repo.read on the repository it names: they hold issues.read at the organization, or on the repository the issue
-// belongs to now. A slice whose tasks carry an issue's title, description or chat guards their kind, so the tasks show
+// repo.read on the repository it names: they hold issues.read at the organization, on the repository the issue
+// belongs to now, or on the issue itself. A slice whose tasks carry an issue's title, description or chat guards their kind, so the tasks show
 // no more than the issue does. Call it while wiring, before the service serves.
 func (s *Service) Guard(kind string) {
 	s.issueKinds = append(s.issueKinds, kind)
 }
 
 // ReadableTasks says which of an organization's tasks a viewer may read: those that name no repository or one of
-// RepoIDs, and, of the kinds in IssueKinds, only those about an issue of one of IssueRepoIDs. IssueKinds is empty for a
+// RepoIDs, and, of the kinds in IssueKinds, only those about an issue in one of IssueScopeIDs, repositories and single issues. IssueKinds is empty for a
 // viewer who reads every issue of the organization.
 type ReadableTasks struct {
-	RepoIDs      []uuid.UUID
-	IssueKinds   []string
-	IssueRepoIDs []uuid.UUID
+	RepoIDs       []uuid.UUID
+	IssueKinds    []string
+	IssueScopeIDs []uuid.UUID
 }
 
 // Reads reports whether the viewer may read the task.
@@ -158,7 +158,7 @@ func (r ReadableTasks) Reads(t Task) bool {
 	if t.RepoID != uuid.Nil && !slices.Contains(r.RepoIDs, t.RepoID) {
 		return false
 	}
-	return !slices.Contains(r.IssueKinds, t.Kind) || slices.Contains(r.IssueRepoIDs, t.IssueRepoID)
+	return !slices.Contains(r.IssueKinds, t.Kind) || slices.Contains(r.IssueScopeIDs, t.IssueRepoID) || slices.Contains(r.IssueScopeIDs, t.SubjectIssueID)
 }
 
 // readableTasks says which of the organization's tasks v, who holds permissions there, may read.
@@ -172,9 +172,9 @@ func (s *Service) readableTasks(ctx context.Context, v Viewer, orgID uuid.UUID, 
 		return out, nil
 	}
 	out.IssueKinds = s.issueKinds
-	out.IssueRepoIDs, err = s.authz.Repositories(ctx, v.ID, orgID, permIssuesRead)
+	out.IssueScopeIDs, err = s.authz.IssueScopes(ctx, v.ID, orgID, permIssuesRead)
 	if err != nil {
-		return ReadableTasks{}, fmt.Errorf("listing the repositories whose issues the viewer reads: %w", err)
+		return ReadableTasks{}, fmt.Errorf("listing the scopes whose issues the viewer reads: %w", err)
 	}
 	return out, nil
 }

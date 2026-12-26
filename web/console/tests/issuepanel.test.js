@@ -140,7 +140,7 @@ test("the panel with one issue shows it in full", async () => {
   assert.deepEqual(names, ["ACME-2"]);
   const { Status, Priority, Estimate, Assignee, Labels, Repository } = factsOf(el);
   assert.deepEqual({ Status, Priority, Estimate, Assignee, Labels, Repository },
-    { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Alice", Labels: "Bug", Repository: "No repository" });
+    { Status: "Todo", Priority: "High", Estimate: "M", Assignee: "Alice", Labels: "Bug", Repository: "One you can’t read" });
   for (const word of ["ACME-2", "Issue 2", "Relations", "Activity"]) assert.ok(el.textContent.includes(word), word);
 });
 

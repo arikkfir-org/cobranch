@@ -114,7 +114,7 @@ ON CONFLICT (epic_id) DO UPDATE SET issue_ids = excluded.issue_ids, updated_at =
 `
 
 // SaveEpicOrder sets the order of an epic's issues.
-func (q *Queries) SaveEpicOrder(ctx context.Context, epicID uuid.UUID, orgID uuid.UUID, issueIds []uuid.UUID) error {
-	_, err := q.db.Exec(ctx, saveEpicOrder, epicID, orgID, issueIds)
+func (q *Queries) SaveEpicOrder(ctx context.Context, epicID uuid.UUID, orgID uuid.UUID, issueIDs []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, saveEpicOrder, epicID, orgID, issueIDs)
 	return err
 }

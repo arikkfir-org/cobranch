@@ -159,8 +159,7 @@ func (s *Service) maySave(ctx context.Context, v Viewer, orgID uuid.UUID, shared
 		return err
 	}
 	if shared {
-		_, err := s.reachOf(ctx, v, orgID, PermWrite)
-		return err
+		return s.placedReach(ctx, v, orgID, PermWrite)
 	}
 	return nil
 }
@@ -201,7 +200,7 @@ func (s *Service) patched(ctx context.Context, v Viewer, orgID uuid.UUID, view V
 		return View{}, err
 	}
 	if p.Shared != nil && *p.Shared && !view.Shared {
-		if _, err := s.reachOf(ctx, v, orgID, PermWrite); err != nil {
+		if err := s.placedReach(ctx, v, orgID, PermWrite); err != nil {
 			return View{}, err
 		}
 	}
@@ -244,7 +243,7 @@ func (s *Service) changeable(ctx context.Context, v Viewer, orgID uuid.UUID, key
 		return view, nil
 	}
 	if errors.Is(err, auth.ErrForbidden) && view.Owner != nil && view.Owner.ID == v.ID {
-		_, err = s.reachOf(ctx, v, orgID, PermWrite)
+		err = s.placedReach(ctx, v, orgID, PermWrite)
 	}
 	if err != nil {
 		return View{}, err

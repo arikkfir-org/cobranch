@@ -157,8 +157,8 @@ func TestOverview(t *testing.T) {
 			}
 			if tt.wantErr == nil {
 				tt.check(t, got)
-				if tt.wantIssueRepos != nil && !slices.Equal(f.store.AskedIssueRepoIDs, tt.wantIssueRepos(f)) {
-					t.Errorf("Overview() counts the issues of %v, want %v", f.store.AskedIssueRepoIDs, tt.wantIssueRepos(f))
+				if tt.wantIssueRepos != nil && !slices.Equal(f.store.AskedIssueScopeIDs, tt.wantIssueRepos(f)) {
+					t.Errorf("Overview() counts the issues of %v, want %v", f.store.AskedIssueScopeIDs, tt.wantIssueRepos(f))
 				}
 			}
 		})

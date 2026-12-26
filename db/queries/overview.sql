@@ -1,15 +1,15 @@
 -- OverviewCounts counts, as they stand, the organization's members and agents, its open issues and those opened from
--- since until until, among those of the repositories of issue_repo_ids or among all of them without it, the live
--- branches but main of the repositories of repo_ids that are Ready and Blocked, the agents with a task running, and
+-- since until until, among those of the scopes of issue_scope_ids, repositories and single issues, or among all of them
+-- without it, the live branches but main of the repositories of repo_ids that are Ready and Blocked, the agents with a task running, and
 -- the tasks queued.
 -- name: OverviewCounts :one
 SELECT
     (SELECT count(*) FROM memberships m WHERE m.org_id = @org_id)::bigint AS member_count,
     (SELECT count(*) FROM agents a WHERE a.org_id = @org_id)::bigint AS agent_count,
     (SELECT count(*) FROM issues i WHERE i.org_id = @org_id AND i.kind = 'issue' AND i.closed_at IS NULL
-        AND (sqlc.narg(issue_repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(issue_repo_ids)::uuid[])))::bigint AS open_issue_count,
+        AND (sqlc.narg(issue_scope_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(issue_scope_ids)::uuid[]) OR i.id = ANY (sqlc.narg(issue_scope_ids)::uuid[])))::bigint AS open_issue_count,
     (SELECT count(*) FROM issues i WHERE i.org_id = @org_id AND i.kind = 'issue' AND i.created_at >= @since AND i.created_at < @until
-        AND (sqlc.narg(issue_repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(issue_repo_ids)::uuid[])))::bigint AS opened_issue_count,
+        AND (sqlc.narg(issue_scope_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(issue_scope_ids)::uuid[]) OR i.id = ANY (sqlc.narg(issue_scope_ids)::uuid[])))::bigint AS opened_issue_count,
     (SELECT count(*) FROM branches b
      WHERE b.repo_id = ANY (@repo_ids::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/') AND b.status = 'ready')::bigint AS ready_branch_count,
     (SELECT count(*) FROM branches b

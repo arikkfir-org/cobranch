@@ -468,7 +468,7 @@ type taskRow struct {
 	agentUsername, assignerUsername, cancellerUsername *string
 	spent, input, output, cacheRead, cacheWrite, cap   int64
 	run                                                *int64
-	issueRepoID                                        *uuid.UUID
+	subjectIssueID, issueRepoID                        *uuid.UUID
 	// wait is what its pod's row keeps of the pod waiting for the cluster; empty for a task without a pod.
 	wait taskPodWait
 }
@@ -500,7 +500,7 @@ func task(r taskRow) agents.Task {
 	if t.IssueID != nil {
 		out.IssueID = *t.IssueID
 	}
-	out.IssueRepoID = orNil(r.issueRepoID)
+	out.SubjectIssueID, out.IssueRepoID = orNil(r.subjectIssueID), orNil(r.issueRepoID)
 	out.SHA = orEmpty(t.Sha)
 	if t.RunID != nil && r.run != nil {
 		out.RunID, out.RunNumber = *t.RunID, *r.run
@@ -533,7 +533,7 @@ func zero(at *time.Time) time.Time {
 // readable lets their reader see (agents.Store).
 func (s *AgentStore) Tasks(ctx context.Context, orgID uuid.UUID, f agents.TaskFilter, readable agents.ReadableTasks, limit int) ([]agents.Task, error) {
 	p := queries.TasksParams{OrgID: orgID, States: make([]string, 0, len(f.States)), ReadableRepoIDs: arrayOf(readable.RepoIDs), IssueKinds: arrayOf(readable.IssueKinds),
-		IssueRepoIDs: arrayOf(readable.IssueRepoIDs), Lim: int32(min(limit, agents.MaxPage+1))} //nolint:gosec // a page is small
+		IssueScopeIDs: arrayOf(readable.IssueScopeIDs), Lim: int32(min(limit, agents.MaxPage+1))} //nolint:gosec // a page is small
 	if f.AgentID != uuid.Nil {
 		p.AgentID = &f.AgentID
 	}
@@ -558,7 +558,7 @@ func (s *AgentStore) Tasks(ctx context.Context, orgID uuid.UUID, f agents.TaskFi
 		out = append(out, task(taskRow{t: r.AgentTask, org: r.OrgSlug, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
 			branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
 			spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cacheRead: r.CacheReadTokens, cacheWrite: r.CacheWriteTokens,
-			cap: r.Cap, run: r.RunNumber, issueRepoID: r.IssueRepoID, wait: taskPodWait{since: r.WaitSince, failsAt: r.WaitFailsAt, stalledAt: r.WaitStalledAt, reason: r.WaitReason}}))
+			cap: r.Cap, run: r.RunNumber, subjectIssueID: r.SubjectIssueID, issueRepoID: r.IssueRepoID, wait: taskPodWait{since: r.WaitSince, failsAt: r.WaitFailsAt, stalledAt: r.WaitStalledAt, reason: r.WaitReason}}))
 	}
 	return out, nil
 }
@@ -577,7 +577,7 @@ func findTask(ctx context.Context, q *queries.Queries, orgID uuid.UUID, number i
 	return task(taskRow{t: r.AgentTask, org: r.OrgSlug, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
 		branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
 		spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cacheRead: r.CacheReadTokens, cacheWrite: r.CacheWriteTokens,
-		cap: r.Cap, run: r.RunNumber, issueRepoID: r.IssueRepoID, wait: taskPodWait{since: r.WaitSince, failsAt: r.WaitFailsAt, stalledAt: r.WaitStalledAt, reason: r.WaitReason}}), nil
+		cap: r.Cap, run: r.RunNumber, subjectIssueID: r.SubjectIssueID, issueRepoID: r.IssueRepoID, wait: taskPodWait{since: r.WaitSince, failsAt: r.WaitFailsAt, stalledAt: r.WaitStalledAt, reason: r.WaitReason}}), nil
 }
 
 // Assign numbers the task in its organization and records it for actor, Queued, and answers it; orgs.ErrNotFound

@@ -1,17 +1,17 @@
 -- OrganizationLabels lists an organization's labels by name, whatever its case, with how many issues carry each, among
--- those of the repositories of issue_repo_ids or among all of them without it.
+-- those of the scopes of issue_scope_ids, repositories and single issues, or among all of them without it.
 -- name: OrganizationLabels :many
 SELECT sqlc.embed(l), (SELECT count(*) FROM issue_labels il JOIN issues i ON i.id = il.issue_id WHERE il.label_id = l.id
-    AND (sqlc.narg(issue_repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(issue_repo_ids)::uuid[]))) AS issues
+    AND (sqlc.narg(issue_scope_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(issue_scope_ids)::uuid[]) OR i.id = ANY (sqlc.narg(issue_scope_ids)::uuid[]))) AS issues
 FROM labels l
 WHERE l.org_id = @org_id
 ORDER BY lower(l.name), l.id;
 
--- LabelByID finds one of an organization's labels, with how many issues carry it, among those of the repositories of
--- issue_repo_ids or among all of them without it.
+-- LabelByID finds one of an organization's labels, with how many issues carry it, among those of the scopes of
+-- issue_scope_ids, repositories and single issues, or among all of them without it.
 -- name: LabelByID :one
 SELECT sqlc.embed(l), (SELECT count(*) FROM issue_labels il JOIN issues i ON i.id = il.issue_id WHERE il.label_id = l.id
-    AND (sqlc.narg(issue_repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(issue_repo_ids)::uuid[]))) AS issues
+    AND (sqlc.narg(issue_scope_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(issue_scope_ids)::uuid[]) OR i.id = ANY (sqlc.narg(issue_scope_ids)::uuid[]))) AS issues
 FROM labels l
 WHERE l.org_id = @org_id AND l.id = @id;
 

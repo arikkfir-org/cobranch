@@ -43,7 +43,7 @@ func TestAssignIssueToAgentAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a member assigns an agent", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
 			bodyOf: func(f *orgFixture) string { return `{"assigneeID":"` + f.scout.ID.String() + `"}` }, header: mergePatchAt(`"1-ACME"`),
-			wantStatus: 200, wantHeader: http.Header{"Etag": {`"2-ACME-4-queued"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
+			wantStatus: 200, wantHeader: http.Header{"Etag": {`"2-ACME-4-queued-vrq6uzm"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
 				if i.Assignee == nil || i.Assignee.Id != f.scout.ID || i.Task == nil || i.Task.Number != 4 || i.Task.State != "queued" {
 					t.Errorf("issue = %s", body)
@@ -54,7 +54,7 @@ func TestAssignIssueToAgentAPI(t *testing.T) {
 				}
 			}},
 		{name: "its task shows on the issue", viewer: withScoutsIssue(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1"),
-			wantStatus: 200, wantHeader: http.Header{"Etag": {`"2-ACME-4-queued"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			wantStatus: 200, wantHeader: http.Header{"Etag": {`"2-ACME-4-queued-vrq6uzm"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); i.Task == nil || i.Task.Number != 4 {
 					t.Errorf("issue = %s", body)
 				}
@@ -64,10 +64,10 @@ func TestAssignIssueToAgentAPI(t *testing.T) {
 			f.agentStore.SetState(f.acme.ID, 4, agents.TaskRunning)
 			return v
 		}, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1"), header: http.Header{"If-None-Match": {`"2-ACME-4-queued"`}},
-			wantStatus: 200, wantHeader: http.Header{"Etag": {`"2-ACME-4-running"`}}},
+			wantStatus: 200, wantHeader: http.Header{"Etag": {`"2-ACME-4-running-vrq6uzm"`}}},
 		{name: "reassigning cancels the task", viewer: withScoutsIssue(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
 			bodyOf: func(f *orgFixture) string { return `{"assigneeID":"` + f.max.User.ID.String() + `"}` }, header: mergePatchAt("*"),
-			wantStatus: 200, wantHeader: http.Header{"Etag": {`"3-ACME"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
+			wantStatus: 200, wantHeader: http.Header{"Etag": {`"3-ACME-vrq6uzm"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); i.Task != nil {
 					t.Errorf("issue = %s, want no task", body)
 				}

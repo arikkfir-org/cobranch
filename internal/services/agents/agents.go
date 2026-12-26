@@ -220,8 +220,11 @@ type Task struct {
 	ThreadID uuid.UUID
 	// IssueID is the issue it works on, for a task its assignment to the issue gave it; uuid.Nil for none.
 	IssueID uuid.UUID
-	// IssueRepoID is the repository that the issue it is about belongs to now, whether it works on the issue or talks
-	// in its chat; uuid.Nil for none, and for an issue deleted since.
+	// SubjectIssueID is the issue it is about, whether it works on it or talks in its chat; uuid.Nil for none, and for
+	// an issue deleted since.
+	SubjectIssueID uuid.UUID
+	// IssueRepoID is the repository that the issue it is about belongs to now; uuid.Nil for none, and for an issue
+	// deleted since.
 	IssueRepoID uuid.UUID
 	// SHA is the commit it works at, such as the head a review task reviews; empty for none.
 	SHA string

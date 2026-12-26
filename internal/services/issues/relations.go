@@ -85,7 +85,7 @@ type RelatedIssue struct {
 	// Title is its subject line.
 	Title  string
 	Status Status
-	// RepositoryID is the repository it is about. Who reads its issues reads the relation.
+	// RepositoryID is the repository it is about. Who reads its issues, or this one, reads the relation.
 	RepositoryID uuid.UUID
 }
 
@@ -163,7 +163,7 @@ func (s *Service) Relations(ctx context.Context, v Viewer, orgID uuid.UUID, numb
 	if err != nil {
 		return nil, recordFailure(span, "listing the issue's relations", err)
 	}
-	return sortedRelations(slices.DeleteFunc(all, func(rel Relation) bool { return !r.coversRepository(rel.Issue.RepositoryID) })), nil
+	return sortedRelations(slices.DeleteFunc(all, func(rel Relation) bool { return !r.coversIssue(rel.Issue.ID, rel.Issue.RepositoryID) })), nil
 }
 
 // sortedRelations is list sorted by name, in the order RelationKinds gives, and then by the other issue's number.
@@ -211,7 +211,7 @@ func (s *Service) Relate(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 }
 
 // relating finds the two issues a change of their relation names, for v, who must read both and hold issues.write on
-// number's repository, or at the organization. A change that makes other a duplicate, or no longer one, sets its
+// number's issue, on its repository, or at the organization. A change that makes other a duplicate, or no longer one, sets its
 // status,
 // so it takes issues.write there too. It answers them with the issues v reaches. Relating an issue to itself is a
 // *orgs.ValidationError.
@@ -301,7 +301,7 @@ func duplicateRefusal(p Pair, fromRelations, toRelations []Relation, r reach) er
 	for _, rel := range fromRelations {
 		switch {
 		case rel.Kind != RelationDuplicatedBy:
-		case r.coversRepository(rel.Issue.RepositoryID):
+		case r.coversIssue(rel.Issue.ID, rel.Issue.RepositoryID):
 			duplicates = append(duplicates, rel.Issue.Identifier())
 		default:
 			unreadCount++
@@ -319,7 +319,7 @@ func duplicateRefusal(p Pair, fromRelations, toRelations []Relation, r reach) er
 
 // named is the identifier of issue when r reaches it, and otherwise says that the viewer doesn't read it.
 func named(issue RelatedIssue, r reach) string {
-	if r.coversRepository(issue.RepositoryID) {
+	if r.coversIssue(issue.ID, issue.RepositoryID) {
 		return issue.Identifier()
 	}
 	return "an issue you don't read"

@@ -204,7 +204,7 @@ func (s *Service) OfBranch(ctx context.Context, v Viewer, orgID, repoID uuid.UUI
 	if name == git.DefaultBranch {
 		return nil, nil
 	}
-	r, err := s.reaches(ctx, v, orgID)
+	g, err := s.reads(ctx, v, orgID)
 	if errors.Is(err, orgs.ErrNotFound) || errors.Is(err, auth.ErrForbidden) {
 		return nil, nil
 	}
@@ -218,7 +218,7 @@ func (s *Service) OfBranch(ctx context.Context, v Viewer, orgID, repoID uuid.UUI
 	if err != nil {
 		return nil, recordFailure(span, "reading the branch's issues", err)
 	}
-	links, err := s.linksOf(ctx, v, orgID, r, b)
+	links, err := s.linksOf(ctx, g, b)
 	if err != nil {
 		return nil, recordFailure(span, "reading the branch's issues", err)
 	}
@@ -232,7 +232,7 @@ func (s *Service) OfArchivedBranch(ctx context.Context, v Viewer, orgID, repoID,
 	ctx, span := tracer.Start(ctx, "issues.Service.OfArchivedBranch")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch.id", branchID.String()))
-	r, err := s.reaches(ctx, v, orgID)
+	g, err := s.reads(ctx, v, orgID)
 	if errors.Is(err, orgs.ErrNotFound) || errors.Is(err, auth.ErrForbidden) {
 		return nil, nil
 	}
@@ -254,18 +254,16 @@ func (s *Service) OfArchivedBranch(ctx context.Context, v Viewer, orgID, repoID,
 	if err != nil {
 		return nil, recordFailure(span, "reading the archived branch's issues", wrap("finding the archived branch", err))
 	}
-	links, err := s.linksOf(ctx, v, orgID, r, b)
+	links, err := s.linksOf(ctx, g, b)
 	if err != nil {
 		return nil, recordFailure(span, "reading the archived branch's issues", err)
 	}
 	return links, nil
 }
 
-// linksOf lists the issues b works on, for v, who reads the issues r reaches: fixes first, then part-of, each by
-// number. It leaves out the issues a person unlinked, and those beyond r, which a visitor's read finds not there at
-// all.
-func (s *Service) linksOf(ctx context.Context, v Viewer, orgID uuid.UUID, r reach, b Branch) ([]Link, error) {
-	var readable []uuid.UUID
+// linksOf lists the issues b works on, for the viewer of g: fixes first, then part-of, each by number. It leaves out
+// the issues a person unlinked, and those the viewer doesn't read, which a visitor's read finds not there at all.
+func (s *Service) linksOf(ctx context.Context, g sight, b Branch) ([]Link, error) {
 	links := []Link{}
 	for _, l := range b.Links {
 		if l.Unlinked {
@@ -278,15 +276,10 @@ func (s *Service) linksOf(ctx context.Context, v Viewer, orgID uuid.UUID, r reac
 		if err != nil {
 			return nil, wrap("finding the issue", err)
 		}
-		if !r.covers(issue) {
+		if !g.readable.covers(issue) {
 			continue
 		}
-		if readable == nil {
-			if readable, err = s.readable(ctx, v, orgID); err != nil {
-				return nil, err
-			}
-		}
-		links = append(links, Link{Issue: shown(marked(issue, r), readable), Verb: l.Verb, LinkOrigin: l.LinkOrigin, VerbOrigin: l.VerbOrigin})
+		links = append(links, Link{Issue: g.of(issue), Verb: l.Verb, LinkOrigin: l.LinkOrigin, VerbOrigin: l.VerbOrigin})
 	}
 	slices.SortFunc(links, func(a, b Link) int {
 		return cmp.Or(cmp.Compare(slices.Index(verbs, a.Verb), slices.Index(verbs, b.Verb)), cmp.Compare(a.Issue.Number, b.Issue.Number))
@@ -311,7 +304,7 @@ func (s *Service) branch(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 }
 
 // linkable finds the live branch of the organization's repository by name, which v reads, and the issue of number,
-// for a change of the branch's link to it by hand. It takes issues.write on the issue's repository, or at the
+// for a change of the branch's link to it by hand. It takes issues.write on the issue, on its repository or at the
 // organization, and repo.read on the branch's. An issue v doesn't read is refused as one that isn't there. The default
 // branch and Cobranch's own branches link to no issue, and no branch links to an epic.
 func (s *Service) linkable(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string, number int) (Branch, Issue, error) {

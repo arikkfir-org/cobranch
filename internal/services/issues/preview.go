@@ -15,7 +15,7 @@ type Preview struct {
 }
 
 // Preview renders description, a draft of the description of one of the organization's issues, as the issue shows it
-// once saved, and keeps nothing; it takes issues.write, at the organization or on any of its repositories, as saving a
+// once saved, and keeps nothing; it takes issues.write, at the organization or on any of its repositories or its issues, as saving a
 // description does. orgSlug is the organization's slug, which the draft's links name. Every issue's page is beside the
 // organization's other issues, so a draft's relative links resolve the same whichever issue it is for, a new one
 // included.

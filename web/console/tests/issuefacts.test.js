@@ -84,7 +84,7 @@ test("each property's value follows its icon", async (t) => {
     { name: "no epic", label: "Epic", icon: "boxes", text: "No epic" },
     { name: "a repository with an icon of its own", label: "Repository", changes: { repository: { id: "r1", slug: "website" } }, icon: "app-window", text: "website" },
     { name: "a repository with none", label: "Repository", changes: { repository: { id: "r2", slug: "infra" } }, icon: "folder-git-2", text: "infra" },
-    { name: "no repository", label: "Repository", icon: "folder-git-2", text: "No repository" },
+    { name: "a repository they can’t read", label: "Repository", icon: "folder-git-2", text: "One you can’t read" },
   ];
   for (const c of cases) {
     for (const [viewer, permissions] of [["a writer", ["issues.read", "issues.write"]], ["a reader", ["issues.read"]]]) {
@@ -127,7 +127,7 @@ test("the Repository menu offers those where the viewer writes issues, and moves
   const open = (files) => "Anyone will read ACME-2 with its comments" + files + ", signed in or not.";
   const toPublic = { from: "r2", writes: ["r1", "r2"], offers: ["website", "infra"], pick: 0, title: "Move ACME-2 to website", action: "Move issue", patch: { repositoryID: "r1" }, warns: true };
   const cases = [
-    { name: "to a private repository", from: "r1", writes: ["r1", "r2"], offers: ["website", "infra"], pick: 1, title: "Move ACME-2 to infra", says: [plain + "Whoever reads only those of website no longer does. It stays ACME-2."],
+    { name: "to a private repository", from: "r1", writes: ["r1", "r2"], offers: ["website", "infra"], pick: 1, title: "Move ACME-2 to infra", says: [plain + "Whoever reads only those of website no longer does, unless it is shared with them. It stays ACME-2."],
       action: "Move issue", patch: { repositoryID: "r2" } },
     { name: "from none, which takes issues.write at the organization", permissions: ["issues.write"], writes: [], offers: ["website", "infra"], pick: 1, title: "Move ACME-2 to infra", says: [plain + "It stays ACME-2."], action: "Move issue", patch: { repositoryID: "r2" } },
     { name: "to a public one", ...toPublic, artifacts: [], says: ["website is public", open(" and activity"), "It leaves infra, and stays ACME-2."] },
