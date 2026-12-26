@@ -34,9 +34,9 @@ const (
 // a copy the installation no longer names.
 const labelPullSecret = "cobranch.dev/image-pull-secret"
 
-// serverComponents are the installation's servers a run may call: the REST and GraphQL servers with its token, and
-// the Git server for its checkout.
-var serverComponents = []string{"rest-server", "graphql-server", "git-server"}
+// serverComponents are the installation's servers a run may call: the REST and GraphQL servers with its token, the Git
+// server for its checkout, and the MCP server for an agent's tools.
+var serverComponents = []string{"rest-server", "graphql-server", "git-server", "mcp-server"}
 
 // serverPort is the port the servers listen on.
 const serverPort = 8080

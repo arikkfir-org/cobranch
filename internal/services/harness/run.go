@@ -19,12 +19,13 @@ import (
 
 // Harness works the task its token names until the task ends.
 type Harness struct {
-	cobranch Cobranch
-	model    Model
-	tools    []Tool
-	maxTurns int
-	checkout Checkout
-	kinds    map[string]Kind
+	cobranch   Cobranch
+	toolServer ToolServer
+	model      Model
+	tools      []Tool
+	maxTurns   int
+	checkout   Checkout
+	kinds      map[string]Kind
 }
 
 // New returns a Harness that works through c, asks m for its turns, offers it the tools and finish, and fails a task
@@ -45,6 +46,12 @@ func (h *Harness) Handle(kind string, k Kind) *Harness {
 // WithCheckout has the Harness ready the task's workspace with c before it works the task, and answers it.
 func (h *Harness) WithCheckout(c Checkout) *Harness {
 	h.checkout = c
+	return h
+}
+
+// WithToolServer has the Harness offer the tools of s to its tasks, and answers it.
+func (h *Harness) WithToolServer(s ToolServer) *Harness {
+	h.toolServer = s
 	return h
 }
 
@@ -89,7 +96,11 @@ func (h *Harness) resume(ctx context.Context) (*run, error) {
 	}
 	slog.InfoContext(ctx, "Working the task", "entries", len(entries), "kind", w.Task.Kind)
 	r := &run{Harness: h, work: w, entries: entries, kit: kit, thread: w.Task.ThreadID, artifactTags: map[uuid.UUID]string{}}
-	r.toolset = slices.Concat(r.chatTools(), r.tasksTools(), r.artifactTools(), r.fileTools(), r.branchesTools(), r.describeTools(), h.tools, kit.Tools)
+	if r.interruptedKey, err = interrupted(entries); err != nil {
+		return nil, err
+	}
+	r.toolset = slices.Concat(r.chatTools(), r.tasksTools(), r.artifactTools(), r.fileTools(), r.branchesTools(), r.describeTools(),
+		r.serverTools(ctx), h.tools, kit.Tools)
 	// A task its kind ended has no deadline: it ends as its kind said, however late it resumed.
 	if start := w.Task.StartedAt; kit.Timeout > 0 && kit.End == nil {
 		if start.IsZero() {
@@ -122,6 +133,8 @@ type run struct {
 	// artifactTags are the ETags of the artifacts the task read or wrote last, by ID: a version it adds is made from
 	// the artifact as it saw it.
 	artifactTags map[uuid.UUID]string
+	// interruptedKey is the key of the call an earlier pod may have been running when it stopped; empty for none.
+	interruptedKey string
 }
 
 // prepare readies the task's workspace, unless its kind ended it, and tells the model when a task under way got a

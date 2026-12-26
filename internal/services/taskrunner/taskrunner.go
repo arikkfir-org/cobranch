@@ -164,8 +164,8 @@ type Settings struct {
 	IdleTimeout time.Duration
 	// VanishGrace is how long a task's newest pod may not show before the controller counts it dead.
 	VanishGrace time.Duration
-	// RESTURL and GitURL are where the harness reaches the REST API and the Git server.
-	RESTURL, GitURL string
+	// RESTURL, GitURL and MCPURL are where the harness reaches the REST API, the Git server and the MCP server.
+	RESTURL, GitURL, MCPURL string
 	// MaxTurns, ShellTimeout and MaxTokens bound the harness: its model's turns, a shell command, and a turn's tokens.
 	MaxTurns     int
 	ShellTimeout time.Duration

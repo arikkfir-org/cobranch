@@ -22,11 +22,9 @@ import (
 // transcriptPage is how many entries a read of the transcript asks for at once: the most a page holds.
 const transcriptPage = agents.MaxEntriesPage
 
-// API calls the REST API as a task's token, which it reads from its file before each call, so that a token the
-// controller renews reaches the next call without a restart.
+// API calls the REST API as a task's token.
 type API struct {
-	api       *ClientWithResponses
-	tokenFile string
+	api *ClientWithResponses
 }
 
 var _ harness.Cobranch = (*API)(nil)
@@ -39,18 +37,20 @@ func New(url, tokenFile string, client *http.Client) (*API, error) {
 
 // newClient returns an API of the REST API at url, as the token in tokenFile, sending its requests through doer.
 func newClient(url, tokenFile string, doer HttpRequestDoer) (*API, error) {
-	c := &API{tokenFile: tokenFile}
-	api, err := NewClientWithResponses(strings.TrimSuffix(url, "/")+"/v1", WithHTTPClient(doer), WithRequestEditorFn(c.authorize))
+	api, err := NewClientWithResponses(strings.TrimSuffix(url, "/")+"/v1", WithHTTPClient(doer), WithRequestEditorFn(taskToken(tokenFile).authorize))
 	if err != nil {
 		return nil, fmt.Errorf("making a client of %s: %w", url, err)
 	}
-	c.api = api
-	return c, nil
+	return &API{api: api}, nil
 }
 
-// authorize sends the token in its file as the request's bearer token.
-func (c *API) authorize(_ context.Context, req *http.Request) error {
-	token, err := os.ReadFile(c.tokenFile)
+// taskToken is the file of a task's token, read before each request, so that a token the controller renews reaches the
+// next one without a restart.
+type taskToken string
+
+// authorize sends the token in the file as the request's bearer token.
+func (t taskToken) authorize(_ context.Context, req *http.Request) error {
+	token, err := os.ReadFile(string(t))
 	if err != nil {
 		return fmt.Errorf("reading the task's token: %w", err)
 	}

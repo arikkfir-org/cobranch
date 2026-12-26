@@ -151,7 +151,7 @@ func (c *API) SubmitReview(ctx context.Context, org, repo, sha string, in code.R
 		}
 		body.Comments = &comments
 	}
-	resp, err := c.api.SubmitReviewWithResponse(once(ctx), org, repo, sha, body)
+	resp, err := c.api.SubmitReviewWithResponse(Once(ctx), org, repo, sha, body)
 	if err != nil {
 		return code.Review{}, fmt.Errorf("submitting a review of %s: %w", sha, err)
 	}

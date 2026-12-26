@@ -10,6 +10,7 @@
 {{- $pullSecrets = append $pullSecrets .name }}
 {{- end }}
 {{- $git := $jobs.urls.git | default (ternary (printf "http://%s-git-server.%s.svc" (include "cobranch.fullname" .) .Release.Namespace) "" (not (empty .Values.urls.git))) }}
+{{- $mcp := $jobs.urls.mcp | default (ternary (printf "http://%s-mcp-server.%s.svc" (include "cobranch.fullname" .) .Release.Namespace) "" (not (empty .Values.urls.mcp))) }}
 {{- /* An upgrade with --reuse-values keeps an older version's values, which have no artifacts: the controller's
 defaults stand in. */}}
 {{- $artifacts := $jobs.artifacts | default dict }}
@@ -19,6 +20,7 @@ defaults stand in. */}}
   "CHECKOUT_IMAGE" $image
   "REST_URL" $rest
   "GIT_URL" $git
+  "MCP_URL" $mcp
   "TIMEOUT" $jobs.timeout.default
   "MAX_TIMEOUT" $jobs.timeout.max
   "LOGS_MAX_BYTES" (toString $jobs.logs.maxBytes)

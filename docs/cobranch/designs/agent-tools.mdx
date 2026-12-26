@@ -5,13 +5,13 @@ description: An agent working a task gets every tool of Cobranch's MCP server, a
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-26" variant="success" />. Its first [slice](#slices) is built · Extends [agents](./agents.mdx) and [the MCP server](./mcp-server.mdx) · [KFIRS-744](https://cobranch.app/kfirs/issues/KFIRS-744)
+<Badge text="Agreed 2026-12-26" variant="success" />. Its first two [slices](#slices) are built · Extends [agents](./agents.mdx) and [the MCP server](./mcp-server.mdx) · [KFIRS-744](https://cobranch.app/kfirs/issues/KFIRS-744)
 
-Claude, connected from outside, can do everything in Cobranch through its MCP server. An agent that works a task inside Cobranch can't. It has a few tools written by hand, and the MCP server refuses its token. This design gives it the same server.
+Claude, connected from outside, can do everything in Cobranch through its MCP server. An agent that works a task inside Cobranch couldn't. It had a few tools written by hand, and the MCP server refused its token. This design gives it the same server.
 
 ```mermaid
 flowchart LR
-  subgraph today["Today"]
+  subgraph before["Before"]
     a1["Agent in a task"] --> h["A few tools<br/>written by hand"] --> r1["REST API"]
     a1 -. "refused" .-> m1["MCP server<br/>about 310 tools"]
   end
@@ -19,7 +19,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  subgraph then["With this design"]
+  subgraph now["Now"]
     c["Claude, or any<br/>MCP client"] --> m["MCP server<br/>about 310 tools"]
     a["Agent in a task"] --> m
     m --> r["REST API<br/>checks every call"]
@@ -95,7 +95,9 @@ sequenceDiagram
   H-->>M: ACME-43
 ```
 
-There is no search to build. The names say what the tools do, and the model picks from them. The Admin API's tools, `admin_*`, are left out: they take an installation's role, which no agent holds.
+The input travels as text, since [some versions of Gemini](https://discuss.ai.google.dev/t/gemini-api-2-0-flash-exp-requires-non-empty-properties-for-open-ended-object-parameters/64086) refuse a tool that takes an object without naming what is in it. A model that sends an object is understood too.
+
+There is no search to build. The names say what the tools do, and the model picks from them. The Admin API's tools, `admin_*`, are left out: they take an installation's role, which no agent holds. When the server doesn't list its tools within 30 seconds, the task goes on without them.
 
 ## Which tools stay
 
@@ -111,9 +113,16 @@ A tool stays only when it needs the pod or the task's own thread.
 
 About 1,000 lines go with those six, tests apart.
 
-## When a pod dies during a call
+## When a call gets no answer
 
-Today the next pod runs an unfinished call again. The tools written by hand are safe to run twice, and `create_issue` isn't: it would file a second issue. The MCP server already marks each tool that only reads or that can be repeated. The harness runs those again. For any other, it tells the model that the call may have happened, and to look before it calls again.
+A pod can stop during a call, or the connection can break. For most tools that is harmless: the harness calls again. The tools written by hand are safe to run twice, and `create_issue` isn't: it would file a second issue. The MCP server marks each tool that only reads or that can be repeated.
+
+```mermaid
+flowchart LR
+  lost["A call got<br/>no answer"] --> safe{"Does it only read,<br/>or is it safe to repeat?"}
+  safe -- yes --> again["Call again"]
+  safe -- no --> tell["Tell the model it may have<br/>happened, and to look first"]
+```
 
 ## What changes
 
@@ -121,7 +130,7 @@ Today the next pod runs an unfinished call again. The tools written by hand are 
 | ---------------- | -------------------------------------------------------------------------------------------------- |
 | MCP server       | Takes a task's token, beside API keys, personal tokens and apps' tokens                            |
 | Controller       | Gives the pod the server's address, `urls.mcp`, and its network rule lets the pod reach the server |
-| Harness          | The two tools, and the rule for a pod that dies                                                    |
+| Harness          | The two tools, and the rule for a call without an answer                                           |
 | A review's token | Reads, submits, comments and replies. Any other change is refused with 403                         |
 | API keys         | An agent can't make one, give one a role or replace its secret                                     |
 | An installation  | Without `urls.mcp`, its agents have the tools that stay, as without `urls.git` they have no clone  |
@@ -132,13 +141,23 @@ On a local installation, with an MCP server changed to take a task's token, on 2
 
 | Claim                                         | What happened                                                                                             |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| The server refuses a task's token today       | True: 401. The REST API takes the same token                                                              |
+| The server refused a task's token before      | True: 401. The REST API took the same token                                                               |
 | Taking it is enough                           | True. The task listed the tools, and filed an issue and made a repository, a role, a secret and a webhook |
 | An assigner's limits hold                     | True. With an Owner agent and a Guest assigner, reading worked and all of those were refused              |
 | An agent can't make an agent or assign a task | True: refused, even as an Owner assigned by an Owner                                                      |
 | All the tools are too large to send           | 324 KB, about 80,000 tokens at 4 bytes each. The names alone are 6 KB, and the median tool is 830 bytes   |
 
-A test asks every operation of the REST API that changes something with a review's token, so one added later is refused too until someone decides otherwise. Not tested yet: a model that picks from the names, in slice 2.
+A test asks every operation of the REST API that changes something with a review's token, so one added later is refused too until someone decides otherwise.
+
+Slice 2 ran on the same installation, the real harness and servers with a model that follows a script:
+
+| Claim                               | What happened                                                                                                |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| An agent uses the server's tools    | True. It asked what `create_issue` takes, listed the repositories and filed an issue in its name             |
+| The two tools are small             | True. Both take 7.4 KB, about 1,900 tokens a turn, in place of 324 KB                                        |
+| A pod's death files no second issue | True. Its pod was killed after the server filed the issue. The next one told the model, and one issue exists |
+
+Not tested yet: how well a real model picks from the names. Slice 3 waits for that.
 
 ## Decisions
 
@@ -152,7 +171,7 @@ A test asks every operation of the REST API that changes something with a review
 ## Slices
 
 1. A review's token only reads, submits its review, comments and replies, and no agent makes an API key. **Built.**
-2. The agent gets the server's tools, beside those it has.
+2. The agent gets the server's tools, beside those it has. **Built.**
 3. The six tools written by hand go, once agents work well without them.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

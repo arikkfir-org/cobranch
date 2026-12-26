@@ -206,7 +206,7 @@ func (v vault) Receive(_ context.Context, principalID uuid.UUID, ids []uuid.UUID
 }
 
 var settings = taskrunner.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, Timeout: 24 * time.Hour,
-	IdleTimeout: 30 * time.Minute, VanishGrace: time.Minute, RESTURL: "https://api.example.com/v1", GitURL: "https://git.example.com", MaxTurns: 200,
+	IdleTimeout: 30 * time.Minute, VanishGrace: time.Minute, RESTURL: "https://api.example.com/v1", GitURL: "https://git.example.com", MCPURL: "https://mcp.example.com", MaxTurns: 200,
 	ShellTimeout: 10 * time.Minute, MaxTokens: 8192}
 
 func task(change func(*taskrunner.Task)) taskrunner.Task {
@@ -300,8 +300,10 @@ func TestLaunch(t *testing.T) {
 		settings func(*taskrunner.Settings)
 		wantEnv  map[string]string
 	}{
-		{name: "with Git over HTTPS", wantEnv: with(base, "COBRANCH_GIT_URL", "https://git.example.com")},
-		{name: "without Git over HTTPS", settings: func(s *taskrunner.Settings) { s.GitURL = "" }, wantEnv: base},
+		{name: "with Git over HTTPS and an MCP server",
+			wantEnv: with(with(base, "COBRANCH_GIT_URL", "https://git.example.com"), "COBRANCH_MCP_URL", "https://mcp.example.com")},
+		{name: "without Git over HTTPS", settings: func(s *taskrunner.Settings) { s.GitURL = "" }, wantEnv: with(base, "COBRANCH_MCP_URL", "https://mcp.example.com")},
+		{name: "without an MCP server", settings: func(s *taskrunner.Settings) { s.MCPURL = "" }, wantEnv: with(base, "COBRANCH_GIT_URL", "https://git.example.com")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

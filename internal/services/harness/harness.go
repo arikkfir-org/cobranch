@@ -347,6 +347,8 @@ type Kit struct {
 	// Timeout is how long the task may run from its start, after which it fails; 0 for as long as the controller lets
 	// its pod run.
 	Timeout time.Duration
+	// MayCall answers whether the task may call a tool of the tool server; nil for all of them.
+	MayCall func(ServerTool) bool
 	// Quiet keeps the task out of its chat, without its tools or a prompt that sends it there: for a kind whose work
 	// reaches people another way, such as a review, whose comments open threads of the branch's chat themselves.
 	Quiet bool

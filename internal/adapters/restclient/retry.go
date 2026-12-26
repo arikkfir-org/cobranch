@@ -32,12 +32,12 @@ func retrying(client *http.Client) *retrier {
 	return &retrier{client: client, backoff: defaultBackoff}
 }
 
-// onceKey marks the context of a request sent once (once).
+// onceKey marks the context of a request sent once (Once).
 type onceKey struct{}
 
-// once is ctx for a request that acts each time the API takes it, so a retry after an answer that got lost would act
+// Once is ctx for a request that acts each time the API takes it, so a retry after an answer that got lost would act
 // twice: it is sent again only after an answer the API gave without acting, too many requests.
-func once(ctx context.Context) context.Context {
+func Once(ctx context.Context) context.Context {
 	return context.WithValue(ctx, onceKey{}, true)
 }
 
