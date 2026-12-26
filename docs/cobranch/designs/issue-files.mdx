@@ -142,7 +142,7 @@ flowchart TB
 | An organization's artifacts | 1 GiB   | The same as its Git data. It counts every version of every artifact, text included                             |
 | One upload                  | 10 min  | A connection that stalls doesn't stay open for good                                                            |
 
-The first two join the [quotas](./quotas.mdx): the chart sets them, the Back-office changes them, and Usage shows the second. A file that is too large is refused with 413. One that would take the organization over its limit is refused with 409 and the limit's name, as its other quotas are. The room is checked before the bytes are read, and again under the organization's lock in the transaction that adds the file, so uploads sent together can't pass the limit.
+The first two join the [quotas](./quotas.mdx). The chart sets them as `limits.artifactFileSize` and `limits.artifactsPerOrganization`, the Back-office changes them, and Usage shows the second. A file that is too large is refused with 413 and code `limit.artifact_file`. One that would take the organization over its limit is refused with 409 and code `limit.artifacts`. The room is checked before the bytes are read, and again under the organization's lock in the transaction that adds the file, so uploads sent together can't pass the limit.
 
 ## What is stored
 
@@ -176,7 +176,7 @@ erDiagram
   }
 ```
 
-An artifact gets a fifth kind, `file`, whose version keeps its bytes in the object store. Its name is the artifact's title, so one over 200 characters is refused with 400, as any title is. Its type is worked out from the name once, when it is added. A file has one version, so adding another is refused with 409. A new screenshot is a new file. A file is attached to no repository, even when its issue has one. That repository's Maintainers and the organization's Owners could otherwise open a closed file, and the issue may move to another repository. So only its owner, those it is shared with and the issue's readers reach it.
+An artifact gets a fifth kind, `file`, whose version keeps its bytes in the object store. Its name is the artifact's title, so one over 200 characters is refused with 400, as any title is. Its type is worked out from the name once, when it is added, and renaming it later doesn't change it. A file has one version, so adding another is refused with 409. A new screenshot is a new file. A file is attached to no repository, even when its issue has one. That repository's Maintainers and the organization's Owners could otherwise open a closed file, and the issue may move to another repository. So only its owner, those it is shared with and the issue's readers reach it.
 
 A row of `file_uploads` is an upload password. An upload deletes it as it starts, in one statement, so two uploads can't use it together. One that breaks off needs a new password. Maintenance deletes those that expired. Visitors can't read the table, and the audit log leaves the hash out, as it does a token's.
 
