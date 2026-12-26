@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/google/uuid"
@@ -68,6 +69,10 @@ type Cobranch interface {
 	// names it, and answers its number and the artifact's ETag now; adding it again answers it as it is.
 	// ErrArtifactChanged when the artifact changed since etag.
 	AddArtifactVersion(ctx context.Context, org string, id uuid.UUID, etag string, v ArtifactVersion) (int, string, error)
+	// ArtifactBody answers the bytes of the newest version of one of the organization's artifacts; the caller closes them.
+	ArtifactBody(ctx context.Context, org string, id uuid.UUID) (io.ReadCloser, error)
+	// AddIssueFile adds a file to one of the organization's issues, by its number, and answers the artifact it became.
+	AddIssueFile(ctx context.Context, org string, number int64, f IssueFile) (uuid.UUID, error)
 	// Queue answers the head of the queue of one of the organization's agents: its oldest queued tasks, at most limit,
 	// oldest first as it takes them, redacted as Tasks does, and how many tasks the queue holds in all.
 	Queue(ctx context.Context, org string, agent uuid.UUID, limit int) ([]agents.Task, int, error)
@@ -278,12 +283,17 @@ type UnfitError struct {
 // Error is the reason the workspace is unfit.
 func (e *UnfitError) Error() string { return e.Reason }
 
-// Checkout readies the task's workspace before the harness works it.
+// Checkout readies the task's workspace before the harness works it, and opens and saves its files.
 type Checkout interface {
 	// Prepare readies the workspace for the task: Git's identity, the agent's, and its credentials; and, when the task
 	// names a repository that the workspace doesn't hold yet, the repository, cloned on the branch its work goes to
 	// (agents.Work.Branch). It answers the clone the workspace holds; an *UnfitError when no task can work in it.
 	Prepare(ctx context.Context, w agents.Work) (Clone, error)
+	// Open opens one of the workspace's files by its path there, and answers its size; the caller closes it.
+	Open(path string) (io.ReadCloser, int64, error)
+	// Save writes body to a file of the workspace, making its directories, and answers its size; a body that breaks off
+	// leaves no file.
+	Save(path string, body io.Reader) (int64, error)
 }
 
 // Clone is the clone of the task's repository that its workspace holds.

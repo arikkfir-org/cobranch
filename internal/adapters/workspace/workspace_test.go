@@ -3,11 +3,13 @@ package workspace
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"cobranch.dev/internal/services/harness"
@@ -89,6 +91,67 @@ func TestTools(t *testing.T) {
 	t.Setenv("COBRANCH_TOKEN_FILE", "/var/run/cobranch/token")
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) { runTool(t, tc) })
+	}
+}
+
+func TestOpen(t *testing.T) {
+	w := workspace(t)
+	for _, tc := range []struct{ name, path, want, wantErr string }{
+		{name: "a file", path: "logo.png", want: "\x89PNG\x00\x00"},
+		{name: "an absolute path", path: filepath.Join(w.dir, "src/deep/a/b/c.go"), want: "package b\n"},
+		{name: "a directory", path: "src", wantErr: "src is no file"},
+		{name: "none", path: "gone.png", wantErr: "reading gone.png"},
+		{name: "outside", path: "../escape", wantErr: "../escape is outside the workspace"},
+		{name: "through a link out", path: "etc/hostname", wantErr: "reading etc/hostname"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, size, err := w.Open(tc.path)
+			if tc.wantErr != "" {
+				if err == nil || !strings.HasPrefix(err.Error(), tc.wantErr) {
+					t.Errorf("Open(%s) = %v, want %q", tc.path, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = f.Close() }()
+			if got, err := io.ReadAll(f); err != nil || string(got) != tc.want || size != int64(len(tc.want)) {
+				t.Errorf("Open(%s) = %q of %d bytes, %v", tc.path, got, size, err)
+			}
+		})
+	}
+}
+
+func TestSave(t *testing.T) {
+	w := workspace(t)
+	broken := io.MultiReader(strings.NewReader("half"), iotest.ErrReader(io.ErrUnexpectedEOF))
+	for _, tc := range []struct {
+		name, path string
+		body       io.Reader
+		wantErr    string
+	}{
+		{name: "in directories to make", path: "logs/run/crash.log", body: strings.NewReader("it broke")},
+		{name: "over a longer file", path: "src/deep/a/b/c.go", body: strings.NewReader("it broke")},
+		{name: "one that breaks off", path: "logs/half.log", body: broken, wantErr: "writing logs/half.log: unexpected EOF"},
+		{name: "outside", path: "../escape", body: strings.NewReader("it broke"), wantErr: "../escape is outside the workspace"},
+		{name: "through a link out", path: "etc/hostname", body: strings.NewReader("it broke"), wantErr: "making etc: "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			size, err := w.Save(tc.path, tc.body)
+			if tc.wantErr != "" {
+				if err == nil || !strings.HasPrefix(err.Error(), tc.wantErr) {
+					t.Errorf("Save(%s) = %v, want %q", tc.path, err, tc.wantErr)
+				}
+				if _, err := os.Stat(filepath.Join(w.dir, "logs/half.log")); !os.IsNotExist(err) {
+					t.Errorf("half a file is left: %v", err)
+				}
+				return
+			}
+			if got, readErr := os.ReadFile(filepath.Join(w.dir, tc.path)); err != nil || readErr != nil || size != 8 || string(got) != "it broke" {
+				t.Errorf("Save(%s) = %d, %v; the file holds %q, %v", tc.path, size, err, got, readErr)
+			}
+		})
 	}
 }
 

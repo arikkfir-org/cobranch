@@ -171,6 +171,9 @@ func (r *run) readArtifact(ctx context.Context, c Call) (string, error) {
 	if v.Note != "" {
 		head += " (" + v.Note + ")"
 	}
+	if artifact.Kind == "file" {
+		return head + ". A file's content isn't shown: save_artifact, where you have it, saves it in the workspace.", nil
+	}
 	head += ":\n\n"
 	return head + cut(v.Body, MaxOutput-len(head)), nil
 }

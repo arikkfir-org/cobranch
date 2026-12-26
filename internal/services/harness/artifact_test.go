@@ -157,6 +157,11 @@ func changeArtifactCases() []chatCase {
 		{name: "an older version", branch: "tidy", artifacts: planned(planID, false),
 			turns: []harness.Turn{calling(call("a", "read_artifact", `{"id":"`+planID.String()+`","version":1}`)), done},
 			check: resultAtChat(2, "Artifact "+planID.String()+`, "Plan", a document attached to repository website: version 1 of 2, in markdown:`, false)},
+		{name: "a file, whose content it doesn't show", branch: "tidy", turns: []harness.Turn{calling(read), done},
+			artifacts: map[uuid.UUID]*artifact{planID: {Artifact: harness.Artifact{ID: planID, Title: "crash.log", Kind: "file", LatestVersion: 1},
+				versions: []harness.ArtifactVersion{{Number: 1, Format: "text/plain"}}}},
+			check: resultAtChat(2, "Artifact "+planID.String()+`, "crash.log", a file attached to no repository: version 1 of 1, in text/plain. `+
+				"A file's content isn't shown: save_artifact", false)},
 		{name: "a version someone added since the task read it refuses its own", branch: "tidy", artifacts: planned(planID, true),
 			turns: []harness.Turn{calling(read), calling(update), done},
 			check: func(t *testing.T, c *cobranch, _ *model) {

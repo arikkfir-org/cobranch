@@ -1771,6 +1771,42 @@ type Hunk struct {
 	Section string `json:"section"`
 }
 
+// IssueArtifact An artifact on an issue, as whoever reads the issue sees it. Who may not open it sees its title and that it is there.
+type IssueArtifact struct {
+	AttachedAt time.Time `json:"attachedAt"`
+
+	// AttachedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	AttachedBy *Principal `json:"attachedBy,omitempty"`
+
+	// Head Its newest version's number.
+	Head int32 `json:"head"`
+
+	// Id The artifact's ID.
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind What an artifact is for, which picks its icon and its filter, never its format; file is a file of any kind, which addIssueFile alone makes, and which has one version.
+	Kind ArtifactKind `json:"kind"`
+
+	// Manageable Whether the viewer holds artifacts.manage on it, which opens it to the issue's readers and closes it.
+	Manageable bool `json:"manageable"`
+
+	// MediaType Its newest version's format, such as text/markdown.
+	MediaType string `json:"mediaType"`
+
+	// OpenToReaders Whether everyone who can read the issue may open it.
+	OpenToReaders bool `json:"openToReaders"`
+
+	// Readable Whether the viewer may open it, through this issue or any other way.
+	Readable bool `json:"readable"`
+
+	// Size Its newest version's length in bytes.
+	Size  int64  `json:"size"`
+	Title string `json:"title"`
+
+	// Version Counts the changes of its place on the issue from 1; its ETag.
+	Version int64 `json:"version"`
+}
+
 // IssueBranch A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to merge while a push has worked it out, its stage, and its link. A deleted branch stays linked.
 type IssueBranch struct {
 	Deleted bool `json:"deleted"`
@@ -2579,6 +2615,15 @@ type GetArtifactVersionParams struct {
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
+// GetArtifactVersionRawParams defines parameters for GetArtifactVersionRaw.
+type GetArtifactVersionRawParams struct {
+	// Download Whether to answer the body as an attachment, named after the artifact's title and the version's format, or as the file is.
+	Download *bool `form:"download,omitempty" json:"download,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
 // ListOrganizationConversationThreadsParams defines parameters for ListOrganizationConversationThreads.
 type ListOrganizationConversationThreadsParams struct {
 	// Cursor Where the page starts, as the previous page's Link names it; the newest thread when left out. Opaque.
@@ -2634,6 +2679,15 @@ type ListIssueChatUpdatesParams struct {
 
 	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
 	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+}
+
+// AddIssueFileParams defines parameters for AddIssueFile.
+type AddIssueFileParams struct {
+	// Name The file's name, 1 to 200 characters, which its extension picks its media type by. It is the artifact's title.
+	Name string `form:"name" json:"name"`
+
+	// OpenToReaders Whether everyone who can read the issue may open it, now and later. It has no default.
+	OpenToReaders *bool `form:"openToReaders,omitempty" json:"openToReaders,omitempty"`
 }
 
 // ListMembersParams defines parameters for ListMembers.
@@ -3131,6 +3185,11 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version} (the `GetArtifactVersion` operationId).
 	GetArtifactVersion(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetArtifactVersionRaw A version's body, 0 for the newest version's, served as something that runs nothing and loads nothing but data URLs, whatever it holds: an HTML page sandboxed, an SVG as an image. A file's bytes come as they are: an image as one, text as plain text, and anything else as an attachment. Takes artifacts.read on the artifact.
+	//
+	// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version}/raw (the `GetArtifactVersionRaw` operationId).
+	GetArtifactVersionRaw(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionRawParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 	//
 	// Corresponds with GET /orgs/{org}/conversation (the `ListOrganizationConversationThreads` operationId).
@@ -3221,6 +3280,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/issues/{number}/chat/updates (the `ListIssueChatUpdates` operationId).
 	ListIssueChatUpdates(ctx context.Context, org Org, number Number, params *ListIssueChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddIssueFileWithBody Adds a file of any kind to one of the organization's issues: an artifact of kind file that the viewer owns, or whoever assigned the agent's task that adds it, attached to no repository. The body is the file's bytes, as they are. The viewer says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write. A file over the installation's limit answers 413 limit.artifact_file, one the organization has no room for 409 limit.artifacts, one that stops before its end 408 artifact.upload_interrupted, and one more than the server takes at once 503 artifact.uploads_busy, with when to try again in Retry-After. An upload lasts 10 minutes at most.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/issues/{number}/files (the `AddIssueFile` operationId).
+	AddIssueFileWithBody(ctx context.Context, org Org, number Number, params *AddIssueFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListMembers The organization's members with the roles they hold there; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	//
@@ -3757,6 +3823,21 @@ func (c *Client) GetArtifactVersion(ctx context.Context, org Org, artifactID Art
 	return c.Client.Do(req)
 }
 
+// GetArtifactVersionRaw A version's body, 0 for the newest version's, served as something that runs nothing and loads nothing but data URLs, whatever it holds: an HTML page sandboxed, an SVG as an image. A file's bytes come as they are: an image as one, text as plain text, and anything else as an attachment. Takes artifacts.read on the artifact.
+//
+// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version}/raw (the `GetArtifactVersionRaw` operationId).
+func (c *Client) GetArtifactVersionRaw(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionRawParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArtifactVersionRawRequest(c.Server, org, artifactID, version, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 //
 // Corresponds with GET /orgs/{org}/conversation (the `ListOrganizationConversationThreads` operationId).
@@ -3988,6 +4069,23 @@ func (c *Client) PostIssueChatMessage(ctx context.Context, org Org, number Numbe
 // Corresponds with GET /orgs/{org}/issues/{number}/chat/updates (the `ListIssueChatUpdates` operationId).
 func (c *Client) ListIssueChatUpdates(ctx context.Context, org Org, number Number, params *ListIssueChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListIssueChatUpdatesRequest(c.Server, org, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddIssueFileWithBody Adds a file of any kind to one of the organization's issues: an artifact of kind file that the viewer owns, or whoever assigned the agent's task that adds it, attached to no repository. The body is the file's bytes, as they are. The viewer says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write. A file over the installation's limit answers 413 limit.artifact_file, one the organization has no room for 409 limit.artifacts, one that stops before its end 408 artifact.upload_interrupted, and one more than the server takes at once 503 artifact.uploads_busy, with when to try again in Retry-After. An upload lasts 10 minutes at most.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/issues/{number}/files (the `AddIssueFile` operationId).
+func (c *Client) AddIssueFileWithBody(ctx context.Context, org Org, number Number, params *AddIssueFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddIssueFileRequestWithBody(c.Server, org, number, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5368,6 +5466,96 @@ func NewGetArtifactVersionRequest(server string, org Org, artifactID ArtifactID,
 	return req, nil
 }
 
+// NewGetArtifactVersionRawRequest constructs an http.Request for the GetArtifactVersionRaw method
+func NewGetArtifactVersionRawRequest(server string, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionRawParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "artifactID", artifactID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int32"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/artifacts/%s/versions/%s/raw", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Download != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "download", *params.Download, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListOrganizationConversationThreadsRequest constructs an http.Request for the ListOrganizationConversationThreads method
 func NewListOrganizationConversationThreadsRequest(server string, org Org, params *ListOrganizationConversationThreadsParams) (*http.Request, error) {
 	var err error
@@ -6080,6 +6268,84 @@ func NewListIssueChatUpdatesRequest(server string, org Org, number Number, param
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewAddIssueFileRequestWithBody constructs an http.Request for the AddIssueFile method, with any body, and a specified content type
+func NewAddIssueFileRequestWithBody(server string, org Org, number Number, params *AddIssueFileParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/issues/%s/files", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.OpenToReaders != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "openToReaders", *params.OpenToReaders, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -9050,6 +9316,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version} (the `GetArtifactVersion` operationId).
 	GetArtifactVersionWithResponse(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionResponse, error)
 
+	// GetArtifactVersionRawWithResponse A version's body, 0 for the newest version's, served as something that runs nothing and loads nothing but data URLs, whatever it holds: an HTML page sandboxed, an SVG as an image. A file's bytes come as they are: an image as one, text as plain text, and anything else as an attachment. Takes artifacts.read on the artifact.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version}/raw (the `GetArtifactVersionRaw` operationId).
+	GetArtifactVersionRawWithResponse(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionRawParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionRawResponse, error)
+
 	// ListOrganizationConversationThreadsWithResponse A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -9154,6 +9427,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/issues/{number}/chat/updates (the `ListIssueChatUpdates` operationId).
 	ListIssueChatUpdatesWithResponse(ctx context.Context, org Org, number Number, params *ListIssueChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListIssueChatUpdatesResponse, error)
+
+	// AddIssueFileWithBodyWithResponse Adds a file of any kind to one of the organization's issues: an artifact of kind file that the viewer owns, or whoever assigned the agent's task that adds it, attached to no repository. The body is the file's bytes, as they are. The viewer says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write. A file over the installation's limit answers 413 limit.artifact_file, one the organization has no room for 409 limit.artifacts, one that stops before its end 408 artifact.upload_interrupted, and one more than the server takes at once 503 artifact.uploads_busy, with when to try again in Retry-After. An upload lasts 10 minutes at most.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/issues/{number}/files (the `AddIssueFile` operationId).
+	AddIssueFileWithBodyWithResponse(ctx context.Context, org Org, number Number, params *AddIssueFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddIssueFileResponse, error)
 
 	// ListMembersWithResponse The organization's members with the roles they hold there; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	//
@@ -10438,6 +10718,81 @@ func (r GetArtifactVersionResponse) ContentType() string {
 	return ""
 }
 
+// GetArtifactVersionRawResponse200Headers the declared response headers of an HTTP 200 response for GetArtifactVersionRaw
+type GetArtifactVersionRawResponse200Headers struct {
+	CacheControl              string
+	ContentDisposition        *string
+	ContentSecurityPolicy     string
+	CrossOriginResourcePolicy string
+	ETag                      string
+	XContentTypeOptions       string
+}
+
+// GetArtifactVersionRawResponse304Headers the declared response headers of an HTTP 304 response for GetArtifactVersionRaw
+type GetArtifactVersionRawResponse304Headers struct {
+	CacheControl string
+	ETag         string
+}
+
+type GetArtifactVersionRawResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetArtifactVersionRawResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetArtifactVersionRawResponse304Headers
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetArtifactVersionRawResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetArtifactVersionRawResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetArtifactVersionRawResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetArtifactVersionRawResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetArtifactVersionRawResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetArtifactVersionRawResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetArtifactVersionRawResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ListOrganizationConversationThreadsResponse200Headers the declared response headers of an HTTP 200 response for ListOrganizationConversationThreads
 type ListOrganizationConversationThreadsResponse200Headers struct {
 	Link *string
@@ -11407,6 +11762,118 @@ func (r ListIssueChatUpdatesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListIssueChatUpdatesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// AddIssueFileResponse201Headers the declared response headers of an HTTP 201 response for AddIssueFile
+type AddIssueFileResponse201Headers struct {
+	ETag     string
+	Location string
+}
+
+type AddIssueFileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueArtifact
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON408 the response for an HTTP 408 `application/problem+json` response
+	ApplicationproblemJSON408 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *AddIssueFileResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddIssueFileResponse) GetJSON201() *IssueArtifact {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddIssueFileResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AddIssueFileResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AddIssueFileResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddIssueFileResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON408 returns the response for an HTTP 408 `application/problem+json` response
+func (r AddIssueFileResponse) GetApplicationproblemJSON408() *Problem {
+	return r.ApplicationproblemJSON408
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddIssueFileResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r AddIssueFileResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r AddIssueFileResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddIssueFileResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddIssueFileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddIssueFileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddIssueFileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddIssueFileResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14682,6 +15149,19 @@ func (c *ClientWithResponses) GetArtifactVersionWithResponse(ctx context.Context
 	return ParseGetArtifactVersionResponse(rsp)
 }
 
+// GetArtifactVersionRawWithResponse A version's body, 0 for the newest version's, served as something that runs nothing and loads nothing but data URLs, whatever it holds: an HTML page sandboxed, an SVG as an image. A file's bytes come as they are: an image as one, text as plain text, and anything else as an attachment. Takes artifacts.read on the artifact.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version}/raw (the `GetArtifactVersionRaw` operationId).
+func (c *ClientWithResponses) GetArtifactVersionRawWithResponse(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionRawParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionRawResponse, error) {
+	rsp, err := c.GetArtifactVersionRaw(ctx, org, artifactID, version, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetArtifactVersionRawResponse(rsp)
+}
+
 // ListOrganizationConversationThreadsWithResponse A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -14875,6 +15355,19 @@ func (c *ClientWithResponses) ListIssueChatUpdatesWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseListIssueChatUpdatesResponse(rsp)
+}
+
+// AddIssueFileWithBodyWithResponse Adds a file of any kind to one of the organization's issues: an artifact of kind file that the viewer owns, or whoever assigned the agent's task that adds it, attached to no repository. The body is the file's bytes, as they are. The viewer says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write. A file over the installation's limit answers 413 limit.artifact_file, one the organization has no room for 409 limit.artifacts, one that stops before its end 408 artifact.upload_interrupted, and one more than the server takes at once 503 artifact.uploads_busy, with when to try again in Retry-After. An upload lasts 10 minutes at most.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/issues/{number}/files (the `AddIssueFile` operationId).
+func (c *ClientWithResponses) AddIssueFileWithBodyWithResponse(ctx context.Context, org Org, number Number, params *AddIssueFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddIssueFileResponse, error) {
+	rsp, err := c.AddIssueFileWithBody(ctx, org, number, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddIssueFileResponse(rsp)
 }
 
 // ListMembersWithResponse The organization's members with the roles they hold there; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -16368,6 +16861,114 @@ func ParseGetArtifactVersionResponse(rsp *http.Response) (*GetArtifactVersionRes
 	return response, nil
 }
 
+// ParseGetArtifactVersionRawResponse parses an HTTP response from a GetArtifactVersionRawWithResponse call
+func ParseGetArtifactVersionRawResponse(rsp *http.Response) (*GetArtifactVersionRawResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetArtifactVersionRawResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetArtifactVersionRawResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = value
+		}
+		if values := rsp.Header.Values("Content-Disposition"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Disposition", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentDisposition = &value
+		}
+		if values := rsp.Header.Values("Content-Security-Policy"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Security-Policy", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentSecurityPolicy = value
+		}
+		if values := rsp.Header.Values("Cross-Origin-Resource-Policy"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cross-Origin-Resource-Policy", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CrossOriginResourcePolicy = value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		if values := rsp.Header.Values("X-Content-Type-Options"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Content-Type-Options", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XContentTypeOptions = value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetArtifactVersionRawResponse304Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseListOrganizationConversationThreadsResponse parses an HTTP response from a ListOrganizationConversationThreadsWithResponse call
 func ParseListOrganizationConversationThreadsResponse(rsp *http.Response) (*ListOrganizationConversationThreadsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -17247,6 +17848,115 @@ func ParseListIssueChatUpdatesResponse(rsp *http.Response) (*ListIssueChatUpdate
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseAddIssueFileResponse parses an HTTP response from a AddIssueFileWithResponse call
+func ParseAddIssueFileResponse(rsp *http.Response) (*AddIssueFileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddIssueFileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueArtifact
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 408:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON408 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers AddIssueFileResponse201Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = value
+		}
+		response.Headers201 = &headers
 	}
 
 	return response, nil

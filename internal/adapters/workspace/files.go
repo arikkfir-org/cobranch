@@ -169,6 +169,58 @@ func nextLine(r *bufio.Reader, keep int) (string, bool, error) {
 	}
 }
 
+// Open opens one of the workspace's files by its path there, and answers its size (harness.Checkout).
+func (w *Workspace) Open(p string) (io.ReadCloser, int64, error) {
+	file, err := w.rel(p)
+	if err != nil {
+		return nil, 0, err
+	}
+	info, err := w.root.Stat(file) // before it opens, since a pipe waits for its writer
+	if err != nil {
+		return nil, 0, fmt.Errorf("reading %s: %w", file, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, 0, fmt.Errorf("%s is no file", file)
+	}
+	f, err := w.root.Open(file)
+	if err != nil {
+		return nil, 0, fmt.Errorf("opening %s: %w", file, err)
+	}
+	return f, info.Size(), nil
+}
+
+// Save writes body to one of the workspace's files, creating it and its directories as needed, or replacing what it
+// held, and answers its size (harness.Checkout). A body that breaks off leaves no file.
+func (w *Workspace) Save(p string, body io.Reader) (int64, error) {
+	file, err := w.creatable(p)
+	if err != nil {
+		return 0, err
+	}
+	f, err := w.root.Create(file)
+	if err != nil {
+		return 0, fmt.Errorf("creating %s: %w", file, err)
+	}
+	size, err := io.Copy(f, body)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return 0, fmt.Errorf("writing %s: %w", file, errors.Join(err, w.root.Remove(file)))
+	}
+	return size, nil
+}
+
+// creatable is p relative to the workspace, once the directories it is in are there.
+func (w *Workspace) creatable(p string) (string, error) {
+	file, err := w.rel(p)
+	if err != nil {
+		return "", err
+	}
+	if dir := path.Dir(filepath.ToSlash(file)); dir != "." {
+		if err := w.root.MkdirAll(dir, 0o755); err != nil {
+			return "", fmt.Errorf("making %s: %w", dir, err)
+		}
+	}
+	return file, nil
+}
+
 // text reads a text file of the workspace whole, and answers its path relative to it; a file over maxEdited it refuses.
 func (w *Workspace) text(p string) ([]byte, string, error) {
 	file, err := w.rel(p)
@@ -208,14 +260,9 @@ type writeArgs struct {
 
 // write writes a file whole.
 func (w *Workspace) write(_ context.Context, a writeArgs) (string, error) {
-	file, err := w.rel(a.Path)
+	file, err := w.creatable(a.Path)
 	if err != nil {
 		return "", err
-	}
-	if dir := path.Dir(filepath.ToSlash(file)); dir != "." {
-		if err := w.root.MkdirAll(dir, 0o755); err != nil {
-			return "", fmt.Errorf("making %s: %w", dir, err)
-		}
 	}
 	if err := w.root.WriteFile(file, []byte(a.Content), 0o644); err != nil {
 		return "", fmt.Errorf("writing %s: %w", file, err)
