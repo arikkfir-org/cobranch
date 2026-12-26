@@ -26,13 +26,13 @@ The pictures on this page are sketches. The screens are drawn in Figma before th
 
 Each is proposed. The third touches an agreed decision.
 
-| # | Question                                           | Proposed                                                                                            | The other way                                                                                                                    |
-| - | -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| 1 | What does opening a file do?                       | The file follows the issue. Whoever can read the issue now can open it, and loses it with the issue | Share the file with the organization, as artifacts can be today. [Guests would open it](#who-can-open-a-file) without the issue  |
-| 2 | What do readers see of a file that isn't open?     | Its name, size and who added it, with a lock. Visitors of a public issue see nothing of it          | Nothing. Then nobody knows to ask for it                                                                                         |
-| 3 | On a public issue, are visitors among its readers? | Yes. The question says so in plain words                                                            | No. A visitor needs the file's own [public audience](./public-access.mdx) too, and the pictures of a public issue show as broken |
-| 4 | Who answers when an agent adds a file?             | The agent, in the same call. The answer is required and has no default                              | Always closed. A person then opens each screenshot an agent adds                                                                 |
-| 5 | How much may be stored?                            | 25 MiB a file and 1 GiB of artifacts an organization, both settable                                 | No limit. One organization could fill the installation's store                                                                   |
+| # | Question                                           | Proposed                                                                                            | The other way                                                                                                                                                              |
+| - | -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | What does opening a file do?                       | The file follows the issue. Whoever can read the issue now can open it, and loses it with the issue | Share the file with the organization, as artifacts can be today. [Guests would open it](#who-can-open-a-file) without the issue                                            |
+| 2 | What do readers see of a file that isn't open?     | Its name, size and who added it, with a lock. Visitors of a public issue see nothing of it          | Nothing. Then nobody knows to ask for it                                                                                                                                   |
+| 3 | On a public issue, are visitors among its readers? | Yes. The question says so in plain words                                                            | No. A visitor needs the file's own [public audience](./public-access.mdx) too, which also ties the file to a repository, and the pictures of a public issue show as broken |
+| 4 | Who answers when an agent adds a file?             | The agent, in the same call. The answer is required and has no default                              | Always closed. A person then opens each screenshot an agent adds                                                                                                           |
+| 5 | How much may be stored?                            | 25 MiB a file and 1 GiB of artifacts an organization, both settable                                 | No limit. One organization could fill the installation's store                                                                                                             |
 
 ## The question
 
@@ -90,7 +90,7 @@ sequenceDiagram
   R->>D: May they write the issue? Is there room?
   R->>T: The bytes as they arrive
   R->>S: The whole file
-  R->>D: The artifact, its version and its link to the issue
+  R->>D: Still room? Then the artifact, its version<br/>and its link to the issue, in one transaction
   R-->>C: 201, with the file's address
 ```
 
@@ -138,7 +138,7 @@ flowchart TB
 | An organization's artifacts | 1 GiB   | The same as its Git data. It counts every version of every artifact, text included                             |
 | One upload                  | 10 min  | A connection that stalls doesn't stay open for good                                                            |
 
-The first two join the [quotas](./quotas.mdx): the chart sets them, the Back-office changes them, and Usage shows the second. A file that is too large is refused with 413. One that would take the organization over its limit is refused with 409 and the limit's name, as its other quotas are.
+The first two join the [quotas](./quotas.mdx): the chart sets them, the Back-office changes them, and Usage shows the second. A file that is too large is refused with 413. One that would take the organization over its limit is refused with 409 and the limit's name, as its other quotas are. The room is checked before the bytes are read, and again under the organization's lock in the transaction that adds the file, so uploads sent together can't pass the limit.
 
 ## What is stored
 
@@ -153,6 +153,7 @@ erDiagram
     boolean open_to_readers
     uuid attached_by
     timestamptz attached_at
+    bigint version
   }
   artifact_versions {
     text media_type
@@ -171,9 +172,9 @@ erDiagram
   }
 ```
 
-An artifact gets a fifth kind, `file`, whose version keeps its bytes in the object store. Its name is the artifact's title, so one over 200 characters is refused with 400, as any title is. Its type is worked out from the name once, when it is added. A file has one version, so adding another is refused with 409. A new screenshot is a new file.
+An artifact gets a fifth kind, `file`, whose version keeps its bytes in the object store. Its name is the artifact's title, so one over 200 characters is refused with 400, as any title is. Its type is worked out from the name once, when it is added. A file has one version, so adding another is refused with 409. A new screenshot is a new file. A file is attached to no repository, since its issue may move to another one. So only its owner, those it is shared with and the issue's readers reach it.
 
-A row of `file_uploads` is an upload password. The upload deletes it, and maintenance deletes those that expired. Visitors can't read the table, and the audit log leaves the hash out, as it does a token's.
+A row of `file_uploads` is an upload password. An upload deletes it as it starts, in one statement, so two uploads can't use it together. One that breaks off needs a new password. Maintenance deletes those that expired. Visitors can't read the table, and the audit log leaves the hash out, as it does a token's.
 
 | Call                                                           | Does                                                                      | Takes                                                                               |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -181,12 +182,12 @@ A row of `file_uploads` is an upload password. The upload deletes it, and mainte
 | `POST /v1/orgs/{org}/issues/{number}/artifacts`                | Attaches an existing artifact, with the answer                            | `issues.write`, and `artifacts.read` on it, or `artifacts.manage` to attach it open |
 | `POST /v1/orgs/{org}/issues/{number}/files`                    | Adds a file: the bytes as the body, its name and the answer beside        | `issues.write`                                                                      |
 | `POST /v1/orgs/{org}/issues/{number}/file-uploads`             | Answers an address and a password that take one file                      | `issues.write`                                                                      |
-| `PATCH /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}`  | Opens it to the issue's readers, or closes it                             | `artifacts.manage` on it, and `If-Match`                                            |
-| `DELETE /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}` | Takes it off the issue. The artifact stays                                | `issues.write`, and `If-Match`                                                      |
+| `PATCH /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}`  | Opens it to the issue's readers, or closes it                             | `artifacts.manage` on it, and the link's `If-Match`                                 |
+| `DELETE /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}` | Takes it off the issue. The artifact stays                                | `issues.write`, and the link's `If-Match`                                           |
 
 A call that adds or attaches is refused with 400 without the answer, 413 for a file that is too large, and 409 when the organization is full. GraphQL answers an issue's files as a field of the issue, by the same rules, for the Console.
 
-The bytes are read where an artifact's are today, at its version's `/raw`. The activity log says who added, opened, closed or removed a file.
+The bytes are read where an artifact's are today, at its version's `/raw`. The issue's activity says who added, opened, closed or removed a file. An event keeps the file's ID alone. Its name is looked up when the activity is read, and shown only to those who can see it on the issue then. A visitor gets no event of a file they can't open.
 
 ## What was tested
 
@@ -225,7 +226,7 @@ flowchart LR
   c --> d["4. Move our two pictures"]
 ```
 
-The first slice also widens what the [database lets visitors read](./public-access.mdx#three-layers), for open files and their links to issues. Today it shows a visitor only the artifacts that are public themselves. That slice corrects the designs it changes too: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx) and the [publication check](./publication-check.mdx).
+The first slice also widens what the [database lets visitors read](./public-access.mdx#three-layers), for open files and their links to issues. Today it shows a visitor only the artifacts that are public themselves. That slice corrects the designs it changes too: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx), [public access](./public-access.mdx) with what visitors read, and the [publication check](./publication-check.mdx).
 
 The fourth is housekeeping on our own installation. Two issues there show a PNG wrapped by hand in an SVG artifact. Both PNGs were taken out whole, so they can be added as files without loss. The old artifacts are deleted once their owner agrees.
 
