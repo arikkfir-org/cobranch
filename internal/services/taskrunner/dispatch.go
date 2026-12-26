@@ -154,6 +154,9 @@ func (s *Service) harnessEnv(t Task) map[string]string {
 	if s.settings.GitURL != "" {
 		env["COBRANCH_GIT_URL"] = s.settings.GitURL
 	}
+	if s.settings.MCPURL != "" {
+		env["COBRANCH_MCP_URL"] = s.settings.MCPURL
+	}
 	return env
 }
 

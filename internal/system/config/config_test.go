@@ -639,6 +639,9 @@ func TestLoadAgent(t *testing.T) {
 			return c.ModelURL.String() == "https://models.example.com/anthropic" && c.ModelMaxTokens == 32000 && c.MaxTurns == 50 &&
 				c.ShellTimeout == 2*time.Minute && c.Workspace == "/work"
 		}},
+		{name: "an MCP server", env: with(map[string]string{"COBRANCH_MCP_URL": "http://mcp-server.cobranch.svc"}), check: func(c Agent) bool {
+			return c.MCPURL == "http://mcp-server.cobranch.svc"
+		}},
 		{name: "a proxy that adds the key", env: map[string]string{"COBRANCH_REST_URL": "http://rest.cobranch.svc:8080/", "COBRANCH_TOKEN_FILE": "/t",
 			"COBRANCH_MODEL_PROVIDER": "anthropic", "COBRANCH_MODEL": "test-model", "COBRANCH_MODEL_URL": "http://127.0.0.1:8090"}, check: func(c Agent) bool {
 			return c.ModelKeyFile == "" && c.ModelURL.String() == "http://127.0.0.1:8090"

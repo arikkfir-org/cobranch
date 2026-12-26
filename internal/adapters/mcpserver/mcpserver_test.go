@@ -219,7 +219,8 @@ func TestAuthenticate(t *testing.T) {
 		{name: "not a credential by its form", authorization: "Bearer cbk_nothing", want: http.StatusUnauthorized},
 		{name: "a session's token", authorization: "Bearer " + auth.NewSecret(auth.PrefixSession), want: http.StatusUnauthorized},
 		{name: "a Git credential", authorization: "Bearer " + auth.NewSecret(auth.PrefixGitCredential), want: http.StatusUnauthorized},
-		{name: "a task's token", authorization: "Bearer " + auth.NewSecret(auth.PrefixTaskToken), want: http.StatusUnauthorized},
+		{name: "a task's token", authorization: "Bearer " + auth.NewSecret(auth.PrefixTaskToken), want: http.StatusOK, wantChecked: true},
+		{name: "a run's token", authorization: "Bearer " + auth.NewSecret(auth.PrefixRunToken), want: http.StatusUnauthorized},
 		{name: "a revoked key", authorization: "Bearer " + key, meStatus: http.StatusUnauthorized, want: http.StatusUnauthorized, wantChecked: true},
 		{name: "a REST API that fails", authorization: "Bearer " + key, meStatus: http.StatusInternalServerError, want: http.StatusBadGateway, wantChecked: true},
 	}

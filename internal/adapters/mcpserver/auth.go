@@ -9,12 +9,12 @@ import (
 )
 
 // authenticate lets through only requests whose Authorization header carries a credential the REST API signs in: an
-// API key, a personal token or an app's OAuth access token, as a bearer token. One with none, with something that is
-// none of them by its form, or with one the REST API answers 401 to (unknown, expired or revoked) is refused with 401,
-// which tells the client to ask for a credential again, and where to sign in with OAuth when the installation offers
-// it. The check asks the REST API who the credential signs in, so a tool list never reaches a caller who is nobody. A
-// request that names an Origin comes from a page in a browser, which the server answers none of, and is refused with
-// 403, as the protocol asks of servers.
+// API key, a personal token, an app's OAuth access token or the token of an agent's task, as a bearer token. One with
+// none, with something that is none of them by its form, or with one the REST API answers 401 to (unknown, expired or
+// revoked) is refused with 401, which tells the client to ask for a credential again, and where to sign in with OAuth
+// when the installation offers it. The check asks the REST API who the credential signs in, so a tool list never reaches
+// a caller who is nobody. A request that names an Origin comes from a page in a browser, which the server answers none
+// of, and is refused with 403, as the protocol asks of servers.
 func authenticate(api caller, oauth OAuth, next http.Handler) http.Handler {
 	refuse := func(w http.ResponseWriter, why string) {
 		w.Header().Set("WWW-Authenticate", oauth.challenge())
@@ -57,10 +57,10 @@ func bearer(header string) (string, bool) {
 	return strings.TrimSpace(token), true
 }
 
-// acceptable reports whether credential is, by its form, one the server takes: an API key's secret, a personal token or
-// an app's access token. A session's token, a run's, a task's, a delivery's and a Git credential are refused.
+// acceptable reports whether credential is, by its form, one the server takes: an API key's secret, a personal token,
+// an app's access token or a task's token. A session's token, a run's, a delivery's and a Git credential are refused.
 func acceptable(credential string) bool {
-	for _, prefix := range []string{auth.PrefixAPIKey, auth.PrefixPersonalToken, auth.PrefixOAuthAccess} {
+	for _, prefix := range []string{auth.PrefixAPIKey, auth.PrefixPersonalToken, auth.PrefixOAuthAccess, auth.PrefixTaskToken} {
 		if auth.ValidSecret(prefix, credential) {
 			return true
 		}

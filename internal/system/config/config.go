@@ -611,6 +611,9 @@ type Agent struct {
 	// Git is the Git server's URL as the pod reaches it, which the harness clones the task's repository from; empty
 	// when the installation gives its agents none, when it clones nothing.
 	GitURL string `envconfig:"GIT_URL"`
+	// MCPURL is the MCP server's URL as the pod reaches it, whose tools the harness offers; empty when the installation
+	// runs none.
+	MCPURL string `envconfig:"MCP_URL"`
 	// TokenFile holds the task's token, which the controller renews in place.
 	TokenFile string `envconfig:"TOKEN_FILE"`
 	// ModelProvider and Model name the agent's model, and ModelKeyFile holds its provider's API key, which a proxy at

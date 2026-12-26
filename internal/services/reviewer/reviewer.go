@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -122,7 +123,19 @@ func (r *Reviewer) Prepare(ctx context.Context, w agents.Work) (harness.Kit, err
 	if len(rv.threads) > 0 {
 		tools = append(tools, readThreads{rv}, settleThread{rv})
 	}
-	return harness.Kit{Tools: tools, Lead: rv.lead(), Instructions: instructions, Unfinished: rv.unfinished, Timeout: Timeout, Quiet: true}, nil
+	return harness.Kit{Tools: tools, Lead: rv.lead(), Instructions: instructions, Unfinished: rv.unfinished, Timeout: Timeout, Quiet: true,
+		MayCall: mayCall}, nil
+}
+
+// Comments are the MCP server's tools that change something and that a review may call: they comment and reply, and
+// resolve the threads its agent opened. It submits its review with its own tool.
+var Comments = []string{"start_branch_thread", "post_branch_message", "resolve_branch_thread", "start_archived_branch_thread",
+	"post_archived_branch_message", "resolve_archived_branch_thread", "start_issue_thread", "post_issue_message", "resolve_issue_thread"}
+
+// mayCall reports whether a review may call t, as its token does (auth.RefuseReviews): one that only reads, or
+// one of Comments.
+func mayCall(t harness.ServerTool) bool {
+	return t.ReadOnly || slices.Contains(Comments, t.Name)
 }
 
 // review is the review task the harness works: its organization and task, and once read, the change it reviews, with

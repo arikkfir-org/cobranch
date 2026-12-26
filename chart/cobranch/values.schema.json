@@ -915,6 +915,9 @@
             },
             "git": {
               "type": "string"
+            },
+            "mcp": {
+              "type": "string"
             }
           }
         },

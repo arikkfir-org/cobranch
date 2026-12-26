@@ -284,12 +284,12 @@ func withheld(ctx context.Context, principalID uuid.UUID) []string {
 // reads its head; none pushes anything.
 var commitWithholds = []string{"repo.push", "repo.merge", "repo.bypass"}
 
-// atCommit reports whether the request comes with a task token of principalID's whose task works at one commit, or is
-// a job's run's, whoever assigned it: such a task pushes nothing.
+// atCommit reports whether the request comes with a task token of principalID's whose task works at one commit, as every
+// review does, or is a job's run's, whoever assigned it: such a task pushes nothing.
 func atCommit(ctx context.Context, principalID uuid.UUID) bool {
 	v, ok := Viewer(ctx)
 	return ok && v.Credential.Kind == CredentialTaskToken && v.User.ID == principalID &&
-		(v.Credential.Task.AtCommit || v.Credential.Task.Run.RepoID != uuid.Nil)
+		(v.Credential.Task.AtCommit || v.Credential.Task.IsReview || v.Credential.Task.Run.RepoID != uuid.Nil)
 }
 
 // capped keeps of held what the task's assigner holds at the scope too: nothing once the assigner is gone. A job's

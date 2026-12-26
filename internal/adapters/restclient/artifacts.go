@@ -141,7 +141,7 @@ func (c *API) AddIssueFile(ctx context.Context, org string, number int64, f harn
 		req.ContentLength = f.Size
 		return nil
 	}
-	r, err := c.api.AddIssueFileWithBodyWithResponse(once(ctx), org, int(number), &AddIssueFileParams{Name: f.Name, OpenToReaders: &f.OpenToReaders},
+	r, err := c.api.AddIssueFileWithBodyWithResponse(Once(ctx), org, int(number), &AddIssueFileParams{Name: f.Name, OpenToReaders: &f.OpenToReaders},
 		"application/octet-stream", f.Body, withSize)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("%s: %w", what, err)

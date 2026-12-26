@@ -157,9 +157,11 @@ type Jobs struct {
 	// ScriptImage runs a script whose job names no image; CheckoutImage, Cobranch's own, checks a run's commit out.
 	ScriptImage   string `envconfig:"JOBS_SCRIPT_IMAGE" required:"true"`
 	CheckoutImage string `envconfig:"JOBS_CHECKOUT_IMAGE" required:"true"`
-	// RESTURL and GitURL are where runs reach the REST API and the Git server.
+	// RESTURL and GitURL are where runs reach the REST API and the Git server, and MCPURL where agents' tasks reach the
+	// MCP server; empty for an installation without one.
 	RESTURL string `envconfig:"JOBS_REST_URL"`
 	GitURL  string `envconfig:"JOBS_GIT_URL"`
+	MCPURL  string `envconfig:"JOBS_MCP_URL"`
 	// LogsMaxBytes is the most of each container's log the controller keeps.
 	LogsMaxBytes Size `envconfig:"JOBS_LOGS_MAX_BYTES" default:"10Mi"`
 	// ArtifactsDefaultSize is the size of an artifact's volume when its job names none, ArtifactsMaxSize the most one

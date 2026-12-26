@@ -176,7 +176,7 @@ func checkEgress(t *testing.T, rules []networkingv1.NetworkPolicyEgressRule) {
 	servers := rules[2].To[0]
 	if servers.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "cobranch" ||
 		servers.PodSelector.MatchLabels["app.kubernetes.io/instance"] != "cobranch" || rules[2].Ports[0].Port.IntValue() != 8080 ||
-		slices.Contains(servers.PodSelector.MatchExpressions[0].Values, "controller") {
+		!slices.Equal(servers.PodSelector.MatchExpressions[0].Values, []string{"rest-server", "graphql-server", "git-server", "mcp-server"}) {
 		t.Errorf("egress to the servers = %+v", rules[2])
 	}
 	route := rules[3]

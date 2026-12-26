@@ -57,8 +57,8 @@ urls:
   gitSSH: ""
   # The MCP server, where Model Context Protocol clients such as Claude connect, signed in with OAuth at urls.auth or
   # with an API key or a personal token as their bearer token: such as https://mcp.cobranch.example.com, or
-  # https://cobranch.example.com/mcp. With it, the chart runs the MCP server; without it, not. Its clients carry no
-  # cookie, so it needn't share the others' parent domain.
+  # https://cobranch.example.com/mcp. With it, the chart runs the MCP server, whose tools agents' tasks get too; without
+  # it, not. Its clients carry no cookie, so it needn't share the others' parent domain.
   mcp: ""
 
 # Sign-in (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.mdx). Without a provider, the Console
@@ -506,10 +506,12 @@ jobs:
     # The longest a job may keep an artifact, with retention under its artifacts in /cobranch.yaml: a file that asks for
     # more is refused. Empty: retention itself, so a job may only shorten it. Never shorter than retention.
     maxRetention: ""
-  # Where runs reach this installation's REST API and Git server. Empty: their Services, in the cluster, over HTTP.
+  # Where runs reach this installation's REST API and Git server, and agents' tasks its MCP server, whose tools they get.
+  # Empty: their Services, in the cluster, over HTTP.
   urls:
     rest: ""
     git: ""
+    mcp: ""
   # Where job pods run: a pool for code anyone with push access wrote, apart from your own workloads.
   nodeSelector: {}
   tolerations: []

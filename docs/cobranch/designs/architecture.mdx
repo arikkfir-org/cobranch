@@ -211,12 +211,12 @@ No workload elects a leader. Replicas share work by claiming rows in PostgreSQL 
 
 ### Job isolation
 
-**Changed** (jobs, 2026-11-01; agreed in review on 2026-10-27 without the servers): each organization's jobs, and for now its agents' pods, run in a namespace of their own. Its NetworkPolicies admit no ingress at all, and allow egress to cluster DNS, to the internet and to the installation's REST, GraphQL and Git servers on their port, never to any other pod or Service: runs reach Cobranch at its Services, whatever its public URLs resolve to inside the cluster. The one other pod a job may reach is the operator's gateway, on the public ports `jobs.egress.gateway` names, so that a job's own fetch of a public URL of the installation works as it does outside ([jobs](./jobs.mdx#public-urls-of-the-installation)).
+**Changed** (jobs, 2026-11-01; agreed in review on 2026-10-27 without the servers): each organization's jobs, and for now its agents' pods, run in a namespace of their own. Its NetworkPolicies admit no ingress at all, and allow egress to cluster DNS, to the internet and to the installation's REST, GraphQL, Git and MCP servers on their port, never to any other pod or Service: runs reach Cobranch at its Services, whatever its public URLs resolve to inside the cluster. The one other pod a job may reach is the operator's gateway, on the public ports `jobs.egress.gateway` names, so that a job's own fetch of a public URL of the installation works as it does outside ([jobs](./jobs.mdx#public-urls-of-the-installation)).
 
 <Flow
   id="fig-isolation"
   title="A job or agent reaches the internet, Cobranch’s servers and the operator’s gateway, and nothing else in the cluster"
-  label="Each organization’s jobs and agents run in a namespace of their own; its NetworkPolicies admit no ingress, and allow egress to DNS, to addresses outside the cluster and to the installation’s REST, GraphQL and Git servers on their port and to the operator’s gateway on the ports jobs.egress.gateway names, and nothing else in the cluster"
+  label="Each organization’s jobs and agents run in a namespace of their own; its NetworkPolicies admit no ingress, and allow egress to DNS, to addresses outside the cluster and to the installation’s REST, GraphQL, Git and MCP servers on their port and to the operator’s gateway on the ports jobs.egress.gateway names, and nothing else in the cluster"
   groups={[
       { x: 236, y: 64, w: 232, h: 132, label: 'Namespace `<namespace>-jobs-<org>`', tone: 'surface' },
     ]}
