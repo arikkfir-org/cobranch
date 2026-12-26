@@ -5,7 +5,7 @@ description: Every issue belongs to one repository, and who may read or change i
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-26" variant="success" />. Nothing here is built yet · Changes [issues](./issues.mdx#who-may-do-what), [epics](./epics.mdx) and what [deleting a repository](./git-hosting.mdx) does to its issues · Builds on [scopes and grants](./principals-and-permissions.mdx#scopes-and-grants) and [public access](./public-access.mdx) · [KFIRS-734](https://cobranch.app/kfirs/issues/KFIRS-734)
+<Badge text="Agreed 2026-12-26" variant="success" />. Nothing here is built yet · Changes [issues](./issues.mdx#who-may-do-what), [epics](./epics.mdx), the [scopes and permissions](./principals-and-permissions.mdx#scopes-and-grants) and what [deleting a repository](./git-hosting.mdx) does to its issues · Builds on [public access](./public-access.mdx) · [KFIRS-734](https://cobranch.app/kfirs/issues/KFIRS-734)
 
 Today every member of an organization reads all of its issues. That includes issues about repositories they can't open. An issue may also name no repository at all, and then no rule can say who should read it.
 
@@ -92,8 +92,8 @@ flowchart LR
 ## What stays the organization's
 
 - **Numbers.** ACME-42 stays ACME-42 when it moves.
-- **Labels.** Whoever reads any issue reads the list. Changing it takes `issues.manage` at the organization.
-- **Views.** Everyone sees in a view only what they may read. Sharing one takes `issues.write` at the organization today, which Members lose here. So that Members can still share views, `issues.write` on any one repository will be enough. That is wider than today: a Developer of a single repository can then share a view, and everyone in the organization sees its name.
+- **Labels.** Whoever holds `issues.write` on any repository or issue reads the whole list, to pick from it. Anyone else reads the labels on the issues they may read. A label's count covers only the issues the viewer reads. Changing the list takes `issues.manage` at the organization.
+- **Views.** Everyone sees in a view only what they may read. Sharing one takes `issues.write` at the organization today, which Members lose here. So that Members can still share views, `issues.write` on any one repository will be enough. That is wider than today: a Developer of a single repository can then share a view, and everyone who may read an issue of the organization sees its name.
 - **Imports.** `issues.import` stays with the Owner, and an import names each issue's repository.
 
 ## Rollout
