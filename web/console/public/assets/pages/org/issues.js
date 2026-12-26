@@ -3,7 +3,7 @@ import { api } from "../../lib/api.js";
 import { issueSubject } from "../../lib/chat.js";
 import { ask, openDialog } from "../../lib/dialog.js";
 import { h } from "../../lib/dom.js";
-import { epicIssues } from "../../lib/epic.js";
+import { epicHead } from "../../lib/epic.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { icon } from "../../lib/icons.js";
 import { assignToAgent, branchesCard, descriptionField, descriptionHelp, descriptionView, issueActivity, issueContext, issueFacts, issueHeader, noDescription,
@@ -11,6 +11,7 @@ import { assignToAgent, branchesCard, descriptionField, descriptionHelp, descrip
 import { holdsIssues, issueCan, issueChoices, issuePath, issuesPath, issueStatuses, labelTag, labelTones, openFilter, sidebarIssueOrder, sidebarIssuePaths } from "../../lib/issues.js";
 import { conditionOf, epicName, filterParams } from "../../lib/issueviews.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
+import { putChildren } from "../../lib/issuegroups.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { visiting } from "../../lib/organization.js";
 import { go } from "../../lib/router.js";
@@ -40,7 +41,7 @@ function viewItems(org, views) {
   const ordered = [...shown.filter((v) => v.builtIn).sort((a, b) => builtIn.indexOf(a.id) - builtIn.indexOf(b.id)),
     ...shown.filter((v) => !v.builtIn).sort((a, b) => a.name.localeCompare(b.name))];
   return ordered.map((v) => ({ key: "view-" + v.id, label: v.builtIn && v.id === "all" ? "All issues" : v.builtIn && v.id === "mine" ? "My issues" : v.name,
-    href: base + viewHref(org, null, v.id).slice(1), icon: v.builtIn ? viewIcons[v.id] : "pin", exact: true }));
+    href: base + viewHref(org, {}, v.id).slice(1), icon: v.builtIn ? viewIcons[v.id] : "pin", exact: true }));
 }
 // allowed opens the list and the labels to a member with issues.read at the organization or on any of its repositories,
 // and an issue's page to anyone else too: a visitor reads the issues of the repositories it makes public, one by one, and the API answers no other.
@@ -92,12 +93,12 @@ const issueItem = (org, i) => ({ key: String(i.number), label: i.identifier + " 
 const labelColors = { gray: "Gray", blue: "Blue", green: "Green", yellow: "Yellow", red: "Red" };
 
 // showIssues is the Issues page's: a view of the issues, the form that creates one, the labels, or an issue's page,
-// by what follows issues/. Its address alone shows view All issues, and views/<id> another.
+// by what follows issues/. Its address alone shows view All issues, and views/<id> another, as an epic's page does.
 async function showIssues(org, main, can, sub, rest, head) {
   if (sub === "new" && holdsIssues(org, "issues.write")) return showNewIssue(org, main, can);
   if (sub === "labels") return showLabels(org, main, can, head);
   if (sub === "views" && rest?.[0]) return main.replaceChildren(...await issuesView({ org, can, viewID: rest[0] }));
-  if (sub && sub !== "new" && sub !== "views") return showIssue(org, main, can, sub);
+  if (sub && sub !== "new" && sub !== "views") return showIssue(org, main, can, sub, { viewID: (rest?.[0] === "views" && rest[1]) || "all" });
   main.replaceChildren(...await issuesView({ org, can }));
 }
 
@@ -179,12 +180,13 @@ async function labelsNamed(org, labels, text, manage) {
 // showIssue is an issue's page: its key, status and title over its rendered description, its relations to other
 // issues, the branches linked to it and its activity, oldest first, without its comments, which the conversation pane
 // holds; beside them, its properties, each changed from its menu for a viewer with issues.write on it, from the version the
-// page shows, and Assign to an agent. An epic's page shows its issues (lib/epic.js) in place of branches and of Assign to an
-// agent; epicCard is the card that shows them already, when the page draws itself again. It opens the issue by the
+// page shows, and Assign to an agent. An epic's page shows its issues (epicSection), at the page's full width, in place of
+// branches and of Assign to an agent, in the view of viewID; epic is the section that shows them already, when the page draws
+// itself again, with notice, what it has to say. It opens the issue by the
 // number its identifier ends in, so a link made before the organization changed its key still opens it. It follows the
 // issue, its activity, its relations and its branches, and draws itself again once one changes, or once the issue is
 // deleted. A visitor finds it under its repository's issues in the breadcrumbs.
-async function showIssue(org, main, can, identifier, notice, epicCard = null) {
+async function showIssue(org, main, can, identifier, { viewID = "all", notice = null, epic = null } = {}) {
   const number = /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(identifier);
   if (!number) return go("/" + org.slug + "/issues", true);
   let read, choices;
@@ -198,21 +200,32 @@ async function showIssue(org, main, can, identifier, notice, epicCard = null) {
         : h("a", { class: "btn", href: base + org.slug + "/issues", "data-nav": "" }, "Back to the issues"))));
   }
   const { issue } = read;
-  if (issue.identifier !== identifier) return go(issuePath(org, issue), true);
+  if (issue.identifier !== identifier) return go(viewHref(org, { epic: issue }, viewID) + location.search, true);
   if (visiting(org)) visitorCrumbs(org, issue);
   else remember(org, "issues", issueItem(org, issue));
   const error = failure();
-  const again = (message) => showIssue(org, main, can, issue.identifier, message, card);
+  const again = (message) => showIssue(org, main, can, issue.identifier, { viewID, notice: message, epic: section });
   const page = issueContext(read, { org, can: issueCan(can, choices.repositories), choices, fail: error.fail, refresh: again, onDelete: () => go("/" + org.slug + "/issues") });
-  const card = issue.kind === "epic" ? epicCard || epicIssues(page) : null;
-  await card?.show(page);
-  main.replaceChildren(notice ? banner("warning", null, notice) : "", error.el, h("div", { class: "issue-columns" },
-    h("div", { class: "issue-main" }, issueHeader(page), descriptionView(org, issue, noDescription(page.can)),
-      card?.el, relationsCard(page, read.relations), card ? null : branchesCard(org, issue, read.branches), issueActivity(issue, read.events)),
-    h("aside", { class: "issue-side" }, h("section", { class: "card" }, h("div", { class: "facts" }, issueFacts(page))),
-      assignToAgent(page))));
+  const section = issue.kind === "epic" ? epic || await epicSection(page, viewID) : null;
+  section?.show(page);
+  const columns = (...parts) => h("div", { class: "issue-columns" }, h("div", { class: "issue-main" }, issueHeader(page), descriptionView(org, issue, noDescription(page.can)), parts),
+    h("aside", { class: "issue-side" }, h("section", { class: "card" }, h("div", { class: "facts" }, issueFacts(page))), assignToAgent(page)));
+  const relations = relationsCard(page, read.relations);
+  const activity = issueActivity(issue, read.events);
+  // The section stays in the page while the rest is drawn again, with its scroll and a drag in it.
+  putChildren(main, [notice ? banner("warning", null, notice) : null, error.el,
+    ...(section ? [columns(), section.el, relations, activity] : [columns(relations, branchesCard(org, issue, read.branches), activity)])].filter(Boolean));
   const still = () => error.el.isConnected;
   followLists(read.lists, still, () => drawAgain(() => again(), still), { gone: true });
+}
+
+// epicSection is the issues of page's issue, an epic, on its page: how many are delivered, Add issue, and the view of
+// viewID, as Issues shows it (lib/viewbar.js). show(page) draws the epic's progress as page has it. The view follows its
+// issues itself, until the Console draws another page.
+async function epicSection({ org, can, choices, issue }, viewID) {
+  const head = h("div", { class: "epic-section-head" });
+  const view = await issuesView({ org, can, choicesRead: choices, epic: issue, viewID });
+  return { el: h("section", { class: "epic-section" }, head, view), show: (page) => head.replaceChildren(...epicHead(page, "section")) };
 }
 
 // showLabels lists the organization's labels by name, each with what it is for and how many issues carry it, which
@@ -229,7 +242,7 @@ async function showLabels(org, main, can, head) {
   const actions = head?.querySelector(".page-header-actions");
   if (actions) actions.replaceChildren(manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => labelDialog(path, null, refresh) }, icon("plus"), "New label") : "");
   const row = (l) => h("tr", {}, h("td", {}, labelTag(l)), h("td", { class: "cell-muted" }, l.description),
-    h("td", { class: "cell-number" }, h("a", { href: base + viewHref(org, null, "all").slice(1) + "?" + filterParams([conditionOf("labels", "is", [l.id])]), "data-nav": "", title: l.issues === 1 ? "1 issue" : l.issues + " issues" }, String(l.issues))),
+    h("td", { class: "cell-number" }, h("a", { href: base + viewHref(org, {}, "all").slice(1) + "?" + filterParams([conditionOf("labels", "is", [l.id])]), "data-nav": "", title: l.issues === 1 ? "1 issue" : l.issues + " issues" }, String(l.issues))),
     manage ? h("td", { class: "cell-actions" }, h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => labelDialog(path, l, refresh) }, "Edit"),
       h("button", { class: "btn btn-ghost btn-sm tone-danger", type: "button", onclick: () => remove(l) }, "Delete")) : null);
   main.replaceChildren(error.el, labels.length

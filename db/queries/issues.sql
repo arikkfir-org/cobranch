@@ -76,12 +76,14 @@ FROM issues i
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
     LEFT JOIN issues e ON e.id = i.epic_id
+    LEFT JOIN epic_orders eo ON @ordered_by_hand::boolean AND eo.epic_id = i.epic_id
     CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) AS g1 (value, rank)
     CROSS JOIN LATERAL issue_groups(i, @group_by_2::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) AS g2 (value, rank)
 WHERE i.org_id = @org_id
   AND (@epics_listed::boolean OR i.kind = 'issue')
   AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
   AND (sqlc.narg(repo_id)::uuid IS NULL OR i.repo_id = sqlc.narg(repo_id)::uuid)
+  AND (sqlc.narg(epic_id)::uuid IS NULL OR i.epic_id = sqlc.narg(epic_id)::uuid)
   AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[])
   AND (sqlc.narg(group_1)::text IS NULL OR g1.value = sqlc.narg(group_1)::text)
   AND (sqlc.narg(group_2)::text IS NULL OR g2.value = sqlc.narg(group_2)::text)
@@ -92,6 +94,7 @@ ORDER BY g1.rank NULLS LAST, g1.value, g2.rank NULLS LAST, g2.value,
     CASE WHEN NOT @descending_2::boolean THEN issue_sort_key(i, @sort_2::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END ASC NULLS LAST,
     CASE WHEN @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END DESC NULLS LAST,
     CASE WHEN NOT @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END ASC NULLS LAST,
+    array_position(eo.issue_ids, i.id) NULLS LAST, CASE WHEN @ordered_by_hand::boolean THEN i.number END,
     i.number DESC
 LIMIT @lim::integer OFFSET @skip::integer;
 
@@ -111,6 +114,7 @@ WHERE i.org_id = @org_id
   AND (@epics_listed::boolean OR i.kind = 'issue')
   AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
   AND (sqlc.narg(repo_id)::uuid IS NULL OR i.repo_id = sqlc.narg(repo_id)::uuid)
+  AND (sqlc.narg(epic_id)::uuid IS NULL OR i.epic_id = sqlc.narg(epic_id)::uuid)
   AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[])
 GROUP BY GROUPING SETS ((), (g1.value, g1.rank), (g1.value, g1.rank, g2.value, g2.rank))
 ORDER BY g1.rank NULLS LAST, g1.value NULLS FIRST, GROUPING(g2.value) DESC, g2.rank NULLS LAST, g2.value;

@@ -166,8 +166,8 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 	if err != nil {
 		return nil, false, err
 	}
-	p := queries.ListIssuesParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, RepoIDs: q.RepositoryIDs, RepoID: q.RepositoryID, EpicsListed: q.EpicsListed, Filter: filter,
-		Skip: int32(min(q.Offset, maxInt32)), Lim: int32(q.Limit + 1)}
+	p := queries.ListIssuesParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, RepoIDs: q.RepositoryIDs, RepoID: q.RepositoryID, EpicID: q.EpicID,
+		OrderedByHand: q.OrderedByHand, EpicsListed: q.EpicsListed, Filter: filter, Skip: int32(min(q.Offset, maxInt32)), Lim: int32(q.Limit + 1)}
 	p.GroupBy1, p.GroupBy2 = level(q.GroupBy, 0), level(q.GroupBy, 1)
 	if len(q.Group) > 0 {
 		p.Group1 = &q.Group[0]
@@ -214,7 +214,7 @@ func (s *IssueStore) Groups(ctx context.Context, orgID uuid.UUID, q issues.Query
 		return issues.Groups{}, err
 	}
 	rows, err := s.db.In(orgID).IssueGroups(ctx, queries.IssueGroupsParams{OrgID: orgID, ReadableRepoIDs: q.ReadableIDs, RepoIDs: q.RepositoryIDs,
-		RepoID: q.RepositoryID, EpicsListed: q.EpicsListed, Filter: filter, GroupBy1: level(q.GroupBy, 0), GroupBy2: level(q.GroupBy, 1)})
+		RepoID: q.RepositoryID, EpicID: q.EpicID, EpicsListed: q.EpicsListed, Filter: filter, GroupBy1: level(q.GroupBy, 0), GroupBy2: level(q.GroupBy, 1)})
 	if err != nil {
 		return issues.Groups{}, fmt.Errorf("counting the issues: %w", err)
 	}

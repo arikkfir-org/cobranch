@@ -5041,6 +5041,7 @@ paths:
           schema:
             type: string
         - $ref: "#/components/parameters/issueListRepository"
+        - $ref: "#/components/parameters/issueListEpicNumber"
         - name: cursor
           in: query
           description: >-
@@ -5138,7 +5139,7 @@ paths:
         How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups:
         each group of the grouping's first level, and within it each group of the second. Each issue counts once in a
         group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It
-        takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no
+        takes listIssues' view, filter, grouping, repository and epic, and counts only what listIssues lists. It takes no
         sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change
         before it answers 304.
       parameters:
@@ -5147,6 +5148,7 @@ paths:
         - $ref: "#/components/parameters/issueListFilter"
         - $ref: "#/components/parameters/issueListGroupBy"
         - $ref: "#/components/parameters/issueListRepository"
+        - $ref: "#/components/parameters/issueListEpicNumber"
         - $ref: "#/components/parameters/ifNoneMatch"
         - $ref: "#/components/parameters/waitForChange"
       responses:
@@ -5435,6 +5437,49 @@ paths:
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/{number}/order/{other}:
+    put:
+      operationId: placeIssueInEpic
+      summary: >-
+        Places an issue in the order of the epic it is in, right before or right after another issue of the epic, for
+        the viewer. number is the epic's, and other the issue's. Takes issues.write on the epic, and the viewer reads both
+        issues. The order is the epic's, the same for everyone: listIssues lists the epic's issues in it when it is asked
+        for no sort. Placing an issue where it stands changes nothing. An issue or a neighbour outside the epic answers
+        400 place.outside_epic, and a number that names an issue, not an epic, 400 epic.invalid. A number that names
+        nothing the viewer reads answers 404 issue.not_found.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - name: number
+          in: path
+          required: true
+          description: The epic's number in its organization, such as 70 for ACME-70.
+          schema:
+            type: integer
+        - name: other
+          in: path
+          required: true
+          description: The number of the issue to place, one of the epic's, such as 42 for ACME-42.
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssuePlace"
+      responses:
+        "204":
+          description: The issue stands there.
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
@@ -12654,7 +12699,8 @@ components:
         What the list sorts by within its groups, in place of the view's sort: up to three properties,
         comma-separated, each from the smallest, or from the largest with - before it, such as sort=-priority,-updated.
         Priority runs from low to urgent, so -priority lists the urgent issues first. Issues without a property come
-        last either way. Newest first breaks every tie. An empty value sorts by nothing but that.
+        last either way. Newest first breaks every tie. An empty value sorts by nothing but that, or
+        lists an epic's issues in the epic's own order (epicNumber).
       schema:
         type: string
     issueListRepository:
@@ -12664,6 +12710,16 @@ components:
       schema:
         type: string
         format: uuid
+    issueListEpicNumber:
+      name: epicNumber
+      in: query
+      description: >-
+        Only the issues in the epic of this number, besides what the view or the filter shows, as the epic's page lists
+        them. Without a sort they come in the epic's own order, which placeIssueInEpic sets, within the groups; those
+        nobody placed come last, by number. A number that is no epic's that the viewer reads lists nothing.
+      schema:
+        type: integer
+        minimum: 1
     ifMatchLabel:
       name: If-Match
       in: header
@@ -14935,6 +14991,18 @@ components:
         How an issue relates to another, in its own words. related reads the same from both issues. The other issue
         names blocks as blocked_by, and duplicates as duplicated_by.
       enum: [related, blocks, blocked_by, duplicates, duplicated_by]
+    IssuePlace:
+      type: object
+      description: >-
+        Where an issue goes in its epic's order: next to another issue of the epic. Exactly one of the two is given;
+        both, or neither, answer 400 place.invalid.
+      properties:
+        beforeNumber:
+          type: integer
+          description: The number of the issue it goes right before.
+        afterNumber:
+          type: integer
+          description: The number of the issue it goes right after.
     IssueRelation:
       type: object
       description: One of an issue's relations, as the issue shows it.

@@ -353,8 +353,27 @@ func (r *mutationResolver) RemoveIssueRelation(ctx context.Context, organization
 	return true, nil
 }
 
+// PlaceIssueInEpic is the resolver for the placeIssueInEpic field.
+func (r *mutationResolver) PlaceIssueInEpic(ctx context.Context, organizationID string, epicNumber int, number int, beforeNumber *int, afterNumber *int) (bool, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return false, err
+	}
+	var place issues.Place
+	if beforeNumber != nil {
+		place.BeforeNumber = *beforeNumber
+	}
+	if afterNumber != nil {
+		place.AfterNumber = *afterNumber
+	}
+	if err := r.IssueService.Place(ctx, v, orgID, epicNumber, number, place); err != nil {
+		return false, issueFail(ctx, err, "placing the issue")
+	}
+	return true, nil
+}
+
 // Issues is the resolver for the issues field.
-func (r *organizationResolver) Issues(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, first int, after *string) (*IssuePage, error) {
+func (r *organizationResolver) Issues(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, epicNumber *int, first int, after *string) (*IssuePage, error) {
 	v, orgID, err := issueOrg(ctx, obj.ID)
 	if err != nil {
 		return nil, err
@@ -362,7 +381,7 @@ func (r *organizationResolver) Issues(ctx context.Context, obj *Organization, vi
 	if first == 0 {
 		return nil, refuse(ctx, badUserInput, "limit.invalid", "a page holds 1 to 100 issues")
 	}
-	req, err := listRequest(ctx, view, filter, groupBy, sort, group, repositoryID)
+	req, err := listRequest(ctx, view, filter, groupBy, sort, group, repositoryID, epicNumber)
 	if err != nil {
 		return nil, err
 	}
@@ -382,12 +401,12 @@ func (r *organizationResolver) Issues(ctx context.Context, obj *Organization, vi
 }
 
 // IssueGroups is the resolver for the issueGroups field.
-func (r *organizationResolver) IssueGroups(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string) (*IssueGroups, error) {
+func (r *organizationResolver) IssueGroups(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string, epicNumber *int) (*IssueGroups, error) {
 	v, orgID, err := issueOrg(ctx, obj.ID)
 	if err != nil {
 		return nil, err
 	}
-	req, err := listRequest(ctx, view, filter, groupBy, nil, nil, repositoryID)
+	req, err := listRequest(ctx, view, filter, groupBy, nil, nil, repositoryID, epicNumber)
 	if err != nil {
 		return nil, err
 	}

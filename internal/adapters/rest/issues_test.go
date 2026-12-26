@@ -176,6 +176,69 @@ func bodyHolds(want ...string) func(t *testing.T, f *orgFixture, body []byte) {
 	}
 }
 
+func TestEpicOrderAPI(t *testing.T) {
+	t.Parallel()
+	numbers := func(want ...int) func(t *testing.T, f *orgFixture, body []byte) {
+		return func(t *testing.T, _ *orgFixture, body []byte) {
+			t.Helper()
+			var got []int
+			for _, i := range decode[struct{ Issues []Issue }](t, body).Issues {
+				got = append(got, i.Number)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("issues = %v, want %v", got, want)
+			}
+		}
+	}
+	order := func(want ...int) func(t *testing.T, f *orgFixture, body []byte) {
+		return func(t *testing.T, f *orgFixture, _ []byte) {
+			t.Helper()
+			page, err := f.issues.List(context.Background(), f.olivia.User, f.acme.ID, issues.ListRequest{EpicNumber: new(4)})
+			var got []int
+			for _, i := range page.Issues {
+				got = append(got, i.Number)
+			}
+			if err != nil || !slices.Equal(got, want) {
+				t.Errorf("the epic's issues = %v, %v; want %v", got, err, want)
+			}
+		}
+	}
+	place := func(name, path, body string) orgCase {
+		return orgCase{name: name, viewer: withEpics(maxim), method: http.MethodPut, path: fixed("/v1/orgs/acme/issues/" + path), body: body,
+			header: http.Header{"Content-Type": {"application/json"}}}
+	}
+	placed := func(c orgCase, want ...int) orgCase { c.wantStatus, c.check = 204, order(want...); return c }
+	refused := func(c orgCase, status int, code string) orgCase { c.wantStatus, c.wantCode = status, code; return c }
+	runOrgCases(t, []orgCase{
+		{name: "an epic's issues, by number until someone places one", viewer: withEpics(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues?epicNumber=4"), wantStatus: 200, check: numbers(1, 5)},
+		{name: "sorted, newest first among equals", viewer: withEpics(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues?epicNumber=4&sort=estimate"), wantStatus: 200, check: numbers(5, 1)},
+		{name: "counted", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/groups?epicNumber=4"), wantStatus: 200,
+			check: bodyHolds(`"count":2`)},
+		{name: "a page that links the next of the epic's", viewer: withEpics(maxim), method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/issues?epicNumber=4&limit=1"), wantStatus: 200,
+			wantHeader: http.Header{"Link": {`<?cursor=bzE&epicNumber=4&limit=1>; rel="next"`}}, check: numbers(1)},
+		{name: "the issues of an issue", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?epicNumber=1"), wantStatus: 200,
+			check: numbers()},
+		{name: "the issues of number 0, which no epic has", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?epicNumber=0"),
+			wantStatus: 200, check: numbers()},
+		placed(place("placed before another", "4/order/5", `{"beforeNumber":1}`), 5, 1),
+		placed(place("placed after another", "4/order/1", `{"afterNumber":5}`), 5, 1),
+		placed(place("placed where it stands", "4/order/1", `{"beforeNumber":5}`), 1, 5),
+		refused(place("placed nowhere", "4/order/5", `{}`), 400, "place.invalid"),
+		refused(place("placed twice", "4/order/5", `{"beforeNumber":1,"afterNumber":1}`), 400, "place.invalid"),
+		refused(place("placed beside an issue of another epic", "4/order/5", `{"beforeNumber":7}`), 400, "place.outside_epic"),
+		refused(place("an issue of another epic", "4/order/7", `{"beforeNumber":5}`), 400, "place.outside_epic"),
+		refused(place("in an issue that is no epic", "1/order/5", `{"beforeNumber":1}`), 400, "epic.invalid"),
+		refused(place("in an epic that isn't", "9/order/5", `{"beforeNumber":1}`), 404, "issue.not_found"),
+		refused(place("an issue that isn't", "4/order/9", `{"beforeNumber":1}`), 404, "issue.not_found"),
+		{name: "a token without issues.write places nothing", viewer: withEpics(oliviaToken("org.read", "issues.read")), method: http.MethodPut,
+			path: fixed("/v1/orgs/acme/issues/4/order/5"), body: `{"beforeNumber":1}`, header: http.Header{"Content-Type": {"application/json"}},
+			wantStatus: 403, wantCode: "auth.forbidden"},
+	})
+}
+
 func TestEpicsAPI(t *testing.T) {
 	t.Parallel()
 	list := func(property, value string) func(*orgFixture) string {

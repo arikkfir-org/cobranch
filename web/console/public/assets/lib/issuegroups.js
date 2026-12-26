@@ -42,8 +42,9 @@ export function createGroups({ scroller = null, selection = { numbers: new Set()
   return t;
 }
 
-// optionsOf are the API's options of a layout's reads: the search text, and the repository its tab is about.
-const optionsOf = (t) => ({ q: t.q, repository: t.repository?.id || "" });
+// optionsOf are the API's options of a layout's reads: the search text, the repository its tab is about, and the epic its
+// page is.
+const optionsOf = (t) => ({ q: t.q, repository: t.repository?.id || "", epicNumber: t.epic?.number });
 
 // showGroups draws t for a definition shown and the search text q from its counts, dropping what it showed before, and
 // follows its counts until it shows another or the Console another page. A read the API refuses, such as of a filter
@@ -250,17 +251,28 @@ async function refreshLeaf(t, leaf, delay, signal) {
 const sameIssue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // putChildren makes nodes the children of el, in their order, leaving in place each that is there already, so that it
-// keeps its focus, its scroll and the drag it is in.
+// keeps its focus, its scroll and the drag it is in. Those gone go first, or one that stays would move past them.
 export function putChildren(el, nodes) {
+  const kept = new Set(nodes);
+  for (let child = el.firstChild; child;) {
+    const next = child.nextSibling;
+    if (!kept.has(child)) child.remove();
+    child = next;
+  }
   let at = el.firstChild;
   for (const node of nodes) {
     if (node === at) at = at.nextSibling; else el.insertBefore(node, at);
   }
-  while (at) {
-    const gone = at;
-    at = at.nextSibling;
-    gone.remove();
-  }
+}
+
+// moveItem puts the issue of number at index among a group's, and its element with it. The element that held the focus
+// keeps it.
+export function moveItem(leaf, number, index) {
+  const focused = leaf.box.contains(document.activeElement) ? document.activeElement : null;
+  const others = [...leaf.items].filter(([other]) => other !== number);
+  leaf.items = new Map(others.toSpliced(index, 0, [number, leaf.items.get(number)]));
+  putChildren(leaf.box, [...(leaf.head ? [leaf.head] : []), ...[...leaf.items.values()].map(({ el }) => el)]);
+  focused?.focus({ preventScroll: true });
 }
 
 // placeItems puts a group's issues in the order of issues, under its head: the element of an issue it shows already as

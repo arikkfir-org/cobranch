@@ -371,6 +371,8 @@ a.tag:hover { text-decoration: underline; }
 .table tr.row-muted td { background: var(--color-bg-sunken); color: var(--color-fg-muted); }
 .table tr.row-muted .cell-two-lines > :first-child { color: var(--color-fg-muted); }
 .table tr.row-selected td { background: var(--color-bg-selected); }
+/* Table/Row State=Dragging: the row's place while the viewer drags it to another. */
+.table tr.row-dragging { opacity: 0.5; }
 .table .cell-muted { color: var(--color-fg-muted); }
 .table .cell-mono { font: var(--text-code-small); }
 .table .cell-person { display: flex; align-items: center; gap: var(--space-8); }
@@ -459,11 +461,18 @@ a.tag:hover { text-decoration: underline; }
 /* An issue's row or card is picked by a click anywhere on it but its links and controls: the hand says so, and a range
    picked with Shift selects no text. */
 :is(.issues-row, .issue-card) { cursor: pointer; user-select: none; -webkit-user-select: none; }
+/* Drop line (.drop-line-before, .drop-line-after): a 2px line where the issue being dragged would go: on the edge of the row
+   beside its place, or in the middle of the gap beside a card. */
+.table tr.drop-line-before td { box-shadow: inset 0 2px var(--color-border-focus); }
+.table tr.drop-line-after td { box-shadow: inset 0 -2px var(--color-border-focus); }
+.issue-card:is(.drop-line-before, .drop-line-after)::before { content: ""; position: absolute; right: -1px; left: -1px; height: 2px; background: var(--color-border-focus); }
+.issue-card.drop-line-before::before { top: -6px; }
+.issue-card.drop-line-after::before { bottom: -6px; }
 /* Issue card (.issue-card): an issue on a board: its identifier, its Blocked by mark and its assignee's avatar at the end,
    its subject line, its other properties, its labels, and its branches with how far each got. State=Dragging fades it;
    State=Saving leads the avatar with a loader. */
 .issue-card {
-  display: flex; flex-direction: column; flex: none; gap: var(--space-8); padding: var(--space-12);
+  position: relative; display: flex; flex-direction: column; flex: none; gap: var(--space-8); padding: var(--space-12);
   border: 1px solid var(--color-border-default); border-radius: var(--radius-md); background: var(--color-bg-surface); box-shadow: var(--shadow-elevation-1);
 }
 .issue-card:hover { background: var(--color-bg-hover); }
