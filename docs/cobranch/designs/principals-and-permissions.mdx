@@ -333,7 +333,7 @@ An upload password, `cbu_…`, adds one file to one issue ([files on issues](./i
 
 - **It works once.** The upload that uses it deletes it, whether or not the file arrives whole.
 - **What it adds is settled when it is made:** the issue, the file's name and whether the issue's readers may open it. The upload sends the bytes alone.
-- **It travels in the header `Cobranch-Upload-Password`,** and only `POST /v1/file-uploads` takes it. Another credential on that request changes nothing.
+- **It travels in the header `Cobranch-Upload-Password`,** and only `POST /v1/file-uploads` takes it. A request with that header runs without any other credential it carries, wherever it goes.
 
 ### OAuth apps
 

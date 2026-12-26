@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -190,19 +191,24 @@ func (w *Workspace) Open(p string) (io.ReadCloser, int64, error) {
 }
 
 // Save writes body to one of the workspace's files, creating it and its directories as needed, or replacing what it
-// held, and answers its size (harness.Checkout). A body that breaks off leaves no file.
+// held, and answers its size (harness.Checkout). A body that breaks off leaves what was there: it goes to a file beside
+// it first, which takes its place once whole.
 func (w *Workspace) Save(p string, body io.Reader) (int64, error) {
 	file, err := w.creatable(p)
 	if err != nil {
 		return 0, err
 	}
-	f, err := w.root.Create(file)
+	partial := file + "." + rand.Text()
+	f, err := w.root.Create(partial)
 	if err != nil {
-		return 0, fmt.Errorf("creating %s: %w", file, err)
+		return 0, fmt.Errorf("creating %s: %w", partial, err)
 	}
 	size, err := io.Copy(f, body)
-	if err = errors.Join(err, f.Close()); err != nil {
-		return 0, fmt.Errorf("writing %s: %w", file, errors.Join(err, w.root.Remove(file)))
+	if err = errors.Join(err, f.Close()); err == nil {
+		err = w.root.Rename(partial, file)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("writing %s: %w", file, errors.Join(err, w.root.Remove(partial)))
 	}
 	return size, nil
 }

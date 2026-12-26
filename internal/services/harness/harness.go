@@ -292,7 +292,7 @@ type Checkout interface {
 	// Open opens one of the workspace's files by its path there, and answers its size; the caller closes it.
 	Open(path string) (io.ReadCloser, int64, error)
 	// Save writes body to a file of the workspace, making its directories, and answers its size; a body that breaks off
-	// leaves no file.
+	// leaves what was there.
 	Save(path string, body io.Reader) (int64, error)
 }
 

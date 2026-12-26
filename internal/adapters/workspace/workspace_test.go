@@ -125,7 +125,9 @@ func TestOpen(t *testing.T) {
 
 func TestSave(t *testing.T) {
 	w := workspace(t)
-	broken := io.MultiReader(strings.NewReader("half"), iotest.ErrReader(io.ErrUnexpectedEOF))
+	breaksOff := func() io.Reader {
+		return io.MultiReader(strings.NewReader("half"), iotest.ErrReader(io.ErrUnexpectedEOF))
+	}
 	for _, tc := range []struct {
 		name, path string
 		body       io.Reader
@@ -133,7 +135,8 @@ func TestSave(t *testing.T) {
 	}{
 		{name: "in directories to make", path: "logs/run/crash.log", body: strings.NewReader("it broke")},
 		{name: "over a longer file", path: "src/deep/a/b/c.go", body: strings.NewReader("it broke")},
-		{name: "one that breaks off", path: "logs/half.log", body: broken, wantErr: "writing logs/half.log: unexpected EOF"},
+		{name: "one that breaks off", path: "logs/run/half.log", body: breaksOff(), wantErr: "writing logs/run/half.log: unexpected EOF"},
+		{name: "one that breaks off over a file", path: "logs/run/crash.log", body: breaksOff(), wantErr: "writing logs/run/crash.log: unexpected EOF"},
 		{name: "outside", path: "../escape", body: strings.NewReader("it broke"), wantErr: "../escape is outside the workspace"},
 		{name: "through a link out", path: "etc/hostname", body: strings.NewReader("it broke"), wantErr: "making etc: "},
 	} {
@@ -143,15 +146,16 @@ func TestSave(t *testing.T) {
 				if err == nil || !strings.HasPrefix(err.Error(), tc.wantErr) {
 					t.Errorf("Save(%s) = %v, want %q", tc.path, err, tc.wantErr)
 				}
-				if _, err := os.Stat(filepath.Join(w.dir, "logs/half.log")); !os.IsNotExist(err) {
-					t.Errorf("half a file is left: %v", err)
-				}
 				return
 			}
 			if got, readErr := os.ReadFile(filepath.Join(w.dir, tc.path)); err != nil || readErr != nil || size != 8 || string(got) != "it broke" {
 				t.Errorf("Save(%s) = %d, %v; the file holds %q, %v", tc.path, size, err, got, readErr)
 			}
 		})
+	}
+	saved, err := os.ReadFile(filepath.Join(w.dir, "logs/run/crash.log"))
+	if files, dirErr := os.ReadDir(filepath.Join(w.dir, "logs/run")); err != nil || dirErr != nil || len(files) != 1 || string(saved) != "it broke" {
+		t.Errorf("after the bodies that broke off, crash.log holds %q, %v, among %v, %v; want it as it was, alone", saved, err, files, dirErr)
 	}
 }
 
