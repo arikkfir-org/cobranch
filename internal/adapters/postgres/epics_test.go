@@ -273,6 +273,100 @@ func TestEpicsMoveInOneOrder(t *testing.T) {
 	}
 }
 
+// order is the numbers of the epic's issues in the order people gave them, and place places one.
+func (f *epicFixture) order(t *testing.T) []int {
+	t.Helper()
+	list, _, err := f.is.List(context.Background(), f.acme.ID, issues.Query{EpicID: &f.epic.ID, OrderedByHand: true, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []int
+	for _, i := range list {
+		out = append(out, i.Number)
+	}
+	return out
+}
+
+func (f *epicFixture) place(id uuid.UUID, last bool) error {
+	return f.is.Transact(context.Background(), f.olivia, func(ctx context.Context) error {
+		ids, err := f.is.EpicOrder(ctx, f.epic.ID)
+		if err != nil {
+			return err
+		}
+		ids = slices.DeleteFunc(ids, func(other uuid.UUID) bool { return other == id })
+		return f.is.SaveEpicOrder(ctx, f.olivia, f.acme.ID, f.epic.ID, slices.Insert(ids, map[bool]int{true: len(ids)}[last], id))
+	})
+}
+
+// TestEpicOrder orders the issues of an epic: by number until someone places one, then as placed, with an issue that
+// joins last. A sort and another epic's order leave it alone, and a drag changes neither the issues nor the activity.
+func TestEpicOrder(t *testing.T) {
+	t.Parallel()
+	f := newEpicFixture(t)
+	ctx := context.Background()
+	check := func(when string, want ...int) {
+		t.Helper()
+		if got := f.order(t); !slices.Equal(got, want) {
+			t.Errorf("%s, the epic lists %v, want %v", when, got, want)
+		}
+	}
+	check("before anyone placed an issue", 1, 2)
+	version, eventCount := f.issue(t, f.epic.ID).Version, len(f.events(t, f.epic.ID))
+	if err := f.place(f.second.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	check("with ACME-2 placed first", 2, 1)
+	if epic := f.issue(t, f.epic.ID); epic.Version != version || len(f.events(t, f.epic.ID)) != eventCount {
+		t.Errorf("placing an issue changed the epic to version %d with %d events, want version %d with %d", epic.Version, len(f.events(t, f.epic.ID)), version, eventCount)
+	}
+	third := f.createIssue(t, "Third", issues.StatusTodo)
+	f.join(t, third, &f.epic)
+	check("with ACME-4 joined", 2, 1, 4)
+	f.join(t, f.first, nil)
+	check("with ACME-1 gone", 2, 4)
+	f.join(t, f.first, &f.epic)
+	check("with ACME-1 back, and nobody moved an issue meanwhile", 2, 1, 4)
+	if err := f.place(f.second.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	check("with ACME-2 placed last", 1, 4, 2)
+	var actor *uuid.UUID
+	if err := f.pool.QueryRow(ctx, "SELECT principal_id FROM audit_log WHERE table_name = 'epic_orders' ORDER BY at DESC LIMIT 1").Scan(&actor); err != nil || actor == nil || *actor != f.olivia {
+		t.Errorf("the audit log names %v, %v; want Olivia", actor, err)
+	}
+	sorted := issues.Query{EpicID: &f.epic.ID, Sort: []issues.SortKey{{Property: issues.PropertyIdentifier}}, Limit: 50}
+	if list, _, err := f.is.List(ctx, f.acme.ID, sorted); err != nil || len(list) != 3 || list[0].Number != 1 || list[1].Number != 2 {
+		t.Errorf("sorted by number, the epic lists %+v, %v", list, err)
+	}
+	epic := f.issue(t, f.epic.ID)
+	if err := f.is.Delete(ctx, f.olivia, epic, epic.Version); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.place(f.second.ID, true); !errors.Is(err, issues.ErrNotFound) {
+		t.Errorf("placing an issue of a deleted epic = %v, want ErrNotFound", err)
+	}
+}
+
+// TestEpicOrderSeesConcurrentPlaces places two issues of an epic last at once: each keeps the other's place.
+func TestEpicOrderSeesConcurrentPlaces(t *testing.T) {
+	t.Parallel()
+	f := newEpicFixture(t)
+	third := f.createIssue(t, "Third", issues.StatusTodo)
+	f.join(t, third, &f.epic)
+	var done sync.WaitGroup
+	errs := make([]error, 2)
+	for n, id := range []uuid.UUID{f.first.ID, f.second.ID} {
+		done.Go(func() { errs[n] = f.place(id, true) })
+	}
+	done.Wait()
+	if err := errors.Join(errs...); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.order(t); !slices.Equal(got, []int{4, 1, 2}) && !slices.Equal(got, []int{4, 2, 1}) {
+		t.Errorf("the epic lists %v, want ACME-4 before both", got)
+	}
+}
+
 // TestDeletingAnEpicKeepsItsIssues deletes an epic: its issues stay, in none, and their activity says so.
 func TestDeletingAnEpicKeepsItsIssues(t *testing.T) {
 	t.Parallel()
@@ -453,6 +547,13 @@ func TestVisitorsReadNoPrivateEpic(t *testing.T) {
 		list, _, err := is.List(auth.AsVisitor(ctx), f.globex, q)
 		if err != nil || (len(list) == 1) != tt.wantShown {
 			t.Errorf("a visitor lists the issues of %s = %d issues, %v; want some = %t", tt.name, len(list), err, tt.wantShown)
+		}
+		if err := is.SaveEpicOrder(ctx, actor, f.globex, tt.epic.ID, []uuid.UUID{issue.ID}); err != nil {
+			t.Fatal(err)
+		}
+		q = issues.Query{EpicID: &tt.epic.ID, OrderedByHand: true, RepositoryIDs: []uuid.UUID{f.ledger}, ReadableIDs: []uuid.UUID{f.ledger}, Limit: 10}
+		if _, _, err := is.List(auth.AsVisitor(ctx), f.globex, q); err != nil {
+			t.Errorf("a visitor lists the issues of %s in their order: %v", tt.name, err)
 		}
 	}
 }

@@ -39,9 +39,11 @@ type Store struct {
 	Archived map[uuid.UUID]issues.Branch
 	Kept     map[uuid.UUID]issues.Label
 	Pairs    []Pair
-	Agents   map[uuid.UUID]uuid.UUID
-	TaskOf   func(issueID, agentID uuid.UUID) *issues.Task
-	last     map[uuid.UUID]int
+	// Orders holds the orders of epics' issues, by the epic's ID.
+	Orders map[uuid.UUID][]uuid.UUID
+	Agents map[uuid.UUID]uuid.UUID
+	TaskOf func(issueID, agentID uuid.UUID) *issues.Task
+	last   map[uuid.UUID]int
 	// Stages holds the stages of the live branches, by ID: Active for one it doesn't hold.
 	Stages map[uuid.UUID]issues.Stage
 	// linkOrder orders the live branches' links, by branch and issue, the higher the newer, up to links.
@@ -64,6 +66,7 @@ type Pair struct {
 func NewStore(o *orgstest.Store) *Store {
 	return &Store{Orgs: o, Repos: map[uuid.UUID]repos.Repository{}, Events: map[uuid.UUID][]issues.Event{}, Comments: map[uuid.UUID][]issues.ImportedComment{},
 		Live: map[uuid.UUID]issues.Branch{}, Archived: map[uuid.UUID]issues.Branch{}, Kept: map[uuid.UUID]issues.Label{}, Agents: map[uuid.UUID]uuid.UUID{}, last: map[uuid.UUID]int{},
+		Orders: map[uuid.UUID][]uuid.UUID{},
 		Stages: map[uuid.UUID]issues.Stage{}, linkOrder: map[[2]uuid.UUID]int{},
 		views: views{saved: map[uuid.UUID]issues.View{}, orgOf: map[uuid.UUID]uuid.UUID{}, pins: map[[2]uuid.UUID]bool{}}}
 }
@@ -271,7 +274,7 @@ func (s *Store) listRows(orgID uuid.UUID, q issues.Query) []listRow {
 	return rows
 }
 
-// compareRows orders two rows by their groups, then by q's sort keys, then the newest first.
+// compareRows orders two rows by their groups, then by q's sort keys or the epic's own order, then the newest first.
 func (s *Store) compareRows(a, b listRow, q issues.Query) int {
 	if n := compareGroupings(a.in, b.in); n != 0 {
 		return n
@@ -280,6 +283,9 @@ func (s *Store) compareRows(a, b listRow, q issues.Query) int {
 		if n := compareKeys(s.sortKey(a.issue, k.Property, q), s.sortKey(b.issue, k.Property, q), k.Descending); n != 0 {
 			return n
 		}
+	}
+	if q.OrderedByHand {
+		return s.compareByHand(a.issue, b.issue)
 	}
 	return b.issue.Number - a.issue.Number
 }
@@ -484,6 +490,8 @@ func (s *Store) sortKey(i issues.Issue, p issues.Property, q issues.Query) strin
 func (s *Store) matches(i issues.Issue, q issues.Query) bool {
 	switch {
 	case i.Kind == issues.KindEpic && !q.EpicsListed:
+		return false
+	case q.EpicID != nil && (i.Epic == nil || i.Epic.ID != *q.EpicID):
 		return false
 	case q.RepositoryID != nil && *q.RepositoryID != repoOf(i.Repository):
 		return false

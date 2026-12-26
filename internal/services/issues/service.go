@@ -86,6 +86,12 @@ type Store interface {
 	Unrelate(ctx context.Context, actor uuid.UUID, p Pair) (bool, error)
 	// Lock locks the issues until the transaction of ctx ends, so another change of their relations waits for it.
 	Lock(ctx context.Context, issueIDs ...uuid.UUID) error
+	// EpicOrder locks the epic until the transaction of ctx ends, so another change of its order waits for it, and lists
+	// the IDs of its issues in the order people gave them. Those nobody placed come last, by number. ErrNotFound when
+	// the epic is gone.
+	EpicOrder(ctx context.Context, epicID uuid.UUID) ([]uuid.UUID, error)
+	// SaveEpicOrder sets the order of the epic's issues, for actor. It is no event of the epic.
+	SaveEpicOrder(ctx context.Context, actor, orgID, epicID uuid.UUID, issueIDs []uuid.UUID) error
 	// DeliverMerges records the merges that every environment of main holds but that no delivery recorded, in every
 	// organization, one repository at a time, and moves their issues, for Cobranch. It answers how many branches it
 	// delivered.

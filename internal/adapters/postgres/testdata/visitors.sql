@@ -58,6 +58,7 @@ BEGIN
         (issue, org, 1000 + 2 * n, 'Broken', repo, author), (loose_issue, org, 1001 + 2 * n, 'Somewhere', NULL, author),
         (twin_issue, org, 5000 + n, 'Broken again', repo, author);
     INSERT INTO issue_relations (from_issue_id, to_issue_id, org_id, kind) VALUES (issue, twin_issue, org, 'related'), (issue, loose_issue, org, 'blocks');
+    INSERT INTO epic_orders (epic_id, org_id, issue_ids) VALUES (issue, org, ARRAY[twin_issue]), (loose_issue, org, ARRAY[twin_issue]);
     INSERT INTO issue_labels (issue_id, label_id) VALUES (issue, label), (loose_issue, label);
     INSERT INTO branch_issues (branch_id, org_id, issue_id, link_origin, issue_key)
     SELECT l.branch_id, org, l.issue_id, l.link_origin, o.issue_key

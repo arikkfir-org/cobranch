@@ -477,7 +477,7 @@ The Console is on the left and Figma on the right, light above dark. The issues 
 - **Swim-lanes come from another.** A lane is a row across every column.
 - **Dragging a card changes the property.** A card moved to another column takes that column's value. A card dropped on Duplicate asks which issue it duplicates. Moved to another lane, it takes the lane's value too. A move between status columns is a person setting the status.
 - **Cards show the subject line and the properties the view picks:** identifier, priority, assignee, estimate, labels, repository, branches with how far each got, the "Blocked by" mark, last change.
-- **Cards follow the view's sort.** Nobody orders them by hand.
+- **Cards follow the view's sort.** Nobody orders them by hand, but [on an epic's page](./epics.mdx#an-epics-page-works-as-issues-does), where a view without a sort shows the epic's own order.
 - **Built in slice 8** ([ENG-657](https://linear.app/arikkfir/issue/ENG-657)). Table and Board in the view bar switch any view between the two. The filter, the sort and the properties stay as they were.
 - **Group names a board's columns and its swim-lanes.** They are the view's first and second grouping, so a view keeps them when it becomes a table.
 - **Every column shows,** an empty one too, so a card can be dropped there. A column goes only when the view's filter rules its value out. A lane shows once it has an issue.
@@ -745,7 +745,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 
 - **Two grouping levels are two values.** `groupBy=status,assignee` groups by status, and by assignee within it. `list_issues` and `list_issue_groups` take the same list.
 - **A filter is data:** a JSON object of conditions. The Console, an agent and a script write the same filter. For example, `{"match":"all","conditions":[{"property":"assignee","operator":"is","values":["me"]}]}` shows the viewer's own issues.
-- **A request can change a view for one read.** `filter`, `groupBy` and `sort` each take the place of that part of the view. `repository` narrows the list to one repository, as its Issues tab does. A request with no view starts from an empty one: every issue, ungrouped and newest first.
+- **A request can change a view for one read.** `filter`, `groupBy` and `sort` each take the place of that part of the view. `repository` narrows the list to one repository, as its Issues tab does, and `epicNumber` to one [epic](./epics.mdx#data-and-apis), in the epic's order when there is no sort. A request with no view starts from an empty one: every issue, ungrouped and newest first.
 - **`group` lists one group.** It takes the group's value at each level, comma-separated, as each listed issue's `group` says. A value that can't be a group of that property is refused. So a table loads one group at a time, page by page.
 - **GraphQL offers the same views.** `Organization.issues` takes `view`, `filter`, `groupBy`, `sort` and `group`. `Organization.issueGroups`, `issueViews` and `issueView` read the rest. The mutations are `createIssueView`, `updateIssueView`, `deleteIssueView`, `pinIssueView` and `unpinIssueView`.
 - **Slice 6 removed the old list filters.** REST's `status`, `assignee`, `label` and `q` parameters went, and so did GraphQL's old `IssueFilter` fields and its `counts`. REST's `repository` takes only an ID now. The issues about no repository come from the filter condition `repository` `is_not_set`. The groups answer the counts now.

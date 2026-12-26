@@ -96,6 +96,33 @@ func followEpic(ctx context.Context, q *queries.Queries, epicID uuid.UUID, move 
 		origin: issues.StatusOriginIssues, cause: move.cause})
 }
 
+// EpicOrder locks the epic and lists the IDs of its issues in the order people gave them (issues.Store).
+func (s *IssueStore) EpicOrder(ctx context.Context, epicID uuid.UUID) ([]uuid.UUID, error) {
+	scope := s.db.Of(Issues, epicID)
+	_, err := scope.LockEpic(ctx, epicID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, issues.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("locking the epic: %w", err)
+	}
+	ids, err := scope.EpicOrder(ctx, epicID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the epic's issues: %w", err)
+	}
+	return ids, nil
+}
+
+// SaveEpicOrder sets the order of the epic's issues, in a transaction that acts for actor (issues.Store).
+func (s *IssueStore) SaveEpicOrder(ctx context.Context, actor, orgID, epicID uuid.UUID, issueIDs []uuid.UUID) error {
+	return s.db.In(orgID).Transact(ctx, "ordering the epic's issues", actor, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.SaveEpicOrder(ctx, epicID, orgID, issueIDs); err != nil {
+			return fmt.Errorf("saving the epic's order: %w", err)
+		}
+		return nil
+	})
+}
+
 // noteChangedEpics notes the epics that changes to the issue may move: the one it left and the one it joined, or the
 // one it is in when its status changed.
 func noteChangedEpics(ctx context.Context, actor uuid.UUID, issue issues.Issue, changes []issues.Change) error {

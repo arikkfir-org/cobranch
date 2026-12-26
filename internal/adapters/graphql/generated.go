@@ -1329,6 +1329,7 @@ type ComplexityRoot struct {
 		MergeBranch                 func(childComplexity int, repositoryID string, branch string, input *MergeInput) int
 		PauseEnvironment            func(childComplexity int, repositoryID string, environmentID string) int
 		PinIssueView                func(childComplexity int, organizationID string, id string) int
+		PlaceIssueInEpic            func(childComplexity int, organizationID string, epicNumber int, number int, beforeNumber *int, afterNumber *int) int
 		PostChatMessage             func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, input ChatMessageInput) int
 		PostConversationMessage     func(childComplexity int, scope ConversationScope, threadID string, input ChatMessageInput) int
 		PostEvent                   func(childComplexity int, repositoryID string, name string, branch *string, data any) int
@@ -1436,11 +1437,11 @@ type ComplexityRoot struct {
 		Invitations             func(childComplexity int) int
 		Issue                   func(childComplexity int, number int) int
 		IssueDescriptionPreview func(childComplexity int, description string) int
-		IssueGroups             func(childComplexity int, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string) int
+		IssueGroups             func(childComplexity int, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string, epicNumber *int) int
 		IssueKey                func(childComplexity int) int
 		IssueView               func(childComplexity int, id string) int
 		IssueViews              func(childComplexity int) int
-		Issues                  func(childComplexity int, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, first int, after *string) int
+		Issues                  func(childComplexity int, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, epicNumber *int, first int, after *string) int
 		JoinRequests            func(childComplexity int) int
 		Labels                  func(childComplexity int) int
 		Members                 func(childComplexity int) int
@@ -2351,6 +2352,7 @@ type MutationResolver interface {
 	UnlinkBranch(ctx context.Context, organizationID string, repositoryID string, branch string, number int) (bool, error)
 	AddIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (*IssueRelation, error)
 	RemoveIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (bool, error)
+	PlaceIssueInEpic(ctx context.Context, organizationID string, epicNumber int, number int, beforeNumber *int, afterNumber *int) (bool, error)
 	CancelRun(ctx context.Context, repositoryID string, number int) (*Run, error)
 	StartRun(ctx context.Context, repositoryID string, number int) (*Run, error)
 	RerunRun(ctx context.Context, repositoryID string, number int) (*Run, error)
@@ -2428,8 +2430,8 @@ type OrganizationResolver interface {
 	Activity(ctx context.Context, obj *Organization, first int, after *string) (*ActivityPage, error)
 	Conversation(ctx context.Context, obj *Organization, first int, after *string) (*ChatPage, error)
 
-	Issues(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, first int, after *string) (*IssuePage, error)
-	IssueGroups(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string) (*IssueGroups, error)
+	Issues(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string, repositoryID *string, epicNumber *int, first int, after *string) (*IssuePage, error)
+	IssueGroups(ctx context.Context, obj *Organization, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, repositoryID *string, epicNumber *int) (*IssueGroups, error)
 	IssueViews(ctx context.Context, obj *Organization) ([]*IssueView, error)
 	IssueView(ctx context.Context, obj *Organization, id string) (*IssueView, error)
 	Issue(ctx context.Context, obj *Organization, number int) (*Issue, error)
@@ -8433,6 +8435,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PinIssueView(childComplexity, args["organizationID"].(string), args["id"].(string)), true
+	case "Mutation.placeIssueInEpic":
+		if e.ComplexityRoot.Mutation.PlaceIssueInEpic == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_placeIssueInEpic_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PlaceIssueInEpic(childComplexity, args["organizationID"].(string), args["epicNumber"].(int), args["number"].(int), args["beforeNumber"].(*int), args["afterNumber"].(*int)), true
 	case "Mutation.postChatMessage":
 		if e.ComplexityRoot.Mutation.PostChatMessage == nil {
 			break
@@ -9382,7 +9395,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Organization.IssueGroups(childComplexity, args["view"].(*string), args["filter"].(*IssueFilter), args["groupBy"].([]IssueGroupProperty), args["repositoryID"].(*string)), true
+		return e.ComplexityRoot.Organization.IssueGroups(childComplexity, args["view"].(*string), args["filter"].(*IssueFilter), args["groupBy"].([]IssueGroupProperty), args["repositoryID"].(*string), args["epicNumber"].(*int)), true
 	case "Organization.issueKey":
 		if e.ComplexityRoot.Organization.IssueKey == nil {
 			break
@@ -9416,7 +9429,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Organization.Issues(childComplexity, args["view"].(*string), args["filter"].(*IssueFilter), args["groupBy"].([]IssueGroupProperty), args["sort"].([]*IssueSortKey), args["group"].([]string), args["repositoryID"].(*string), args["first"].(int), args["after"].(*string)), true
+		return e.ComplexityRoot.Organization.Issues(childComplexity, args["view"].(*string), args["filter"].(*IssueFilter), args["groupBy"].([]IssueGroupProperty), args["sort"].([]*IssueSortKey), args["group"].([]string), args["repositoryID"].(*string), args["epicNumber"].(*int), args["first"].(int), args["after"].(*string)), true
 	case "Organization.joinRequests":
 		if e.ComplexityRoot.Organization.JoinRequests == nil {
 			break
@@ -15941,10 +15954,10 @@ enum DeliveryState {
 extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
-  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100."
-  issues(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], sort: [IssueSortKey!], group: [String!], repositoryID: ID, first: Int! = 50, after: String): IssuePage! @visitor
-  "How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count."
-  issueGroups(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], repositoryID: ID): IssueGroups! @visitor
+  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. epicNumber keeps only the issues in one epic, which come in the epic's own order without a sort (placeIssueInEpic). first is 1 to 100."
+  issues(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], sort: [IssueSortKey!], group: [String!], repositoryID: ID, epicNumber: Int, first: Int! = 50, after: String): IssuePage! @visitor
+  "How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy, repositoryID and epicNumber, and counts only what issues lists. It takes no sort, which changes no count."
+  issueGroups(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], repositoryID: ID, epicNumber: Int): IssueGroups! @visitor
   "The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the shared views and the viewer's own personal ones, by name. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone."
   issueViews: [IssueView!]! @visitor
   "One of the views issueViews lists, by its id: null unless the viewer reads it."
@@ -16745,6 +16758,8 @@ extend type Mutation {
   addIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): IssueRelation!
   "Removes the relation one of the organization's issues has to another, named kind in its own words, for the viewer, and answers true, also when the issues don't relate so. Takes issues.write, and the viewer reads both issues. Removing a DUPLICATES relation moves the duplicate to BACKLOG."
   removeIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): Boolean!
+  "Places an issue in the order of the epic it is in, for the viewer, and answers true: right before the epic's issue beforeNumber, or right after its issue afterNumber, one of which is given (BAD_USER_INPUT, place.invalid). Takes issues.write, and the viewer reads the epic and both issues. The order is the epic's, the same for everyone, and issues lists the epic's issues in it without a sort. An issue outside the epic is refused (BAD_USER_INPUT, place.outside_epic), and so is a number that is no epic's (BAD_USER_INPUT, epic.invalid)."
+  placeIssueInEpic(organizationID: ID!, epicNumber: Int!, number: Int!, beforeNumber: Int, afterNumber: Int): Boolean!
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/jobs.graphqls", Input: `# A repository's runs of the jobs its /cobranch.yaml declares, each at a commit for the event that queued it, and what
@@ -25034,6 +25049,52 @@ func (ec *executionContext) field_Mutation_pinIssueView_args(ctx context.Context
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_placeIssueInEpic_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "epicNumber",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["epicNumber"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "beforeNumber",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["beforeNumber"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "afterNumber",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["afterNumber"] = arg4
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_postChatMessage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -27269,6 +27330,14 @@ func (ec *executionContext) field_Organization_issueGroups_args(ctx context.Cont
 		return nil, err
 	}
 	args["repositoryID"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "epicNumber",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["epicNumber"] = arg4
 	return args, nil
 }
 
@@ -27351,22 +27420,30 @@ func (ec *executionContext) field_Organization_issues_args(ctx context.Context, 
 		return nil, err
 	}
 	args["repositoryID"] = arg5
-	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "epicNumber",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["epicNumber"] = arg6
+	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "first",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["first"] = arg6
-	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+	args["first"] = arg7
+	arg8, err := graphql.ProcessArgField(ctx, rawArgs, "after",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["after"] = arg7
+	args["after"] = arg8
 	return args, nil
 }
 
@@ -52844,6 +52921,50 @@ func (ec *executionContext) fieldContext_Mutation_removeIssueRelation(ctx contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_placeIssueInEpic(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_placeIssueInEpic(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PlaceIssueInEpic(ctx, fc.Args["organizationID"].(string), fc.Args["epicNumber"].(int), fc.Args["number"].(int), fc.Args["beforeNumber"].(*int), fc.Args["afterNumber"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_placeIssueInEpic(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_placeIssueInEpic_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_cancelRun(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -56501,7 +56622,7 @@ func (ec *executionContext) _Organization_issues(ctx context.Context, field grap
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Organization().Issues(ctx, obj, fc.Args["view"].(*string), fc.Args["filter"].(*IssueFilter), fc.Args["groupBy"].([]IssueGroupProperty), fc.Args["sort"].([]*IssueSortKey), fc.Args["group"].([]string), fc.Args["repositoryID"].(*string), fc.Args["first"].(int), fc.Args["after"].(*string))
+			return ec.Resolvers.Organization().Issues(ctx, obj, fc.Args["view"].(*string), fc.Args["filter"].(*IssueFilter), fc.Args["groupBy"].([]IssueGroupProperty), fc.Args["sort"].([]*IssueSortKey), fc.Args["group"].([]string), fc.Args["repositoryID"].(*string), fc.Args["epicNumber"].(*int), fc.Args["first"].(int), fc.Args["after"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *IssuePage) graphql.Marshaler {
@@ -56545,7 +56666,7 @@ func (ec *executionContext) _Organization_issueGroups(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Organization().IssueGroups(ctx, obj, fc.Args["view"].(*string), fc.Args["filter"].(*IssueFilter), fc.Args["groupBy"].([]IssueGroupProperty), fc.Args["repositoryID"].(*string))
+			return ec.Resolvers.Organization().IssueGroups(ctx, obj, fc.Args["view"].(*string), fc.Args["filter"].(*IssueFilter), fc.Args["groupBy"].([]IssueGroupProperty), fc.Args["repositoryID"].(*string), fc.Args["epicNumber"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *IssueGroups) graphql.Marshaler {
@@ -84325,6 +84446,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "removeIssueRelation":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_removeIssueRelation(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "placeIssueInEpic":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_placeIssueInEpic(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

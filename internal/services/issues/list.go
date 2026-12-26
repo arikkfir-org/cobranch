@@ -3,6 +3,7 @@ package issues
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"slices"
 	"strconv"
 
@@ -14,7 +15,8 @@ import (
 
 // ListRequest is what a list of issues asks for. It names a view, or none. Its own filter, grouping and sort, each
 // when set, replace the view's: an empty one replaces it with none. RepositoryID keeps the list to one repository, as
-// a repository's Issues tab does. Group keeps it to one group, by its value at each level of the grouping. Cursor and
+// a repository's Issues tab does. EpicNumber keeps it to one epic, as the epic's page does: without a sort it is then
+// in the order people gave the epic's issues. Group keeps it to one group, by its value at each level of the grouping. Cursor and
 // Limit say which page.
 type ListRequest struct {
 	// View is a built-in view's name or a saved view's ID; "" for none, which shows every issue.
@@ -24,6 +26,8 @@ type ListRequest struct {
 	Sort         *[]SortKey
 	Group        []string
 	RepositoryID *uuid.UUID
+	// EpicNumber is the number of the epic whose issues are listed; 0 for no epic in particular.
+	EpicNumber int
 	// Cursor is where the page starts: a page's Next; "" for the first. It counts the rows before the page, one for
 	// each group an issue is listed under, so when the list changes between two pages, the next page can repeat an
 	// issue or skip one.
@@ -70,7 +74,8 @@ type Group struct {
 // Query is a ListRequest as the store runs it, for one viewer. Its filter is resolved for the viewer. ReadableIDs
 // are the repositories the viewer reads, which the filter, the groups and the sort go by. RepositoryIDs, unless nil,
 // keeps only the issues attached to one of them: those whose issues the viewer reads, when it reads no others.
-// EpicsListed is whether epics come beside the issues.
+// EpicsListed is whether epics come beside the issues. EpicID keeps only the issues in one epic, and OrderedByHand
+// lists them in the order people gave them, in place of a sort.
 // Offset is where the page starts.
 type Query struct {
 	Filter        Filter
@@ -80,13 +85,15 @@ type Query struct {
 	RepositoryID  *uuid.UUID
 	RepositoryIDs []uuid.UUID
 	EpicsListed   bool
+	EpicID        *uuid.UUID
+	OrderedByHand bool
 	ReadableIDs   []uuid.UUID
 	Offset        int
 	Limit         int
 }
 
 // List lists a page of the organization's issues that req asks for, grouped and sorted as it says, newest first
-// within that. It takes issues.read. With it held on some of the organization's repositories alone, it lists only the
+// within that. An epic's issues without a sort come in the order Place gave them. It takes issues.read. With it held on some of the organization's repositories alone, it lists only the
 // issues attached to those. A filter on what v doesn't read matches nothing.
 func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (Page, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.List")
@@ -133,7 +140,7 @@ func (s *Service) Groups(ctx context.Context, v Viewer, orgID uuid.UUID, req Lis
 }
 
 // query is req as the store runs it for v, with what v reaches, or a *orgs.ValidationError, ErrViewNotFound, or what
-// reaches answers. It is empty when the list holds nothing whatever the store keeps: a repository v doesn't read.
+// reaches answers. It is empty when the list holds nothing whatever the store keeps: a repository or an epic v doesn't read.
 func (s *Service) query(ctx context.Context, v Viewer, orgID uuid.UUID, req ListRequest) (q Query, r reach, empty bool, err error) {
 	if r, err = s.reaches(ctx, v, orgID); err != nil {
 		return Query{}, reach{}, false, err
@@ -160,6 +167,16 @@ func (s *Service) query(ctx context.Context, v Viewer, orgID uuid.UUID, req List
 	}
 	if id := q.RepositoryID; id != nil && (!slices.Contains(q.ReadableIDs, *id) || (!r.everyIssue && !slices.Contains(r.repoIDs, *id))) {
 		return q, r, true, nil
+	}
+	epic, err := s.epicOf(ctx, orgID, KindIssue, req.EpicNumber, r)
+	if errors.Is(err, ErrInvalidEpic) {
+		return q, r, true, nil
+	}
+	if err != nil {
+		return Query{}, reach{}, false, err
+	}
+	if epic != nil {
+		q.EpicID, q.OrderedByHand = &epic.ID, len(q.Sort) == 0
 	}
 	return q, r, false, nil
 }
