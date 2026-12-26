@@ -6140,7 +6140,7 @@ paths:
   /orgs/{org}/labels:
     get:
       operationId: listLabels
-      summary: The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403, and sees the labels of the issues they read on those.
+      summary: The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403.
       parameters:
         - $ref: "#/components/parameters/org"
       responses:

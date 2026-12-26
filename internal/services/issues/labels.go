@@ -84,7 +84,7 @@ type LabelStore interface {
 	// CreateLabel records the label and answers it as kept, or ErrLabelTaken when the organization has one of its name.
 	CreateLabel(ctx context.Context, actor uuid.UUID, label Label) (Label, error)
 	// UpdateLabel writes label's fields over the one at version, and counts a change on the issues that carry it when
-	// its name or colour changes, or ErrLabelChanged, ErrLabelNotFound or ErrLabelTaken.
+	// its name or colour changes, or ErrLabelChanged, ErrLabelNotFound or ErrLabelTaken. It answers label's own count.
 	UpdateLabel(ctx context.Context, actor uuid.UUID, label Label, version int64) (Label, error)
 	// DeleteLabel deletes the label at version, which takes it off its issues and counts a change on them, or
 	// ErrLabelChanged or ErrLabelNotFound.
@@ -214,7 +214,7 @@ func (s *Service) CreateLabel(ctx context.Context, v Viewer, orgID uuid.UUID, in
 
 // UpdateLabel changes the fields p names of one of the organization's labels; it takes issues.manage at the
 // organization. A change that names a version the label no longer is gets ErrLabelChanged; one that changes nothing
-// changes nothing.
+// changes nothing. The label answered counts the issues v reads, none for one who reads none.
 func (s *Service) UpdateLabel(ctx context.Context, v Viewer, orgID, labelID uuid.UUID, p LabelPatch) (Label, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.UpdateLabel")
 	defer span.End()
@@ -222,7 +222,13 @@ func (s *Service) UpdateLabel(ctx context.Context, v Viewer, orgID, labelID uuid
 	if err := s.require(ctx, v, orgID, PermManage); err != nil {
 		return Label{}, recordFailure(span, "changing the label", err)
 	}
-	cur, err := s.labels.Label(ctx, orgID, labelID, nil)
+	r, err := s.reaches(ctx, v, orgID)
+	if errors.Is(err, auth.ErrForbidden) {
+		r = reach{repoIDs: []uuid.UUID{}}
+	} else if err != nil {
+		return Label{}, recordFailure(span, "changing the label", err)
+	}
+	cur, err := s.labels.Label(ctx, orgID, labelID, r.repoIDs)
 	if err != nil {
 		return Label{}, recordFailure(span, "changing the label", err)
 	}

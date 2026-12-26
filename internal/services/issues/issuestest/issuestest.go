@@ -1070,7 +1070,7 @@ func (s *Store) UpdateLabel(_ context.Context, _ uuid.UUID, label issues.Label, 
 	if cur.Name != label.Name || cur.Color != label.Color {
 		s.renew(label.ID)
 	}
-	return s.counted(label, nil), nil
+	return label, nil
 }
 
 // DeleteLabel deletes the label at version, which takes it off its issues.

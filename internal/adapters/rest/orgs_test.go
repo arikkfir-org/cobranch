@@ -397,6 +397,14 @@ func TestOrganizations(t *testing.T) {
 					t.Errorf("organization = %s", body)
 				}
 			}},
+		{name: "get as an Owner, with what they may do with its issues", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
+			check: withIssuePermissions("issues.manage", "issues.read", "issues.write")},
+		{name: "get as a Reader of one repository, with what they may do with its issues", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
+			before: func(f *orgFixture) {
+				f.store.AddMember(f.acme.ID, f.nia.User.ID, auth.RoleMember)
+				f.store.Grant(f.nia.User.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
+			},
+			check: withIssuePermissions("issues.read")},
 		{name: "get as an outsider", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "get a public organization as a visitor, without its settings", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
 			before: func(f *orgFixture) {
@@ -418,6 +426,17 @@ func TestOrganizations(t *testing.T) {
 			}},
 		{name: "update as a Member", viewer: maxim, method: "PATCH", path: fixed("/v1/orgs/acme"), body: `{"name":"Mine"}`, header: ifMatchHeader("*"), wantStatus: 403, wantCode: "auth.forbidden"},
 	})
+}
+
+// withIssuePermissions checks that a body is an organization whose viewer holds permissions, sorted, on its issues.
+func withIssuePermissions(permissions ...string) func(*testing.T, *orgFixture, []byte) {
+	return func(t *testing.T, _ *orgFixture, body []byte) {
+		t.Helper()
+		o := decode[Organization](t, body)
+		if o.ViewerIssuePermissions == nil || !slices.Equal(slices.Sorted(slices.Values(*o.ViewerIssuePermissions)), permissions) {
+			t.Errorf("organization = %s, want issue permissions %v", body, permissions)
+		}
+	}
 }
 
 // withoutSettings checks that body is Acme as a visitor sees it: its name, and none of its settings.

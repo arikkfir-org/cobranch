@@ -195,6 +195,34 @@ func TestLabelsRead(t *testing.T) {
 	}
 }
 
+// TestUpdateLabelCounts checks that a changed label counts the issues its changer reads: Wes manages Acme's issues, and
+// reads website's alone, then none.
+func TestUpdateLabelCounts(t *testing.T) {
+	t.Parallel()
+	f, wes := writerFixture(t)
+	bug := f.label(t, "Bug", issues.ColorRed)
+	ctx := context.Background()
+	for _, number := range []int{1, 3} {
+		if _, err := f.service.Update(ctx, f.olivia, f.acme.ID, number, issues.Patch{LabelIDs: &[]uuid.UUID{bug.ID}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manager := orgs.Role{ID: uuid.New(), Name: "Manager", OrgID: f.acme.ID, Permissions: []string{orgs.PermView, issues.PermManage}}
+	f.orgs.RoleList = append(f.orgs.RoleList, manager)
+	f.orgs.Grant(wes.ID, manager.ID, auth.ScopeOrganization, f.acme.ID)
+	check := func(viewer issues.Viewer, description string, want int) {
+		t.Helper()
+		label, err := f.service.UpdateLabel(ctx, viewer, f.acme.ID, bug.ID, issues.LabelPatch{Description: &description})
+		if err != nil || label.Description != description || label.IssueCount != want {
+			t.Errorf("UpdateLabel(%s) = %+v, %v; want it on %d issues", description, label, err, want)
+		}
+	}
+	check(f.olivia, "Changed by who reads all", 2)
+	check(wes, "Changed by who reads website's", 1)
+	f.orgs.Grants = slices.DeleteFunc(f.orgs.Grants, func(g orgstest.Grant) bool { return g.Principal == wes.ID && g.ScopeID == f.website.ID })
+	check(wes, "Changed by who reads none", 0)
+}
+
 // TestViewerPermissions checks what each viewer may do with the issues of at least one of Acme's repositories, of which
 // website is public.
 func TestViewerPermissions(t *testing.T) {

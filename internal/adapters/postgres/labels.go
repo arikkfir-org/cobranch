@@ -90,7 +90,7 @@ func (s *IssueStore) UpdateLabel(ctx context.Context, actor uuid.UUID, label iss
 		if err != nil {
 			return fmt.Errorf("writing the label: %w", err)
 		}
-		out.Version, out.UpdatedAt, out.IssueCount = row.Version, row.UpdatedAt, int(cur.Issues)
+		out.Version, out.UpdatedAt = row.Version, row.UpdatedAt
 		if cur.Label.Name != label.Name || cur.Label.Color != string(label.Color) {
 			if err := q.RenewLabelledIssues(ctx, label.ID); err != nil {
 				return fmt.Errorf("renewing the label's issues: %w", err)

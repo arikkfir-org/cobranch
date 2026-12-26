@@ -11600,7 +11600,7 @@ type ServerInterface interface {
 	// DeclineJoinRequest Declines a request that waits; takes org.members.manage.
 	// (POST /orgs/{org}/join-requests/{id}/decline)
 	DeclineJoinRequest(w http.ResponseWriter, r *http.Request, org Org, id Id)
-	// ListLabels The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403, and sees the labels of the issues they read on those.
+	// ListLabels The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403.
 	// (GET /orgs/{org}/labels)
 	ListLabels(w http.ResponseWriter, r *http.Request, org Org)
 	// CreateLabel Creates a label in the organization, named unlike its others whatever their case; takes issues.manage at the organization.
@@ -68557,7 +68557,7 @@ type StrictServerInterface interface {
 	// DeclineJoinRequest Declines a request that waits; takes org.members.manage.
 	// (POST /orgs/{org}/join-requests/{id}/decline)
 	DeclineJoinRequest(ctx context.Context, request DeclineJoinRequestRequestObject) (DeclineJoinRequestResponseObject, error)
-	// ListLabels The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403, and sees the labels of the issues they read on those.
+	// ListLabels The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403.
 	// (GET /orgs/{org}/labels)
 	ListLabels(ctx context.Context, request ListLabelsRequestObject) (ListLabelsResponseObject, error)
 	// CreateLabel Creates a label in the organization, named unlike its others whatever their case; takes issues.manage at the organization.
