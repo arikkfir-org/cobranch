@@ -397,14 +397,6 @@ func TestOrganizations(t *testing.T) {
 					t.Errorf("organization = %s", body)
 				}
 			}},
-		{name: "get as an Owner, with what they may do with its issues", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
-			check: withIssuePermissions("issues.manage", "issues.read", "issues.write")},
-		{name: "get as a Reader of one repository, with what they may do with its issues", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
-			before: func(f *orgFixture) {
-				f.store.AddMember(f.acme.ID, f.nia.User.ID, auth.RoleMember)
-				f.store.Grant(f.nia.User.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
-			},
-			check: withIssuePermissions("issues.read")},
 		{name: "get as an outsider", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "get a public organization as a visitor, without its settings", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
 			before: func(f *orgFixture) {
@@ -425,6 +417,22 @@ func TestOrganizations(t *testing.T) {
 				}
 			}},
 		{name: "update as a Member", viewer: maxim, method: "PATCH", path: fixed("/v1/orgs/acme"), body: `{"name":"Mine"}`, header: ifMatchHeader("*"), wantStatus: 403, wantCode: "auth.forbidden"},
+	})
+}
+
+// TestOrganizationIssuePermissions checks that an organization says what its viewer may do with its issues, which the
+// Console shows its Issues page by.
+func TestOrganizationIssuePermissions(t *testing.T) {
+	t.Parallel()
+	runOrgCases(t, []orgCase{
+		{name: "as an Owner", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
+			check: withIssuePermissions("issues.manage", "issues.read", "issues.write")},
+		{name: "as a Reader of one repository", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
+			before: func(f *orgFixture) {
+				f.store.AddMember(f.acme.ID, f.nia.User.ID, auth.RoleMember)
+				f.store.Grant(f.nia.User.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
+			},
+			check: withIssuePermissions("issues.read")},
 	})
 }
 
