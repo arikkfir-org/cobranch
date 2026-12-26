@@ -11579,7 +11579,7 @@ type ServerInterface interface {
 	// ListArtifactVersions An artifact's versions, newest first, without their bodies; takes artifacts.read on it.
 	// (GET /orgs/{org}/artifacts/{artifactID}/versions)
 	ListArtifactVersions(w http.ResponseWriter, r *http.Request, org Org, artifactID ArtifactID)
-	// AddArtifactVersion Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
+	// AddArtifactVersion Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts, and one of a file, which has one version, 409 artifact.file_version.
 	// (POST /orgs/{org}/artifacts/{artifactID}/versions)
 	AddArtifactVersion(w http.ResponseWriter, r *http.Request, org Org, artifactID ArtifactID, params AddArtifactVersionParams)
 	// GetArtifactVersion A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
@@ -69674,7 +69674,7 @@ type StrictServerInterface interface {
 	// ListArtifactVersions An artifact's versions, newest first, without their bodies; takes artifacts.read on it.
 	// (GET /orgs/{org}/artifacts/{artifactID}/versions)
 	ListArtifactVersions(ctx context.Context, request ListArtifactVersionsRequestObject) (ListArtifactVersionsResponseObject, error)
-	// AddArtifactVersion Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
+	// AddArtifactVersion Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts, and one of a file, which has one version, 409 artifact.file_version.
 	// (POST /orgs/{org}/artifacts/{artifactID}/versions)
 	AddArtifactVersion(ctx context.Context, request AddArtifactVersionRequestObject) (AddArtifactVersionResponseObject, error)
 	// GetArtifactVersion A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.

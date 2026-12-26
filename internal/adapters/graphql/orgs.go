@@ -10,6 +10,7 @@ import (
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/artifacts"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
@@ -100,6 +101,7 @@ var conflicts = map[error]string{
 	code.ErrRunEnded:             "run.ended",
 	code.ErrRunNotWaiting:        "run.not_waiting",
 	code.ErrReviewOff:            "review.off",
+	artifacts.ErrFileVersion:     "artifact.file_version",
 	agents.ErrNameTaken:          "agent.name_taken",
 	agents.ErrBuiltIn:            "agent.built_in",
 	agents.ErrDeclared:           "agent.declared",

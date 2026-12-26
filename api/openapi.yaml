@@ -2732,7 +2732,8 @@ paths:
         names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412;
         without it, the answer is 428. An id of a version the caller added to this artifact already answers that
         version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts
-        over its limit is answered 409 limit.artifacts.
+        over its limit is answered 409 limit.artifacts, and one of a file, which has one version, 409
+        artifact.file_version.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/artifactID"

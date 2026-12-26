@@ -32,6 +32,9 @@ SELECT 4
 $$;
 -- +goose StatementEnd
 
+-- Every check made so far read no file, which a check reads now: each scope that has one changed.
+SELECT publication_changed(scope.org_id, scope.repo_id) FROM (SELECT DISTINCT org_id, repo_id FROM publication_checks) scope;
+
 -- +goose Down
 -- Rolling back deletes every file, and the findings that name one: maintenance no longer deletes their objects.
 -- +goose StatementBegin
