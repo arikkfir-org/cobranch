@@ -108,7 +108,7 @@ flowchart LR
 ## What stays the organization's
 
 - **Numbers.** ACME-42 stays ACME-42 when it moves.
-- **Labels.** Whoever may read any issue reads the whole list. Visitors see only the labels on public issues, as today. Changing the list takes `issues.manage` at the organization.
+- **Labels.** Whoever may read any issue reads the whole list, and each label counts the issues they may read. Visitors see only the labels on public issues, as today. Changing the list takes `issues.manage` at the organization.
 - **Views.** Everyone sees in a view only what they may read. Sharing one takes `issues.write` on any one repository. It used to take it at the organization, which Members lost here, and this way they can still share views. It is wider than before: a Developer of a single repository can share a view, and everyone who may read an issue of the organization sees its name.
 - **Imports.** `issues.import` stays with the Owner, and an import names each issue's repository.
 - **The Issues page.** Whoever may read issues in any repository has it. The API's organization says which issue permissions its viewer holds anywhere in it, as `viewerIssuePermissions`, and the Console shows Issues and New issue by that.

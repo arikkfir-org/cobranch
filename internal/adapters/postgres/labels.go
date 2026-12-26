@@ -13,9 +13,10 @@ import (
 	"cobranch.dev/internal/services/issues"
 )
 
-// Labels lists the organization's labels by name, with how many issues carry each (issues.LabelStore).
-func (s *IssueStore) Labels(ctx context.Context, orgID uuid.UUID) ([]issues.Label, error) {
-	rows, err := s.db.In(orgID).OrganizationLabels(ctx, orgID)
+// Labels lists the organization's labels by name, with how many issues of the repositories of issueRepoIDs carry each, or
+// of all of them for nil (issues.LabelStore).
+func (s *IssueStore) Labels(ctx context.Context, orgID uuid.UUID, issueRepoIDs []uuid.UUID) ([]issues.Label, error) {
+	rows, err := s.db.In(orgID).OrganizationLabels(ctx, issueRepoIDs, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("listing the labels: %w", err)
 	}
@@ -26,9 +27,10 @@ func (s *IssueStore) Labels(ctx context.Context, orgID uuid.UUID) ([]issues.Labe
 	return out, nil
 }
 
-// Label finds one of the organization's labels, or issues.ErrLabelNotFound (issues.LabelStore).
-func (s *IssueStore) Label(ctx context.Context, orgID, labelID uuid.UUID) (issues.Label, error) {
-	row, err := s.db.In(orgID).LabelByID(ctx, orgID, labelID)
+// Label finds one of the organization's labels, counted as Labels counts it, or issues.ErrLabelNotFound
+// (issues.LabelStore).
+func (s *IssueStore) Label(ctx context.Context, orgID, labelID uuid.UUID, issueRepoIDs []uuid.UUID) (issues.Label, error) {
+	row, err := s.db.In(orgID).LabelByID(ctx, issueRepoIDs, orgID, labelID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return issues.Label{}, issues.ErrLabelNotFound
 	}
@@ -73,7 +75,7 @@ func (s *IssueStore) CreateLabel(ctx context.Context, actor uuid.UUID, label iss
 func (s *IssueStore) UpdateLabel(ctx context.Context, actor uuid.UUID, label issues.Label, version int64) (issues.Label, error) {
 	out := label
 	err := s.db.In(label.OrgID).Transact(ctx, "changing the label", actor, func(ctx context.Context, q *queries.Queries) error {
-		cur, err := q.LabelByID(ctx, label.OrgID, label.ID)
+		cur, err := q.LabelByID(ctx, nil, label.OrgID, label.ID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return issues.ErrLabelNotFound
 		}
@@ -114,7 +116,7 @@ func (s *IssueStore) DeleteLabel(ctx context.Context, actor uuid.UUID, label iss
 			return fmt.Errorf("deleting the label: %w", err)
 		}
 		if deletedCount == 0 {
-			if _, err := q.LabelByID(ctx, label.OrgID, label.ID); errors.Is(err, pgx.ErrNoRows) {
+			if _, err := q.LabelByID(ctx, nil, label.OrgID, label.ID); errors.Is(err, pgx.ErrNoRows) {
 				return issues.ErrLabelNotFound
 			} else if err != nil {
 				return fmt.Errorf("finding the label: %w", err)

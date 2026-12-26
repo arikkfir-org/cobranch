@@ -978,22 +978,26 @@ func (s *Store) follow(actor, issueID uuid.UUID, b issues.Branch, event issues.C
 	s.followIssue(actor, s.Issues[i], s.Issues[i].Epic, issues.IssueStatusChanged)
 }
 
-// Labels lists the organization's labels by name, with how many issues carry each.
-func (s *Store) Labels(_ context.Context, orgID uuid.UUID) ([]issues.Label, error) {
+// Labels lists the organization's labels by name, with how many issues of the repositories of issueRepoIDs carry each, or
+// of all of them for nil.
+func (s *Store) Labels(_ context.Context, orgID uuid.UUID, issueRepoIDs []uuid.UUID) ([]issues.Label, error) {
 	var out []issues.Label
 	for _, l := range s.Kept {
 		if l.OrgID == orgID {
-			out = append(out, s.counted(l))
+			out = append(out, s.counted(l, issueRepoIDs))
 		}
 	}
 	slices.SortFunc(out, func(a, b issues.Label) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return out, nil
 }
 
-// counted is l with how many issues carry it.
-func (s *Store) counted(l issues.Label) issues.Label {
+// counted is l with how many issues of the repositories of issueRepoIDs carry it, or of all of them for nil.
+func (s *Store) counted(l issues.Label, issueRepoIDs []uuid.UUID) issues.Label {
 	l.IssueCount = 0
 	for _, i := range s.Issues {
+		if issueRepoIDs != nil && (i.Repository == nil || !slices.Contains(issueRepoIDs, i.Repository.ID)) {
+			continue
+		}
 		if slices.ContainsFunc(i.Labels, func(c issues.IssueLabel) bool { return c.ID == l.ID }) {
 			l.IssueCount++
 		}
@@ -1002,12 +1006,12 @@ func (s *Store) counted(l issues.Label) issues.Label {
 }
 
 // Label finds one of the organization's labels.
-func (s *Store) Label(_ context.Context, orgID, labelID uuid.UUID) (issues.Label, error) {
+func (s *Store) Label(_ context.Context, orgID, labelID uuid.UUID, issueRepoIDs []uuid.UUID) (issues.Label, error) {
 	l, ok := s.Kept[labelID]
 	if !ok || l.OrgID != orgID {
 		return issues.Label{}, issues.ErrLabelNotFound
 	}
-	return s.counted(l), nil
+	return s.counted(l, issueRepoIDs), nil
 }
 
 // LabelsOf finds those of ids that are the organization's labels, by name.
@@ -1066,7 +1070,7 @@ func (s *Store) UpdateLabel(_ context.Context, _ uuid.UUID, label issues.Label, 
 	if cur.Name != label.Name || cur.Color != label.Color {
 		s.renew(label.ID)
 	}
-	return s.counted(label), nil
+	return s.counted(label, nil), nil
 }
 
 // DeleteLabel deletes the label at version, which takes it off its issues.

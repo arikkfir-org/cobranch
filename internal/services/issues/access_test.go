@@ -158,8 +158,8 @@ func TestAssignReaders(t *testing.T) {
 	}
 }
 
-// TestLabelsRead checks who lists Acme's labels: whoever reads any of its issues, whichever it is, but a visitor.
-// Bug is on ACME-1, website's, and on ACME-2, secret's.
+// TestLabelsRead checks who lists Acme's labels: whoever reads any of its issues, whichever it is, but a visitor. Bug is
+// on ACME-1, website's, and on ACME-2, secret's, and counts those the viewer reads.
 func TestLabelsRead(t *testing.T) {
 	t.Parallel()
 	f, _ := publicFixture(t)
@@ -174,20 +174,23 @@ func TestLabelsRead(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		viewer issues.Viewer
+		count  int
 		want   error
 	}{
-		{"an Owner", f.olivia, nil},
-		{"a Developer of website", f.max, nil},
-		{"a Reader of website", f.member("Dana", auth.RoleReader), nil},
-		{"a visitor", f.nia, auth.ErrForbidden},
+		{"an Owner", f.olivia, 2, nil},
+		{"a Developer of website", f.max, 1, nil},
+		{"a Reader of website", f.member("Dana", auth.RoleReader), 1, nil},
+		{"a visitor", f.nia, 0, auth.ErrForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			list, err := f.service.Labels(ctx, tc.viewer, f.acme.ID)
-			if !failed(t, "Labels()", err, tc.want) && (len(list) != 2 || list[0].Name != "Bug" || list[0].IssueCount != 2 || list[1].Name != "Docs") {
-				t.Errorf("Labels() = %+v, want Bug on 2 issues, and Docs", list)
+			if !failed(t, "Labels()", err, tc.want) && (len(list) != 2 || list[0].Name != "Bug" || list[0].IssueCount != tc.count || list[1].Name != "Docs") {
+				t.Errorf("Labels() = %+v, want Bug on %d issues, and Docs", list, tc.count)
 			}
-			_, err = f.service.Label(ctx, tc.viewer, f.acme.ID, bug.ID)
-			failed(t, "Label()", err, tc.want)
+			label, err := f.service.Label(ctx, tc.viewer, f.acme.ID, bug.ID)
+			if !failed(t, "Label()", err, tc.want) && label.IssueCount != tc.count {
+				t.Errorf("Label() = %+v, want it on %d issues", label, tc.count)
+			}
 		})
 	}
 }

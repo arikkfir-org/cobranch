@@ -11600,7 +11600,7 @@ type ServerInterface interface {
 	// DeclineJoinRequest Declines a request that waits; takes org.members.manage.
 	// (POST /orgs/{org}/join-requests/{id}/decline)
 	DeclineJoinRequest(w http.ResponseWriter, r *http.Request, org Org, id Id)
-	// ListLabels The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read, at the organization or on one of its repositories.
+	// ListLabels The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403, and sees the labels of the issues they read on those.
 	// (GET /orgs/{org}/labels)
 	ListLabels(w http.ResponseWriter, r *http.Request, org Org)
 	// CreateLabel Creates a label in the organization, named unlike its others whatever their case; takes issues.manage at the organization.
@@ -11609,7 +11609,7 @@ type ServerInterface interface {
 	// DeleteLabel Deletes one of the organization's labels, which takes it off every issue; takes issues.manage at the organization. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/labels/{label})
 	DeleteLabel(w http.ResponseWriter, r *http.Request, org Org, labelID LabelID, params DeleteLabelParams)
-	// GetLabel One of the organization's labels; takes issues.read, at the organization or on one of its repositories.
+	// GetLabel One of the organization's labels; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403.
 	// (GET /orgs/{org}/labels/{label})
 	GetLabel(w http.ResponseWriter, r *http.Request, org Org, labelID LabelID, params GetLabelParams)
 	// UpdateLabel Changes the fields the merge patch (RFC 7396) names of one of the organization's labels, which its issues then show; takes issues.manage at the organization. The change names the ETag it was made from in If-Match; without it, the answer is 428.
@@ -68557,7 +68557,7 @@ type StrictServerInterface interface {
 	// DeclineJoinRequest Declines a request that waits; takes org.members.manage.
 	// (POST /orgs/{org}/join-requests/{id}/decline)
 	DeclineJoinRequest(ctx context.Context, request DeclineJoinRequestRequestObject) (DeclineJoinRequestResponseObject, error)
-	// ListLabels The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read, at the organization or on one of its repositories.
+	// ListLabels The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403, and sees the labels of the issues they read on those.
 	// (GET /orgs/{org}/labels)
 	ListLabels(ctx context.Context, request ListLabelsRequestObject) (ListLabelsResponseObject, error)
 	// CreateLabel Creates a label in the organization, named unlike its others whatever their case; takes issues.manage at the organization.
@@ -68566,7 +68566,7 @@ type StrictServerInterface interface {
 	// DeleteLabel Deletes one of the organization's labels, which takes it off every issue; takes issues.manage at the organization. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/labels/{label})
 	DeleteLabel(ctx context.Context, request DeleteLabelRequestObject) (DeleteLabelResponseObject, error)
-	// GetLabel One of the organization's labels; takes issues.read, at the organization or on one of its repositories.
+	// GetLabel One of the organization's labels; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403.
 	// (GET /orgs/{org}/labels/{label})
 	GetLabel(ctx context.Context, request GetLabelRequestObject) (GetLabelResponseObject, error)
 	// UpdateLabel Changes the fields the merge patch (RFC 7396) names of one of the organization's labels, which its issues then show; takes issues.manage at the organization. The change names the ETag it was made from in If-Match; without it, the answer is 428.

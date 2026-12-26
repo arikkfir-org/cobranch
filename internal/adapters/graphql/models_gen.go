@@ -2322,7 +2322,7 @@ type Organization struct {
 	Issue *Issue `json:"issue,omitempty"`
 	// A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write, at the organization or on any of its repositories, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address.
 	IssueDescriptionPreview *IssueDescriptionPreview `json:"issueDescriptionPreview"`
-	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read, at the organization or on one of its repositories.
+	// The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused, and sees the labels of the issues they read on those.
 	Labels []*Label `json:"labels"`
 	// A page of the organization's checks of its own content, what it says of itself, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.manage. Its repositories' checks are theirs. first is 1 to 100.
 	PublicationChecks *PublicationCheckPage `json:"publicationChecks"`

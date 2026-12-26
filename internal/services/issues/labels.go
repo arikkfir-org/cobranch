@@ -74,10 +74,11 @@ type LabelPatch struct {
 // LabelStore is what the database keeps of an organization's labels. Each write is one transaction that acts for
 // actor.
 type LabelStore interface {
-	// Labels lists the organization's labels by name.
-	Labels(ctx context.Context, orgID uuid.UUID) ([]Label, error)
-	// Label finds one of the organization's labels, or ErrLabelNotFound.
-	Label(ctx context.Context, orgID, labelID uuid.UUID) (Label, error)
+	// Labels lists the organization's labels by name, each counting the issues of the repositories of issueRepoIDs that
+	// carry it, or every one that does for nil.
+	Labels(ctx context.Context, orgID uuid.UUID, issueRepoIDs []uuid.UUID) ([]Label, error)
+	// Label finds one of the organization's labels, counted as Labels counts it, or ErrLabelNotFound.
+	Label(ctx context.Context, orgID, labelID uuid.UUID, issueRepoIDs []uuid.UUID) (Label, error)
 	// LabelsOf finds those of ids that are the organization's labels, by name.
 	LabelsOf(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) ([]IssueLabel, error)
 	// CreateLabel records the label and answers it as kept, or ErrLabelTaken when the organization has one of its name.
@@ -133,15 +134,17 @@ func ValidateLabelDescription(d string) error {
 }
 
 // Labels lists the organization's labels by name; it takes issues.read, at the organization or on one of its
-// repositories. A visitor lists none: they see the labels of the issues they read.
+// repositories, and each label counts the issues v reads. A visitor lists none: they see the labels of the issues they
+// read.
 func (s *Service) Labels(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Label, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Labels")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
-	if err := s.readsLabels(ctx, v, orgID); err != nil {
+	r, err := s.readsLabels(ctx, v, orgID)
+	if err != nil {
 		return nil, recordFailure(span, "listing the labels", err)
 	}
-	labels, err := s.labels.Labels(ctx, orgID)
+	labels, err := s.labels.Labels(ctx, orgID, r.repoIDs)
 	if err != nil {
 		return nil, recordFailure(span, "listing the labels", err)
 	}
@@ -153,29 +156,32 @@ func (s *Service) Label(ctx context.Context, v Viewer, orgID, labelID uuid.UUID)
 	ctx, span := tracer.Start(ctx, "issues.Service.Label")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.String("cobranch.label.id", labelID.String()))
-	if err := s.readsLabels(ctx, v, orgID); err != nil {
+	r, err := s.readsLabels(ctx, v, orgID)
+	if err != nil {
 		return Label{}, recordFailure(span, "reading the label", err)
 	}
-	label, err := s.labels.Label(ctx, orgID, labelID)
+	label, err := s.labels.Label(ctx, orgID, labelID, r.repoIDs)
 	if err != nil {
 		return Label{}, recordFailure(span, "reading the label", err)
 	}
 	return label, nil
 }
 
-// readsLabels answers nil when v reads the organization's labels: whoever reads any of its issues does, but a visitor.
-func (s *Service) readsLabels(ctx context.Context, v Viewer, orgID uuid.UUID) error {
-	if _, err := s.reaches(ctx, v, orgID); err != nil {
-		return err
+// readsLabels is which of the organization's issues v reads, when v reads its labels: whoever reads any of its issues
+// does, but a visitor.
+func (s *Service) readsLabels(ctx context.Context, v Viewer, orgID uuid.UUID) (reach, error) {
+	r, err := s.reaches(ctx, v, orgID)
+	if err != nil {
+		return reach{}, err
 	}
 	visitor, err := s.visits(ctx, v, orgID)
 	if err != nil {
-		return err
+		return reach{}, err
 	}
 	if visitor {
-		return fmt.Errorf("%w: a visitor lists no labels", auth.ErrForbidden)
+		return reach{}, fmt.Errorf("%w: a visitor lists no labels", auth.ErrForbidden)
 	}
-	return nil
+	return r, nil
 }
 
 // CreateLabel creates a label in the organization; it takes issues.manage at the organization.
@@ -216,7 +222,7 @@ func (s *Service) UpdateLabel(ctx context.Context, v Viewer, orgID, labelID uuid
 	if err := s.require(ctx, v, orgID, PermManage); err != nil {
 		return Label{}, recordFailure(span, "changing the label", err)
 	}
-	cur, err := s.labels.Label(ctx, orgID, labelID)
+	cur, err := s.labels.Label(ctx, orgID, labelID, nil)
 	if err != nil {
 		return Label{}, recordFailure(span, "changing the label", err)
 	}
@@ -266,7 +272,7 @@ func (s *Service) DeleteLabel(ctx context.Context, v Viewer, orgID, labelID uuid
 	if err := s.require(ctx, v, orgID, PermManage); err != nil {
 		return recordFailure(span, "deleting the label", err)
 	}
-	label, err := s.labels.Label(ctx, orgID, labelID)
+	label, err := s.labels.Label(ctx, orgID, labelID, nil)
 	if err != nil {
 		return recordFailure(span, "deleting the label", err)
 	}
