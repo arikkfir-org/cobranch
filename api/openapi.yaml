@@ -5452,8 +5452,9 @@ paths:
         Places an issue in the order of the epic it is in, right before or right after another issue of the epic, for
         the viewer. number is the epic's, and other the issue's. Takes issues.write on the epic, and the viewer reads both
         issues. The order is the epic's, the same for everyone: listIssues lists the epic's issues in it when it is asked
-        for no sort. Placing an issue where it stands changes nothing. An issue or a neighbour of no such epic answers 400
-        place.outside_epic, and a number that is no epic's 400 epic.invalid.
+        for no sort. Placing an issue where it stands changes nothing. An issue or a neighbour outside the epic answers
+        400 place.outside_epic, and a number that names an issue, not an epic, 400 epic.invalid. A number that names
+        nothing the viewer reads answers 404 issue.not_found.
       parameters:
         - $ref: "#/components/parameters/org"
         - name: number

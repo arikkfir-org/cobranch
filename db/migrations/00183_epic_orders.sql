@@ -20,7 +20,8 @@ CREATE TRIGGER notify_changes AFTER INSERT OR UPDATE OR DELETE ON epic_orders
     FOR EACH ROW EXECUTE FUNCTION notify_changes('org_id');
 
 SELECT isolate_organization('epic_orders');
--- A visitor reads the order of an epic they read.
+-- A visitor reads the order of an epic they read. issue_ids names the epic's private issues too, so never answer it to
+-- anyone as it is: only sort by it the issues they read.
 SELECT open_to_visitors('epic_orders', 'org_id = (SELECT current_org()) AND epic_id IN (SELECT id FROM issues)');
 
 -- +goose Down

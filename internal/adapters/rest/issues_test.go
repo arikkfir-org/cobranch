@@ -231,6 +231,7 @@ func TestEpicOrderAPI(t *testing.T) {
 		refused(place("placed beside an issue of another epic", "4/order/5", `{"beforeNumber":7}`), 400, "place.outside_epic"),
 		refused(place("an issue of another epic", "4/order/7", `{"beforeNumber":5}`), 400, "place.outside_epic"),
 		refused(place("in an issue that is no epic", "1/order/5", `{"beforeNumber":1}`), 400, "epic.invalid"),
+		refused(place("in an epic that isn't", "9/order/5", `{"beforeNumber":1}`), 404, "issue.not_found"),
 		refused(place("an issue that isn't", "4/order/9", `{"beforeNumber":1}`), 404, "issue.not_found"),
 		{name: "a token without issues.write places nothing", viewer: withEpics(oliviaToken("org.read", "issues.read")), method: http.MethodPut,
 			path: fixed("/v1/orgs/acme/issues/4/order/5"), body: `{"beforeNumber":1}`, header: http.Header{"Content-Type": {"application/json"}},

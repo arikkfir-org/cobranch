@@ -171,6 +171,9 @@ func TestEpicOrder(t *testing.T) {
 		{name: "in no epic", viewer: withFullEpic(maxim),
 			document: onAcme(`mutation { placeIssueInEpic(organizationID: "$org", epicNumber: 1, number: 2, afterNumber: 3) }`),
 			wantCode: badUserInput, wantReason: "epic.invalid"},
+		{name: "in an epic that isn't", viewer: withFullEpic(maxim),
+			document: onAcme(`mutation { placeIssueInEpic(organizationID: "$org", epicNumber: 9, number: 2, afterNumber: 3) }`),
+			wantCode: notFound, wantReason: "issue.not_found"},
 	})
 }
 
