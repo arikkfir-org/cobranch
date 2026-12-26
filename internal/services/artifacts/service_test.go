@@ -587,6 +587,49 @@ func TestDelete(t *testing.T) {
 	})
 }
 
+// TestSharedOfNoRepository is Gwen's Notes, attached to no repository: shared with the organization, roles held there
+// reach it, and no longer once she takes it back.
+func TestSharedOfNoRepository(t *testing.T) {
+	// notes is Gwen's Notes, whose organization audience she set to each of reaches in turn.
+	notes := func(ctx context.Context, t *testing.T, f *fixture, reaches ...artifacts.Reach) artifacts.Artifact {
+		t.Helper()
+		a, _, err := f.service.Create(ctx, f.gwen, f.acme, uuid.Nil, input("Notes"))
+		for _, reach := range reaches {
+			if err == nil {
+				a, err = f.service.Update(ctx, f.gwen, f.acme, a.ID, a.Version, artifacts.Patch{OrganizationAccess: &reach})
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	runCases(t, []serviceCase{
+		{name: "an Owner of the organization deletes it", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			a := notes(ctx, t, f, artifacts.ReachView)
+			return passed(f.service.Delete(ctx, f.olivia, f.acme, a.ID, a.Version))
+		}},
+		{name: "an editor of the organization's artifacts writes it", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			a := notes(ctx, t, f, artifacts.ReachView)
+			f.orgs.Grant(f.rita.ID, auth.RoleArtifactEditor, auth.ScopeOrganization, f.acme)
+			_, _, _, err := f.service.AddVersion(ctx, f.rita, f.acme, a.ID, a.Version, markdown("# More"))
+			return passed(err)
+		}},
+		{name: "a Member only reads it", wantErr: auth.ErrForbidden, run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			a := notes(ctx, t, f, artifacts.ReachView)
+			return passed(f.service.Delete(ctx, f.rita, f.acme, a.ID, a.Version))
+		}},
+		{name: "an Owner finds none that was never shared", wantErr: artifacts.ErrNotFound, run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			a := notes(ctx, t, f)
+			return passed(f.service.Delete(ctx, f.olivia, f.acme, a.ID, a.Version))
+		}},
+		{name: "an Owner finds it no more once it is taken back", wantErr: artifacts.ErrNotFound, run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			a := notes(ctx, t, f, artifacts.ReachView, artifacts.ReachNone)
+			return passed(f.service.Delete(ctx, f.olivia, f.acme, a.ID, a.Version))
+		}},
+	})
+}
+
 // markdown is a Markdown version of body.
 func markdown(body string) artifacts.VersionInput {
 	return artifacts.VersionInput{MediaType: artifacts.MediaMarkdown, Body: body}
