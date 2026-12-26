@@ -122,6 +122,7 @@ func (e PublicAccessPolicy) Valid() bool {
 
 // Defines values for SettingsLocked.
 const (
+	ArtifactFileSize            SettingsLocked = "artifactFileSize"
 	ArtifactsPerOrganization    SettingsLocked = "artifactsPerOrganization"
 	GitDataPerOrganization      SettingsLocked = "gitDataPerOrganization"
 	OrganizationsPerUser        SettingsLocked = "organizationsPerUser"
@@ -135,6 +136,8 @@ const (
 // Valid indicates whether the value is a known member of the SettingsLocked enum.
 func (e SettingsLocked) Valid() bool {
 	switch e {
+	case ArtifactFileSize:
+		return true
 	case ArtifactsPerOrganization:
 		return true
 	case GitDataPerOrganization:
@@ -501,8 +504,11 @@ type ProviderChangePreset string
 // PublicAccessPolicy Whether organizations and repositories may turn public, readable by everyone. While forbidden, none turns public, and those that are public stay so, counting for nothing until it is allowed again.
 type PublicAccessPolicy string
 
-// Settings The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories, 1 GiB of Git data and 1 GiB of artifacts per organization; run artifacts uncapped; mirrors allowed on any host, 5 a repository; public access forbidden; no GitHub App).
+// Settings The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories, 1 GiB of Git data and 1 GiB of artifacts per organization, 25 MiB a file; run artifacts uncapped; mirrors allowed on any host, 5 a repository; public access forbidden; no GitHub App).
 type Settings struct {
+	// ArtifactFileSize The most bytes one file added to an issue may be; 0 caps nothing.
+	ArtifactFileSize int64 `json:"artifactFileSize"`
+
 	// ArtifactsPerOrganization The most bytes the artifacts of an organization without its own limit take, every version of each; 0 caps nothing.
 	ArtifactsPerOrganization int64 `json:"artifactsPerOrganization"`
 
@@ -560,6 +566,9 @@ type SettingsLocked string
 
 // SettingsChange The settings to change; those it leaves out stay as they are.
 type SettingsChange struct {
+	// ArtifactFileSize In bytes; 0 caps nothing.
+	ArtifactFileSize *int64 `json:"artifactFileSize,omitempty"`
+
 	// ArtifactsPerOrganization In bytes; 0 caps nothing.
 	ArtifactsPerOrganization *int64 `json:"artifactsPerOrganization,omitempty"`
 

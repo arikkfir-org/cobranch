@@ -267,7 +267,7 @@ Choices beyond the principals design are collected under [Decisions](#decisions)
 </Sequence>
 
 - **No cache.** **Agreed** in the principals design: grants are read once per request, so a revoked session, key or grant stops working on the next one.
-- **Cross-site requests.** **Agreed:** a mutation authenticated by the cookie must be JSON and, when it carries an `Origin`, come from the Console's. `SameSite=Lax` alone doesn't stop hosts of the same site, such as a sibling under the same parent domain. GraphQL takes no mutation over `GET`.
+- **Cross-site requests.** **Agreed:** a mutation authenticated by the cookie must be JSON, or a file sent as `application/octet-stream`, and, when it carries an `Origin`, come from the Console's. `SameSite=Lax` alone doesn't stop hosts of the same site, such as a sibling under the same parent domain. GraphQL takes no mutation over `GET`.
 - **A bad credential is `401`.** Only a request with no credential at all runs as Anonymous.
 
 ## Organizations

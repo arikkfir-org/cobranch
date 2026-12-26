@@ -17,14 +17,14 @@ UPDATE installation_settings
 SET sign_up = $1, sign_up_domains = $2, self_serve = $3,
     organizations_per_user = $4, repositories_per_organization = $5,
     git_data_per_organization = $6,
-    artifacts_per_organization = $7,
-    run_artifacts_per_organization = $8, run_artifacts_total = $9, mirrors = $10, mirror_hosts = $11, public_access = $12,
-    mirrors_per_repository = $13, github_app_id = $14,
-    github_app_slug = $15, github_app_private_key = $16,
-    github_app_client_id = $17, github_app_client_secret = $18,
-    updated_at = $19, updated_by = $20
-WHERE version = $21
-RETURNING id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret, public_access, run_artifacts_per_organization, run_artifacts_total, artifacts_per_organization
+    artifacts_per_organization = $7, artifact_file_size = $8,
+    run_artifacts_per_organization = $9, run_artifacts_total = $10, mirrors = $11, mirror_hosts = $12, public_access = $13,
+    mirrors_per_repository = $14, github_app_id = $15,
+    github_app_slug = $16, github_app_private_key = $17,
+    github_app_client_id = $18, github_app_client_secret = $19,
+    updated_at = $20, updated_by = $21
+WHERE version = $22
+RETURNING id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret, public_access, run_artifacts_per_organization, run_artifacts_total, artifacts_per_organization, artifact_file_size
 `
 
 type ChangeInstallationSettingsParams struct {
@@ -35,6 +35,7 @@ type ChangeInstallationSettingsParams struct {
 	RepositoriesPerOrganization *int64
 	GitDataPerOrganization      *int64
 	ArtifactsPerOrganization    *int64
+	ArtifactFileSize            *int64
 	RunArtifactsPerOrganization *int64
 	RunArtifactsTotal           *int64
 	Mirrors                     string
@@ -62,6 +63,7 @@ func (q *Queries) ChangeInstallationSettings(ctx context.Context, arg ChangeInst
 		arg.RepositoriesPerOrganization,
 		arg.GitDataPerOrganization,
 		arg.ArtifactsPerOrganization,
+		arg.ArtifactFileSize,
 		arg.RunArtifactsPerOrganization,
 		arg.RunArtifactsTotal,
 		arg.Mirrors,
@@ -101,13 +103,14 @@ func (q *Queries) ChangeInstallationSettings(ctx context.Context, arg ChangeInst
 		&i.RunArtifactsPerOrganization,
 		&i.RunArtifactsTotal,
 		&i.ArtifactsPerOrganization,
+		&i.ArtifactFileSize,
 	)
 	return i, err
 }
 
 const installationSettings = `-- name: InstallationSettings :one
 
-SELECT id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret, public_access, run_artifacts_per_organization, run_artifacts_total, artifacts_per_organization FROM installation_settings
+SELECT id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret, public_access, run_artifacts_per_organization, run_artifacts_total, artifacts_per_organization, artifact_file_size FROM installation_settings
 `
 
 // The installation's settings, one row: sign-up reads them, and the Back-office changes them.
@@ -138,6 +141,7 @@ func (q *Queries) InstallationSettings(ctx context.Context) (InstallationSetting
 		&i.RunArtifactsPerOrganization,
 		&i.RunArtifactsTotal,
 		&i.ArtifactsPerOrganization,
+		&i.ArtifactFileSize,
 	)
 	return i, err
 }

@@ -3,6 +3,7 @@ package rest
 import (
 	"context"
 	"errors"
+	"io"
 	"mime"
 	"net/http"
 	"net/url"
@@ -29,6 +30,7 @@ type Artifacts interface {
 	AddVersion(ctx context.Context, v artifacts.Viewer, orgID, id uuid.UUID, version int64, in artifacts.VersionInput) (artifacts.Artifact, artifacts.Version, bool, error)
 	Versions(ctx context.Context, v artifacts.Viewer, orgID, id uuid.UUID) ([]artifacts.Version, error)
 	Version(ctx context.Context, v artifacts.Viewer, orgID, id uuid.UUID, number int32) (artifacts.Artifact, artifacts.Version, error)
+	Raw(ctx context.Context, v artifacts.Viewer, orgID, id uuid.UUID, number int32) (artifacts.Artifact, artifacts.Version, io.ReadCloser, error)
 	Access(ctx context.Context, v artifacts.Viewer, orgID, id uuid.UUID) (artifacts.Access, error)
 	Share(ctx context.Context, v artifacts.Viewer, orgID, id, principalID uuid.UUID, role artifacts.Role) error
 	Unshare(ctx context.Context, v artifacts.Viewer, orgID, id, principalID uuid.UUID) error
@@ -41,7 +43,8 @@ type Artifacts interface {
 // styles alone, and calls nowhere, so a page or a diagram an agent wrote can't act for whoever opens it.
 const artifactPolicy = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 
-// artifactTypes are the media types a version's body is served as, and the extensions of the files it downloads as.
+// artifactTypes are the media types a written version's body is served as, and the extensions of the files it downloads
+// as. A file's is its own, and so is its name.
 var artifactTypes = map[string][2]string{
 	artifacts.MediaMarkdown: {"text/markdown; charset=utf-8", ".md"},
 	artifacts.MediaSVG:      {"image/svg+xml", ".svg"},
@@ -73,12 +76,11 @@ func artifact(a artifacts.Artifact) Artifact {
 	if a.Withheld() {
 		return out
 	}
-	repoAccess, orgAccess, audience, media := ArtifactReach(a.RepositoryAccess), ArtifactReach(a.OrganizationAccess), ArtifactAudience(a.Audience()),
-		ArtifactMediaType(a.MediaType)
+	repoAccess, orgAccess, audience := ArtifactReach(a.RepositoryAccess), ArtifactReach(a.OrganizationAccess), ArtifactAudience(a.Audience())
 	publicAccess := ArtifactPublicAccess(a.PublicAccess)
 	createdAt, updatedAt := a.CreatedAt.UTC(), a.UpdatedAt.UTC()
 	out.Summary, out.RepositoryAccess, out.OrganizationAccess, out.PublicAccess, out.Audience = &a.Summary, &repoAccess, &orgAccess, &publicAccess, &audience
-	out.Agent, out.TaskNumber, out.Branch, out.Head, out.MediaType = artifactPrincipal(a.Agent), taskNumber(a.TaskNumber), &a.Branch, &a.Head, &media
+	out.Agent, out.TaskNumber, out.Branch, out.Head, out.MediaType = artifactPrincipal(a.Agent), taskNumber(a.TaskNumber), &a.Branch, &a.Head, &a.MediaType
 	out.Version, out.CreatedBy, out.CreatedAt, out.UpdatedBy, out.UpdatedAt = &a.Version, artifactPrincipal(a.CreatedBy), &createdAt,
 		artifactPrincipal(a.UpdatedBy), &updatedAt
 	if a.RepoID != uuid.Nil {
@@ -89,7 +91,7 @@ func artifact(a artifacts.Artifact) Artifact {
 
 // artifactVersion is ver as the API shows it, with its body and HTML only when it has them.
 func artifactVersion(ver artifacts.Version) ArtifactVersion {
-	out := ArtifactVersion{Id: ver.ID, ArtifactID: ver.ArtifactID, Number: ver.Number, MediaType: ArtifactMediaType(ver.MediaType), Size: ver.Size,
+	out := ArtifactVersion{Id: ver.ID, ArtifactID: ver.ArtifactID, Number: ver.Number, MediaType: ver.MediaType, Size: ver.Size,
 		Author: artifactPrincipal(ver.Author), TaskNumber: taskNumber(ver.TaskNumber), Note: ver.Note, CreatedAt: ver.CreatedAt.UTC()}
 	if ver.Body != "" {
 		out.Body = &ver.Body
@@ -430,24 +432,27 @@ func (a api) GetArtifactVersionRaw(ctx context.Context, req GetArtifactVersionRa
 	if err != nil {
 		return nil, err
 	}
-	foundArtifact, ver, err := a.artifacts.Version(ctx, v, org.ID, req.ArtifactID, req.Version)
+	foundArtifact, ver, body, err := a.artifacts.Raw(ctx, v, org.ID, req.ArtifactID, req.Version)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
 	const cache = "private, no-cache"
 	tag := artifactVersionTag(ver)
 	if matches(req.Params.IfNoneMatch, tag) {
+		_ = body.Close() // nothing was read, and nothing will be
 		return GetArtifactVersionRaw304Response{Headers: GetArtifactVersionRaw304ResponseHeaders{ETag: tag, CacheControl: cache}}, nil
 	}
 	media := artifactTypes[ver.MediaType]
+	if foundArtifact.Kind == artifacts.KindFile {
+		media = [2]string{contentType(ver.MediaType), ""}
+	}
 	headers := GetArtifactVersionRaw200ResponseHeaders{ETag: tag, CacheControl: cache, ContentSecurityPolicy: artifactPolicy,
 		XContentTypeOptions: "nosniff", CrossOriginResourcePolicy: "same-site"}
-	if req.Params.Download != nil && *req.Params.Download {
+	if ver.MediaType == code.MediaBinary || (req.Params.Download != nil && *req.Params.Download) {
 		disposition := mime.FormatMediaType("attachment", map[string]string{"filename": fileName(foundArtifact.Title) + media[1]})
 		headers.ContentDisposition = &disposition
 	}
-	return GetArtifactVersionRaw200AsteriskResponse{Body: strings.NewReader(ver.Body), Headers: headers, ContentType: media[0],
-		ContentLength: int64(len(ver.Body))}, nil
+	return GetArtifactVersionRaw200AsteriskResponse{Body: body, Headers: headers, ContentType: media[0], ContentLength: ver.Size}, nil
 }
 
 // fileName is a file's name for title: its path separators and control characters dashes, "artifact" for none.

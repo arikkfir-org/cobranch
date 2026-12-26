@@ -840,7 +840,7 @@ func (q *Queries) PublishedArchivedBranches(ctx context.Context, repoID uuid.UUI
 }
 
 const publishedArtifactVersions = `-- name: PublishedArtifactVersions :many
-SELECT v.id, v.artifact_id, v.number, v.body, v.note FROM artifact_versions v JOIN artifacts a ON a.id = v.artifact_id
+SELECT v.id, v.artifact_id, v.number, v.body, v.object_key, v.size, v.note FROM artifact_versions v JOIN artifacts a ON a.id = v.artifact_id
 WHERE ((a.repo_id = $1 AND a.public_access = 'view')
     OR a.id IN (SELECT ia.artifact_id FROM issue_artifacts ia JOIN issues i ON i.id = ia.issue_id WHERE i.repo_id = $1 AND ia.open_to_readers))
   AND v.id > $2 ORDER BY v.id LIMIT $3
@@ -851,6 +851,8 @@ type PublishedArtifactVersionsRow struct {
 	ArtifactID uuid.UUID
 	Number     int32
 	Body       string
+	ObjectKey  *string
+	Size       int64
 	Note       string
 }
 
@@ -870,6 +872,8 @@ func (q *Queries) PublishedArtifactVersions(ctx context.Context, repoID *uuid.UU
 			&i.ArtifactID,
 			&i.Number,
 			&i.Body,
+			&i.ObjectKey,
+			&i.Size,
 			&i.Note,
 		); err != nil {
 			return nil, err

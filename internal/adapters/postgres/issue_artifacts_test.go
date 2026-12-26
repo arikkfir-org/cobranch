@@ -12,6 +12,8 @@ import (
 	"cobranch.dev/internal/services/artifacts"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/issues"
+	"cobranch.dev/internal/services/limits"
+	"cobranch.dev/internal/services/publication"
 )
 
 // attachedFixture is an artifactFixture with ACME-1, about website, ACME-2, about secret, and Max's plan, an artifact
@@ -119,6 +121,94 @@ func TestIssueArtifactWrites(t *testing.T) {
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'issue_artifacts' AND principal_id IS NOT NULL"); n != 4 {
 		t.Errorf("%d audit rows, want 4", n)
+	}
+}
+
+// newFile is a file of size bytes that Max adds, as the artifacts' service makes it.
+func (f *attachedFixture) newFile(name string, size int64) artifacts.NewArtifact {
+	id := v7()
+	return artifacts.NewArtifact{Artifact: artifacts.Artifact{ID: id, OrgID: f.acme.ID, Owner: artifacts.Principal{ID: f.max}, Title: name, Kind: artifacts.KindFile,
+		RepositoryAccess: artifacts.ReachNone, OrganizationAccess: artifacts.ReachNone},
+		First:  artifacts.VersionInput{ID: id, MediaType: "image/png", File: artifacts.File{Key: artifacts.FileKey(f.acme.ID, id, 1), Size: size}},
+		Grants: []artifacts.NewGrant{{PrincipalID: f.max, RoleID: auth.RoleArtifactOwner}}}
+}
+
+func TestAddFile(t *testing.T) {
+	t.Parallel()
+	f := newAttachedFixture(t)
+	ctx := context.Background()
+	usedBytes, err := f.store.UsedBytes(ctx, f.acme.ID)
+	if err != nil || usedBytes != 6 {
+		t.Fatalf("UsedBytes() = %d, %v; want the plan's 6", usedBytes, err)
+	}
+	picture, large := f.newFile("screen.png", 1000), f.newFile("large.png", 1001)
+	if err := f.is.AddFile(ctx, f.max, f.website, picture, 1006, true); err != nil {
+		t.Fatal(err)
+	}
+	want := limits.ExceededError{Kind: limits.KindArtifacts, Limit: 2006, Used: 1006, Adding: 1001}
+	if got := exceeded(f.is.AddFile(ctx, f.max, f.website, large, 2006, true)); got == nil || *got != want {
+		t.Errorf("AddFile() over the limit = %v, want %v", got, &want)
+	}
+	if usedBytes, err = f.store.UsedBytes(ctx, f.acme.ID); err != nil || usedBytes != 1006 {
+		t.Errorf("UsedBytes() with a file = %d, %v; want 1006", usedBytes, err)
+	}
+	list, err := f.is.Artifacts(ctx, f.website.ID)
+	if err != nil || len(list) != 1 || list[0].ID != picture.Artifact.ID || list[0].Kind != artifacts.KindFile || list[0].MediaType != "image/png" ||
+		list[0].Size != 1000 || !list[0].OpenToReaders {
+		t.Errorf("Artifacts() = %+v, %v", list, err)
+	}
+	ver, err := f.store.Version(ctx, picture.Artifact.ID, 1)
+	if err != nil || ver.FileKey != picture.First.File.Key || ver.Size != 1000 || ver.Body != "" {
+		t.Errorf("Version() = %+v, %v", ver, err)
+	}
+	f.holds(t, "Nia, who reads the issue it is open on", f.nia, picture.Artifact.ID, "artifacts.read")
+	keys := []string{large.First.File.Key, picture.First.File.Key}
+	if listed, err := NewObjectRows(f.pool).ListedFiles(ctx, keys); err != nil || !slices.Equal(listed, keys[1:]) {
+		t.Errorf("ListedFiles() = %v, %v; want the added file alone", listed, err)
+	}
+	var file *publication.StoredFile
+	err = NewPublicationStore(f.pool).Walk(ctx, f.acme.ID, f.repoFixture.website.ID, []publication.Source{publication.SourceArtifacts}, func(r publication.Row) error {
+		if r.File != nil {
+			file = r.File
+		}
+		return nil
+	})
+	if err != nil || file == nil || *file != (publication.StoredFile{Key: picture.First.File.Key, Size: 1000}) {
+		t.Errorf("the publication check's walk reads file %+v, %v", file, err)
+	}
+	if err := f.store.Delete(ctx, f.max, picture.Artifact.ID, artifacts.AnyVersion); err != nil {
+		t.Fatal(err)
+	}
+	if listed, err := NewObjectRows(f.pool).ListedFiles(ctx, keys); err != nil || len(listed) != 0 {
+		t.Errorf("ListedFiles() once it is deleted = %v, %v; want none", listed, err)
+	}
+}
+
+// TestFilesMigrationDown checks that rolling migration 00182 back deletes the files, keeps the written artifacts, and
+// that migrating up again works.
+func TestFilesMigrationDown(t *testing.T) {
+	t.Parallel()
+	f := newAttachedFixture(t)
+	ctx := context.Background()
+	f.attach(t, f.website, true)
+	if err := f.is.AddFile(ctx, f.max, f.website, f.newFile("screen.png", 1000), 0, true); err != nil {
+		t.Fatal(err)
+	}
+	schema := newSchema(t, f.pool, migrations.FS, migrations.Go...)
+	if _, err := schema.provider.DownTo(ctx, 181); err != nil {
+		t.Fatalf("rolling 00182 back = %v", err)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM artifacts WHERE kind = 'file'"); n != 0 {
+		t.Errorf("%d files kept, want none", n)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM artifact_versions WHERE artifact_id = $1 AND body = '# Plan'", f.planID); n != 1 {
+		t.Errorf("%d of the plan's versions kept, want 1", n)
+	}
+	if err := schema.Migrate(ctx); err != nil {
+		t.Fatalf("migrating up again = %v", err)
+	}
+	if err := f.is.AddFile(ctx, f.max, f.website, f.newFile("screen.png", 1000), 0, true); err != nil {
+		t.Errorf("AddFile() once migrated again = %v", err)
 	}
 }
 

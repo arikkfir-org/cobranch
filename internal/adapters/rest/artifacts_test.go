@@ -101,6 +101,8 @@ func TestArtifactsAPI(t *testing.T) {
 			body: strings.Replace(notes, notesID.String(), planID.String(), 1)},
 		{name: "make one of an unknown kind", viewer: maxim, method: "POST", path: repoArtifacts(t, ""), wantStatus: 400, wantCode: "artifact.kind_invalid",
 			body: strings.Replace(notes, `"report"`, `"movie"`, 1)},
+		{name: "make one that is a file", viewer: maxim, method: "POST", path: repoArtifacts(t, ""), wantStatus: 400, wantCode: "artifact.kind_invalid",
+			body: strings.Replace(notes, `"report"`, `"file"`, 1)},
 		{name: "make one without artifacts.create", viewer: olivia, method: "POST", wantStatus: 403, wantCode: "auth.forbidden", body: notes,
 			path: func(f *orgFixture) string {
 				p := repoArtifacts(t, "")(f)
@@ -129,7 +131,7 @@ func TestRepositoryArtifactsAPI(t *testing.T) {
 			}
 		}},
 		{name: "list a kind", viewer: olivia, method: "GET", path: repoArtifacts(t, "?kind=diagram"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
-			if got := decode[ArtifactList](t, body).Artifacts; len(got) != 1 || got[0].Id != chartID || got[0].Kind != Diagram {
+			if got := decode[ArtifactList](t, body).Artifacts; len(got) != 1 || got[0].Id != chartID || got[0].Kind != ArtifactKindDiagram {
 				t.Errorf("listed %s", body)
 			}
 		}},
@@ -154,7 +156,7 @@ func TestArtifactAPI(t *testing.T) {
 		{name: "get one", viewer: olivia, method: "GET", path: artifactPath(t, planID, ""), wantStatus: 200, wantHeader: http.Header{"Etag": []string{`"1"`}},
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[Artifact](t, body)
-				if val(got.Audience) != ArtifactAudiencePrivate || got.Permissions == nil || len(*got.Permissions) != 4 || val(got.MediaType) != Textmarkdown ||
+				if val(got.Audience) != ArtifactAudiencePrivate || got.Permissions == nil || len(*got.Permissions) != 4 || val(got.MediaType) != artifacts.MediaMarkdown ||
 					got.Owner == nil || got.Owner.DisplayName != "Olivia" {
 					t.Errorf("got %s", body)
 				}
@@ -213,6 +215,12 @@ func TestArtifactVersionsAPI(t *testing.T) {
 				}
 			}},
 		{name: "get a version that isn't there", viewer: olivia, method: "GET", path: artifactPath(t, planID, "/versions/2"), wantStatus: 404, wantCode: "artifact.not_found"},
+	})
+}
+
+func TestRawArtifactVersionsAPI(t *testing.T) {
+	t.Parallel()
+	runOrgCases(t, []orgCase{
 		{name: "get a body, sandboxed", viewer: maxim, method: "GET", path: artifactPath(t, chartID, "/versions/1/raw"), wantStatus: 200,
 			wantHeader: http.Header{"Content-Type": []string{"image/svg+xml"}, "Content-Security-Policy": []string{artifactPolicy},
 				"X-Content-Type-Options": []string{"nosniff"}, "Cross-Origin-Resource-Policy": []string{"same-site"}, "Content-Disposition": []string{""},
@@ -226,6 +234,22 @@ func TestArtifactVersionsAPI(t *testing.T) {
 			wantHeader: http.Header{"Content-Disposition": []string{`attachment; filename="Q1 - Q2 chart.svg"`}}},
 		{name: "get a body held as it is", viewer: maxim, method: "GET", path: artifactPath(t, chartID, "/versions/1/raw"), wantStatus: 304,
 			header: http.Header{"If-None-Match": []string{`"` + chartID.String() + `"`}}},
+		{name: "get a picture", viewer: olivia, method: "GET", path: artifactPath(t, fileID, "/versions/1/raw"), before: withFile("screen.png", "\x89PNG\x00"), wantStatus: 200,
+			wantHeader: http.Header{"Content-Type": []string{"image/png"}, "Content-Length": []string{"5"}, "Content-Security-Policy": []string{artifactPolicy},
+				"X-Content-Type-Options": []string{"nosniff"}, "Content-Disposition": []string{""}},
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if string(body) != "\x89PNG\x00" {
+					t.Errorf("body = %q", body)
+				}
+			}},
+		{name: "get a file that is a page, as text", viewer: olivia, method: "GET", path: artifactPath(t, fileID, "/versions/1/raw"), before: withFile("page.html", "<script>"),
+			wantStatus: 200, wantHeader: http.Header{"Content-Type": []string{"text/plain; charset=utf-8"}, "Content-Disposition": []string{""}}},
+		{name: "get a file of another kind, as an attachment", viewer: olivia, method: "GET", path: artifactPath(t, fileID, "/versions/1/raw"), before: withFile("core.gz", "\x1f\x8b\x00"),
+			wantStatus: 200, wantHeader: http.Header{"Content-Type": []string{"application/octet-stream"}, "Content-Disposition": []string{"attachment; filename=core.gz"}}},
+		{name: "download a picture", viewer: olivia, method: "GET", path: artifactPath(t, fileID, "/versions/1/raw?download=true"), before: withFile("screen.png", "\x89PNG\x00"),
+			wantStatus: 200, wantHeader: http.Header{"Content-Disposition": []string{"attachment; filename=screen.png"}}},
+		{name: "add a version to a file", viewer: olivia, method: "POST", path: artifactPath(t, fileID, "/versions"), before: withFile("screen.png", "\x89PNG\x00"),
+			header: ifMatchHeader("*"), body: `{"mediaType":"text/html","body":"<p>"}`, wantStatus: 409, wantCode: "artifact.file_version"},
 		{name: "get a private body", viewer: maxim, method: "GET", path: artifactPath(t, planID, "/versions/1/raw"), wantStatus: 404, wantCode: "artifact.not_found"},
 	})
 }

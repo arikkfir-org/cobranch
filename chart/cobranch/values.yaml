@@ -114,6 +114,9 @@ limits:
   gitDataPerOrganization: null
   # The artifacts an organization keeps, every version of each, such as 5Gi; 1Gi by default.
   artifactsPerOrganization: null
+  # One file added to an issue, such as 100Mi; 25Mi by default. Each REST server keeps up to 16 of them at once on its
+  # node's disk while they are uploaded: raise restServer.resources' ephemeral-storage with it.
+  artifactFileSize: null
   # The run artifacts an organization keeps at once, its runs' archives until they expire, such as 20Gi; uncapped by
   # default (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.mdx).
   runArtifactsPerOrganization: null
@@ -227,6 +230,8 @@ restServer:
     requests:
       cpu: 100m
       memory: 128Mi
+      # 16 uploads at once, each of limits.artifactFileSize at most, 25Mi by default.
+      ephemeral-storage: 400Mi
     limits:
       memory: 512Mi
   nodeSelector: {}

@@ -888,7 +888,7 @@ Three APIs serve authenticated principals, and callers without a credential only
       { from: 'ja', to: 'grants' },
     ]}
 >
-  The session cookie is `HttpOnly`, `Secure` and `SameSite=Lax`, set by the Auth server after sign-in at an identity provider, for the parent domain of Cobranch’s hosts. The APIs answer CORS for the Console’s and the Back-office’s origins only, and cookie sessions can only send mutations as JSON bodies, which a cross-site form cannot produce.
+  The session cookie is `HttpOnly`, `Secure` and `SameSite=Lax`, set by the Auth server after sign-in at an identity provider, for the parent domain of Cobranch’s hosts. The APIs answer CORS for the Console’s and the Back-office’s origins only, and cookie sessions can only send mutations as JSON bodies or files (`application/octet-stream`), which a cross-site form cannot produce.
 </Flow>
 
 ### Errors
@@ -937,13 +937,14 @@ Three APIs serve authenticated principals, and callers without a credential only
 
 One object store, reached only through Go Cloud's `blob` package, holds every large or binary object; PostgreSQL holds the keys and decides who may read them. **Changed** (2026-11-01): the store is PostgreSQL's large objects by default, so a backup of the database holds everything, or a cloud's bucket or a directory if the operator names one ([Git object storage](./git-object-storage.mdx)); only the workloads that read or write objects take its URL. Keys are built from IDs, never names, so a rename moves nothing.
 
-| Prefix                                        | Holds                                                                                | Written by                                                                                                | Kept                                         |
-| --------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `git/<repo-id>/`                              | Packs and their indexes                                                              | Git server; maintenance                                                                                   | Until superseded or never listed, then a day |
-| `logs/<repo-id>/<run-id>/`                    | A finished run's logs, one object per step                                           | Controller                                                                                                | The operator's retention, 90 days by default |
-| `uploads/<org-id>/<upload-id>`                | Attachments to messages, reviews and issues; avatars                                 | REST and GraphQL servers                                                                                  | While something refers to them               |
-| `run-artifacts/<repo-id>/<run-id>/<name>.tar` | The directories a run keeps, one archive each ([run artifacts](./run-artifacts.mdx)) | The run, at a signed URL or through the REST server; the controller keeps or deletes them as the run ends | A day by default                             |
-| `agents/<org-id>/<task-id>/`                  | Large tool outputs and files of an agent task                                        | Agent pods, through the REST server                                                                       | As long as the task                          |
+| Prefix                                        | Holds                                                                                | Written by                                                                                                | Kept                                            |
+| --------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `git/<repo-id>/`                              | Packs and their indexes                                                              | Git server; maintenance                                                                                   | Until superseded or never listed, then a day    |
+| `logs/<repo-id>/<run-id>/`                    | A finished run's logs, one object per step                                           | Controller                                                                                                | The operator's retention, 90 days by default    |
+| `uploads/<org-id>/<upload-id>`                | Attachments to messages and reviews; avatars                                         | REST and GraphQL servers                                                                                  | While something refers to them                  |
+| `artifacts/<org-id>/<artifact-id>/<version>`  | A [file on an issue](./issue-files.mdx)                                              | REST server                                                                                               | While its artifact is there, then a day at most |
+| `run-artifacts/<repo-id>/<run-id>/<name>.tar` | The directories a run keeps, one archive each ([run artifacts](./run-artifacts.mdx)) | The run, at a signed URL or through the REST server; the controller keeps or deletes them as the run ends | A day by default                                |
+| `agents/<org-id>/<task-id>/`                  | Large tool outputs and files of an agent task                                        | Agent pods, through the REST server                                                                       | As long as the task                             |
 
 <Sequence
   id="fig-blob-read"

@@ -1697,6 +1697,17 @@
           "maximum": 0,
           "description": "The artifacts an organization keeps, every version of each, such as 5Gi; 0 caps nothing; null, the Back-office's setting (the built-in default until an administrator changes it)."
         },
+        "artifactFileSize": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^(0|[1-9][0-9]*(Ki|Mi|Gi|Ti)?)$",
+          "minimum": 0,
+          "maximum": 0,
+          "description": "One file added to an issue, such as 100Mi; 0 caps nothing; null, the Back-office's setting (the built-in default until an administrator changes it)."
+        },
         "runArtifactsPerOrganization": {
           "type": [
             "string",

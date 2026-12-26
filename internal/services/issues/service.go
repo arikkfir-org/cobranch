@@ -15,6 +15,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/live"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
@@ -126,6 +127,7 @@ type Service struct {
 	agents   Agents
 	tasks    Tasks
 	notifier live.Notifier
+	files    Files
 	now      func() time.Time
 }
 
@@ -542,7 +544,8 @@ func recordFailure(span trace.Span, what string, err error) error {
 		errors.Is(err, auth.ErrForbidden), errors.Is(err, ErrBranchNotFound), errors.Is(err, ErrLabelNotFound), errors.Is(err, ErrLabelChanged),
 		errors.Is(err, ErrLabelTaken), errors.As(err, new(*RelationError)), errors.Is(err, ErrViewNotFound), errors.Is(err, ErrViewChanged),
 		errors.Is(err, ErrTooManyViews), errors.Is(err, ErrBuiltInView), errors.Is(err, ErrNumberTaken),
-		errors.Is(err, ErrArtifactNotFound), errors.Is(err, ErrArtifactAttached), errors.Is(err, ErrArtifactChanged):
+		errors.Is(err, ErrArtifactNotFound), errors.Is(err, ErrArtifactAttached), errors.Is(err, ErrArtifactChanged),
+		errors.As(err, new(*limits.ExceededError)):
 		return err
 	}
 	span.RecordError(err)

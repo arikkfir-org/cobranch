@@ -91,10 +91,12 @@ const rawHref = (org, a, n, download) => config.restURL + "/v1/orgs/" + org.slug
 
 // body is a version as the page shows it, none of it running in the Console's origin: Markdown as the API rendered and
 // sanitized it, in a frame that runs nothing; an SVG as an image; an HTML page in a sandboxed frame, which the API also
-// serves under a policy that runs nothing and calls nowhere.
+// serves under a policy that runs nothing and calls nowhere. A file is an image, or text in such a frame, or nothing the
+// page can show, which Download gets.
 function body(org, a, v) {
+  if (a.kind === "file" && v.mediaType === "application/octet-stream") return emptyCard("No preview", "Cobranch shows images and text. Download the file to open it.");
   if (v.mediaType === "text/markdown") return h("div", { class: "card card-body artifact-document" }, renderedFrame(v.html || ""));
-  if (v.mediaType === "image/svg+xml") return h("div", { class: "card card-body artifact-image" }, h("img", { src: rawHref(org, a, v.number), alt: a.title }));
+  if (v.mediaType.startsWith("image/")) return h("div", { class: "card card-body artifact-image" }, h("img", { src: rawHref(org, a, v.number), alt: a.title }));
   return h("div", { class: "card artifact-page" }, h("iframe", { class: "artifact-frame", sandbox: "", src: rawHref(org, a, v.number), title: a.title }));
 }
 
@@ -199,9 +201,10 @@ function shareDialog(org, a, who, people, refresh) {
 }
 
 // editDialog is Edit: the artifact's title and the version shown's body, which saving writes as its next version, with
-// why, from the artifact as the page shows it.
+// why, from the artifact as the page shows it; a file's title alone, since it has one version.
 function editDialog(org, a, v, refresh) {
   const title = input({ name: "title", required: true, maxlength: 200, value: a.title });
+  const isFile = a.kind === "file";
   const text = textarea({ name: "body", required: true, rows: 18, spellcheck: "false" });
   text.value = v.body || "";
   const note = input({ name: "note", maxlength: 500, placeholder: "What changed" });
@@ -214,7 +217,7 @@ function editDialog(org, a, v, refresh) {
   let titled = a.title;
   openDialog({
     title: "Edit " + a.title,
-    body: [field("Title", title), field(formats[v.mediaType] || "Body", v.mediaType === "text/markdown" ? markCode(text) : text, "Saving writes it as version " + (a.head + 1) + "."), field("Why", note)],
+    body: isFile ? [field("Title", title)] : [field("Title", title), field(formats[v.mediaType] || "Body", v.mediaType === "text/markdown" ? markCode(text) : text, "Saving writes it as version " + (a.head + 1) + "."), field("Why", note)],
     action: "Save",
     submit: async () => {
       if (title.value !== titled) {
@@ -222,7 +225,7 @@ function editDialog(org, a, v, refresh) {
         tag = '"' + after.version + '"';
         titled = after.title;
       }
-      if (text.value !== v.body || v.number !== a.head) {
+      if (!isFile && (text.value !== v.body || v.number !== a.head)) {
         await api("POST", path + "/versions", { id, mediaType: v.mediaType, body: text.value, note: note.value }, { "If-Match": tag }).catch(rejectChanged);
       }
       refresh(true);

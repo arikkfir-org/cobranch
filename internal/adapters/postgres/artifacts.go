@@ -77,7 +77,7 @@ func artifactOf(r queries.ArtifactRow) artifacts.Artifact {
 
 // versionOf is the domain's view of an artifact_versions row, with its body.
 func versionOf(r queries.ArtifactVersionRow) artifacts.Version {
-	v := artifacts.Version{ID: r.ID, ArtifactID: r.ArtifactID, Number: r.Number, MediaType: r.MediaType, Size: int64(len(r.Body)),
+	v := artifacts.Version{ID: r.ID, ArtifactID: r.ArtifactID, Number: r.Number, MediaType: r.MediaType, Size: r.Size, FileKey: orEmpty(r.ObjectKey),
 		Author: artifactPrincipal(r.AuthorID, r.AuthorName, r.AuthorUsername), Note: r.Note, CreatedAt: r.CreatedAt, Body: r.Body}
 	if r.TaskID != nil {
 		v.TaskID = *r.TaskID
@@ -167,47 +167,68 @@ func weighVersion(ctx context.Context, q *queries.Queries, orgID uuid.UUID, in a
 	if err != nil {
 		return fmt.Errorf("summing the artifacts: %w", err)
 	}
-	if addedBytes := int64(len(in.Body)); limits.Exceeds(limit, usedBytes, addedBytes) {
+	if addedBytes := in.Bytes(); limits.Exceeds(limit, usedBytes, addedBytes) {
 		return &limits.ExceededError{Kind: limits.KindArtifacts, Limit: limit, Used: usedBytes, Adding: addedBytes}
 	}
 	return nil
 }
 
+// UsedBytes is how many bytes every version of the organization's artifacts takes.
+func (s *ArtifactStore) UsedBytes(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	usedBytes, err := s.db.In(orgID).ArtifactsBytes(ctx, orgID)
+	if err != nil {
+		return 0, fmt.Errorf("summing the artifacts: %w", err)
+	}
+	return usedBytes, nil
+}
+
 // Create writes the artifact, its first version and its makers' roles, and records the event.
 func (s *ArtifactStore) Create(ctx context.Context, actor uuid.UUID, n artifacts.NewArtifact, limit int64) (artifacts.Artifact, error) {
 	var out artifacts.Artifact
-	a := n.Artifact
-	err := s.transact(ctx, s.db.In(a.OrgID), "creating the artifact", actor, func(ctx context.Context, q *queries.Queries) error {
-		if err := weighVersion(ctx, q, a.OrgID, n.First, limit); err != nil {
+	err := s.transact(ctx, s.db.In(n.Artifact.OrgID), "creating the artifact", actor, func(ctx context.Context, q *queries.Queries) error {
+		if err := createArtifact(ctx, q, actor, n, limit); err != nil {
 			return err
 		}
-		inserted, err := q.InsertArtifact(ctx, queries.InsertArtifactParams{ID: a.ID, OrgID: a.OrgID, RepoID: nullable(a.RepoID),
-			OwnerID: nullable(a.Owner.ID), Title: a.Title,
-			Summary: a.Summary, Kind: string(a.Kind), RepositoryAccess: string(a.RepositoryAccess), OrganizationAccess: string(a.OrganizationAccess),
-			AgentID: nullable(a.Agent.ID), TaskID: nullable(a.TaskID), Branch: a.Branch, ActorID: actor})
-		if err != nil {
-			return fmt.Errorf("inserting the artifact: %w", err)
-		}
-		if inserted == 0 {
-			return artifacts.ErrNotFound
-		}
-		if err := q.InsertArtifactVersion(ctx, queries.InsertArtifactVersionParams{ArtifactID: a.ID, Number: 1, ID: n.First.ID,
-			MediaType: n.First.MediaType, Body: n.First.Body, AuthorID: actor, TaskID: nullable(a.TaskID), Note: n.First.Note}); err != nil {
-			return fmt.Errorf("inserting the first version: %w", err)
-		}
-		for _, g := range n.Grants {
-			if _, err := q.InsertGrant(ctx, queries.InsertGrantParams{PrincipalID: g.PrincipalID, RoleID: g.RoleID,
-				Scope: string(auth.ScopeArtifact), ScopeID: &a.ID, Source: string(auth.SourceGrant)}); err != nil {
-				return fmt.Errorf("granting the artifact's makers: %w", err)
-			}
-		}
-		if out, err = get(ctx, q, a.ID); err != nil {
-			return err
-		}
-		return orgEvent(ctx, q, &a.OrgID, actor, "artifact.created", a.ID, map[string]any{"title": a.Title, "repo": nullable(a.RepoID),
-			"owner": nullable(a.Owner.ID), "kind": a.Kind, "task": nullable(a.TaskID)})
+		var err error
+		out, err = get(ctx, q, n.Artifact.ID)
+		return err
 	})
 	return out, err
+}
+
+// createArtifact writes the artifact, its first version, within the organization's limit, and its makers' roles, and
+// records the event, in q's transaction.
+func createArtifact(ctx context.Context, q *queries.Queries, actor uuid.UUID, n artifacts.NewArtifact, limit int64) error {
+	a := n.Artifact
+	if err := weighVersion(ctx, q, a.OrgID, n.First, limit); err != nil {
+		return err
+	}
+	inserted, err := q.InsertArtifact(ctx, queries.InsertArtifactParams{ID: a.ID, OrgID: a.OrgID, RepoID: nullable(a.RepoID),
+		OwnerID: nullable(a.Owner.ID), Title: a.Title,
+		Summary: a.Summary, Kind: string(a.Kind), RepositoryAccess: string(a.RepositoryAccess), OrganizationAccess: string(a.OrganizationAccess),
+		AgentID: nullable(a.Agent.ID), TaskID: nullable(a.TaskID), Branch: a.Branch, ActorID: actor})
+	if err != nil {
+		return fmt.Errorf("inserting the artifact: %w", err)
+	}
+	if inserted == 0 {
+		return artifacts.ErrNotFound
+	}
+	version := queries.InsertArtifactVersionParams{ArtifactID: a.ID, Number: 1, ID: n.First.ID, MediaType: n.First.MediaType, Body: n.First.Body,
+		AuthorID: actor, TaskID: nullable(a.TaskID), Note: n.First.Note}
+	if file := n.First.File; file.Key != "" {
+		version.ObjectKey, version.ObjectSize = &file.Key, &file.Size
+	}
+	if err := q.InsertArtifactVersion(ctx, version); err != nil {
+		return fmt.Errorf("inserting the first version: %w", err)
+	}
+	for _, g := range n.Grants {
+		if _, err := q.InsertGrant(ctx, queries.InsertGrantParams{PrincipalID: g.PrincipalID, RoleID: g.RoleID,
+			Scope: string(auth.ScopeArtifact), ScopeID: &a.ID, Source: string(auth.SourceGrant)}); err != nil {
+			return fmt.Errorf("granting the artifact's makers: %w", err)
+		}
+	}
+	return orgEvent(ctx, q, &a.OrgID, actor, "artifact.created", a.ID, map[string]any{"title": a.Title, "repo": nullable(a.RepoID),
+		"owner": nullable(a.Owner.ID), "kind": a.Kind, "task": nullable(a.TaskID)})
 }
 
 // lockArtifact locks the artifact and checks it is at version (any with AnyVersion).
@@ -296,8 +317,7 @@ func (s *ArtifactStore) Versions(ctx context.Context, id uuid.UUID) ([]artifacts
 	taskIDs := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
 		v := versionOf(queries.ArtifactVersionRow{ArtifactID: r.ArtifactID, Number: r.Number, ID: r.ID, MediaType: r.MediaType,
-			AuthorID: r.AuthorID, AuthorName: r.AuthorName, AuthorUsername: r.AuthorUsername, TaskID: r.TaskID, Note: r.Note, CreatedAt: r.CreatedAt})
-		v.Size = r.Size
+			Size: r.Size, AuthorID: r.AuthorID, AuthorName: r.AuthorName, AuthorUsername: r.AuthorUsername, TaskID: r.TaskID, Note: r.Note, CreatedAt: r.CreatedAt})
 		out, taskIDs = append(out, v), append(taskIDs, v.TaskID)
 	}
 	numbers, err := artifactTaskNumbers(ctx, scope.Queries, taskIDs...)

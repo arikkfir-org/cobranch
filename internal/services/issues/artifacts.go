@@ -65,12 +65,33 @@ type ArtifactStore interface {
 	// Attach puts an artifact of the issue's organization on it. ErrArtifactNotFound when it isn't there, and
 	// ErrArtifactAttached when it is on the issue already.
 	Attach(ctx context.Context, actor uuid.UUID, issue Issue, artifactID uuid.UUID, openToReaders bool) error
+	// AddFile makes an artifact of a file whose bytes are stored and puts it on the issue, or does neither: a
+	// *limits.ExceededError when it brings the organization's artifacts over limit bytes (0 caps nothing).
+	AddFile(ctx context.Context, actor uuid.UUID, issue Issue, file artifacts.NewArtifact, limit int64, openToReaders bool) error
 	// SetArtifactOpen opens an artifact to the issue's readers, or closes it, and changes nothing when it is so already.
 	// ErrArtifactChanged when its place on the issue is at another version now (any with 0), and ErrArtifactNotFound
 	// when it isn't on the issue.
 	SetArtifactOpen(ctx context.Context, actor, issueID, artifactID uuid.UUID, version int64, openToReaders bool) error
 	// Detach takes an artifact off the issue, with SetArtifactOpen's errors.
 	Detach(ctx context.Context, actor, issueID, artifactID uuid.UUID, version int64) error
+}
+
+// Files stores the bytes of a file and answers the artifact to write for them, with the most bytes the organization's
+// artifacts may take: *artifacts.Service.
+type Files interface {
+	StoreFile(ctx context.Context, v artifacts.Viewer, orgID uuid.UUID, up artifacts.Upload) (artifacts.NewArtifact, int64, error)
+}
+
+// WithFiles has AddFile store files through files.
+func (s *Service) WithFiles(files Files) *Service {
+	s.files = files
+	return s
+}
+
+// errOpenToReadersRequired is an artifact put on an issue without saying who opens it, which has no default.
+func errOpenToReadersRequired() error {
+	return &orgs.ValidationError{Field: "openToReaders", Code: "artifact.open_to_readers_required",
+		Message: "say whether everyone who can read the issue may open the artifact"}
 }
 
 // Artifacts lists the artifacts on one of the organization's issues, the first attached first; it takes issues.read. It
@@ -168,8 +189,7 @@ func (s *Service) Attach(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 		return AttachedArtifact{}, recordFailure(span, "attaching the artifact", err)
 	}
 	if openToReaders == nil {
-		return AttachedArtifact{}, &orgs.ValidationError{Field: "openToReaders", Code: "artifact.open_to_readers_required",
-			Message: "say whether everyone who can read the issue may open the artifact"}
+		return AttachedArtifact{}, errOpenToReadersRequired()
 	}
 	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeArtifact, artifactID)
 	switch {
@@ -185,6 +205,34 @@ func (s *Service) Attach(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	}
 	a, err := s.attachedArtifact(ctx, v, issue, artifactID)
 	return a, recordFailure(span, "reading the attached artifact", err)
+}
+
+// AddFile makes a file an artifact that v owns on one of the organization's issues, open to the issue's readers or not,
+// and answers it. It takes issues.write, which it checks, as it does the answer, before it reads a byte of the file.
+// openToReaders has no default, as Attach's.
+func (s *Service) AddFile(ctx context.Context, v Viewer, orgID uuid.UUID, number int, up artifacts.Upload, openToReaders *bool) (AttachedArtifact, error) {
+	ctx, span := tracer.Start(ctx, "issues.Service.AddFile")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
+	issue, err := s.writable(ctx, v, orgID, number)
+	switch {
+	case err != nil:
+		return AttachedArtifact{}, recordFailure(span, "adding the file", err)
+	case openToReaders == nil:
+		return AttachedArtifact{}, errOpenToReadersRequired()
+	case s.files == nil:
+		return AttachedArtifact{}, artifacts.ErrFilesUnavailable
+	}
+	file, limit, err := s.files.StoreFile(ctx, v, orgID, up)
+	if err != nil {
+		return AttachedArtifact{}, fmt.Errorf("storing the file: %w", err)
+	}
+	span.SetAttributes(attribute.String("cobranch.artifact.id", file.Artifact.ID.String()))
+	if err := s.store.AddFile(ctx, v.ID, issue, file, limit, *openToReaders); err != nil {
+		return AttachedArtifact{}, recordFailure(span, "adding the file", err)
+	}
+	a, err := s.attachedArtifact(ctx, v, issue, file.Artifact.ID)
+	return a, recordFailure(span, "reading the added file", err)
 }
 
 // SetArtifactOpen opens an artifact on one of the organization's issues to the issue's readers, or closes it, and

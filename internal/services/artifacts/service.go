@@ -36,7 +36,10 @@ type Service struct {
 	authz    *auth.Authorizer
 	markdown code.Renderer
 	limits   Limits
-	newID    func() uuid.UUID
+	files    FileStore
+	// uploads holds a place for each upload under way.
+	uploads chan struct{}
+	newID   func() uuid.UUID
 	// notifier says when an organization's artifacts may have changed, for those who follow them; nil, which never
 	// says, leaves followers to read again once a minute.
 	notifier live.Notifier
@@ -55,16 +58,16 @@ func (s *Service) WithLimits(l Limits) *Service {
 	return s
 }
 
-// limit is the most bytes the organization's artifacts may take; 0 caps nothing.
-func (s *Service) limit(ctx context.Context, orgID uuid.UUID) (int64, error) {
+// organizationLimits are the limits that apply to the organization.
+func (s *Service) organizationLimits(ctx context.Context, orgID uuid.UUID) (limits.Limits, error) {
 	if s.limits == nil {
-		return 0, nil
+		return limits.Limits{}, nil
 	}
 	l, err := s.limits.Organization(ctx, orgID)
 	if err != nil {
-		return 0, fmt.Errorf("reading the organization's limits: %w", err)
+		return limits.Limits{}, fmt.Errorf("reading the organization's limits: %w", err)
 	}
-	return l.ArtifactsPerOrganization, nil
+	return l, nil
 }
 
 // newID is a new artifact's or version's ID: a version 7 UUID, or a random one if the clock can't give one.
@@ -137,7 +140,7 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, k
 	defer span.End()
 	defer func() { record(span, err) }()
 	if kind != "" && !validKind(kind) {
-		return nil, invalid("kind", "artifact.kind_invalid", "an artifact is a document, a diagram, a report or a page")
+		return nil, invalid("kind", "artifact.kind_invalid", "an artifact is a document, a diagram, a report, a page or a file")
 	}
 	if err := s.reads(ctx, v, orgID, repoID); err != nil {
 		return nil, err
@@ -153,7 +156,7 @@ func (s *Service) ListOrganization(ctx context.Context, v Viewer, orgID uuid.UUI
 	defer span.End()
 	defer func() { record(span, err) }()
 	if f.Kind != "" && !validKind(f.Kind) {
-		return nil, invalid("kind", "artifact.kind_invalid", "an artifact is a document, a diagram, a report or a page")
+		return nil, invalid("kind", "artifact.kind_invalid", "an artifact is a document, a diagram, a report, a page or a file")
 	}
 	if err := s.can(ctx, v, orgs.PermView, auth.ScopeOrganization, orgID); err != nil {
 		return nil, err
@@ -275,11 +278,11 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 		}
 	}
 	span.SetAttributes(artifactAttr(in.ID))
-	limit, err := s.limit(ctx, orgID)
+	l, err := s.organizationLimits(ctx, orgID)
 	if err != nil {
 		return Artifact{}, false, err
 	}
-	a, err := s.store.Create(ctx, v.ID, newArtifact(ctx, v, orgID, repoID, in), limit)
+	a, err := s.store.Create(ctx, v.ID, newArtifact(ctx, v, orgID, repoID, in), l.ArtifactsPerOrganization)
 	if err != nil {
 		return Artifact{}, false, wrap("creating the artifact", err)
 	}
@@ -404,6 +407,9 @@ func (s *Service) AddVersion(ctx context.Context, v Viewer, orgID, id uuid.UUID,
 	if err != nil {
 		return Artifact{}, Version{}, false, err
 	}
+	if a.Kind == KindFile {
+		return Artifact{}, Version{}, false, ErrFileVersion
+	}
 	if in, err = ValidateVersion(in); err != nil {
 		return Artifact{}, Version{}, false, err
 	}
@@ -421,12 +427,12 @@ func (s *Service) AddVersion(ctx context.Context, v Viewer, orgID, id uuid.UUID,
 	} else {
 		in.ID = s.newID()
 	}
-	limit, err := s.limit(ctx, orgID)
+	l, err := s.organizationLimits(ctx, orgID)
 	if err != nil {
 		return Artifact{}, Version{}, false, err
 	}
 	taskID, _ := auth.WorkingTask(ctx, v.ID)
-	artifact, err := s.store.AddVersion(ctx, v.ID, id, version, in, taskID, limit)
+	artifact, err := s.store.AddVersion(ctx, v.ID, id, version, in, taskID, l.ArtifactsPerOrganization)
 	if err != nil {
 		return Artifact{}, Version{}, false, wrap("adding the version", err)
 	}
@@ -466,6 +472,22 @@ func (s *Service) Version(ctx context.Context, v Viewer, orgID, id uuid.UUID, nu
 		attribute.Int("cobranch.artifact.version", int(number))))
 	defer span.End()
 	defer func() { record(span, err) }()
+	a, ver, err := s.version(ctx, v, orgID, id, number)
+	if err != nil {
+		return Artifact{}, Version{}, err
+	}
+	if ver.MediaType == MediaMarkdown {
+		doc := code.Document{Org: a.OrgSlug, Path: "artifacts/" + id.String()}
+		if ver.HTML, err = s.markdown.Render(ctx, []byte(ver.Body), doc); err != nil {
+			return Artifact{}, Version{}, fmt.Errorf("rendering the version's Markdown: %w", err)
+		}
+	}
+	return a, ver, nil
+}
+
+// version finds a version of an artifact that v reads, its newest for number 0, with its body, and the artifact as v
+// sees it.
+func (s *Service) version(ctx context.Context, v Viewer, orgID, id uuid.UUID, number int32) (Artifact, Version, error) {
 	a, _, err := s.artifact(ctx, v, orgID, id)
 	if err != nil {
 		return Artifact{}, Version{}, err
@@ -476,12 +498,6 @@ func (s *Service) Version(ctx context.Context, v Viewer, orgID, id uuid.UUID, nu
 	ver, err := s.store.Version(ctx, id, number)
 	if err != nil {
 		return Artifact{}, Version{}, wrap("reading the version", err)
-	}
-	if ver.MediaType == MediaMarkdown {
-		doc := code.Document{Org: a.OrgSlug, Path: "artifacts/" + id.String()}
-		if ver.HTML, err = s.markdown.Render(ctx, []byte(ver.Body), doc); err != nil {
-			return Artifact{}, Version{}, fmt.Errorf("rendering the version's Markdown: %w", err)
-		}
 	}
 	a, err = s.hideRepository(ctx, v, a)
 	return a, ver, err
@@ -573,7 +589,8 @@ func record(span trace.Span, err error) {
 	var verr *orgs.ValidationError
 	var exceeded *limits.ExceededError
 	switch {
-	case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrExists), errors.Is(err, ErrChanged),
+	case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrExists), errors.Is(err, ErrChanged), errors.Is(err, ErrFileVersion),
+		errors.Is(err, ErrFilesBusy), errors.Is(err, ErrUploadInterrupted),
 		errors.Is(err, auth.ErrForbidden), errors.As(err, &verr), errors.As(err, &exceeded):
 		return
 	}

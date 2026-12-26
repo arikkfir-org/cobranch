@@ -54,8 +54,10 @@ What each user and organization may take of an installation ([ENG-238](https://l
 | Repositories per organization | The organization's repositories                                                               | 100     | Yes                         |
 | Git data per organization     | The bytes of the active packs of the organization's repositories                              | 1 GiB   | Yes                         |
 | Artifacts per organization    | The bytes of every version of the organization's artifacts                                    | 1 GiB   | Yes                         |
+| A file on an issue            | The bytes of one file as it is added                                                          | 25 MiB  | No                          |
 
 - **Artifacts' limit came later,** with [files on issues](./issue-files.mdx#limits). `limits.artifactsPerOrganization` sets it in the chart. Creating an artifact or adding a version is refused with 409 and code `limit.artifacts` when it would cross the limit, weighed in the transaction that writes it, under the organization's lock. Deleting artifacts makes room at once.
+- **One file's limit is about the server too.** `limits.artifactFileSize` sets it, and a file over it is refused with 413 and code `limit.artifact_file`. A REST server holds up to 16 uploads on its temporary disk at once, so raising the limit takes raising `restServer.resources`' `ephemeral-storage`, 400 MiB for the default.
 - **Run artifacts have two more limits,** on the bytes an organization's runs keep and on those every organization's keep together, resolved and set as these are, with no default: [run artifacts, "Limits"](./run-artifacts.mdx#limits) ([ENG-506](https://linear.app/arikkfir/issue/ENG-506)).
 - **A limit of 0 caps nothing,** as Git's own `receive.maxInputSize` reads 0. An administrator who wants no quotas sets each default to 0.
 - **Every installation starts capped.** Cobranch's defaults open sign-up and self-serve organizations to anyone, so they cap what anyone takes, too: an installation that wants more raises the limits, and one that wants none sets them to 0.

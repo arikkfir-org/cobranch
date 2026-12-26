@@ -229,7 +229,7 @@ WHERE ((a.repo_id = @repo_id AND a.public_access = 'view')
 -- PublishedArtifactVersions lists a page of the versions of those artifacts, every one of which a visitor reads, by
 -- their IDs.
 -- name: PublishedArtifactVersions :many
-SELECT v.id, v.artifact_id, v.number, v.body, v.note FROM artifact_versions v JOIN artifacts a ON a.id = v.artifact_id
+SELECT v.id, v.artifact_id, v.number, v.body, v.object_key, v.size, v.note FROM artifact_versions v JOIN artifacts a ON a.id = v.artifact_id
 WHERE ((a.repo_id = @repo_id AND a.public_access = 'view')
     OR a.id IN (SELECT ia.artifact_id FROM issue_artifacts ia JOIN issues i ON i.id = ia.issue_id WHERE i.repo_id = @repo_id AND ia.open_to_readers))
   AND v.id > @after_id ORDER BY v.id LIMIT @row_limit;

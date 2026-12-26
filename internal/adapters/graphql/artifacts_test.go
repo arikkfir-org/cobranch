@@ -11,11 +11,12 @@ import (
 	"cobranch.dev/internal/services/auth"
 )
 
-// The fixture's artifacts' IDs, each also its first version's: Olivia's plan, which only grants reach, and her chart,
-// which website's readers view.
+// The fixture's artifacts' IDs, each also its first version's: Olivia's plan, which only grants reach, her chart, which
+// website's readers view, and her log, a file.
 var (
 	planID  = uuid.MustParse("00000000-0000-7000-8000-0000000ac001")
 	chartID = uuid.MustParse("00000000-0000-7000-8000-0000000ac002")
+	logID   = uuid.MustParse("00000000-0000-7000-8000-0000000ac003")
 )
 
 // withArtifacts makes Max a Developer of website, and adds Olivia's plan, a Markdown document only grants reach, and
@@ -40,6 +41,18 @@ func (f *orgFixture) withArtifacts() {
 		}, 0); err != nil {
 			panic(err)
 		}
+	}
+}
+
+// withLog adds Olivia's log, a file of no repository.
+func (f *orgFixture) withLog() {
+	if _, err := f.artifactStore.Create(context.Background(), f.olivia.User.ID, artifacts.NewArtifact{
+		Artifact: artifacts.Artifact{ID: logID, OrgID: f.acme.ID, Title: "crash.log", Kind: artifacts.KindFile, RepositoryAccess: artifacts.ReachNone,
+			OrganizationAccess: artifacts.ReachNone, Owner: artifacts.Principal{ID: f.olivia.User.ID, Kind: auth.KindUser, DisplayName: "Olivia"}},
+		First:  artifacts.VersionInput{ID: logID, MediaType: "text/plain"},
+		Grants: []artifacts.NewGrant{{PrincipalID: f.olivia.User.ID, RoleID: auth.RoleArtifactOwner}},
+	}, 0); err != nil {
+		panic(err)
 	}
 }
 
@@ -118,6 +131,11 @@ func TestArtifactChanges(t *testing.T) {
 			want: []string{`"number":2,"note":"redrawn","size":11,"body":null,"author":{"displayName":"Olivia"}`}},
 		{name: "add a version as a viewer", viewer: maxim, document: onArtifact(chartID, "addArtifactVersion", `, input: {mediaType: "image/svg+xml", body: "<svg/>"}`, ` { number }`),
 			wantCode: forbidden},
+		{name: "add a version to a file", viewer: olivia, wantCode: conflict, wantReason: "artifact.file_version",
+			document: func(f *orgFixture) string {
+				f.withLog()
+				return onArtifact(logID, "addArtifactVersion", `, input: {mediaType: "text/markdown", body: "# Log"}`, ` { number }`)(f)
+			}},
 		{name: "share one", viewer: olivia, document: func(f *orgFixture) string {
 			return onArtifact(planID, "shareArtifact", `, principalID: "`+f.max.User.ID.String()+`", role: VIEWER`, ``)(f)
 		}, want: []string{`"shareArtifact":true`}, check: func(t *testing.T, f *orgFixture, _ string) {

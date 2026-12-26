@@ -244,3 +244,35 @@ func attributeOf(span sdktrace.ReadOnlySpan, key attribute.Key) string {
 	}
 	return ""
 }
+
+// TestHandlerBoundsAStalledBody checks that a handler behind the server's own can bound how long it waits for a body,
+// as an upload's does: the body that stalls fails its read, and the caller still gets an answer.
+func TestHandlerBoundsAStalledBody(t *testing.T) {
+	t.Parallel()
+	stalled := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+			t.Errorf("SetReadDeadline() = %v", err)
+		}
+		if _, err := io.ReadAll(r.Body); err == nil {
+			t.Error("the stalled body was read whole")
+		}
+		w.WriteHeader(http.StatusRequestTimeout)
+	})
+	srv := httptest.NewServer(AllowOrigin(nil, Handler("/", stalled, nil)))
+	defer srv.Close()
+	body, sender := io.Pipe()
+	defer func() { _ = sender.Close() }()
+	go func() { _, _ = io.WriteString(sender, "it") }() // the rest never comes
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/files", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusRequestTimeout {
+		t.Errorf("status = %d, want %d", res.StatusCode, http.StatusRequestTimeout)
+	}
+}

@@ -651,6 +651,7 @@
           ["repositoriesPerOrganization", "Repositories per organization", "Unless the organization has a limit of its own."],
           ["gitDataPerOrganization", "Git data per organization", "The packs its repositories store, unless it has a limit of its own."],
           ["artifactsPerOrganization", "Artifacts per organization", "Every version of its artifacts, unless it has a limit of its own."],
+          ["artifactFileSize", "Size of a file", "One file added to an issue. A REST server keeps up to 16 of them at once on its node's disk while they are uploaded."],
           ["runArtifactsPerOrganization", "Run artifacts per organization", "The archives its runs keep until they expire, unless it has a limit of its own."],
           ["runArtifactsTotal", "Run artifacts in all", "The archives every organization's runs keep, together."]].map(([name, label, help]) => {
           const locked = s.locked.includes(name);
