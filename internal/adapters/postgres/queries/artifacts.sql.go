@@ -237,7 +237,7 @@ func (q *Queries) ArtifactTaskNumbers(ctx context.Context, ids []uuid.UUID) ([]A
 }
 
 const artifactVersion = `-- name: ArtifactVersion :one
-SELECT v.artifact_id, v.number, v.id, v.media_type, v.body, v.author_id, p.display_name AS author_name, p.username AS author_username,
+SELECT v.artifact_id, v.number, v.id, v.media_type, v.body, v.object_key, v.size, v.author_id, p.display_name AS author_name, p.username AS author_username,
        v.task_id, v.note, v.created_at
 FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id
 WHERE v.artifact_id = $1 AND v.number = $2
@@ -249,6 +249,8 @@ type ArtifactVersionRow struct {
 	ID             uuid.UUID
 	MediaType      string
 	Body           string
+	ObjectKey      *string
+	Size           int64
 	AuthorID       *uuid.UUID
 	AuthorName     *string
 	AuthorUsername *string
@@ -266,6 +268,8 @@ func (q *Queries) ArtifactVersion(ctx context.Context, artifactID uuid.UUID, num
 		&i.ID,
 		&i.MediaType,
 		&i.Body,
+		&i.ObjectKey,
+		&i.Size,
 		&i.AuthorID,
 		&i.AuthorName,
 		&i.AuthorUsername,
@@ -295,7 +299,7 @@ func (q *Queries) ArtifactVersionByID(ctx context.Context, id uuid.UUID) (Artifa
 }
 
 const artifactVersions = `-- name: ArtifactVersions :many
-SELECT v.artifact_id, v.number, v.id, v.media_type, octet_length(v.body)::bigint AS size, v.author_id, p.display_name AS author_name, p.username AS author_username,
+SELECT v.artifact_id, v.number, v.id, v.media_type, v.size, v.author_id, p.display_name AS author_name, p.username AS author_username,
        v.task_id, v.note, v.created_at
 FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id
 WHERE v.artifact_id = $1 ORDER BY v.number DESC
@@ -621,8 +625,8 @@ func (q *Queries) InsertArtifact(ctx context.Context, arg InsertArtifactParams) 
 }
 
 const insertArtifactVersion = `-- name: InsertArtifactVersion :exec
-INSERT INTO artifact_versions (artifact_id, number, id, media_type, body, author_id, task_id, note)
-VALUES ($1, $2, $3, $4, $5, $6::uuid, $7::uuid, $8)
+INSERT INTO artifact_versions (artifact_id, number, id, media_type, body, object_key, object_size, author_id, task_id, note)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid, $9::uuid, $10)
 `
 
 type InsertArtifactVersionParams struct {
@@ -631,6 +635,8 @@ type InsertArtifactVersionParams struct {
 	ID         uuid.UUID
 	MediaType  string
 	Body       string
+	ObjectKey  *string
+	ObjectSize *int64
 	AuthorID   uuid.UUID
 	TaskID     *uuid.UUID
 	Note       string
@@ -643,11 +649,38 @@ func (q *Queries) InsertArtifactVersion(ctx context.Context, arg InsertArtifactV
 		arg.ID,
 		arg.MediaType,
 		arg.Body,
+		arg.ObjectKey,
+		arg.ObjectSize,
 		arg.AuthorID,
 		arg.TaskID,
 		arg.Note,
 	)
 	return err
+}
+
+const listedArtifactObjects = `-- name: ListedArtifactObjects :many
+SELECT object_key::text FROM artifact_versions WHERE object_key = ANY ($1::text[])
+`
+
+// ListedArtifactObjects lists which of keys, objects of the store, are the body of an artifact's version.
+func (q *Queries) ListedArtifactObjects(ctx context.Context, keys []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listedArtifactObjects, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var object_key string
+		if err := rows.Scan(&object_key); err != nil {
+			return nil, err
+		}
+		items = append(items, object_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const personGrantees = `-- name: PersonGrantees :many

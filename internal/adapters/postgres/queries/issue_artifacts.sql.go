@@ -68,7 +68,7 @@ func (q *Queries) IssueArtifactForUpdate(ctx context.Context, issueID uuid.UUID,
 }
 
 const issueArtifacts = `-- name: IssueArtifacts :many
-SELECT a.id, a.title, a.kind, a.head_version, v.media_type, octet_length(v.body)::bigint AS size, ia.open_to_readers, ia.version, ia.attached_at,
+SELECT a.id, a.title, a.kind, a.head_version, v.media_type, v.size, ia.open_to_readers, ia.version, ia.attached_at,
        ia.attached_by, p.display_name AS attacher_name, p.username AS attacher_username
 FROM issue_artifacts ia
     JOIN artifacts a ON a.id = ia.artifact_id

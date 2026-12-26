@@ -47,20 +47,36 @@ func (s *IssueStore) ArtifactsWith(ctx context.Context, principalID, issueID uui
 // (issues.Store).
 func (s *IssueStore) Attach(ctx context.Context, actor uuid.UUID, issue issues.Issue, artifactID uuid.UUID, openToReaders bool) error {
 	err := s.db.In(issue.OrgID).Transact(ctx, "attaching the artifact", actor, func(ctx context.Context, q *queries.Queries) error {
-		insertedCount, err := q.InsertIssueArtifact(ctx, queries.InsertIssueArtifactParams{IssueID: issue.ID, ArtifactID: artifactID,
-			OpenToReaders: openToReaders, ActorID: actor})
-		if err != nil {
-			return fmt.Errorf("inserting the issue's artifact: %w", err)
-		}
-		if insertedCount == 0 {
-			return issues.ErrArtifactNotFound
-		}
-		return artifactEvent(ctx, q, issue.OrgID, actor, "issue.artifact_added", issue.ID, artifactID)
+		return attachArtifact(ctx, q, actor, issue, artifactID, openToReaders)
 	})
 	if conflict, ok := errors.AsType[*ConflictError](err); ok && conflict.Constraint == "issue_artifacts_pkey" {
 		return issues.ErrArtifactAttached
 	}
 	return err
+}
+
+// AddFile writes the artifact of a stored file and puts it on the issue, with the events of both, in one transaction
+// that acts for actor (issues.Store).
+func (s *IssueStore) AddFile(ctx context.Context, actor uuid.UUID, issue issues.Issue, file artifacts.NewArtifact, limit int64, openToReaders bool) error {
+	return s.db.In(issue.OrgID).Transact(ctx, "adding the file", actor, func(ctx context.Context, q *queries.Queries) error {
+		if err := createArtifact(ctx, q, actor, file, limit); err != nil {
+			return err
+		}
+		return attachArtifact(ctx, q, actor, issue, file.Artifact.ID, openToReaders)
+	})
+}
+
+// attachArtifact puts the artifact on the issue, and appends event issue.artifact_added, in q's transaction.
+func attachArtifact(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue issues.Issue, artifactID uuid.UUID, openToReaders bool) error {
+	insertedCount, err := q.InsertIssueArtifact(ctx, queries.InsertIssueArtifactParams{IssueID: issue.ID, ArtifactID: artifactID,
+		OpenToReaders: openToReaders, ActorID: actor})
+	if err != nil {
+		return fmt.Errorf("inserting the issue's artifact: %w", err)
+	}
+	if insertedCount == 0 {
+		return issues.ErrArtifactNotFound
+	}
+	return artifactEvent(ctx, q, issue.OrgID, actor, "issue.artifact_added", issue.ID, artifactID)
 }
 
 // lockIssueArtifact locks the artifact's place on the issue and checks it is at version (any with 0).

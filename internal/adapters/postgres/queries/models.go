@@ -397,6 +397,7 @@ type InstallationSetting struct {
 	RunArtifactsPerOrganization *int64
 	RunArtifactsTotal           *int64
 	ArtifactsPerOrganization    *int64
+	ArtifactFileSize            *int64
 }
 
 type Invitation struct {

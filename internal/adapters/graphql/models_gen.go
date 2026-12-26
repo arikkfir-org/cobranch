@@ -331,7 +331,7 @@ type Artifact struct {
 	Branch *string `json:"branch,omitempty"`
 	// Its newest version's number, the one it shows.
 	Head *int `json:"head,omitempty"`
-	// The format of its newest version: text/markdown, image/svg+xml or text/html.
+	// The format of its newest version: text/markdown, image/svg+xml or text/html, or a file's media type.
 	MediaType *string `json:"mediaType,omitempty"`
 	// Counts its changes and its versions from 1: a change names it in expectedVersion to refuse one made meanwhile.
 	Version *int `json:"version,omitempty"`
@@ -400,7 +400,7 @@ type ArtifactVersion struct {
 	ArtifactID string `json:"artifactID"`
 	// From 1, in the order they were added.
 	Number int `json:"number"`
-	// text/markdown, image/svg+xml or text/html.
+	// text/markdown, image/svg+xml or text/html, or a file's media type.
 	MediaType string `json:"mediaType"`
 	// Its body's length in bytes.
 	Size int64 `json:"size"`
@@ -4113,7 +4113,7 @@ func (e ArtifactAudience) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// What an artifact is for, which picks its icon and its filter, never its format.
+// What an artifact is for, which picks its icon and its filter, never its format. FILE is a file of any kind, added to an issue through the REST API's addIssueFile alone, with one version.
 type ArtifactKind string
 
 const (
@@ -4121,6 +4121,7 @@ const (
 	ArtifactKindDiagram  ArtifactKind = "DIAGRAM"
 	ArtifactKindReport   ArtifactKind = "REPORT"
 	ArtifactKindPage     ArtifactKind = "PAGE"
+	ArtifactKindFile     ArtifactKind = "FILE"
 )
 
 var AllArtifactKind = []ArtifactKind{
@@ -4128,11 +4129,12 @@ var AllArtifactKind = []ArtifactKind{
 	ArtifactKindDiagram,
 	ArtifactKindReport,
 	ArtifactKindPage,
+	ArtifactKindFile,
 }
 
 func (e ArtifactKind) IsValid() bool {
 	switch e {
-	case ArtifactKindDocument, ArtifactKindDiagram, ArtifactKindReport, ArtifactKindPage:
+	case ArtifactKindDocument, ArtifactKindDiagram, ArtifactKindReport, ArtifactKindPage, ArtifactKindFile:
 		return true
 	}
 	return false
@@ -8070,16 +8072,19 @@ const (
 	PublicationFindingKindPattern PublicationFindingKind = "PATTERN"
 	// The value of one of the organization's stored secrets.
 	PublicationFindingKindSecret PublicationFindingKind = "SECRET"
+	// A file on an issue that no check reads, a picture or one over 16 MiB, for a person to look at.
+	PublicationFindingKindUnscanned PublicationFindingKind = "UNSCANNED"
 )
 
 var AllPublicationFindingKind = []PublicationFindingKind{
 	PublicationFindingKindPattern,
 	PublicationFindingKindSecret,
+	PublicationFindingKindUnscanned,
 }
 
 func (e PublicationFindingKind) IsValid() bool {
 	switch e {
-	case PublicationFindingKindPattern, PublicationFindingKindSecret:
+	case PublicationFindingKindPattern, PublicationFindingKindSecret, PublicationFindingKindUnscanned:
 		return true
 	}
 	return false

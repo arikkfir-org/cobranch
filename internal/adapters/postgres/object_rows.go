@@ -35,3 +35,9 @@ func (s *ObjectRows) RunArtifactListed(ctx context.Context, runID uuid.UUID, nam
 	listed, err := s.db.Everywhere(maintenance).RunArtifactListed(ctx, runID, name)
 	return listed, wrapIf(err, "finding a run's artifact")
 }
+
+// ListedFiles lists which of keys, objects of the store, hold the bytes of an artifact that is a file.
+func (s *ObjectRows) ListedFiles(ctx context.Context, keys []string) ([]string, error) {
+	listedKeys, err := s.db.Everywhere(maintenance).ListedArtifactObjects(ctx, keys)
+	return listedKeys, wrapIf(err, "finding the artifacts of files")
+}

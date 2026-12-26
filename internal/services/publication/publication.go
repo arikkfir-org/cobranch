@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"time"
 
@@ -71,7 +72,7 @@ func SourcesOf(repoID uuid.UUID) []Source {
 // its sources as it is started, and a worker from before a change, which a rolling upgrade keeps running beside the
 // servers that start checks, reads less of them than they name: such a check records the older version, and reads only
 // part of what would be published. Bump it with every such change.
-const ReaderVersion = 3
+const ReaderVersion = 4
 
 // State is where a check stands.
 type State string
@@ -171,13 +172,15 @@ func (c Check) Cleared() bool {
 	return c.Clean() && c.Current()
 }
 
-// FindingKind is what made a finding: a credential pattern, or a stored secret's value.
+// FindingKind is what made a finding: a credential pattern, a stored secret's value, or a file no scan can read.
 type FindingKind string
 
 // The kinds of findings.
 const (
 	KindPattern FindingKind = "pattern"
 	KindSecret  FindingKind = "secret"
+	// KindUnscanned is a file that is binary, such as a picture, or larger than MaxFileSize: a person looks at it.
+	KindUnscanned FindingKind = "unscanned"
 )
 
 // ObjectKind is what of a repository's content holds a finding: an object of its history, or a row of its others.
@@ -411,6 +414,20 @@ type Row struct {
 	// its own.
 	Group  uuid.UUID
 	Fields []Field
+	// File is the file the row stands for, whose bytes the object store keeps; nil for none.
+	File *StoredFile
+}
+
+// StoredFile is a file by its object's key in the store, and its size in bytes.
+type StoredFile struct {
+	Key  string
+	Size int64
+}
+
+// Files reads the files that artifacts are: the object store.
+type Files interface {
+	// Open reads the bytes at key; the caller closes them.
+	Open(ctx context.Context, key string) (io.ReadCloser, error)
 }
 
 // Field is one of a row's fields that a check reads: its name, as a finding names it, and what it holds.

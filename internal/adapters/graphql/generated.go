@@ -13979,7 +13979,7 @@ extend type Mutation {
   createArtifact(organizationID: ID!, repositoryID: ID, input: NewArtifact!): Artifact!
   "Changes the fields the input gives of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact attached to a repository has a repository or a public audience. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
   updateArtifact(organizationID: ID!, id: ID!, input: ArtifactPatch!, expectedVersion: Int): Artifact!
-  "Adds an artifact's next version, which becomes the one it shows, and answers it without its body; takes artifacts.write on it. Earlier versions stay as they are. An input whose id the viewer added to the artifact answers that version; one another principal or artifact took is refused (CONFLICT, artifact.exists). With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
+  "Adds an artifact's next version, which becomes the one it shows, and answers it without its body; takes artifacts.write on it. Earlier versions stay as they are. An input whose id the viewer added to the artifact answers that version; one another principal or artifact took is refused (CONFLICT, artifact.exists), and so is one of a file, which has one version (CONFLICT, artifact.file_version). With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
   addArtifactVersion(organizationID: ID!, id: ID!, input: NewArtifactVersion!, expectedVersion: Int): ArtifactVersion!
   "Deletes an artifact, its versions and every grant on it, and answers true; takes artifacts.manage on it. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
   deleteArtifact(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
@@ -13993,12 +13993,13 @@ extend type Mutation {
   unshareMyArtifacts(principalID: ID!): Boolean!
 }
 
-"What an artifact is for, which picks its icon and its filter, never its format."
+"What an artifact is for, which picks its icon and its filter, never its format. FILE is a file of any kind, added to an issue through the REST API's addIssueFile alone, with one version."
 enum ArtifactKind {
   DOCUMENT
   DIAGRAM
   REPORT
   PAGE
+  FILE
 }
 
 "An artifact's widest audience in its organization: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization. Its public audience stays apart, in publicAccess."
@@ -14058,7 +14059,7 @@ type Artifact {
   branch: String
   "Its newest version's number, the one it shows."
   head: Int
-  "The format of its newest version: text/markdown, image/svg+xml or text/html."
+  "The format of its newest version: text/markdown, image/svg+xml or text/html, or a file's media type."
   mediaType: String
   "Counts its changes and its versions from 1: a change names it in expectedVersion to refuse one made meanwhile."
   version: Int
@@ -14098,7 +14099,7 @@ type ArtifactVersion {
   artifactID: ID!
   "From 1, in the order they were added."
   number: Int!
-  "text/markdown, image/svg+xml or text/html."
+  "text/markdown, image/svg+xml or text/html, or a file's media type."
   mediaType: String!
   "Its body's length in bytes."
   size: Int64!
@@ -17589,6 +17590,8 @@ enum PublicationFindingKind {
   PATTERN
   "The value of one of the organization's stored secrets."
   SECRET
+  "A file on an issue that no check reads, a picture or one over 16 MiB, for a person to look at."
+  UNSCANNED
 }
 
 "What of a repository, or of an organization's own content, holds a finding: an object of a repository's history, or a row."

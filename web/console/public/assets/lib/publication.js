@@ -207,11 +207,15 @@ const findingsTable = (body) => h("table", { class: "table publication-findings"
 // ghost is a small ghost button, labelled label with title for its tooltip, that runs onclick.
 const ghost = (label, title, onclick) => h("button", { class: "btn btn-ghost btn-sm", type: "button", title, onclick }, label);
 
-// foundName names what f found: a stored secret by its name, or what people call what a pattern finds.
-const foundName = (f) => f.kind === "secret" ? f.secretName : rules[f.rule] || f.rule;
+// foundName names what f found: a stored secret by its name, a file no check reads, or what people call what a pattern
+// finds.
+const foundName = (f) => f.kind === "secret" ? f.secretName : f.kind === "unscanned" ? "A file no check reads" : rules[f.rule] || f.rule;
+
+// foundBy says how f was found.
+const foundBy = (f) => f.kind === "secret" ? "A stored secret's value" : f.kind === "unscanned" ? "Look at it yourself" : "Pattern " + f.rule;
 
 // found is what found f, over what kind of finding it is.
-const found = (f) => [h("span", {}, foundName(f)), h("span", {}, f.kind === "secret" ? "A stored secret's value" : "Pattern " + f.rule)];
+const found = (f) => [h("span", {}, foundName(f)), h("span", {}, foundBy(f))];
 
 // decisionBadge is f's Decision, with who decided it and when in its tooltip.
 function decisionBadge(f, whoIs) {

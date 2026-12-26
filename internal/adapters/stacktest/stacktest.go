@@ -14,9 +14,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"gocloud.dev/blob/memblob"
 
 	"cobranch.dev/db/migrations"
 	"cobranch.dev/db/seeds"
+	"cobranch.dev/internal/adapters/blob"
 	"cobranch.dev/internal/adapters/markdown"
 	"cobranch.dev/internal/adapters/models"
 	"cobranch.dev/internal/adapters/postgres"
@@ -128,13 +130,13 @@ func (s *Stack) wire(ctx context.Context) {
 	s.Code.WithRunLogs(archivedLogs{}, nil, 0)
 	agentStore := postgres.NewAgentStore(s.Pool)
 	s.Agents = agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changes).WithMarkdown(renderer)
-	s.Issues = issues.NewService(postgres.NewIssueStore(s.Pool), renderer, authorizer).WithAgents(s.Agents, agentStore).WithNotifier(changes)
+	s.Artifacts = artifacts.NewService(postgres.NewArtifactStore(s.Pool), authorizer, renderer).WithNotifier(changes).WithFiles(blob.Files{Bucket: memblob.OpenBucket(nil)})
+	s.Issues = issues.NewService(postgres.NewIssueStore(s.Pool), renderer, authorizer).WithAgents(s.Agents, agentStore).WithNotifier(changes).WithFiles(s.Artifacts)
 	s.Repos.WithIssues(s.Issues)
 	s.Chats = chats.NewService(postgres.NewChatStore(s.Pool), postgres.ListenChats(ctx, s.Pool), renderer, authorizer).WithLines(s.Code).WithAgents(s.Agents, agentStore)
 	s.Secrets = secrets.NewService(postgres.NewSecretStore(s.Pool), authorizer, nil).WithNotifier(changes)
 	s.Publication = publication.NewService(postgres.NewPublicationStore(s.Pool), authorizer).WithNotifier(changes)
 	s.Mirrors = mirrors.NewService(postgres.NewMirrorStore(s.Pool), authorizer).WithChecks(s.Publication).WithNotifier(changes)
-	s.Artifacts = artifacts.NewService(postgres.NewArtifactStore(s.Pool), authorizer, renderer).WithNotifier(changes)
 	s.Overview = overview.NewService(postgres.NewOverviewStore(s.Pool), authorizer).WithNotifier(changes)
 }
 

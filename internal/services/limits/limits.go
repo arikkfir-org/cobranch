@@ -22,6 +22,8 @@ type Limits struct {
 	GitDataPerOrganization int64
 	// ArtifactsPerOrganization caps the bytes of every version of an organization's artifacts.
 	ArtifactsPerOrganization int64
+	// ArtifactFileSize caps the bytes of one file kept as an artifact.
+	ArtifactFileSize int64
 	// RunArtifactsPerOrganization caps the bytes of the archives an organization's runs registered.
 	RunArtifactsPerOrganization int64
 	// RunArtifactsTotal caps the bytes of the archives every organization's runs registered.
@@ -32,7 +34,7 @@ type Limits struct {
 // installation open to anyone's sign-up by default is capped by default too. Run artifacts expire, so nothing caps them
 // until an operator does.
 var Defaults = Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30,
-	ArtifactsPerOrganization: 1 << 30}
+	ArtifactsPerOrganization: 1 << 30, ArtifactFileSize: 25 << 20}
 
 // Settings are the installation's limits as one source gives them, the chart's values or the database: nil where it
 // sets none.
@@ -41,6 +43,7 @@ type Settings struct {
 	RepositoriesPerOrganization *int64
 	GitDataPerOrganization      *int64
 	ArtifactsPerOrganization    *int64
+	ArtifactFileSize            *int64
 	RunArtifactsPerOrganization *int64
 	RunArtifactsTotal           *int64
 }
@@ -82,6 +85,7 @@ func Resolve(values, db Settings) Limits {
 		RepositoriesPerOrganization: first(Defaults.RepositoriesPerOrganization, values.RepositoriesPerOrganization, db.RepositoriesPerOrganization),
 		GitDataPerOrganization:      first(Defaults.GitDataPerOrganization, values.GitDataPerOrganization, db.GitDataPerOrganization),
 		ArtifactsPerOrganization:    first(Defaults.ArtifactsPerOrganization, values.ArtifactsPerOrganization, db.ArtifactsPerOrganization),
+		ArtifactFileSize:            first(Defaults.ArtifactFileSize, values.ArtifactFileSize, db.ArtifactFileSize),
 		RunArtifactsPerOrganization: first(Defaults.RunArtifactsPerOrganization, values.RunArtifactsPerOrganization, db.RunArtifactsPerOrganization),
 		RunArtifactsTotal:           first(Defaults.RunArtifactsTotal, values.RunArtifactsTotal, db.RunArtifactsTotal),
 	}
@@ -122,6 +126,7 @@ const (
 	KindRepositories  Kind = "repositories"
 	KindGitData       Kind = "git_data"
 	KindArtifacts     Kind = "artifacts"
+	KindArtifactFile  Kind = "artifact_file"
 	// KindRunArtifacts is an organization's run artifacts, and KindRunArtifactsTotal the installation's.
 	KindRunArtifacts      Kind = "run_artifacts"
 	KindRunArtifactsTotal Kind = "run_artifacts_total"
@@ -147,6 +152,8 @@ func (e *ExceededError) Error() string {
 	case KindArtifacts:
 		return fmt.Sprintf("This organization's artifacts take %s, and this one adds %s: over its limit of %s. Nothing changed; deleting artifacts makes room, and an administrator can raise the limit.",
 			Bytes(e.Used), Bytes(e.Adding), Bytes(e.Limit))
+	case KindArtifactFile:
+		return fmt.Sprintf("This file is over %s, the most a file may be here. Nothing changed; an administrator can raise the limit.", Bytes(e.Limit))
 	case KindRunArtifacts, KindRunArtifactsTotal:
 		holder := map[Kind]string{KindRunArtifacts: "organization", KindRunArtifactsTotal: "installation"}[e.Kind]
 		return fmt.Sprintf("This %s keeps %s of run artifacts, and this one adds %s: over its limit of %s. It wasn't kept; artifacts make room as they expire, and an administrator can raise the limit.",

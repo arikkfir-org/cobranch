@@ -906,10 +906,10 @@ components:
       description: >-
         The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else
         its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories, 1 GiB
-        of Git data and 1 GiB of artifacts per organization; run artifacts uncapped; mirrors allowed on any host, 5 a repository; public
+        of Git data and 1 GiB of artifacts per organization, 25 MiB a file; run artifacts uncapped; mirrors allowed on any host, 5 a repository; public
         access forbidden; no GitHub App).
       required: [signUp, signUpDomains, selfServe, organizationsPerUser, repositoriesPerOrganization, gitDataPerOrganization,
-        artifactsPerOrganization, runArtifactsPerOrganization, runArtifactsTotal, mirrors, mirrorHosts, mirrorsPerRepository, publicAccess, locked, updatedAt]
+        artifactsPerOrganization, artifactFileSize, runArtifactsPerOrganization, runArtifactsTotal, mirrors, mirrorHosts, mirrorsPerRepository, publicAccess, locked, updatedAt]
       properties:
         signUp:
           $ref: "#/components/schemas/SignUpPolicy"
@@ -937,6 +937,10 @@ components:
           type: integer
           format: int64
           description: The most bytes the artifacts of an organization without its own limit take, every version of each; 0 caps nothing.
+        artifactFileSize:
+          type: integer
+          format: int64
+          description: The most bytes one file added to an issue may be; 0 caps nothing.
         runArtifactsPerOrganization:
           type: integer
           format: int64
@@ -966,7 +970,7 @@ components:
           items:
             type: string
             enum: [signUp, selfServe, organizationsPerUser, repositoriesPerOrganization, gitDataPerOrganization, artifactsPerOrganization,
-              runArtifactsPerOrganization, runArtifactsTotal]
+              artifactFileSize, runArtifactsPerOrganization, runArtifactsTotal]
         updatedAt:
           type: string
           format: date-time
@@ -1005,6 +1009,11 @@ components:
           minimum: 0
           description: In bytes; 0 caps nothing.
         artifactsPerOrganization:
+          type: integer
+          format: int64
+          minimum: 0
+          description: In bytes; 0 caps nothing.
+        artifactFileSize:
           type: integer
           format: int64
           minimum: 0

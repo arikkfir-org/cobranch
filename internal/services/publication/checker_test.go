@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -108,15 +109,27 @@ func (l logs) Walk(_ context.Context, _ uuid.UUID, maxSize int64, visit func(pub
 
 // fakes are what a test's checker reads from.
 type fakes struct {
-	snap snapshots
-	vals values
-	walk history
-	rows records
-	logs logs
+	snap  snapshots
+	vals  values
+	walk  history
+	rows  records
+	logs  logs
+	files files
+}
+
+// files are the bytes of the artifacts that are files, by their objects' keys.
+type files map[string]string
+
+func (f files) Open(_ context.Context, key string) (io.ReadCloser, error) {
+	content, ok := f[key]
+	if !ok {
+		return nil, errors.New("no object at " + key)
+	}
+	return io.NopCloser(strings.NewReader(content)), nil
 }
 
 func (f fakes) readers() publication.Readers {
-	return publication.Readers{Snapshots: f.snap, History: f.walk, Records: f.rows, Logs: f.logs, Values: f.vals}
+	return publication.Readers{Snapshots: f.snap, History: f.walk, Records: f.rows, Logs: f.logs, Files: f.files, Values: f.vals}
 }
 
 // file is a version of the file at path, brought in by commit, holding content.
@@ -359,6 +372,40 @@ func TestProcessScansRows(t *testing.T) {
 				t.Errorf("findings = %q, want %q", findings, tc.wantFindings)
 			}
 		})
+	}
+}
+
+// TestProcessScansFiles checks that an artifact's file is scanned as a written version's body is, and that one no scan
+// reads is itself what the check finds.
+func TestProcessScansFiles(t *testing.T) {
+	t.Parallel()
+	token := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "token"}, Value: []byte("correct-horse-" + "battery")}
+	stored := files{"clean": "it broke\n", "leak": "export TOKEN=" + string(token.Value), "picture": "\x89PNG\x00" + string(token.Value)}
+	for _, tc := range []struct {
+		name string
+		file publication.StoredFile
+		want string
+	}{
+		{name: "text that holds nothing", file: publication.StoredFile{Key: "clean", Size: 9}},
+		{name: "text that holds a secret", file: publication.StoredFile{Key: "leak", Size: 40}, want: "secret token artifact #1 body x1"},
+		{name: "a picture", file: publication.StoredFile{Key: "picture", Size: 30}, want: "unscanned  artifact #1 body x1"},
+		{name: "one too large to read", file: publication.StoredFile{Key: "gone", Size: publication.MaxFileSize + 1}, want: "unscanned  artifact #1 body x1"},
+	} {
+		id := uuid.New()
+		got := process(t, 0, fakes{vals: values{stored: []secrets.Received{token}}, files: stored,
+			rows: records{rows: []publication.Row{{Kind: publication.ObjectArtifact, ID: id, Number: 1, Group: id, File: &tc.file}}}})
+		var findings []string
+		for _, f := range got.findings {
+			findings = append(findings, rowFinding(f))
+		}
+		if got.check.State != publication.StateDone || strings.Join(findings, "; ") != tc.want || got.check.Clean() != (tc.want == "") {
+			t.Errorf("%s: check = %+v with %q, want it done with %q", tc.name, got.check, findings, tc.want)
+		}
+	}
+	failed := process(t, 0, fakes{rows: records{rows: []publication.Row{{Kind: publication.ObjectArtifact, ID: uuid.New(), Number: 1,
+		File: &publication.StoredFile{Key: "gone", Size: 1}}}}})
+	if failed.check.State == publication.StateDone {
+		t.Errorf("a check that can't read a file = %+v, want it tried again", failed.check)
 	}
 }
 

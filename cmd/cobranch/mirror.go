@@ -118,7 +118,7 @@ func mirrorWork(ctx context.Context, cfg config.MirrorWorker, pool *pgxpool.Pool
 			ReconcileInterval: cfg.ReconcileInterval, ConsoleURL: textOf(cfg.ConsoleURL)}).WithGitHub(mirrorStore, box, gitHubClient(gitHubWorkerWait))
 	checks := postgres.NewPublicationStore(pool)
 	checker := publication.NewChecker(checks, publication.Readers{Snapshots: snapshots, History: githistory.New("", workspaces), Records: checks,
-		Logs: blob.Logs{Bucket: stores.Bucket}, Values: credentials}, publication.DefaultCheckerSettings)
+		Logs: blob.Logs{Bucket: stores.Bucket}, Files: blob.Files{Bucket: stores.Bucket}, Values: credentials}, publication.DefaultCheckerSettings)
 	return syncer, checker, nil
 }
 

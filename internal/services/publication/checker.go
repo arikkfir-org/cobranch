@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -74,12 +75,13 @@ type CheckerSettings struct {
 var DefaultCheckerSettings = CheckerSettings{Timeout: 30 * time.Minute, Lease: 35 * time.Minute, Retry: time.Minute, Attempts: 3}
 
 // Readers are where a Checker reads what it scans: a repository's snapshots and history, its other rows and the logs
-// kept of its runs, and its organization's stored secrets' values.
+// kept of its runs, the files its artifacts are, and its organization's stored secrets' values.
 type Readers struct {
 	Snapshots Snapshots
 	History   History
 	Records   Records
 	Logs      Logs
+	Files     Files
 	Values    Values
 }
 
@@ -190,7 +192,7 @@ func (c *Checker) scan(ctx context.Context, claimed Claimed) (Result, error) {
 		}
 	}
 	if slices.ContainsFunc(sources, func(s Source) bool { return s != SourceGit }) {
-		if err := c.readers.Records.Walk(ctx, claimed.OrgID, claimed.RepoID, sources, p.row); err != nil {
+		if err := c.readers.Records.Walk(ctx, claimed.OrgID, claimed.RepoID, sources, func(r Row) error { return c.scanRow(ctx, p, r) }); err != nil {
 			return Result{}, fmt.Errorf("reading the repository's rows: %w", err)
 		}
 	}
@@ -225,6 +227,49 @@ func (c *Checker) scanHistory(ctx context.Context, claimed Claimed, p *pass) err
 		return fmt.Errorf("reading the repository's history: %w", err)
 	}
 	return nil
+}
+
+// scanRow scans a row and the file it stands for, if any: its text, as any field, or else the file itself is a finding,
+// since nothing but a person can say what a picture shows.
+func (c *Checker) scanRow(ctx context.Context, p *pass, r Row) error {
+	if err := p.row(r); err != nil || r.File == nil {
+		return err
+	}
+	content, err := c.fileText(ctx, *r.File)
+	if err != nil {
+		return fmt.Errorf("reading a file: %w", err)
+	}
+	if content == nil {
+		p.found.addRow(r, fileField, Match{Kind: KindUnscanned})
+		return nil
+	}
+	for _, m := range p.scanner.Scan(content) {
+		p.found.addRow(r, fileField, m)
+	}
+	return nil
+}
+
+// fileField names what a finding in an artifact's file is in, as a written version's body is.
+const fileField = "body"
+
+// fileText reads a file whole, or answers nil for one that is binary or larger than MaxFileSize.
+func (c *Checker) fileText(ctx context.Context, f StoredFile) ([]byte, error) {
+	if f.Size > MaxFileSize {
+		return nil, nil
+	}
+	body, err := c.readers.Files.Open(ctx, f.Key)
+	if err != nil {
+		return nil, fmt.Errorf("opening it: %w", err)
+	}
+	defer func() { _ = body.Close() }() // only read
+	content, err := io.ReadAll(io.LimitReader(body, MaxFileSize))
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("reading it: %w", err)
+	case Binary(content):
+		return nil, nil
+	}
+	return content, nil
 }
 
 // scanLogs reads the logs kept of the repository's runs, each as a row of its run: a log whose run is gone shows to

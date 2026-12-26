@@ -27,6 +27,7 @@ const (
 	SettingRepositoriesPerOrganization = "repositoriesPerOrganization"
 	SettingGitDataPerOrganization      = "gitDataPerOrganization"
 	SettingArtifactsPerOrganization    = "artifactsPerOrganization"
+	SettingArtifactFileSize            = "artifactFileSize"
 	SettingRunArtifactsPerOrganization = "runArtifactsPerOrganization"
 	SettingRunArtifactsTotal           = "runArtifactsTotal"
 )
@@ -81,10 +82,10 @@ func (s Settings) Fingerprint() string {
 	if s.GitHubApp != nil {
 		app = *s.GitHubApp
 	}
-	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%s|%s|%t|%d|%d|%d|%s|%t|%s|%d|%d|%s|%s|%d|%d|%d", s.Version, s.SignUp, strings.Join(s.SignUpDomains, ","),
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%s|%s|%t|%d|%d|%d|%s|%t|%s|%d|%d|%s|%s|%d|%d|%d|%d", s.Version, s.SignUp, strings.Join(s.SignUpDomains, ","),
 		s.SelfServe, s.Limits.OrganizationsPerUser, s.Limits.RepositoriesPerOrganization, s.Limits.GitDataPerOrganization,
 		strings.Join(s.Locked, ","), s.Mirrors.Forbidden, strings.Join(s.Mirrors.Hosts, ","), s.Mirrors.MaxPerRepository, app.ID, app.Slug+"|"+app.ClientID,
-		s.PublicAccess, s.Limits.RunArtifactsPerOrganization, s.Limits.RunArtifactsTotal, s.Limits.ArtifactsPerOrganization))
+		s.PublicAccess, s.Limits.RunArtifactsPerOrganization, s.Limits.RunArtifactsTotal, s.Limits.ArtifactsPerOrganization, s.Limits.ArtifactFileSize))
 	return hex.EncodeToString(sum[:12])
 }
 
@@ -98,6 +99,7 @@ type SettingsChange struct {
 	RepositoriesPerOrganization *int64
 	GitDataPerOrganization      *int64
 	ArtifactsPerOrganization    *int64
+	ArtifactFileSize            *int64
 	RunArtifactsPerOrganization *int64
 	RunArtifactsTotal           *int64
 	// MirrorsForbidden is whether the installation forbids mirrors.
@@ -238,6 +240,7 @@ func (s *Service) limitSettings(into *limits.Settings, change SettingsChange) []
 		{SettingRepositoriesPerOrganization, s.limitValues.RepositoriesPerOrganization != nil, change.RepositoriesPerOrganization, &into.RepositoriesPerOrganization},
 		{SettingGitDataPerOrganization, s.limitValues.GitDataPerOrganization != nil, change.GitDataPerOrganization, &into.GitDataPerOrganization},
 		{SettingArtifactsPerOrganization, s.limitValues.ArtifactsPerOrganization != nil, change.ArtifactsPerOrganization, &into.ArtifactsPerOrganization},
+		{SettingArtifactFileSize, s.limitValues.ArtifactFileSize != nil, change.ArtifactFileSize, &into.ArtifactFileSize},
 		{SettingRunArtifactsPerOrganization, s.limitValues.RunArtifactsPerOrganization != nil, change.RunArtifactsPerOrganization, &into.RunArtifactsPerOrganization},
 		{SettingRunArtifactsTotal, s.limitValues.RunArtifactsTotal != nil, change.RunArtifactsTotal, &into.RunArtifactsTotal},
 	}

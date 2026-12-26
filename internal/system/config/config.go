@@ -141,10 +141,12 @@ func (v Visitors) check() error {
 }
 
 // RunLogs are where the REST and GraphQL servers read runs' logs: an ended run's from the object store, where the
-// controller keeps them, a running run's from its pod.
+// controller keeps them, a running run's from its pod. They keep the files artifacts are in that store too.
 type RunLogs struct {
 	// BlobURL names the object store, as the controller's does.
 	BlobURL string `envconfig:"BLOB_URL"`
+	// BlobMoveFromURL names the store objects move from, as the Git server's.
+	BlobMoveFromURL string `envconfig:"BLOB_MOVE_FROM_URL"`
 	// JobsPods is whether runs execute pods, whose logs the servers then read from the cluster they run in, in the job
 	// namespaces JobsNamespacePrefix starts; JobsLogsMaxBytes is the most of each container's log they read.
 	JobsPodsEnabled     bool   `envconfig:"JOBS_PODS_ENABLED"`
@@ -193,6 +195,8 @@ type Limits struct {
 	GitDataPerOrganization Quota `envconfig:"LIMITS_GIT_DATA_PER_ORGANIZATION"`
 	// ArtifactsPerOrganization caps the bytes of every version of an organization's artifacts, such as 5Gi.
 	ArtifactsPerOrganization Quota `envconfig:"LIMITS_ARTIFACTS_PER_ORGANIZATION"`
+	// ArtifactFileSize caps the bytes of one file added to an issue, such as 100Mi.
+	ArtifactFileSize Quota `envconfig:"LIMITS_ARTIFACT_FILE_SIZE"`
 	// RunArtifactsPerOrganization caps the bytes of run artifacts an organization keeps, such as 20Gi.
 	RunArtifactsPerOrganization Quota `envconfig:"LIMITS_RUN_ARTIFACTS_PER_ORGANIZATION"`
 	// RunArtifactsTotal caps the bytes of run artifacts the organizations keep together, such as 200Gi.
@@ -373,7 +377,7 @@ type Maintenance struct {
 	DatabaseURL string `envconfig:"DATABASE_URL"`
 	// BlobURL names the object store, as the Git server's.
 	BlobURL string `envconfig:"BLOB_URL"`
-	// BlobMoveFrom names the store objects move from, as the Git server's; maintenance copies it over each run.
+	// BlobMoveFromURL names the store objects move from, as the Git server's; maintenance copies it over each run.
 	BlobMoveFromURL string `envconfig:"BLOB_MOVE_FROM_URL"`
 	// BlobRetiredURL names a store objects moved from, as BlobURL names one, once the move is over: each run deletes
 	// from it what BlobRetiredDeletes names.

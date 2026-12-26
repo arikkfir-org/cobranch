@@ -1,7 +1,7 @@
 -- IssueArtifacts lists the artifacts on an issue, the first attached first, each with its newest version's format and
 -- size, whether it is open to the issue's readers, and who attached it and when.
 -- name: IssueArtifacts :many
-SELECT a.id, a.title, a.kind, a.head_version, v.media_type, octet_length(v.body)::bigint AS size, ia.open_to_readers, ia.version, ia.attached_at,
+SELECT a.id, a.title, a.kind, a.head_version, v.media_type, v.size, ia.open_to_readers, ia.version, ia.attached_at,
        ia.attached_by, p.display_name AS attacher_name, p.username AS attacher_username
 FROM issue_artifacts ia
     JOIN artifacts a ON a.id = ia.artifact_id

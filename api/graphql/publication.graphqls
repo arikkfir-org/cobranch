@@ -65,6 +65,8 @@ enum PublicationFindingKind {
   PATTERN
   "The value of one of the organization's stored secrets."
   SECRET
+  "A file on an issue that no check reads, a picture or one over 16 MiB, for a person to look at."
+  UNSCANNED
 }
 
 "What of a repository, or of an organization's own content, holds a finding: an object of a repository's history, or a row."

@@ -8,8 +8,8 @@ SELECT pg_advisory_xact_lock(hashtext('cobranch.limit.' || sqlc.arg(limit_name):
 
 -- InstallationLimits reads the limits the installation's settings set, NULL where they set none.
 -- name: InstallationLimits :one
-SELECT organizations_per_user, repositories_per_organization, git_data_per_organization, artifacts_per_organization, run_artifacts_per_organization,
-    run_artifacts_total
+SELECT organizations_per_user, repositories_per_organization, git_data_per_organization, artifacts_per_organization, artifact_file_size,
+    run_artifacts_per_organization, run_artifacts_total
 FROM installation_settings;
 
 -- OrganizationLimits reads the organization's own limits, NULL where it takes the installation's; no row for an
@@ -58,7 +58,7 @@ RETURNING *;
 SELECT (SELECT count(*) FROM repositories r WHERE r.org_id = @org_id::uuid AND r.deleting_at IS NULL)::bigint AS repositories,
        (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = @org_id::uuid AND p.state = 'active'
           AND NOT EXISTS (SELECT 1 FROM repositories d WHERE d.id = p.repo_id AND d.deleting_at IS NOT NULL))::bigint AS git_data,
-       (SELECT coalesce(sum(octet_length(v.body)), 0) FROM artifacts f JOIN artifact_versions v ON v.artifact_id = f.id WHERE f.org_id = @org_id::uuid)::bigint AS artifacts,
+       (SELECT coalesce(sum(v.size), 0) FROM artifacts f JOIN artifact_versions v ON v.artifact_id = f.id WHERE f.org_id = @org_id::uuid)::bigint AS artifacts,
        (SELECT coalesce(sum(a.size_bytes), 0) FROM run_artifacts a JOIN job_runs j ON j.id = a.run_id WHERE j.org_id = @org_id::uuid)::bigint AS run_artifacts;
 
 -- RepositoriesGitData sums the bytes of the active packs of each of ids that is the organization's repository; one
@@ -76,5 +76,5 @@ WHERE (sqlc.narg(org_id)::uuid IS NULL OR j.org_id = sqlc.narg(org_id)::uuid) AN
 
 -- ArtifactsBytes sums the bytes of every version of the organization's artifacts.
 -- name: ArtifactsBytes :one
-SELECT coalesce(sum(octet_length(v.body)), 0)::bigint FROM artifacts a JOIN artifact_versions v ON v.artifact_id = a.id
+SELECT coalesce(sum(v.size), 0)::bigint FROM artifacts a JOIN artifact_versions v ON v.artifact_id = a.id
 WHERE a.org_id = @org_id;

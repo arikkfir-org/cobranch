@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/artifacts"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/orgs"
@@ -92,6 +93,69 @@ func TestAttach(t *testing.T) {
 			}
 			if a.ID != f.planID || a.Title != "Plan" || a.OpenToReaders != *tc.open || !a.Readable || a.AttachedBy.ID != v.ID || a.Version != 1 {
 				t.Errorf("Attach = %+v", a)
+			}
+		})
+	}
+}
+
+// storing is issues.Files over what it answers, counting the files it is given.
+type storing struct {
+	err   error
+	count int
+}
+
+func (s *storing) StoreFile(_ context.Context, v artifacts.Viewer, orgID uuid.UUID, up artifacts.Upload) (artifacts.NewArtifact, int64, error) {
+	s.count++
+	if s.err != nil {
+		return artifacts.NewArtifact{}, 0, s.err
+	}
+	id := uuid.New()
+	return artifacts.NewArtifact{Artifact: artifacts.Artifact{ID: id, OrgID: orgID, Title: up.Name, Kind: artifacts.KindFile, Owner: artifacts.Principal{ID: v.ID}},
+		First:  artifacts.VersionInput{ID: id, MediaType: "text/plain", File: artifacts.File{Key: "a", Size: up.Size}},
+		Grants: []artifacts.NewGrant{{PrincipalID: v.ID, RoleID: auth.RoleArtifactOwner}}}, 0, nil
+}
+
+func TestAddFile(t *testing.T) {
+	open, closed := true, false
+	for _, tc := range []struct {
+		name   string
+		viewer func(f attachFixture) issues.Viewer
+		number int
+		open   *bool
+		files  *storing
+		want   error
+		stored int
+	}{
+		{name: "open", viewer: func(f attachFixture) issues.Viewer { return f.max }, open: &open, files: &storing{}, stored: 1},
+		{name: "closed", viewer: func(f attachFixture) issues.Viewer { return f.max }, open: &closed, files: &storing{}, stored: 1},
+		{name: "without the answer", viewer: func(f attachFixture) issues.Viewer { return f.max }, files: &storing{},
+			want: &orgs.ValidationError{Code: "artifact.open_to_readers_required"}},
+		{name: "a guest, who may not write issues", viewer: func(f attachFixture) issues.Viewer { return f.gwen }, open: &closed, files: &storing{}, want: auth.ErrForbidden},
+		{name: "no member", viewer: func(f attachFixture) issues.Viewer { return f.nia }, open: &closed, files: &storing{}, want: orgs.ErrNotFound},
+		{name: "an issue that isn't", viewer: func(f attachFixture) issues.Viewer { return f.max }, number: 99, open: &closed, files: &storing{}, want: issues.ErrNotFound},
+		{name: "a server without a store", viewer: func(f attachFixture) issues.Viewer { return f.max }, open: &closed, want: artifacts.ErrFilesUnavailable},
+		{name: "a file its store refuses", viewer: func(f attachFixture) issues.Viewer { return f.max }, open: &closed,
+			files: &storing{err: artifacts.ErrFilesBusy}, want: artifacts.ErrFilesBusy, stored: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAttachFixture(t)
+			if tc.files != nil {
+				f.service.WithFiles(tc.files)
+			}
+			number := f.website.Number
+			if tc.number != 0 {
+				number = tc.number
+			}
+			v := tc.viewer(f)
+			a, err := f.service.AddFile(context.Background(), v, f.acme.ID, number, artifacts.Upload{Name: "crash.log", Size: 9}, tc.open)
+			if tc.files != nil && tc.files.count != tc.stored {
+				t.Errorf("AddFile stored %d files, want %d", tc.files.count, tc.stored)
+			}
+			if failed(t, "AddFile", err, tc.want) {
+				return
+			}
+			if a.Title != "crash.log" || a.Kind != artifacts.KindFile || a.Size != 9 || a.OpenToReaders != *tc.open || !a.Readable || !a.Manageable || a.AttachedBy.ID != v.ID {
+				t.Errorf("AddFile = %+v", a)
 			}
 		})
 	}

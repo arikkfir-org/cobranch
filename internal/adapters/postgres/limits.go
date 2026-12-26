@@ -35,7 +35,7 @@ func (s *LimitStore) InstallationLimits(ctx context.Context) (limits.Settings, e
 	}
 	return limits.Settings{OrganizationsPerUser: row.OrganizationsPerUser, RepositoriesPerOrganization: row.RepositoriesPerOrganization,
 		GitDataPerOrganization: row.GitDataPerOrganization, RunArtifactsPerOrganization: row.RunArtifactsPerOrganization,
-		RunArtifactsTotal: row.RunArtifactsTotal, ArtifactsPerOrganization: row.ArtifactsPerOrganization}, nil
+		RunArtifactsTotal: row.RunArtifactsTotal, ArtifactsPerOrganization: row.ArtifactsPerOrganization, ArtifactFileSize: row.ArtifactFileSize}, nil
 }
 
 // OrganizationLimits reads the organization's own limits; none for an organization without them.

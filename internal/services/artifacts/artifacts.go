@@ -1,4 +1,4 @@
-// Package artifacts keeps the documents, diagrams, reports and pages that agents write when asked: each the person's
+// Package artifacts keeps the documents, diagrams, reports and pages that agents write when asked, and files: each the person's
 // who asked for it, attached to a repository or to none, kept in versions that never change, and reached through grants
 // on it, on its owner, on its repository and at its organization, and through its two audiences
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/artifacts.mdx).
@@ -30,10 +30,12 @@ const (
 	KindDiagram  Kind = "diagram"
 	KindReport   Kind = "report"
 	KindPage     Kind = "page"
+	// KindFile is a file of any kind, whose one version keeps its bytes in the object store.
+	KindFile Kind = "file"
 )
 
 // Kinds lists the kinds, in the order the Console shows them.
-var Kinds = []Kind{KindDocument, KindDiagram, KindReport, KindPage}
+var Kinds = []Kind{KindDocument, KindDiagram, KindReport, KindPage, KindFile}
 
 // Reach is how far an audience reaches an artifact: not at all, to view it, or to view and edit it.
 type Reach string
@@ -45,7 +47,7 @@ const (
 	ReachEdit Reach = "edit"
 )
 
-// The formats a version is written in.
+// The formats a version is written in, but a file's, which is what code.MediaTypeOf says of it.
 const (
 	MediaMarkdown = "text/markdown"
 	MediaSVG      = "image/svg+xml"
@@ -221,6 +223,8 @@ type Version struct {
 	// Body is its text, and HTML a Markdown body rendered, sanitized, as the Console shows it; only Get answers them.
 	Body string
 	HTML string
+	// FileKey names the object that holds a file's bytes, which Body doesn't.
+	FileKey string
 }
 
 // Grant is a role a principal holds on an artifact itself, or on a person.
@@ -262,6 +266,22 @@ type VersionInput struct {
 	MediaType string
 	Body      string
 	Note      string
+	// File is a file's bytes, in place of Body; StoreFile alone sets it.
+	File File
+}
+
+// Bytes is how many bytes the version takes.
+func (in VersionInput) Bytes() int64 {
+	if in.File.Key != "" {
+		return in.File.Size
+	}
+	return int64(len(in.Body))
+}
+
+// File is a file's bytes as the object store keeps them.
+type File struct {
+	Key  string
+	Size int64
 }
 
 // Patch is what changes an artifact's row, each field only when given: its title and summary take artifacts.write, its
@@ -329,6 +349,8 @@ func Validate(in Input) (Input, error) {
 		return in, err
 	}
 	switch {
+	case in.Kind == KindFile:
+		return in, invalid("kind", "artifact.kind_invalid", "a file is made by adding it to an issue")
 	case !validKind(in.Kind):
 		return in, invalid("kind", "artifact.kind_invalid", "an artifact is a document, a diagram, a report or a page")
 	case len(in.Branch) > MaxBranchLength || strings.IndexFunc(in.Branch, unicode.IsControl) >= 0:
@@ -410,6 +432,8 @@ type Store interface {
 	// refuses with a *limits.ExceededError a version that brings the organization's artifacts over limit bytes; 0 caps
 	// nothing.
 	Create(ctx context.Context, actor uuid.UUID, n NewArtifact, limit int64) (Artifact, error)
+	// UsedBytes is how many bytes every version of the organization's artifacts takes.
+	UsedBytes(ctx context.Context, orgID uuid.UUID) (int64, error)
 	// Update changes the artifact's row if it is still at version (any with AnyVersion): ErrChanged otherwise,
 	// ErrNotFound when it's gone.
 	Update(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, c Changes) (Artifact, error)
