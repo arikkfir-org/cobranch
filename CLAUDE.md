@@ -38,7 +38,8 @@
   they conflict.
 - Issues live on cobranch.app, in organization `kfirs`, key `KFIRS`, and Cobranch's are in epic KFIRS-712
   (https://cobranch.app/kfirs/issues/KFIRS-712). A larger task is an epic of its own
-  (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Issues").
+  (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Issues"). `main` takes no branch without one: name the branch after
+  its issue, `kfirs-123-short-slug`.
 - The repository lives on cobranch.app, as `kfirs/cobranch`; GitHub's `arikkfir-org/cobranch` is a read-only mirror:
   never push to it. `/cobranch.yaml` declares its jobs and delivery, and a job's container names its command or runs
   a script file of `ci/` rather than an inline script of more than a few lines.
