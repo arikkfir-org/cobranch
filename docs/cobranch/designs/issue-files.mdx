@@ -75,7 +75,7 @@ flowchart LR
 
 Public access decided that [sharing with a team never becomes sharing with the world](./public-access.mdx#decisions) (D7). That is why an artifact has a public audience of its own. Choice 3 departs from it for open files on issues alone, because a file someone adds to a public issue is part of what the issue says, as its text is.
 
-The risk is a private repository that turns public later. Its open files turn public with its issues. So the [publication check](./publication-check.mdx) scans the text of open files as it does an issue's, and names the pictures and other files it can't scan for a person to look at.
+The risk is a private repository that turns public later. Its open files turn public with its issues. So the [publication check](./publication-check.mdx) changes in slice 1. It scans the text of open files as it does an issue's. It also names the pictures and other files it can't scan, for a person to look at, where today it only counts what it skips.
 
 ## How a file travels
 
@@ -95,7 +95,7 @@ sequenceDiagram
 ```
 
 - **The bytes go to the [object store](./git-object-storage.mdx) the installation already has.** By default that is the same PostgreSQL, so there is nothing to set up. Text artifacts stay where they are.
-- **The temporary disk is needed.** A slow upload written straight to the default store holds a database connection until it ends. In a test, four slow uploads stopped the server from answering anyone.
+- **The temporary disk is needed.** A slow upload written straight to the default store holds a database connection until it ends. In a test, four slow uploads stopped the server from answering anyone. A server takes 16 uploads at once, so they fill 400 MiB of its disk at most, and it answers one more with 503 and when to try again.
 - **A file that fails midway leaves nothing to see.** Maintenance deletes stored bytes that no artifact names, and those of deleted artifacts.
 
 ### How a file is shown
@@ -137,7 +137,7 @@ flowchart TB
 | An organization's artifacts | 1 GiB   | The same as its Git data. It counts every version of every artifact, text included                             |
 | One upload                  | 10 min  | A connection that stalls doesn't stay open for good                                                            |
 
-The first two join the [quotas](./quotas.mdx): the chart sets them, the Back-office changes them, and Usage shows the second. A file over a limit is refused with 413 and the limit that refused it.
+The first two join the [quotas](./quotas.mdx): the chart sets them, the Back-office changes them, and Usage shows the second. A file that is too large is refused with 413. One that would take the organization over its limit is refused with 409 and the limit's name, as its other quotas are.
 
 ## What is stored
 
@@ -163,13 +163,14 @@ erDiagram
 
 An artifact gets a fifth kind, `file`, whose version keeps its bytes in the object store. A file has one version. A new screenshot is a new file.
 
-| Call                                                   | Does                                                               |
-| ------------------------------------------------------ | ------------------------------------------------------------------ |
-| `GET /v1/orgs/{org}/issues/{number}/artifacts`         | Lists them, closed ones too, and says which the caller can open    |
-| `POST /v1/orgs/{org}/issues/{number}/artifacts`        | Attaches an existing artifact, with the answer                     |
-| `POST /v1/orgs/{org}/issues/{number}/files`            | Adds a file: the bytes as the body, its name and the answer beside |
-| `POST /v1/orgs/{org}/issues/{number}/file-uploads`     | Answers an address that takes one file                             |
-| `PATCH …/artifacts/{id}` and `DELETE …/artifacts/{id}` | Opens or closes it, and takes it off the issue                     |
+| Call                                                           | Does                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `GET /v1/orgs/{org}/issues/{number}/artifacts`                 | Lists them, closed ones too, and says which the caller can open    |
+| `POST /v1/orgs/{org}/issues/{number}/artifacts`                | Attaches an existing artifact, with the answer                     |
+| `POST /v1/orgs/{org}/issues/{number}/files`                    | Adds a file: the bytes as the body, its name and the answer beside |
+| `POST /v1/orgs/{org}/issues/{number}/file-uploads`             | Answers an address that takes one file                             |
+| `PATCH /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}`  | Opens it to the issue's readers, or closes it                      |
+| `DELETE /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}` | Takes it off the issue. The artifact stays                         |
 
 The bytes are read where an artifact's are today, at its version's `/raw`. The activity log says who added, opened, closed or removed a file.
 
@@ -181,7 +182,7 @@ On 2026-12-26, against `main`, PostgreSQL 18 and Chromium.
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
 | The organization audience is the issue's readers | False. A Guest opens such a file and can't read the issue. So opening needs a way in of its own          |
 | One more way in gives the table above            | True, in SQL on the seeded database. Moving the issue to another repository took the access away at once |
-| The default store can hold files                 | True. 25 MiB writes in 0.26 s and reads in 0.04 s, and memory stays under 21 MiB up to 100 MiB            |
+| The default store can hold files                 | True. 25 MiB writes in 0.26 s and reads in 0.04 s, and memory stays under 21 MiB up to 100 MiB           |
 | An upload can go straight to the store           | False. Four stalled uploads used all four database connections, and the next query timed out             |
 | A gateway lets a slow upload finish              | Not always. Traefik 3.7 with its defaults cut one off after 60 s                                         |
 | A browser runs nothing in a served file          | True for 13 files, among them an SVG with a script, and HTML under its own name and as `.png`            |
@@ -209,6 +210,8 @@ flowchart LR
   a --> c["3. Files for agents<br/>the MCP tool, the task's tool,<br/>the plugin's skills"]
   c --> d["4. Move our two pictures"]
 ```
+
+The first slice also corrects the designs it changes: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx) and the [publication check](./publication-check.mdx).
 
 The fourth is housekeeping on our own installation. Two issues there show a PNG wrapped by hand in an SVG artifact. Both PNGs were taken out whole, so they can be added as files without loss. The old artifacts are deleted once their owner agrees.
 
