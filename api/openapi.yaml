@@ -6631,10 +6631,10 @@ paths:
       operationId: deleteRepository
       summary: >-
         Deletes a repository, with everything it holds; takes repo.manage. It is gone for everyone at once: its slug
-        and old slugs are free, every grant on it is gone, and its runs, tasks and deliveries that haven't started
-        applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its
-        data, its Git data among it, deleted once they are, within a day; its issues stay in the organization, attached
-        to no repository. It can't be undone. While environments of its
+        and old slugs are free, every grant on it is gone, its issues and epics are deleted, and its runs, tasks and
+        deliveries that haven't started applying are cancelled. Move an issue to another repository first to keep it.
+        Its environments are torn down and its GitHub mirrors' repositories archived, and its data, its Git data among
+        it, deleted once they are, within a day. It can't be undone. While environments of its
         hold Terraform roots, which can't be torn down once it is gone, it is refused (409
         repository.terraform_environments). The deletion names the ETag of the repository it was decided on in
         If-Match; without it, the answer is 428, and 412 once the repository changed.

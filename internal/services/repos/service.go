@@ -66,6 +66,9 @@ type Store interface {
 	// slugs, deletes every grant on it, turns its GitHub mirrors deleting and cancels its unfinished work. ErrNotFound
 	// once either is being deleted; ErrTerraformEnvironments while environments of its hold Terraform roots.
 	Delete(ctx context.Context, actor uuid.UUID, repo Repository, at time.Time) error
+	// Transact runs fn in one transaction that acts for actor: the writes of this store and of others that fn makes with
+	// the context it gets all happen, or none do.
+	Transact(ctx context.Context, actor uuid.UUID, fn func(ctx context.Context) error) error
 	// Purgeable lists the repositories being deleted whose rows may go: those whose teardowns and mirrors' releases all
 	// ended, and those deleted before the time.
 	Purgeable(ctx context.Context, before time.Time) ([]Purgeable, error)
@@ -108,6 +111,8 @@ type Service struct {
 	checks orgs.Checks
 	// gitCredentials makes Git credentials; nil makes none.
 	gitCredentials GitCredentials
+	// issues deletes a repository's issues with it; nil leaves them to its purge.
+	issues Issues
 }
 
 // NewService returns a Service over store, checking permissions with authz.

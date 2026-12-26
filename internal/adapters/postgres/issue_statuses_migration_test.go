@@ -22,8 +22,8 @@ func TestIssueStatusesMigration(t *testing.T) {
 	org := insertOrganizationWithAgents(ctx, t, pool, nil)
 	done, open, actor := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	exec(ctx, t, pool, "INSERT INTO principals (id, kind, display_name) VALUES ($1, 'user', 'Olivia')", actor)
-	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, number, title, state, closed_at) VALUES ($1, $2, 1, 'Done', 'done', now()), "+
-		"($3, $2, 2, 'Open', 'in_review', NULL)", done, org, open)
+	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, repo_id, number, title, state, closed_at) VALUES ($1, $2, $4, 1, 'Done', 'done', now()), "+
+		"($3, $2, $4, 2, 'Open', 'in_review', NULL)", done, org, open, insertRepository(ctx, t, pool, org))
 	exec(ctx, t, pool, "INSERT INTO events (actor_id, org_id, kind, subject_id, details) VALUES ($1, $2, 'issue.changed', $3, $4::jsonb), "+
 		"($1, $2, 'issue.changed', $5, $6::jsonb)",
 		actor, org, done, `{"changes": [{"field": "title", "from": "a", "to": "b"}, {"field": "state", "from": "in_review", "to": "done"}]}`,
@@ -74,8 +74,9 @@ func TestIssueStatusesMigrationDown(t *testing.T) {
 	org := insertOrganizationWithAgents(ctx, t, pool, nil)
 	delivered, merged, actor := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	exec(ctx, t, pool, "INSERT INTO principals (id, kind, display_name) VALUES ($1, 'user', 'Olivia')", actor)
-	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, number, title, status, closed_at, estimate) VALUES "+
-		"($1, $2, 1, 'Delivered', 'delivered', now(), 'm'), ($3, $2, 2, 'Merged', 'merged', NULL, NULL)", delivered, org, merged)
+	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, repo_id, number, title, status, closed_at, estimate) VALUES "+
+		"($1, $2, $4, 1, 'Delivered', 'delivered', now(), 'm'), ($3, $2, $4, 2, 'Merged', 'merged', NULL, NULL)", delivered, org, merged,
+		insertRepository(ctx, t, pool, org))
 	exec(ctx, t, pool, "INSERT INTO events (actor_id, org_id, kind, subject_id, details) VALUES ($1, $2, 'issue.changed', $3, $4::jsonb), "+
 		"($1, $2, 'issue.changed', $5, $6::jsonb)",
 		actor, org, delivered, `{"changes": [{"field": "status", "from": "merged", "to": "delivered"}]}`,

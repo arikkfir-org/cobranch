@@ -34,6 +34,8 @@ let focused = null; // the element that has the focus
 let moves = []; // the addresses the Console moved to, and how
 let deletions = []; // the deletions the REST API was asked for: their paths and their If-Match
 let deletionAnswer = null; // what it answers them
+let countAnswer = [200, { count: 3 }]; // what it answers how many issues the repository has
+let countedFilters = []; // the repositories and the filters it was asked to count issues by
 globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), createElementNS: (_, tag) => new Element(tag), createTextNode: (text) => text,
   addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], documentElement: new Element("html"), body: new Element("body"), head: new Element("head") };
 globalThis.window = globalThis;
@@ -51,12 +53,16 @@ const repo = { id: "r1", slug: "web", name: "Website", description: "", visibili
 const path = "/orgs/acme/repos/web";
 const respond = (status, body) => Promise.resolve({ status, ok: status < 300, headers: { get: (k) => k === "ETag" ? '"e1"' : null }, json: async () => body });
 globalThis.fetch = (url, { method = "GET", headers = {} } = {}) => {
-  const { pathname } = new URL(url, "http://console.test");
+  const { pathname, searchParams } = new URL(url, "http://console.test");
   if (method === "DELETE") {
     deletions.push([pathname, headers["If-Match"]]);
     return respond(...deletionAnswer);
   }
   if (pathname === "/v1/installation") return respond(200, { publicAccess: "allowed" });
+  if (pathname === "/v1/orgs/acme/issues/groups") {
+    countedFilters.push([searchParams.get("repository"), JSON.parse(searchParams.get("filter")).conditions]);
+    return respond(...countAnswer);
+  }
   // What the next page reads never arrives.
   if (pathname === "/v1" + path) return respond(200, repo);
   return new Promise(() => {});
@@ -87,6 +93,29 @@ test("only who manages a repository is offered its deletion", async (t) => {
   }
 });
 
+test("the dialog says how many issues go with the repository", async (t) => {
+  const cases = [
+    { name: "several", answer: [200, { count: 12 }], want: "webhooks. Its 12 issues and epics go too, finished ones included: to keep one, move it to another repository first. Its environments" },
+    { name: "one", answer: [200, { count: 1 }], want: "webhooks. Its one issue goes too: to keep it, move it to another repository first. Its environments" },
+    { name: "none", answer: [200, { count: 0 }], want: "webhooks. Its environments" },
+    { name: "a viewer who may not read them", answer: [403, { code: "forbidden", detail: "You may not read them." }],
+      want: "webhooks. Its issues and epics go too, finished ones included: to keep one, move it to another repository first. Its environments" },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      [countedFilters, countAnswer] = [[], c.answer];
+      document.body.replaceChildren();
+      const button = find(await shown(["repo.manage"]), hasClass("btn-danger"));
+      const opened = button.listeners.click();
+      assert.equal(button.disabled, true, "a second click opens no second dialog");
+      await opened;
+      assert.equal(button.disabled, false);
+      assert.ok(textOf(find(document.body, hasClass("dialog"))).includes(c.want));
+      assert.deepEqual(countedFilters, [["r1", [{ property: "kind", operator: "any_of", values: ["issue", "epic"] }]]]);
+    });
+  }
+});
+
 test("the dialog deletes the repository once its URL name is typed, or says why not", async (t) => {
   const cases = [
     { name: "nothing typed", typed: "", wantDisabled: true },
@@ -101,12 +130,12 @@ test("the dialog deletes the repository once its URL name is typed, or says why 
     await t.test(c.name, async () => {
       [moves, deletions, deletionAnswer] = [[], [], c.answer];
       document.body.replaceChildren();
-      find(await shown(["repo.manage"]), hasClass("btn-danger")).listeners.click();
+      await find(await shown(["repo.manage"]), hasClass("btn-danger")).listeners.click();
       const dialog = find(document.body, hasClass("dialog"));
       const button = find(dialog, hasClass("btn-danger"));
       const typed = find(dialog, (el) => el.tagName === "INPUT");
       const banner = find(dialog, hasClass("banner"));
-      assert.match(textOf(dialog), /Delete web\?.*Its issues stay in Acme\. This can’t be undone\..*Type web to confirm/);
+      assert.match(textOf(dialog), /Delete web\?.*other mirrors keep what they hold\. This can’t be undone\..*Type web to confirm/);
       assert.equal(focused, typed);
       assert.equal(button.disabled, true);
       typed.value = c.typed;

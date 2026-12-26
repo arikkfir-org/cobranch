@@ -34,9 +34,8 @@ func withFilter(conditions ...issues.Condition) issues.ListRequest {
 }
 
 // listFixture is newFixture with four of Acme's issues: ACME-1 in Backlog, assigned to Tom, urgent and labelled ui;
-// ACME-2 in Todo, assigned to Olivia and labelled ui and bug; ACME-3 Merged, about website; and ACME-4 Canceled,
-// about secret, which Tom doesn't read. The
-// first two belong to no repository.
+// ACME-2 in Todo, assigned to Olivia and labelled ui and bug; ACME-3 Merged; and ACME-4 Canceled, about secret,
+// which Tom doesn't read. The others are about website.
 func listFixture(t *testing.T) (f *fixture, ui, bug issues.Label) {
 	t.Helper()
 	f = newFixture(t)
@@ -45,8 +44,6 @@ func listFixture(t *testing.T) (f *fixture, ui, bug issues.Label) {
 	f.create(t, f.tom, issues.Input{Title: "Two", Status: issues.StatusTodo, AssigneeID: f.olivia.ID, LabelIDs: []uuid.UUID{ui.ID, bug.ID}})
 	f.create(t, f.tom, issues.Input{Title: "Three", Status: issues.StatusMerged, RepositoryID: f.website.ID})
 	f.create(t, f.olivia, issues.Input{Title: "Four", Status: issues.StatusCanceled, RepositoryID: f.secret.ID})
-	f.displace(1)
-	f.displace(2)
 	return f, ui, bug
 }
 
@@ -88,7 +85,7 @@ func TestList(t *testing.T) {
 		{"carrying none of a label", f.tom, withFilter(condition(issues.PropertyLabels, issues.OperatorNoneOf, bug.ID.String())), []int{4, 3, 1}, nil},
 		{"carrying no label", f.tom, withFilter(condition(issues.PropertyLabels, issues.OperatorIsNotSet)), []int{4, 3}, nil},
 		{"no priority", f.tom, withFilter(condition(issues.PropertyPriority, issues.OperatorIs, issues.ValueNone)), []int{4, 3, 2}, nil},
-		{"a repository I don't read counts as none", f.tom, withFilter(condition(issues.PropertyRepository, issues.OperatorIsNotSet)), []int{4, 2, 1}, nil},
+		{"a repository I don't read counts as none", f.tom, withFilter(condition(issues.PropertyRepository, issues.OperatorIsNotSet)), []int{4}, nil},
 		{"naming it matches nothing", f.tom, withFilter(condition(issues.PropertyRepository, issues.OperatorIs, secret.String())), []int{}, nil},
 		{"but its reader finds it", f.olivia, withFilter(condition(issues.PropertyRepository, issues.OperatorIs, secret.String())), []int{4}, nil},
 		{"kept to a repository I don't read", f.tom, issues.ListRequest{RepositoryID: &secret}, []int{}, nil},
@@ -269,7 +266,7 @@ func TestGroups(t *testing.T) {
 			return req
 		}(), 3, []groupCount{{"backlog", 1}, {"todo", 1}, {"merged", 1}}, 3, nil},
 		{"by a repository I don't read", f.tom, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyRepository}}, 4,
-			[]groupCount{{issues.ValueNone, 3}, {f.website.ID.String(), 1}}, 4, nil},
+			[]groupCount{{issues.ValueNone, 1}, {f.website.ID.String(), 3}}, 4, nil},
 		{"one group of the view of my issues", f.tom, issues.ListRequest{View: "mine", Group: []string{"backlog"}}, 1, []groupCount{{"backlog", 1}}, 1,
 			[][]string{{"backlog"}}},
 		{"a whole group of the first level", f.tom,
@@ -358,12 +355,12 @@ func TestListAsAVisitor(t *testing.T) {
 	f.orgs.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
 	anonymous := issues.Viewer{Principal: auth.Anonymous}
 	page, err := f.service.List(ctx, anonymous, f.acme.ID, issues.ListRequest{View: "all"})
-	if err != nil || !slices.Equal(numbersOf(page.Issues), []int{3}) {
-		t.Errorf("a visitor's List(all) = %+v, %v; want ACME-3 of the public repository alone", page, err)
+	if err != nil || !slices.Equal(numbersOf(page.Issues), []int{1, 2, 3}) {
+		t.Errorf("a visitor's List(all) = %+v, %v; want the public repository's three", page, err)
 	}
 	groups, err := f.service.Groups(ctx, anonymous, f.acme.ID, issues.ListRequest{})
-	if err != nil || groups.Count != 1 {
-		t.Errorf("a visitor's Groups = %+v, %v; want a count of 1", groups, err)
+	if err != nil || groups.Count != 3 {
+		t.Errorf("a visitor's Groups = %+v, %v; want a count of 3", groups, err)
 	}
 	if _, err := f.service.List(ctx, anonymous, f.acme.ID, issues.ListRequest{View: uuid.NewString()}); !errors.Is(err, issues.ErrViewNotFound) {
 		t.Errorf("a visitor's List(a saved view) = %v, want %v", err, issues.ErrViewNotFound)

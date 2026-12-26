@@ -76,7 +76,7 @@ flowchart LR
 | Assignee     | One principal of the organization                                                              | The same                                                         |
 | Estimate     | None, XS, S, M, L or XL                                                                        | Built in slice 1                                                 |
 | Labels       | Up to 20 of the organization's labels                                                          | The same                                                         |
-| Repository   | Optional: the repository the issue is about                                                    | The same                                                         |
+| Repository   | The one it belongs to                                                                          | Optional before 2026-12-26                                       |
 | Epic         | Optional: the [epic](./epics.mdx) that holds the issue                                         | Built after the slices                                           |
 | Related      | Other issues, and the branches that fix it ([below](#relations))                               | Other issues since slice 2. One list of branches                 |
 | Activity log | Every change, with who made it and when                                                        | The same, with the new events                                    |
@@ -703,7 +703,7 @@ An issue's properties each show their value after its icon, so a glance down the
 | Priority   | The priority's own icon                                         | No priority: `minus`                         |
 | Estimate   | `ruler`, for every size                                         | No estimate: `ruler`                         |
 | Assignee   | The person's or the agent's avatar, 16px                        | Nobody yet: a dashed avatar                  |
-| Repository | Its [own icon](./repository-icons.mdx), as the sidebar shows it | An older issue may have none: `folder-git-2` |
+| Repository | Its [own icon](./repository-icons.mdx), as the sidebar shows it | Hidden from the viewer: `folder-git-2`       |
 
 - **An empty value has an icon too,** so the values stay in line.
 - **The menus that pick these values show the same icons,** on the issue's page, in the table's cells and in a filter's values.
@@ -750,7 +750,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 - **A request can change a view for one read.** `filter`, `groupBy` and `sort` each take the place of that part of the view. `repository` narrows the list to one repository, as its Issues tab does, and `epicNumber` to one [epic](./epics.mdx#data-and-apis), in the epic's order when there is no sort. A request with no view starts from an empty one: every issue, ungrouped and newest first.
 - **`group` lists one group.** It takes the group's value at each level, comma-separated, as each listed issue's `group` says. A value that can't be a group of that property is refused. So a table loads one group at a time, page by page.
 - **GraphQL offers the same views.** `Organization.issues` takes `view`, `filter`, `groupBy`, `sort` and `group`. `Organization.issueGroups`, `issueViews` and `issueView` read the rest. The mutations are `createIssueView`, `updateIssueView`, `deleteIssueView`, `pinIssueView` and `unpinIssueView`.
-- **Slice 6 removed the old list filters.** REST's `status`, `assignee`, `label` and `q` parameters went, and so did GraphQL's old `IssueFilter` fields and its `counts`. REST's `repository` takes only an ID now. The older issues that belong to no repository come from the filter condition `repository` `is_not_set`. The groups answer the counts now.
+- **Slice 6 removed the old list filters.** REST's `status`, `assignee`, `label` and `q` parameters went, and so did GraphQL's old `IssueFilter` fields and its `counts`. REST's `repository` takes only an ID now. An issue whose repository the viewer doesn't read shows none, and the filter condition `repository` `is_not_set` finds it. The groups answer the counts now.
 - **Events and webhooks.** `issue.changed` carries the status and what set it, the kind and the [epic](./epics.mdx#data-and-apis). `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
 - **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/branches/{branch}/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
 - **Old names go when the new ones arrive, in every API.** No release answers both. Slice 1 renamed `state` to `status` in REST, in GraphQL (`Issue.state`, `IssueFilter.states`, the inputs and the enum `IssueState`) and in the arguments of `update_issue` and `list_issues`. In slice 3, GraphQL's `Branch.issue` and `ArchivedBranch.issue` become lists, `linkBranch` gains the verb, and `unlinkBranch` gains the issue it unlinks.

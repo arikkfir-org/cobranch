@@ -82,15 +82,6 @@ func (f *fixture) create(t *testing.T, v issues.Viewer, in issues.Input) issues.
 	return issue
 }
 
-// displace takes the repository of the issue of number away, as deleting the repository does.
-func (f *fixture) displace(number int) {
-	for i := range f.store.Issues {
-		if f.store.Issues[i].Number == number {
-			f.store.Issues[i].Repository = nil
-		}
-	}
-}
-
 // failed reports whether call failed as want says it should, and fails t when it failed otherwise, or when it didn't
 // fail but should have. A *orgs.ValidationError with a code wants that code, and one without wants any.
 func failed(t *testing.T, call string, err, want error) bool {

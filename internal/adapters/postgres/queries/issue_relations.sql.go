@@ -71,7 +71,7 @@ type IssueRelationsRow struct {
 	OtherNumber     int32
 	OtherTitle      string
 	OtherStatus     string
-	OtherRepoID     *uuid.UUID
+	OtherRepoID     uuid.UUID
 	IssueKey        string
 }
 
@@ -117,10 +117,10 @@ SELECT id, repo_id FROM issues WHERE id = ANY ($1::uuid[])
 
 type IssueRepositoriesRow struct {
 	ID     uuid.UUID
-	RepoID *uuid.UUID
+	RepoID uuid.UUID
 }
 
-// IssueRepositories finds the repository of each of the issues that are still there: none for an issue about none.
+// IssueRepositories finds the repository of each of the issues that are still there.
 func (q *Queries) IssueRepositories(ctx context.Context, issueIds []uuid.UUID) ([]IssueRepositoriesRow, error) {
 	rows, err := q.db.Query(ctx, issueRepositories, issueIds)
 	if err != nil {

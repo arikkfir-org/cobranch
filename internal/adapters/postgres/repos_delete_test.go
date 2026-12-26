@@ -74,8 +74,8 @@ func TestRepoStoreDeletes(t *testing.T) {
 	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE subject_id = $1", issue.ID); n == 0 {
 		t.Error("the issue's own events went with website, want them kept")
 	}
-	if n := count(t, f.pool, "SELECT count(*) FROM issues WHERE id = $1 AND repo_id IS NULL", issue.ID); n != 1 {
-		t.Errorf("the issue after the purge = %d rows, want it kept, attached to no repository", n)
+	if n := count(t, f.pool, "SELECT count(*) FROM issues WHERE id = $1", issue.ID); n != 0 {
+		t.Error("website's issue is left after the purge, want it gone with website")
 	}
 	if _, err := f.r.ByID(ctx, f.secret.ID); err != nil {
 		t.Errorf("ByID(secret) after the purge = %v, want it kept", err)
@@ -90,7 +90,7 @@ func TestRepoStoreDeletes(t *testing.T) {
 func (f *deliveryFixture) linkedIssue(t *testing.T, is *IssueStore) issues.Issue {
 	t.Helper()
 	ctx := context.Background()
-	issue, err := is.Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: "Log in", Status: issues.StatusTodo,
+	issue, err := is.Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Repository: &issues.Repository{ID: f.website.ID}, Kind: issues.KindIssue, Title: "Log in", Status: issues.StatusTodo,
 		CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
 	if err != nil {
 		t.Fatal(err)

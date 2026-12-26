@@ -17,9 +17,10 @@ func TestEpicsMigrationDown(t *testing.T) {
 	pool := schemaDatabase(t)
 	org := insertOrganizationWithAgents(ctx, t, pool, nil)
 	epic, issue, actor := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	repo := insertRepository(ctx, t, pool, org)
 	exec(ctx, t, pool, "INSERT INTO principals (id, kind, display_name) VALUES ($1, 'user', 'Olivia')", actor)
-	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, number, kind, title, status, status_origin) VALUES ($1, $2, 1, 'epic', 'Accounts', 'todo', 'issues')", epic, org)
-	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, number, epic_id, title) VALUES ($1, $2, 2, $3, 'Log in')", issue, org, epic)
+	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, repo_id, number, kind, title, status, status_origin) VALUES ($1, $2, $3, 1, 'epic', 'Accounts', 'todo', 'issues')", epic, org, repo)
+	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, repo_id, number, epic_id, title) VALUES ($1, $2, $4, 2, $3, 'Log in')", issue, org, epic, repo)
 	for _, e := range []struct {
 		subject uuid.UUID
 		details string

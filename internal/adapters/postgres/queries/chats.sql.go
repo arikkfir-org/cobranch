@@ -802,7 +802,7 @@ type IssueChatSubjectRow struct {
 	ID       uuid.UUID
 	OrgID    uuid.UUID
 	Number   int32
-	RepoID   *uuid.UUID
+	RepoID   uuid.UUID
 	OrgSlug  string
 	IssueKey string
 }

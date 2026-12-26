@@ -48,6 +48,12 @@ func (s *RepoStore) Delete(ctx context.Context, actor uuid.UUID, repo repos.Repo
 	})
 }
 
+// Transact runs fn in one transaction that acts for actor, which the writes of the stores it calls with its context
+// join (repos.Store).
+func (s *RepoStore) Transact(ctx context.Context, actor uuid.UUID, fn func(ctx context.Context) error) error {
+	return s.db.Deferred().Transact(ctx, "deleting the repository", actor, func(ctx context.Context, _ *queries.Queries) error { return fn(ctx) })
+}
+
 // Purgeable lists the repositories being deleted whose rows may go, the earliest deleted first: those whose
 // environments' teardowns all ended and whose GitHub mirrors let their repositories go, and those deleted before
 // `before` (repos.Store).

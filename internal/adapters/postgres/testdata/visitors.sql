@@ -1,6 +1,6 @@
 -- visitors_fixture writes, in repository repo of organization org, what a visitor of a public repository reads and
 -- what they never do: a row of every table visitors read, numbered n so that repositories of one organization keep
--- their numbers apart, and beside them an API key, an artifact nobody made public, an issue attached to no repository,
+-- their numbers apart, and beside them an API key, an artifact nobody made public, an issue of a private repository,
 -- a link from a branch to that issue and a relation to it, an artifact closed on the repository's issue and one open on
 -- the other, a private conversation about the repository, with their
 -- chats and events, and an event of the organization's own activity.
@@ -16,6 +16,7 @@ DECLARE
     environment uuid := gen_random_uuid();
     issue uuid := gen_random_uuid();
     loose_issue uuid := gen_random_uuid();
+    loose_repo uuid := gen_random_uuid();
     twin_issue uuid := gen_random_uuid();
     label uuid := gen_random_uuid();
     conversation uuid := gen_random_uuid();
@@ -58,8 +59,9 @@ BEGIN
     INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, trigger, state)
     VALUES (gen_random_uuid(), org, repo, 1, environment, 'deliver', sha, 'push', 'queued');
     INSERT INTO labels (id, org_id, name) VALUES (label, org, 'bug ' || n);
+    INSERT INTO repositories (id, org_id, slug, name) VALUES (loose_repo, org, 'loose-' || n, 'Loose');
     INSERT INTO issues (id, org_id, number, title, repo_id, created_by) VALUES
-        (issue, org, 1000 + 2 * n, 'Broken', repo, author), (loose_issue, org, 1001 + 2 * n, 'Somewhere', NULL, author),
+        (issue, org, 1000 + 2 * n, 'Broken', repo, author), (loose_issue, org, 1001 + 2 * n, 'Somewhere', loose_repo, author),
         (twin_issue, org, 5000 + n, 'Broken again', repo, author);
     INSERT INTO issue_relations (from_issue_id, to_issue_id, org_id, kind) VALUES (issue, twin_issue, org, 'related'), (issue, loose_issue, org, 'blocks');
     INSERT INTO epic_orders (epic_id, org_id, issue_ids) VALUES (issue, org, ARRAY[twin_issue]), (loose_issue, org, ARRAY[twin_issue]);
@@ -73,7 +75,7 @@ BEGIN
     INSERT INTO chat_threads (id, org_id, issue_id) VALUES (gen_random_uuid(), org, issue) RETURNING id INTO thread;
     INSERT INTO chat_messages (id, thread_id, org_id, author_id, body) VALUES (gen_random_uuid(), thread, org, author, 'On the issue');
     INSERT INTO chat_threads (id, org_id, issue_id) VALUES (gen_random_uuid(), org, loose_issue) RETURNING id INTO thread;
-    INSERT INTO chat_messages (id, thread_id, org_id, author_id, body) VALUES (gen_random_uuid(), thread, org, author, 'On no repository');
+    INSERT INTO chat_messages (id, thread_id, org_id, author_id, body) VALUES (gen_random_uuid(), thread, org, author, 'On the private repository');
     INSERT INTO conversations (id, org_id, owner_id, repo_id) VALUES (conversation, org, author, repo);
     INSERT INTO chat_threads (id, org_id, conversation_id) VALUES (gen_random_uuid(), org, conversation) RETURNING id INTO thread;
     INSERT INTO chat_messages (id, thread_id, org_id, author_id, body) VALUES (gen_random_uuid(), thread, org, author, 'Between us');

@@ -176,7 +176,7 @@ func runRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publicat
 
 func issueRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error {
 	return paged(ctx, func(ctx context.Context, after int32) ([]queries.PublishedIssuesRow, error) {
-		return q.PublishedIssues(ctx, &repoID, after, rowPage)
+		return q.PublishedIssues(ctx, repoID, after, rowPage)
 	}, func(r queries.PublishedIssuesRow) int32 { return r.Number }, func(r queries.PublishedIssuesRow) publication.Row {
 		return publication.Row{Kind: publication.ObjectIssue, ID: r.ID, Number: int64(r.Number),
 			Fields: fields("title", r.Title, "description", r.Description, "activity", jsonText(r.Activity))}
@@ -184,7 +184,7 @@ func issueRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(public
 }
 
 func labelRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error {
-	rows, err := q.PublishedLabels(ctx, &repoID)
+	rows, err := q.PublishedLabels(ctx, repoID)
 	if err != nil {
 		return fmt.Errorf("listing the labels: %w", err)
 	}
@@ -199,7 +199,7 @@ func labelRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(public
 
 func issueCommentRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error {
 	return paged(ctx, func(ctx context.Context, after uuid.UUID) ([]queries.PublishedIssueCommentsRow, error) {
-		return q.PublishedIssueComments(ctx, &repoID, after, rowPage)
+		return q.PublishedIssueComments(ctx, repoID, after, rowPage)
 	}, func(r queries.PublishedIssueCommentsRow) uuid.UUID { return r.ID }, func(r queries.PublishedIssueCommentsRow) publication.Row {
 		return publication.Row{Kind: publication.ObjectComment, ID: r.ID, Number: int64(r.IssueNumber), Fields: fields("body", r.Body)}
 	}, visit)

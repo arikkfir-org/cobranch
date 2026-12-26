@@ -27,7 +27,7 @@ func (s *IssueStore) Relations(ctx context.Context, issueID uuid.UUID) ([]issues
 			kind = kind.Inverse()
 		}
 		rel := issues.Relation{Kind: kind, CreatedAt: r.CreatedAt, Issue: issues.RelatedIssue{ID: r.OtherID, Key: r.IssueKey,
-			Number: int(r.OtherNumber), Title: r.OtherTitle, Status: issues.Status(r.OtherStatus), RepositoryID: orNil(r.OtherRepoID)}}
+			Number: int(r.OtherNumber), Title: r.OtherTitle, Status: issues.Status(r.OtherStatus), RepositoryID: r.OtherRepoID}}
 		if r.CreatedBy != nil && r.CreatorName != nil {
 			rel.CreatedBy = &issues.Principal{ID: *r.CreatedBy, DisplayName: *r.CreatorName, Username: orEmpty(r.CreatorUsername)}
 		}
@@ -129,7 +129,7 @@ func (s *IssueStore) withNamedIssues(ctx context.Context, issueID uuid.UUID, eve
 	}
 	repos := make(map[uuid.UUID]uuid.UUID, len(rows))
 	for _, r := range rows {
-		repos[r.ID] = orNil(r.RepoID)
+		repos[r.ID] = r.RepoID
 	}
 	for i, e := range events {
 		for _, id := range namedIssues(e) {

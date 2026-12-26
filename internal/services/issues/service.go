@@ -46,6 +46,9 @@ type Store interface {
 	// Delete deletes the issue at version with its events and records event issue.deleted at the organization, or
 	// ErrChanged when it is at another version now, or ErrNotFound when it is gone. An epic's issues stay, in no epic.
 	Delete(ctx context.Context, actor uuid.UUID, issue Issue, version int64) error
+	// LockRepositoryIssues locks the repository's issues and epics, and what their deletion changes elsewhere, until the
+	// transaction of ctx ends. It answers the numbers of the repository's own, its epics last.
+	LockRepositoryIssues(ctx context.Context, orgID, repoID uuid.UUID) ([]int, error)
 	// Activity lists the issue's events, its tasks' starts among them, oldest first.
 	Activity(ctx context.Context, issueID uuid.UUID) ([]Event, error)
 	// Assignee finds whom an issue of the organization may be assigned to, one of its members or of its agents, or
@@ -159,9 +162,9 @@ func (s *Service) require(ctx context.Context, v Viewer, orgID uuid.UUID, permis
 	return nil
 }
 
-// reach is the organization's issues that one of a viewer's permissions covers: every one, with a repository or
-// without, when it is held at the organization, and otherwise those of the repositories where it is held, such as a
-// public repository's. Which permission it is depends on who made it: reaches answers what a viewer reads.
+// reach is the organization's issues that one of a viewer's permissions covers: every one, when it is held at the
+// organization, and otherwise those of the repositories where it is held, such as a public repository's. Which
+// permission it is depends on who made it: reaches answers what a viewer reads.
 type reach struct {
 	everyIssue bool
 	repoIDs    []uuid.UUID
@@ -169,16 +172,12 @@ type reach struct {
 
 // covers reports whether r reaches issue, as the store keeps it.
 func (r reach) covers(issue Issue) bool {
-	if issue.Repository == nil {
-		return r.everyIssue
-	}
 	return r.coversRepository(issue.Repository.ID)
 }
 
-// coversRepository reports whether r reaches the issues about the repository of repoID; uuid.Nil is the issues about
-// none.
+// coversRepository reports whether r reaches the issues about the repository of repoID.
 func (r reach) coversRepository(repoID uuid.UUID) bool {
-	return r.everyIssue || (repoID != uuid.Nil && slices.Contains(r.repoIDs, repoID))
+	return r.everyIssue || slices.Contains(r.repoIDs, repoID)
 }
 
 // repositories are the repositories r is limited to; nil when it covers every issue.
@@ -489,23 +488,22 @@ func (s *Service) checkAssigneeReads(ctx context.Context, issue Issue) error {
 	if issue.Assignee == nil {
 		return nil
 	}
-	scope, scopeID, where := auth.ScopeOrganization, issue.OrgID, "that belong to no repository"
-	if issue.Repository != nil {
-		scope, scopeID, where = auth.ScopeRepository, issue.Repository.ID, "of this repository"
-	}
-	reads, err := s.authz.Granted(ctx, issue.Assignee.ID, PermRead, scope, scopeID)
+	reads, err := s.authz.Granted(ctx, issue.Assignee.ID, PermRead, auth.ScopeRepository, issue.Repository.ID)
 	if err != nil {
 		return fmt.Errorf("reading whether the assignee reads the issue: %w", err)
 	}
 	if !reads {
 		return &orgs.ValidationError{Field: "assigneeID", Code: "assignee.unreadable",
-			Message: fmt.Sprintf("%s may not read the issues %s: give them a role that does, or assign someone else", issue.Assignee.DisplayName, where)}
+			Message: fmt.Sprintf("%s may not read the issues of this repository: give them a role that does, or assign someone else", issue.Assignee.DisplayName)}
 	}
 	return nil
 }
 
 // errRepositoryRequired refuses an issue without a repository: whoever may read issues there may read it.
 var errRepositoryRequired = &orgs.ValidationError{Field: "repositoryID", Code: "repository.required", Message: "an issue belongs to a repository: name one"}
+
+// ErrRepositoryDeleted refuses an issue in a repository that was deleted since the issue's change was checked.
+var ErrRepositoryDeleted = &orgs.ValidationError{Field: "repositoryID", Code: "repository.invalid", Message: "not a repository of this organization: it was deleted"}
 
 // repository is the organization's repository id names, on which v holds permission; none, or any other, is a
 // *orgs.ValidationError.

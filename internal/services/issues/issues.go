@@ -211,7 +211,7 @@ type Issue struct {
 // Blocker is an open issue that blocks another.
 type Blocker struct {
 	Number int
-	// RepositoryID is the repository it is about; uuid.Nil for none.
+	// RepositoryID is the repository it is about.
 	RepositoryID uuid.UUID
 }
 
@@ -296,7 +296,7 @@ type Event struct {
 	// made, and what happened to it; nil otherwise.
 	Cause *EventCause
 	// IssueRepositoryIDs are the repositories that the epics and the issue which Changes and Cause name are about now, by
-	// their IDs: uuid.Nil for none. An issue deleted since isn't there.
+	// their IDs. An issue deleted since isn't there.
 	IssueRepositoryIDs map[uuid.UUID]uuid.UUID
 	// Branch is the branch a link or an unlink names; nil for the other kinds.
 	Branch *EventBranch
