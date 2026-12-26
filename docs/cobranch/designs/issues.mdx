@@ -187,7 +187,7 @@ An organization's labels sort its issues across its repositories: one set, the o
 
 ## Who may do what
 
-Four permissions in the [catalog](./principals-and-permissions.mdx#permissions). `issues.read`, `issues.write` and `issues.manage` are held at the organization, for all of its issues, or on a repository, for the issues that belong to it. `issues.import` is held at the organization alone. [Who may read an issue](./issue-access.mdx#three-places-to-hold-a-permission) has the reasons.
+Four permissions in the [catalog](./principals-and-permissions.mdx#permissions). `issues.read`, `issues.write` and `issues.manage` are held at the organization, for all of its issues, or on a repository, for the issues that belong to it. `issues.read` and `issues.write` are held on one issue too. `issues.import` is held at the organization alone. [Who may read an issue](./issue-access.mdx#three-places-to-hold-a-permission) has the reasons.
 
 <Flow
   id="fig-permissions"
@@ -238,7 +238,7 @@ Four permissions in the [catalog](./principals-and-permissions.mdx#permissions).
 | `issues.manage` | Delete issues, and other people's comments on them; at the organization, also create, change and delete its labels |
 | `issues.import` | [Import issues](./issue-import.mdx#the-permission) with the creators, authors and times they had                   |
 
-- **A repository's roles carry them.** A Reader reads the repository's issues, a Developer writes them too, and a Maintainer also manages them. At the organization an Owner holds all four, and Members and Guests none. A custom role takes any of them.
+- **A repository's roles carry them.** A Reader reads the repository's issues, a Developer writes them too, and a Maintainer also manages them. An Issue reader and an Issue editor hold one issue alone, which someone who manages it [shared with them](./issue-access.mdx#three-places-to-hold-a-permission). At the organization an Owner holds all four, and Members and Guests none. A custom role takes any of them.
 - **`issues.read` on a repository reads its issues.** Held through a repository role, or the Public reader of a [public repository](./public-access.mdx), it reads the issues that belong to that repository, their activity and their links. An issue of another repository, or of none, answers as one that isn't there. Whoever reads any issue reads the organization's labels, and a visitor only those on public issues.
 - **Moving an issue takes `issues.write` in both repositories.** It keeps its number. Whoever reads the new repository's issues reads it from then on. A move its assignee couldn't follow is refused.
 - **An assignee must be able to read the issue.** Anyone else is refused with 400 `assignee.unreadable`, and the message says why.
@@ -333,7 +333,7 @@ An issue's comments are a chat, as a branch's are ([agents](./agents.mdx#branch-
 </Sequence>
 
 - **Threads, not a flat list.** A comment starts a thread, and its answers stay under it, so a question and its answer read together and resolve together. An issue's threads point at no file: its branches may be in several repositories. The service and the schema both refuse an anchor on one.
-- **The issue's permissions rule it,** at the organization or on the issue's repository: `issues.read` reads the comments, `issues.write` comments, answers, edits and deletes the viewer's own, and resolves and reopens their own threads, and `issues.manage` deletes anyone's and resolves anyone's. A viewer who may not read the issue finds none.
+- **The issue's permissions rule it,** at the organization, on the issue's repository or on the issue itself: `issues.read` reads the comments, `issues.write` comments, answers, edits and deletes the viewer's own, and resolves and reopens their own threads, and `issues.manage` deletes anyone's and resolves anyone's. A viewer who may not read the issue finds none.
 - **Live, as a branch chat is.** Each change appends its event, `chat.thread.started` to `chat.thread.reopened`, naming the issue as its subject, under a lock on the issue's chat, so followers read them in order; GraphQL's `issueChatUpdates` and REST's `…/chat/updates?waitSeconds=15` follow them. Each read checks the viewer's permissions again, and reads the issue again: a deleted issue ends its followers.
 - **Messages render as the description does,** in the Markdown the Console renders a repository's in, with no repository of their own to link into.
 - **They go with the issue.** Deleting an issue deletes its chat, its messages and their events with it; the audit log keeps what they said. A comment made while the issue is deleted either lands first, and goes with it, or finds no issue.
@@ -377,7 +377,7 @@ The seams with agents ([ENG-215](https://linear.app/arikkfir/issue/ENG-215)), ag
 
 ## APIs
 
-REST under `/v1/orgs/{org}`, GraphQL beside it, by the house's API rules: an ETag on each issue, `If-Match` on every change, merge patches, and lists paged by an opaque cursor with `Link: rel="next"`. An issue permission is held at the organization or on the issue's repository, but where the table says otherwise.
+REST under `/v1/orgs/{org}`, GraphQL beside it, by the house's API rules: an ETag on each issue, `If-Match` on every change, merge patches, and lists paged by an opaque cursor with `Link: rel="next"`. An issue permission is held at the organization, on the issue's repository or on the issue itself, but where the table says otherwise. Whom an issue is shared with has [its own operations](./issue-access.mdx#in-the-apis).
 
 | Operation                                                                                    | REST                                                                                        | GraphQL                                                                    | Takes                                                                                   |
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
