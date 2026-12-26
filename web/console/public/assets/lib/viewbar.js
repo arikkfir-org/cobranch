@@ -3,7 +3,8 @@
 // (lib/issueboard.js). The view bar picks the view, changes its layout, grouping, sort and properties, counts its issues, and saves a change, or acts on the view (More). The
 // filters search the issues' text, and hold the view's conditions as chips, each opening its editor, all of them or
 // any of them met. A change lives in the address (lib/issueviews.js) until Save keeps it in the view, Save as new view
-// keeps it as a new one, or Reset drops it. A repository's tab shows the same views, about the repository alone.
+// keeps it as a new one, or Reset drops it. A repository's tab shows the same views, about the repository alone, and an epic's
+// page (Figma "Epic") those of its issues, in the order they were dragged into while the view has no sort.
 
 import { api } from "./api.js";
 import { ask, openDialog } from "./dialog.js";
@@ -13,9 +14,9 @@ import { checkbox, failure, field, input, selectBox } from "./forms.js";
 import { avatar, icon } from "./icons.js";
 import { issueBoard } from "./issueboard.js";
 import { issuePanel } from "./issuepanel.js";
-import { issueChoices, item, labelTag, propertyIcon } from "./issues.js";
+import { issueChoices, issuePath, item, labelTag, propertyIcon } from "./issues.js";
 import { issueTable } from "./issuetable.js";
-import { changedParts, changesOf, conditionOf, conditionWords, editedCondition, epicName, epicsAsked, filterProperties, groupProperties, groupWords, issueEstimates,
+import { alikeProperties, changedParts, changesOf, conditionOf, conditionWords, editedCondition, epicName, epicsAsked, filterProperties, groupProperties, groupWords, issueEstimates,
   issueKinds, issueNumber, issuePriorities, laidOut, listedKind, operatorOf, operatorsOf, operatorWords, patchOf, propertyWords, savedDefinition, shownDefinition, shownProperties, sortProperties, sortWords,
   takesValues, toggledProperty, viewAddress } from "./issueviews.js";
 import { readTagged } from "./live.js";
@@ -29,26 +30,26 @@ import { issueStatuses } from "./statusicons.js";
 // viewIcons are the icons of the built-in views, in the views menu and the sidebar; a saved view shows a pin once the
 // viewer pinned it.
 export const viewIcons = { all: "layers", board: "kanban", mine: "user", epics: "boxes" };
-// viewHref is the path of a view on the organization's Issues, or on a repository's tab.
-export const viewHref = (org, repository, id) => "/" + org.slug + (repository ? "/" + repository.slug : "") + "/issues" + (id === "all" ? "" : "/views/" + encodeURIComponent(id));
+// viewHref is the path of a view on the organization's Issues, on a repository's tab, or on an epic's page.
+export const viewHref = (org, { repository, epic }, id) => (epic ? issuePath(org, epic) : "/" + org.slug + (repository ? "/" + repository.slug : "") + "/issues") + (id === "all" ? "" : "/views/" + encodeURIComponent(id));
 
-// issuesView is a view of org's issues, or of those about repository on its tab, by its ID: the view bar, the filters
-// and the issues, as the address changes the view. can is what the viewer may do with the issues; orgCan, with views,
+// issuesView is a view of org's issues, of those about repository on its tab, or of those of epic on its page, by its ID:
+// the view bar, the filters and the issues, as the address changes the view. An epic's page shows view All issues ungrouped,
+// so its order shows whole. choices are what the issues' menus offer (issueChoices), read when not given. can is what the viewer may do with the issues; orgCan, with views,
 // which issues.write and issues.manage at the organization govern.
-export async function issuesView({ org, can, orgCan = can, repository = null, viewID = "all" }) {
+export async function issuesView({ org, can, orgCan = can, repository = null, epic = null, choices = issueChoices(org), viewID = "all" }) {
   const viewPath = "/orgs/" + org.slug + "/issue-views/" + encodeURIComponent(viewID);
   let answer;
   const listed = api("GET", "/orgs/" + org.slug + "/issue-views").then((d) => d.views).catch(() => []);
-  const choicesRead = issueChoices(org);
   try {
     answer = await readTagged(viewPath);
   } catch (err) {
-    if (err.status === 404) return [noSuchView(org, repository, viewID)];
+    if (err.status === 404) return [noSuchView(org, { repository, epic }, viewID)];
     throw err;
   }
-  const v = { org, can, orgCan, repository, view: answer.data, viewTag: answer.tag, views: await listed, choices: await choicesRead, error: failure() };
-  v.path = viewHref(org, repository, v.view.id);
-  v.saved = savedDefinition(v.view);
+  const v = { org, can, orgCan, repository, epic, view: answer.data, viewTag: answer.tag, views: await listed, choices: await choices, error: failure() };
+  v.path = viewHref(org, v, v.view.id);
+  v.saved = savedDefinition(epic && v.view.id === "all" ? { definition: { ...v.view.definition, groupBy: [] } } : v.view);
   const params = new URLSearchParams(location.search);
   v.shown = shownDefinition(v.saved, params);
   v.q = params.get("q")?.trim() || "";
@@ -58,7 +59,7 @@ export async function issuesView({ org, can, orgCan = can, repository = null, vi
   v.count = h("span", { class: "issues-count" });
   // The numbers of the issues selected, as text, and the one a range starts at (lib/issuegroups.js).
   v.selection = { numbers: new Set(number ? [number] : []), anchor: number || null };
-  v.body = issuesBody({ org, can, choices: v.choices, repository, viewID: v.view.id, fail: (err) => v.error.fail(err), empty: () => noIssues(v),
+  v.body = issuesBody({ org, can, choices: v.choices, repository, epic, followKind: epic ? "epic" : "lists", viewID: v.view.id, fail: (err) => v.error.fail(err), empty: () => noIssues(v),
     onCount: (n) => { v.count.textContent = n === null ? "" : plural(n, listedKind(v.shown.filter)); }, onProperties: (properties) => change(v, { ...v.shown, properties }), selection: v.selection, onSelect: () => v.panel.show() });
   v.panel = issuePanel({ org, can, choices: v.choices, selection: v.selection, onName: (identifier) => { v.issueKey = identifier; keepAddress(v, location.hash); }, onClose: () => {
     Object.assign(v.selection, { numbers: new Set(), anchor: null });
@@ -132,7 +133,7 @@ function viewBar(v) {
   const refresh = () => {
     layout.replaceChildren(segmented([["table", "Table"], ["board", "Board"]], v.shown.layout, (picked) => change(v, laidOut(v.saved, v.shown, picked)), "Layout"));
     group.text.textContent = "Group: " + groupWords(v.shown.groupBy);
-    sort.text.textContent = "Sort: " + sortWords(v.shown.sort);
+    sort.text.textContent = "Sort: " + sortWords(v.shown.sort, Boolean(v.epic));
     actions.replaceChildren(...(changedParts(v.saved, v.shown).length ? editActions(v) : [moreButton(v)]));
   };
   refresh();
@@ -149,11 +150,11 @@ export function viewsButton(v) {
 
 // viewItems are the views menu's items, under their headings: the built-in views, those shared with the organization,
 // and the viewer's own; the one shown checked. Each opens its view, on the repository's tab when the page is one. A
-// note says what a view is.
+// note says what a view is. An epic's page leaves out view Epics, since an epic holds none.
 function viewItems(v) {
-  const link = (view) => h("a", { class: "menu-item", href: base + viewHref(v.org, v.repository, view.id).slice(1), "data-nav": "", role: "menuitemradio",
+  const link = (view) => h("a", { class: "menu-item", href: base + viewHref(v.org, v, view.id).slice(1), "data-nav": "", role: "menuitemradio",
     "aria-checked": String(view.id === v.view.id), onclick: () => closeMenu() }, icon(viewIcons[view.id] || (view.pinned ? "pin" : "layers")), h("span", {}, view.name));
-  const views = v.views.length ? v.views : [v.view];
+  const views = (v.views.length ? v.views : [v.view]).filter((view) => !(v.epic && view.id === "epics"));
   const section = (heading, list) => (list.length ? [h("div", { class: "menu-heading" }, heading), list.map(link)] : []);
   return [section("Built in", views.filter((view) => view.builtIn)), section("Shared with " + v.org.name, views.filter((view) => !view.builtIn && view.shared)),
     section("Yours", views.filter((view) => !view.builtIn && !view.shared)),
@@ -170,13 +171,18 @@ function segmented(choices, value, pick, label = null) {
   return el;
 }
 
+// offeredProperties are those of properties that a menu offers: without those every issue of the list has alike, unless the
+// view uses one, in used.
+const offeredProperties = (v, properties, used = []) => properties.filter((p) => !alikeProperties(v).includes(p) || used.includes(p));
+
 // groupPanel is Group's panel. On a table, it is what the issues group by and then by, how the groups draw, and whether
 // empty groups show; on a board, the property of its columns, which it always has and which is never the creator, and the
 // property of its swim-lanes.
 function groupPanel(v) {
   const board = v.shown.layout === "board";
+  const offered = offeredProperties(v, groupProperties, v.shown.groupBy);
   const options = (chosen, other) => [board && !other ? null : h("option", { value: "" }, "Nothing"),
-    ...groupProperties.filter((p) => p !== other && !(board && !other && p === "creator")).map((p) => h("option", { value: p, selected: p === chosen }, propertyWords[p]))];
+    ...offered.filter((p) => p !== other && !(board && !other && p === "creator")).map((p) => h("option", { value: p, selected: p === chosen }, propertyWords[p]))];
   const first = h("select", {}, options(v.shown.groupBy[0] || "", ""));
   const second = h("select", {}, options(v.shown.groupBy[1] || "", v.shown.groupBy[0]));
   second.disabled = !first.value;
@@ -197,9 +203,11 @@ function groupPanel(v) {
 }
 
 // sortPanel is Sort's panel: a row for each property the issues sort by, three at most, each from the largest
-// (Descending) or the smallest (Ascending), and Add sort; newest first breaks every tie.
+// (Descending) or the smallest (Ascending), and Add sort; newest first breaks every tie. In an epic, a note says what the
+// issues' own order is while no sort hides it.
 function sortPanel(v) {
   const rows = h("div", { class: "issues-sort-rows" });
+  const note = h("p", { class: "menu-note" });
   const set = (sort) => {
     change(v, { ...v.shown, sort });
     draw();
@@ -207,9 +215,12 @@ function sortPanel(v) {
   const draw = () => {
     const sort = v.shown.sort;
     const used = sort.map((k) => k.replace(/^-/, ""));
+    const offered = offeredProperties(v, sortProperties, used);
+    note.textContent = v.epic && !sort.length ? "Drag an issue up or down to place it. The order is the epic's, the same for everyone. A sort hides it, and changes nothing in it."
+      : "Newest first breaks every tie. Issues without the property come last, either way.";
     rows.replaceChildren(...sort.map((key, n) => {
       const property = used[n];
-      const select = h("select", { "aria-label": "Sort by" }, sortProperties.filter((p) => p === property || !used.includes(p))
+      const select = h("select", { "aria-label": "Sort by" }, offered.filter((p) => p === property || !used.includes(p))
         .map((p) => h("option", { value: p, selected: p === property }, propertyWords[p])));
       select.addEventListener("change", () => set(sort.map((k, m) => (m === n ? (k.startsWith("-") ? "-" : "") + select.value : k))));
       return h("div", { class: "issues-sort-row" }, selectBox(select),
@@ -217,17 +228,17 @@ function sortPanel(v) {
         h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Remove this sort", title: "Remove this sort",
           onclick: () => set(sort.filter((k, m) => m !== n)) }, icon("x")));
     }), h("button", { class: "btn btn-ghost btn-sm", type: "button", disabled: sort.length >= 3,
-      onclick: () => set([...sort, "-" + ["priority", "updated", "created", "status", "estimate"].concat(sortProperties).find((p) => !used.includes(p))]) },
+      onclick: () => set([...sort, "-" + ["priority", "updated", "created", "status", "estimate"].concat(offered).find((p) => !used.includes(p))]) },
     icon("plus"), "Add sort"));
   };
   draw();
-  return [rows, h("p", { class: "menu-note" }, "Newest first breaks every tie. Issues without the property come last, either way.")];
+  return [rows, note];
 }
 
-// propertyItems are Properties' items: what the table or a card shows of each issue, each checked while it shows. A repository's tab
-// leaves the repository out. The last one checked stays, since a view that names none shows the default ones.
+// propertyItems are Properties' items: what the table or a card shows of each issue, each checked while it shows, but not what
+// every issue has alike. The last one checked stays, since a view that names none shows the default ones.
 function propertyItems(v) {
-  return [shownProperties.filter((p) => !(v.repository && p === "repository")).map((p) => {
+  return [offeredProperties(v, shownProperties).map((p) => {
     const b = h("button", { class: "menu-item", type: "button", role: "menuitemcheckbox", "aria-checked": String(v.shown.properties.includes(p)),
       onclick: () => {
         if (v.shown.properties.length === 1 && v.shown.properties[0] === p) return;
@@ -269,7 +280,7 @@ function saveDialog(v) {
       h("span", { class: "field-help" }, "A shared view belongs to the organization: its members read it and pin it. Leave it unticked to keep the view to yourself.")) : null],
     submit: async () => {
       const view = await api("POST", "/orgs/" + v.org.slug + "/issue-views", { name: name.value.trim(), shared: sharing && shared.checked, definition: v.shown });
-      go(viewHref(v.org, v.repository, view.id));
+      go(viewHref(v.org, v, view.id));
     } });
   name.focus();
 }
@@ -308,7 +319,7 @@ function viewActions(v, close) {
     owner && !view.shared && v.orgCan("issues.write") ? act("users", "Share with " + v.org.name, () => patch({ shared: true }).then(again)) : null,
     act("link", "Copy link", () => navigator.clipboard.writeText(location.href)),
     edits ? [h("hr", { class: "menu-divider" }), act("trash-2", "Delete view", () => ask("Delete " + view.name, "Everyone who pinned it loses it from their sidebar.",
-      "Delete view", () => api("DELETE", path, undefined, { "If-Match": v.viewTag }).then(() => { readSectionAgain(v.org, "issues"); go(viewHref(v.org, v.repository, "all")); })), true)] : null,
+      "Delete view", () => api("DELETE", path, undefined, { "If-Match": v.viewTag }).then(() => { readSectionAgain(v.org, "issues"); go(viewHref(v.org, v, "all")); })), true)] : null,
   ];
 }
 
@@ -321,16 +332,20 @@ function renameDialog(v, patch, again) {
 }
 
 // filterRow is the filters: the search box, which finds the text of the issues' subject lines and descriptions as it
-// is typed, the view's conditions as chips, Filter, which adds one, and whether the issues meet all of them or any.
+// is typed (a page that draws itself again says its text again, which asks for nothing), the view's conditions as chips, Filter, which adds one, and whether the issues meet all of them or any.
 function filterRow(v) {
   let typing = 0;
   const search = h("input", { type: "search", placeholder: "Search issues", "aria-label": "Search issues", maxlength: String(maxSearch), value: v.q, oninput: () => {
     clearTimeout(typing);
-    typing = setTimeout(() => { v.q = search.value.trim(); change(v, v.shown); }, 250);
+    typing = setTimeout(() => {
+      if (search.value.trim() === v.q) return;
+      v.q = search.value.trim();
+      change(v, v.shown);
+    }, 250);
   } });
   const chips = h("div", { class: "issues-conditions" });
   const add = h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-haspopup": "menu" }, icon("list-filter"), "Filter");
-  add.addEventListener("click", () => popover(add, "start", (close) => filterProperties.filter((p) => !(v.repository && p === "repository")).map((p) =>
+  add.addEventListener("click", () => popover(add, "start", (close) => offeredProperties(v, filterProperties).map((p) =>
     h("button", { class: "menu-item", type: "button", role: "menuitem", onclick: () => { close(); conditionPanel(v, add, -1, p); } }, h("span", {}, propertyWords[p]))),
   "issues-add-filter-menu"));
   const match = h("div", { class: "issues-match" });
@@ -383,7 +398,7 @@ function conditionPanel(v, anchor, n, property) {
 
 // conditionHead is a condition editor's property and operator.
 function conditionHead(v, state, apply, draw) {
-  const property = h("select", { "aria-label": "Property" }, filterProperties.filter((p) => !(v.repository && p === "repository"))
+  const property = h("select", { "aria-label": "Property" }, offeredProperties(v, filterProperties, [state.property])
     .map((p) => h("option", { value: p, selected: p === state.property }, propertyWords[p])));
   const operator = h("select", { "aria-label": "Operator" }, operatorsOf(state.property).map((o) => h("option", { value: o, selected: o === state.operator }, operatorWords[o])));
   property.addEventListener("change", () => {
@@ -451,7 +466,7 @@ function localDay(at) {
 
 // noIssues is the card the table shows when it holds no issue: none that the search or the filter matches, which
 // clears them, or none yet, which invites the first. A list of epics (listedKind) speaks of epics, and clearing its
-// filter leaves it one.
+// filter leaves it one. An epic's page has Add issue above its list, so its card has no button.
 function noIssues(v) {
   const kind = listedKind(v.shown.filter);
   const kept = kind === "epic" ? v.shown.filter.conditions.filter(epicsAsked) : [];
@@ -466,14 +481,16 @@ function noIssues(v) {
   } }, "Clear filters");
   const [glyph, title, text, action] = filtered
     ? [issueKinds[kind].icon, "No " + kind + " matches", "No " + kind + " in this view matches " + (v.q ? "“" + v.q + "”" : "its filter") + ". Change the search or the filter, or clear them.", clear]
+    : v.epic ? ["circle-dot", "No issue yet", v.can("issues.write")
+      ? "Add a new one, or one that exists: the epic then takes its status from its issues, and shows how many are delivered." : "Nobody has put an issue in this epic."]
     : kind === "epic" ? ["boxes", "No epics yet", "An epic holds the issues of one large piece of work, says why they exist, and shows how far the whole is.", newIssue]
     : v.repository ? ["circle-dot", "No issues yet", "An issue says what should change in this repository and why. Assign one to an agent and it opens a branch here.", newIssue]
       : ["circle-dot", "No issues yet", "An issue says what should change and why. Assign one to an agent and it opens a branch for it.", newIssue];
   return h("div", { class: "card empty-centred" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon(glyph)), h("h2", { class: "empty-title" }, title),
-    h("p", { class: "empty-description" }, text), action));
+    h("p", { class: "empty-description" }, text), action || null));
 }
 
 // noSuchView is what a view's address shows once no view the viewer reads has its ID.
-const noSuchView = (org, repository, id) => h("div", { class: "card empty-centred" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("layers")),
+const noSuchView = (org, about, id) => h("div", { class: "card empty-centred" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("layers")),
   h("h2", { class: "empty-title" }, "No such view"), h("p", { class: "empty-description" }, "No view " + id + " of " + org.name + "'s issues is yours to read."),
-  h("a", { class: "btn", href: base + viewHref(org, repository, "all").slice(1), "data-nav": "" }, "All issues")));
+  h("a", { class: "btn", href: base + viewHref(org, about, "all").slice(1), "data-nav": "" }, "All issues")));

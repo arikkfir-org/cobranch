@@ -57,7 +57,7 @@ globalThis.IntersectionObserver = class {
 const setInSight = (target, isIntersecting) => sights.get(target)([{ target, isIntersecting }]);
 
 const { setConfig } = await import("../public/assets/lib/state.js");
-const { clickedIssue, createGroups, isOpen, issueAPIPath, issueOf, keyedIssue, leafOf, placeLeaves, putChildren, showGroups, shownNumbers } = await import("../public/assets/lib/issuegroups.js");
+const { clickedIssue, createGroups, isOpen, issueAPIPath, issueOf, keyedIssue, leafOf, moveItem, placeLeaves, putChildren, showGroups, shownNumbers } = await import("../public/assets/lib/issuegroups.js");
 setConfig({ restURL: "https://api.cobranch.test" });
 
 const wait = (millis) => new Promise((resolve) => setTimeout(resolve, millis));
@@ -169,6 +169,27 @@ test("putChildren", async (t) => {
       el.append(...c.before.map((name) => nodes[name]));
       putChildren(el, c.after.map((name) => nodes[name]));
       assert.deepEqual(el.children.map(({ tag }) => tag), c.after);
+    });
+  }
+});
+
+test("putChildren leaves in place what stays, when what was before it goes", () => {
+  const [gone, stays, fresh] = ["gone", "stays", "fresh"].map((name) => new Element(name));
+  const el = new Element("div");
+  el.append(gone, stays);
+  const inserted = [];
+  const { insertBefore } = el;
+  el.insertBefore = (node, at) => { inserted.push(node.tag); insertBefore.call(el, node, at); };
+  putChildren(el, [fresh, stays]);
+  assert.deepEqual([el.children.map(({ tag }) => tag), inserted], [["fresh", "stays"], ["fresh"]]);
+});
+
+test("moveItem", async (t) => {
+  for (const c of [{ index: 0, want: [3, 1, 2] }, { index: 1, want: [1, 3, 2] }, { index: 2, want: [1, 2, 3] }]) {
+    await t.test("to " + c.index, () => {
+      const leaf = { head: new Element("tr"), box: new Element("tbody"), items: new Map([1, 2, 3].map((number) => [number, { el: new Element("tr", number) }])) };
+      moveItem(leaf, 3, c.index);
+      assert.deepEqual([[...leaf.items.keys()], leaf.box.children.map((el) => Number(el.dataset.number) || "head")], [c.want, ["head", ...c.want]]);
     });
   }
 });

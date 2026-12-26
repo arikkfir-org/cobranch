@@ -84,7 +84,7 @@ globalThis.fetch = async (url, { method = "GET", headers = {}, body: sent } = {}
     return one ? found(one) : problem(404, "No such issue");
   }
   const filter = JSON.parse(searchParams.get("filter") || "{}");
-  if (filter.conditions?.[0].property === "epic") return found({ issues: epicIssues });
+  if (searchParams.has("epicNumber")) return found({ issues: epicIssues });
   return found({ issues: issues.filter((i) => filter.conditions?.[0].values.includes(String(i.number))) });
 };
 const { changeIssues, issuePanel, labelsPatch } = await import("../public/assets/lib/issuepanel.js");

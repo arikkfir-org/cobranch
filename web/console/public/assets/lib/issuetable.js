@@ -5,7 +5,8 @@
 // in each grid. lib/issuegroups.js reads and follows the groups, and draws again only the rows whose issue changed.
 // Status, priority, estimate, assignee and labels edit in place, from a cell's menu, for a viewer with issues.write. A
 // click selects a row, Shift a range and ⌘ or Ctrl one more; the arrow keys move the selection, and Enter or a click on
-// its identifier opens an issue. The viewer moves a column by dragging its header and resizes it by dragging its edge; this browser
+// its identifier opens an issue. On an epic's page, without a sort, dragging a row moves it within its group
+// (lib/issuedrag.js). The viewer moves a column by dragging its header and resizes it by dragging its edge; this browser
 // keeps each view's widths.
 
 import { worksIn } from "./agent.js";
@@ -14,10 +15,11 @@ import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
 import { assigneeItems, choiceItems, labelChoices, propertyValue } from "./issue.js";
+import { handOrdered, placeIn, placeItem, takeDrags } from "./issuedrag.js";
 import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, placeLeaves, selectIssue, selectNone, showGroups,
   shownNumbers, stopGroups } from "./issuegroups.js";
 import { blockedByMark, branchHref, epicIcon, epicItems, issueKeyLink, issuePath, labelTag, progressMeter, progressWords, propertyIcon, statusItems } from "./issues.js";
-import { columnsOf, columnWidths, groupWord, issueEstimates, issuePriorities, movedProperty, movedSelection, propertyWords, shownGroups } from "./issueviews.js";
+import { alikeProperties, columnsOf, columnWidths, groupWord, issueEstimates, issuePriorities, movedProperty, movedSelection, propertyWords, shownGroups } from "./issueviews.js";
 import { checkMenu, popover, saving, showSaving } from "./menu.js";
 import { principal } from "./principal.js";
 import { go } from "./router.js";
@@ -25,7 +27,7 @@ import { base, me } from "./state.js";
 import { branchIcon, issueStatuses, statusIcon } from "./statusicons.js";
 import { subjectLine } from "./subjectline.js";
 
-// issueTable is a view's table for org's issues, or those about repository on its tab, with choices (issueChoices) for
+// issueTable is a view's table for org's issues, those about repository on its tab, or those of epic on its page, with choices (issueChoices) for
 // its cells' menus: show(shown, q) draws it for a definition shown (lib/issueviews.js) and the search text q, and
 // answers once it shows. onCount hears how many issues it holds, or null when its read failed; empty() is what it
 // shows when it holds none; onProperties(properties) hears the columns' new order once the viewer moves one; fail shows
@@ -38,6 +40,10 @@ export function issueTable({ org, viewID, ...options }) {
   for (const [p, w] of Object.entries(t.widths)) t.root.style.setProperty("--issues-col-" + p, w + "px");
   t.root.addEventListener("click", (e) => clickedIssue(t, e));
   t.root.addEventListener("keydown", (e) => keyed(t, e));
+  takeDrags(t, { boxSelector: "tbody", draggingClass: "row-dragging", drop: ({ leaf, issue }, { place }) => placeItem(t, leaf, issue.number, place), targetIn: (leaf, e) => {
+    const place = leaf === t.drag.leaf ? placeIn(t, leaf, t.drag.issue.number, e.clientY) : null;
+    return place && { place };
+  } });
   return { el: t.root, show: (shown, q) => show(t, shown, q), mark: () => markSelection(t), stop: () => stopGroups(t) };
 }
 
@@ -201,18 +207,17 @@ function groupRow(t, key, level, property, g) {
         h("span", { class: "table-group-count" }, String(g.count)))));
 }
 
-// shownColumns are the columns the table draws after the Issue column: the view's, without the repository's on a
-// repository's tab, where every issue has the same one.
-const shownColumns = (t) => columnsOf(t.shown).filter((p) => !(t.repository && p === "repository"));
+// shownColumns are the columns the table draws after the Issue column: the view's, without those every issue has alike.
+const shownColumns = (t) => columnsOf(t.shown).filter((p) => !alikeProperties(t).includes(p));
 
 // save changes issue i as patch, from the version its row shows: the table follows its groups, so the row moves once
 // the change saved.
 const save = (t, i, patch) => changeIssue(t, i, patch).catch((err) => t.fail(err));
 
 // issueRow is an issue's row: the Issue cell, whose identifier opens the issue, then a cell for each column of the
-// definition.
+// definition. It drags where the viewer may order the issues.
 export function issueRow(t, i) {
-  return h("tr", { class: "issues-row", "data-number": String(i.number), tabindex: "-1" }, issueCell(t, i), shownColumns(t).map((p) => cellOf(t, i, p)));
+  return h("tr", { class: "issues-row", "data-number": String(i.number), tabindex: "-1", draggable: handOrdered(t) ? "true" : null }, issueCell(t, i), shownColumns(t).map((p) => cellOf(t, i, p)));
 }
 // issueCell is an issue's Issue cell: its status's icon where no column shows it, an epic's icon, its identifier, its
 // subject line and its Blocked by mark, those the definition shows.

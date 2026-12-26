@@ -15,7 +15,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 globalThis.setInterval = () => 0;
 const { boardOf, changedParts, changesOf, conditionOf, conditionWords, listedKind, defaultProperties, editedCondition, filterParams, groupsPath, groupWords, issueNumber, laidOut, leafPath, movedCounts, movedIssue, movedPlace, movedProperty,
-  movedSelection, operatorOf,
+  placeAmong, movedSelection, operatorOf,
   patchOf, savedDefinition, selectedAfter, shownDefinition, shownGroups, sortWords, toggledProperty, viewAddress } = await import("../public/assets/lib/issueviews.js");
 
 const org = { slug: "acme" };
@@ -130,6 +130,8 @@ test("groupsPath and leafPath", () => {
         query: { groupBy: "status,assignee", repository: "r1" } },
       { path: "/orgs/acme/issues", filter: { match: "any", conditions: [closed, { property: "text", operator: "contains", values: ["log in"] }] },
         query: { groupBy: "status,assignee", repository: "r1", sort: "-priority", group: "todo,u1", limit: "50" } }] },
+    { name: "an epic's issues, in its order", shown: plain, values: [], options: { epicNumber: 70 },
+      want: [{ path: "/orgs/acme/issues/groups", filter: null, query: { epicNumber: "70" } }, { path: "/orgs/acme/issues", filter: null, query: { epicNumber: "70", limit: "50" } }] },
   ];
   for (const { name, shown, values, options, want } of tt) {
     assert.deepEqual([asked(groupsPath(org, shown, options)), asked(leafPath(org, shown, values, options))], want, name);
@@ -203,8 +205,25 @@ test("conditionWords, sortWords and groupWords", () => {
     { name: "text, which a view saved through the API may hold", c: { property: "text", operator: "contains", values: ["footer"] }, want: "Text contains “footer”" },
   ];
   for (const { name, c, meID, want } of tt) assert.equal(conditionWords(c, choices, meID), want, name);
-  assert.deepEqual([sortWords([]), sortWords(["-priority", "title"]), groupWords([]), groupWords(["status", "assignee"])],
-    ["Newest first", "Priority, Subject line", "None", "Status, Assignee"]);
+  assert.deepEqual([sortWords([]), sortWords([], true), sortWords(["-priority", "title"], true), groupWords([]), groupWords(["status", "assignee"])],
+    ["Newest first", "Manual", "Priority, Subject line", "None", "Status, Assignee"]);
+});
+
+test("placeAmong", () => {
+  // Three issues of 10px each, from the top.
+  const items = [7, 4, 9].map((number, n) => ({ number, top: n * 10, bottom: n * 10 + 10 }));
+  const tt = [
+    { name: "over the upper half of the first", number: 9, y: 2, want: { index: 0, beforeNumber: 7 } },
+    { name: "over the lower half of the first", number: 9, y: 8, want: { index: 1, beforeNumber: 4 } },
+    { name: "past the last", number: 7, y: 99, want: { index: 2, afterNumber: 9 } },
+    { name: "over itself", number: 4, y: 15, want: null },
+    { name: "over the half beside it", number: 4, y: 22, want: null },
+    { name: "from another group, between two", number: 3, y: 18, want: { index: 2, beforeNumber: 9 } },
+    { name: "from another group, last", number: 3, y: 28, want: { index: 3, afterNumber: 9 } },
+  ];
+  for (const { name, number, y, want } of tt) assert.deepEqual(placeAmong(items, number, y), want, name);
+  assert.equal(placeAmong([], 3, 5), null, "in a group without issues");
+  assert.equal(placeAmong([items[0]], 7, 5), null, "alone in its group");
 });
 
 test("shownGroups", () => {

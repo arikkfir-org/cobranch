@@ -1,6 +1,6 @@
-// The issues of an epic, as its page and the side panel beside a view of issues show them (Figma "Epic" and "Issues ·
-// Epics · Side panel"): how many are delivered, Add issue, and each issue, in a table on the page and as a list in the
-// panel. They read and follow the epic's issues as a view of issues does (lib/issuegroups.js), a page at a time.
+// What an epic's page and the side panel beside a view of issues show over an epic's issues (Figma "Epic" and "Issues ·
+// Epics · Side panel"): how many are delivered, and Add issue; and the panel's list of them, which reads and follows them
+// as a view of issues does (lib/issuegroups.js), a page at a time. The page shows them in such a view (lib/viewbar.js).
 
 import { api } from "./api.js";
 import { openDialog } from "./dialog.js";
@@ -10,35 +10,39 @@ import { field, input } from "./forms.js";
 import { icon } from "./icons.js";
 import { changeIssue, createGroups, leafOf, placeLeaves, showGroups, stopGroups } from "./issuegroups.js";
 import { exampleOf, issuePath, otherNumber, progressMeter, progressWords } from "./issues.js";
-import { cellOf, issueCell } from "./issuetable.js";
-import { columnWidths, conditionOf, propertyWords } from "./issueviews.js";
 import { closeMenu, popover } from "./menu.js";
 import { base } from "./state.js";
 import { issueStatuses, statusIcon } from "./statusicons.js";
 import { subjectLine } from "./subjectline.js";
 
-// epicColumns are the columns of the table of an epic's issues, after the Issue column.
-const epicColumns = ["status", "priority", "assignee"];
-// issuesIn is the definition of the list of an epic's issues, by the epic's number: every one, the first filed first.
-const issuesIn = (epicNumber) => ({ filter: { match: "all", conditions: [conditionOf("epic", "is", [String(epicNumber)])] }, groupBy: [], sort: ["identifier"],
-  properties: ["identifier", ...epicColumns] });
+// everyIssue is the definition of the list of an epic's issues: every one, in the epic's own order.
+const everyIssue = { filter: { match: "all", conditions: [] }, groupBy: [], sort: [], properties: ["identifier"] };
 
 // issueCardRow is an issue as a Card/Row of org's issues: its status's icon, then its identifier and its subject line,
 // which open it.
 export const issueCardRow = (org, i) => h("div", { class: "card-row", "data-number": String(i.number) }, statusIcon(issueStatuses[i.status]), h("div", { class: "card-row-text" },
   h("a", { class: "card-row-title", href: base + issuePath(org, i).slice(1), "data-nav": "" }, h("span", {}, i.identifier, " ", subjectLine(i.title)))));
 
-// epicIssues is the Issues card of page's issue, an epic (lib/issue.js issueContext). compact makes its issues a list
-// instead of a table, and scroller is the element that scrolls them, null for the page. show(page) draws the epic's
-// progress as page has it, and answers once the issues show, the first time it is called; the card follows them from
-// then on, until stop() or the Console draws another page.
-export function epicIssues({ org, can, choices, issue: { number } }, { compact = false, scroller = null } = {}) {
-  const head = h("header", { class: "card-header" });
-  const meter = h("div", { class: "epic-meter", hidden: true });
-  const row = compact ? (t, i) => issueCardRow(org, i) : (t, i) => h("tr", { "data-number": String(i.number) }, issueCell(t, i), epicColumns.map((p) => cellOf(t, i, p)));
-  const t = createGroups({ org, can, choices, fail: (err) => page.fail(err), scroller, followKind: "epic", root: h("div", { class: "epic-issues" }), box: () => h(compact ? "div" : "tbody"),
-    itemOf: row, selectedClass: "row-selected", onCount: () => null, sync: (_, first) => sync(first) });
-  const el = h("section", { class: "card" }, head, meter, t.root);
+// epicHead is what stands over an epic's issues, those of page's issue: their heading, how many are delivered, or words
+// for an epic whose issues have no progress, Add issue for a viewer with issues.write, and the meter of the progress. An
+// epic whose every issue is Canceled or Duplicate has none. kind is the header it draws: card or section.
+export function epicHead(page, kind, words = null) {
+  const { progress } = page.issue;
+  const meta = progress ? progressWords(progress) + " delivered" : words;
+  const title = h("h2", { class: kind === "card" ? "card-title" : "section-header-title" }, "Issues");
+  return [h("header", { class: kind + "-header" }, title, meta ? h("span", { class: "card-meta" }, meta) : null, page.can("issues.write") ? addIssueButton(page) : null),
+    ...(progress ? [h("div", { class: "epic-meter" }, progressMeter(progress))] : [])];
+}
+
+// epicIssues is the Issues card of page's issue, an epic (lib/issue.js issueContext), in the side panel, scroller, which
+// scrolls it: its issues as a list, in the epic's order. show(page) draws the epic's progress as page has it, and answers
+// once the issues show, the first time it is called; the card follows them from then on, until stop() or the Console draws
+// another page.
+export function epicIssues({ org, can, choices, issue: { number } }, scroller) {
+  const head = h("div", {});
+  const t = createGroups({ org, can, choices, epic: { number }, fail: (err) => page.fail(err), scroller, followKind: "epic", root: h("div", { class: "epic-issues" }), box: () => h("div", {}),
+    itemOf: (_, i) => issueCardRow(org, i), selectedClass: "row-selected", onCount: () => null, sync: (_, first) => sync(first) });
+  const el = h("section", { class: "card" }, head, t.root);
   let page = null;
 
   // sync draws the card as the count of its issues says, keeping those it shows already.
@@ -47,34 +51,20 @@ export function epicIssues({ org, can, choices, issue: { number } }, { compact =
     const wanted = new Map();
     const box = count ? leafOf(t, wanted, [], count).box : null;
     if (!box) t.root.replaceChildren(emptyNote(can));
-    else if (!t.root.contains(box)) t.root.replaceChildren(compact ? box : issuesTable(box));
+    else if (!t.root.contains(box)) t.root.replaceChildren(box);
     drawHead();
     await placeLeaves(t, wanted, first);
   }
 
-  // drawHead draws the card's header and its meter. An epic whose every issue is Canceled or Duplicate has no progress.
-  function drawHead() {
-    const { progress } = page.issue;
-    const { count } = t.answer;
-    head.replaceChildren(h("h2", { class: "card-title" }, "Issues"),
-      h("span", { class: "card-meta" }, progress ? progressWords(progress) + " delivered" : count ? plural(count, "issue") : "No issues"),
-      ...(can("issues.write") ? [addIssueButton(page)] : []));
-    meter.hidden = !progress;
-    meter.replaceChildren(...(progress ? [progressMeter(progress)] : []));
-  }
+  const drawHead = () => head.replaceChildren(...epicHead(page, "card", t.answer.count ? plural(t.answer.count, "issue") : "No issues"));
 
   return { el, number, stop: () => stopGroups(t), show: async (now) => {
     page = now;
-    if (t.answer) drawHead(); else await showGroups(t, issuesIn(number), "");
+    if (t.answer) drawHead(); else await showGroups(t, everyIssue, "");
   } };
 }
 
-// issuesTable is the table of an epic's issues around body, its rows.
-const issuesTable = (body) => h("table", { class: "table issues-table" },
-  h("colgroup", {}, h("col", {}), epicColumns.map((p) => h("col", { style: "width: " + columnWidths[p] + "px" }))),
-  h("thead", {}, h("tr", {}, ["Issue", ...epicColumns.map((p) => propertyWords[p])].map((word) => h("th", {}, word)))), body);
-
-// emptyNote is what the card says of an epic without issues, to a viewer who may do what can answers.
+// emptyNote is what the panel says of an epic without issues, to a viewer who may do what can answers.
 const emptyNote = (can) => h("p", { class: "card-body card-note" }, can("issues.write")
   ? "No issue yet. Add a new one, or one that exists: the epic then takes its status from its issues, and shows how many are delivered." : "No issue yet.");
 

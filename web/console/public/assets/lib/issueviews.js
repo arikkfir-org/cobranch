@@ -48,6 +48,9 @@ export const filterProperties = ["identifier", "kind", "status", "priority", "es
 // column takes the width the others leave.
 export const columnWidths = { status: 136, priority: 120, estimate: 92, assignee: 150, creator: 150, labels: 116, epic: 206, progress: 160, repository: 120,
   branches: 220, created: 100, updated: 100, closed: 100 };
+// alikeProperties are the properties that every issue of a list has alike, so the list neither shows nor offers them: the
+// repository on a repository's tab, and on an epic's page the epic, the kind and the progress, which only an epic has.
+export const alikeProperties = ({ repository, epic }) => [...(repository ? ["repository"] : []), ...(epic ? ["epic", "kind", "progress"] : [])];
 // columnsOf are the columns a definition's properties make after the Issue column, in its order.
 export const columnsOf = (definition) => definition.properties.filter((p) => columnWidths[p]);
 
@@ -212,13 +215,15 @@ export function requestFilter(shown, q = "") {
 }
 
 // queryOf is the API's query for a definition shown: its filter, grouping and sort, each left out when it has
-// none, which with no view means every issue, ungrouped, newest first; and the repository a repository's tab is about.
-function queryOf(shown, { q = "", repository = "" } = {}, grouped = true) {
+// none, which with no view means every issue, ungrouped, newest first; the repository a repository's tab is about; and the
+// number of the epic whose page it is, whose issues stand in the epic's own order when the definition has no sort.
+function queryOf(shown, { q = "", repository = "", epicNumber = null } = {}, grouped = true) {
   const params = new URLSearchParams();
   const filter = requestFilter(shown, q);
   if (filter.conditions.length) params.set("filter", JSON.stringify(filter));
   if (grouped && shown.groupBy.length) params.set("groupBy", shown.groupBy.join(","));
   if (repository) params.set("repository", repository);
+  if (epicNumber) params.set("epicNumber", String(epicNumber));
   return params;
 }
 
@@ -277,8 +282,9 @@ export function conditionWords(c, choices, meID = null) {
   return head + " " + (words.length > 3 ? words.slice(0, 2).join(", ") + " and " + (words.length - 2) + " more" : words.join(", "));
 }
 
-// sortWords says what a sort sorts by, as the Sort button names it: newest first when it names nothing.
-export const sortWords = (sort) => (sort.length ? sort.map((k) => propertyWords[k.replace(/^-/, "")]).join(", ") : "Newest first");
+// sortWords says what a sort sorts by, as the Sort button names it: when it names nothing, newest first, or in an epic the
+// order its issues were dragged into.
+export const sortWords = (sort, inEpic = false) => (sort.length ? sort.map((k) => propertyWords[k.replace(/^-/, "")]).join(", ") : inEpic ? "Manual" : "Newest first");
 // groupWords says what a grouping groups by, as the Group button names it.
 export const groupWords = (groupBy) => (groupBy.length ? groupBy.map((p) => propertyWords[p]).join(", ") : "None");
 
@@ -416,6 +422,19 @@ export function movedCounts(answer, from, to) {
   };
   const left = from ? counted(answer.groups, from, -1) : answer.groups;
   return { ...answer, groups: to ? counted(left, to, 1) : left };
+}
+
+// placeAmong is the place that a drop at y gives the issue of number in a list's group: beside another of items, each a
+// number with its element's top and bottom, in their order. It answers the index the issue takes among them, and the
+// number of the issue it comes before or, at the group's end, after. It is null where no other issue is, and where the issue
+// already stands.
+export function placeAmong(items, number, y) {
+  const others = items.filter((item) => item.number !== number);
+  if (!others.length) return null;
+  const next = others.findIndex(({ top, bottom }) => y < (top + bottom) / 2);
+  const index = next < 0 ? others.length : next;
+  if (items.findIndex((item) => item.number === number) === index) return null;
+  return { index, ...(next < 0 ? { afterNumber: others.at(-1).number } : { beforeNumber: others[next].number }) };
 }
 
 // selectedAfter is the rows selected after a click on row key, of the rows keys in their order, with selected those
