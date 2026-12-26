@@ -44,15 +44,25 @@ var costlyReads = []string{"getBranchDiff", "getBranchDiffCounts", "getArchivedB
 	"getMarkdownDiff", "getBlame", "getTreeCommits", "getRunLogs", "getRunLog", "getRunLogStream", "getDeliveryLogs", "getDeliveryLog",
 	"getDeliveryLogStream"}
 
+// reviewsReach are the changes a review task's token may ask for (auth.RefuseReviews): its review, comments and
+// replies on branches and issues, resolving the threads it opened, and its own transcript and spend. A preview of an
+// issue's description only reads.
+var reviewsReach = []string{"submitReview", "startChatThread", "postChatMessage", "updateChatThread", "startArchivedChatThread",
+	"postArchivedChatMessage", "updateArchivedChatThread", "startIssueChatThread", "postIssueChatMessage", "updateIssueChatThread",
+	"appendTranscript", "recordMyTaskSpend", "previewIssueDescription"}
+
 // operationAdmissions is what each operation of api/openapi.yaml admits (readAdmissions), read once: every handler
 // the server builds holds its operations to the same document, which takes a tenth of a second to read.
 var operationAdmissions = sync.OnceValues(readAdmissions)
 
 // costlyPatterns are the patterns the operations in costlyReads are served at, read once, as operationAdmissions.
-var costlyPatterns = sync.OnceValues(readCostlyPatterns)
+var costlyPatterns = sync.OnceValues(func() (map[string]bool, error) { return readPatterns(costlyReads) })
 
-// readCostlyPatterns reads the patterns of the operations in costlyReads from api/openapi.yaml.
-func readCostlyPatterns() (map[string]bool, error) {
+// reviewPatterns are the patterns the operations in reviewsReach are served at, read once, as operationAdmissions.
+var reviewPatterns = sync.OnceValues(func() (map[string]bool, error) { return readPatterns(reviewsReach) })
+
+// readPatterns reads the patterns of the operations operationIDs names from api/openapi.yaml.
+func readPatterns(operationIDs []string) (map[string]bool, error) {
 	spec, err := contract.REST()
 	if err != nil {
 		return nil, fmt.Errorf("reading the OpenAPI document: %w", err)
@@ -60,7 +70,7 @@ func readCostlyPatterns() (map[string]bool, error) {
 	patterns := map[string]bool{}
 	for path, item := range spec.Paths.Map() {
 		for method, op := range item.Operations() {
-			if slices.ContainsFunc(costlyReads, func(id string) bool { return handlerName(id) == handlerName(op.OperationID) }) {
+			if slices.ContainsFunc(operationIDs, func(id string) bool { return handlerName(id) == handlerName(op.OperationID) }) {
 				patterns[method+" "+BaseURL+path] = true
 			}
 		}
@@ -108,8 +118,9 @@ func handlerName(operationID string) string {
 // what is public and changes nothing. A visitor's request draws on its address's allowances (drawVisitor), and answers
 // 429 past them. A caller who asks for a preview (server.PreviewHeader) reads as preview lets them or refuses them
 // (previewed). An app its person let only read gets 403 from every operation that changes anything
-// (auth.RefuseReadOnlyApps), but asking for a Git credential, which it gets to read with alone. Without the OpenAPI
-// document every operation takes a credential.
+// (auth.RefuseReadOnlyApps), but asking for a Git credential, which it gets to read with alone, and a review's token
+// from every one but a review's own (reviewsReach). Without the OpenAPI document every operation takes a credential,
+// and a review changes nothing.
 func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 	admissions, err := operationAdmissions()
 	if err != nil {
@@ -119,6 +130,10 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 	if err != nil {
 		slog.ErrorContext(ctx, "Reading which operations are costly reads failed: visitors draw on their requests alone", "error", err)
 	}
+	reviewable, err := reviewPatterns()
+	if err != nil {
+		slog.ErrorContext(ctx, "Reading which changes a review makes failed: it makes none", "error", err)
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var ctx context.Context
@@ -127,8 +142,8 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 				ctx, err = previewed(r.Context(), admissions[r.Pattern], scope, preview)
 			} else if ctx, err = a.admitted(r.Context(), r, admissions[r.Pattern]); err == nil && auth.Visiting(ctx) {
 				err = drawVisitor(ctx, costly[r.Pattern])
-			} else if err == nil && isChange(r) && r.Pattern != gitCredentialPattern {
-				err = auth.RefuseReadOnlyApps(ctx)
+			} else if err == nil && isChange(r) {
+				err = refuseChange(ctx, r.Pattern, reviewable)
 			}
 			var limited *server.RateLimitedError
 			switch {
@@ -138,6 +153,8 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 					" from this address: try again in "+strconv.Itoa(limited.RetryAfterSeconds())+" seconds.")
 			case errors.Is(err, auth.ErrReadOnlyApp):
 				writeProblem(w, r, http.StatusForbidden, "app.read_only", "The app may only read: its person let it read, not change.")
+			case errors.Is(err, auth.ErrReview):
+				writeProblem(w, r, http.StatusForbidden, "review.read_only", "A review reads, submits its review, comments and replies. It changes nothing else.")
 			case err != nil:
 				internalError(w, r, err)
 			default:
@@ -145,6 +162,20 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 			}
 		})
 	}
+}
+
+// refuseChange refuses the change served at pattern to an app its person let only read, but for a Git credential, whose
+// handler lets it read alone, and to a review, but for those in reviewable.
+func refuseChange(ctx context.Context, pattern string, reviewable map[string]bool) error {
+	if pattern != gitCredentialPattern {
+		if err := auth.RefuseReadOnlyApps(ctx); err != nil {
+			return err //nolint:wrapcheck // the gate answers the refusal as it is
+		}
+	}
+	if reviewable[pattern] {
+		return nil
+	}
+	return auth.RefuseReviews(ctx) //nolint:wrapcheck // the gate answers the refusal as it is
 }
 
 // isChange reports whether r asks for a change: any method but GET, HEAD and OPTIONS.

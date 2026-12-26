@@ -5,7 +5,7 @@ description: An agent working a task gets every tool of Cobranch's MCP server, a
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-26" variant="success" />. Nothing here is built · Extends [agents](./agents.mdx) and [the MCP server](./mcp-server.mdx) · [KFIRS-744](https://cobranch.app/kfirs/issues/KFIRS-744)
+<Badge text="Agreed 2026-12-26" variant="success" />. Its first [slice](#slices) is built · Extends [agents](./agents.mdx) and [the MCP server](./mcp-server.mdx) · [KFIRS-744](https://cobranch.app/kfirs/issues/KFIRS-744)
 
 Claude, connected from outside, can do everything in Cobranch through its MCP server. An agent that works a task inside Cobranch can't. It has a few tools written by hand, and the MCP server refuses its token. This design gives it the same server.
 
@@ -66,7 +66,8 @@ flowchart LR
   cap -- no --> no
 ```
 
-- **It is two rules that exist for other tokens.** An app that its person let only read holds a short list of permissions, and every change it asks for is refused. A review gets the same list with `reviews.submit` and `messages.post`, and the same refusal but for those calls.
+- **It is a rule that exists for other tokens.** An app that its person let only read is refused every change it asks for, in the REST API and in GraphQL. A review is refused the same way, `403 review.read_only`, but for its review, its comments and replies, and the transcript and spend of its own task.
+- **It moderates nobody.** Its token holds neither `messages.moderate` nor `issues.manage`, as it holds no permission to push or merge.
 - **It still resolves and reopens the threads it opened,** as [reviews do today](./review-agents.mdx). That is how it accepts a fix. It can't touch anyone else's.
 - **It can't annotate a commit, start a run, change an issue or make an artifact,** even if the agent may in other tasks.
 - **Its list of tools holds only what it may call,** so the model doesn't try the rest.
@@ -137,7 +138,7 @@ On a local installation, with an MCP server changed to take a task's token, on 2
 | An agent can't make an agent or assign a task | True: refused, even as an Owner assigned by an Owner                                                      |
 | All the tools are too large to send           | 324 KB, about 80,000 tokens at 4 bytes each. The names alone are 6 KB, and the median tool is 830 bytes   |
 
-Not tested yet, and tried as each is built: a review's token against every tool that changes something, in slice 1, and a model that picks from the names, in slice 2.
+A test asks every operation of the REST API that changes something with a review's token, so one added later is refused too until someone decides otherwise. Not tested yet: a model that picks from the names, in slice 2.
 
 ## Decisions
 
@@ -150,7 +151,7 @@ Not tested yet, and tried as each is built: a review's token against every tool 
 
 ## Slices
 
-1. A review's token only reads, submits its review, comments and replies, and no agent makes an API key.
+1. A review's token only reads, submits its review, comments and replies, and no agent makes an API key. **Built.**
 2. The agent gets the server's tools, beside those it has.
 3. The six tools written by hand go, once agents work well without them.
 

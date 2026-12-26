@@ -31,6 +31,12 @@ var costlyReads = []string{"Repository.branchDiff", "Repository.branchDiffCounts
 	"Repository.archivedBranchDiffCounts", "Repository.commitDiff", "Repository.blame", "Repository.markdownDiff",
 	"Repository.treeCommits", "Run.logs", "Subscription.runLog", "Subscription.deliveryLog"}
 
+// reviewMutations are the mutations a review task's token may ask for (auth.RefuseReviews), as the REST API's
+// reviewsReach: its review, comments and replies on branches and issues, resolving the threads it opened, and its
+// own transcript and spend.
+var reviewMutations = []string{"submitReview", "startChatThread", "postChatMessage", "resolveChatThread",
+	"startIssueChatThread", "postIssueChatMessage", "resolveIssueChatThread", "appendTranscriptEntry", "recordTaskSpend"}
+
 // rateLimited is the code of the error that refuses a visitor's field past their address's allowances.
 const rateLimited = "RATE_LIMITED"
 
@@ -40,7 +46,8 @@ const rateLimited = "RATE_LIMITED"
 // the marked fields as a visitor and finds every other there missing; anyone else reaches every field as themselves,
 // and its services answer them. A field's children run in the context its middleware passes on, so that a visitor's
 // read stays a visitor's below it. A field that runs no resolver shows what its parent read. An app its person let only
-// read is refused every mutation, FORBIDDEN (auth.RefuseReadOnlyApps).
+// read is refused every mutation, FORBIDDEN (auth.RefuseReadOnlyApps), and a review every one but its own
+// (reviewMutations).
 func (r *Resolver) admit(ctx context.Context, next graphql.Resolver) (any, error) {
 	fc := graphql.GetFieldContext(ctx)
 	if fc == nil || !fc.IsResolver {
@@ -48,6 +55,9 @@ func (r *Resolver) admit(ctx context.Context, next graphql.Resolver) (any, error
 	}
 	if fc.Object == "Mutation" && auth.RefuseReadOnlyApps(ctx) != nil {
 		return nil, refuse(ctx, forbidden, "app.read_only", "the app may only read: its person let it read, not change")
+	}
+	if fc.Object == "Mutation" && !slices.Contains(reviewMutations, fc.Field.Name) && auth.RefuseReviews(ctx) != nil {
+		return nil, refuse(ctx, forbidden, "review.read_only", "a review reads, submits its review, comments and replies, and changes nothing else")
 	}
 	ctx, err := r.admitted(ctx, fc)
 	if err == nil {

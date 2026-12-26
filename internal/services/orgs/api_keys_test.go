@@ -99,6 +99,13 @@ func TestAPIKeyLifecycle(t *testing.T) {
 	}
 }
 
+// ownerAgent is an agent of acme that holds Owner there.
+func (f *fixture) ownerAgent() orgs.Viewer {
+	scoutID := uuid.New()
+	f.store.Grant(scoutID, auth.RoleOwner, auth.ScopeOrganization, f.acme.ID)
+	return orgs.Viewer{Principal: auth.Principal{ID: scoutID, Kind: auth.KindAgent, DisplayName: "Scout", Username: "scout"}}
+}
+
 func TestMakingAPIKeys(t *testing.T) {
 	member := []uuid.UUID{auth.RoleMember}
 	cases := []testCase{
@@ -125,6 +132,13 @@ func TestMakingAPIKeys(t *testing.T) {
 			key, _ := f.deployKey(ctx, t, auth.RoleOwner)
 			asKey := orgs.Viewer{Principal: auth.Principal{ID: key.ID, Kind: auth.KindAPIKey, DisplayName: key.Name}}
 			return third(f.service.CreateAPIKey(ctx, asKey, f.acme.ID, orgs.APIKeyInput{Name: "Other", RoleIDs: member}))
+		}, wantErr: auth.ErrForbidden, wantEvents: []string{"api_key.created"}},
+		{name: "an agent holding Owner", run: func(ctx context.Context, f *fixture) error {
+			return third(f.service.CreateAPIKey(ctx, f.ownerAgent(), f.acme.ID, orgs.APIKeyInput{Name: "Other", RoleIDs: member}))
+		}, wantErr: auth.ErrForbidden},
+		{name: "a secret from an agent holding Owner", run: func(ctx context.Context, f *fixture) error {
+			key, _ := f.deployKey(ctx, t, auth.RoleMember)
+			return third(f.service.RotateAPIKey(ctx, f.ownerAgent(), f.acme.ID, key.ID, orgs.Expiry{}))
 		}, wantErr: auth.ErrForbidden, wantEvents: []string{"api_key.created"}},
 		{name: "from outside", run: func(ctx context.Context, f *fixture) error {
 			return third(f.service.CreateAPIKey(ctx, f.nia, f.acme.ID, orgs.APIKeyInput{Name: "Deploy", RoleIDs: member}))
@@ -294,6 +308,7 @@ func TestGrantingAPIKeyRoles(t *testing.T) {
 			asKey := orgs.Viewer{Principal: auth.Principal{ID: key.ID, Kind: auth.KindAPIKey, DisplayName: key.Name}}
 			return f.service.GrantKeyRole(ctx, asKey, f.acme.ID, key.ID, auth.RoleGuest)
 		}, wantErr: auth.ErrForbidden},
+		{name: "an agent, even one holding Owner", run: grant((*fixture).ownerAgent, auth.RoleGuest), wantErr: auth.ErrForbidden},
 		{name: "a key that isn't", run: func(ctx context.Context, f *fixture) error {
 			return f.service.GrantKeyRole(ctx, f.olivia, f.acme.ID, uuid.New(), auth.RoleGuest)
 		}, wantErr: orgs.ErrNotFound},

@@ -346,6 +346,8 @@ func valueOf(schema *ast.Schema, typ *ast.Type) string {
 		return `"` + uuid.NewString() + `"`
 	case "Time":
 		return `"2026-01-01T00:00:00Z"`
+	case "Map":
+		return "{}"
 	}
 	return `"x"`
 }

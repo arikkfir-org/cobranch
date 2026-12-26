@@ -931,11 +931,24 @@ func (s *Service) newSecret(expiry Expiry) (string, Secret, error) {
 	return token, Secret{ID: id, Hint: auth.Hint(token), CreatedAt: now, ExpiresAt: ends}, nil
 }
 
+// keyMaker refuses an API key and an agent acting as itself, what naming what it doesn't do: a key that made keys would
+// outlive its own end, and an agent's would outlive its task and what its assigner may.
+func keyMaker(v Viewer, what string) error {
+	switch v.Kind {
+	case auth.KindAPIKey:
+		return fmt.Errorf("%w: a key %s; a person does", auth.ErrForbidden, what)
+	case auth.KindAgent:
+		return fmt.Errorf("%w: an agent %s; a person does", auth.ErrForbidden, what)
+	}
+	return nil
+}
+
 // CreateAPIKey makes an API key of the organization holding in.RoleIDs, with its first secret, which it returns
-// beside the key and never again; it takes org.principals.manage, and the roles add the grant rules.
+// beside the key and never again; it takes org.principals.manage, and the roles add the grant rules. A person makes
+// keys (keyMaker).
 func (s *Service) CreateAPIKey(ctx context.Context, v Viewer, orgID uuid.UUID, in APIKeyInput) (APIKey, string, error) {
-	if v.Kind == auth.KindAPIKey {
-		return APIKey{}, "", fmt.Errorf("%w: a key makes no keys; a person does", auth.ErrForbidden)
+	if err := keyMaker(v, "makes no keys"); err != nil {
+		return APIKey{}, "", err
 	}
 	_, permissions, err := s.require(ctx, v, orgID, PermPrincipalsManage)
 	if err != nil {
@@ -978,8 +991,11 @@ func (s *Service) apiKey(ctx context.Context, v Viewer, orgID, keyID uuid.UUID) 
 
 // RotateAPIKey gives the key a new secret ending at expiry, which it returns beside the key and never again; the
 // old one works until revoked or expired. A key with two live secrets takes no third: ErrTwoSecrets. It takes
-// org.principals.manage.
+// org.principals.manage, and an agent gives no key a secret, as it makes no keys.
 func (s *Service) RotateAPIKey(ctx context.Context, v Viewer, orgID, keyID uuid.UUID, expiry Expiry) (APIKey, string, error) {
+	if v.Kind == auth.KindAgent {
+		return APIKey{}, "", keyMaker(v, "gives no key a secret")
+	}
 	key, _, err := s.apiKey(ctx, v, orgID, keyID)
 	if err != nil {
 		return APIKey{}, "", err
@@ -1008,8 +1024,8 @@ func (s *Service) RevokeSecret(ctx context.Context, v Viewer, orgID, keyID, secr
 }
 
 // GrantKeyRole gives an API key another role at the organization, under the rules of making a key with it: it takes
-// org.principals.manage, org.grants.manage and every permission of the role. A key changes no key's roles; a person
-// does, as a person makes keys. It answers ErrGranted when the key holds the role.
+// org.principals.manage, org.grants.manage and every permission of the role. A key and an agent
+// change no key's roles; a person does, as a person makes keys. It answers ErrGranted when the key holds the role.
 func (s *Service) GrantKeyRole(ctx context.Context, v Viewer, orgID, keyID, roleID uuid.UUID) error {
 	key, role, err := s.keyRole(ctx, v, orgID, keyID, roleID, "changing a key's roles")
 	if err != nil {
@@ -1037,8 +1053,8 @@ func (s *Service) RevokeKeyRole(ctx context.Context, v Viewer, orgID, keyID, rol
 // keyRole finds the organization's key and one of its roles for a person who may give a key that role: the checks of
 // GrantKeyRole and RevokeKeyRole, what naming the change.
 func (s *Service) keyRole(ctx context.Context, v Viewer, orgID, keyID, roleID uuid.UUID, what string) (APIKey, Role, error) {
-	if v.Kind == auth.KindAPIKey {
-		return APIKey{}, Role{}, fmt.Errorf("%w: %s: a key changes no key's roles; a person does", auth.ErrForbidden, what)
+	if err := keyMaker(v, "changes no key's roles"); err != nil {
+		return APIKey{}, Role{}, fmt.Errorf("%s: %w", what, err)
 	}
 	key, permissions, err := s.apiKey(ctx, v, orgID, keyID)
 	if err != nil {

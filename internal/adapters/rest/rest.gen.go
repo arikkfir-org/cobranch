@@ -11654,19 +11654,19 @@ type ServerInterface interface {
 	// ListAPIKeys The organization's API keys, with their roles and secrets, by name; takes org.principals.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/api-keys)
 	ListAPIKeys(w http.ResponseWriter, r *http.Request, org Org, params ListAPIKeysParams)
-	// CreateAPIKey Makes an API key holding roles at the organization, and shows its first secret once; takes org.principals.manage, and the roles add the grant rules.
+	// CreateAPIKey Makes an API key holding roles at the organization, and shows its first secret once; takes org.principals.manage, and the roles add the grant rules. A person makes a key, never a key or an agent.
 	// (POST /orgs/{org}/api-keys)
 	CreateAPIKey(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteAPIKey Deletes an API key with its secrets and grants; takes org.principals.manage and every permission of the roles it holds.
 	// (DELETE /orgs/{org}/api-keys/{key})
 	DeleteAPIKey(w http.ResponseWriter, r *http.Request, org Org, keyID KeyID)
-	// GrantAPIKeyRole Gives an API key another role at the organization, under the rules of making a key with it; takes org.principals.manage, org.grants.manage and every permission of the role. A person changes a key's roles, never a key.
+	// GrantAPIKeyRole Gives an API key another role at the organization, under the rules of making a key with it; takes org.principals.manage, org.grants.manage and every permission of the role. A person changes a key's roles, never a key or an agent.
 	// (POST /orgs/{org}/api-keys/{key}/roles)
 	GrantAPIKeyRole(w http.ResponseWriter, r *http.Request, org Org, keyID KeyID)
 	// RevokeAPIKeyRole Takes a role from an API key at the organization, under the same rules as granting it. A key's last role stays (409 api_key.last_role); delete the key instead.
 	// (DELETE /orgs/{org}/api-keys/{key}/roles/{role})
 	RevokeAPIKeyRole(w http.ResponseWriter, r *http.Request, org Org, keyID KeyID, roleID RoleID)
-	// RotateAPIKey Gives the key a new secret, shown once, beside the old one, which works until revoked or expired; a key with two live secrets takes no third. Takes org.principals.manage.
+	// RotateAPIKey Gives the key a new secret, shown once, beside the old one, which works until revoked or expired; a key with two live secrets takes no third. Takes org.principals.manage. An agent never gives a key a secret.
 	// (POST /orgs/{org}/api-keys/{key}/secrets)
 	RotateAPIKey(w http.ResponseWriter, r *http.Request, org Org, keyID KeyID)
 	// RevokeAPIKeySecret Revokes one of the key's secrets; a key with no live secret fails every call until rotated. Takes org.principals.manage.
@@ -70592,19 +70592,19 @@ type StrictServerInterface interface {
 	// ListAPIKeys The organization's API keys, with their roles and secrets, by name; takes org.principals.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/api-keys)
 	ListAPIKeys(ctx context.Context, request ListAPIKeysRequestObject) (ListAPIKeysResponseObject, error)
-	// CreateAPIKey Makes an API key holding roles at the organization, and shows its first secret once; takes org.principals.manage, and the roles add the grant rules.
+	// CreateAPIKey Makes an API key holding roles at the organization, and shows its first secret once; takes org.principals.manage, and the roles add the grant rules. A person makes a key, never a key or an agent.
 	// (POST /orgs/{org}/api-keys)
 	CreateAPIKey(ctx context.Context, request CreateAPIKeyRequestObject) (CreateAPIKeyResponseObject, error)
 	// DeleteAPIKey Deletes an API key with its secrets and grants; takes org.principals.manage and every permission of the roles it holds.
 	// (DELETE /orgs/{org}/api-keys/{key})
 	DeleteAPIKey(ctx context.Context, request DeleteAPIKeyRequestObject) (DeleteAPIKeyResponseObject, error)
-	// GrantAPIKeyRole Gives an API key another role at the organization, under the rules of making a key with it; takes org.principals.manage, org.grants.manage and every permission of the role. A person changes a key's roles, never a key.
+	// GrantAPIKeyRole Gives an API key another role at the organization, under the rules of making a key with it; takes org.principals.manage, org.grants.manage and every permission of the role. A person changes a key's roles, never a key or an agent.
 	// (POST /orgs/{org}/api-keys/{key}/roles)
 	GrantAPIKeyRole(ctx context.Context, request GrantAPIKeyRoleRequestObject) (GrantAPIKeyRoleResponseObject, error)
 	// RevokeAPIKeyRole Takes a role from an API key at the organization, under the same rules as granting it. A key's last role stays (409 api_key.last_role); delete the key instead.
 	// (DELETE /orgs/{org}/api-keys/{key}/roles/{role})
 	RevokeAPIKeyRole(ctx context.Context, request RevokeAPIKeyRoleRequestObject) (RevokeAPIKeyRoleResponseObject, error)
-	// RotateAPIKey Gives the key a new secret, shown once, beside the old one, which works until revoked or expired; a key with two live secrets takes no third. Takes org.principals.manage.
+	// RotateAPIKey Gives the key a new secret, shown once, beside the old one, which works until revoked or expired; a key with two live secrets takes no third. Takes org.principals.manage. An agent never gives a key a secret.
 	// (POST /orgs/{org}/api-keys/{key}/secrets)
 	RotateAPIKey(ctx context.Context, request RotateAPIKeyRequestObject) (RotateAPIKeyResponseObject, error)
 	// RevokeAPIKeySecret Revokes one of the key's secrets; a key with no live secret fails every call until rotated. Takes org.principals.manage.
