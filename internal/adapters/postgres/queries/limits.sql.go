@@ -12,17 +12,31 @@ import (
 	"github.com/google/uuid"
 )
 
+const artifactsBytes = `-- name: ArtifactsBytes :one
+SELECT coalesce(sum(octet_length(v.body)), 0)::bigint FROM artifacts a JOIN artifact_versions v ON v.artifact_id = a.id
+WHERE a.org_id = $1
+`
+
+// ArtifactsBytes sums the bytes of every version of the organization's artifacts.
+func (q *Queries) ArtifactsBytes(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, artifactsBytes, orgID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const changeOwnLimits = `-- name: ChangeOwnLimits :one
 UPDATE organization_limits
 SET max_repositories = $1, max_git_data_bytes = $2,
-    max_run_artifacts_bytes = $3, updated_at = $4, updated_by = $5
-WHERE org_id = $6 AND version = $7
-RETURNING org_id, max_repositories, max_git_data_bytes, version, updated_at, updated_by, max_run_artifacts_bytes
+    max_artifacts_bytes = $3, max_run_artifacts_bytes = $4, updated_at = $5, updated_by = $6
+WHERE org_id = $7 AND version = $8
+RETURNING org_id, max_repositories, max_git_data_bytes, version, updated_at, updated_by, max_run_artifacts_bytes, max_artifacts_bytes
 `
 
 type ChangeOwnLimitsParams struct {
 	MaxRepositories      *int64
 	MaxGitDataBytes      *int64
+	MaxArtifactsBytes    *int64
 	MaxRunArtifactsBytes *int64
 	UpdatedAt            time.Time
 	UpdatedBy            *uuid.UUID
@@ -36,6 +50,7 @@ func (q *Queries) ChangeOwnLimits(ctx context.Context, arg ChangeOwnLimitsParams
 	row := q.db.QueryRow(ctx, changeOwnLimits,
 		arg.MaxRepositories,
 		arg.MaxGitDataBytes,
+		arg.MaxArtifactsBytes,
 		arg.MaxRunArtifactsBytes,
 		arg.UpdatedAt,
 		arg.UpdatedBy,
@@ -51,6 +66,7 @@ func (q *Queries) ChangeOwnLimits(ctx context.Context, arg ChangeOwnLimitsParams
 		&i.UpdatedAt,
 		&i.UpdatedBy,
 		&i.MaxRunArtifactsBytes,
+		&i.MaxArtifactsBytes,
 	)
 	return i, err
 }
@@ -81,16 +97,18 @@ func (q *Queries) GitData(ctx context.Context, orgID uuid.UUID) (int64, error) {
 }
 
 const insertOwnLimits = `-- name: InsertOwnLimits :one
-INSERT INTO organization_limits (org_id, max_repositories, max_git_data_bytes, max_run_artifacts_bytes, updated_at, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO organization_limits (org_id, max_repositories, max_git_data_bytes, max_artifacts_bytes, max_run_artifacts_bytes, updated_at, updated_by)
+VALUES ($1, $2, $3, $4,
+    $5, $6, $7)
 ON CONFLICT (org_id) DO NOTHING
-RETURNING org_id, max_repositories, max_git_data_bytes, version, updated_at, updated_by, max_run_artifacts_bytes
+RETURNING org_id, max_repositories, max_git_data_bytes, version, updated_at, updated_by, max_run_artifacts_bytes, max_artifacts_bytes
 `
 
 type InsertOwnLimitsParams struct {
 	OrgID                uuid.UUID
 	MaxRepositories      *int64
 	MaxGitDataBytes      *int64
+	MaxArtifactsBytes    *int64
 	MaxRunArtifactsBytes *int64
 	UpdatedAt            time.Time
 	UpdatedBy            *uuid.UUID
@@ -102,6 +120,7 @@ func (q *Queries) InsertOwnLimits(ctx context.Context, arg InsertOwnLimitsParams
 		arg.OrgID,
 		arg.MaxRepositories,
 		arg.MaxGitDataBytes,
+		arg.MaxArtifactsBytes,
 		arg.MaxRunArtifactsBytes,
 		arg.UpdatedAt,
 		arg.UpdatedBy,
@@ -115,12 +134,14 @@ func (q *Queries) InsertOwnLimits(ctx context.Context, arg InsertOwnLimitsParams
 		&i.UpdatedAt,
 		&i.UpdatedBy,
 		&i.MaxRunArtifactsBytes,
+		&i.MaxArtifactsBytes,
 	)
 	return i, err
 }
 
 const installationLimits = `-- name: InstallationLimits :one
-SELECT organizations_per_user, repositories_per_organization, git_data_per_organization, run_artifacts_per_organization, run_artifacts_total
+SELECT organizations_per_user, repositories_per_organization, git_data_per_organization, artifacts_per_organization, run_artifacts_per_organization,
+    run_artifacts_total
 FROM installation_settings
 `
 
@@ -128,6 +149,7 @@ type InstallationLimitsRow struct {
 	OrganizationsPerUser        *int64
 	RepositoriesPerOrganization *int64
 	GitDataPerOrganization      *int64
+	ArtifactsPerOrganization    *int64
 	RunArtifactsPerOrganization *int64
 	RunArtifactsTotal           *int64
 }
@@ -140,6 +162,7 @@ func (q *Queries) InstallationLimits(ctx context.Context) (InstallationLimitsRow
 		&i.OrganizationsPerUser,
 		&i.RepositoriesPerOrganization,
 		&i.GitDataPerOrganization,
+		&i.ArtifactsPerOrganization,
 		&i.RunArtifactsPerOrganization,
 		&i.RunArtifactsTotal,
 	)
@@ -161,12 +184,13 @@ func (q *Queries) LockLimit(ctx context.Context, limitName string, subject uuid.
 }
 
 const organizationLimits = `-- name: OrganizationLimits :one
-SELECT max_repositories, max_git_data_bytes, max_run_artifacts_bytes FROM organization_limits WHERE org_id = $1
+SELECT max_repositories, max_git_data_bytes, max_artifacts_bytes, max_run_artifacts_bytes FROM organization_limits WHERE org_id = $1
 `
 
 type OrganizationLimitsRow struct {
 	MaxRepositories      *int64
 	MaxGitDataBytes      *int64
+	MaxArtifactsBytes    *int64
 	MaxRunArtifactsBytes *int64
 }
 
@@ -175,7 +199,12 @@ type OrganizationLimitsRow struct {
 func (q *Queries) OrganizationLimits(ctx context.Context, orgID uuid.UUID) (OrganizationLimitsRow, error) {
 	row := q.db.QueryRow(ctx, organizationLimits, orgID)
 	var i OrganizationLimitsRow
-	err := row.Scan(&i.MaxRepositories, &i.MaxGitDataBytes, &i.MaxRunArtifactsBytes)
+	err := row.Scan(
+		&i.MaxRepositories,
+		&i.MaxGitDataBytes,
+		&i.MaxArtifactsBytes,
+		&i.MaxRunArtifactsBytes,
+	)
 	return i, err
 }
 
@@ -183,26 +212,34 @@ const organizationUsage = `-- name: OrganizationUsage :one
 SELECT (SELECT count(*) FROM repositories r WHERE r.org_id = $1::uuid AND r.deleting_at IS NULL)::bigint AS repositories,
        (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = $1::uuid AND p.state = 'active'
           AND NOT EXISTS (SELECT 1 FROM repositories d WHERE d.id = p.repo_id AND d.deleting_at IS NOT NULL))::bigint AS git_data,
+       (SELECT coalesce(sum(octet_length(v.body)), 0) FROM artifacts f JOIN artifact_versions v ON v.artifact_id = f.id WHERE f.org_id = $1::uuid)::bigint AS artifacts,
        (SELECT coalesce(sum(a.size_bytes), 0) FROM run_artifacts a JOIN job_runs j ON j.id = a.run_id WHERE j.org_id = $1::uuid)::bigint AS run_artifacts
 `
 
 type OrganizationUsageRow struct {
 	Repositories int64
 	GitData      int64
+	Artifacts    int64
 	RunArtifacts int64
 }
 
 // OrganizationUsage counts the organization's repositories and sums the bytes of their active packs, but those of
-// repositories being deleted, and the bytes of the archives its runs registered.
+// repositories being deleted, the bytes of every version of its artifacts, and the bytes of the archives its runs
+// registered.
 func (q *Queries) OrganizationUsage(ctx context.Context, orgID uuid.UUID) (OrganizationUsageRow, error) {
 	row := q.db.QueryRow(ctx, organizationUsage, orgID)
 	var i OrganizationUsageRow
-	err := row.Scan(&i.Repositories, &i.GitData, &i.RunArtifacts)
+	err := row.Scan(
+		&i.Repositories,
+		&i.GitData,
+		&i.Artifacts,
+		&i.RunArtifacts,
+	)
 	return i, err
 }
 
 const ownLimits = `-- name: OwnLimits :one
-SELECT org_id, max_repositories, max_git_data_bytes, version, updated_at, updated_by, max_run_artifacts_bytes FROM organization_limits WHERE org_id = $1
+SELECT org_id, max_repositories, max_git_data_bytes, version, updated_at, updated_by, max_run_artifacts_bytes, max_artifacts_bytes FROM organization_limits WHERE org_id = $1
 `
 
 // OwnLimits reads the organization's own limits, with their version; no row for an organization without any yet.
@@ -217,6 +254,7 @@ func (q *Queries) OwnLimits(ctx context.Context, orgID uuid.UUID) (OrganizationL
 		&i.UpdatedAt,
 		&i.UpdatedBy,
 		&i.MaxRunArtifactsBytes,
+		&i.MaxArtifactsBytes,
 	)
 	return i, err
 }

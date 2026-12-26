@@ -1686,6 +1686,17 @@
           "maximum": 0,
           "description": "The Git data an organization stores, such as 5Gi; 0 caps nothing; null, the Back-office's setting (the built-in default until an administrator changes it)."
         },
+        "artifactsPerOrganization": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^(0|[1-9][0-9]*(Ki|Mi|Gi|Ti)?)$",
+          "minimum": 0,
+          "maximum": 0,
+          "description": "The artifacts an organization keeps, every version of each, such as 5Gi; 0 caps nothing; null, the Back-office's setting (the built-in default until an administrator changes it)."
+        },
         "runArtifactsPerOrganization": {
           "type": [
             "string",

@@ -35,10 +35,10 @@ func TestSettingsLimits(t *testing.T) {
 	}{
 		{name: "the defaults", want: limits.Defaults},
 		{name: "the Back-office's", stored: limits.Settings{RepositoriesPerOrganization: of(500), GitDataPerOrganization: of(0)},
-			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500}},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, ArtifactsPerOrganization: 1 << 30}},
 		{name: "the values', locked", values: limits.Settings{OrganizationsPerUser: of(1), GitDataPerOrganization: of(5 << 30)},
 			stored:     limits.Settings{OrganizationsPerUser: of(9), RepositoriesPerOrganization: of(7)},
-			want:       limits.Limits{OrganizationsPerUser: 1, RepositoriesPerOrganization: 7, GitDataPerOrganization: 5 << 30},
+			want:       limits.Limits{OrganizationsPerUser: 1, RepositoriesPerOrganization: 7, GitDataPerOrganization: 5 << 30, ArtifactsPerOrganization: 1 << 30},
 			wantLocked: []string{admin.SettingOrganizationsPerUser, admin.SettingGitDataPerOrganization}},
 	}
 	for _, tt := range tests {
@@ -64,14 +64,16 @@ func TestChangeSettingsLimits(t *testing.T) {
 		wantField string
 	}{
 		{name: "one", change: admin.SettingsChange{RepositoriesPerOrganization: of(500)},
-			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, GitDataPerOrganization: 1 << 30}},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30}},
 		{name: "none, with 0", change: admin.SettingsChange{OrganizationsPerUser: of(0), GitDataPerOrganization: of(0)},
-			want: limits.Limits{RepositoriesPerOrganization: 100}},
+			want: limits.Limits{RepositoriesPerOrganization: 100, ArtifactsPerOrganization: 1 << 30}},
 		{name: "one the values leave beside one they lock", values: limits.Settings{OrganizationsPerUser: of(2)},
 			change: admin.SettingsChange{GitDataPerOrganization: of(10 << 30)},
-			want:   limits.Limits{OrganizationsPerUser: 2, RepositoriesPerOrganization: 100, GitDataPerOrganization: 10 << 30}},
+			want:   limits.Limits{OrganizationsPerUser: 2, RepositoriesPerOrganization: 100, GitDataPerOrganization: 10 << 30, ArtifactsPerOrganization: 1 << 30}},
 		{name: "run artifacts, an organization's and the installation's", change: admin.SettingsChange{RunArtifactsPerOrganization: of(20 << 30), RunArtifactsTotal: of(200 << 30)},
-			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, RunArtifactsPerOrganization: 20 << 30, RunArtifactsTotal: 200 << 30}},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, RunArtifactsPerOrganization: 20 << 30, RunArtifactsTotal: 200 << 30, ArtifactsPerOrganization: 1 << 30}},
+		{name: "artifacts", change: admin.SettingsChange{ArtifactsPerOrganization: of(5 << 30)},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 5 << 30}},
 		{name: "the installation's run artifacts, which the values lock", values: limits.Settings{RunArtifactsTotal: of(1 << 40)},
 			change: admin.SettingsChange{RunArtifactsTotal: of(0)}, wantErr: admin.ErrLocked},
 		{name: "one the values lock", values: limits.Settings{GitDataPerOrganization: of(1 << 20)},
@@ -114,7 +116,7 @@ func TestOrganizationLimits(t *testing.T) {
 	}{
 		{name: "none of its own", slug: "acme", wantApplies: limits.Defaults},
 		{name: "its own", slug: "acme", own: admin.OwnLimits{Overrides: limits.Overrides{GitData: of(0)}, Version: 3},
-			wantApplies: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100}},
+			wantApplies: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, ArtifactsPerOrganization: 1 << 30}},
 		{name: "an organization that isn't there", slug: "initech", wantErr: orgs.ErrNotFound},
 		{name: "not without installation.manage", slug: "acme", viewer: func(f *fixture) auth.User { return f.uma }, wantErr: auth.ErrForbidden},
 	}
@@ -157,6 +159,7 @@ func TestChangeOrganizationLimits(t *testing.T) {
 			change: admin.OwnLimitsChange{GitData: set(0)}, want: limits.Overrides{GitData: of(0)}},
 		{name: "its own run artifacts", own: admin.OwnLimits{Overrides: limits.Overrides{Repositories: of(500)}, Version: 1},
 			change: admin.OwnLimitsChange{RunArtifacts: set(50 << 30)}, want: limits.Overrides{Repositories: of(500), RunArtifacts: of(50 << 30)}},
+		{name: "its own artifacts", change: admin.OwnLimitsChange{Artifacts: set(5 << 30)}, want: limits.Overrides{Artifacts: of(5 << 30)}},
 		{name: "run artifacts below 0", change: admin.OwnLimitsChange{RunArtifacts: set(-1)}, wantCode: "limit.invalid"},
 		{name: "below 0", change: admin.OwnLimitsChange{GitData: set(-1)}, wantCode: "limit.invalid"},
 		{name: "changed meanwhile", stale: true, change: admin.OwnLimitsChange{Repositories: set(500)}, wantErr: admin.ErrStale},
@@ -201,7 +204,7 @@ func viewerOr(f *fixture, viewer func(*fixture) auth.User) auth.User {
 func checkOwn(t *testing.T, got admin.OrganizationLimits, want limits.Overrides, version int64, who uuid.UUID) {
 	t.Helper()
 	same := func(a, b *int64) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
-	if !same(got.Own.Repositories, want.Repositories) || !same(got.Own.GitData, want.GitData) || !same(got.Own.RunArtifacts, want.RunArtifacts) || got.Own.Version != version ||
+	if !same(got.Own.Repositories, want.Repositories) || !same(got.Own.GitData, want.GitData) || !same(got.Own.RunArtifacts, want.RunArtifacts) || !same(got.Own.Artifacts, want.Artifacts) || got.Own.Version != version ||
 		got.Own.UpdatedBy != who || !got.Own.UpdatedAt.Equal(now) {
 		t.Errorf("ChangeOrganizationLimits() = %+v, want its own %+v at version %d by %s", got.Own, want, version, who)
 	}
@@ -236,8 +239,8 @@ func TestOrganizationsUsage(t *testing.T) {
 		usage  limits.Usage
 		limits limits.Limits
 	}{
-		"acme":   {limits.Usage{Repositories: 2, GitData: 3 << 20}, limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 50, GitDataPerOrganization: 10 << 30}},
-		"globex": {limits.Usage{}, limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 50, GitDataPerOrganization: 1 << 30}},
+		"acme":   {limits.Usage{Repositories: 2, GitData: 3 << 20}, limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 50, GitDataPerOrganization: 10 << 30, ArtifactsPerOrganization: 1 << 30}},
+		"globex": {limits.Usage{}, limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 50, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30}},
 	}
 	for _, o := range got.Items {
 		if w := want[o.Slug]; o.Usage != w.usage || o.Limits != w.limits {

@@ -63,7 +63,7 @@ func (a api) ChangeOrganizationLimits(ctx context.Context, req ChangeOrganizatio
 		return nil, err
 	}
 	change := admin.OwnLimitsChange{Repositories: admin.LimitChange(req.Body.Repositories), GitData: admin.LimitChange(req.Body.GitData),
-		RunArtifacts: admin.LimitChange(req.Body.RunArtifacts)}
+		Artifacts: admin.LimitChange(req.Body.Artifacts), RunArtifacts: admin.LimitChange(req.Body.RunArtifacts)}
 	l, err := a.admin.ChangeOrganizationLimits(ctx, v, req.Org, match, change)
 	switch {
 	case errors.Is(err, admin.ErrStale):
@@ -80,6 +80,7 @@ func organizationLimits(l admin.OrganizationLimits) OrganizationLimits {
 	out := OrganizationLimits{OrgID: l.ID, Slug: l.Slug, Name: l.Name,
 		Repositories: OrganizationLimit{Own: l.Own.Repositories, Installation: l.Installation.RepositoriesPerOrganization, Effective: applies.RepositoriesPerOrganization},
 		GitData:      OrganizationLimit{Own: l.Own.GitData, Installation: l.Installation.GitDataPerOrganization, Effective: applies.GitDataPerOrganization},
+		Artifacts:    OrganizationLimit{Own: l.Own.Artifacts, Installation: l.Installation.ArtifactsPerOrganization, Effective: applies.ArtifactsPerOrganization},
 		RunArtifacts: OrganizationLimit{Own: l.Own.RunArtifacts, Installation: l.Installation.RunArtifactsPerOrganization, Effective: applies.RunArtifactsPerOrganization}}
 	if l.Own.Version > 0 {
 		at := l.Own.UpdatedAt

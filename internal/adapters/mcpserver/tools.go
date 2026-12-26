@@ -294,7 +294,7 @@ var organizationTools = []Tool{
 	{Name: "list_branches_needing_attention", Operation: "listOrganizationAttention",
 		Description: "The organization's branches that need the caller, at most 20: Blocked ones they wrote to fix, others' heads to review, Ready ones to merge, and Processing ones of theirs to watch."},
 	{Name: "get_organization_usage", Operation: "getOrganizationUsage",
-		Description: "What an organization takes of what its limits cap, such as repositories, Git data and run artifacts, each against its limit, with each repository's Git data."},
+		Description: "What an organization takes of what its limits cap, such as repositories, Git data, artifacts and run artifacts, each against its limit, with each repository's Git data."},
 	{Name: "get_organization_spend", Operation: "getOrganizationSpend",
 		Description: "What an organization's agents spent in a month: each agent's tasks and their cost, its costliest tasks, and what each model's calls read, wrote and cost."},
 	// Members and roles.

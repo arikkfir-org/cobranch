@@ -113,5 +113,6 @@ func organization(o admin.Organization) Organization {
 	return Organization{Id: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Visibility: OrganizationVisibility(o.Visibility), Members: o.MemberCount,
 		Repositories: Usage{Amount: o.Usage.Repositories, Limit: o.Limits.RepositoriesPerOrganization},
 		GitData:      Usage{Amount: o.Usage.GitData, Limit: o.Limits.GitDataPerOrganization},
+		Artifacts:    Usage{Amount: o.Usage.Artifacts, Limit: o.Limits.ArtifactsPerOrganization},
 		RunArtifacts: Usage{Amount: o.Usage.RunArtifacts, Limit: o.Limits.RunArtifactsPerOrganization}}
 }

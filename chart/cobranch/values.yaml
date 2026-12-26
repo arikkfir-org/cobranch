@@ -112,6 +112,8 @@ limits:
   repositoriesPerOrganization: null
   # The Git data an organization stores, its repositories' packs, such as 5Gi; 1Gi by default.
   gitDataPerOrganization: null
+  # The artifacts an organization keeps, every version of each, such as 5Gi; 1Gi by default.
+  artifactsPerOrganization: null
   # The run artifacts an organization keeps at once, its runs' archives until they expire, such as 20Gi; uncapped by
   # default (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.mdx).
   runArtifactsPerOrganization: null

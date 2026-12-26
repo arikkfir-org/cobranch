@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/artifacts"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/limits"
 )
 
 // ArtifactStore keeps the organizations' artifacts, their versions and the grants on them and on their owners
@@ -152,11 +153,34 @@ func get(ctx context.Context, q *queries.Queries, id uuid.UUID) (artifacts.Artif
 	return a, err
 }
 
+// weighVersion refuses, with a *limits.ExceededError, a version that would bring the organization's artifacts over limit
+// bytes; 0 caps nothing. It sums them under the limit's lock, which every version written there takes, so two can't both
+// fit on one sum.
+func weighVersion(ctx context.Context, q *queries.Queries, orgID uuid.UUID, in artifacts.VersionInput, limit int64) error {
+	if limit == 0 {
+		return nil
+	}
+	if err := lockLimit(ctx, q, limits.KindArtifacts, orgID); err != nil {
+		return err
+	}
+	usedBytes, err := q.ArtifactsBytes(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("summing the artifacts: %w", err)
+	}
+	if addedBytes := int64(len(in.Body)); limits.Exceeds(limit, usedBytes, addedBytes) {
+		return &limits.ExceededError{Kind: limits.KindArtifacts, Limit: limit, Used: usedBytes, Adding: addedBytes}
+	}
+	return nil
+}
+
 // Create writes the artifact, its first version and its makers' roles, and records the event.
-func (s *ArtifactStore) Create(ctx context.Context, actor uuid.UUID, n artifacts.NewArtifact) (artifacts.Artifact, error) {
+func (s *ArtifactStore) Create(ctx context.Context, actor uuid.UUID, n artifacts.NewArtifact, limit int64) (artifacts.Artifact, error) {
 	var out artifacts.Artifact
 	a := n.Artifact
 	err := s.transact(ctx, s.db.In(a.OrgID), "creating the artifact", actor, func(ctx context.Context, q *queries.Queries) error {
+		if err := weighVersion(ctx, q, a.OrgID, n.First, limit); err != nil {
+			return err
+		}
 		inserted, err := q.InsertArtifact(ctx, queries.InsertArtifactParams{ID: a.ID, OrgID: a.OrgID, RepoID: nullable(a.RepoID),
 			OwnerID: nullable(a.Owner.ID), Title: a.Title,
 			Summary: a.Summary, Kind: string(a.Kind), RepositoryAccess: string(a.RepositoryAccess), OrganizationAccess: string(a.OrganizationAccess),
@@ -234,11 +258,14 @@ func (s *ArtifactStore) Delete(ctx context.Context, actor uuid.UUID, id uuid.UUI
 }
 
 // AddVersion adds the artifact's next version if it is still at version, and records the event.
-func (s *ArtifactStore) AddVersion(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, in artifacts.VersionInput, taskID uuid.UUID) (artifacts.Artifact, error) {
+func (s *ArtifactStore) AddVersion(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, in artifacts.VersionInput, taskID uuid.UUID, limit int64) (artifacts.Artifact, error) {
 	var out artifacts.Artifact
 	err := s.transact(ctx, s.db.Of(Artifacts, id), "adding the artifact's version", actor, func(ctx context.Context, q *queries.Queries) error {
 		before, err := lockArtifact(ctx, q, id, version)
 		if err != nil {
+			return err
+		}
+		if err := weighVersion(ctx, q, before.OrgID, in, limit); err != nil {
 			return err
 		}
 		number := before.HeadVersion + 1

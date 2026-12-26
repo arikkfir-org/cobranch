@@ -47,7 +47,7 @@ func (f *orgFixture) withArtifacts(t *testing.T) {
 				Kind: a.kind, RepositoryAccess: a.reach, OrganizationAccess: artifacts.ReachNone},
 			First:  artifacts.VersionInput{ID: a.id, MediaType: a.media, Body: a.body},
 			Grants: []artifacts.NewGrant{{PrincipalID: f.olivia.User.ID, RoleID: auth.RoleArtifactOwner}},
-		}); err != nil {
+		}, 0); err != nil {
 			t.Fatal(err)
 		}
 	}

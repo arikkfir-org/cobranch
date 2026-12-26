@@ -16,6 +16,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/live"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
@@ -23,12 +24,18 @@ import (
 
 var tracer = otel.Tracer("cobranch.dev/internal/services/artifacts")
 
+// Limits says which limits apply to an organization: limits.Service.
+type Limits interface {
+	Organization(ctx context.Context, orgID uuid.UUID) (limits.Limits, error)
+}
+
 // Service runs artifacts: every operation checks its viewer's permissions on the artifact, on its repository or at its
 // organization, through the authorizer first, and answers ErrNotFound for an artifact the viewer may not read.
 type Service struct {
 	store    Store
 	authz    *auth.Authorizer
 	markdown code.Renderer
+	limits   Limits
 	newID    func() uuid.UUID
 	// notifier says when an organization's artifacts may have changed, for those who follow them; nil, which never
 	// says, leaves followers to read again once a minute.
@@ -39,6 +46,25 @@ type Service struct {
 // markdown.
 func NewService(store Store, authz *auth.Authorizer, markdown code.Renderer) *Service {
 	return &Service{store: store, authz: authz, markdown: markdown, newID: newID}
+}
+
+// WithLimits caps the bytes each organization's artifacts take with the limits l says apply; without it, nothing caps
+// them.
+func (s *Service) WithLimits(l Limits) *Service {
+	s.limits = l
+	return s
+}
+
+// limit is the most bytes the organization's artifacts may take; 0 caps nothing.
+func (s *Service) limit(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	if s.limits == nil {
+		return 0, nil
+	}
+	l, err := s.limits.Organization(ctx, orgID)
+	if err != nil {
+		return 0, fmt.Errorf("reading the organization's limits: %w", err)
+	}
+	return l.ArtifactsPerOrganization, nil
 }
 
 // newID is a new artifact's or version's ID: a version 7 UUID, or a random one if the clock can't give one.
@@ -222,7 +248,11 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 		}
 	}
 	span.SetAttributes(artifactAttr(in.ID))
-	a, err := s.store.Create(ctx, v.ID, newArtifact(ctx, v, orgID, repoID, in))
+	limit, err := s.limit(ctx, orgID)
+	if err != nil {
+		return Artifact{}, false, err
+	}
+	a, err := s.store.Create(ctx, v.ID, newArtifact(ctx, v, orgID, repoID, in), limit)
 	if err != nil {
 		return Artifact{}, false, wrap("creating the artifact", err)
 	}
@@ -360,8 +390,12 @@ func (s *Service) AddVersion(ctx context.Context, v Viewer, orgID, id uuid.UUID,
 	} else {
 		in.ID = s.newID()
 	}
+	limit, err := s.limit(ctx, orgID)
+	if err != nil {
+		return Artifact{}, Version{}, false, err
+	}
 	taskID, _ := auth.WorkingTask(ctx, v.ID)
-	artifact, err := s.store.AddVersion(ctx, v.ID, id, version, in, taskID)
+	artifact, err := s.store.AddVersion(ctx, v.ID, id, version, in, taskID, limit)
 	if err != nil {
 		return Artifact{}, Version{}, false, wrap("adding the version", err)
 	}
@@ -504,9 +538,10 @@ func wrap(what string, err error) error {
 // record records err on span unless it is one of the domain's answers to the request.
 func record(span trace.Span, err error) {
 	var verr *orgs.ValidationError
+	var exceeded *limits.ExceededError
 	switch {
 	case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrExists), errors.Is(err, ErrChanged),
-		errors.Is(err, auth.ErrForbidden), errors.As(err, &verr):
+		errors.Is(err, auth.ErrForbidden), errors.As(err, &verr), errors.As(err, &exceeded):
 		return
 	}
 	span.RecordError(err)

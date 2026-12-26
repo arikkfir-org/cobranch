@@ -2570,7 +2570,8 @@ paths:
         audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an
         agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no
         repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one
-        another principal took, or that is attached to a repository, is refused with 409.
+        another principal took, or that is attached to a repository, is refused with 409. One that would bring the
+        organization's artifacts over its limit is answered 409 limit.artifacts.
       parameters:
         - $ref: "#/components/parameters/org"
       requestBody:
@@ -2730,7 +2731,8 @@ paths:
         Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition
         names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412;
         without it, the answer is 428. An id of a version the caller added to this artifact already answers that
-        version, with 200, so a call sent again adds nothing more.
+        version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts
+        over its limit is answered 409 limit.artifacts.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/artifactID"
@@ -7692,7 +7694,8 @@ paths:
         Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact
         owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers
         that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository
-        took is refused with 409.
+        took is refused with 409. One that would bring the organization's artifacts over its limit is answered 409
+        limit.artifacts.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -13473,7 +13476,7 @@ components:
     OrganizationUsage:
       type: object
       description: What an organization takes of what its limits cap, with the Git data of each of its repositories the viewer reads.
-      required: [repositories, gitData, runArtifacts, byRepository]
+      required: [repositories, gitData, artifacts, runArtifacts, byRepository]
       properties:
         repositories:
           $ref: "#/components/schemas/Usage"
@@ -13481,6 +13484,9 @@ components:
         gitData:
           $ref: "#/components/schemas/Usage"
           description: The bytes of its repositories' active packs, as the object store keeps them.
+        artifacts:
+          $ref: "#/components/schemas/Usage"
+          description: The bytes of its artifacts, every version of each.
         runArtifacts:
           $ref: "#/components/schemas/Usage"
           description: The bytes of the archives its runs registered, kept or about to be, until they expire.

@@ -191,6 +191,8 @@ type Limits struct {
 	RepositoriesPerOrganization *int64 `envconfig:"LIMITS_REPOSITORIES_PER_ORGANIZATION"`
 	// GitDataPerOrganization caps the bytes of Git data an organization stores, such as 1Gi.
 	GitDataPerOrganization Quota `envconfig:"LIMITS_GIT_DATA_PER_ORGANIZATION"`
+	// ArtifactsPerOrganization caps the bytes of every version of an organization's artifacts, such as 5Gi.
+	ArtifactsPerOrganization Quota `envconfig:"LIMITS_ARTIFACTS_PER_ORGANIZATION"`
 	// RunArtifactsPerOrganization caps the bytes of run artifacts an organization keeps, such as 20Gi.
 	RunArtifactsPerOrganization Quota `envconfig:"LIMITS_RUN_ARTIFACTS_PER_ORGANIZATION"`
 	// RunArtifactsTotal caps the bytes of run artifacts the organizations keep together, such as 200Gi.

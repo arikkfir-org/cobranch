@@ -21,12 +21,14 @@ func TestResolve(t *testing.T) {
 	}{
 		{name: "none set", want: limits.Defaults},
 		{name: "the database's", db: limits.Settings{OrganizationsPerUser: of(2), GitDataPerOrganization: of(0)},
-			want: limits.Limits{OrganizationsPerUser: 2, RepositoriesPerOrganization: 100, GitDataPerOrganization: 0}},
+			want: limits.Limits{OrganizationsPerUser: 2, RepositoriesPerOrganization: 100, GitDataPerOrganization: 0, ArtifactsPerOrganization: 1 << 30}},
 		{name: "run artifacts, capped only once set", values: limits.Settings{RunArtifactsTotal: of(200 << 30)}, db: limits.Settings{RunArtifactsPerOrganization: of(20 << 30), RunArtifactsTotal: of(1)},
-			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, RunArtifactsPerOrganization: 20 << 30, RunArtifactsTotal: 200 << 30}},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30, RunArtifactsPerOrganization: 20 << 30, RunArtifactsTotal: 200 << 30}},
+		{name: "artifacts", db: limits.Settings{ArtifactsPerOrganization: of(5 << 30)},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 5 << 30}},
 		{name: "the values win", values: limits.Settings{OrganizationsPerUser: of(9), RepositoriesPerOrganization: of(0)},
 			db:   limits.Settings{OrganizationsPerUser: of(2), RepositoriesPerOrganization: of(7), GitDataPerOrganization: of(5 << 30)},
-			want: limits.Limits{OrganizationsPerUser: 9, RepositoriesPerOrganization: 0, GitDataPerOrganization: 5 << 30}},
+			want: limits.Limits{OrganizationsPerUser: 9, RepositoriesPerOrganization: 0, GitDataPerOrganization: 5 << 30, ArtifactsPerOrganization: 1 << 30}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -49,6 +51,8 @@ func TestLimitsFor(t *testing.T) {
 			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, GitDataPerOrganization: 0, RunArtifactsTotal: 7}},
 		{name: "its own run artifacts", own: limits.Overrides{RunArtifacts: of(50 << 30)},
 			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, RunArtifactsPerOrganization: 50 << 30, RunArtifactsTotal: 7}},
+		{name: "its own artifacts", own: limits.Overrides{Artifacts: of(5 << 30)},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 5 << 30, RunArtifactsTotal: 7}},
 		{name: "one of its own", own: limits.Overrides{GitData: of(10 << 30)},
 			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 10 << 30, RunArtifactsTotal: 7}},
 	}
@@ -103,6 +107,8 @@ func TestExceededErrorMessage(t *testing.T) {
 			want: "This organization holds 150 repositories, and it may hold at most 100. An administrator can raise its limit."},
 		{name: "Git data", err: limits.ExceededError{Kind: limits.KindGitData, Limit: 1 << 30, Used: 980 << 20, Adding: 50 << 20},
 			want: "This organization stores 980 MiB of Git data, and this push adds 50 MiB: over its limit of 1 GiB. Nothing changed; an administrator can raise the limit."},
+		{name: "artifacts", err: limits.ExceededError{Kind: limits.KindArtifacts, Limit: 1 << 30, Used: 1020 << 20, Adding: 25 << 20},
+			want: "This organization's artifacts take 1020 MiB, and this one adds 25 MiB: over its limit of 1 GiB. Nothing changed; deleting artifacts makes room, and an administrator can raise the limit."},
 		{name: "an organization's run artifacts", err: limits.ExceededError{Kind: limits.KindRunArtifacts, Limit: 10 << 30, Used: 9 << 30, Adding: 2 << 30},
 			want: "This organization keeps 9 GiB of run artifacts, and this one adds 2 GiB: over its limit of 10 GiB. It wasn't kept; artifacts make room as they expire, and an administrator can raise the limit."},
 		{name: "the installation's run artifacts", err: limits.ExceededError{Kind: limits.KindRunArtifactsTotal, Limit: 1 << 40, Used: 1 << 40, Adding: 1},
@@ -171,12 +177,12 @@ func TestServiceOrganization(t *testing.T) {
 		orgID  uuid.UUID
 		want   limits.Limits
 	}{
-		{name: "its own", orgID: acme, want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, GitDataPerOrganization: 1 << 30}},
-		{name: "the installation's", orgID: globex, want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 50, GitDataPerOrganization: 1 << 30}},
+		{name: "its own", orgID: acme, want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30}},
+		{name: "the installation's", orgID: globex, want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 50, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30}},
 		{name: "its own over the values'", values: limits.Settings{RepositoriesPerOrganization: of(10)}, orgID: acme,
-			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, GitDataPerOrganization: 1 << 30}},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30}},
 		{name: "the values' over the database's", values: limits.Settings{RepositoriesPerOrganization: of(10)}, orgID: globex,
-			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 10, GitDataPerOrganization: 1 << 30}},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 10, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

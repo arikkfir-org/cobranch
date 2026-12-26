@@ -1495,6 +1495,7 @@ type ComplexityRoot struct {
 	}
 
 	OrganizationUsage struct {
+		Artifacts    func(childComplexity int) int
 		ByRepository func(childComplexity int) int
 		GitData      func(childComplexity int) int
 		Repositories func(childComplexity int) int
@@ -9724,6 +9725,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.OrganizationSpend.Zone(childComplexity), true
 
+	case "OrganizationUsage.artifacts":
+		if e.ComplexityRoot.OrganizationUsage.Artifacts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OrganizationUsage.Artifacts(childComplexity), true
 	case "OrganizationUsage.byRepository":
 		if e.ComplexityRoot.OrganizationUsage.ByRepository == nil {
 			break
@@ -18460,6 +18467,8 @@ type OrganizationUsage {
   repositories: Usage!
   "The bytes of its repositories' active packs, as the object store keeps them."
   gitData: Usage!
+  "The bytes of its artifacts, every version of each."
+  artifacts: Usage!
   "The bytes of the archives its runs registered, kept or about to be, until they expire."
   runArtifacts: Usage!
   "The repositories the viewer reads, by slug, each with its Git data."
@@ -21355,6 +21364,8 @@ func (ec *executionContext) childFields_OrganizationUsage(ctx context.Context, f
 		return ec.fieldContext_OrganizationUsage_repositories(ctx, field)
 	case "gitData":
 		return ec.fieldContext_OrganizationUsage_gitData(ctx, field)
+	case "artifacts":
+		return ec.fieldContext_OrganizationUsage_artifacts(ctx, field)
 	case "runArtifacts":
 		return ec.fieldContext_OrganizationUsage_runArtifacts(ctx, field)
 	case "byRepository":
@@ -57678,6 +57689,38 @@ func (ec *executionContext) fieldContext_OrganizationUsage_gitData(_ context.Con
 	return fc, nil
 }
 
+func (ec *executionContext) _OrganizationUsage_artifacts(ctx context.Context, field graphql.CollectedField, obj *OrganizationUsage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OrganizationUsage_artifacts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Artifacts, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Usage) graphql.Marshaler {
+			return ec.marshalNUsage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐUsage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_OrganizationUsage_artifacts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OrganizationUsage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Usage(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _OrganizationUsage_runArtifacts(ctx context.Context, field graphql.CollectedField, obj *OrganizationUsage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -85298,6 +85341,11 @@ func (ec *executionContext) _OrganizationUsage(ctx context.Context, sel ast.Sele
 			}
 		case "gitData":
 			out.Values[i] = ec._OrganizationUsage_gitData(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "artifacts":
+			out.Values[i] = ec._OrganizationUsage_artifacts(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

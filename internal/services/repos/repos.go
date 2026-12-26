@@ -66,6 +66,8 @@ type Usage struct {
 	Repositories limits.Quota
 	// GitData is the bytes of the organization's repositories' active packs, every repository's.
 	GitData limits.Quota
+	// Artifacts is the bytes of every version of the organization's artifacts.
+	Artifacts limits.Quota
 	// RunArtifacts is the bytes of the archives the organization's runs registered, until they expire.
 	RunArtifacts limits.Quota
 	// ByRepository lists the repositories the viewer reads, by slug, each with its Git data.

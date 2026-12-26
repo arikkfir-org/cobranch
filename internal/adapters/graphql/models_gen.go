@@ -2405,6 +2405,8 @@ type OrganizationUsage struct {
 	Repositories *Usage `json:"repositories"`
 	// The bytes of its repositories' active packs, as the object store keeps them.
 	GitData *Usage `json:"gitData"`
+	// The bytes of its artifacts, every version of each.
+	Artifacts *Usage `json:"artifacts"`
 	// The bytes of the archives its runs registered, kept or about to be, until they expire.
 	RunArtifacts *Usage `json:"runArtifacts"`
 	// The repositories the viewer reads, by slug, each with its Git data.

@@ -122,6 +122,7 @@ func (e PublicAccessPolicy) Valid() bool {
 
 // Defines values for SettingsLocked.
 const (
+	ArtifactsPerOrganization    SettingsLocked = "artifactsPerOrganization"
 	GitDataPerOrganization      SettingsLocked = "gitDataPerOrganization"
 	OrganizationsPerUser        SettingsLocked = "organizationsPerUser"
 	RepositoriesPerOrganization SettingsLocked = "repositoriesPerOrganization"
@@ -134,6 +135,8 @@ const (
 // Valid indicates whether the value is a known member of the SettingsLocked enum.
 func (e SettingsLocked) Valid() bool {
 	switch e {
+	case ArtifactsPerOrganization:
+		return true
 	case GitDataPerOrganization:
 		return true
 	case OrganizationsPerUser:
@@ -341,6 +344,8 @@ type NewProviderPreset string
 
 // Organization An organization as an administrator sees it, never its content.
 type Organization struct {
+	// Artifacts What an organization takes of what a limit caps, against the limit that applies.
+	Artifacts Usage     `json:"artifacts"`
 	CreatedAt time.Time `json:"createdAt"`
 
 	// GitData What an organization takes of what a limit caps, against the limit that applies.
@@ -365,7 +370,7 @@ type Organization struct {
 // OrganizationVisibility Whether everyone sees it, while the installation allows public access; it says public whatever the installation allows.
 type OrganizationVisibility string
 
-// OrganizationLimit One of an organization's limits, 0 capping nothing; Git data's and run artifacts' in bytes.
+// OrganizationLimit One of an organization's limits, 0 capping nothing; Git data's, artifacts' and run artifacts' in bytes.
 type OrganizationLimit struct {
 	// Effective The limit that applies, its own else the installation's.
 	Effective int64 `json:"effective"`
@@ -377,17 +382,20 @@ type OrganizationLimit struct {
 	Own *int64 `json:"own,omitempty"`
 }
 
-// OrganizationLimits An organization's limits: for its repositories, its Git data and its run artifacts, its own where an administrator set one, which wins over the installation's.
+// OrganizationLimits An organization's limits: for its repositories, its Git data, its artifacts and its run artifacts, its own where an administrator set one, which wins over the installation's.
 type OrganizationLimits struct {
-	// GitData One of an organization's limits, 0 capping nothing; Git data's and run artifacts' in bytes.
+	// Artifacts One of an organization's limits, 0 capping nothing; Git data's, artifacts' and run artifacts' in bytes.
+	Artifacts OrganizationLimit `json:"artifacts"`
+
+	// GitData One of an organization's limits, 0 capping nothing; Git data's, artifacts' and run artifacts' in bytes.
 	GitData OrganizationLimit  `json:"gitData"`
 	Name    string             `json:"name"`
 	OrgID   openapi_types.UUID `json:"orgID"`
 
-	// Repositories One of an organization's limits, 0 capping nothing; Git data's and run artifacts' in bytes.
+	// Repositories One of an organization's limits, 0 capping nothing; Git data's, artifacts' and run artifacts' in bytes.
 	Repositories OrganizationLimit `json:"repositories"`
 
-	// RunArtifacts One of an organization's limits, 0 capping nothing; Git data's and run artifacts' in bytes.
+	// RunArtifacts One of an organization's limits, 0 capping nothing; Git data's, artifacts' and run artifacts' in bytes.
 	RunArtifacts OrganizationLimit `json:"runArtifacts"`
 	Slug         string            `json:"slug"`
 
@@ -400,6 +408,9 @@ type OrganizationLimits struct {
 
 // OrganizationLimitsChange The organization's own limits to change, each 0 or more (0 caps nothing), or null to take the installation's again; those it leaves out stay as they are.
 type OrganizationLimitsChange struct {
+	// Artifacts In bytes.
+	Artifacts LimitChange `json:"artifacts,omitempty"`
+
 	// GitData In bytes.
 	GitData LimitChange `json:"gitData,omitempty"`
 
@@ -490,8 +501,11 @@ type ProviderChangePreset string
 // PublicAccessPolicy Whether organizations and repositories may turn public, readable by everyone. While forbidden, none turns public, and those that are public stay so, counting for nothing until it is allowed again.
 type PublicAccessPolicy string
 
-// Settings The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories and 1 GiB of Git data per organization; run artifacts uncapped; mirrors allowed on any host, 5 a repository; public access forbidden; no GitHub App).
+// Settings The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories, 1 GiB of Git data and 1 GiB of artifacts per organization; run artifacts uncapped; mirrors allowed on any host, 5 a repository; public access forbidden; no GitHub App).
 type Settings struct {
+	// ArtifactsPerOrganization The most bytes the artifacts of an organization without its own limit take, every version of each; 0 caps nothing.
+	ArtifactsPerOrganization int64 `json:"artifactsPerOrganization"`
+
 	// GitDataPerOrganization The most bytes of Git data an organization without its own limit stores; 0 caps nothing.
 	GitDataPerOrganization int64 `json:"gitDataPerOrganization"`
 
@@ -546,6 +560,9 @@ type SettingsLocked string
 
 // SettingsChange The settings to change; those it leaves out stay as they are.
 type SettingsChange struct {
+	// ArtifactsPerOrganization In bytes; 0 caps nothing.
+	ArtifactsPerOrganization *int64 `json:"artifactsPerOrganization,omitempty"`
+
 	// GitDataPerOrganization In bytes; 0 caps nothing.
 	GitDataPerOrganization *int64 `json:"gitDataPerOrganization,omitempty"`
 

@@ -406,8 +406,10 @@ type Store interface {
 	// Get finds an artifact, or ErrNotFound.
 	Get(ctx context.Context, id uuid.UUID) (Artifact, error)
 	// Create writes the artifact, its first version and its makers' roles: ErrNotFound when its repository, if any,
-	// isn't its organization's, ErrExists when its ID or its version's is taken.
-	Create(ctx context.Context, actor uuid.UUID, n NewArtifact) (Artifact, error)
+	// isn't its organization's, ErrExists when its ID or its version's is taken. Under a lock of its organization's, it
+	// refuses with a *limits.ExceededError a version that brings the organization's artifacts over limit bytes; 0 caps
+	// nothing.
+	Create(ctx context.Context, actor uuid.UUID, n NewArtifact, limit int64) (Artifact, error)
 	// Update changes the artifact's row if it is still at version (any with AnyVersion): ErrChanged otherwise,
 	// ErrNotFound when it's gone.
 	Update(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, c Changes) (Artifact, error)
@@ -415,8 +417,9 @@ type Store interface {
 	// ErrNotFound when it's gone.
 	Delete(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64) error
 	// AddVersion adds the artifact's next version, written in taskID (uuid.Nil for none), if it is still at version:
-	// ErrChanged otherwise, ErrNotFound when it's gone, ErrExists when the version's ID is taken.
-	AddVersion(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, in VersionInput, taskID uuid.UUID) (Artifact, error)
+	// ErrChanged otherwise, ErrNotFound when it's gone, ErrExists when the version's ID is taken. It holds the
+	// organization to limit as Create does.
+	AddVersion(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, in VersionInput, taskID uuid.UUID, limit int64) (Artifact, error)
 	// Versions lists the artifact's versions, newest first, without their bodies.
 	Versions(ctx context.Context, id uuid.UUID) ([]Version, error)
 	// Version finds a version of the artifact with its body, or ErrNotFound.
