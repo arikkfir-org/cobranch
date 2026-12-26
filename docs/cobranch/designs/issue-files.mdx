@@ -5,7 +5,7 @@ description: An issue holds files of any kind. Each file is an artifact, and who
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Proposed 2026-12-26" variant="caution" /> · Extends [artifacts](./artifacts.mdx) and [issues](./issues.mdx) · Part of [issue management](./issue-management.mdx) · [KFIRS-733](https://cobranch.app/kfirs/issues/KFIRS-733)
+<Badge text="Agreed 2026-12-26" variant="success" />, not built yet · Extends [artifacts](./artifacts.mdx) and [issues](./issues.mdx) · Part of [issue management](./issue-management.mdx) · [KFIRS-733](https://cobranch.app/kfirs/issues/KFIRS-733)
 
 A bug report often needs a screenshot or a log. Today an issue holds text alone, and an artifact holds text alone, up to 1 MiB. This design lets an issue hold files of any kind. Each file is an artifact with an artifact's own permissions. Whoever adds one is asked whether everyone who can read the issue may open it.
 
@@ -24,9 +24,9 @@ The pictures on this page are sketches. The screens are drawn in Figma before th
 
 ## Five choices
 
-Each is proposed. The third touches an agreed decision.
+The owner agreed to all five on 2026-12-26. The third changes [an earlier decision](#visitors).
 
-| # | Question                                           | Proposed                                                                                            | The other way                                                                                                                                                              |
+| # | Question                                           | Agreed                                                                                              | The other way                                                                                                                                                              |
 | - | -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 | What does opening a file do?                       | The file follows the issue. Whoever can read the issue now can open it, and loses it with the issue | Share the file with the organization, as artifacts can be today. [People who can't read the issue](#who-can-open-a-file) would open it                                     |
 | 2 | What do readers see of a file that isn't open?     | Its name, size and who added it, with a lock. Visitors of a public issue see nothing of it          | Nothing. Then nobody knows to ask for it                                                                                                                                   |
