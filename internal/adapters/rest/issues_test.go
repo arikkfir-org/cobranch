@@ -300,6 +300,7 @@ func TestIssueTagFollowsItsEpic(t *testing.T) {
 	for _, i := range []issues.Issue{{}, {Epic: &epic}, {Epic: &retitled}, {Epic: &moved}, {Progress: &issues.Progress{IssueCount: 2}},
 		{Progress: &issues.Progress{IssueCount: 2, DeliveredCount: 1}}, {Progress: &issues.Progress{IssueCount: 21}},
 		{ViewerPermissions: []string{issues.PermRead}}, {ViewerPermissions: []string{issues.PermRead, issues.PermWrite}},
+		{ViewerPermissions: []string{issues.PermRead, issues.PermManage}},
 		{ViewerPermissions: []string{issues.PermRead, issues.PermWrite, issues.PermManage}}} {
 		tag := issueTag(i)
 		if other, taken := seen[tag]; taken {

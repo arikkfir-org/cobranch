@@ -106,6 +106,9 @@ func TestIssueStoreBlockers(t *testing.T) {
 	if got, err := f.is.Get(ctx, f.acme.ID, blocked.Number); err != nil || !slices.Equal(got.Blockers, []issues.Blocker{{ID: blocker.ID, Number: blocker.Number, RepositoryID: f.website.ID}}) {
 		t.Errorf("Get() = %v, %v; want the open blocker with its repository", got.Blockers, err)
 	}
+	if got, err := f.is.ByID(ctx, blocked.ID); err != nil || !slices.Equal(got.Blockers, []issues.Blocker{{ID: blocker.ID, Number: blocker.Number, RepositoryID: f.website.ID}}) {
+		t.Errorf("ByID() = %v, %v; want the open blocker with its repository", got.Blockers, err)
+	}
 	blocker.Status, blocker.ClosedAt = issues.StatusDelivered, &now
 	if _, err := f.is.Update(ctx, f.olivia, blocker, blocker.Version, nil); err != nil {
 		t.Fatal(err)
