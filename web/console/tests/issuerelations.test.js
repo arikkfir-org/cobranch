@@ -1,5 +1,5 @@
 // Tests of an issue's relations in the Console (lib/issue.js, lib/issues.js): the Relations card and its
-// Remove, the Blocked by mark in the issue's header, the Status menu's Duplicate, which asks which issue it duplicates,
+// Remove, the Blocked by mark and Copy issue key in the issue's header, the Status menu's Duplicate, which asks which issue it duplicates,
 // and what the activity says about a relation. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
