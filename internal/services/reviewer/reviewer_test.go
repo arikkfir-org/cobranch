@@ -350,6 +350,36 @@ func reviews(t *testing.T, a *api, kit harness.Kit) {
 	}
 }
 
+// A review is offered the tools that read, comment and reply, and no other.
+func TestMayCall(t *testing.T) {
+	t.Parallel()
+	kit, err := reviewer.New(&api{diff: change("a.go")}).Prepare(context.Background(), work())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		tool     string
+		readOnly bool
+		want     bool
+	}{
+		{tool: "get_issue", readOnly: true, want: true},
+		{tool: "start_branch_thread", want: true},
+		{tool: "post_issue_message", want: true},
+		{tool: "resolve_branch_thread", want: true},
+		{tool: "create_issue"},
+		{tool: "delete_branch_message"},
+		{tool: "submit_review"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.tool, func(t *testing.T) {
+			t.Parallel()
+			if got := kit.MayCall(harness.ServerTool{Spec: harness.Spec{Name: tt.tool}, ReadOnly: tt.readOnly}); got != tt.want {
+				t.Errorf("MayCall(%s) = %v, want %v", tt.tool, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestInstructions(t *testing.T) {
 	a := &api{diff: change("a.go"), files: map[string]string{
 		"CONTRIBUTING.md": "Contribute.", "docs/a.md": "Doc A.", "docs/deep/b.md": "Doc B.", "docs/c.txt": "Not Markdown.",
