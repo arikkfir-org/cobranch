@@ -1,0 +1,127 @@
+---
+title: Who may read an issue
+description: Every issue belongs to one repository, and who may read or change it follows from what they may do there.
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Agreed 2026-12-26" variant="success" />. Nothing here is built yet · Changes [issues](./issues.mdx#who-may-do-what), [epics](./epics.mdx), the [scopes and permissions](./principals-and-permissions.mdx#scopes-and-grants) and what [deleting a repository](./git-hosting.mdx) does to its issues · Builds on [public access](./public-access.mdx) · [KFIRS-734](https://cobranch.app/kfirs/issues/KFIRS-734)
+
+Today every member of an organization reads all of its issues. That includes issues about repositories they can't open. An issue may also name no repository at all, and then no rule can say who should read it.
+
+From now on an issue belongs to a repository. If you may read issues there, you may read this one.
+
+```mermaid
+flowchart LR
+  owner["Owner<br/>of the organization"] --> all["Every issue"]
+  dev["Developer<br/>of repository api"] --> api["Issues of api"]
+  dev -.->|"can't see"| web["Issues of web"]
+  guest["Anyone given<br/>one issue"] --> one["ACME-42 alone"]
+```
+
+## What the owner decided
+
+On 2026-12-26 the owner decided three things:
+
+| Decision                                                                                                       | Status |
+| -------------------------------------------------------------------------------------------------------------- | ------ |
+| Every issue belongs to one repository                                                                          | Agreed |
+| The Issues page still shows the issues of all repositories together, and a filter narrows it to some           | Agreed |
+| `issues.read` and `issues.write` say who may do what, held on an issue, on a repository or at the organization | Agreed |
+
+The rest of this page follows from them. The owner agreed to it the same day.
+
+## Three places to hold a permission
+
+```mermaid
+flowchart TB
+  ask(["May Dana read ACME-42?"]) --> org{"issues.read at<br/>the organization?"}
+  org -- yes --> yes["Yes"]
+  org -- no --> repo{"issues.read on<br/>its repository?"}
+  repo -- yes --> yes
+  repo -- no --> issue{"issues.read on<br/>ACME-42 itself?"}
+  issue -- yes --> yes
+  issue -- no --> no["No. The answer is the same<br/>as for an issue that isn't there"]
+```
+
+`issues.write` is asked the same way.
+
+| Role                       | Held at        | Issue permissions today | Issue permissions from now on              |
+| -------------------------- | -------------- | ----------------------- | ------------------------------------------ |
+| Owner                      | Organization   | All                     | All                                        |
+| Member                     | Organization   | Read, write             | None                                       |
+| Reader                     | Repository     | None                    | Read                                       |
+| Developer                  | Repository     | None                    | Read, write                                |
+| Maintainer                 | Repository     | None                    | Read, write, manage                        |
+| Public reader              | Repository     | Read                    | Read                                       |
+| Issue reader, Issue editor | One issue, new | Don't exist             | Read, or read and write, on that one issue |
+
+- **`issues.manage` on a repository** deletes its issues and shares them one by one. The organization's labels, and other people's shared views, still take it at the organization, which Owners hold.
+- **Whoever makes a repository is its Maintainer,** as today, so they get its issues too.
+- **A custom role keeps what it has.** One that holds `issues.read` at the organization still reads every issue.
+- **Giving someone one issue** is Share on the issue's page. It takes `issues.manage`. It gives nothing of the repository's code.
+
+## What follows
+
+| Case                                   | What happens                                                                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Someone files an issue                 | They pick a repository where they hold `issues.write`. It is filled in when they start from a repository                     |
+| An issue moves to another repository   | It takes `issues.write` in both. The Console says who will read it from then on, and warns when the new repository is public |
+| An issue is assigned to someone        | Only to a person or an agent that may read it. Anyone else is refused, and the message says why                              |
+| Work spans repositories                | The issue belongs to one of them. Its branches can still be in any repository                                                |
+| A repository goes public               | Its issues become public with it, as today                                                                                   |
+| A repository is deleted                | Its issues go with it. The dialog says how many. To keep one, move it first                                                  |
+| An issue relates to one you can't read | You don't see that relation, as today                                                                                        |
+
+Once issues [hold files](./issue-files.mdx), the warning about a public repository will name them too. Whoever may read the issue may read its open files.
+
+## Epics
+
+An epic belongs to a repository too. The issues in it can belong to others.
+
+```mermaid
+flowchart LR
+  epic["Epic ACME-70<br/>repository api"] --> a["ACME-71<br/>api"]
+  epic --> b["ACME-72<br/>api"]
+  epic --> c["ACME-73<br/>web"]
+```
+
+- **You see the issues you may read, and the progress counts only those.** A reader of `api` alone sees two issues here, not three.
+- **The epic's status counts them all.** So it is the same for everyone.
+
+## What stays the organization's
+
+- **Numbers.** ACME-42 stays ACME-42 when it moves.
+- **Labels.** Whoever holds `issues.write` on any repository or issue reads the whole list, to pick from it. Anyone else reads the labels on the issues they may read. A label's count covers only the issues the viewer reads. Changing the list takes `issues.manage` at the organization.
+- **Views.** Everyone sees in a view only what they may read. Sharing one takes `issues.write` at the organization today, which Members lose here. So that Members can still share views, `issues.write` on any one repository will be enough. That is wider than today: a Developer of a single repository can then share a view, and everyone who may read an issue of the organization sees its name.
+- **Imports.** `issues.import` stays with the Owner, and an import names each issue's repository.
+
+## Rollout
+
+```mermaid
+flowchart LR
+  a["1. New issues need a repository.<br/>The roles change"] --> b["2. Every old issue<br/>gets a repository"]
+  b --> c["3. The database<br/>requires it"]
+  c --> d["4. Share<br/>one issue"]
+```
+
+- **Between steps 1 and 3** an issue with no repository is read by the Owners alone.
+- **Step 2 is each installation's own work.** Nothing can guess where an old issue belongs. On cobranch.app the owner checks the list first, because an issue that lands in a public repository is public at once.
+- **Step 3 stops** when an issue still has no repository, and says how many.
+
+## Checked, and not checked
+
+| Claim                                                                                     | How it was checked                                         |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| A Member reads and changes every issue                                                    | Read the roles on cobranch.app                             |
+| Lists, filters, relations, epics and progress already narrow to some repositories' issues | Read the code. A public repository's visitors use it today |
+| Changing an issue asks the organization alone                                             | Read the code. This is the largest part to change          |
+| One thing can carry grants of its own                                                     | Read the code. Artifacts do                                |
+| How fast the lists stay for someone with many single issues                               | **Not checked.** Step 4 measures it                        |
+
+## Rejected
+
+- **Private issues, a mark on an issue that hides it.** Someone must remember the mark each time. A repository already says who belongs.
+- **Leaving the repository optional,** and showing issues without one to everybody. That keeps today's gap for exactly the issues nobody has sorted.
+- **Taking issue access from the Member role, and nothing else.** Then nobody but an Owner tracks work.
+- **Keeping a deleted repository's issues without a repository.** Then there would again be issues that belong nowhere.
