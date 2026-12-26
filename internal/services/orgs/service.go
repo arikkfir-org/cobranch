@@ -1024,8 +1024,8 @@ func (s *Service) RevokeSecret(ctx context.Context, v Viewer, orgID, keyID, secr
 }
 
 // GrantKeyRole gives an API key another role at the organization, under the rules of making a key with it: it takes
-// org.principals.manage, org.grants.manage and every permission of the role. A key and an
-// agent change no key's roles; a person does, as a person makes keys. It answers ErrGranted when the key holds the role.
+// org.principals.manage, org.grants.manage and every permission of the role. A key and an agent
+// change no key's roles; a person does, as a person makes keys. It answers ErrGranted when the key holds the role.
 func (s *Service) GrantKeyRole(ctx context.Context, v Viewer, orgID, keyID, roleID uuid.UUID) error {
 	key, role, err := s.keyRole(ctx, v, orgID, keyID, roleID, "changing a key's roles")
 	if err != nil {
