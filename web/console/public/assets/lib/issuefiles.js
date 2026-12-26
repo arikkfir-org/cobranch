@@ -3,11 +3,11 @@
 // from the card, or by a paste or a drop into the text of a description or a comment.
 
 import { api } from "./api.js";
-import { artifactHref, kinds, listedOnly, updatedLabel } from "./artifacts.js";
+import { artifactHref, isPublic, kinds, listedOnly, search, updatedLabel } from "./artifacts.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { plural, separated, size, whenExactly } from "./format.js";
-import { banner, field, radioOption, selectBox } from "./forms.js";
+import { banner, failure, field, radioOption } from "./forms.js";
 import { icon } from "./icons.js";
 import { closeMenu, popover } from "./menu.js";
 import { config } from "./state.js";
@@ -98,20 +98,22 @@ function openToReaders({ issue, choices, refresh }, a, open) {
 }
 
 // question asks who may open what is added to issue, which neither answer is picked for: its readers, said as they are
-// today, or nobody more, in the words of only. count is how many files it asks about.
-function question(issue, repositories, count, only) {
+// today, or nobody more, in the words of only, over already when some of them may open it already. count is how many
+// files it asks about, and keeper names who may open them to more when the viewer may not, which leaves the one answer.
+function question(issue, repositories, count, only, already = "", keeper = "") {
   const readers = readersOf(issue, repositories);
   const many = count > 1;
-  const opened = radioOption("openToReaders", "true", "Everyone who can read " + issue.identifier, false,
-    (readers.everyone ? readers.slug + " is public, so this is anyone on the internet, signed in or not." : readersWords(issue, readers) + ".")
-    + " They lose " + (many ? "a file" : "it") + " when it leaves " + issue.identifier + ".");
-  const closed = radioOption("openToReaders", "false", only, false, (readers.everyone ? "Members who read " : "Everyone else who reads ") + issue.identifier
+  const opened = radioOption("openToReaders", "true", "Everyone who can read " + issue.identifier, false, keeper ? keeper + " can open it to more people."
+    : (readers.everyone ? readers.slug + " is public, so this is anyone on the internet, signed in or not." : readersWords(issue, readers) + ".")
+      + " They lose " + (many ? "a file" : "it") + " when it leaves " + issue.identifier + ".");
+  const closed = radioOption("openToReaders", "false", only, false, already || (readers.everyone ? "Other members who read " : "Everyone else who reads ") + issue.identifier
     + (readers.everyone ? " see " : " sees ") + (many ? "the files’ names" : "its name") + ", and can’t open " + (many ? "them" : "it") + "." + (readers.everyone ? " Visitors see nothing." : ""));
   const [radio, other] = [opened, closed].map((el) => el.querySelector("input"));
   radio.required = other.required = true;
+  radio.disabled = !!keeper;
   const heading = "Who may open " + (many ? "them" : "it") + "?";
   return { el: h("div", { class: "field", role: "radiogroup", "aria-label": heading }, h("span", { class: "field-label" }, heading), h("div", { class: "options" }, opened, closed)),
-    radio, open: () => radio.checked };
+    open: () => radio.checked };
 }
 
 // readForQuestion reads the issue of number and org's repositories, so the question names those who read it now.
@@ -149,30 +151,80 @@ export async function addFiles(org, number, files) {
   return new Promise((resolve) => dialog.addEventListener("close", () => { closed.abort(); resolve(added); }));
 }
 
+// offeredCount is how many artifacts a search shows at most.
+const offeredCount = 5;
+
+// artifactSearch is a choice of one of artifacts, newest change first, by a search over the newest that match it, each
+// under who owns it and when it last changed. It calls pick with the one chosen, and with none once the search hides it.
+function artifactSearch(artifacts, pick) {
+  let picked = null;
+  const list = h("div", { class: "options", role: "radiogroup", "aria-label": "Artifact" });
+  const count = h("span", { class: "field-help", role: "status" });
+  const option = (a) => {
+    const el = radioOption("artifactID", a.id, a.title, a === picked, separated([a.owner?.displayName, updatedLabel(a.updatedAt)]));
+    const radio = el.querySelector("input");
+    radio.required = true;
+    radio.addEventListener("change", () => pick(picked = a));
+    return el;
+  };
+  const filter = search("Search artifacts", () => draw());
+  const draw = () => {
+    const matching = artifacts.filter(filter.matches);
+    const shown = matching.slice(0, offeredCount);
+    if (picked && !shown.includes(picked)) pick(picked = null);
+    list.replaceChildren(...shown.map(option));
+    count.hidden = shown.length === artifacts.length;
+    count.textContent = !shown.length ? "No artifact matches."
+      : shown.length + " of " + plural(artifacts.length, "artifact") + (matching.length > shown.length ? ". Type to find another." : "");
+  };
+  draw();
+  return h("div", { class: "options" }, field("Artifact", filter.el), list, count);
+}
+
+// openersToday says who of issue's readers may open the artifact a of org already, or nothing when it is only those it
+// is shared with.
+function openersToday(org, issue, repositories, a) {
+  const readers = readersOf(issue, repositories);
+  if (isPublic(a, repositories.find((r) => r.id === a.repository?.id))) return "Anyone can open it already.";
+  if (a.audience === "organization") return "Everyone in " + org.name + " can open it already." + (readers.everyone ? " Visitors see nothing." : "");
+  if (a.audience === "repository") return "Whoever reads " + a.repository.slug + " can open it already. Others see its name." + (readers.everyone ? " Visitors see nothing." : "");
+  return "";
+}
+
 // attachArtifact puts an artifact that exists on page's issue, one the viewer may open and that files, those on it,
-// don't hold: it asks which, and who may open it there. Only someone who manages the artifact may open it to more.
+// don't hold: it asks which, then who may open it there. Only someone who manages the artifact opens it to more, which
+// its list doesn't say: to anyone else the question names its owner.
 async function attachArtifact({ org, issue, path, refresh }, files) {
   const [{ repositories }, { artifacts }] = await Promise.all([readForQuestion(org, issue.number), api("GET", "/orgs/" + org.slug + "/artifacts")]);
   const offered = artifacts.filter((a) => !listedOnly(a) && !files.some((f) => f.id === a.id));
   const title = "Add an artifact to " + issue.identifier;
   if (!offered.length) return void openDialog({ title, body: h("p", {}, "There is no other artifact you can open.") });
-  const picked = h("select", { name: "artifactID" }, offered.map((a) => h("option", { value: a.id }, a.title)));
-  const { el, radio, open } = question(issue, repositories, 1, "Those who may today");
-  const why = h("span", { class: "field-help", hidden: true }, "Only someone who manages this artifact can open it to others.");
-  // allow lets the viewer open the artifact picked to the issue's readers when they manage it, which its list doesn't say.
-  const allow = async () => {
-    const id = picked.value;
-    radio.disabled = true;
-    const { permissions = [] } = await api("GET", "/orgs/" + org.slug + "/artifacts/" + id).catch(() => ({}));
-    if (picked.value !== id) return;
-    radio.disabled = !permissions.includes("artifacts.manage");
-    if (radio.disabled) radio.checked = false;
-    why.hidden = !radio.disabled;
+  const place = h("div", { hidden: true });
+  const show = (...parts) => {
+    place.replaceChildren(...parts);
+    place.hidden = !parts.length;
   };
-  picked.addEventListener("change", allow);
-  openDialog({ title, action: "Add artifact", body: [field("Artifact", selectBox(picked)), el, why],
-    submit: () => api("POST", path + "/artifacts", { artifactID: picked.value, openToReaders: open() }).then(() => refresh()) });
-  await allow();
+  let picked = null, asked = null;
+  const pick = async (a) => {
+    [picked, asked] = [a, null];
+    show();
+    if (!a) return;
+    const error = failure();
+    const read = await api("GET", "/orgs/" + org.slug + "/artifacts/" + a.id).catch(error.fail);
+    if (picked !== a) return;
+    if (!read) return show(error.el);
+    const keeper = read.permissions.includes("artifacts.manage") ? "" : !a.owner ? "Someone who manages it"
+      : a.owner.displayName + (a.owner.username ? " (@" + a.owner.username + ")" : "") + ", who owns it,";
+    asked = question(issue, repositories, 1, "Those who may today", openersToday(org, issue, repositories, a), keeper);
+    show(asked.el);
+  };
+  const dialog = openDialog({ title, action: "Add artifact", body: [artifactSearch(offered, pick), place], submit: async () => {
+    if (!picked) throw new Error("Choose an artifact to add.");
+    if (!asked) throw new Error(picked.title + " can’t be added before Cobranch has read it.");
+    await api("POST", path + "/artifacts", { artifactID: picked.id, openToReaders: asked.open() });
+    await refresh();
+  } });
+  dialog.querySelector("input").focus();
 }
 
 // takeDrops has el take the files dropped on it, as add(files) does.

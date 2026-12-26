@@ -165,7 +165,7 @@ test("files are added once the viewer says who may open them", async (t) => {
     { name: "one, private", visibility: "private", files: [png], says: ["Add 1 file to ACME-2", "Who may open it?", "Whoever may read the issues of website. They lose it when it leaves ACME-2.",
       "Everyone else who reads ACME-2 sees its name, and can’t open it."] },
     { name: "two, public", visibility: "public", files: [png, log], says: ["Add 2 files to ACME-2", "a.png and b.log", "Who may open them?", "website is public, so this is anyone on the internet, signed in or not.",
-      "Members who read ACME-2 see the files’ names, and can’t open them. Visitors see nothing."] },
+      "Other members who read ACME-2 see the files’ names, and can’t open them. Visitors see nothing."] },
   ];
   for (const c of cases) {
     for (const open of [true, false]) {
@@ -214,30 +214,100 @@ test("files are added once the viewer says who may open them", async (t) => {
   });
 });
 
-test("an artifact that exists is added, and only who manages it opens it", async (t) => {
-  const artifacts = [{ id: "a1", title: "On it already", permissions: ["artifacts.read"] }, { id: "a2", title: "Design", permissions: ["artifacts.read"] }, { id: "a3", title: "Only listed", permissions: ["artifacts.list"] }];
-  const start = async (files, permissions) => {
+test("an artifact that exists is found by a search, and only who manages it opens it", async (t) => {
+  const noa = { id: "u2", displayName: "Noa", username: "noa" };
+  const artifact = (id, title, changes = {}) => ({ id, title, owner: noa, audience: "private", publicAccess: "none", updatedAt: new Date().toISOString(), permissions: ["artifacts.read"], ...changes });
+  const artifacts = [artifact("a1", "On it already"), artifact("a2", "Push design"), { id: "a3", title: "Only listed", owner: noa, permissions: ["artifacts.list"] }, artifact("a4", "Notes"),
+    artifact("a5", "Costs", { summary: "What a push costs" }), ...["b1", "b2", "b3", "b4"].map((id) => artifact(id, "Report " + id))];
+  const start = async (files, { visibility = "private", listed = artifacts, read = { permissions: ["artifacts.read", "artifacts.manage"] } } = {}) => {
     calls = [];
-    answers = { ...readable("private"), "GET /api/v1/orgs/acme/artifacts": { artifacts }, "GET /api/v1/orgs/acme/artifacts/a2": { permissions }, ["POST " + api + "/artifacts"]: {} };
-    const p = page(writer);
+    answers = { ...readable(visibility), "GET /api/v1/orgs/acme/artifacts": { artifacts: listed }, "GET /api/v1/orgs/acme/artifacts/a2": read, ["POST " + api + "/artifacts"]: {} };
+    const p = page(writer, visibility);
     click(buttonNamed(filesCard(p, files), "Add files"));
     click(buttonNamed(body.children.at(-1), "Existing artifact"));
     await settled();
     return { p, dialog: body.children.at(-1) };
   };
+  const radios = (dialog, name) => all(dialog).filter((x) => x.tagName === "INPUT" && x.getAttribute("name") === name);
+  const shown = (dialog) => radios(dialog, "artifactID").map((r) => r.getAttribute("value"));
+  const type = (dialog, text) => {
+    const input = all(dialog).find((x) => x.getAttribute("type") === "search");
+    input.value = text;
+    input.dispatchEvent({ type: "input" });
+  };
+  const choose = async (dialog, id) => {
+    const radio = radios(dialog, "artifactID").find((r) => r.getAttribute("value") === id);
+    radio.checked = true;
+    radio.dispatchEvent({ type: "change" });
+    await settled();
+  };
+  await t.test("the newest that match", async () => {
+    const { dialog } = await start([file()]);
+    assert.deepEqual(shown(dialog), ["a2", "a4", "a5", "b1", "b2"]);
+    assert.ok(textOf(dialog).includes("Noa · just now"));
+    assert.ok(textOf(dialog).includes("5 of 7 artifacts. Type to find another."), textOf(dialog));
+    for (const [text, ids, says] of [["PUSH", ["a2", "a5"], "2 of 7 artifacts"], ["report b4", ["b4"], "1 of 7 artifacts"], ["nothing", [], "No artifact matches."]]) {
+      type(dialog, text);
+      assert.deepEqual(shown(dialog), ids);
+      assert.ok(textOf(dialog).includes(says), textOf(dialog));
+    }
+  });
+  await t.test("one the search hides is no longer chosen", async () => {
+    const { dialog } = await start([file()]);
+    await choose(dialog, "a2");
+    type(dialog, "push");
+    assert.equal(radios(dialog, "artifactID")[0].checked, true);
+    assert.equal(radios(dialog, "openToReaders").length, 2);
+    type(dialog, "notes");
+    assert.equal(radios(dialog, "openToReaders").length, 0);
+  });
   for (const [name, permissions, open] of [["who manages it", ["artifacts.read", "artifacts.manage"], true], ["who only reads it", ["artifacts.read"], false]]) {
     await t.test(name, async () => {
-      const { p, dialog } = await start([file()], permissions);
-      assert.deepEqual(all(dialog).filter((x) => x.tagName === "OPTION").map(textOf), ["Design"]);
-      assert.equal(!all(dialog).find((x) => x.getAttribute("value") === "true").disabled, open);
+      const { p, dialog } = await start([file()], { read: { permissions } });
+      assert.equal(radios(dialog, "openToReaders").length, 0, "the question waits for an artifact");
+      await choose(dialog, "a2");
+      assert.equal(!radios(dialog, "openToReaders")[0].disabled, open);
+      assert.equal(textOf(dialog).includes("Noa (@noa), who owns it, can open it to more people."), !open);
       pick(dialog, String(open));
       await submit(dialog);
       assert.deepEqual(calls, [["POST", api + "/artifacts", { artifactID: "a2", openToReaders: open }]]);
       assert.equal(p.refreshed.length, 1);
     });
   }
+  const website = { id: "r1", slug: "website" };
+  for (const [name, visibility, changes, says] of [
+    ["private, on a private issue", "private", {}, "Everyone else who reads ACME-2 sees its name, and can’t open it."],
+    ["private, on a public issue", "public", {}, "Other members who read ACME-2 see its name, and can’t open it. Visitors see nothing."],
+    ["shared with the organization", "public", { audience: "organization" }, "Everyone in Acme can open it already. Visitors see nothing."],
+    ["its repository's", "private", { audience: "repository", repository: website }, "Whoever reads website can open it already. Others see its name."],
+    ["public", "public", { audience: "organization", repository: website, publicAccess: "view" }, "Anyone can open it already."]]) {
+    await t.test("who may open one today: " + name, async () => {
+      const { dialog } = await start([], { visibility, listed: [artifact("a2", "Push design", changes)] });
+      await choose(dialog, "a2");
+      assert.ok(textOf(dialog).includes(says), textOf(dialog));
+    });
+  }
+  for (const [name, text] of [["none to choose", "nothing"], ["one the search hid", "notes"]]) {
+    await t.test(name + " asks for an artifact", async () => {
+      const { dialog } = await start([file()]);
+      await choose(dialog, "a2");
+      type(dialog, text);
+      await submit(dialog);
+      assert.ok(textOf(dialog).includes("Choose an artifact to add."), textOf(dialog));
+      assert.deepEqual(calls, []);
+    });
+  }
+  await t.test("one that can't be read says why, and isn't added", async () => {
+    const { dialog } = await start([file()], { read: { status: 500, detail: "the database is down" } });
+    await choose(dialog, "a2");
+    assert.ok(textOf(dialog).includes("the database is down"), textOf(dialog));
+    await submit(dialog);
+    assert.ok(textOf(dialog).includes("Push design can’t be added before Cobranch has read it."), textOf(dialog));
+    assert.deepEqual(calls, []);
+    assert.equal(body.children.includes(dialog), true);
+  });
   await t.test("with none left to add", async () => {
-    const { dialog } = await start([file(), file({ id: "a2" })], []);
+    const { dialog } = await start([file()], { listed: artifacts.slice(0, 1) });
     assert.ok(textOf(dialog).includes("There is no other artifact you can open."));
   });
 });
