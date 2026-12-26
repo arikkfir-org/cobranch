@@ -29,7 +29,7 @@ Each is proposed. The third touches an agreed decision.
 | # | Question                                           | Proposed                                                                                            | The other way                                                                                                                    |
 | - | -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | 1 | What does opening a file do?                       | The file follows the issue. Whoever can read the issue now can open it, and loses it with the issue | Share the file with the organization, as artifacts can be today. [Guests would open it](#who-can-open-a-file) without the issue  |
-| 2 | What do readers see of a file that isn't open?     | Its name, size and who added it, with a lock                                                        | Nothing. Then nobody knows to ask for it                                                                                         |
+| 2 | What do readers see of a file that isn't open?     | Its name, size and who added it, with a lock. Visitors of a public issue see nothing of it          | Nothing. Then nobody knows to ask for it                                                                                         |
 | 3 | On a public issue, are visitors among its readers? | Yes. The question says so in plain words                                                            | No. A visitor needs the file's own [public audience](./public-access.mdx) too, and the pictures of a public issue show as broken |
 | 4 | Who answers when an agent adds a file?             | The agent, in the same call. The answer is required and has no default                              | Always closed. A person then opens each screenshot an agent adds                                                                 |
 | 5 | How much may be stored?                            | 25 MiB a file and 1 GiB of artifacts an organization, both settable                                 | No limit. One organization could fill the installation's store                                                                   |
@@ -73,9 +73,9 @@ flowchart LR
 
 ### Visitors
 
-Public access decided that [sharing with a team never becomes sharing with the world](./public-access.mdx#decisions) (D7). That is why an artifact has a public audience of its own. Choice 3 departs from it for open files on issues alone, because a file someone adds to a public issue is part of what the issue says, as its text is.
+Public access decided that [sharing with a team never becomes sharing with the world](./public-access.mdx#decisions) (D7). That is why an artifact has a public audience of its own. Choice 3 departs from it for open files on issues alone, because a file someone adds to a public issue is part of what the issue says, as its text is. A visitor sees nothing of a file they can't open, not even its name.
 
-The risk is a private repository that turns public later. Its open files turn public with its issues. So the [publication check](./publication-check.mdx) changes in slice 1. It scans the text of open files as it does an issue's. It also names the pictures and other files it can't scan, for a person to look at, where today it only counts what it skips.
+The risk is a private repository that turns public later. Its open files turn public with its issues. So the [publication check](./publication-check.mdx) changes in slice 1. It scans the names and the text of open files as it does an issue's. It also names the pictures and other files it can't scan, for a person to look at, where today it only counts what it skips.
 
 ## How a file travels
 
@@ -125,7 +125,7 @@ flowchart TB
 
 - **A call without the answer is refused** with 400, so no script opens or hides a file without saying so.
 - **An MCP tool can't carry a file.** Its arguments pass through the model, as text. So the tool answers an address and a password for one upload, as `create_git_credential` does for Git.
-- **The password is good once,** for the issue, name and answer it was made for. The upload checks again that whoever asked for it may still write the issue, and that there is room.
+- **The password is good once,** for the issue, name and answer it was made for. Cobranch keeps its hash with who asked for it, and the upload acts as them. So it needs no other credential, and it checks again that they may still write the issue and that there is room.
 - **It travels in a header of its own.** Some networks that agents run in replace the `Authorization` header on its way. In the address it would end up in the logs of servers and gateways.
 - **An agent that adds a file for someone** makes them its owner, as with artifacts today. The agent answers the question for the file it adds, and can't open one that exists.
 - **Agents in Cobranch's own tasks can't look at a picture yet.** They can add one and download one, but Cobranch sends models text alone. That is a piece of work of its own.
@@ -164,14 +164,14 @@ erDiagram
 
 An artifact gets a fifth kind, `file`, whose version keeps its bytes in the object store. A file has one version. A new screenshot is a new file.
 
-| Call                                                           | Does                                                               |
-| -------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `GET /v1/orgs/{org}/issues/{number}/artifacts`                 | Lists them, closed ones too, and says which the caller can open    |
-| `POST /v1/orgs/{org}/issues/{number}/artifacts`                | Attaches an existing artifact, with the answer                     |
-| `POST /v1/orgs/{org}/issues/{number}/files`                    | Adds a file: the bytes as the body, its name and the answer beside |
-| `POST /v1/orgs/{org}/issues/{number}/file-uploads`             | Answers an address and a password that take one file               |
-| `PATCH /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}`  | Opens it to the issue's readers, or closes it                      |
-| `DELETE /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}` | Takes it off the issue. The artifact stays                         |
+| Call                                                           | Does                                                                      |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `GET /v1/orgs/{org}/issues/{number}/artifacts`                 | Lists them, and says which the caller can open. A visitor gets only those |
+| `POST /v1/orgs/{org}/issues/{number}/artifacts`                | Attaches an existing artifact, with the answer                            |
+| `POST /v1/orgs/{org}/issues/{number}/files`                    | Adds a file: the bytes as the body, its name and the answer beside        |
+| `POST /v1/orgs/{org}/issues/{number}/file-uploads`             | Answers an address and a password that take one file                      |
+| `PATCH /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}`  | Opens it to the issue's readers, or closes it                             |
+| `DELETE /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}` | Takes it off the issue. The artifact stays                                |
 
 The bytes are read where an artifact's are today, at its version's `/raw`. The activity log says who added, opened, closed or removed a file.
 
