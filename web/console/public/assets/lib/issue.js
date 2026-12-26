@@ -243,7 +243,7 @@ const relationKinds = {
   related: { word: "Related to", icon: "link", added: (o) => "related it to " + o, removed: (o) => "unrelated it from " + o },
 };
 // artifactWords say what an event did to an artifact on an issue, by its title while it is on the issue.
-const artifactName = (a) => (a && a.title ? "“" + a.title + "”" : "a file");
+const artifactName = (a) => (a && a.title ? "“" + a.title + "”" : "an artifact");
 const artifactWords = {
   "issue.artifact_added": (a) => "added " + artifactName(a),
   "issue.artifact_opened": (a) => "opened " + artifactName(a) + " to everyone who can read this",

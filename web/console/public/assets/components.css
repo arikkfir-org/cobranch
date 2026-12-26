@@ -260,8 +260,10 @@ a.tag:hover { text-decoration: underline; }
 .checkbox > input:disabled, .radio > input:disabled { background: var(--color-bg-sunken); }
 .checkbox > input:disabled:checked, .radio > input:disabled:checked { background: var(--color-fg-disabled); }
 
-/* Option: a Radio over a line on what it means, in Body/Small muted under its label; .options is a group of them. */
+/* Option: a Radio over a line on what it means, in Body/Small muted under its label; .options is a group of them, which
+   stands further from its field's label than an input does. */
 .options { display: grid; gap: var(--space-12); }
+.field > .options { margin-top: var(--space-6); }
 .option { display: grid; gap: var(--space-2); }
 .option > .option-helper { padding-left: var(--space-24); color: var(--color-fg-muted); font: var(--text-body-small); }
 
