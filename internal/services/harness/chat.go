@@ -26,7 +26,8 @@ var (
 			"thread. Post what people should know, such as what you found, did or pushed: nothing else you write reaches " +
 			"anyone but the task's transcript.",
 		Parameters: json.RawMessage(`{"type":"object","properties":{` +
-			`"body":{"type":"string","description":"The message, in Markdown"}},"required":["body"]}`),
+			`"body":{"type":"string","description":"The message, in Markdown"},` +
+			`"artifact":{"type":"string","description":"The ID of an artifact the message shows as its card, if any"}},"required":["body"]}`),
 	}
 )
 
@@ -135,7 +136,8 @@ func (r *run) showMessage(m ChatMessage) string {
 
 // postArgs are post_message's arguments.
 type postArgs struct {
-	Body string `json:"body"`
+	Body     string `json:"body"`
+	Artifact string `json:"artifact"`
 }
 
 // postMessage posts the message to the task's thread, starting it when the task has none.
@@ -144,7 +146,14 @@ func (r *run) postMessage(ctx context.Context, c Call) (string, error) {
 	if err := decode(c.Arguments, &a); err != nil {
 		return "", err
 	}
-	id, err := r.post(ctx, c.Key, a.Body, uuid.Nil)
+	artifact := uuid.Nil
+	if a.Artifact != "" {
+		var err error
+		if artifact, err = uuid.Parse(a.Artifact); err != nil {
+			return "", fmt.Errorf("%q is no artifact's ID: %w", a.Artifact, err)
+		}
+	}
+	id, err := r.post(ctx, c.Key, a.Body, artifact)
 	if err != nil {
 		return "", err
 	}
@@ -180,6 +189,11 @@ func (r *run) post(ctx context.Context, key, body string, artifact uuid.UUID) (u
 		return uuid.Nil, fmt.Errorf("posting the message: %w", err)
 	}
 	return id, nil
+}
+
+// ownAgent reports whether the agent is the one the task's chat is a conversation with.
+func ownAgent(chat Chat, agent uuid.UUID) bool {
+	return chat.InConversation && chat.AgentID == agent
 }
 
 // decode reads a call's arguments into args, refusing fields it doesn't take.

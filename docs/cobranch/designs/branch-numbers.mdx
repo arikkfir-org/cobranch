@@ -15,7 +15,7 @@ A branch in Cobranch is what a pull request is elsewhere, and people cite it all
 <Flow
   id="fig-number"
   title="The database numbers a branch as it is created, and the number finds it for good"
-  label="A push creates a branch. As its row is inserted, a trigger takes the next number from the repository's counter. The branch keeps the number while it is live, once it is archived and when it is restored, perhaps under another name. The number finds the branch in the Console, the REST API, GraphQL, the MCP server and the agents' branches tool."
+  label="A push creates a branch. As its row is inserted, a trigger takes the next number from the repository's counter. The branch keeps the number while it is live, once it is archived and when it is restored, perhaps under another name. The number finds the branch in the Console, the REST API, GraphQL and the MCP server, whose tools agents use too."
   nodes={[
       { id: 'push', x: 16, y: 44, w: 152, h: 64, title: 'A push', lines: ['creates `add-sso`'] },
       { id: 'counter', kind: 'store', x: 224, y: 132, w: 184, h: 64, title: '`branch_numbers`', lines: ['the last number: 411'] },
@@ -55,7 +55,7 @@ Branches that existed before the numbers got theirs in the order they were creat
 | A repository's branches in the REST API           | `Branch` and `ArchivedBranch` carry `number`. The short forms, such as an issue's branches, a commit's branch and the merge queue's places, don't: they name the branch by its name or ID    |
 | GraphQL                                           | `Repository.numberedBranch(number)`, and `number` on `Branch` and `ArchivedBranch`                                                                                                             |
 | The [MCP server](./mcp-server.mdx)                | `find_branch_by_number`                                                                                                                                                                      |
-| [Agents](./agents.mdx)                            | Tool `branches` reads a branch by its `number`, and names each branch it lists with its number                                                                                               |
+| [Agents](./agents.mdx)                            | The MCP server's tools: `find_branch_by_number`, and `number` on each branch they answer                                                                                                     |
 
 ## Citing a branch
 

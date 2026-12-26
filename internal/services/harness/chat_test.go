@@ -24,11 +24,8 @@ type chatCase struct {
 	// archived says the branch is archived, archivedBranchID its ID.
 	archived bool
 	issue    int64
-	// conversation is the private conversation the task was asked in, and tasks the organization's tasks, oldest first.
+	// conversation is the private conversation the task was asked in.
 	conversation *agents.Conversation
-	tasks        []agents.Task
-	tasksErr     error
-	queueErr     error
 	thread       uuid.UUID
 	threads      map[uuid.UUID]*thread
 	entries      []agents.Entry
@@ -37,11 +34,6 @@ type chatCase struct {
 	checkout     *checkout
 	state        agents.TaskState
 	waits        []wait
-	// artifacts are the organization's artifacts before the task starts.
-	artifacts map[uuid.UUID]*artifact
-	// repo is what Cobranch holds of the repository's branches, and noRepo leaves the task without a repository.
-	repo   *repository
-	noRepo bool
 	// kind, when set, handles the task, of kind review.
 	kind    *kind
 	wantErr bool
@@ -88,7 +80,7 @@ func keyed(c harness.Call, key uuid.UUID) harness.Call {
 
 func TestChat(t *testing.T) {
 	for _, tc := range slices.Concat(threadCases(), postCases(), checkoutCases(), archivedCases(), askCases(), askFailureCases(), conversationCases(),
-		createArtifactCases(), changeArtifactCases(), issueFileCases(), saveArtifactCases(), queueCases(), findBranchesCases(), filterBranchesCases(), readBranchCases(), readArchivedBranchCases(), describeCases()) {
+		issueFileCases(), saveArtifactCases()) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			runChat(t, tc)
@@ -163,6 +155,15 @@ func postCases() []chatCase {
 					t.Errorf("the system prompt %q doesn't name the chat", m.requests[0].System)
 				}
 			}},
+		{name: "a post that shows an artifact", branch: "tidy",
+			turns: []harness.Turn{calling(call("a", "post_message", `{"body":"The plan.","artifact":"`+screenID.String()+`"}`)), done},
+			check: func(t *testing.T, c *cobranch, _ *model) {
+				if !slices.Equal(c.cards, []uuid.UUID{screenID}) {
+					t.Errorf("the messages show artifacts %v, want %s", c.cards, screenID)
+				}
+			}},
+		{name: "a post that shows no artifact's ID", branch: "tidy", turns: []harness.Turn{calling(call("a", "post_message", `{"body":"The plan.","artifact":"plan"}`)), done},
+			check: resultAtChat(2, `post_message failed: "plan" is no artifact's ID`, true)},
 		{name: "a refused post", branch: "tidy", postErr: errors.New("the API answered 403, forbidden"),
 			turns: []harness.Turn{calling(call("a", "post_message", `{"body":"Hi."}`)), done},
 			check: func(t *testing.T, c *cobranch, _ *model) {
@@ -174,7 +175,7 @@ func postCases() []chatCase {
 			}},
 		{name: "a task without a chat", turns: []harness.Turn{done},
 			check: func(t *testing.T, _ *cobranch, m *model) {
-				if names := toolNames(m.requests[0]); !slices.Equal(names, []string{"create_artifact", "read_artifact", "update_artifact", "branches", "echo", "finish"}) {
+				if names := toolNames(m.requests[0]); !slices.Equal(names, []string{"echo", "finish"}) {
 					t.Errorf("the model is offered %v", names)
 				}
 			}},
@@ -299,16 +300,12 @@ func prompts(t *testing.T, m *model, want, not []string) {
 func runChat(t *testing.T, tc chatCase) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c := &cobranch{entries: slices.Clone(tc.entries), threads: tc.threads, postErr: tc.postErr, waits: tc.waits, cancel: cancel, tasks: tc.tasks, tasksErr: tc.tasksErr, queueErr: tc.queueErr,
-		artifacts: tc.artifacts, repo: tc.repo,
+	c := &cobranch{entries: slices.Clone(tc.entries), threads: tc.threads, postErr: tc.postErr, waits: tc.waits, cancel: cancel,
 		work: agents.Work{OrgSlug: "acme", IssueNumber: tc.issue, AgentEmail: "agent@agents.example", Conversation: tc.conversation,
 			Task: agents.Task{Number: 7, Title: "Sweep", State: cmp.Or(tc.state, agents.TaskRunning), Agent: agents.Principal{ID: scout, DisplayName: "Scout"},
 				RepoSlug: "website", Branch: tc.branch, ThreadID: tc.thread}}}
 	if tc.archived {
 		c.work.Task.BranchID, c.work.BranchArchived = archivedBranchID, true
-	}
-	if tc.noRepo {
-		c.work.Task.RepoSlug = ""
 	}
 	m := &model{turns: tc.turns}
 	h := harness.New(c, m, 0, &echo{})
@@ -348,4 +345,12 @@ func long(n int) []harness.ChatMessage {
 		out = append(out, harness.ChatMessage{ID: uuid.New(), Author: "Olivia", Body: "message " + strconv.Itoa(i) + " " + strings.Repeat("y", 4<<10)})
 	}
 	return out
+}
+
+// resultAtChat is resultAt as a chat case checks it.
+func resultAtChat(i int, text string, failed bool) func(t *testing.T, c *cobranch, _ *model) {
+	return func(t *testing.T, c *cobranch, _ *model) {
+		t.Helper()
+		resultAt(i, text, failed)(t, c, nil, nil)
+	}
 }

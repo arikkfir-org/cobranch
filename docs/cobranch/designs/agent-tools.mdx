@@ -103,15 +103,15 @@ There is no search to build. The names say what the tools do, and the model pick
 
 A tool stays only when it needs the pod or the task's own thread.
 
-| Tools                                                                                         | From now on                                  |
+| Tools                                                                                         | Now                                          |
 | --------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | Files and `shell`                                                                             | Stay. They work in the pod                   |
 | `add_issue_file`, `save_artifact`, which [files for agents](./issue-files.mdx) adds           | Stay. They move files in and out of the pod  |
 | `read_thread`, `post_message`, `ask`, `finish`                                                | Stay. They are the task's own thread and end |
 | A review's own tools                                                                          | Stay. A review reaches people through them   |
-| `branches`, `tasks`, `describe_branch`, `create_artifact`, `read_artifact`, `update_artifact` | Go. The MCP server does all six              |
+| `branches`, `tasks`, `describe_branch`, `create_artifact`, `read_artifact`, `update_artifact` | Gone. The MCP server does all six            |
 
-About 1,000 lines go with those six, tests apart.
+About 1,400 lines went with those six, tests apart. `post_message` can now name an artifact, which the thread shows as its card, since `create_artifact` used to post that card by itself. The prompt says which of the server's tools to reach for, and a test checks that each one it names exists.
 
 ## When a call gets no answer
 

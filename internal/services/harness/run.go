@@ -95,12 +95,13 @@ func (h *Harness) resume(ctx context.Context) (*run, error) {
 		}
 	}
 	slog.InfoContext(ctx, "Working the task", "entries", len(entries), "kind", w.Task.Kind)
-	r := &run{Harness: h, work: w, entries: entries, kit: kit, thread: w.Task.ThreadID, artifactTags: map[uuid.UUID]string{}}
+	r := &run{Harness: h, work: w, entries: entries, kit: kit, thread: w.Task.ThreadID}
 	if r.interruptedKey, err = interrupted(entries); err != nil {
 		return nil, err
 	}
-	r.toolset = slices.Concat(r.chatTools(), r.tasksTools(), r.artifactTools(), r.fileTools(), r.branchesTools(), r.describeTools(),
-		r.serverTools(ctx), h.tools, kit.Tools)
+	served := r.serverTools(ctx)
+	r.toolServed = len(served) > 0
+	r.toolset = slices.Concat(r.chatTools(), r.fileTools(), served, h.tools, kit.Tools)
 	// A task its kind ended has no deadline: it ends as its kind said, however late it resumed.
 	if start := w.Task.StartedAt; kit.Timeout > 0 && kit.End == nil {
 		if start.IsZero() {
@@ -130,9 +131,8 @@ type run struct {
 	thread uuid.UUID
 	// clone is the clone of the task's repository that its workspace holds.
 	clone Clone
-	// artifactTags are the ETags of the artifacts the task read or wrote last, by ID: a version it adds is made from
-	// the artifact as it saw it.
-	artifactTags map[uuid.UUID]string
+	// toolServed is whether the model is offered the tool server's tools.
+	toolServed bool
 	// interruptedKey is the key of the call an earlier pod may have been running when it stopped; empty for none.
 	interruptedKey string
 }

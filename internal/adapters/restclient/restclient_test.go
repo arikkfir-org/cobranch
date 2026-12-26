@@ -36,9 +36,6 @@ type api struct {
 	conversation *MyTaskConversation
 	// branchArchived is whether the branch the token's task works on is archived.
 	branchArchived bool
-	// queued is how many tasks Scout's queue holds, #1 the oldest, which a list of its queued tasks alone pages through
-	// newest first; 0 lists the tasks of tasks.
-	queued int
 }
 
 var agentID, assignerID = uuid.New(), uuid.New()
@@ -61,14 +58,10 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Conversation: a.conversation, BranchArchived: ptr(a.branchArchived)})
 	case strings.Contains(r.URL.Path, "/chat") || strings.Contains(r.URL.Path, "/conversation"):
 		a.chat(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/v1/orgs/acme/tasks":
-		a.tasks(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/v1/orgs/acme/issues/12/files":
 		a.issueFile(w, r)
 	case strings.HasSuffix(r.URL.Path, "/versions/0/raw"):
 		a.raw(w, r)
-	case strings.Contains(r.URL.Path, "/artifacts"):
-		a.artifact(w, r)
 	case r.URL.Path != "/v1/orgs/acme/tasks/7/transcript":
 		problem(w, http.StatusNotFound, "task.not_found", "No such task.")
 	case r.Method == http.MethodGet:

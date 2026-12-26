@@ -68,7 +68,7 @@ What an agent produces today is a commit or a chat message, so a document, a dia
 <Sequence
   id="fig-generate"
   title="Generating one: the task creates it, the harness posts the card"
-  label="A person asks an agent in a conversation; Ask starts a task. The harness gives the model the artifact tools; the model calls create_artifact with a title, a kind, a format and the body. The harness posts the artifact to the REST API with the task’s token, the call’s key as its ID, attached to the conversation’s repository if it has one, so a restarted pod creates nothing more. For an attached artifact the API checks artifacts.create on the repository for the agent and for the task’s assigner, then writes the artifact, its first version and its grants in one transaction: owned by the assigner, who holds Artifact owner, with Artifact editor to the agent, and both audiences none. The harness then posts a card into the task’s thread, which the pane shows; the person opens it"
+  label="A person asks an agent in a conversation; Ask starts a task. The model calls the MCP server’s create_repository_artifact, or create_organization_artifact in an issue’s or the organization’s conversation, with a title, a kind, a format and the body. The harness passes the call on with the task’s token. For an attached artifact the API checks artifacts.create on the repository for the agent and for the task’s assigner, then writes the artifact, its first version and its grants in one transaction: owned by the assigner, who holds Artifact owner, with Artifact editor to the agent, and both audiences none. The model then posts a message that names the artifact into the task’s thread, a card which the pane shows; the person opens it"
   number
   actors={[
       { id: 'p', name: 'Person' },
@@ -78,29 +78,29 @@ What an agent produces today is a commit or a chat message, so a document, a dia
     ]}
   steps={[
       { from: 'p', to: 'h', text: '“@Builder write the release notes for 0.4”: a task, in this conversation', wrap: 230 },
-      { from: 'h', to: 'h', text: 'the model calls `create_artifact`: title, kind, format, body', wrap: 220 },
-      { from: 'h', to: 'api', text: '`POST …/repos/{repo}/artifacts`, or `…/artifacts` in an issue’s or the organization’s conversation, with the task’s token, the call’s key as its ID', wrap: 250 },
+      { from: 'h', to: 'h', text: 'the model calls `create_repository_artifact`: title, kind, format, body', wrap: 250 },
+      { from: 'h', to: 'api', text: '`POST …/repos/{repo}/artifacts`, or `…/artifacts` in an issue’s or the organization’s conversation, through the MCP server, with the task’s token', wrap: 250 },
       { from: 'api', to: 'pg', text: '`artifacts.create` on the repository, or `org.read`: the agent’s, and its assigner’s', wrap: 230 },
       { frame: 'alt', label: 'both hold it' },
       { from: 'api', to: 'pg', text: 'one transaction: the artifact owned by the assigner, version 1, Artifact owner to the assigner, Artifact editor to the agent, private', wrap: 250 },
       { from: 'api', to: 'h', text: '201, the artifact', reply: true },
-      { from: 'h', to: 'api', text: 'post the card into the task’s thread (`artifactID`)', wrap: 230 },
+      { from: 'h', to: 'api', text: '`post_message` with the artifact’s ID: the card, in the task’s thread', wrap: 230 },
       { from: 'api', to: 'p', text: 'the card, live in the pane', reply: true },
       { else: 'either lacks it' },
       { from: 'api', to: 'h', text: '403: the model is told why, and says so in the thread', reply: true, tone: 'danger', wrap: 230 },
       { end: true },
     ]}
 >
-  The card is a message of the thread whose artifact field names the artifact: anyone who reads the thread sees the card, and opens the artifact only if the grants let them. An `update_artifact` call adds a version the same way, made from the artifact as the task’s last `read_artifact` found it: a version someone added since refuses it, and the model reads the artifact again.
+  The card is a message of the thread whose artifact field names the artifact: anyone who reads the thread sees the card, and opens the artifact only if the grants let them. `add_artifact_version` adds a version the same way, made from the artifact as the model last read it: a version someone added since refuses it, and the model reads the artifact again.
 </Sequence>
 
-- **Asked in a conversation, or by a task.** A person asks an agent in any conversation ([Ask](./agents.mdx)), or assigns it a task that asks for an artifact. The task's harness offers the model three tools beside its chat and workspace tools: `create_artifact` writes one, `read_artifact` reads any version of one the task may read, and `update_artifact` adds a version, made from the artifact as the task last read it: a version someone added since refuses the agent's, and the model reads it again. The task's prompt tells the model to answer a request for a document, a diagram, a report or a page with an artifact, rather than in a message or a commit. One in a workspace gets two more, for [files on issues](./issue-files.mdx#agents-and-scripts): `add_issue_file` and `save_artifact`. A review task gets none of them.
+- **Asked in a conversation, or by a task.** A person asks an agent in any conversation ([Ask](./agents.mdx)), or assigns it a task that asks for an artifact. The model writes it with [the MCP server's tools](./agent-tools.mdx), as any client of it does: `create_repository_artifact` or `create_organization_artifact` writes one, `get_artifact_version` reads any version of one the task may read, and `add_artifact_version` adds a version, made from the artifact as the model last read it: a version someone added since refuses the agent's, and the model reads it again. The task's prompt tells the model to answer a request for a document, a diagram, a report or a page with an artifact, rather than in a message or a commit. One in a workspace gets two tools of the harness's own, for [files on issues](./issue-files.mdx#agents-and-scripts): `add_issue_file` and `save_artifact`. A review task makes no artifact.
 - **Attached to the conversation's repository.** An artifact asked for in a branch's chat, or in a conversation about a repository, is attached to that repository; one asked for in an issue's chat or a conversation about the organization is attached to none (21.3.1, 22.4). A person creating one through the API attaches it to a repository, or to none.
 - **Created through the API, as the task's token,** so the task's assigner caps what the agent may do, as for every call a task makes. Attaching it to a repository takes `artifacts.create` there, for both; an artifact attached to none takes only `org.read`, since it reaches nobody but its owner.
-- **Exactly once.** The tool's call key is the artifact's ID, and a version's: a pod that restarts after the call and runs it again gets the same artifact back, created by the same principal, and creates nothing more.
+- **A call without an answer isn't repeated.** When a pod stops during the call, the next one tells the model that the artifact may exist, and to look before it writes another ([agent tools](./agent-tools.mdx#when-a-call-gets-no-answer)).
 - **Whose it is.** It belongs to the person who asked: the task's assigner, or whoever created it through the API. Its owner holds Artifact owner on it, and the agent Artifact editor, so it can revise it in a later task.
 - **Private until shared.** Every artifact starts with every audience at none, wherever it was asked for (21.3.2, 22.3): its owner reads it, and so do those whose grants reach its repository or organization, its Maintainers and Owners among them. The owner shares it from its page.
-- **The card.** The harness posts a message into the task's thread that names the artifact; the pane draws it as a card with the title, the kind and who wrote it, which opens the artifact's page. The card is a message like any other: it shows to whoever reads the thread, and opens only for those the grants let in, so in a shared chat it reads "Shared with you only" to its owner until they share it.
+- **The card.** The agent posts a message into the task's thread that names the artifact, with `post_message`'s `artifact`; the pane draws it as a card with the title, the kind and who wrote it, which opens the artifact's page. The card is a message like any other: it shows to whoever reads the thread, and opens only for those the grants let in, so in a shared chat it reads "Shared with you only" to its owner until they share it.
 - **Provenance.** An artifact keeps the agent, the task and the branch it came from, and each version the principal and the task that wrote it, so its page says "Generated by Builder from task #16 on feature/push-worker".
 
 ## Access

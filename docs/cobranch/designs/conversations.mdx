@@ -189,10 +189,10 @@ The Console's conversation pane sits beside every page (layout 14D of the [desig
 <Flow
   id="fig-agent"
   title="The agent’s conversation knows its tasks and its queue"
-  label="In a person’s conversation with an agent, the harness of each task it asks for offers the model a tasks tool beside the chat tools: the agent’s tasks the person may see, with their states, and its queue, where the person’s queued tasks stand. So the person asks the agent what it is doing, what is next and why a task failed, and the agent answers from the same records as the agent’s page"
+  label="In a person’s conversation with an agent, the harness of each task it asks for reads the agent’s tasks with Cobranch’s own tool list_tasks: those the person may see, with their states, and its queue, where the person’s queued tasks stand. So the person asks the agent what it is doing, what is next and why a task failed, and the agent answers from the same records as the agent’s page"
   nodes={[
       { id: 'p', x: 16, y: 40, w: 220, h: 56, title: 'A person', lines: ['“what are you working on?”'] },
-      { id: 'h', x: 270, y: 32, w: 220, h: 72, title: 'The task’s harness', lines: ['`read_thread`, `post_message`,', '`ask`, `tasks`'], tone: 'ai' },
+      { id: 'h', x: 270, y: 32, w: 220, h: 72, title: 'The task’s harness', lines: ['`read_thread`, `post_message`,', '`ask`, `list_tasks`'], tone: 'ai' },
       { id: 'api', x: 524, y: 40, w: 220, h: 56, title: 'REST, as the task', lines: ['capped by the person'], tone: 'accent' },
       { id: 'tasks', kind: 'store', x: 524, y: 132, w: 220, h: 60, title: '`agent_tasks`', lines: ['states, queue, private (00054)'] },
       { id: 'page', x: 270, y: 136, w: 220, h: 52, title: 'The agent’s page', lines: ['the same tasks, the same order'] },
@@ -204,11 +204,11 @@ The Console's conversation pane sits beside every page (layout 14D of the [desig
       { from: 'page', to: 'tasks', dashed: true },
     ]}
 >
-  The tool lists only what the person may see: their own tasks, and the others they could see on the agent’s page; another person’s private task shows as a place in the queue, nothing more.
+  The agent lists only what the person may see: their own tasks, and the others they could see on the agent’s page; another person’s private task shows as a place in the queue, nothing more.
 </Flow>
 
-- **A tasks tool.** A task asked in a conversation with its own agent gets a `tasks` tool beside its chat tools, and its prompt says so: what the agent works on now and the head of its queue, the 50 it will take first, oldest first, each with its place, and how many follow them; then the ten it ended last. The list pages newest first, so the tool reads the queue to its end for its head. Each line names the task's number, its state and since when, its title, who asked for it and where it works; another person's private task shows its number, state and times alone. A task asked of another agent in that conversation gets no such tool.
-- **The same records as the agent's page,** read through the REST API's task list with the task's token, so the agent never tells a person more than the person could read there. Spend per task joins the lines once the agent page's spend fields ([ENG-257](https://linear.app/arikkfir/issue/ENG-257)) are in that list.
+- **An agent tells what it works on.** A task asked in a conversation with its own agent is told by its prompt to answer from `list_tasks`, one of [the MCP server's tools](./agent-tools.mdx): what the agent works on now, its queue and what it ended last. Another person's private task shows its number, state and times alone. A task asked of another agent in that conversation isn't told so.
+- **The same records as the agent's page,** read with the task's token, so the agent never tells a person more than the person could read there. Spend per task joins them once the agent page's spend fields ([ENG-257](https://linear.app/arikkfir/issue/ENG-257)) are in that list.
 
 ## API
 
@@ -316,10 +316,10 @@ sequenceDiagram
 <Flow
   id="fig-rollout"
   title="Three pull requests, each deployable on its own"
-  label="The first pull request adds private conversations about an organization, a repository and an agent: the table, the service, and the REST and GraphQL APIs, so a person or a script can talk in one and follow it live. The second lets people ask agents in any chat, private tasks, and the agent conversation’s tasks tool. The third makes the Console’s pane follow the page, after the app shell lands"
+  label="The first pull request adds private conversations about an organization, a repository and an agent: the table, the service, and the REST and GraphQL APIs, so a person or a script can talk in one and follow it live. The second lets people ask agents in any chat, private tasks, and an agent tell what it works on in its conversation. The third makes the Console’s pane follow the page, after the app shell lands"
   nodes={[
       { id: 'p1', x: 16, y: 40, w: 232, h: 84, title: '1. Private conversations', lines: ['migration 00048, the service,', 'REST and GraphQL,', 'live updates (#99)'], tone: 'accent' },
-      { id: 'p2', x: 264, y: 40, w: 232, h: 84, title: '2. Agents take part', lines: ['`ask` on a message, private', 'tasks (00054), the harness’s', 'conversation and `tasks` tool'], tone: 'ai' },
+      { id: 'p2', x: 264, y: 40, w: 232, h: 84, title: '2. Agents take part', lines: ['`ask` on a message, private', 'tasks (00054), an agent', 'tells what it works on'], tone: 'ai' },
       { id: 'p3', x: 512, y: 40, w: 232, h: 84, title: '3. The pane follows the page', lines: ['each page’s subject,', 'Only you or Shared,', 'the composer’s @'] },
     ]}
   edges={[

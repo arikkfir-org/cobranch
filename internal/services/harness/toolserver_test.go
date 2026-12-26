@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -167,6 +168,51 @@ func TestToolServerTools(t *testing.T) {
 			_, callable := described["cobranch"]
 			if got := described["cobranch_tools"]; !strings.HasSuffix(got, tt.want) || callable != (tt.want != "") || (got != "") != callable {
 				t.Errorf("cobranch_tools is described as %q, cobranch offered: %t; want %q", got, callable, tt.want)
+			}
+		})
+	}
+}
+
+// TestPromptNamesTools checks what each task's system prompt says of the server's tools, and that every tool it names
+// is one the task is offered or one of PromptedTools.
+func TestPromptNamesTools(t *testing.T) {
+	const describes, history, artifact = "set_branch_description", "get_archived_branch", "create_repository_artifact"
+	branch := agents.Task{RepoSlug: "website", Branch: "tidy"}
+	tests := []struct {
+		name   string
+		work   agents.Work
+		quiet  bool
+		absent bool
+		want   []string
+		not    []string
+	}{
+		{name: "a branch's task", work: agents.Work{Task: branch}, want: []string{describes, history, artifact, "Give its ID to post_message"}, not: []string{"list_tasks"}},
+		{name: "an archived branch's task", work: agents.Work{Task: branch, BranchArchived: true}, want: []string{history, artifact}, not: []string{describes}},
+		{name: "a task in a conversation with its agent", work: agents.Work{Conversation: &agents.Conversation{AgentID: scout}},
+			want: []string{"list_tasks", "create_organization_artifact"}, not: []string{describes, history}},
+		{name: "a task in a conversation with a repository", work: agents.Work{Conversation: &agents.Conversation{RepoSlug: "website"}}, want: []string{history, artifact},
+			not: []string{"list_tasks", describes}},
+		{name: "a task without a chat", want: []string{"create_organization_artifact"}, not: []string{"post_message"}},
+		{name: "a review", work: agents.Work{Task: branch}, quiet: true, want: []string{history}, not: []string{describes, artifact, "post_message"}},
+		{name: "a task that got no tools of the server", work: agents.Work{Task: branch}, absent: true, not: []string{"cobranch_tools", describes, history, artifact}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := tt.work
+			w.OrgSlug, w.Task.Number, w.Task.State, w.Task.Kind, w.Task.Agent.ID = "acme", 7, agents.TaskRunning, "review", scout
+			m, s := &model{turns: []harness.Turn{done}}, &toolServer{}
+			if tt.absent {
+				s.listErr = errors.New("401")
+			}
+			if err := harness.New(&cobranch{work: w}, m, 0).Handle("review", &kind{kit: harness.Kit{Quiet: tt.quiet}}).WithToolServer(s).Run(t.Context()); err != nil {
+				t.Fatalf("Run() = %v", err)
+			}
+			prompts(t, m, tt.want, tt.not)
+			offered := toolNames(m.requests[0])
+			for _, name := range regexp.MustCompile(`[a-z]+(_[a-z]+)+`).FindAllString(m.requests[0].System, -1) {
+				if !slices.Contains(harness.PromptedTools, name) && !slices.Contains(offered, name) {
+					t.Errorf("the system prompt names %s, which is neither offered nor one of PromptedTools", name)
+				}
 			}
 		})
 	}

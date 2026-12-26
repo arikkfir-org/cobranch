@@ -340,34 +340,34 @@ archive:
 <Sequence
   id="fig-agent"
   title="An agent answers “why is it like this?” by tracing a line to its archived branch and reading the discussion"
-  label="A person asks an agent in a chat why sign-in retries three times. The agent runs git blame and git log in its checkout of main and finds the commit. With its branches tool it asks REST for the branch that brought that commit, and gets an archived, merged branch. It reads that branch’s record: its conversation, reviews and merge. For commits main never got, it fetches the archived head from the Git server by its SHA. It answers, linking the archived branch and the threads it read. Every call carries the task token."
+  label="A person asks an agent in a chat why sign-in retries three times. The agent runs git blame and git log in its checkout of main and finds the commit. With Cobranch’s tools it asks the MCP server for the branch that brought that commit, and gets an archived, merged branch. It reads that branch’s record: its conversation, reviews and merge. For commits main never got, it fetches the archived head from the Git server by its SHA. It answers, linking the archived branch and the threads it read. Every call carries the task token."
   number
   width={760}
   actors={[
       { id: 'p', name: 'Person' },
       { id: 'a', name: 'Agent', tone: 'accent' },
-      { id: 'r', name: 'REST' },
+      { id: 'r', name: 'MCP server' },
       { id: 'g', name: 'Git server' },
     ]}
   steps={[
       { from: 'p', to: 'a', text: 'in a chat: “why does sign-in retry three times?”', wrap: 200 },
       { from: 'a', to: 'a', text: '`git blame`, `git log` in its checkout of `main`: commit `4be19c2`', wrap: 190 },
-      { from: 'a', to: 'r', text: '`branches` · find: which branch brought `4be19c2`?', wrap: 200 },
+      { from: 'a', to: 'r', text: '`get_commit`: which branch brought `4be19c2`?', wrap: 200 },
       { from: 'r', to: 'a', text: '`sso-retries`, archived, merged', reply: true },
-      { from: 'a', to: 'r', text: '`branches` · read: its conversation, reviews and merge', wrap: 200 },
+      { from: 'a', to: 'r', text: '`get_archived_branch`, `list_archived_branch_threads`: its record and conversation', wrap: 200 },
       { from: 'a', to: 'g', text: '`git fetch origin <head>`, for commits `main` never got', wrap: 220 },
       { from: 'a', to: 'p', text: 'answers, linking the archived branch and its threads', reply: true, wrap: 200 },
       { note: 'Every call carries the task token: the agent reads what the person who asked may read, and no more.', over: ['a', 'g'], tone: 'accent' },
     ]}
 >
-  One new tool, `branches`; the rest is Git and the chat tools an agent already has.
+  Nothing here is made for agents: Git, and the tools the MCP server gives everyone.
 </Sequence>
 
-- **One new tool, `branches`,** in every task kind that has a repository: `find` (a name, a commit, an issue, a person, live or archived) and `read` (a branch's record: status, merge, issue, people, and its conversation by thread). `find` keeps the branches that match every filter given, live ones first; a person is who wrote a branch's head, merged it or archived it, by ID or a member's name; a commit, by its full SHA, finds the one branch that brought it (`getCommit`'s `branch`). `read` takes a branch's ID or its [number](./branch-numbers.mdx), live or archived, or its name, the live branch of it or else the one archived last, and lists the other archived branches of that name.
-- **It calls the front door,** REST with the task token, as the chat tools do: an agent sees the branches its assigner may read, capped as ever ([agents](./agents.mdx)), and an issue's branches only with `issues.read`.
+- **With [the MCP server's tools](./agent-tools.mdx).** `get_commit` names the branch that brought a commit, `find_branch_by_number` the one of a [number](./branch-numbers.mdx), and `list_archived_branches` finds archived ones by name, issue or person. `get_branch` and `get_archived_branch` read a branch's record: its status, merge, issues and the people behind them. `list_branch_threads` and `list_archived_branch_threads` read its conversation.
+- **With the task's token,** so an agent sees the branches its assigner may read, capped as ever ([agents](./agents.mdx)), and an issue's branches only with `issues.read`.
 - **Git covers the code.** Merged work is in `main`'s history in the agent's checkout; an archived branch that never merged is fetched by its head's SHA.
 - **The prompt says when:** before answering why something is as it is, or how a feature evolved, trace the lines to their branches and read their conversations; cite the branches read.
-- **Review tasks get it too,** so a review can say "this was tried in `sso-backoff` and dropped, here is why".
+- **Review tasks do it too,** so a review can say "this was tried in `sso-backoff` and dropped, here is why".
 - **Nothing is written.** An agent restores a branch only as a person would, through the API, when its task asks for it and its cap allows `repo.push`.
 
 ## Remote mirrors
@@ -417,7 +417,7 @@ No new permission and no change to any role.
 | `GET …/deleted-branches/{branch}`                                                                     | Superseded: keeps answering, with `Deprecation` and `Sunset`, and a link to its successor                                                                                                                                                                                                                                                                                                                                                                |
 | GraphQL                                                                                               | `repository.archivedBranches`, `archivedBranch(id)`, `archivedBranchDiff(id)`, `archivedBranchDiffCounts(id)`, `archivedBranchDeliveries(id)`, `runs(branchID)`, `chat(archivedBranchID)`, `commit.branch`, `branch.archivePolicy`, `organization.tasks(branchID)`; mutations `archiveBranch` (with `cancelTasks`), `restoreBranch`, `deleteArchivedBranch` (its `expectedHead` required); `deleteBranch` stays as a deprecated name for `archiveBranch` |
 | Events                                                                                                | `branch.archived`, `branch.restored`, `branch.deleted`; the organization's activity lists the last as kind `branch_deleted` (GraphQL `BRANCH_DELETED`), with the name (`branch`) and head (`sha`) it had                                                                                                                                                                                                                                                 |
-| Agents                                                                                                | Tool `branches`, over the REST routes above                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Agents                                                                                                | The MCP server's tools, over the REST routes above                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ## Data model
 
@@ -482,7 +482,7 @@ Every table keeps its row-level security policy; migration numbers come from the
       { id: 's3', x: 266, y: 116, w: 228, h: 76, title: '3 · Restoring', lines: ['the same branch, live again'] },
       { id: 's4', x: 266, y: 216, w: 228, h: 76, title: '4 · Automatic archiving', lines: ['`archive` in `/cobranch.yaml`,', 'maintenance'] },
       { id: 's5', x: 516, y: 16, w: 228, h: 76, title: '5 · Tracing', lines: ['from a commit or a blamed', 'line to its branch'], tone: 'success' },
-      { id: 's6', x: 516, y: 116, w: 228, h: 76, title: '6 · Agents', lines: ['the `branches` tool'], tone: 'success' },
+      { id: 's6', x: 516, y: 116, w: 228, h: 76, title: '6 · Agents', lines: ['tracing a line to its branch'], tone: 'success' },
       { id: 's7', x: 516, y: 216, w: 228, h: 76, title: '7 · Deleting for good', lines: ['`repo.manage`, by hand'] },
     ]}
   edges={[

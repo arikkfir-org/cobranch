@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
@@ -116,58 +115,6 @@ func (c *API) Append(ctx context.Context, org string, number int64, e agents.Ent
 	}
 }
 
-// Tasks lists the tasks of one of the organization's agents in the states named, newest first, at most limit of them
-// (harness.Cobranch).
-func (c *API) Tasks(ctx context.Context, org string, agent uuid.UUID, states []agents.TaskState, limit int) ([]agents.Task, error) {
-	wantedStates := make([]TaskState, 0, len(states))
-	for _, s := range states {
-		wantedStates = append(wantedStates, TaskState(s))
-	}
-	resp, err := c.api.ListTasksWithResponse(ctx, org, &ListTasksParams{AgentID: &agent, State: &wantedStates, Limit: &limit})
-	if err != nil {
-		return nil, fmt.Errorf("listing the agent's tasks: %w", err)
-	}
-	if resp.JSON200 == nil {
-		return nil, refused("listing the agent's tasks", resp.StatusCode(), resp.Body)
-	}
-	out := make([]agents.Task, 0, len(resp.JSON200.Tasks))
-	for _, t := range resp.JSON200.Tasks {
-		out = append(out, task(t))
-	}
-	return out, nil
-}
-
-// Queue answers the head of the queue of one of the organization's agents: its oldest queued tasks, at most limit,
-// oldest first as it takes them, and how many tasks the queue holds in all (harness.Cobranch). The list pages newest
-// first, so Queue reads the queue to its end, keeping the oldest it saw.
-func (c *API) Queue(ctx context.Context, org string, agent uuid.UUID, limit int) ([]agents.Task, int, error) {
-	queuedStates, page := []TaskState{TaskState(agents.TaskQueued)}, agents.MaxPage
-	params := &ListTasksParams{AgentID: &agent, State: &queuedStates, Limit: &page}
-	var head []agents.Task
-	total := 0
-	for {
-		resp, err := c.api.ListTasksWithResponse(ctx, org, params)
-		if err != nil {
-			return nil, 0, fmt.Errorf("listing the agent's queue: %w", err)
-		}
-		if resp.JSON200 == nil {
-			return nil, 0, refused("listing the agent's queue", resp.StatusCode(), resp.Body)
-		}
-		for _, t := range resp.JSON200.Tasks {
-			head = append(head, task(t))
-		}
-		total += len(resp.JSON200.Tasks)
-		head = head[max(0, len(head)-limit):]
-		next := nextCursor(resp.HTTPResponse.Header.Get("Link"))
-		if next == "" {
-			break
-		}
-		params.Cursor = &next
-	}
-	slices.Reverse(head)
-	return head, total, nil
-}
-
 // refused is the failure of a call the API answered with status and a problem: harness.ErrRefused when it refused the
 // token.
 func refused(what string, status int, body []byte) error {
@@ -196,7 +143,6 @@ func task(t Task) agents.Task {
 	out.BranchID, out.Branch = deref(t.BranchID, uuid.Nil), deref(t.Branch, "")
 	out.ThreadID, out.SHA = deref(t.ThreadID, uuid.Nil), deref(t.Sha, "")
 	out.CreatedAt, out.StartedAt, out.EndedAt = t.CreatedAt, deref(t.StartedAt, time.Time{}), deref(t.EndedAt, time.Time{})
-	out.Private = deref(t.Private, false)
 	return out
 }
 

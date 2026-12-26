@@ -103,6 +103,11 @@ func TestServerTools(t *testing.T) {
 			t.Errorf("%s = %+v, want read only %t, repeatable %t", name, s, want.ReadOnly, want.Repeatable)
 		}
 	}
+	for _, name := range harness.PromptedTools {
+		if _, ok := got[name]; !ok {
+			t.Errorf("the system prompt names %s, which the server doesn't offer", name)
+		}
+	}
 	for _, name := range reviewer.Comments {
 		if s, ok := got[name]; !ok || s.ReadOnly {
 			t.Errorf("a review comments with %s, which the server offers: %t, and which only reads: %t", name, ok, s.ReadOnly)

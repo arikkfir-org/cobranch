@@ -51,23 +51,13 @@ func (r *run) where() string {
 	if chat, ok := r.chat(); ok {
 		out += "\n\n" + r.followers(chat) + ": read it with read_thread, post there with post_message, and ask there " +
 			"with ask when you can't go on without an answer."
-		if ownAgent(chat, r.work.Task.Agent.ID) {
-			out += " When they ask about your work, tasks lists what you work on, your queue and what you ended last."
-		}
 	}
-	if !r.kit.Quiet {
-		out += "\n\nWhen someone asks for a document, a diagram, a report or a page, write it as an artifact with " +
-			"create_artifact, rather than in a message or a commit; revise one with update_artifact, after read_artifact."
-		if r.checkout != nil {
-			out += " When an issue should hold a file of the workspace, such as a screenshot or a log, add it there with add_issue_file. " +
-				"To look into a file that an issue holds, save it with save_artifact."
-		}
+	if r.checkout != nil && !r.kit.Quiet {
+		out += "\n\nWhen an issue should hold a file of the workspace, such as a screenshot or a log, add it there with add_issue_file. " +
+			"To look into a file that an issue holds, save it with save_artifact."
 	}
-	if repo := r.branchesRepo(); repo != "" {
-		out += "\n\nBefore you answer why something is as it is, or how it came to be, trace its lines to the commits " +
-			"that brought them, with git blame -l and git log, and those to their branches with branches, which finds " +
-			"repository " + repo + "'s branches, archived ones included, and reads their records and conversations. " +
-			"Cite the branches you read, by name and ID."
+	if r.toolServed {
+		out += r.serverToolUses()
 	}
 	switch c := r.clone; {
 	case c.Commit != "" && r.work.BranchArchived:
@@ -83,6 +73,45 @@ func (r *run) where() string {
 		if r.work.Task.Branch == "" {
 			out += " The branch is the task's own: push no other."
 		}
+	}
+	return out
+}
+
+// PromptedTools are the tool server's tools that the system prompt names, for the tests that hold the two together.
+var PromptedTools = []string{"list_tasks", "create_repository_artifact", "create_organization_artifact", "add_artifact_version",
+	"get_artifact_version", "set_branch_description", "get_branch", "get_commit", "get_archived_branch", "list_branch_threads",
+	"list_archived_branch_threads"}
+
+// serverToolUses tells the model when to reach for the tool server's tools.
+func (r *run) serverToolUses() string {
+	t := r.work.Task
+	conversation := r.work.Conversation
+	inRepo := t.RepoSlug != "" || conversation != nil && conversation.RepoSlug != ""
+	chat, talks := r.chat()
+	out := "\n\nCobranch's tools do what people do in Cobranch: " + describeToolsName + " says what each takes, and " + callToolName + " calls it."
+	if talks && ownAgent(chat, t.Agent.ID) {
+		out += " When people ask about your work, list_tasks lists what you work on, your queue and what you ended last."
+	}
+	if !r.kit.Quiet {
+		create := "create_organization_artifact"
+		if inRepo {
+			create = "create_repository_artifact"
+		}
+		out += " When someone asks for a document, a diagram, a report or a page, write it as an artifact with " + create + ", rather than in " +
+			"a message or a commit. Revise one with add_artifact_version, after get_artifact_version."
+		if talks {
+			out += " Give its ID to post_message, which shows it to who follows you."
+		}
+	}
+	if t.Branch != "" && !r.work.BranchArchived && !r.kit.Quiet {
+		out += " Once you have pushed to branch " + t.Branch + ", describe what it changes and why with set_branch_description, for whoever " +
+			"reviews it. That replaces the whole description, so read it first with get_branch and keep what people wrote that still holds."
+	}
+	if inRepo {
+		out += "\n\nBefore you answer why something is as it is, or how it came to be, trace its lines to the commits that brought them, " +
+			"with git blame -l and git log. get_commit names the branch that brought a commit. Read that branch's record with get_branch, or " +
+			"get_archived_branch once it is archived, and its conversation with list_branch_threads or list_archived_branch_threads. Cite the " +
+			"branches you read, by number."
 	}
 	return out
 }
