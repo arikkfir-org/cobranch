@@ -46,6 +46,11 @@ type Issues interface {
 	FollowRelations(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.Relation, error)
 	Relate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) (issues.Relation, error)
 	Unrelate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) error
+	Artifacts(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.AttachedArtifact, error)
+	FollowArtifacts(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.AttachedArtifact, error)
+	Attach(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, artifactID uuid.UUID, openToReaders *bool) (issues.AttachedArtifact, error)
+	SetArtifactOpen(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, artifactID uuid.UUID, version int64, openToReaders *bool) (issues.AttachedArtifact, error)
+	Detach(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, artifactID uuid.UUID, version int64) error
 }
 
 // issueOf is i as the API shows it.
@@ -158,6 +163,12 @@ func failIssue(err error) error {
 		return refuse(http.StatusConflict, "issue.number_taken", "Another issue of the organization has this number.")
 	case errors.Is(err, issues.ErrBranchNotFound):
 		return refuse(http.StatusNotFound, "branch.not_found", "There is no such branch, or you may not see it.")
+	case errors.Is(err, issues.ErrArtifactNotFound):
+		return refuse(http.StatusNotFound, "artifact.not_found", "There is no such artifact, or you may not see it.")
+	case errors.Is(err, issues.ErrArtifactAttached):
+		return refuse(http.StatusConflict, "artifact.already_attached", "The artifact is on the issue already.")
+	case errors.Is(err, issues.ErrArtifactChanged):
+		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The artifact's place on the issue changed since you read it: read it again.")
 	}
 	if rerr, ok := errors.AsType[*issues.RelationError](err); ok {
 		return refuse(http.StatusConflict, rerr.Code, rerr.Message)
@@ -480,6 +491,9 @@ func issueEvent(e issues.Event) IssueEvent {
 	}
 	if r := e.Relation; r != nil {
 		out.Relation = &IssueEventRelation{Kind: IssueRelationKind(r.Kind), Number: r.Issue.Number, Identifier: r.Issue.Identifier(), Deleted: r.IssueDeleted}
+	}
+	if e.Artifact != nil {
+		out.Artifact = &IssueEventArtifact{Id: e.Artifact.ID, Title: optional(e.Artifact.Title)}
 	}
 	return out
 }

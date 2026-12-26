@@ -278,7 +278,8 @@ type Change struct {
 
 // Event is something that happened to an issue, by whom and when: issue.created, issue.imported, issue.changed with its changes,
 // issue.branch_linked and issue.branch_unlinked with the branch, issue.relation_added and issue.relation_removed with
-// the relation, or issue.task_started, by an agent, with its task.
+// the relation, issue.artifact_added, issue.artifact_opened, issue.artifact_closed and issue.artifact_removed with the
+// artifact, or issue.task_started, by an agent, with its task.
 type Event struct {
 	ID   uuid.UUID
 	Kind string
@@ -303,6 +304,8 @@ type Event struct {
 	Task *EventTask
 	// Relation is the relation an issue.relation_added or issue.relation_removed names; nil for the other kinds.
 	Relation *EventRelation
+	// Artifact is the artifact an issue.artifact_* names; nil for the other kinds.
+	Artifact *EventArtifact
 }
 
 // EventTask is the task an agent assignee started on an issue: its number, the repository it works in (uuid.Nil for

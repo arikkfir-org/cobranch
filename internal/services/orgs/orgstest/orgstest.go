@@ -84,6 +84,9 @@ type Store struct {
 	// artifact see the grants on it, on its owner, on its repository and at its organization, and what its audiences
 	// give.
 	Artifacts map[uuid.UUID]ArtifactScope
+	// OpenOn, when set, lists the repositories of the issues an artifact is open on, uuid.Nil for an issue about none:
+	// whoever reads such an issue reads the artifact.
+	OpenOn func(artifactID uuid.UUID) []uuid.UUID
 	// Keys are the API keys by ID; Hashes the hash of each secret, by secret ID, so a test can tell what was kept.
 	Keys   map[uuid.UUID]orgs.APIKey
 	Hashes map[uuid.UUID][]byte
@@ -218,7 +221,7 @@ func (s *Store) Permissions(_ context.Context, principal uuid.UUID, scope auth.S
 		}
 		out = slices.DeleteFunc(out, func(p string) bool { return !slices.Contains(auth.SecretPermissions, p) })
 	case auth.ScopeArtifact:
-		out = slices.DeleteFunc(append(out, s.artifactHeld(principal, s.Artifacts[scopeID])...), func(p string) bool {
+		out = slices.DeleteFunc(append(append(out, s.artifactHeld(principal, s.Artifacts[scopeID])...), s.openHeld(principal, scopeID)...), func(p string) bool {
 			return !slices.Contains(auth.ArtifactPermissions, p)
 		})
 	}
@@ -251,6 +254,24 @@ func (s *Store) artifactHeld(principal uuid.UUID, at ArtifactScope) []string {
 		own = append(own, auth.PersonPermissions...)
 	}
 	return append(out, slices.DeleteFunc(own, func(p string) bool { return !slices.Contains(auth.PersonPermissions, p) })...)
+}
+
+// openHeld is artifacts.read when the artifact is open on an issue principal reads, by its grants on the issue's
+// repository or at the organization.
+func (s *Store) openHeld(principal, artifactID uuid.UUID) []string {
+	if s.OpenOn == nil {
+		return nil
+	}
+	for _, repoID := range s.OpenOn(artifactID) {
+		atIssue := s.heldPermissions(principal, auth.ScopeOrganization, s.Artifacts[artifactID].OrgID)
+		if repoID != uuid.Nil {
+			atIssue = append(atIssue, s.heldPermissions(principal, auth.ScopeRepository, repoID)...)
+		}
+		if slices.Contains(atIssue, "issues.read") {
+			return []string{"artifacts.read"}
+		}
+	}
+	return nil
 }
 
 // reaches is what an audience that reaches access gives.
@@ -326,6 +347,9 @@ func (s *Store) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID)
 		return s.heldPermissions(auth.AnonymousID, scope, scopeID), nil
 	case auth.ScopeArtifact:
 		at := s.Artifacts[scopeID]
+		if s.openToEveryone(ctx, scopeID) {
+			return []string{"artifacts.list", "artifacts.read"}, nil
+		}
 		if at.PublicAccess != "view" || at.RepoID == uuid.Nil {
 			return nil, nil
 		}
@@ -335,6 +359,14 @@ func (s *Store) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID)
 		return []string{"artifacts.list", "artifacts.read"}, nil
 	}
 	return nil, nil
+}
+
+// openToEveryone reports whether the artifact is open on an issue everyone reads.
+func (s *Store) openToEveryone(ctx context.Context, artifactID uuid.UUID) bool {
+	return s.OpenOn != nil && slices.ContainsFunc(s.OpenOn(artifactID), func(repoID uuid.UUID) bool {
+		permissions, _ := s.Public(ctx, auth.ScopeRepository, repoID) // the fake's Public never fails
+		return slices.Contains(permissions, "issues.read")
+	})
 }
 
 // OrganizationOf names the organization a repository, a secret or an artifact is in, as Repos, Secrets and Artifacts

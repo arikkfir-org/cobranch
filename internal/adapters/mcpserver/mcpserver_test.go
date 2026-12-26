@@ -431,6 +431,8 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 		{tool: "link_branch_issue", wantRequired: []string{"branch", "number", "org", "repo"}, wantOptional: []string{"verb"}, wantAnswered: "identifier"},
 		{tool: "list_branch_issues", wantRequired: []string{"branch", "org", "repo"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true,
 			wantAnswered: "issues"},
+		{tool: "attach_issue_artifact", wantRequired: []string{"artifactID", "number", "openToReaders", "org"}, wantAnswered: "readable"},
+		{tool: "update_issue_artifact", wantRequired: []string{"artifactID", "ifMatch", "number", "org"}, wantOptional: []string{"openToReaders"}, wantAnswered: "version"},
 		{tool: "create_label", wantRequired: []string{"name", "org"}, wantOptional: []string{"color", "description"}, wantAnswered: "issues"},
 	}
 	if len(listed.Tools) != len(Tools())+len(adminTools) {

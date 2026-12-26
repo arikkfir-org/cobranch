@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -105,6 +106,20 @@ func publicationChanges() []publicationChange {
 		{name: "an object's health", statement: "UPDATE environment_objects SET health = 'degraded' WHERE environment_id IN (SELECT id FROM environments WHERE repo_id = $1)"},
 		{name: "an object's message", statement: "UPDATE environment_objects SET message = 'Changed' WHERE environment_id IN (SELECT id FROM environments WHERE repo_id = $1)",
 			wantStale: true},
+		{name: "an archived branch renamed", statement: "UPDATE branches SET name = 'archived-renamed' WHERE repo_id = $1 AND archived_at IS NOT NULL", wantStale: true},
+		{name: "an archived branch restored", statement: "UPDATE branches SET archived_at = NULL, archive_cause = NULL WHERE repo_id = $1 AND name = 'archived-renamed'",
+			wantStale: true},
+		{name: "a branch archived", statement: "UPDATE branches SET archived_at = now(), archive_cause = 'request' WHERE repo_id = $1 AND name = 'archived-renamed'",
+			wantStale: true},
+		{name: "the organization's name, for a repository's check", statement: "UPDATE organizations SET name = 'Acme Changed' WHERE id = $2"},
+		{name: "the organization's name", org: true, statement: "UPDATE organizations SET name = 'Acme Again' WHERE id = $2", wantStale: true},
+		{name: "a repository's description, for the organization's check", org: true, statement: "UPDATE repositories SET description = 'Again' WHERE id = $1"},
+	}
+}
+
+// publicationArtifactChanges are publicationChanges' of artifacts, marked public or on an issue.
+func publicationArtifactChanges() []publicationChange {
+	return []publicationChange{
 		{name: "an artifact marked public's summary", statement: "UPDATE artifacts SET summary = 'Changed' WHERE repo_id = $1 AND public_access = 'view'",
 			wantStale: true},
 		{name: "a version of an artifact marked public", statement: `INSERT INTO artifact_versions (artifact_id, number, id, media_type, body)
@@ -119,15 +134,22 @@ func publicationChanges() []publicationChange {
 		{name: "an artifact marked public, moved out", statement: "UPDATE artifacts SET repo_id = (SELECT id FROM repositories WHERE org_id = $2 AND id <> $1 ORDER BY id LIMIT 1) WHERE repo_id = $1 AND public_access = 'view'",
 			wantStale: true},
 		{name: "an artifact marked public, moved in", statement: "UPDATE artifacts SET repo_id = $1 WHERE org_id = $2 AND title = 'Release notes'", wantStale: true},
-		{name: "an archived branch renamed", statement: "UPDATE branches SET name = 'archived-renamed' WHERE repo_id = $1 AND archived_at IS NOT NULL", wantStale: true},
-		{name: "an archived branch restored", statement: "UPDATE branches SET archived_at = NULL, archive_cause = NULL WHERE repo_id = $1 AND name = 'archived-renamed'",
-			wantStale: true},
-		{name: "a branch archived", statement: "UPDATE branches SET archived_at = now(), archive_cause = 'request' WHERE repo_id = $1 AND name = 'archived-renamed'",
-			wantStale: true},
-		{name: "the organization's name, for a repository's check", statement: "UPDATE organizations SET name = 'Acme Changed' WHERE id = $2"},
-		{name: "the organization's name", org: true, statement: "UPDATE organizations SET name = 'Acme Again' WHERE id = $2", wantStale: true},
-		{name: "a repository's description, for the organization's check", org: true, statement: "UPDATE repositories SET description = 'Again' WHERE id = $1"},
+		{name: "an artifact open on an issue", statement: "UPDATE artifacts SET summary = 'Changed' WHERE title = 'Open on the issue'", wantStale: true},
+		{name: "an artifact open on an issue, shared", statement: "UPDATE artifacts SET organization_access = 'view' WHERE title = 'Open on the issue'"},
+		{name: "a version of an artifact open on an issue", statement: `INSERT INTO artifact_versions (artifact_id, number, id, media_type, body)
+			SELECT id, 2, uuidv7(), 'text/markdown', 'Changed' FROM artifacts WHERE title = 'Open on the issue'`, wantStale: true},
+		{name: "an artifact closed on an issue", statement: "UPDATE artifacts SET summary = 'Changed' WHERE title = 'Closed on the issue'"},
+		{name: "an artifact opened on an issue", statement: `UPDATE issue_artifacts SET open_to_readers = true
+			WHERE artifact_id = (SELECT id FROM artifacts WHERE title = 'Closed on the issue')`, wantStale: true},
+		{name: "an artifact open on an issue, closed", statement: `UPDATE issue_artifacts SET open_to_readers = false
+			WHERE artifact_id = (SELECT id FROM artifacts WHERE title = 'Closed on the issue')`, wantStale: true},
 	}
+}
+
+// putOnIssue puts the artifact titled Closed on the issue on the repository's first issue, open to its readers or not.
+func putOnIssue(openToReaders string) string {
+	return `INSERT INTO issue_artifacts (issue_id, artifact_id, org_id, open_to_readers)
+		SELECT (SELECT id FROM issues WHERE repo_id = $1 ORDER BY id LIMIT 1), id, org_id, ` + openToReaders + ` FROM artifacts WHERE title = 'Closed on the issue'`
 }
 
 // publicationDeletions are the deletions, and the stored secrets' changes, that make a check stale or don't, in order:
@@ -149,6 +171,14 @@ func publicationDeletions() []publicationChange {
 			wantStale: true},
 		{name: "an environment deleted, as its store deletes one", statement: "UPDATE environments SET deleted_at = now() WHERE repo_id = $1 AND deleted_at IS NULL",
 			wantStale: true},
+		{name: "an artifact closed on an issue, taken off", statement: `DELETE FROM issue_artifacts
+			WHERE artifact_id = (SELECT id FROM artifacts WHERE title = 'Closed on the issue')`},
+		{name: "an artifact put closed on an issue", statement: putOnIssue("false")},
+		{name: "an artifact taken off and put open on an issue", statement: `DELETE FROM issue_artifacts
+			WHERE artifact_id = (SELECT id FROM artifacts WHERE title = 'Closed on the issue'); ` + putOnIssue("true"), wantStale: true},
+		{name: "an artifact open on an issue, taken off", statement: `DELETE FROM issue_artifacts
+			WHERE artifact_id = (SELECT id FROM artifacts WHERE title = 'Closed on the issue')`, wantStale: true},
+		{name: "an artifact open on an issue, deleted", statement: "DELETE FROM artifacts WHERE title = 'Open on the issue'", wantStale: true},
 		{name: "an issue deleted", statement: "DELETE FROM issues WHERE repo_id = $1", wantStale: true},
 		{name: "an issue moved in", statement: "UPDATE issues SET repo_id = $1 WHERE org_id = $2 AND repo_id <> $1", wantStale: true},
 		{name: "an issue moved out", statement: "UPDATE issues SET repo_id = (SELECT id FROM repositories WHERE org_id = $2 AND id <> $1 ORDER BY id LIMIT 1) WHERE repo_id = $1",
@@ -174,7 +204,7 @@ func TestPublicationChecksGoStale(t *testing.T) {
 	seedPublished(t, f)
 	checks := NewPublicationStore(f.pool)
 	ctx := context.Background()
-	for _, tc := range append(publicationChanges(), publicationDeletions()...) {
+	for _, tc := range slices.Concat(publicationChanges(), publicationArtifactChanges(), publicationDeletions()) {
 		// The changes share the fixture, each after a check of its own, and so run in order.
 		t.Run(tc.name, func(t *testing.T) {
 			repoID := f.website.ID

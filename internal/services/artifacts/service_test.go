@@ -426,6 +426,57 @@ func TestRead(t *testing.T) {
 	})
 }
 
+// TestReadHidesRepository checks that an artifact names its repository to that repository's readers alone.
+func TestHidesRepository(t *testing.T) {
+	// unnamed fails the test for an artifact that names its repository.
+	unnamed := func(t *testing.T, a artifacts.Artifact) {
+		t.Helper()
+		if a.RepoID != uuid.Nil || a.RepoSlug != "" || a.Branch != "" {
+			t.Errorf("repository = %s %q, branch %q, want none", a.RepoID, a.RepoSlug, a.Branch)
+		}
+	}
+	title := "Renamed"
+	for _, tc := range []struct {
+		name   string
+		answer func(ctx context.Context, f *fixture) (artifacts.Artifact, error)
+	}{
+		{name: "getting it", answer: func(ctx context.Context, f *fixture) (artifacts.Artifact, error) {
+			return f.service.Get(ctx, f.rita, f.acme, f.plan.ID)
+		}},
+		{name: "changing it", answer: func(ctx context.Context, f *fixture) (artifacts.Artifact, error) {
+			return f.service.Update(ctx, f.rita, f.acme, f.plan.ID, artifacts.AnyVersion, artifacts.Patch{Title: &title})
+		}},
+		{name: "adding a version", answer: func(ctx context.Context, f *fixture) (artifacts.Artifact, error) {
+			a, _, _, err := f.service.AddVersion(ctx, f.rita, f.acme, f.plan.ID, artifacts.AnyVersion,
+				artifacts.VersionInput{MediaType: artifacts.MediaMarkdown, Body: "More"})
+			return a, passed(err)
+		}},
+		{name: "reading a version", answer: func(ctx context.Context, f *fixture) (artifacts.Artifact, error) {
+			a, _, err := f.service.Version(ctx, f.rita, f.acme, f.plan.ID, 0)
+			return a, passed(err)
+		}},
+	} {
+		runCases(t, []serviceCase{{name: tc.name + " without reading its repository", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			edit := artifacts.ReachEdit
+			if _, err := f.service.Update(ctx, f.olivia, f.acme, f.plan.ID, artifacts.AnyVersion, artifacts.Patch{OrganizationAccess: &edit}); err != nil {
+				return passed(err)
+			}
+			a, err := tc.answer(ctx, f)
+			if err == nil {
+				unnamed(t, a)
+			}
+			return passed(err)
+		}}})
+	}
+	runCases(t, []serviceCase{{name: "a reader of its repository is told whose it is", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+		a, err := f.service.Get(ctx, f.gwen, f.acme, f.report.ID)
+		if err == nil && (a.RepoID != f.website || a.RepoSlug != "website") {
+			t.Errorf("repository = %s %q, want website", a.RepoID, a.RepoSlug)
+		}
+		return passed(err)
+	}}})
+}
+
 func TestReadVersions(t *testing.T) {
 	runCases(t, []serviceCase{
 		{name: "the newest version, rendered", run: func(ctx context.Context, t *testing.T, f *fixture) error {

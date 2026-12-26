@@ -81,6 +81,7 @@ models:
       branches: { resolver: true }
       chat: { resolver: true }
       relations: { resolver: true }
+      artifacts: { resolver: true }
   # code.go's, which knows the repository its issue and environments resolve from.
   Branch:
     model: cobranch.dev/internal/adapters/graphql.Branch

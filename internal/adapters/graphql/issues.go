@@ -44,6 +44,7 @@ type Issues interface {
 	Relations(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.Relation, error)
 	Relate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) (issues.Relation, error)
 	Unrelate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) error
+	Artifacts(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.AttachedArtifact, error)
 }
 
 // issuePriorities maps the domain's priorities to the schema's, by number.
@@ -165,6 +166,20 @@ func issueEvent(e issues.Event) *IssueEvent {
 		out.Relation = &IssueEventRelation{Kind: IssueRelationKind(strings.ToUpper(string(r.Kind))), Number: r.Issue.Number,
 			Identifier: r.Issue.Identifier(), Deleted: r.IssueDeleted}
 	}
+	out.Artifact = issueEventArtifact(e.Artifact)
+	return out
+}
+
+// issueEventArtifact is the artifact an event names, as the API shows it, without a title once it isn't on the issue;
+// nil for none.
+func issueEventArtifact(a *issues.EventArtifact) *IssueEventArtifact {
+	if a == nil {
+		return nil
+	}
+	out := &IssueEventArtifact{ID: a.ID.String()}
+	if a.Title != "" {
+		out.Title = &a.Title
+	}
 	return out
 }
 
@@ -206,6 +221,13 @@ func issueRelation(r issues.Relation) *IssueRelation {
 	return &IssueRelation{Kind: IssueRelationKind(strings.ToUpper(string(r.Kind))), CreatedBy: issuePrincipal(r.CreatedBy), CreatedAt: r.CreatedAt.UTC(),
 		Issue: &RelatedIssue{Number: r.Issue.Number, Identifier: r.Issue.Identifier(), Title: r.Issue.Title,
 			Status: IssueStatus(strings.ToUpper(string(r.Issue.Status)))}}
+}
+
+// issueArtifact is an artifact on an issue as the API shows it.
+func issueArtifact(a issues.AttachedArtifact) *IssueArtifact {
+	return &IssueArtifact{ID: a.ID.String(), Title: a.Title, Kind: ArtifactKind(strings.ToUpper(string(a.Kind))), Head: int(a.Head), MediaType: a.MediaType,
+		Size: a.Size, OpenToReaders: a.OpenToReaders, Readable: a.Readable, Manageable: a.Manageable, AttachedBy: issuePrincipal(a.AttachedBy),
+		AttachedAt: a.AttachedAt.UTC(), Version: int(a.Version)}
 }
 
 // branchIssue is a branch's link as the API shows it.

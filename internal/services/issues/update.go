@@ -240,7 +240,8 @@ func (s *Service) Delete(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 
 // Activity lists what happened to one of the organization's issues, oldest first; it takes issues.read. A change of
 // its repository names only the repositories v reads, and a relation shows only when v reads the other issue. A change
-// of its epic names only the epics v reads.
+// of its epic names only the epics v reads. An artifact is named while it is on the issue, and an outsider reads the
+// events of the artifacts they may read alone.
 func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, number int) ([]Event, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Activity")
 	defer span.End()
@@ -259,6 +260,9 @@ func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, numbe
 	}
 	r, err := s.reaches(ctx, v, orgID)
 	if err != nil {
+		return nil, recordFailure(span, "reading the issue's activity", err)
+	}
+	if events, err = s.withArtifacts(ctx, v, issue, events); err != nil {
 		return nil, recordFailure(span, "reading the issue's activity", err)
 	}
 	return hideIssues(hideRelations(hideRepositories(events, readable), issue.Key, r), issue.Key, r), nil

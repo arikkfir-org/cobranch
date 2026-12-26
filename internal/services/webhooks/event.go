@@ -23,9 +23,9 @@ type Event struct {
 	Organization Organization `json:"organization"`
 	Repository   *Repository  `json:"repository,omitempty"`
 	// Action is what happened to an issue of an issue.changed event: created, imported, changed, deleted, branch_linked,
-	// branch_unlinked, relation_added or relation_removed; to the auto-merge of an auto_merge.changed event: on,
-	// taken_over, queued, unqueued or off; or to the run, the delivery or the task of a run.stalled, delivery.stalled
-	// or task.stalled event: stalled or resumed.
+	// branch_unlinked, relation_added, relation_removed, artifact_added, artifact_opened, artifact_closed or
+	// artifact_removed; to the auto-merge of an auto_merge.changed event: on, taken_over, queued, unqueued or off; or to
+	// the run, the delivery or the task of a run.stalled, delivery.stalled or task.stalled event: stalled or resumed.
 	Action    string         `json:"action,omitempty"`
 	Push      *Push          `json:"push,omitempty"`
 	Branch    *Branch        `json:"branch,omitempty"`

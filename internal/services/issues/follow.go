@@ -86,6 +86,17 @@ func (s *Service) FollowRelations(ctx context.Context, v Viewer, orgID uuid.UUID
 	return relations, wrap("following the issue's relations", err)
 }
 
+// FollowArtifacts sends the artifacts on one of the organization's issues, as Artifacts lists them, at once, then again
+// each time they change (one attached, opened, closed, taken off, revised or shared), until ctx ends or a read fails, and
+// then closes the channel. The issue's page follows them.
+func (s *Service) FollowArtifacts(ctx context.Context, v Viewer, orgID uuid.UUID, number int) (<-chan []AttachedArtifact, error) {
+	list, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]AttachedArtifact, error) {
+		list, err := s.Artifacts(ctx, v, orgID, number)
+		return list, gone(err)
+	}, orgID)
+	return list, wrap("following the issue's artifacts", err)
+}
+
 // FollowBranchLinks sends the issues a repository's branch works on, as OfBranch lists them, at once, then again each
 // time they change (the branch linked to an issue, unlinked, or its verb changed), until ctx ends or a read fails, and
 // then closes the channel. It follows the repository, which a link names (migration 00076): a branch's page follows it

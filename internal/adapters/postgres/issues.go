@@ -497,12 +497,16 @@ func issueEventOf(r queries.IssueEventsRow) (issues.Event, error) {
 		StatusOrigin string     `json:"statusOrigin"`
 		Cause        *causeJSON `json:"cause"`
 		eventRelation
+		ArtifactID uuid.UUID `json:"artifactID"`
 	}
 	if err := json.Unmarshal(r.Details, &details); err != nil {
 		return issues.Event{}, fmt.Errorf("reading event %s: %w", r.ID, err)
 	}
 	if details.Relation != "" {
 		e.Relation = &issues.EventRelation{Kind: details.Relation, Issue: issues.RelatedIssue{ID: details.OtherIssueID, Number: details.OtherNumber}}
+	}
+	if details.ArtifactID != uuid.Nil {
+		e.Artifact = &issues.EventArtifact{ID: details.ArtifactID}
 	}
 	for _, c := range details.Changes {
 		e.Changes = append(e.Changes, issues.Change{Field: c.Field, From: c.From, To: c.To, FromID: c.FromID, ToID: c.ToID})

@@ -451,6 +451,33 @@ type Issue {
   branches: [IssueBranch!]! @visitor
   "Its relations to the organization's other issues, by kind (BLOCKED_BY, BLOCKS, DUPLICATES, DUPLICATED_BY, RELATED) and then by the other issue's number; takes issues.read, and lists only the relations to issues the viewer reads."
   relations: [IssueRelation!]! @visitor
+  "The artifacts on it, the first attached first; takes issues.read. A visitor gets only those they may open."
+  artifacts: [IssueArtifact!]! @visitor
+}
+
+"An artifact on an issue, as whoever reads the issue sees it. Who may not open it sees its title and that it is there."
+type IssueArtifact {
+  "The artifact's ID."
+  id: ID!
+  title: String!
+  kind: ArtifactKind!
+  "Its newest version's number."
+  head: Int!
+  "Its newest version's format, such as text/markdown."
+  mediaType: String!
+  "Its newest version's length in bytes."
+  size: Int64!
+  "Whether everyone who can read the issue may open it."
+  openToReaders: Boolean!
+  "Whether the viewer may open it, through this issue or any other way."
+  readable: Boolean!
+  "Whether the viewer holds artifacts.manage on it, which opens it to the issue's readers and closes it."
+  manageable: Boolean!
+  "Who attached it; null once they are gone."
+  attachedBy: IssuePrincipal
+  attachedAt: Time!
+  "Counts the changes of its place on the issue from 1: a change names it to refuse one made meanwhile."
+  version: Int!
 }
 
 "A branch linked to an issue: the commit it is at, its status as a request to merge, its stage, and its link. A deleted branch stays linked."
@@ -601,7 +628,7 @@ type IssueRepository {
 "Something that happened to an issue."
 type IssueEvent {
   id: ID!
-  "issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started."
+  "issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed, issue.artifact_added, issue.artifact_opened, issue.artifact_closed, issue.artifact_removed or issue.task_started."
   kind: String!
   "Who did it; null once they are gone."
   actor: IssuePrincipal
@@ -620,6 +647,15 @@ type IssueEvent {
   task: IssueEventTask
   "The relation an issue.relation_added or issue.relation_removed names; null for the other kinds. The event is left out for a viewer who doesn't read the other issue. One to an issue deleted since shows only to viewers who read every issue of the organization."
   relation: IssueEventRelation
+  "The artifact an issue.artifact_added, issue.artifact_opened, issue.artifact_closed or issue.artifact_removed names; null for the other kinds. The event is left out for a visitor who may not open the artifact through the issue now."
+  artifact: IssueEventArtifact
+}
+
+"The artifact an event of an issue names."
+type IssueEventArtifact {
+  id: ID!
+  "Its title now; null once it isn't on the issue."
+  title: String
 }
 
 "What is behind an issue.changed that the branches made, or an epic's issues, and what happened to it."
