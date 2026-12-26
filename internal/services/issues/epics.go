@@ -50,7 +50,6 @@ type Progress struct {
 
 // Tally is an epic's progress over its issues about one repository.
 type Tally struct {
-	// RepositoryID is the repository; uuid.Nil for the issues about none.
 	RepositoryID uuid.UUID
 	Progress
 }

@@ -28,6 +28,6 @@ WHERE i.id = ANY (@issue_ids::uuid[]) OR i.id IN (SELECT o.epic_id FROM issues o
 ORDER BY i.kind = 'epic', i.id
 FOR UPDATE;
 
--- IssueRepositories finds the repository of each of the issues that are still there: none for an issue about none.
+-- IssueRepositories finds the repository of each of the issues that are still there.
 -- name: IssueRepositories :many
 SELECT id, repo_id FROM issues WHERE id = ANY (@issue_ids::uuid[]);

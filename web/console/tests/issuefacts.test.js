@@ -84,7 +84,7 @@ test("each property's value follows its icon", async (t) => {
     { name: "no epic", label: "Epic", icon: "boxes", text: "No epic" },
     { name: "a repository with an icon of its own", label: "Repository", changes: { repository: { id: "r1", slug: "website" } }, icon: "app-window", text: "website" },
     { name: "a repository with none", label: "Repository", changes: { repository: { id: "r2", slug: "infra" } }, icon: "folder-git-2", text: "infra" },
-    { name: "no repository", label: "Repository", icon: "folder-git-2", text: "No repository" },
+    { name: "a repository they can’t read", label: "Repository", icon: "folder-git-2", text: "One you can’t read" },
   ];
   for (const c of cases) {
     for (const [viewer, permissions] of [["a writer", ["issues.read", "issues.write"]], ["a reader", ["issues.read"]]]) {

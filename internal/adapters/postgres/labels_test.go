@@ -84,7 +84,7 @@ func TestLabelCounts(t *testing.T) {
 	f := newIssueFixture(t)
 	ctx := context.Background()
 	bug := f.newLabel(t, "Bug", issues.ColorRed)
-	for _, repository := range []*issues.Repository{{ID: f.website.ID}, nil} {
+	for _, repository := range []*issues.Repository{{ID: f.website.ID}, {ID: f.secret.ID}} {
 		issue := f.newIssue("Fix the footer")
 		issue.Repository, issue.Labels = repository, []issues.IssueLabel{{ID: bug.ID}}
 		f.create(t, issue)

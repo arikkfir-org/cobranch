@@ -209,11 +209,12 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 	agentService := agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changeHub).WithMarkdown(renderer)
 	mirrorStore := postgres.NewMirrorStore(pool)
 	publicationService := publication.NewService(postgres.NewPublicationStore(pool), authorizer).WithNotifier(changeHub)
+	issueService := issues.NewService(postgres.NewIssueStore(pool), renderer, authorizer).WithAgents(agentService, agentStore).WithNotifier(changeHub).WithFiles(artifactService)
 	return services{sessions: authService, organizations: orgs.NewService(orgStore, authorizer).WithLimits(quotas).WithNotifier(orgHub).WithChanges(changeHub).
 		WithChecks(publicationService),
 		repositories: repos.NewService(postgres.NewRepoStore(pool), authorizer).WithLimits(quotas).WithNotifier(changeHub).WithChecks(publicationService).
-			WithGitCredentials(authService), code: codeService,
-		issues:      issues.NewService(postgres.NewIssueStore(pool), renderer, authorizer).WithAgents(agentService, agentStore).WithNotifier(changeHub).WithFiles(artifactService),
+			WithGitCredentials(authService).WithIssues(issueService), code: codeService,
+		issues:      issueService,
 		chats:       chats.NewService(postgres.NewChatStore(pool), chatHub, renderer, authorizer).WithLines(codeService).WithAgents(agentService, agentStore).WithConsoleURL(publicURL(cfg.Console)),
 		agents:      agentService,
 		secrets:     secrets.NewService(postgres.NewSecretStore(pool), authorizer, box).WithNotifier(changeHub),

@@ -132,6 +132,7 @@ func (s *Stack) wire(ctx context.Context) {
 	s.Agents = agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changes).WithMarkdown(renderer)
 	s.Artifacts = artifacts.NewService(postgres.NewArtifactStore(s.Pool), authorizer, renderer).WithNotifier(changes).WithFiles(blob.Files{Bucket: memblob.OpenBucket(nil)})
 	s.Issues = issues.NewService(postgres.NewIssueStore(s.Pool), renderer, authorizer).WithAgents(s.Agents, agentStore).WithNotifier(changes).WithFiles(s.Artifacts)
+	s.Repos.WithIssues(s.Issues)
 	s.Chats = chats.NewService(postgres.NewChatStore(s.Pool), postgres.ListenChats(ctx, s.Pool), renderer, authorizer).WithLines(s.Code).WithAgents(s.Agents, agentStore)
 	s.Secrets = secrets.NewService(postgres.NewSecretStore(s.Pool), authorizer, nil).WithNotifier(changes)
 	s.Publication = publication.NewService(postgres.NewPublicationStore(s.Pool), authorizer).WithNotifier(changes)

@@ -802,13 +802,13 @@ type IssueChatSubjectRow struct {
 	ID       uuid.UUID
 	OrgID    uuid.UUID
 	Number   int32
-	RepoID   *uuid.UUID
+	RepoID   uuid.UUID
 	OrgSlug  string
 	IssueKey string
 }
 
 // IssueChatSubject finds one of an organization's issues by number, as the subject of its chat, with the repository
-// it is attached to, if any, and its organization's slug and issue key.
+// it belongs to and its organization's slug and issue key.
 func (q *Queries) IssueChatSubject(ctx context.Context, orgID uuid.UUID, number int32) (IssueChatSubjectRow, error) {
 	row := q.db.QueryRow(ctx, issueChatSubject, orgID, number)
 	var i IssueChatSubjectRow

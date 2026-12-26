@@ -73,7 +73,7 @@ func issues(ctx context.Context, tx *sql.Tx) error {
 		numbers[i.org.id]++
 		if err := q.InsertSeedIssue(ctx, queries.InsertSeedIssueParams{ID: i.id, OrgID: i.org.id, Number: numbers[i.org.id], Title: i.title,
 			Description: i.description, Status: i.status, Priority: i.priority, Estimate: sql.NullString{String: i.estimate, Valid: i.estimate != ""},
-			AssigneeID: nullable(i.assignee), RepoID: uuid.NullUUID{UUID: i.repo, Valid: true},
+			AssigneeID: nullable(i.assignee), RepoID: i.repo,
 			CreatedBy: uuid.NullUUID{UUID: i.creator, Valid: true}}); err != nil {
 			return fmt.Errorf("seeding issue %q of %s: %w", i.title, i.org.slug, err)
 		}

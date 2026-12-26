@@ -153,11 +153,9 @@ var (
 	branchRules = rules{scope: auth.ScopeRepository, view: repos.PermRead, read: repos.PermRead, post: PermPost, moderate: PermModerate,
 		where: "on the repository"}
 	// issueRules are an issue's chat's: on its repository, as the issues service takes them, where whoever holds them
-	// at the organization holds them too, or on the issue itself (permissions). Those of an issue without a repository are held at the organization alone.
+	// at the organization holds them too, or on the issue itself (permissions).
 	issueRules = rules{scope: auth.ScopeRepository, view: permIssueRead, read: permIssueRead, post: permIssuePost, moderate: permIssueModerate,
 		where: "on the issue's repository or on the issue"}
-	unplacedIssueRules = rules{scope: auth.ScopeOrganization, view: permIssueRead, read: permIssueRead, post: permIssuePost, moderate: permIssueModerate,
-		where: "at the organization"}
 	// issuesRules refuse a viewer who sees the organization but none of its issues (readsIssues).
 	issuesRules = rules{scope: auth.ScopeOrganization, view: orgs.PermView, read: permIssueRead, where: "at the organization, on one of its repositories or on one of its issues"}
 	// orgConversationRules are the rules of a conversation about the organization or with one of its agents, and
@@ -249,9 +247,6 @@ func (s *Service) readsIssues(ctx context.Context, v Viewer, orgID uuid.UUID) er
 func rulesOf(subj Subject) (rules, uuid.UUID) {
 	switch subj.Kind() {
 	case KindIssue:
-		if subj.IssueRepoID == uuid.Nil {
-			return unplacedIssueRules, subj.OrgID
-		}
 		return issueRules, subj.IssueRepoID
 	case KindOrganization, KindAgent:
 		return orgConversationRules, subj.OrgID

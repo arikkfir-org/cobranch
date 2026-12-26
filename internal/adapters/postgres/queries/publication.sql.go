@@ -1097,7 +1097,7 @@ type PublishedIssueCommentsRow struct {
 
 // PublishedIssueComments lists a page of the messages on the chats of the issues attached to the repository, by ID,
 // each with its issue's number; never deleted ones.
-func (q *Queries) PublishedIssueComments(ctx context.Context, repoID *uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedIssueCommentsRow, error) {
+func (q *Queries) PublishedIssueComments(ctx context.Context, repoID uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedIssueCommentsRow, error) {
 	rows, err := q.db.Query(ctx, publishedIssueComments, repoID, afterID, rowLimit)
 	if err != nil {
 		return nil, err
@@ -1133,7 +1133,7 @@ type PublishedIssuesRow struct {
 
 // PublishedIssues lists a page of the issues attached to the repository, by number, each with its activity, whose
 // events keep what its title was before.
-func (q *Queries) PublishedIssues(ctx context.Context, repoID *uuid.UUID, afterNumber int32, rowLimit int32) ([]PublishedIssuesRow, error) {
+func (q *Queries) PublishedIssues(ctx context.Context, repoID uuid.UUID, afterNumber int32, rowLimit int32) ([]PublishedIssuesRow, error) {
 	rows, err := q.db.Query(ctx, publishedIssues, repoID, afterNumber, rowLimit)
 	if err != nil {
 		return nil, err
@@ -1172,7 +1172,7 @@ type PublishedLabelsRow struct {
 }
 
 // PublishedLabels lists the organization's labels that the issues attached to the repository bear.
-func (q *Queries) PublishedLabels(ctx context.Context, repoID *uuid.UUID) ([]PublishedLabelsRow, error) {
+func (q *Queries) PublishedLabels(ctx context.Context, repoID uuid.UUID) ([]PublishedLabelsRow, error) {
 	rows, err := q.db.Query(ctx, publishedLabels, repoID)
 	if err != nil {
 		return nil, err

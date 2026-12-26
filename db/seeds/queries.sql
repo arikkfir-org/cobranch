@@ -43,7 +43,7 @@ INSERT INTO repository_slugs (org_id, slug, repo_id) VALUES ($1, $2, $3);
 
 -- name: InsertSeedIssue :exec
 INSERT INTO issues (id, org_id, number, title, description, status, priority, estimate, assignee_id, repo_id, created_by, closed_at)
-VALUES (@id, @org_id, @number, @title, @description, @status, @priority, sqlc.narg(estimate), sqlc.narg(assignee_id), sqlc.narg(repo_id), @created_by,
+VALUES (@id, @org_id, @number, @title, @description, @status, @priority, sqlc.narg(estimate), sqlc.narg(assignee_id), @repo_id, @created_by,
         CASE WHEN @status::text IN ('delivered', 'canceled', 'duplicate') THEN now() END);
 
 -- name: InsertSeedIssueNumber :exec

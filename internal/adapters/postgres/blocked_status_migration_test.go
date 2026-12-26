@@ -24,7 +24,8 @@ func TestBlockedStatusMigration(t *testing.T) {
 	if err := newSchema(t, pool, migrations.FS, migrations.Go...).Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, number, title, status) VALUES ($1, $2, 1, 'Wait', 'blocked')", uuid.Must(uuid.NewV7()), org)
+	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, repo_id, number, title, status) VALUES ($1, $2, $3, 1, 'Wait', 'blocked')", uuid.Must(uuid.NewV7()), org,
+		insertRepository(ctx, t, pool, org))
 	var properties string
 	if err := pool.QueryRow(ctx, "SELECT definition ->> 'properties' FROM issue_views").Scan(&properties); err != nil ||
 		properties != `["identifier", "blocked_by", "updated"]` {
@@ -41,7 +42,7 @@ func TestBlockedStatusMigrationDown(t *testing.T) {
 	org := insertOrganizationWithAgents(ctx, t, pool, nil)
 	blocked, actor := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	exec(ctx, t, pool, "INSERT INTO principals (id, kind, display_name) VALUES ($1, 'user', 'Olivia')", actor)
-	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, number, title, status) VALUES ($1, $2, 1, 'Wait', 'blocked')", blocked, org)
+	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, repo_id, number, title, status) VALUES ($1, $2, $3, 1, 'Wait', 'blocked')", blocked, org, insertRepository(ctx, t, pool, org))
 	exec(ctx, t, pool, "INSERT INTO events (actor_id, org_id, kind, subject_id, details) VALUES ($1, $2, 'issue.changed', $3, $4::jsonb)",
 		actor, org, blocked, `{"changes": [{"field": "title", "from": "blocked", "to": "Wait"}, {"field": "status", "from": "todo", "to": "blocked"}]}`)
 	exec(ctx, t, pool, "INSERT INTO issue_views (id, org_id, shared, name, definition) VALUES ($1, $2, true, 'Mine', $3::jsonb)",

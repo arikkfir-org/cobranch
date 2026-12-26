@@ -108,7 +108,7 @@ export function issueFacts(page) {
   const listMenu = (label, property) => menu(label, propertyValue(property, issue), (choose) => choiceItems(property, propertyChoices[property], issue[property], choose));
   const { members, agents, repositories, labels, epics } = choices;
   const labelIDs = issue.labels.map((l) => l.id);
-  const repositoryValue = [propertyIcon("repository", repositories.find((r) => r.id === issue.repository?.id)), issue.repository ? issue.repository.slug : can("issues.read", {}) ? "No repository" : "One you can’t read"];
+  const repositoryValue = [propertyIcon("repository", repositories.find((r) => r.id === issue.repository?.id)), issue.repository?.slug ?? "One you can’t read"];
   const targets = repositories.filter((r) => r.id === issue.repository?.id || mayMove(can, issue, r));
   const movable = targets.some((r) => r.id !== issue.repository?.id);
   const moveTo = (r) => { closeMenu(); if (r.id !== issue.repository?.id) moveDialog({ org, issue, repository: r, move: () => save({ repositoryID: r.id }) }); };

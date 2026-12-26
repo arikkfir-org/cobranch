@@ -700,6 +700,24 @@ func (s *Store) Delete(_ context.Context, actor uuid.UUID, issue issues.Issue, v
 	return nil
 }
 
+// LockRepositoryIssues answers the numbers of the repository's issues, its epics last, and locks nothing.
+func (s *Store) LockRepositoryIssues(_ context.Context, orgID, repoID uuid.UUID) ([]int, error) {
+	if s.Fail != nil {
+		return nil, s.Fail
+	}
+	var numbers, epicNumbers []int
+	for _, i := range s.Issues {
+		switch {
+		case i.OrgID != orgID || repoOf(i.Repository) != repoID:
+		case i.Kind == issues.KindEpic:
+			epicNumbers = append(epicNumbers, i.Number)
+		default:
+			numbers = append(numbers, i.Number)
+		}
+	}
+	return append(numbers, epicNumbers...), nil
+}
+
 // Activity lists the issue's events, each relation's other issue, and each epic and cause, as it is now.
 func (s *Store) Activity(_ context.Context, issueID uuid.UUID) ([]issues.Event, error) {
 	events := slices.Clone(s.Events[issueID])

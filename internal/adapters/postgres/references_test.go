@@ -154,10 +154,10 @@ func TestReferenceStoreCitedIssues(t *testing.T) {
 	f := newVisitorsFixture(t)
 	s := NewReferenceStore(f.pool)
 	f.exec(t, `UPDATE organizations SET issue_key = 'GLX' WHERE id = $1`, f.globex)
-	for number, repoID := range map[int]*uuid.UUID{901: &f.ledger, 902: &f.vault, 903: nil} {
+	for number, repoID := range map[int]uuid.UUID{901: f.ledger, 902: f.vault} {
 		f.exec(t, `INSERT INTO issues (id, org_id, number, title, status, repo_id) VALUES (gen_random_uuid(), $1, $2, 'Cited', 'todo', $3)`, f.globex, number, repoID)
 	}
-	cited := []code.CitedIssue{{Key: "GLX", Number: 901}, {Key: "GLX", Number: 902}, {Key: "GLX", Number: 903}, {Key: "GLX", Number: 999}, {Key: "GLOBE", Number: 901}}
+	cited := []code.CitedIssue{{Key: "GLX", Number: 901}, {Key: "GLX", Number: 902}, {Key: "GLX", Number: 999}, {Key: "GLOBE", Number: 901}}
 	member, visitor := context.Background(), auth.AsVisitor(context.Background())
 	tests := []struct {
 		name string
@@ -165,7 +165,7 @@ func TestReferenceStoreCitedIssues(t *testing.T) {
 		org  uuid.UUID
 		want []code.CitedIssue
 	}{
-		{name: "a member", ctx: member, org: f.globex, want: cited[:3]},
+		{name: "a member", ctx: member, org: f.globex, want: cited[:2]},
 		{name: "a visitor", ctx: visitor, org: f.globex, want: cited[:1]},
 		{name: "another organization", ctx: member, org: f.acme},
 	}

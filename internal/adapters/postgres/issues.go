@@ -50,14 +50,38 @@ func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.I
 	return out, err
 }
 
+// holdNewRepository holds the repository issue moved to, when one of changes moved it, as holdIssueRepository does.
+func holdNewRepository(ctx context.Context, q *queries.Queries, issue issues.Issue, changes []issues.Change) error {
+	if !slices.ContainsFunc(changes, func(c issues.Change) bool { return c.Field == "repository" }) {
+		return nil
+	}
+	return holdIssueRepository(ctx, q, issue)
+}
+
+// holdIssueRepository holds the repository that issue joins against its deletion, which deletes the issues it finds
+// there, until the transaction ends (liveRepository). It refuses, with issues.ErrRepositoryDeleted, one already deleted.
+func holdIssueRepository(ctx context.Context, q *queries.Queries, issue issues.Issue) error {
+	live, err := liveRepository(ctx, q, issue.Repository.ID)
+	if err != nil {
+		return err
+	}
+	if !live {
+		return issues.ErrRepositoryDeleted
+	}
+	return nil
+}
+
 // insertIssue inserts the issue under its number with its labels and appends event kind about it, then links the live
 // branches whose names or descriptions name it, beside the links they already have, which starts it. It answers the
 // issue as it is then.
 func insertIssue(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue issues.Issue, kind string) (issues.Issue, error) {
+	if err := holdIssueRepository(ctx, q, issue); err != nil {
+		return issues.Issue{}, err
+	}
 	number := int32(issue.Number) //nolint:gosec // the database's own, or one the domain checked
 	if err := q.InsertIssue(ctx, queries.InsertIssueParams{ID: issue.ID, OrgID: issue.OrgID, Number: number, Kind: string(issue.Kind),
 		EpicID: epicID(issue), Title: issue.Title, Description: issue.Description, Status: string(issue.Status), Priority: int16(issue.Priority), Estimate: estimateOf(issue.Estimate),
-		AssigneeID: principalID(issue.Assignee), RepoID: repositoryID(issue.Repository), CreatedBy: principalID(issue.CreatedBy),
+		AssigneeID: principalID(issue.Assignee), RepoID: issue.Repository.ID, CreatedBy: principalID(issue.CreatedBy),
 		CreatedAt: issue.CreatedAt, UpdatedAt: issue.UpdatedAt, ClosedAt: issue.ClosedAt,
 	}); err != nil {
 		return issues.Issue{}, fmt.Errorf("inserting the issue: %w", invalidEpic(err))
@@ -350,9 +374,12 @@ func pattern(text string) string {
 func (s *IssueStore) Update(ctx context.Context, actor uuid.UUID, issue issues.Issue, version int64, changes []issues.Change) (issues.Issue, error) {
 	out := issue
 	err := s.db.In(issue.OrgID).Transact(ctx, "changing the issue", actor, func(ctx context.Context, q *queries.Queries) error {
+		if err := holdNewRepository(ctx, q, issue, changes); err != nil {
+			return err
+		}
 		row, err := q.UpdateIssue(ctx, queries.UpdateIssueParams{ID: issue.ID, Version: version, Title: issue.Title, Description: issue.Description,
 			Status: string(issue.Status), StatusOrigin: string(issue.StatusOrigin), Priority: int16(issue.Priority), Estimate: estimateOf(issue.Estimate), AssigneeID: principalID(issue.Assignee),
-			RepoID: repositoryID(issue.Repository), EpicID: epicID(issue), ClosedAt: issue.ClosedAt})
+			RepoID: issue.Repository.ID, EpicID: epicID(issue), ClosedAt: issue.ClosedAt})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return gone(ctx, q, issue)
 		}
@@ -381,14 +408,6 @@ func (s *IssueStore) Update(ctx context.Context, actor uuid.UUID, issue issues.I
 		return issues.Issue{}, err
 	}
 	return out, nil
-}
-
-// issueRepo is the ID of the repository issue is about; nil, which JSON writes as null, for none.
-func issueRepo(issue issues.Issue) *uuid.UUID {
-	if issue.Repository == nil {
-		return nil
-	}
-	return &issue.Repository.ID
 }
 
 // gone is why an issue's write found no row: issues.ErrNotFound when it was deleted, issues.ErrChanged when it is at
@@ -434,8 +453,27 @@ func (s *IssueStore) Delete(ctx context.Context, actor uuid.UUID, issue issues.I
 		// Its subject is the organization's, not the issue's: the issue's activity went with it. Its repository is for
 		// the repository's webhooks.
 		return orgEvent(ctx, q, &issue.OrgID, actor, "issue.deleted", issue.OrgID,
-			map[string]any{"issue": issue.ID, "number": issue.Number, "title": issue.Title, "repo": issueRepo(issue)})
+			map[string]any{"issue": issue.ID, "number": issue.Number, "title": issue.Title, "repo": issue.Repository.ID})
 	})
+}
+
+// LockRepositoryIssues locks what deleting the repository's issues changes, the branches linked to them first and then
+// the issues, and answers the numbers of the repository's own, its epics last (issues.Store).
+func (s *IssueStore) LockRepositoryIssues(ctx context.Context, orgID, repoID uuid.UUID) ([]int, error) {
+	if err := s.db.In(orgID).LockRepositoryIssueBranches(ctx, repoID); err != nil {
+		return nil, fmt.Errorf("locking the branches linked to the repository's issues: %w", err)
+	}
+	rows, err := s.db.In(orgID).LockRepositoryIssues(ctx, repoID)
+	if err != nil {
+		return nil, fmt.Errorf("locking the repository's issues: %w", err)
+	}
+	var numbers []int
+	for _, r := range rows {
+		if r.OfRepository {
+			numbers = append(numbers, int(r.Number))
+		}
+	}
+	return numbers, nil
 }
 
 // Activity lists the issue's events, oldest first (issues.Store).
@@ -603,7 +641,7 @@ func issueOf(r queries.IssueByNumberRow) issues.Issue {
 	i := r.Issue
 	out := issues.Issue{ID: i.ID, OrgID: i.OrgID, Kind: issues.Kind(i.Kind), OrgSlug: r.OrgSlug, Key: r.IssueKey, Number: int(i.Number), Title: i.Title,
 		Description: i.Description, Status: issues.Status(i.Status), StatusOrigin: issues.StatusOrigin(i.StatusOrigin), Priority: issues.Priority(i.Priority),
-		Estimate: issues.Estimate(orEmpty(i.Estimate)), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels),
+		Repository: &issues.Repository{ID: i.RepoID, Slug: r.RepoSlug, Name: r.RepoName}, Estimate: issues.Estimate(orEmpty(i.Estimate)), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels),
 		Blockers: issueBlockersOf(r.Blockers), Epic: epicOf(r), Tallies: talliesOf(r.Tallies)}
 	if i.AssigneeID != nil && r.AssigneeName != nil {
 		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, Username: orEmpty(r.AssigneeUsername),
@@ -612,9 +650,6 @@ func issueOf(r queries.IssueByNumberRow) issues.Issue {
 	out.Branches = issueBranchesOf(r.Branches)
 	if i.CreatedBy != nil && r.CreatorName != nil {
 		out.CreatedBy = &issues.Principal{ID: *i.CreatedBy, DisplayName: *r.CreatorName, Username: orEmpty(r.CreatorUsername)}
-	}
-	if i.RepoID != nil && r.RepoSlug != nil && r.RepoName != nil {
-		out.Repository = &issues.Repository{ID: *i.RepoID, Slug: *r.RepoSlug, Name: *r.RepoName}
 	}
 	return out
 }
@@ -697,11 +732,4 @@ func principalID(p *issues.Principal) *uuid.UUID {
 		return nil
 	}
 	return &p.ID
-}
-
-func repositoryID(r *issues.Repository) *uuid.UUID {
-	if r == nil {
-		return nil
-	}
-	return &r.ID
 }

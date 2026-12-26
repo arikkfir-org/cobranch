@@ -5436,7 +5436,7 @@ type Issue struct {
 	// Progress How far an epic is, over its issues that the viewer reads, without the Canceled and the Duplicate; absent when there is none to count, and for an issue.
 	Progress *EpicProgress `json:"progress,omitempty"`
 
-	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 
 	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
@@ -5529,7 +5529,7 @@ type IssueBranch struct {
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
 
-	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for a viewer who doesn't read it.
 	Repository IssueRepository `json:"repository"`
 
 	// Stage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
@@ -5762,7 +5762,7 @@ type IssueGroup struct {
 	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Principal *Principal `json:"principal,omitempty"`
 
-	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 
 	// Value A status's, a priority's or an estimate's name, a principal's, a label's or a repository's ID, an epic's number, or none for the issues where the property isn't set.
@@ -5921,7 +5921,7 @@ type IssueRelation struct {
 // IssueRelationKind How an issue relates to another, in its own words. related reads the same from both issues. The other issue names blocks as blocked_by, and duplicates as duplicated_by.
 type IssueRelationKind string
 
-// IssueRepository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+// IssueRepository The repository an issue belongs to; absent for a viewer who doesn't read it.
 type IssueRepository struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
@@ -5959,7 +5959,7 @@ type IssueSubgroup struct {
 	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Principal *Principal `json:"principal,omitempty"`
 
-	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 	Value      string           `json:"value"`
 }
@@ -11920,7 +11920,7 @@ type ServerInterface interface {
 	// CreateRepository Creates an empty repository in the organization, with the viewer its Maintainer, and answers it with the visibility its grants give it (Internal at once where an organization role reads every repository); takes repos.create. An organization that holds as many repositories as its limit allows is refused with 409 limit.repositories.
 	// (POST /orgs/{org}/repos)
 	CreateRepository(w http.ResponseWriter, r *http.Request, org Org)
-	// DeleteRepository Deletes a repository, with everything it holds; takes repo.manage. It is gone for everyone at once: its slug and old slugs are free, every grant on it is gone, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its data, its Git data among it, deleted once they are, within a day; its issues stay in the organization, attached to no repository. It can't be undone. While environments of its hold Terraform roots, which can't be torn down once it is gone, it is refused (409 repository.terraform_environments). The deletion names the ETag of the repository it was decided on in If-Match; without it, the answer is 428, and 412 once the repository changed.
+	// DeleteRepository Deletes a repository, with everything it holds; takes repo.manage. It is gone for everyone at once: its slug and old slugs are free, every grant on it is gone, its issues and epics are deleted, and its runs, tasks and deliveries that haven't started applying are cancelled. Move an issue to another repository first to keep it. Its environments are torn down and its GitHub mirrors' repositories archived, and its data, its Git data among it, deleted once they are, within a day. It can't be undone. While environments of its hold Terraform roots, which can't be torn down once it is gone, it is refused (409 repository.terraform_environments). The deletion names the ETag of the repository it was decided on in If-Match; without it, the answer is 428, and 412 once the repository changed.
 	// (DELETE /orgs/{org}/repos/{repo})
 	DeleteRepository(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params DeleteRepositoryParams)
 	// GetRepository A repository by its slug, or an old slug of its; takes repo.read, and otherwise answers 404. With If-None-Match and wait, it waits up to wait seconds for the repository to change before it answers 304, so a client follows the repository by asking again with the answer's ETag.
@@ -70471,7 +70471,7 @@ type StrictServerInterface interface {
 	// CreateRepository Creates an empty repository in the organization, with the viewer its Maintainer, and answers it with the visibility its grants give it (Internal at once where an organization role reads every repository); takes repos.create. An organization that holds as many repositories as its limit allows is refused with 409 limit.repositories.
 	// (POST /orgs/{org}/repos)
 	CreateRepository(ctx context.Context, request CreateRepositoryRequestObject) (CreateRepositoryResponseObject, error)
-	// DeleteRepository Deletes a repository, with everything it holds; takes repo.manage. It is gone for everyone at once: its slug and old slugs are free, every grant on it is gone, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its data, its Git data among it, deleted once they are, within a day; its issues stay in the organization, attached to no repository. It can't be undone. While environments of its hold Terraform roots, which can't be torn down once it is gone, it is refused (409 repository.terraform_environments). The deletion names the ETag of the repository it was decided on in If-Match; without it, the answer is 428, and 412 once the repository changed.
+	// DeleteRepository Deletes a repository, with everything it holds; takes repo.manage. It is gone for everyone at once: its slug and old slugs are free, every grant on it is gone, its issues and epics are deleted, and its runs, tasks and deliveries that haven't started applying are cancelled. Move an issue to another repository first to keep it. Its environments are torn down and its GitHub mirrors' repositories archived, and its data, its Git data among it, deleted once they are, within a day. It can't be undone. While environments of its hold Terraform roots, which can't be torn down once it is gone, it is refused (409 repository.terraform_environments). The deletion names the ETag of the repository it was decided on in If-Match; without it, the answer is 428, and 412 once the repository changed.
 	// (DELETE /orgs/{org}/repos/{repo})
 	DeleteRepository(ctx context.Context, request DeleteRepositoryRequestObject) (DeleteRepositoryResponseObject, error)
 	// GetRepository A repository by its slug, or an old slug of its; takes repo.read, and otherwise answers 404. With If-None-Match and wait, it waits up to wait seconds for the repository to change before it answers 304, so a client follows the repository by asking again with the answer's ETag.

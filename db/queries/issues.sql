@@ -14,13 +14,13 @@ ON CONFLICT (org_id) DO UPDATE SET last = greatest(issue_numbers.last, excluded.
 -- name: InsertIssue :exec
 INSERT INTO issues (id, org_id, number, kind, epic_id, title, description, status, priority, estimate, assignee_id, repo_id, created_by, created_at, updated_at, closed_at)
 VALUES (@id, @org_id, @number, @kind, sqlc.narg(epic_id), @title, @description, @status, @priority, sqlc.narg(estimate), sqlc.narg(assignee_id),
-        sqlc.narg(repo_id), sqlc.narg(created_by), @created_at, @updated_at, sqlc.narg(closed_at));
+        @repo_id, sqlc.narg(created_by), @created_at, @updated_at, sqlc.narg(closed_at));
 
 -- IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
 -- is assigned to, who created it and the repository it is about, and its labels by name and the branches linked to it,
--- each with its stage, the live ones first and the one linked last before the others. It lists the open issues that block it, each with the repository it is about, null for none.
+-- each with its stage, the live ones first and the one linked last before the others. It lists the open issues that block it, each with the repository it is about.
 -- It names the epic the issue is in. For an epic, it tallies the issues in it that aren't Canceled or Duplicate, by the
--- repository they are about, null for none: how many they are, and how many of them are Delivered.
+-- repository they are about: how many they are, and how many of them are Delivered.
 -- name: IssueByNumber :one
 SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
@@ -41,7 +41,7 @@ FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
-    LEFT JOIN repositories r ON r.id = i.repo_id
+    JOIN repositories r ON r.id = i.repo_id
     LEFT JOIN issues e ON e.id = i.epic_id
 WHERE i.org_id = $1 AND i.number = $2;
 
@@ -74,7 +74,7 @@ FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
-    LEFT JOIN repositories r ON r.id = i.repo_id
+    JOIN repositories r ON r.id = i.repo_id
     LEFT JOIN issues e ON e.id = i.epic_id
     LEFT JOIN epic_orders eo ON @ordered_by_hand::boolean AND eo.epic_id = i.epic_id
     CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[]) AS g1 (value, rank)
@@ -120,7 +120,7 @@ GROUP BY GROUPING SETS ((), (g1.value, g1.rank), (g1.value, g1.rank, g2.value, g
 ORDER BY g1.rank NULLS LAST, g1.value NULLS FIRST, GROUPING(g2.value) DESC, g2.rank NULLS LAST, g2.value;
 
 -- TalliedIssues tallies those of issue_ids that are in epics and aren't Canceled or Duplicate, by epic and by the
--- repository they are about, null for none, as IssueByNumber tallies every issue of an epic.
+-- repository they are about, as IssueByNumber tallies every issue of an epic.
 -- name: TalliedIssues :many
 SELECT epic_id::uuid AS epic_id, repo_id, count(*)::integer AS issue_count, count(*) FILTER (WHERE status = 'delivered')::integer AS delivered_count
 FROM issues WHERE id = ANY (@issue_ids::uuid[]) AND epic_id IS NOT NULL AND status NOT IN ('canceled', 'duplicate')
@@ -129,7 +129,7 @@ GROUP BY epic_id, repo_id;
 -- UpdateIssue writes an issue's fields over the version it was read at: no row when it is at another now.
 -- name: UpdateIssue :one
 UPDATE issues SET title = @title, description = @description, status = @status, status_origin = @status_origin, priority = @priority, estimate = sqlc.narg(estimate),
-    assignee_id = sqlc.narg(assignee_id), repo_id = sqlc.narg(repo_id), epic_id = sqlc.narg(epic_id), closed_at = sqlc.narg(closed_at), updated_at = now()
+    assignee_id = sqlc.narg(assignee_id), repo_id = @repo_id, epic_id = sqlc.narg(epic_id), closed_at = sqlc.narg(closed_at), updated_at = now()
 WHERE id = @id AND version = @version
 RETURNING version, updated_at;
 

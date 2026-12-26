@@ -16582,7 +16582,7 @@ type Issue {
   assignee: IssuePrincipal
   "The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, for a viewer who doesn't read the repository the task works in, and for a visitor, who reads no agent's work."
   task: IssueTask
-  "The repository it belongs to; null for an older issue that has none, and for a viewer who doesn't read it."
+  "The repository it belongs to; null for a viewer who doesn't read it."
   repository: IssueRepository
   "The epic it is in; null for none, for an epic itself, and for a viewer who doesn't read the epic."
   epic: IssueEpic
@@ -17940,7 +17940,7 @@ extend type Mutation {
   createRepository(organizationID: ID!, input: RepositoryInput!): Repository!
   "Changes a repository's slug, name and description; takes repo.manage. A new slug keeps the old one as a redirect."
   updateRepository(id: ID!, input: RepositoryInput!): Repository!
-  "Deletes a repository with everything it holds, and answers true; takes repo.manage. It is gone for everyone at once: its slug and old slugs are free, every grant on it is gone, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its data, its Git data among it, deleted once they are, within a day; its issues stay in the organization, attached to no repository. It can't be undone. While environments of its hold Terraform roots, which can't be torn down once it is gone, it is refused (CONFLICT, repository.terraform_environments)."
+  "Deletes a repository with everything it holds, and answers true; takes repo.manage. It is gone for everyone at once: its slug and old slugs are free, every grant on it is gone, its issues and epics are deleted, and its runs, tasks and deliveries that haven't started applying are cancelled. Move an issue to another repository first to keep it. Its environments are torn down and its GitHub mirrors' repositories archived, and its data, its Git data among it, deleted once they are, within a day. It can't be undone. While environments of its hold Terraform roots, which can't be torn down once it is gone, it is refused (CONFLICT, repository.terraform_environments)."
   deleteRepository(id: ID!): Boolean!
   "Turns a repository PUBLIC or PRIVATE, and answers it with its visibility since; takes repo.manage. Public takes an installation that allows public access (FORBIDDEN, public_access.forbidden), a newest publication check of the repository that is clean and current (CONFLICT, visibility.check_required) and a public organization (CONFLICT, visibility.organization_private). Private is always allowed, and leaves it INTERNAL while others than its creator and the organization's Owners read it; INTERNAL isn't asked for (BAD_USER_INPUT, visibility.invalid)."
   setRepositoryVisibility(id: ID!, visibility: RepositoryVisibility!): Repository!

@@ -422,7 +422,7 @@ type Issue struct {
 	Status       string
 	Priority     int16
 	AssigneeID   *uuid.UUID
-	RepoID       *uuid.UUID
+	RepoID       uuid.UUID
 	CreatedBy    *uuid.UUID
 	CreatedAt    time.Time
 	UpdatedAt    time.Time

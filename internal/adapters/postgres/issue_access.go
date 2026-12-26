@@ -93,7 +93,7 @@ func (s *IssueStore) Tallies(ctx context.Context, orgID uuid.UUID, issueIDs []uu
 	}
 	out := map[uuid.UUID][]issues.Tally{}
 	for _, r := range rows {
-		out[r.EpicID] = append(out[r.EpicID], issues.Tally{RepositoryID: orNil(r.RepoID),
+		out[r.EpicID] = append(out[r.EpicID], issues.Tally{RepositoryID: r.RepoID,
 			Progress: issues.Progress{IssueCount: int(r.IssueCount), DeliveredCount: int(r.DeliveredCount)}})
 	}
 	return out, nil
