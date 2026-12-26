@@ -278,7 +278,8 @@ WHERE i.org_id = $2
   AND ($6::boolean OR i.kind = 'issue')
   AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]))
   AND ($7::uuid IS NULL OR i.repo_id = $7::uuid)
-  AND issue_matches(i, $8::jsonb, $4::uuid[], $5::uuid[])
+  AND ($8::uuid IS NULL OR i.epic_id = $8::uuid)
+  AND issue_matches(i, $9::jsonb, $4::uuid[], $5::uuid[])
 GROUP BY GROUPING SETS ((), (g1.value, g1.rank), (g1.value, g1.rank, g2.value, g2.rank))
 ORDER BY g1.rank NULLS LAST, g1.value NULLS FIRST, GROUPING(g2.value) DESC, g2.rank NULLS LAST, g2.value
 `
@@ -291,6 +292,7 @@ type IssueGroupsParams struct {
 	RepoIDs         []uuid.UUID
 	EpicsListed     bool
 	RepoID          *uuid.UUID
+	EpicID          *uuid.UUID
 	Filter          []byte
 }
 
@@ -317,6 +319,7 @@ func (q *Queries) IssueGroups(ctx context.Context, arg IssueGroupsParams) ([]Iss
 		arg.RepoIDs,
 		arg.EpicsListed,
 		arg.RepoID,
+		arg.EpicID,
 		arg.Filter,
 	)
 	if err != nil {
@@ -493,27 +496,31 @@ FROM issues i
     LEFT JOIN principals c ON c.id = i.created_by
     LEFT JOIN repositories r ON r.id = i.repo_id
     LEFT JOIN issues e ON e.id = i.epic_id
-    CROSS JOIN LATERAL issue_groups(i, $1::text, $2::uuid[], $3::uuid[]) AS g1 (value, rank)
-    CROSS JOIN LATERAL issue_groups(i, $4::text, $2::uuid[], $3::uuid[]) AS g2 (value, rank)
-WHERE i.org_id = $5
-  AND ($6::boolean OR i.kind = 'issue')
-  AND ($3::uuid[] IS NULL OR i.repo_id = ANY ($3::uuid[]))
-  AND ($7::uuid IS NULL OR i.repo_id = $7::uuid)
-  AND issue_matches(i, $8::jsonb, $2::uuid[], $3::uuid[])
-  AND ($9::text IS NULL OR g1.value = $9::text)
-  AND ($10::text IS NULL OR g2.value = $10::text)
+    LEFT JOIN epic_orders eo ON $1::boolean AND eo.epic_id = i.epic_id
+    CROSS JOIN LATERAL issue_groups(i, $2::text, $3::uuid[], $4::uuid[]) AS g1 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, $5::text, $3::uuid[], $4::uuid[]) AS g2 (value, rank)
+WHERE i.org_id = $6
+  AND ($7::boolean OR i.kind = 'issue')
+  AND ($4::uuid[] IS NULL OR i.repo_id = ANY ($4::uuid[]))
+  AND ($8::uuid IS NULL OR i.repo_id = $8::uuid)
+  AND ($9::uuid IS NULL OR i.epic_id = $9::uuid)
+  AND issue_matches(i, $10::jsonb, $3::uuid[], $4::uuid[])
+  AND ($11::text IS NULL OR g1.value = $11::text)
+  AND ($12::text IS NULL OR g2.value = $12::text)
 ORDER BY g1.rank NULLS LAST, g1.value, g2.rank NULLS LAST, g2.value,
-    CASE WHEN $11::boolean THEN issue_sort_key(i, $12::text, $2::uuid[], $3::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT $11::boolean THEN issue_sort_key(i, $12::text, $2::uuid[], $3::uuid[]) END ASC NULLS LAST,
-    CASE WHEN $13::boolean THEN issue_sort_key(i, $14::text, $2::uuid[], $3::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT $13::boolean THEN issue_sort_key(i, $14::text, $2::uuid[], $3::uuid[]) END ASC NULLS LAST,
-    CASE WHEN $15::boolean THEN issue_sort_key(i, $16::text, $2::uuid[], $3::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT $15::boolean THEN issue_sort_key(i, $16::text, $2::uuid[], $3::uuid[]) END ASC NULLS LAST,
+    CASE WHEN $13::boolean THEN issue_sort_key(i, $14::text, $3::uuid[], $4::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT $13::boolean THEN issue_sort_key(i, $14::text, $3::uuid[], $4::uuid[]) END ASC NULLS LAST,
+    CASE WHEN $15::boolean THEN issue_sort_key(i, $16::text, $3::uuid[], $4::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT $15::boolean THEN issue_sort_key(i, $16::text, $3::uuid[], $4::uuid[]) END ASC NULLS LAST,
+    CASE WHEN $17::boolean THEN issue_sort_key(i, $18::text, $3::uuid[], $4::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT $17::boolean THEN issue_sort_key(i, $18::text, $3::uuid[], $4::uuid[]) END ASC NULLS LAST,
+    array_position(eo.issue_ids, i.id) NULLS LAST, CASE WHEN $1::boolean THEN i.number END,
     i.number DESC
-LIMIT $18::integer OFFSET $17::integer
+LIMIT $20::integer OFFSET $19::integer
 `
 
 type ListIssuesParams struct {
+	OrderedByHand   bool
 	GroupBy1        string
 	ReadableRepoIDs []uuid.UUID
 	RepoIDs         []uuid.UUID
@@ -521,6 +528,7 @@ type ListIssuesParams struct {
 	OrgID           uuid.UUID
 	EpicsListed     bool
 	RepoID          *uuid.UUID
+	EpicID          *uuid.UUID
 	Filter          []byte
 	Group1          *string
 	Group2          *string
@@ -567,6 +575,7 @@ type ListIssuesRow struct {
 // that group come.
 func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListIssuesRow, error) {
 	rows, err := q.db.Query(ctx, listIssues,
+		arg.OrderedByHand,
 		arg.GroupBy1,
 		arg.ReadableRepoIDs,
 		arg.RepoIDs,
@@ -574,6 +583,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 		arg.OrgID,
 		arg.EpicsListed,
 		arg.RepoID,
+		arg.EpicID,
 		arg.Filter,
 		arg.Group1,
 		arg.Group2,

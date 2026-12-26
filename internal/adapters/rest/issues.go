@@ -47,6 +47,7 @@ type Issues interface {
 	FollowRelations(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.Relation, error)
 	Relate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) (issues.Relation, error)
 	Unrelate(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, kind issues.RelationKind, other int) error
+	Place(ctx context.Context, v issues.Viewer, orgID uuid.UUID, epicNumber, number int, place issues.Place) error
 	Artifacts(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.AttachedArtifact, error)
 	FollowArtifacts(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.AttachedArtifact, error)
 	Attach(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, artifactID uuid.UUID, openToReaders *bool) (issues.AttachedArtifact, error)
@@ -699,4 +700,21 @@ func (a api) RemoveIssueRelation(ctx context.Context, req RemoveIssueRelationReq
 		return nil, failIssue(err)
 	}
 	return RemoveIssueRelation204Response{}, nil
+}
+
+// PlaceIssueInEpic places an issue in the order of the epic it is in.
+func (a api) PlaceIssueInEpic(ctx context.Context, req PlaceIssueInEpicRequestObject) (PlaceIssueInEpicResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	org, err := a.org(ctx, v, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	place := issues.Place{BeforeNumber: deref(req.Body.BeforeNumber), AfterNumber: deref(req.Body.AfterNumber)}
+	if err := a.issues.Place(ctx, v, org.ID, req.Number, req.Other, place); err != nil {
+		return nil, failIssue(err)
+	}
+	return PlaceIssueInEpic204Response{}, nil
 }

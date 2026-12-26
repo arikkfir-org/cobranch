@@ -1,6 +1,8 @@
 package issuestest
 
 import (
+	"cmp"
+	"context"
 	"slices"
 	"time"
 
@@ -146,4 +148,38 @@ func (s *Store) namedRepositories(e issues.Event) map[uuid.UUID]uuid.UUID {
 		add(e.Cause.Issue.ID)
 	}
 	return out
+}
+
+// compareByHand orders two issues of one epic by its order, those that aren't in it last, by number.
+func (s *Store) compareByHand(a, b issues.Issue) int {
+	rank := func(i issues.Issue) int {
+		if n := slices.Index(s.Orders[i.Epic.ID], i.ID); n >= 0 {
+			return n
+		}
+		return len(s.Issues)
+	}
+	return cmp.Or(rank(a)-rank(b), a.Number-b.Number)
+}
+
+// EpicOrder lists the IDs of the epic's issues in its order.
+func (s *Store) EpicOrder(_ context.Context, epicID uuid.UUID) ([]uuid.UUID, error) {
+	if _, ok := s.byID(epicID); !ok {
+		return nil, issues.ErrNotFound
+	}
+	list := s.issuesOf(epicID)
+	slices.SortFunc(list, s.compareByHand)
+	out := make([]uuid.UUID, 0, len(list))
+	for _, i := range list {
+		out = append(out, i.ID)
+	}
+	return out, nil
+}
+
+// SaveEpicOrder keeps the order of the epic's issues.
+func (s *Store) SaveEpicOrder(_ context.Context, _, _, epicID uuid.UUID, issueIDs []uuid.UUID) error {
+	if s.Fail != nil {
+		return s.Fail
+	}
+	s.Orders[epicID] = issueIDs
+	return nil
 }

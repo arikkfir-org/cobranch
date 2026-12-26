@@ -1,5 +1,5 @@
 // Tests of an issue's relations in the Console (lib/issue.js, lib/issues.js): the Relations card and its
-// Remove, the Blocked by mark in the issue's header, the Status menu's Duplicate, which asks which issue it duplicates,
+// Remove, the Blocked by mark and Copy issue key in the issue's header, the Status menu's Duplicate, which asks which issue it duplicates,
 // and what the activity says about a relation. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -126,6 +126,27 @@ test("the header names the open issues that block the issue", async (t) => {
     await t.test(c.name, () => {
       const header = issueHeader(page(["issues.read", "issues.write"], c.issue));
       assert.deepEqual(byClass(header, "tone-warning").map((x) => [textOf(x), x.getAttribute("title")]), c.want);
+    });
+  }
+});
+
+test("Copy issue key follows the key in the header of an issue's page", async (t) => {
+  const copied = [];
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { writeText: async (text) => { copied.push(text); } } } });
+  const cases = [
+    { name: "an issue, for a viewer who may change it", permissions: ["issues.read", "issues.write"], issue: {} },
+    { name: "an issue, for a reader", permissions: ["issues.read"], issue: {} },
+    { name: "an epic", permissions: ["issues.read"], issue: { kind: "epic", identifier: "ACME-7", number: 7 } },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      copied.length = 0;
+      const key = c.issue.identifier ?? issue.identifier;
+      const marks = byClass(issueHeader(page(c.permissions, c.issue)), "issue-marks")[0].children;
+      const button = marks[marks.findIndex((x) => x.tagName === "CODE" && textOf(x) === key) + 1];
+      assert.equal(button.getAttribute("aria-label"), "Copy issue key " + key);
+      await button.onclick();
+      assert.deepEqual(copied, [key]);
     });
   }
 });

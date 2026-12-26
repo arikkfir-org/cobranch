@@ -25,6 +25,7 @@ func TestVisitorsReadIssues(t *testing.T) {
 				`createLabel(organizationID: ` + acmeID + `, input: {name: "spam"}) { id }`,
 				`addIssueRelation(organizationID: ` + acmeID + `, number: 1, kind: RELATED, other: 2) { kind }`,
 				`removeIssueRelation(organizationID: ` + acmeID + `, number: 1, kind: RELATED, other: 2)`,
+				`placeIssueInEpic(organizationID: ` + acmeID + `, epicNumber: 7, number: 8, beforeNumber: 1)`,
 				`createIssueView(organizationID: ` + acmeID + `, input: {name: "spam"}) { id }`,
 				`pinIssueView(organizationID: ` + acmeID + `, id: "all") { id }`,
 			})

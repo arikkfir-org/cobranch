@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -127,6 +128,52 @@ func withEpic(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixtur
 			panic(err)
 		}
 		return viewer(f)
+	})
+}
+
+// withFullEpic is withEpic with every issue in ACME-4.
+func withFullEpic(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withEpic(func(f *orgFixture) *auth.Authentication {
+		for _, number := range []int{2, 3} {
+			if _, err := f.issues.Update(context.Background(), f.olivia.User, f.acme.ID, number, issues.Patch{EpicNumber: new(4)}); err != nil {
+				panic(err)
+			}
+		}
+		return viewer(f)
+	})
+}
+
+func TestEpicOrder(t *testing.T) {
+	order := func(want ...int) func(t *testing.T, f *orgFixture, body string) {
+		return func(t *testing.T, f *orgFixture, body string) {
+			t.Helper()
+			page, err := f.issues.List(context.Background(), f.olivia.User, f.acme.ID, issues.ListRequest{EpicNumber: new(4)})
+			var got []int
+			for _, i := range page.Issues {
+				got = append(got, i.Number)
+			}
+			if err != nil || !slices.Equal(got, want) || !strings.Contains(body, `"placeIssueInEpic":true`) {
+				t.Errorf("body = %s, the epic's issues = %v, %v; want %v", body, got, err, want)
+			}
+		}
+	}
+	runOrgCases(t, []orgCase{
+		{name: "an epic's issues, listed and counted", viewer: withFullEpic(maxim),
+			document: fixed(`{ organization(slug: "acme") { issues(epicNumber: 4) { issues { number } } issueGroups(epicNumber: 4) { count } none: issueGroups(epicNumber: 1) { count } zero: issueGroups(epicNumber: 0) { count } } }`),
+			want:     []string{`"issues":[{"number":1},{"number":2},{"number":3}]`, `"issueGroups":{"count":3}`, `"none":{"count":0}`, `"zero":{"count":0}`}},
+		{name: "a member places one before another", viewer: withFullEpic(maxim),
+			document: onAcme(`mutation { placeIssueInEpic(organizationID: "$org", epicNumber: 4, number: 3, beforeNumber: 1) }`), check: order(3, 1, 2)},
+		{name: "and after another", viewer: withFullEpic(maxim),
+			document: onAcme(`mutation { placeIssueInEpic(organizationID: "$org", epicNumber: 4, number: 1, afterNumber: 2) }`), check: order(2, 1, 3)},
+		{name: "nowhere", viewer: withFullEpic(maxim),
+			document: onAcme(`mutation { placeIssueInEpic(organizationID: "$org", epicNumber: 4, number: 1) }`),
+			wantCode: badUserInput, wantReason: "place.invalid"},
+		{name: "in no epic", viewer: withFullEpic(maxim),
+			document: onAcme(`mutation { placeIssueInEpic(organizationID: "$org", epicNumber: 1, number: 2, afterNumber: 3) }`),
+			wantCode: badUserInput, wantReason: "epic.invalid"},
+		{name: "in an epic that isn't", viewer: withFullEpic(maxim),
+			document: onAcme(`mutation { placeIssueInEpic(organizationID: "$org", epicNumber: 9, number: 2, afterNumber: 3) }`),
+			wantCode: notFound, wantReason: "issue.not_found"},
 	})
 }
 

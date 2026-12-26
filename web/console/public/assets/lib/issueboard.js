@@ -4,19 +4,20 @@
 // follows the cells, and draws again only the cards whose issue changed. A card holds its issue's subject line and the
 // properties the view picked, those the issue has. A viewer with issues.write drags a card to another cell, which gives
 // the issue that column's value and that lane's: the card moves at once, and goes back if the API refuses the change. A
-// drop on Duplicate asks first which issue it duplicates. Cards keep the view's sort, so a drop picks no place within
-// its cell. A click selects a card, Shift a range and ⌘ or Ctrl one more; the arrow keys move the selection between
+// drop on Duplicate asks first which issue it duplicates. On an epic's page, without a sort, a drop also picks the card's
+// place among the cell's (lib/issuedrag.js); elsewhere cards keep the view's sort. A click selects a card, Shift a range and ⌘ or Ctrl one more; the arrow keys move the selection between
 // cards and columns, and Enter or a click on its identifier opens an issue.
 
 import { api } from "./api.js";
 import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { icon, principalAvatar } from "./icons.js";
-import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, placeLeaves, putChildren, selectIssue, selectNone,
+import { handOrdered, placeIn, placeItem, savePlace, takeDrags } from "./issuedrag.js";
+import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, moveItem, placeLeaves, putChildren, selectIssue, selectNone,
   showGroups, stopGroups } from "./issuegroups.js";
 import { blockedByMark, branchHref, duplicateDialog, epicIcon, issueKeyLink, issuePath, labelTag, moveDialog, progressMeter, progressWords, propertyIcon } from "./issues.js";
 import { groupLeading } from "./issuetable.js";
-import { boardOf, groupWord, issueEstimates, issuePriorities, movedCounts, movedIssue, movedPlace, propertyWords } from "./issueviews.js";
+import { alikeProperties, boardOf, groupWord, issueEstimates, issuePriorities, movedCounts, movedIssue, movedPlace, propertyWords } from "./issueviews.js";
 import { go } from "./router.js";
 import { me } from "./state.js";
 import { branchIcon, issueStatuses } from "./statusicons.js";
@@ -27,23 +28,19 @@ const shownBranchCount = 3;
 // branchStages are the words for how far a branch got.
 const branchStages = { active: "In progress", reviewed: "Reviewed", merged: "Merged", delivered: "Delivered", abandoned: "Abandoned" };
 
-// issueBoard is a view's board for org's issues, or those about repository on its tab, with choices (issueChoices) for
+// issueBoard is a view's board for org's issues, those about repository on its tab, or those of epic on its page, with choices (issueChoices) for
 // its columns. It takes issueTable's options and answers what it does (lib/issuetable.js).
 export function issueBoard({ org, ...options }) {
   const root = h("div", { class: "issues-board" });
   const t = createGroups({ org, ...options, root, scroller: root, sync, box: () => h("div", { class: "board-cell", role: "group" }), itemOf: issueCard,
     selectedClass: "issue-card-selected" });
   t.grid = h("div", { class: "issues-board-grid" });
-  // The card being dragged, as { leaf, issue, el }, while it is; and the cell under it that takes it.
-  t.drag = null;
+  // The cell under the card being dragged that takes it.
   t.over = null;
   root.addEventListener("click", (e) => clickedIssue(t, e));
   root.addEventListener("keydown", (e) => keyed(t, e));
-  root.addEventListener("dragstart", (e) => beginDrag(t, e));
-  for (const over of ["dragenter", "dragover"]) root.addEventListener(over, (e) => dragOver(t, e));
-  root.addEventListener("dragleave", (e) => { if (!root.contains(e.relatedTarget)) showOver(t, null); });
-  root.addEventListener("drop", (e) => drop(t, e));
-  root.addEventListener("dragend", () => endDrag(t));
+  takeDrags(t, { boxSelector: ".board-cell", draggingClass: "issue-card-dragging", targetIn: (leaf, e) => droppedIn(t, leaf, e), showOver: (leaf) => showOver(t, leaf),
+    drop: (drag, target) => drop(t, drag, target) });
   // The side panel narrows the board as it opens, which may leave the card just picked out of sight.
   new ResizeObserver(() => {
     if (!t.drag && root.contains(document.activeElement)) document.activeElement.closest(".issue-card")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -88,12 +85,12 @@ const groupHeader = (property, g) => h("div", { class: "table-group-header" }, g
 // is assigned to, its subject line, then its epic, or an epic's progress, its other properties, its labels and its
 // branches. While saving, a spinner leads the assignee, and the card stays.
 export function issueCard(t, i, saving = false) {
-  const shows = (p) => t.shown.properties.includes(p) && !(t.repository && p === "repository");
+  const shows = (p) => t.shown.properties.includes(p) && !alikeProperties(t).includes(p);
   const head = [epicIcon(i), shows("identifier") ? issueKeyLink(t.org, i) : null, shows("blocked_by") ? blockedByMark(i) : null,
     saving ? icon("loader-circle", "Saving") : null, shows("assignee") && i.assignee ? principalAvatar(i.assignee) : null].filter(Boolean);
   const properties = t.shown.properties.filter(shows).map((p) => cardProperty(t, i, p)).filter(Boolean);
   const branches = shows("branches") ? i.branches : [];
-  return h("article", { class: "issue-card", "data-number": String(i.number), tabindex: "-1", draggable: t.can("issues.write", i) && !saving ? "true" : null,
+  return h("article", { class: "issue-card", "data-number": String(i.number), tabindex: "-1", draggable: (t.can("issues.write", i) || handOrdered(t)) && !saving ? "true" : null,
     "aria-busy": saving ? "true" : null },
   head.length ? h("div", { class: "issue-card-head" }, head) : null,
   h("span", { class: "issue-card-title" }, subjectLine(i.title)),
@@ -128,67 +125,36 @@ const cardBranch = (t, b) => h("div", { class: "issue-card-branch" }, branchIcon
   b.deleted ? h("code", { title: b.name }, b.name)
     : h("a", { href: branchHref(t.org, b.repository.slug, b.name), "data-nav": "", draggable: "false", title: b.name }, b.name), h("span", {}, branchStages[b.stage]));
 
-// beginDrag starts dragging the card the viewer pulls. The board is busy until it ends, so what changes meanwhile shows
-// after it, and the card stays in the page. The card fades a moment later, once the browser has drawn the one that
-// follows the pointer.
-function beginDrag(t, e) {
-  const el = e.target.closest?.("[data-number]");
-  const leaf = el && t.targets.get(el.parentElement);
-  if (!leaf || t.drag) return;
-  t.drag = { leaf, issue: leaf.items.get(Number(el.dataset.number)).issue, el };
-  t.busyCount++;
-  e.dataTransfer.effectAllowed = "move";
-  e.dataTransfer.setData("text/plain", t.drag.issue.identifier);
-  setTimeout(() => { if (t.drag?.el === el) el.classList.add("issue-card-dragging"); });
+// droppedIn is what dropping the card on the cell leaf changes: the issue (movedIssue), its place in the epic (placeIn), or
+// both, or null when the drop would change nothing, or an issue that the viewer doesn't hold issues.write on, where it is
+// and where it would go.
+function droppedIn(t, leaf, e) {
+  const { issue, leaf: from } = t.drag;
+  const move = movedIssue(issue, t.shown.groupBy, from.place, leaf.place);
+  if (leaf !== from && !move) return null;
+  if (move && ![issue, move.issue].every((i) => t.can("issues.write", i))) return null;
+  const place = placeIn(t, leaf, issue.number, e.clientY);
+  return move || place ? { move, place } : null;
 }
 
-// endDrag ends the drag, dropped or not.
-function endDrag(t) {
-  if (!t.drag) return;
-  t.drag.el.classList.remove("issue-card-dragging");
-  t.drag = null;
-  t.busyCount--;
-  showOver(t, null);
-}
-
-// showOver shows box as the cell that takes the card, in place of the one before; null for none.
-function showOver(t, box) {
+// showOver shows the cell leaf as the one that takes the card, in place of the one before; null for none. The cell the card
+// is in shows the line of its place alone.
+function showOver(t, leaf) {
+  const box = leaf && leaf !== t.drag.leaf ? leaf.box : null;
   if (t.over === box) return;
   t.over?.classList.remove("board-cell-over");
   box?.classList.add("board-cell-over");
   t.over = box;
 }
 
-// droppedOn is the cell a drag's event is over, and what dropping the card there changes (movedIssue), or null when the
-// drop would change nothing, or move the issue to a repository where the viewer doesn't hold issues.write.
-function droppedOn(t, e) {
-  const box = t.drag && e.target.closest?.(".board-cell");
-  const leaf = box && t.targets.get(box);
-  const move = leaf && movedIssue(t.drag.issue, t.shown.groupBy, t.drag.leaf.place, leaf.place);
-  return move && t.can("issues.write", move.issue) ? { leaf, move } : null;
-}
-
-// dragOver lets the card drop on the cell under it, and shows that cell as its target.
-function dragOver(t, e) {
-  const target = droppedOn(t, e);
-  showOver(t, target?.leaf.box || null);
-  if (!target) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = "move";
-}
-
-// drop moves the card to the cell it is dropped on, once the viewer agreed to move its issue to another repository
-// (moveDialog).
-function drop(t, e) {
-  const target = droppedOn(t, e);
-  if (!target) return;
-  e.preventDefault();
-  const { leaf, issue } = t.drag;
-  endDrag(t);
-  const { patch } = target.move;
-  const move = () => { if (patch.status === "duplicate") markDuplicate(t, issue, patch); else moveCard(t, issue, leaf, target.leaf, target.move); };
-  if (!patch.repositoryID) return move();
-  moveDialog({ issue, repository: t.choices.repositories.find((r) => r.id === patch.repositoryID), move });
+// drop moves the card to the cell it is dropped on, and to its place there, once the viewer agreed to move its issue to
+// another repository (moveDialog).
+function drop(t, { leaf, issue }, { leaf: to, move, place }) {
+  if (!move) return placeItem(t, leaf, issue.number, place);
+  const { patch } = move;
+  const save = () => { if (patch.status === "duplicate") markDuplicate(t, issue, patch); else moveCard(t, issue, leaf, to, move, place); };
+  if (!patch.repositoryID) return save();
+  moveDialog({ issue, repository: t.choices.repositories.find((r) => r.id === patch.repositoryID), move: save });
 }
 
 // markDuplicate asks which issue a card dropped on Duplicate duplicates, then gives its issue what else patch changes:
@@ -200,17 +166,18 @@ function markDuplicate(t, issue, { status, ...patch }) {
   } });
 }
 
-// moveCard shows a card in the cell to at once, first in it, and saves what the move changes. The board then puts it in
-// its order. When the API refuses the change, such as of an issue someone changed since the board read it, the card goes
+// moveCard shows a card in the cell to at once, at its place there or first in it, and saves what the move changes, then the
+// place. The board then puts it in its order. When the API refuses the change, such as of an issue someone changed since the board read it, the card goes
 // back, and shows what changed once the board reads it. On a board of labels, the cell it goes to holds it already when
 // the issue has that label too: the card there stays in its place, and shows the change. The cell it leaves goes too when
 // that was its lane's last card: one that comes back then reads its cards again.
-async function moveCard(t, issue, from, to, { issue: moved, patch }) {
+async function moveCard(t, issue, from, to, { issue: moved, patch }, place = null) {
   const { number } = issue;
   const { stop } = t;
   const index = [...from.items.keys()].indexOf(number);
   const item = from.items.get(number);
   const held = to.items.get(number);
+  const heldIndex = [...to.items.keys()].indexOf(number);
   const shown = { issue: moved, el: issueCard(t, moved, true) };
   const counted = (a, b) => {
     t.answer = movedCounts(t.answer, a?.place, b?.place);
@@ -223,9 +190,9 @@ async function moveCard(t, issue, from, to, { issue: moved, patch }) {
     to.items.set(number, shown);
     held.el.replaceWith(shown.el);
   } else {
-    to.items = new Map([[number, shown], ...to.items]);
-    to.box.prepend(shown.el);
+    to.items.set(number, shown);
   }
+  if (place || !held) moveItem(to, number, place?.index ?? 0);
   counted(from, held ? null : to);
   const still = () => !to.stop.signal.aborted && to.items.get(number) === shown;
   try {
@@ -236,6 +203,8 @@ async function moveCard(t, issue, from, to, { issue: moved, patch }) {
     shown.el.replaceWith(el);
     to.items.set(number, { issue: saved, el });
     markSelection(t);
+    // The issue changed cells whether or not it takes its place there.
+    if (place) await savePlace(t, number, place).catch(t.fail);
   } catch (err) {
     t.fail(err);
     if (stop.signal.aborted) return;
@@ -243,6 +212,7 @@ async function moveCard(t, issue, from, to, { issue: moved, patch }) {
       if (held) {
         shown.el.replaceWith(held.el);
         to.items.set(number, held);
+        moveItem(to, number, heldIndex);
       } else {
         shown.el.remove();
         to.items.delete(number);

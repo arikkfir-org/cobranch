@@ -21,11 +21,12 @@ type listParams struct {
 	groupBy    *string
 	sort       *string
 	repository *uuid.UUID
+	epicNumber *int
 }
 
 // listRequest is the request a list's parameters make, with the group, cursor and limit of a page of it.
 func listRequest(p listParams, group, cursor *string, limit *int) issues.ListRequest {
-	req := issues.ListRequest{RepositoryID: p.repository}
+	req := issues.ListRequest{RepositoryID: p.repository, EpicNumber: p.epicNumber}
 	if p.view != nil {
 		req.View = *p.view
 	}
@@ -136,7 +137,7 @@ func (a api) ListIssues(ctx context.Context, req ListIssuesRequestObject) (ListI
 	if p.Limit != nil && *p.Limit == 0 {
 		return nil, refuse(http.StatusBadRequest, "limit.invalid", "A page holds 1 to 100 issues.")
 	}
-	list := listRequest(listParams{view: p.View, filter: p.Filter, groupBy: p.GroupBy, sort: p.Sort, repository: p.Repository}, p.Group, p.Cursor, p.Limit)
+	list := listRequest(listParams{view: p.View, filter: p.Filter, groupBy: p.GroupBy, sort: p.Sort, repository: p.Repository, epicNumber: p.EpicNumber}, p.Group, p.Cursor, p.Limit)
 	return readList(ctx, waits, func(ctx context.Context) (issues.Page, error) {
 		page, err := a.issues.List(ctx, v, org.ID, list)
 		return page, failView(err)
@@ -184,6 +185,9 @@ func nextIssues(p ListIssuesParams, cursor string) (url.Values, error) {
 	if p.Repository != nil {
 		next.Set("repository", p.Repository.String())
 	}
+	if p.EpicNumber != nil {
+		next.Set("epicNumber", strconv.Itoa(*p.EpicNumber))
+	}
 	if p.Limit != nil {
 		next.Set("limit", strconv.Itoa(*p.Limit))
 	}
@@ -198,7 +202,7 @@ func (a api) ListIssueGroups(ctx context.Context, req ListIssueGroupsRequestObje
 		return nil, err
 	}
 	p := req.Params
-	list := listRequest(listParams{view: p.View, filter: p.Filter, groupBy: p.GroupBy, repository: p.Repository}, nil, nil, nil)
+	list := listRequest(listParams{view: p.View, filter: p.Filter, groupBy: p.GroupBy, repository: p.Repository, epicNumber: p.EpicNumber}, nil, nil, nil)
 	return readList(ctx, waits, func(ctx context.Context) (issues.Groups, error) {
 		groups, err := a.issues.Groups(ctx, v, org.ID, list)
 		return groups, failView(err)

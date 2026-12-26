@@ -88,10 +88,16 @@
 .issue-header { display: flex; flex-direction: column; gap: var(--space-8); }
 .issue-key { display: flex; align-items: center; gap: var(--space-8); }
 .issue-marks { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); min-width: 0; }
-/* An epic's Issues card: its Meter under the header, then its issues, flush in the card. */
+/* An epic's issues on its page: their heading, how many are delivered and Add issue, over the Meter, then the view of them.
+   Its board is as high as the window leaves under them, and 480px at least. */
+.epic-section { display: flex; flex-direction: column; gap: var(--space-16); min-width: 0; }
+.epic-section-head { display: flex; flex-direction: column; gap: var(--space-12); }
+.epic-section-head > .section-header { align-items: center; gap: var(--space-12); }
+.epic-section-head > .section-header > .btn { margin-left: auto; }
+.epic-section-head > .epic-meter { padding: 0; }
+.epic-section > .issues-body:has(.issues-board) { flex: none; height: max(480px, calc(100vh - 304px)); }
+/* An epic's Issues card in the side panel: its Meter under the header, then its issues, flush in the card. */
 .epic-meter { display: grid; padding: var(--space-12) var(--space-16) var(--space-16); }
-.epic-meter[hidden] { display: none; }
-.epic-issues > .table { border: 0; border-radius: 0; }
 .issue-activity { display: flex; flex-direction: column; gap: var(--space-24); }
 .issue-events { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
 @media (max-width: 1100px) {

@@ -1,5 +1,5 @@
-// Tests of lib/issueboard.js: a card dropped on another cell, and where it ends when the API refuses the change. Run
-// with `node --test web/console/tests/`.
+// Tests of lib/issueboard.js and lib/issuedrag.js: a card dropped on another cell, and a card or a table's row dropped on
+// another place of its epic, and where each ends when the API refuses the change. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
@@ -18,6 +18,12 @@ class Element {
   get lastElementChild() { return this.children.at(-1) || null; }
   get nextSibling() { return this.parentElement?.childNodes[this.parentElement.childNodes.indexOf(this) + 1] || null; }
   get isConnected() { return true; }
+  get draggable() { return this.attributes.draggable === "true"; }
+  // Every element is 10px high, under the one before it.
+  getBoundingClientRect() {
+    const top = 10 * (this.parentElement?.children.indexOf(this) ?? 0);
+    return { top, bottom: top + 10 };
+  }
   get textContent() { return this.childNodes.map((c) => c.textContent ?? c).join(""); }
   setAttribute(name, value) {
     this.attributes[name] = value;
@@ -74,6 +80,7 @@ globalThis.IntersectionObserver = class {
 const { setConfig } = await import("../public/assets/lib/state.js");
 const { issueCan } = await import("../public/assets/lib/issues.js");
 const { issueBoard } = await import("../public/assets/lib/issueboard.js");
+const { issueTable } = await import("../public/assets/lib/issuetable.js");
 setConfig({ restURL: "https://api.cobranch.test" });
 
 // until waits for done to answer true, and fails after three seconds.
@@ -168,6 +175,80 @@ test("a dropped card moves at once, and goes back when the API refuses the chang
         assert.deepEqual(countsShown(board.el), want.counts);
         assert.equal(failures.length, status === 200 ? 0 : 1);
         board.stop();
+      });
+    }
+  }
+});
+
+// serveEpic answers the reads of an epic's issues by status, as serveIssues does, and each change at once with status,
+// keeping in writes what each asked for.
+function serveEpic(issues, statuses) {
+  const writes = [];
+  serveIssues(issues, ["status"]);
+  const read = globalThis.fetch;
+  globalThis.fetch = async (address, options) => {
+    if (!["PATCH", "PUT"].includes(options.method)) return read(address, options);
+    const { pathname } = new URL(address);
+    writes.push([options.method, pathname.replace("/v1/orgs/acme/issues/", ""), JSON.parse(options.body)]);
+    const status = statuses[options.method] || 200;
+    if (status >= 400) return Response.json({ detail: "refused" }, { status });
+    return options.method === "PUT" ? new Response(null, { status: 204 }) : Response.json({ ...issues.find((i) => pathname.endsWith("/" + i.number)), ...JSON.parse(options.body) });
+  };
+  return writes;
+}
+
+test("an issue dropped beside another of its epic takes its place there", async (t) => {
+  const issues = [issue(1), issue(2), issue(3), issue(8, { status: "merged" }), issue(9, { status: "merged" })];
+  const place = (number, more) => ["PUT", "70/order/" + number, more];
+  const cases = [
+    { name: "up", drag: 3, to: "Todo", y: 2, want: { Todo: "3 1 2" }, writes: [place(3, { beforeNumber: 1 })] },
+    { name: "to the end", drag: 1, to: "Todo", y: 99, want: { Todo: "2 3 1" }, writes: [place(1, { afterNumber: 3 })] },
+    { name: "where it stands", drag: 2, to: "Todo", y: 12, want: {}, writes: [] },
+    { name: "refused", drag: 3, to: "Todo", y: 2, statuses: { PUT: 422 }, want: {}, writes: [place(3, { beforeNumber: 1 })], failureCount: 1 },
+    { name: "under a sort", drag: 3, to: "Todo", y: 2, shown: { sort: ["priority"] }, want: {}, writes: [] },
+    { name: "by a reader", drag: 3, to: "Todo", y: 2, writable: [], want: {}, writes: [] },
+    { name: "by who may change the issue and not the epic", drag: 3, to: "Todo", y: 2, writable: [3], want: {}, writes: [] },
+    { name: "by who may change the epic and not the issue", drag: 3, to: "Todo", y: 2, writable: [70], want: { Todo: "3 1 2" }, writes: [place(3, { beforeNumber: 1 })] },
+    { name: "in another group, by who may not change the issue", layouts: ["board"], drag: 3, to: "Merged", y: 12, writable: [70], want: {}, writes: [] },
+    { name: "in another group, by who may not change the epic", layouts: ["board"], drag: 3, to: "Merged", y: 12, writable: [3], want: { Todo: "1 2", Merged: "3 8 9" },
+      writes: [["PATCH", "3", { status: "merged" }]] },
+    { name: "in no epic", drag: 3, to: "Todo", y: 2, epic: null, want: {}, writes: [] },
+    { name: "in another group", layouts: ["board"], drag: 3, to: "Merged", y: 12, want: { Todo: "1 2", Merged: "8 3 9" }, writes: [["PATCH", "3", { status: "merged" }], place(3, { beforeNumber: 9 })] },
+    { name: "in another group, its place refused", layouts: ["board"], drag: 3, to: "Merged", y: 12, statuses: { PUT: 422 }, want: { Todo: "1 2", Merged: "8 3 9" },
+      writes: [["PATCH", "3", { status: "merged" }], place(3, { beforeNumber: 9 })], failureCount: 1 },
+    { name: "in another group of a table, which takes none", layouts: ["table"], drag: 3, to: "Merged", y: 12, want: {}, writes: [] },
+  ];
+  for (const c of cases) {
+    for (const layout of c.layouts || ["table", "board"]) {
+      await t.test(c.name + ", on a " + layout, async () => {
+        const writes = serveEpic(issues, c.statuses || {});
+        const failures = [];
+        const view = { table: issueTable, board: issueBoard }[layout]({ org: { id: "o1", slug: "acme" }, viewID: "all", epic: c.epic === undefined ? { number: 70 } : c.epic,
+          choices: { members: [], agents: [], labels: [], epics: [], repositories: [] }, can: (p, i) => p === "issues.write" && (c.writable || [70, 1, 2, 3, 8, 9]).includes(i?.number), onCount() {},
+          empty: () => new Element("p"), fail: (err) => failures.push(err) });
+        await view.show({ filter: { match: "all", conditions: [] }, groupBy: ["status"], groupLayout: "grids", sort: [], properties: [], ...c.shown }, "");
+        // The groups' boxes by their names, and the issues in each.
+        const boxes = () => Object.fromEntries((layout === "board" ? view.el.querySelectorAll(".board-cell").map((el) => [el.attributes["aria-label"], el])
+          : view.el.querySelectorAll(".issues-group").map((el) => [el.querySelectorAll(".table-group-label")[0].textContent, el.querySelectorAll("tbody")[0]]))
+          .filter(([, el]) => el.children.length));
+        const shownIssues = () => Object.fromEntries(Object.entries(boxes()).map(([name, el]) => [name, el.children.map((x) => x.dataset.number).join(" ")]));
+        await until(() => Object.keys(shownIssues()).length === 2, "the issues show");
+        const before = shownIssues();
+
+        const event = (target) => ({ target, clientY: c.y, preventDefault() {}, dataTransfer: { setData() {} } });
+        const dragged = view.el.querySelectorAll("[data-number]").find((el) => el.dataset.number === String(c.drag));
+        const lines = () => ["drop-line-before", "drop-line-after"].flatMap((name) => view.el.querySelectorAll("." + name).map((el) => [name, Number(el.dataset.number)]));
+        view.el.listeners.dragstart(event(dragged));
+        view.el.listeners.dragover(event(boxes()[c.to]));
+        const { beforeNumber, afterNumber } = c.writes.at(-1)?.[2] || {};
+        assert.deepEqual(lines(), beforeNumber ? [["drop-line-before", beforeNumber]] : afterNumber ? [["drop-line-after", afterNumber]] : [], "the line shows the place");
+        view.el.listeners.drop(event(boxes()[c.to]));
+        view.el.listeners.dragend(event(dragged));
+        assert.deepEqual(lines(), [], "the line goes");
+        await until(() => writes.length === c.writes.length && failures.length === (c.failureCount || 0), "the drop is saved");
+        assert.deepEqual(writes, c.writes);
+        await until(() => isDeepStrictEqual(shownIssues(), { ...before, ...c.want }), "the issues are " + JSON.stringify({ ...before, ...c.want }) + ", not " + JSON.stringify(shownIssues()));
+        view.stop();
       });
     }
   }

@@ -11,6 +11,33 @@ import (
 	"github.com/google/uuid"
 )
 
+const epicOrder = `-- name: EpicOrder :many
+SELECT i.id FROM issues i LEFT JOIN epic_orders eo ON eo.epic_id = i.epic_id
+WHERE i.epic_id = $1::uuid
+ORDER BY array_position(eo.issue_ids, i.id) NULLS LAST, i.number
+`
+
+// EpicOrder lists the issues of an epic in the order people set by hand. Those nobody placed come last, by number.
+func (q *Queries) EpicOrder(ctx context.Context, epicID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, epicOrder, epicID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const epicStatuses = `-- name: EpicStatuses :many
 SELECT DISTINCT status FROM issues WHERE epic_id = $1
 `
@@ -79,4 +106,15 @@ func (q *Queries) LockEpicIssues(ctx context.Context, epicID *uuid.UUID) ([]uuid
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveEpicOrder = `-- name: SaveEpicOrder :exec
+INSERT INTO epic_orders (epic_id, org_id, issue_ids) VALUES ($1, $2, $3::uuid[])
+ON CONFLICT (epic_id) DO UPDATE SET issue_ids = excluded.issue_ids, updated_at = now()
+`
+
+// SaveEpicOrder sets the order of an epic's issues.
+func (q *Queries) SaveEpicOrder(ctx context.Context, epicID uuid.UUID, orgID uuid.UUID, issueIds []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, saveEpicOrder, epicID, orgID, issueIds)
+	return err
 }

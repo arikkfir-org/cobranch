@@ -5829,6 +5829,15 @@ type IssuePatch struct {
 	Title *string `json:"title,omitempty"`
 }
 
+// IssuePlace Where an issue goes in its epic's order: next to another issue of the epic. Exactly one of the two is given; both, or neither, answer 400 place.invalid.
+type IssuePlace struct {
+	// AfterNumber The number of the issue it goes right after.
+	AfterNumber *int `json:"afterNumber,omitempty"`
+
+	// BeforeNumber The number of the issue it goes right before.
+	BeforeNumber *int `json:"beforeNumber,omitempty"`
+}
+
 // IssuePriority How urgent an issue is.
 type IssuePriority string
 
@@ -9024,6 +9033,9 @@ type IfNoneMatchModel = string
 // IfNoneMatchModelProvider defines model for ifNoneMatchModelProvider.
 type IfNoneMatchModelProvider = string
 
+// IssueListEpicNumber defines model for issueListEpicNumber.
+type IssueListEpicNumber = int
+
 // IssueListFilter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Epics show only when a condition is on kind or on identifier. Conditions don't nest.
 type IssueListFilter = IssueFilter
 
@@ -9527,7 +9539,7 @@ type ListIssuesParams struct {
 	// GroupBy What the list groups by, in place of the view's grouping: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
 	GroupBy *IssueListGroupBy `form:"groupBy,omitempty" json:"groupBy,omitempty"`
 
-	// Sort What the list sorts by within its groups, in place of the view's sort: up to three properties, comma-separated, each from the smallest, or from the largest with - before it, such as sort=-priority,-updated. Priority runs from low to urgent, so -priority lists the urgent issues first. Issues without a property come last either way. Newest first breaks every tie. An empty value sorts by nothing but that.
+	// Sort What the list sorts by within its groups, in place of the view's sort: up to three properties, comma-separated, each from the smallest, or from the largest with - before it, such as sort=-priority,-updated. Priority runs from low to urgent, so -priority lists the urgent issues first. Issues without a property come last either way. Newest first breaks every tie. An empty value sorts by nothing but that, or lists an epic's issues in the epic's own order (epicNumber).
 	Sort *IssueListSort `form:"sort,omitempty" json:"sort,omitempty"`
 
 	// Group Only the issues of one group, by its value at each level of the grouping, comma-separated, as a listed issue's group says: such as group=todo, or group=todo,none for the issues in Todo assigned to nobody. A value for the first level alone lists the whole group. A value that a filter on the level's property would refuse is refused here too, with group.invalid.
@@ -9535,6 +9547,9 @@ type ListIssuesParams struct {
 
 	// Repository Only the issues of this repository, by ID, besides what the view or the filter shows, as a repository's Issues tab lists them.
 	Repository *IssueListRepository `form:"repository,omitempty" json:"repository,omitempty"`
+
+	// EpicNumber Only the issues in the epic of this number, besides what the view or the filter shows, as the epic's page lists them. Without a sort they come in the epic's own order, which placeIssueInEpic sets, within the groups; those nobody placed come last, by number. A number that is no epic's that the viewer reads lists nothing.
+	EpicNumber *IssueListEpicNumber `form:"epicNumber,omitempty" json:"epicNumber,omitempty"`
 
 	// Cursor Where the page starts, from the previous page's Link; absent for the first. It counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -9562,6 +9577,9 @@ type ListIssueGroupsParams struct {
 
 	// Repository Only the issues of this repository, by ID, besides what the view or the filter shows, as a repository's Issues tab lists them.
 	Repository *IssueListRepository `form:"repository,omitempty" json:"repository,omitempty"`
+
+	// EpicNumber Only the issues in the epic of this number, besides what the view or the filter shows, as the epic's page lists them. Without a sort they come in the epic's own order, which placeIssueInEpic sets, within the groups; those nobody placed come last, by number. A number that is no epic's that the viewer reads lists nothing.
+	EpicNumber *IssueListEpicNumber `form:"epicNumber,omitempty" json:"epicNumber,omitempty"`
 
 	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
 	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
@@ -11163,6 +11181,9 @@ type PostIssueChatMessageJSONRequestBody = ChatMessageInput
 // EditIssueChatMessageApplicationMergePatchPlusJSONRequestBody defines body for EditIssueChatMessage for application/merge-patch+json ContentType.
 type EditIssueChatMessageApplicationMergePatchPlusJSONRequestBody = ChatMessagePatch
 
+// PlaceIssueInEpicJSONRequestBody defines body for PlaceIssueInEpic for application/json ContentType.
+type PlaceIssueInEpicJSONRequestBody = IssuePlace
+
 // RequestToJoinJSONRequestBody defines body for RequestToJoin for application/json ContentType.
 type RequestToJoinJSONRequestBody RequestToJoinJSONBody
 
@@ -11636,7 +11657,7 @@ type ServerInterface interface {
 	// CreateIssue Creates an issue, or an epic, in one of the organization's repositories, numbered after its last, with the viewer its creator; takes issues.write, at the organization or on the repository it belongs to, and reading the epic it is in.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(w http.ResponseWriter, r *http.Request, org Org)
-	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
+	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping, repository and epic, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(w http.ResponseWriter, r *http.Request, org Org, params ListIssueGroupsParams)
 	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it belongs to, and reading the epic it is in. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
@@ -11702,6 +11723,9 @@ type ServerInterface interface {
 	// AddIssueFile Adds a file of any kind to one of the organization's issues: an artifact of kind file that the viewer owns, or whoever assigned the agent's task that adds it, attached to no repository. The body is the file's bytes, as they are. The viewer says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write. A file over the installation's limit answers 413 limit.artifact_file, one the organization has no room for 409 limit.artifacts, one that stops before its end 408 artifact.upload_interrupted, and one more than the server takes at once 503 artifact.uploads_busy, with when to try again in Retry-After. An upload lasts 10 minutes at most.
 	// (POST /orgs/{org}/issues/{number}/files)
 	AddIssueFile(w http.ResponseWriter, r *http.Request, org Org, number Number, params AddIssueFileParams)
+	// PlaceIssueInEpic Places an issue in the order of the epic it is in, right before or right after another issue of the epic, for the viewer. number is the epic's, and other the issue's. Takes issues.write on the epic, and the viewer reads both issues. The order is the epic's, the same for everyone: listIssues lists the epic's issues in it when it is asked for no sort. Placing an issue where it stands changes nothing. An issue or a neighbour outside the epic answers 400 place.outside_epic, and a number that names an issue, not an epic, 400 epic.invalid. A number that names nothing the viewer reads answers 404 issue.not_found.
+	// (PUT /orgs/{org}/issues/{number}/order/{other})
+	PlaceIssueInEpic(w http.ResponseWriter, r *http.Request, org Org, number int, other int)
 	// ListIssueRelations The relations of one of the organization's issues to its other issues, each named as this issue shows it: by name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/relations)
 	ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueRelationsParams)
@@ -16625,6 +16649,19 @@ func (siw *ServerInterfaceWrapper) ListIssues(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// ------------- Optional query parameter "epicNumber" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "epicNumber", r.URL.Query(), &params.EpicNumber, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "epicNumber"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "epicNumber", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "cursor" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -16790,6 +16827,19 @@ func (siw *ServerInterfaceWrapper) ListIssueGroups(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repository"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repository", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "epicNumber" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "epicNumber", r.URL.Query(), &params.EpicNumber, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "epicNumber"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "epicNumber", Err: err})
 		}
 		return
 	}
@@ -18097,6 +18147,50 @@ func (siw *ServerInterfaceWrapper) AddIssueFile(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AddIssueFile(w, r, org, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PlaceIssueInEpic operation middleware
+func (siw *ServerInterfaceWrapper) PlaceIssueInEpic(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "other" -------------
+	var other int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "other", r.PathValue("other"), &other, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "other", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PlaceIssueInEpic(w, r, org, number, other)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -32229,6 +32323,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/issues/{number}", wrapper.UpdateIssue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/branches", wrapper.ListIssueBranches)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/relations", wrapper.ListIssueRelations)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/issues/{number}/order/{other}", wrapper.PlaceIssueInEpic)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issues/{number}/relations/{kind}/{other}", wrapper.RemoveIssueRelation)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/issues/{number}/relations/{kind}/{other}", wrapper.AddIssueRelation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts", wrapper.ListIssueArtifacts)
@@ -44857,6 +44952,100 @@ type AddIssueFiledefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response AddIssueFiledefaultApplicationProblemPlusJSONResponse) VisitAddIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlaceIssueInEpicRequestObject struct {
+	Org    Org `json:"org"`
+	Number int `json:"number"`
+	Other  int `json:"other"`
+	Body   *PlaceIssueInEpicJSONRequestBody
+}
+
+type PlaceIssueInEpicResponseObject interface {
+	VisitPlaceIssueInEpicResponse(w http.ResponseWriter) error
+}
+
+type PlaceIssueInEpic204Response struct {
+}
+
+func (response PlaceIssueInEpic204Response) VisitPlaceIssueInEpicResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PlaceIssueInEpic400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PlaceIssueInEpic400ApplicationProblemPlusJSONResponse) VisitPlaceIssueInEpicResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlaceIssueInEpic401ApplicationProblemPlusJSONResponse Problem
+
+func (response PlaceIssueInEpic401ApplicationProblemPlusJSONResponse) VisitPlaceIssueInEpicResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlaceIssueInEpic403ApplicationProblemPlusJSONResponse Problem
+
+func (response PlaceIssueInEpic403ApplicationProblemPlusJSONResponse) VisitPlaceIssueInEpicResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlaceIssueInEpic404ApplicationProblemPlusJSONResponse Problem
+
+func (response PlaceIssueInEpic404ApplicationProblemPlusJSONResponse) VisitPlaceIssueInEpicResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlaceIssueInEpicdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PlaceIssueInEpicdefaultApplicationProblemPlusJSONResponse) VisitPlaceIssueInEpicResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -69563,7 +69752,7 @@ type StrictServerInterface interface {
 	// CreateIssue Creates an issue, or an epic, in one of the organization's repositories, numbered after its last, with the viewer its creator; takes issues.write, at the organization or on the repository it belongs to, and reading the epic it is in.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(ctx context.Context, request CreateIssueRequestObject) (CreateIssueResponseObject, error)
-	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
+	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping, repository and epic, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(ctx context.Context, request ListIssueGroupsRequestObject) (ListIssueGroupsResponseObject, error)
 	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it belongs to, and reading the epic it is in. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
@@ -69629,6 +69818,9 @@ type StrictServerInterface interface {
 	// AddIssueFile Adds a file of any kind to one of the organization's issues: an artifact of kind file that the viewer owns, or whoever assigned the agent's task that adds it, attached to no repository. The body is the file's bytes, as they are. The viewer says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write. A file over the installation's limit answers 413 limit.artifact_file, one the organization has no room for 409 limit.artifacts, one that stops before its end 408 artifact.upload_interrupted, and one more than the server takes at once 503 artifact.uploads_busy, with when to try again in Retry-After. An upload lasts 10 minutes at most.
 	// (POST /orgs/{org}/issues/{number}/files)
 	AddIssueFile(ctx context.Context, request AddIssueFileRequestObject) (AddIssueFileResponseObject, error)
+	// PlaceIssueInEpic Places an issue in the order of the epic it is in, right before or right after another issue of the epic, for the viewer. number is the epic's, and other the issue's. Takes issues.write on the epic, and the viewer reads both issues. The order is the epic's, the same for everyone: listIssues lists the epic's issues in it when it is asked for no sort. Placing an issue where it stands changes nothing. An issue or a neighbour outside the epic answers 400 place.outside_epic, and a number that names an issue, not an epic, 400 epic.invalid. A number that names nothing the viewer reads answers 404 issue.not_found.
+	// (PUT /orgs/{org}/issues/{number}/order/{other})
+	PlaceIssueInEpic(ctx context.Context, request PlaceIssueInEpicRequestObject) (PlaceIssueInEpicResponseObject, error)
 	// ListIssueRelations The relations of one of the organization's issues to its other issues, each named as this issue shows it: by name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/relations)
 	ListIssueRelations(ctx context.Context, request ListIssueRelationsRequestObject) (ListIssueRelationsResponseObject, error)
@@ -73821,6 +74013,41 @@ func (sh *strictHandler) AddIssueFile(w http.ResponseWriter, r *http.Request, or
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddIssueFileResponseObject); ok {
 		if err := validResponse.VisitAddIssueFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PlaceIssueInEpic operation middleware
+func (sh *strictHandler) PlaceIssueInEpic(w http.ResponseWriter, r *http.Request, org Org, number int, other int) {
+	var request PlaceIssueInEpicRequestObject
+
+	request.Org = org
+	request.Number = number
+	request.Other = other
+
+	var body PlaceIssueInEpicJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PlaceIssueInEpic(ctx, request.(PlaceIssueInEpicRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PlaceIssueInEpic")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PlaceIssueInEpicResponseObject); ok {
+		if err := validResponse.VisitPlaceIssueInEpicResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

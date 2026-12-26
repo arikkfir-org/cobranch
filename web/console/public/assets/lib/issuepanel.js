@@ -171,7 +171,7 @@ async function drawIssue(p, number, signal, notice) {
 async function showEpicIssues(p, page) {
   const epicNumber = page.issue.kind === "epic" ? page.issue.number : null;
   if (p.epicIssues?.number !== epicNumber) dropEpicIssues(p);
-  if (epicNumber) await (p.epicIssues ??= epicIssues(page, { compact: true, scroller: p.el })).show(page);
+  if (epicNumber) await (p.epicIssues ??= epicIssues(page, p.el)).show(page);
 }
 // dropEpicIssues stops following the issues of the epic the panel no longer shows.
 function dropEpicIssues(p) {
