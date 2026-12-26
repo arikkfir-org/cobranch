@@ -1658,7 +1658,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: createAPIKey
-      summary: Makes an API key holding roles at the organization, and shows its first secret once; takes org.principals.manage, and the roles add the grant rules.
+      summary: Makes an API key holding roles at the organization, and shows its first secret once; takes org.principals.manage, and the roles add the grant rules. A person makes a key, never a key or an agent.
       parameters:
         - $ref: "#/components/parameters/org"
       requestBody:
@@ -1705,7 +1705,7 @@ paths:
   /orgs/{org}/api-keys/{key}/secrets:
     post:
       operationId: rotateAPIKey
-      summary: Gives the key a new secret, shown once, beside the old one, which works until revoked or expired; a key with two live secrets takes no third. Takes org.principals.manage.
+      summary: Gives the key a new secret, shown once, beside the old one, which works until revoked or expired; a key with two live secrets takes no third. Takes org.principals.manage. An agent never gives a key a secret.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/key"
@@ -1755,7 +1755,7 @@ paths:
   /orgs/{org}/api-keys/{key}/roles:
     post:
       operationId: grantAPIKeyRole
-      summary: Gives an API key another role at the organization, under the rules of making a key with it; takes org.principals.manage, org.grants.manage and every permission of the role. A person changes a key's roles, never a key.
+      summary: Gives an API key another role at the organization, under the rules of making a key with it; takes org.principals.manage, org.grants.manage and every permission of the role. A person changes a key's roles, never a key or an agent.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/key"
