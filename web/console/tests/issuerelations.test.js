@@ -130,6 +130,27 @@ test("the header names the open issues that block the issue", async (t) => {
   }
 });
 
+test("Copy issue key follows the key in the header of an issue's page", async (t) => {
+  const copied = [];
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { writeText: async (text) => { copied.push(text); } } } });
+  const cases = [
+    { name: "an issue, for a viewer who may change it", permissions: ["issues.read", "issues.write"], issue: {} },
+    { name: "an issue, for a reader", permissions: ["issues.read"], issue: {} },
+    { name: "an epic", permissions: ["issues.read"], issue: { kind: "epic", identifier: "ACME-7", number: 7 } },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      copied.length = 0;
+      const key = c.issue.identifier ?? issue.identifier;
+      const marks = byClass(issueHeader(page(c.permissions, c.issue)), "issue-marks")[0].children;
+      const button = marks[marks.findIndex((x) => x.tagName === "CODE" && textOf(x) === key) + 1];
+      assert.equal(button.getAttribute("aria-label"), "Copy issue key " + key);
+      await button.onclick();
+      assert.deepEqual(copied, [key]);
+    });
+  }
+});
+
 test("the Status menu's Duplicate asks which issue the issue duplicates", async (t) => {
   await t.test("every other status saves at once", () => {
     const chosen = [];
